@@ -1,0 +1,788 @@
+// Economy: workers, production chains, food / tax / popularity, immigration, trade, advisor.
+// Owns every unit of kind 'peasant', for both lords: the rival's workers run the same state machines, but draw on and
+// deliver to state.ai.res and come out of the red keep (see aiStaffing). Private data lives in state.eco / state.ai and
+// on peasant units (job, st, t, load, ...).
+import { atan2, cos, hypot, sin } from './dmath.js';
+import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, MONTH_SECONDS, PRICES, BAZAAR_TRADE, MONUMENTS, FOODS, STORES, WEAPONS, RESEARCH, RESEARCH_FOOD, RESEARCH_TOOLS } from './defs.js';
+import { FEAR, DESERT, storming } from './realm.js';
+import { updateIrrigation, greenDesert, IRR } from './irrigation.js';
+const AIOF = (state) => (state.ais && state.ais[OWN]) || null; // the AI lord whose worker is being stepped
+import { rand, idx, findPath, moveAlong, spawnUnit, pushMsg, emit, setTerrain, tileCost, freeTileNear, trunkAt, storeCap, storeUsed, rlvl, humansOf, isHuman, asHuman, alive } from './core.js';
+
+// ---------------------------------------------------------------- tunables
+export const ECO = {
+  // gatherers: work seconds, amount carried per trip
+  woodcutter: { time: 4, out: 'wood', amount: 8, dest: 'stockpile', treeCost: 4 },   // a palm (24) lasts 6 trips
+  quarry:     { time: 6, out: 'stone', amount: 6, dest: 'stockpile' },
+  datefarm:   { time: 2, spots: 3, out: 'dates', amount: 14, dest: 'granary', grow: 44 }, // picks 3 ripe palms (2 s each), then hauls; one grove feeds ~10 people
+  teafarm:    { time: 2, spots: 3, out: 'tea', amount: 10, dest: 'stockpile', grow: 36 },  // plucks 3 tea rows, then hauls
+  wheatfarm:  { time: 2, spots: 3, out: 'wheat', amount: 12, dest: 'stockpile' },
+  goatfarm:   { time: 3, spots: 3, out: 'cheese', amount: 10, dest: 'granary' },        // anywhere, a little slower than dates
+  ironmine:   { time: 8, out: 'iron', amount: 4, dest: 'stockpile', atBuilding: true },
+  saltpan:    { time: 6, out: 'salt', amount: 5, dest: 'stockpile', atBuilding: true },
+  fishinghut: { time: 5, out: 'fish', amount: 8, dest: 'granary', atBuilding: true },
+  // processors: take up to `batch` input from `src`, turn every `inPer` input into `outPer` output
+  mill:       { time: 3, in: 'wheat', inPer: 1, outPer: 1, batch: 8, out: 'flour', src: 'stockpile', dest: 'stockpile' },
+  bakery:     { time: 4, in: 'flour', inPer: 1, outPer: 2, batch: 4, out: 'bread', src: 'stockpile', dest: 'granary' },
+  fletcher:   { time: 32, in: 'wood', inPer: 2, outPer: 1, batch: 4, out: 'bows', src: 'stockpile', dest: 'stockpile' },   // ~3.5 bows a minute
+  spearmaker: { time: 22, in: 'wood', inPer: 1, outPer: 1, batch: 2, out: 'spears', src: 'stockpile', dest: 'stockpile' }, // ~5 spears a minute
+  chaikhana:  { in: 'tea', batch: 10, src: 'stockpile', cap: 30, serves: 25, perGuest: 0.2, pop: 6 }, // the keeper's tea run; monthly service in teaService()
+  blacksmith: { time: 44, in: 'iron', inPer: 2, outPer: 1, batch: 4, out: 'swords', src: 'stockpile', dest: 'stockpile' }, // ~2.5 swords a minute
+  // monthly
+  rationFood: [0, 0.5, 1, 2],          // food eaten per head per month by ration level
+  rationPop: [-8, -4, 0, 4],           // popularity / month by ration level
+  rationLabel: ['no rations', 'half rations', 'full rations', 'double rations'],
+  varietyPop: 1,                       // per extra kind of food eaten (bread, dates, cheese, fish)
+  taxGold: { '-2': -0.8, '-1': -0.4, 0: 0, 1: 1.2, 2: 2.0, 3: 2.8 },   // gold a month: taxes per working person (the idle earn nothing to tax), gifts per head
+  taxPop: { '-2': 6, '-1': 3, 0: 1, 1: -1, 2: -3, 3: -6 },
+  hungerPop: -12, hungerMin: -3,       // popularity when nobody eats (in proportion to the missing rations), and for any shortage at all
+  hungerStop: 0.9, starveAt: 0.5, starveShare: 0.06, // newcomers stay away below this share of the rations; below starveAt, two months running, this share of the people leave
+  palmRegrow: 210,                     // seconds until a felled palm stands again
+  taxLabel: { '-2': 'generous gifts', '-1': 'small gifts', 0: 'no taxes', 1: 'low taxes', 2: 'average taxes', 3: 'high taxes' },
+  crowdPop: -3,                        // more people than housing
+  chapelServes: 16, faithPop: 3,       // full coverage = +3
+  cathedralServes: 120, cathedralPop: 2, // the cathedral: faith for many, and its feasts on top
+  universityPop: 1,                    // the university's scholars
+  wellServes: 20, waterPop: 2,         // full coverage = +2, some = +1
+  bathPop: 2, bathMax: 4,              // per bathhouse whose upkeep is paid
+  shrinePop: 3, shrineGold: 8,         // Shah-i-Zinda: pilgrims (popularity / month, gold / month); see MONUMENTS for the rest
+  minaretPop: 4,                       // Kalyan Minaret: call to prayer (popularity); its watch is in military.js
+  madrasaPop: 2, madrasaGold: 0,       // Mir-i-Arab Madrasa: scholars (popularity); its teaching speeds research (research.js)
+  stablesPop: 1,                       // the lord's stables (one counts)
+  immigrateAt: 50,
+  immSlow: 5, immFast: 1.5,            // seconds between arrivals at popularity 50 / 100
+  emiSlow: 6, emiFast: 2,              // seconds between departures at popularity 49 / 0
+  retry: 2.5,                          // base seconds a blocked worker waits before re-pathing
+};
+const SPEED = UNITS.peasant.speed;
+// Where the worker stands while working, inside the footprint: tiles from the building centre in the model's own frame
+// (before b.rot), the floor height there (render only) and which way he faces (sim angle, 0 = +x, PI/2 = +y).
+// Picked on the Tripo models with tools/preview/spots.html. Workplaces not listed are worked from outside
+// (woodcutters fell palms, farms walk their fields).
+export const WORK_SPOTS = {
+  quarry:     { x: 0.15, y: -0.1, h: 0.148, dir: -Math.PI / 2 },  // on the quarry floor, facing the rock face
+  ironmine:   { x: -0.05, y: 0.35, h: 0.131, dir: -Math.PI / 2 }, // at the shaft, between the ore carts
+  fishinghut: { x: -0.22, y: 0.5, h: 0.101, dir: Math.PI / 2 },   // end of the jetty, over the water
+  mill:       { x: -0.45, y: 0.3, h: 0.0, dir: -Math.PI / 2 },    // at the millstone and flour sacks
+  bakery:     { x: 0.12, y: 0.3, h: 0.108, dir: Math.PI },        // at the bread stall by the door
+  fletcher:   { x: -0.15, y: 0.15, h: 0.092, dir: Math.PI / 2 },  // at the workbench under the awning
+  spearmaker: { x: 0.05, y: 0.15, h: 0.107, dir: Math.PI / 2 },   // under the awning
+  blacksmith: { x: 0.05, y: 0.4, h: 0.093, dir: 0 },              // at the anvil
+  chaikhana:  { x: 1.35, y: -0.62, h: 0.12, dir: -Math.PI / 2 },               // at the samovar counter
+};
+export function workSpot(b) {
+  const sp = WORK_SPOTS[b.type]; if (!sp) return null;
+  const a = (b.rot || 0) * Math.PI / 2, c = cos(a), sn = sin(a);
+  return { x: b.x + b.w / 2 + sp.x * c + sp.y * sn, y: b.y + b.h / 2 - sp.x * sn + sp.y * c, h: sp.h, dir: sp.dir - a };
+}
+// ---------------------------------------------------------------- wheat fields
+// A wheat farm is a 2x2 farmhouse in the middle of its 4x4 plot; the 12 tiles around it are fields. Each field grows
+// from stubble (g = 0) to ripe wheat (g = 1); the farmer cuts ripe fields and they grow back. Fields live on the building.
+export const FIELD_GROW = 40;          // seconds from freshly cut to ripe
+const fieldGrow = (b) => (ECO[b.type] && ECO[b.type].grow) || FIELD_GROW;
+export function farmFields(b) {
+  if (b.fields && b.fields.length) return b.fields;
+  const f = [];
+  for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) {
+    if (x >= 1 && x <= b.w - 2 && y >= 1 && y <= b.h - 2) continue; // the farmhouse
+    f.push({ x: b.x + x, y: b.y + y, g: 0.45 + 0.15 * ((x * 7 + y * 3) % 4) }); // a new farm starts half grown, unevenly
+  }
+  b.fields = f; return f;
+}
+function growFields(state, dt) {
+  for (const b of state.buildings.values()) if (BUILDINGS[b.type] && BUILDINGS[b.type].fields) for (const fl of farmFields(b)) if (fl.g < 1) fl.g = Math.min(1, fl.g + dt / fieldGrow(b) * (b.irrigated ? IRR.farmBoost : 1) * (1 + RESEARCH.farming.per * rlvl(state, b.owner, 'farming')));
+}
+const GATHER = new Set(['woodcutter', 'quarry', 'datefarm', 'wheatfarm', 'teafarm', 'goatfarm', 'ironmine', 'saltpan', 'fishinghut']);
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+let OWN = PLAYER;                     // owner of the worker being stepped (set by the main loop)
+// the rival keeps one pooled store: every food is 'food', salt sells for gold
+const AI_RES = { dates: 'food', wheat: 'food', cheese: 'food', fish: 'food', bread: 'food', flour: 'food', salt: 'gold', tea: 'gold' };
+const aiKey = (r) => AI_RES[r] || r;
+function stock(state, res) { if (OWN === PLAYER) return state.res[res] || 0; const a = AIOF(state); return a ? a.res[aiKey(res)] || 0 : 0; }
+function addStock(state, res, n) {
+  if (OWN === PLAYER) { state.res[res] = (state.res[res] || 0) + n; return; }
+  const ai = AIOF(state); if (!ai) return; const k = aiKey(res); ai.res[k] = (ai.res[k] || 0) + n; (ai.made || (ai.made = {}))[k] = (ai.made[k] || 0) + n;
+}
+const workSpeed = (state, b) => (OWN !== PLAYER && AIOF(state) ? AIOF(state).prod || 1 : 1 - FEAR.work * (state.joy || 0)) * (storming(state) ? DESERT.stormWork : 1) * (b && b.irrigated ? IRR.farmBoost : 1) // irrigated farms work faster
+  * (b ? 1 + (RESEARCH_FOOD[b.type] ? RESEARCH.farming.per * rlvl(state, OWN, 'farming') : RESEARCH_TOOLS[b.type] ? RESEARCH.tools.per * rlvl(state, OWN, 'tools') : 0) : 1); // observatory research
+
+// ---------------------------------------------------------------- init / public API
+export function initEconomy(state) { for (const o of humansOf(state)) asHuman(state, o, () => initTown(state)); }
+function initTown(state) {
+  state.eco = {
+    monthT: 0, immT: 0, emiT: 0, foodCarry: 0,
+    workers: 0, arriving: 0, homing: new Set(), edge: null, edgeNav: -1,
+    advT: {},                                   // advisor cooldowns
+    produced: {}, lastMonth: null,              // stats
+  };
+  recount(state);
+}
+export function setTax(state, n) { state.pop.tax = clamp(Math.round(Number(n) || 0), -2, 3); }
+export function setRations(state, n) { state.pop.rations = clamp(Math.round(Number(n) || 0), 0, 3); }
+
+// [buy, sell] per lot of 5; the Trading Domes make every trade better
+export function tradePrice(state, res) {
+  const p = PRICES[res]; if (!p) return null;
+  const bz = hasBuilding(state, 'bazaar'), bk = RESEARCH.trade.per * rlvl(state, PLAYER, 'trade'); // university bookkeeping
+  const buy = Math.max(2, Math.round(p[0] * (bz ? BAZAAR_TRADE.buy : 1) * (1 - bk)));
+  return [buy, Math.min(buy - 1, Math.round(p[1] * (bz ? BAZAAR_TRADE.sell : 1) * (1 + bk)))]; // selling never pays what buying costs, whatever the bonuses
+}
+// the Trading Domes' caravan (one a season, every BAZAAR_TRADE.caravanEvery months): it buys a share of what you hold beyond a reserve (weapons stay in the armoury),
+// at the domes' prices
+const CARAVAN_KEEP = 60;
+function caravan(state) {
+  const res = state.res; let gold = 0; const sold = [];
+  for (const r in PRICES) {
+    if (WEAPONS.includes(r) || FOODS.includes(r)) continue; // weapons and food stay
+    const lots = Math.floor(Math.max(0, (res[r] || 0) - CARAVAN_KEEP) * BAZAAR_TRADE.caravan / 5); if (lots <= 0) continue;
+    const p = tradePrice(state, r); res[r] -= lots * 5; gold += lots * p[1]; sold.push(`${lots * 5} ${r}`);
+  }
+  if (!gold) return;
+  for (const b of state.buildings.values()) if (b.owner === PLAYER && b.type === 'bazaar') { emit(state, { type: 'caravan', x: b.x + b.w / 2, y: b.y + b.h / 2, gold }); break; }
+  res.gold += gold; pushMsg(state, `A caravan at the Trading Domes bought ${sold.slice(0, 3).join(', ')}${sold.length > 3 ? '…' : ''} for ${gold} gold.`, 'good');
+}
+export function trade(state, res, amount) {
+  const price = tradePrice(state, res);
+  if (!price) return { ok: false, reason: 'Cannot trade that' };
+  if (!Number.isFinite(amount) || amount === 0 || amount % 5 !== 0) return { ok: false, reason: 'Trade in lots of 5' };
+  if (!hasBuilding(state, 'market') && !hasBuilding(state, 'bazaar')) return { ok: false, reason: 'Build a market first' };
+  const lots = Math.abs(amount) / 5;
+  if (amount > 0) {
+    const cost = price[0] * lots;
+    if (state.res.gold < cost) return { ok: false, reason: 'Not enough gold' };
+    const st = Object.keys(STORES).find((k) => STORES[k].goods.includes(res)); // bought goods need room in the store that keeps them
+    if (st) {
+      const cap = storeCap(state, st), name = BUILDINGS[st].label.toLowerCase();
+      if (!cap) return { ok: false, reason: st === 'armoury' ? 'Build an armoury to store weapons' : `Build a ${name} first` };
+      if (storeUsed(state, st) + amount > cap) return { ok: false, reason: `The ${name} is full` };
+    }
+    state.res.gold -= cost; state.res[res] += amount;
+  } else {
+    if ((state.res[res] || 0) < -amount) return { ok: false, reason: 'Not enough ' + res };
+    state.res[res] += amount; state.res.gold += price[1] * lots;
+  }
+  return { ok: true };
+}
+
+/** Total civilians: idle + employed. */
+export function population(state) { return state.pop.idle + (state.eco.workers || 0); }
+
+export function getPopularityBreakdown(state) {
+  const n = population(state);
+  return factors(state, n, foodPlan(state, n)).list;
+}
+
+// ---------------------------------------------------------------- helpers
+function hasBuilding(state, type) { for (const b of state.buildings.values()) if (b.owner === PLAYER && b.type === type) return true; return false; }
+function nearest(state, type, x, y) {
+  let best = null, bd = 1e9;
+  for (const b of state.buildings.values()) {
+    if (b.owner !== OWN || b.type !== type) continue;
+    const d = Math.abs(b.x + b.w / 2 - x) + Math.abs(b.y + b.h / 2 - y);
+    if (d < bd) { bd = d; best = b; }
+  }
+  return best;
+}
+function advise(state, key, text, kind = 'warn', cooldown = 45) {
+  if (OWN !== PLAYER) return;
+  const a = state.eco.advT;
+  if (a[key] !== undefined && state.time - a[key] < cooldown) return;
+  a[key] = state.time; pushMsg(state, text, kind); emit(state, { type: 'advise', key });
+}
+function setSt(u, st) { u.st = st; u.t = 0; u.path = null; u.pathI = 0; u.arrived = false; u.tgt = 0; }
+function face(u, b) { const dx = b.x + b.w / 2 - u.x, dy = b.y + b.h / 2 - u.y; if (dx || dy) u.dir = atan2(dy, dx); }
+
+// Walk towards a goal. Returns 1 = there, 0 = on the way, -1 = no route (unit now waits a few seconds).
+function travel(state, u, dt, tx, ty, opts) {
+  if (u.arrived) return 1;
+  if (u.path) {
+    const p = u.path[u.pathI];
+    if (p && !tileCost(state, Math.floor(p[0]), Math.floor(p[1]), OWN)) { u.path = null; u.anim = 'idle'; return 0; } // route got blocked: re-path next tick
+    if (moveAlong(u, dt, SPEED)) { u.arrived = true; return 1; }
+    return 0;
+  }
+  if (!u.inside && !tileCost(state, Math.floor(u.x), Math.floor(u.y), OWN)) { // stuck on a blocked tile (a building went up on his doorstep): step off it
+    const free = freeTileNear(state, u.x, u.y); if (free) { u.x = free[0]; u.y = free[1]; }
+  }
+  const p = findPath(state, u.x, u.y, tx, ty, OWN === PLAYER ? opts : Object.assign({ owner: OWN }, opts));
+  if (!p) { u.wait = ECO.retry + rand(state) * 2; u.anim = 'idle'; u.fails = (u.fails || 0) + 1; return -1; }
+  u.fails = 0;
+  if (!p.length) { u.arrived = true; return 1; }
+  u.path = p; u.pathI = 0;
+  return 0;
+}
+// Walk next to the nearest player building of `type`. Returns it once the unit stands beside it, else null.
+function goType(state, u, dt, type) {
+  let tb = u.tgt ? state.buildings.get(u.tgt) : null;
+  if (!tb || (tb.type !== type && !(OWN !== PLAYER && tb.type === 'keep')) || tb.owner !== OWN) {
+    tb = nearest(state, type, u.x, u.y) || (OWN !== PLAYER ? keepOf(state) : null); // the rival stores at his keep until he has a stockpile
+    u.path = null; u.arrived = false; u.tgt = tb ? tb.id : 0;
+    if (!tb) {
+      u.wait = 3; u.anim = 'idle';
+      advise(state, 'no' + type, `Your workers have no ${BUILDINGS[type].label.toLowerCase()} to use. Build one!`, 'bad', 30);
+      return null;
+    }
+  }
+  const r = travel(state, u, dt, tb.x, tb.y, { building: tb });
+  if (r === -1) advise(state, 'blocked', 'Some workers cannot reach their destination. Leave a gap or build a gatehouse.', 'warn', 60);
+  if (r !== 1) return null;
+  face(u, tb); return tb;
+}
+function goJob(state, u, dt, b) {
+  const r = travel(state, u, dt, b.x, b.y, { building: b });
+  if (r === -1) advise(state, 'blocked', 'Some workers cannot reach their destination. Leave a gap or build a gatehouse.', 'warn', 60);
+  if (r !== 1) return false;
+  face(u, b); return true;
+}
+// walk straight (no pathing: the footprint is blocked) toward x,y; true once there
+function stepStraight(u, dt, x, y) {
+  const dx = x - u.x, dy = y - u.y, d = hypot(dx, dy), st = SPEED * 0.75 * dt;
+  if (d <= st || d < 0.02) { u.x = x; u.y = y; return true; }
+  u.x += dx / d * st; u.y += dy / d * st; u.dir = atan2(dy, dx); u.anim = 'walk';
+  return false;
+}
+// go to the building, then step inside to its work spot (where it has one)
+function goWork(state, u, dt, b) {
+  const sp = workSpot(b);
+  if (!sp) return goJob(state, u, dt, b);
+  if (u.inside === b.id) return true;
+  if (!u.entering) { if (!goJob(state, u, dt, b)) return false; u.entering = true; u.door = [u.x, u.y]; }
+  const there = stepStraight(u, dt, sp.x, sp.y);
+  u.floorH = hypot(sp.x - u.x, sp.y - u.y) < 0.3 ? sp.h : 0;
+  if (!there) return false;
+  u.entering = false; u.inside = b.id; u.floorH = sp.h; u.dir = sp.dir;
+  return true;
+}
+// back out through the spot he came in by; true once outside
+function leave(u, dt) {
+  if (!u.inside && !u.entering) return true;
+  const d = u.door || [u.x, u.y];
+  if (hypot(d[0] - u.x, d[1] - u.y) < 0.3) u.floorH = 0;
+  if (!stepStraight(u, dt, d[0], d[1])) return false;
+  u.inside = 0; u.entering = false; u.floorH = 0; u.path = null; u.arrived = false;
+  return true;
+}
+
+function deposit(state, u) {
+  const res = u.carrying, n = u.load || 0;
+  if (res && n > 0) {
+    addStock(state, res, n);
+    if (OWN === PLAYER) state.eco.produced[res] = (state.eco.produced[res] || 0) + n;
+    emit(state, { type: 'deliver', res, x: u.x, y: u.y });
+  }
+  u.carrying = null; u.load = 0;
+}
+function haul(state, u, dt, destType, next) {
+  if (!leave(u, dt)) return;
+  if (u.load > 0 && WEAPONS.includes(u.carrying)) { // weapons: only the armoury takes them (a rival lord without one uses his stockpile)
+    if (storeCap(state, 'armoury', OWN) > 0) destType = 'armoury';
+    else if (OWN === PLAYER) { u.wait = 2; u.anim = 'idle'; advise(state, 'noarmoury', 'Your weapon makers have nowhere to put their work. Build an armoury!', 'warn', 40); return; }
+  }
+  if (!goType(state, u, dt, destType)) return;
+  if (OWN === PLAYER && STORES[destType] && u.load > 0 && storeUsed(state, destType) + u.load > storeCap(state, destType)) { // full: wait with the load
+    u.wait = 2; u.anim = 'idle';
+    advise(state, 'full' + destType, destType === 'granary' ? 'The granary is full! Build another granary.' : destType === 'armoury' ? 'The armoury is full! Build another armoury.' : 'The stockpile is full! Build another stockpile next to it.', 'warn', 40);
+    return;
+  }
+  deposit(state, u); setSt(u, next);
+}
+
+// nearest standing palm to the worker's hut that this worker has not found unreachable
+function pickTree(state, u, b) {
+  const { terrain, trees } = state.map, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  let best = -1, bd = 1e9;
+  for (let i = 0; i < terrain.length; i++) {
+    if (terrain[i] !== TERRAIN.PALM || trees[i] <= 0) continue;
+    if (u.bad && u.bad.includes(i)) continue;
+    const dx = (i % MAP_W) + 0.5 - cx, dy = ((i / MAP_W) | 0) + 0.5 - cy, d = dx * dx + dy * dy;
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------- worker state machines
+function stepGatherer(state, u, b, dt) {
+  const cfg = ECO[b.type];
+  if (u.st === 'haul') { haul(state, u, dt, cfg.dest, 'start'); return; }
+  if (b.type === 'woodcutter') {
+    const { terrain, trees } = state.map;
+    if (u.st === 'work') {
+      if (terrain[u.tree] !== TERRAIN.PALM) { u.tree = -1; setSt(u, 'start'); return; }   // someone else felled it
+      u.anim = 'work'; u.t += dt;
+      if (u.t >= cfg.time / workSpeed(state, b)) {
+        const i = u.tree; trees[i] = Math.max(0, trees[i] - cfg.treeCost);
+        if (trees[i] <= 0) { setTerrain(state, i % MAP_W, (i / MAP_W) | 0, TERRAIN.SAND); u.tree = -1; (state.palms || (state.palms = [])).push([i, state.time + ECO.palmRegrow * (0.85 + rand(state) * 0.3)]); }
+        u.carrying = cfg.out; u.load = cfg.amount; setSt(u, 'haul');
+      }
+      return;
+    }
+    // 'start': choose a palm and walk to it
+    if (u.tree === undefined || u.tree < 0 || terrain[u.tree] !== TERRAIN.PALM) {
+      u.tree = pickTree(state, u, b); u.path = null; u.arrived = false;
+      if (u.tree < 0) {
+        if (u.bad && u.bad.length) { u.bad.length = 0; u.wait = 3; }
+        else { u.wait = 6; advise(state, 'notrees', 'A woodcutter has run out of palms to fell.', 'warn', 90); }
+        u.anim = 'idle'; return;
+      }
+    }
+    const tx = u.tree % MAP_W, ty = (u.tree / MAP_W) | 0;
+    const r = travel(state, u, dt, tx, ty, { adjacent: true });
+    if (r === 1) { // next to the tile: step up to the trunk itself, then swing
+      const [px, py] = trunkAt(tx, ty), dx = u.x - px, dy = u.y - py, d = hypot(dx, dy) || 1;
+      if (d > 0.36 && !stepStraight(u, dt, px + dx / d * 0.34, py + dy / d * 0.34)) return;
+      u.dir = atan2(py - u.y, px - u.x); u.bad = null; const t = u.tree; setSt(u, 'work'); u.tree = t;
+    }
+    else if (r === -1) { (u.bad || (u.bad = [])).push(u.tree); if (u.bad.length > 6) u.bad.shift(); else u.wait = 0.2; u.tree = -1; }
+    return;
+  }
+  if (b.type === 'quarry' || cfg.atBuilding) {
+    if (u.st === 'work') {
+      u.anim = 'work'; u.t += dt;
+      if (u.t >= cfg.time / workSpeed(state, b)) { u.carrying = cfg.out; u.load = cfg.amount; setSt(u, 'haul'); }
+      return;
+    }
+    if (goWork(state, u, dt, b)) setSt(u, 'work');
+    return;
+  }
+  if (BUILDINGS[b.type].fields) { // wheat farm: walk to a ripe field, cut it with the sickle, after a few fields haul the sheaves
+    const fields = farmFields(b);
+    if (u.st === 'work') {
+      const fl = fields[u.fi];
+      if (!fl || fl.g < 1) { u.fi = undefined; setSt(u, 'start'); return; }
+      u.anim = 'work'; u.t += dt;
+      if (u.t >= cfg.time / workSpeed(state, b)) {
+        fl.g = 0; u.fi = undefined; u.spot = (u.spot || 0) + 1;
+        if (u.spot >= cfg.spots) { u.spot = 0; u.carrying = cfg.out; u.load = cfg.amount; setSt(u, 'haul'); }
+        else setSt(u, 'start');
+      }
+      return;
+    }
+    if (u.fi === undefined || !fields[u.fi] || fields[u.fi].g < 1) {
+      let best = -1, bd = 1e9;
+      for (let i = 0; i < fields.length; i++) { const fl = fields[i]; if (fl.g < 1) continue; const d = Math.abs(fl.x + 0.5 - u.x) + Math.abs(fl.y + 0.5 - u.y); if (d < bd) { bd = d; best = i; } }
+      if (best < 0) { // nothing ripe: bring in what was cut so far, else wait for the wheat to grow
+        if (u.spot) { u.carrying = cfg.out; u.load = Math.round(cfg.amount * u.spot / cfg.spots); u.spot = 0; setSt(u, 'haul'); }
+        else { u.wait = 1.5; u.anim = 'idle'; }
+        return;
+      }
+      u.fi = best; u.path = null; u.arrived = false;
+    }
+    const fl = fields[u.fi], r = travel(state, u, dt, fl.x, fl.y, {});
+    if (r === 1) { const fi = u.fi; setSt(u, 'work'); u.fi = fi; u.dir = atan2(fl.y + 0.5 - u.y, fl.x + 0.5 - u.x); }
+    else if (r === -1) { u.fi = undefined; advise(state, 'blocked', 'Some workers cannot reach their destination. Leave a gap or build a gatehouse.', 'warn', 60); }
+    return;
+  }
+  // farms: tend several spots inside the field, then carry the harvest away
+  if (u.st === 'work') {
+    u.anim = 'work'; u.t += dt;
+    if (u.t >= cfg.time / workSpeed(state, b)) {
+      u.spot = (u.spot || 0) + 1;
+      if (u.spot >= cfg.spots) { u.spot = 0; u.carrying = cfg.out; u.load = cfg.amount; setSt(u, 'haul'); }
+      else { setSt(u, 'start'); u.fx = undefined; }
+    }
+    return;
+  }
+  if (u.fx === undefined) { u.fx = b.x + Math.floor(rand(state) * b.w); u.fy = b.y + Math.floor(rand(state) * b.h); u.path = null; u.arrived = false; }
+  const r = travel(state, u, dt, u.fx, u.fy, {});
+  if (r === 1) { setSt(u, 'work'); u.fx = undefined; }
+  else if (r === -1) { u.fx = undefined; advise(state, 'blocked', 'Some workers cannot reach their destination. Leave a gap or build a gatehouse.', 'warn', 60); }
+}
+
+// the chaikhana keeper: fetch tea from the stockpile, pour it into the teahouse's urns, then serve until they run low
+function stepChaikhana(state, u, b, dt) {
+  const cfg = ECO.chaikhana; b.tea = b.tea || 0;
+  switch (u.st) {
+    case 'bring':
+      if (goWork(state, u, dt, b)) { b.tea = Math.min(cfg.cap, b.tea + (u.load || 0)); u.carrying = null; u.load = 0; setSt(u, 'work'); }
+      return;
+    case 'work': // serving tea at the samovar
+      u.anim = 'work'; u.t += dt;
+      if (u.t >= 6 && b.tea <= cfg.cap - cfg.batch) setSt(u, 'start');
+      return;
+    default: {
+      if (b.tea > cfg.cap - cfg.batch) { if (goWork(state, u, dt, b)) setSt(u, 'work'); return; }
+      if (!leave(u, dt)) return;
+      if (!goType(state, u, dt, cfg.src)) return;
+      const n = Math.min(cfg.batch, Math.floor(stock(state, 'tea')), cfg.cap - Math.floor(b.tea));
+      if (n < 1) { u.wait = 2; u.anim = 'idle'; if (OWN === PLAYER) advise(state, 'notea', 'The chaikhana has run out of tea. Build a tea garden or buy tea at the market.', 'warn', 60); return; }
+      if (OWN === PLAYER) state.res.tea -= n; else AIOF(state).res[aiKey('tea')] -= n;
+      u.carrying = 'tea'; u.load = n; setSt(u, 'bring');
+    }
+  }
+}
+export function teaInfo(state) { return teaService(state, population(state), false); }
+// monthly: each chaikhana with tea serves up to cfg.serves people; coverage of the whole town sets the bonus
+function teaService(state, n, drink) {
+  const cfg = ECO.chaikhana; let served = 0, houses = 0, dry = 0;
+  for (const b of state.buildings.values()) {
+    if (b.owner !== PLAYER || b.type !== 'chaikhana') continue;
+    houses++;
+    const left = Math.max(0, n - served), want = Math.min(cfg.serves, left), have = Math.floor((b.tea || 0) / cfg.perGuest + 1e-9);
+    const s = Math.min(want, have);
+    if (!s && want) dry++;
+    served += s;
+    if (drink && s) b.tea = Math.max(0, (b.tea || 0) - s * cfg.perGuest);
+  }
+  const cover = n > 0 ? Math.min(1, served / n) : 0;
+  return { houses, served, dry, cover, value: served ? Math.max(1, Math.round(cfg.pop * cover)) : 0 };
+}
+
+function stepProcessor(state, u, b, dt) {
+  const cfg = ECO[b.type];
+  switch (u.st) {
+    case 'haul': haul(state, u, dt, cfg.dest, 'start'); return;
+    case 'bring':
+      if (goWork(state, u, dt, b)) { u.carrying = null; setSt(u, 'work'); }
+      return;
+    case 'work':
+      u.anim = 'work'; u.t += dt;
+      if (u.t >= cfg.time * Math.max(0.5, u.load / cfg.batch) / workSpeed(state, b)) {
+        u.load = Math.floor(u.load / cfg.inPer) * cfg.outPer; u.carrying = cfg.out; setSt(u, 'haul');
+      }
+      return;
+    default: { // 'start': fetch input from storage
+      if (!goType(state, u, dt, cfg.src)) return;
+      const have = Math.floor(stock(state, cfg.in));
+      const n = Math.min(cfg.batch, have - (have % cfg.inPer));
+      if (n < cfg.inPer) { u.wait = 1; u.anim = 'idle'; return; }   // nothing to process yet: wait at the store
+      if (OWN === PLAYER) state.res[cfg.in] -= n; else AIOF(state).res[aiKey(cfg.in)] -= n; u.carrying = cfg.in; u.load = n; setSt(u, 'bring');
+    }
+  }
+}
+
+// Workers run for the campfire when raiders come close, and go back once their workplace is clear.
+const FLEE_NEAR = 4.5, SAFE_DIST = 8;
+function enemyNear(state, x, y, r) {
+  for (const e of state.units.values()) if (e.owner !== OWN && state.team[e.owner] !== state.team[OWN] && e.kind !== 'peasant' && Math.abs(e.x - x) < r && Math.abs(e.y - y) < r && hypot(e.x - x, e.y - y) < r) return true;
+  return false;
+}
+// no raiders around the campfire: people gather there and set out to work from it (checked twice a second)
+const CAMP_R = 9;
+function campSafe(state) {
+  const e = state.eco, cf = state.campfire; if (!cf) return true;
+  if (e.campT === undefined || state.time - e.campT >= 0.5 || state.time < e.campT) { const own = OWN; OWN = PLAYER; e.campT = state.time; e.campOk = !enemyNear(state, cf.x + 0.5, cf.y + 0.5, CAMP_R); OWN = own; }
+  return e.campOk;
+}
+function fleeCheck(state, u, b, dt) {
+  u.dangerT = (u.dangerT || 0) - dt;
+  if (u.dangerT <= 0) {
+    u.dangerT = 0.5;
+    if (!u.fleeing) {
+      if (enemyNear(state, u.x, u.y, FLEE_NEAR)) {
+        u.fleeing = true; setSt(u, 'flee'); u.wait = 0; u.inside = 0; u.entering = false; u.floorH = 0;
+        advise(state, 'flee', 'Raiders are attacking your workers! They ran to the campfire — send soldiers to clear the area.', 'warn', 30);
+      }
+    } else if (!enemyNear(state, u.x, u.y, FLEE_NEAR) && !enemyNear(state, b.x + b.w / 2, b.y + b.h / 2, SAFE_DIST)) {
+      u.fleeing = false; setSt(u, 'start');
+    }
+  }
+  if (!u.fleeing) return false;
+  const k = keepOf(state), toFire = !k || (OWN === PLAYER && state.campfire && campSafe(state)); // raiders at the fire itself: in through the keep's door
+  if (u.toFire !== toFire) { u.toFire = toFire; u.path = null; u.arrived = false; }
+  if (toFire && state.campfire && OWN === PLAYER) travel(state, u, dt, state.campfire.x, state.campfire.y); else if (k) travel(state, u, dt, k.x, k.y, { building: k });
+  if (u.arrived) {
+    u.anim = 'idle';
+    if (!toFire && OWN === PLAYER) { b.worker = null; state.pop.idle++; state.units.delete(u.id); } // safe behind the keep's walls: back to work once it is quiet (staffing)
+  }
+  return true;
+}
+function keepOf(state) { return state.buildings.get(state.keepId[OWN]); }
+function stepWalker(state, u, dt) { // 'home' (laid-off worker walking back) or 'arrive' (immigrant walking in): both go to the campfire
+  const k = keepOf(state), cf = OWN === PLAYER ? state.campfire : null;
+  let done = !k && !cf;
+  if (cf) { const r = travel(state, u, dt, cf.x, cf.y); done = r === 1 || (r === -1 && u.fails >= 2); }
+  else if (k) { const r = travel(state, u, dt, k.x, k.y, { building: k }); done = r === 1 || (r === -1 && u.fails >= 2); }
+  if (!done) return;
+  if (OWN !== PLAYER) { const ai = AIOF(state); if (u.st === 'home' && ai) ai.idle++; state.units.delete(u.id); return; }
+  if (u.st === 'arrive') state.pop.idle++;
+  state.eco.homing.delete(u.id);
+  state.units.delete(u.id);
+}
+
+// ---------------------------------------------------------------- hiring / bookkeeping
+function spawnPoint(state, b) {
+  const cf = state.campfire;
+  if (cf) { // workers set out from the campfire, from a spot on the ring around it
+    const a = rand(state) * Math.PI * 2;
+    return [cf.x + 0.5 + cos(a) * 0.9, cf.y + 0.5 + sin(a) * 0.9];
+  }
+  const k = keepOf(state); if (!k) return null;
+  const tx = b ? b.x + b.w / 2 : k.x + k.w / 2, ty = b ? b.y + b.h / 2 : k.y + k.h + 2;
+  let best = null, bd = 1e9;
+  for (let y = k.y - 1; y <= k.y + k.h; y++) for (let x = k.x - 1; x <= k.x + k.w; x++) {
+    if (x >= k.x && x < k.x + k.w && y >= k.y && y < k.y + k.h) continue;
+    if (!tileCost(state, x, y, PLAYER)) continue;
+    const d = hypot(x + 0.5 - tx, y + 0.5 - ty);
+    if (d < bd) { bd = d; best = [x + 0.5, y + 0.5]; }
+  }
+  return best || [k.x + k.w / 2, k.y + k.h / 2];
+}
+// the walkable tile at the keep's front, nearest the campfire: where people come out of the castle
+function keepDoor(state) {
+  const k = keepOf(state); if (!k) return null;
+  const cf = OWN === PLAYER ? state.campfire : null, tx = cf ? cf.x + 0.5 : k.x + k.w / 2, ty = cf ? cf.y + 0.5 : k.y + k.h + 2;
+  let best = null, bd = 1e9;
+  for (let y = k.y - 1; y <= k.y + k.h; y++) for (let x = k.x - 1; x <= k.x + k.w; x++) {
+    if (x >= k.x && x < k.x + k.w && y >= k.y && y < k.y + k.h) continue;
+    if (!tileCost(state, x, y, OWN)) continue;
+    const d = hypot(x + 0.5 - tx, y + 0.5 - ty);
+    if (d < bd) { bd = d; best = [x + 0.5, y + 0.5]; }
+  }
+  if (best) { // start right at the facade, so they visibly step out of the gate
+    const kx = k.x + k.w / 2, ky = k.y + k.h / 2, dx = kx - best[0], dy = ky - best[1], l = hypot(dx, dy) || 1;
+    best = [best[0] + dx / l * 0.42, best[1] + dy / l * 0.42];
+  }
+  return best;
+}
+function hire(state, b) {
+  const p = spawnPoint(state, b); if (!p) return;
+  const u = spawnUnit(state, 'peasant', PLAYER, p[0], p[1], { job: b.id, st: 'start', t: 0, load: 0, wait: 0, arrived: false, tgt: 0, fails: 0 });
+  b.worker = u.id; state.pop.idle--;
+}
+// The rival lord's people: a pool of idle peasants (state.ai.idle) that grows toward his housing, one newcomer at a time.
+// Each empty enemy workplace takes one; they step out of the red keep and walk to work. Killed workers are lost.
+const AI_ARRIVE = 4;                 // seconds between newcomers at prod 1 (a popular player gets one every 3-4 s)
+function aiStaffing(state, dt) {
+  const ai = AIOF(state); if (!ai || ai.dead || !state.buildings.has(state.keepId[OWN])) return;
+  if (!(ai.idle >= 0)) ai.idle = ai.peasants0 || 4;
+  let housing = 0, workers = 0;
+  for (const b of state.buildings.values()) {
+    if (b.owner !== OWN) continue;
+    const def = BUILDINGS[b.type];
+    if (def.housing) housing += def.housing;
+    if (!def.workers) continue;
+    if (b.worker && !state.units.has(b.worker)) { b.worker = null; ai.killed = (ai.killed || 0) + 1; }
+    if (b.worker) { workers++; continue; }
+    if (ai.idle >= 1) {
+      const p = keepDoor(state); if (!p) continue;
+      const u = spawnUnit(state, 'peasant', OWN, p[0], p[1], { job: b.id, st: 'start', t: 0, load: 0, wait: 0, arrived: false, tgt: 0, fails: 0 });
+      b.worker = u.id; ai.idle--; workers++;
+    }
+  }
+  ai.workers = workers; ai.housing = housing;
+  ai.immT = (ai.immT || 0) + dt * (ai.prod || 1);
+  if (ai.immT >= AI_ARRIVE) { ai.immT = 0; if (workers + ai.idle < housing) ai.idle++; }
+}
+
+function layOff(state, u) { // building gone: back to the idle pool at once; the figure walks home and disappears
+  u.inside = 0; u.entering = false; u.floorH = 0;
+  if (OWN !== PLAYER) { u.job = 0; u.carrying = null; u.load = 0; u.wait = 0; setSt(u, 'home'); return; } // counted back in when he reaches the keep
+  u.job = 0; u.carrying = null; u.load = 0; u.wait = 0; setSt(u, 'home');
+  state.pop.idle++; state.eco.homing.add(u.id);
+}
+
+function recount(state) {
+  let max = 0, workers = 0;
+  for (const b of state.buildings.values()) {
+    if (b.owner !== PLAYER) continue;
+    const def = BUILDINGS[b.type];
+    if (def.housing) max += def.housing;
+    if (def.workers && b.worker && state.units.has(b.worker)) workers++;
+  }
+  state.pop.max = max; state.eco.workers = workers; state.pop.workers = workers;
+}
+
+function staffing(state) {
+  const eco = state.eco, pop = state.pop;
+  // people who were walking home and got killed are lost
+  if (eco.homing.size) for (const id of eco.homing) if (!state.units.has(id)) { eco.homing.delete(id); if (pop.idle > 0) pop.idle--; }
+  let vacant = 0, lost = 0; const safe = campSafe(state); // raiders at the campfire: nobody sets out, everyone shelters in the keep
+  for (let pass = 0; pass < 2; pass++) { // food producers get first pick of the idle pool
+    for (const b of state.buildings.values()) {
+      if (b.owner !== PLAYER) continue;
+      const def = BUILDINGS[b.type];
+      if (!def.workers || (def.cat === 'food') !== (pass === 0)) continue;
+      if (b.worker && !state.units.has(b.worker)) { b.worker = null; lost++; b.hireAt = state.time + 8; }
+      if (b.worker || !safe || (b.hireAt || 0) > state.time) continue;
+      if (pop.idle < 1) { vacant++; continue; }
+      if (enemyNear(state, b.x + b.w / 2, b.y + b.h / 2, SAFE_DIST)) { b.hireAt = state.time + 2; continue; } // not while raiders stand at the workplace
+      hire(state, b);
+    }
+  }
+  if (lost) advise(state, 'killed', lost > 1 ? 'Workers have been killed!' : 'A worker has been killed!', 'bad', 15);
+  if (!safe && pop.idle >= 1) advise(state, 'shelter', 'Raiders at the campfire! Your people shelter in the keep and wait for your soldiers.', 'bad', 40);
+  if (vacant) advise(state, 'vacant', `${vacant} workplace${vacant > 1 ? 's stand' : ' stands'} empty. You need more people.`, 'warn', 60);
+  eco.vacant = vacant;
+}
+
+// ---------------------------------------------------------------- food / popularity
+function foodPlan(state, n) {
+  const pop = state.pop, r = clamp(pop.rations | 0, 0, 3);
+  const need = n * ECO.rationFood[r] + state.eco.foodCarry, want = Math.floor(need + 1e-9);
+  const have = FOODS.map((f) => Math.max(0, Math.floor(state.res[f] || 0)));
+  const eat = Math.min(want, have.reduce((a, b) => a + b, 0));
+  // spread the meal over every food in store, one portion at a time from the fullest pile
+  const take = FOODS.map(() => 0); let left = eat;
+  while (left > 0) { // equal shares; a pile too small for its share is emptied and the rest is shared again
+    const open = FOODS.map((f, i) => i).filter((i) => have[i] > take[i]); if (!open.length) break;
+    const share = Math.max(1, Math.floor(left / open.length));
+    for (const i of open) { if (left <= 0) break; const n = Math.min(share, have[i] - take[i], left); take[i] += n; left -= n; }
+  }
+  const eats = {}; FOODS.forEach((f, i) => { eats[f] = take[i]; });
+  const kinds = take.filter((v) => v > 0).length;
+  return { r, need, want, eat, eats, kinds, eb: eats.bread || 0, ed: eats.dates || 0, ratio: want > 0 ? eat / want : 1 };
+}
+function factors(state, n, plan) {
+  const pop = state.pop, list = [];
+  const r = plan.r, full = ECO.rationPop[r];
+  const food = plan.ratio >= 1 ? full : Math.min(ECO.hungerMin, Math.round(ECO.hungerPop * (1 - plan.ratio) + full * plan.ratio));
+  list.push({ label: plan.ratio < 1 ? (plan.eat > 0 ? 'Food (running short)' : 'Food (none left)') : `Food (${ECO.rationLabel[r]})`, value: food });
+  list.push({ label: plan.kinds > 1 ? `Food variety (${plan.kinds} kinds)` : 'Food variety', value: Math.max(0, plan.kinds - 1) * ECO.varietyPop });
+  const tax = clamp(pop.tax | 0, -2, 3);
+  list.push({ label: `Tax (${ECO.taxLabel[tax]})`, value: ECO.taxPop[tax] });
+  list.push({ label: n > pop.max ? 'Housing (overcrowded)' : 'Housing', value: n > pop.max ? ECO.crowdPop : 0 });
+  let chapels = 0, cath = 0; for (const b of state.buildings.values()) if (b.owner === PLAYER) { if (b.type === 'chapel') chapels++; else if (b.type === 'cathedral') cath++; }
+  const served = chapels * ECO.chapelServes + cath * ECO.cathedralServes;
+  list.push({ label: 'Faith', value: served ? Math.max(1, Math.round(ECO.faithPop * Math.min(1, served / Math.max(1, n)))) : 0 });
+  if (cath) list.push({ label: 'Cathedral feasts', value: ECO.cathedralPop });
+  let wells = 0, baths = 0; for (const b of state.buildings.values()) if (b.owner === PLAYER) { if (b.type === 'well') wells++; else if (b.type === 'bathhouse') baths++; }
+  if (wells) list.push({ label: 'Fresh water', value: wells * ECO.wellServes >= n ? ECO.waterPop : 1 });
+  if (baths) { const paid = Math.min(baths, Math.floor((state.res.gold || 0) / BUILDINGS.bathhouse.upkeep)); list.push({ label: paid < baths ? 'Bathhouses (unpaid)' : 'Bathhouses', value: Math.min(ECO.bathMax, paid * ECO.bathPop) }); }
+  if (state.joy) list.push({ label: state.joy > 0 ? 'Gardens' : 'Dungeons (fear)', value: state.joy * FEAR.pop });
+  const tea = teaService(state, n, false);
+  if (tea.houses) list.push({ label: tea.served ? `Tea (${Math.round(tea.cover * 100)}% served)` : 'Tea (none to serve)', value: tea.value });
+  let stables = false; for (const b of state.buildings.values()) if (b.owner === PLAYER && b.type === 'stables') { stables = true; break; }
+  if (stables) list.push({ label: 'Royal Stables', value: ECO.stablesPop });
+  if (hasBuilding(state, 'shahizinda')) list.push({ label: 'Shah-i-Zinda pilgrims', value: ECO.shrinePop });
+  if (hasBuilding(state, 'kalyan')) list.push({ label: 'Kalyan Minaret', value: ECO.minaretPop });
+  if (hasBuilding(state, 'madrasa')) list.push({ label: 'Madrasa scholars', value: ECO.madrasaPop });
+  if (hasBuilding(state, 'university')) list.push({ label: 'University scholars', value: ECO.universityPop });
+  let total = 0; for (const f of list) total += f.value;
+  return { list, total };
+}
+
+// gold a month at the present tax: working people pay, the idle do not; gifts go to everyone
+export function taxIncome(state) { const t = clamp(state.pop.tax | 0, -2, 3); return Math.round((t > 0 ? state.eco.workers || 0 : population(state)) * ECO.taxGold[t]); }
+// what weighs most on the people's mood right now, in words: 'average taxes (-3), not enough food (-5)'
+function grievances(list) {
+  const bad = list.filter((f) => f.value < 0).sort((a, b) => a.value - b.value).slice(0, 2);
+  return bad.map((f) => `${(/^Tax \((.*)\)$/.exec(f.label) || [0, /^Food/.test(f.label) ? 'not enough food' : /^Housing/.test(f.label) ? 'too few hovels' : f.label.toLowerCase()])[1]} (${f.value})`).join(' and ');
+}
+// felled palms grow back where nothing was built meanwhile
+function regrowPalms(state) {
+  if (!state.palms && state.eco.palms) state.palms = state.eco.palms; // an older save
+  const q = state.palms; if (!q || !q.length) return;
+  const { terrain, trees, occ } = state.map; let n = 0;
+  for (let k = q.length - 1; k >= 0; k--) {
+    const [i, t] = q[k]; if (state.time < t) continue;
+    if (terrain[i] === TERRAIN.SAND && occ[i]) { q[k][1] = state.time + 60; continue; }
+    q.splice(k, 1); if (terrain[i] !== TERRAIN.SAND) continue;
+    terrain[i] = TERRAIN.PALM; trees[i] = 24; n++;
+  }
+  if (n) { state.mapVersion++; state.navVersion++; }
+}
+
+function monthly(state) {
+  if (PLAYER === humansOf(state)[0]) greenDesert(state); // the sand along watered canals turns green (once, however many play)
+  const eco = state.eco, pop = state.pop, res = state.res, n = population(state);
+  const plan = foodPlan(state, n), f = factors(state, n, plan);
+  // eat
+  for (const k in plan.eats) res[k] -= plan.eats[k];
+  teaService(state, n, true); // the chaikhanas pour this month's tea
+  // bathhouse upkeep
+  let baths = 0; for (const b of state.buildings.values()) if (b.owner === PLAYER && b.type === 'bathhouse') baths++;
+  if (baths) res.gold = Math.max(0, res.gold - Math.min(baths, Math.floor(res.gold / BUILDINGS.bathhouse.upkeep)) * BUILDINGS.bathhouse.upkeep);
+  if (hasBuilding(state, 'shahizinda')) res.gold += ECO.shrineGold; // pilgrims' offerings
+  if (hasBuilding(state, 'madrasa')) res.gold += ECO.madrasaGold; // the madrasa's endowment (waqf)
+  if (hasBuilding(state, 'bazaar') && (eco.caravanM = (eco.caravanM || 0) + 1) % BAZAAR_TRADE.caravanEvery === 0) caravan(state); // the Trading Domes: a caravan each season buys your surplus
+  eco.foodCarry = plan.ratio < 1 ? 0 : plan.need - plan.want;
+  eco.fed = plan.ratio; // newcomers stay away from a hungry town (migration)
+  eco.starveM = plan.r > 0 && plan.ratio < ECO.starveAt ? (eco.starveM || 0) + 1 : 0;
+  if (eco.starveM >= 2 && n > 0) { // a second month with empty bowls: people walk away into the desert, the idle first
+    const go = Math.max(1, Math.ceil(n * ECO.starveShare)); for (let k = 0; k < go; k++) leaveTown(state);
+    pushMsg(state, `${go} ${go === 1 ? 'person has' : 'people have'} left the town, starving. Your people need food!`, 'bad');
+  }
+  // tax
+  const tax = clamp(pop.tax | 0, -2, 3);
+  let gold = taxIncome(state);
+  if (gold < 0 && res.gold < -gold) { // cannot afford the gifts
+    gold = 0; pop.tax = 0; f.total += ECO.taxPop[0] - ECO.taxPop[tax];
+    pushMsg(state, 'The treasury is empty - gifts to the people have stopped.', 'warn');
+  }
+  res.gold += gold;
+  pop.popularity = clamp(pop.popularity + f.total, 0, 100);
+  state.month++;
+  eco.lastMonth = { month: state.month, pop: n, ate: plan.eat, gold, delta: f.total, produced: eco.produced };
+  eco.produced = {};
+  emit(state, { type: 'month' });
+  // advisor
+  const left = FOODS.reduce((a, k) => a + (res[k] || 0), 0), perMonth = n * ECO.rationFood[plan.r];
+  { const t = teaService(state, n, false); if (t.dry) advise(state, 'teadry', t.dry > 1 ? `${t.dry} chaikhanas have no tea left to pour.` : 'A chaikhana has no tea left to pour.', 'warn', 55); }
+  if (plan.ratio < 1) advise(state, 'starve', left <= 0 && plan.eat === 0 ? 'The granary is empty! Your people are starving.' : 'There was not enough food for everyone this month.', 'bad', 0);
+  else if (perMonth > 0 && left < perMonth * 1.5) advise(state, 'foodlow', 'Food stocks are running low, my lord.', 'warn', 55);
+  if (pop.popularity < ECO.immigrateAt) { const why = grievances(f.list); advise(state, 'unpop', n > 0 ? `The people are unhappy and are leaving the castle${why ? `. What troubles them: ${why}` : ''}.` : 'Nobody wants to live here. Raise your popularity.', 'bad', 55); }
+  else if (f.total < 0 && pop.popularity + f.total * 4 < ECO.immigrateAt) { const why = grievances(f.list); if (why) advise(state, 'mood', `The mood is turning, my lord: ${why}. Below 50 your people will start to leave.`, 'warn', 70); }
+  else if (n >= pop.max) advise(state, 'housing', 'There is no room for newcomers. Build more hovels.', 'info', 75);
+  if (gold > 0 && state.month % 3 === 0) advise(state, 'taxin', `Tax collected: ${gold} gold this month.`, 'info', 0);
+}
+
+// ---------------------------------------------------------------- migration
+function migration(state, dt) {
+  const eco = state.eco, pop = state.pop, p = pop.popularity, n = population(state);
+  if (p >= ECO.immigrateAt) {
+    eco.emiT = 0;
+    if (eco.fed !== undefined && eco.fed < ECO.hungerStop) { eco.immT = 0; return; } // word of the hunger travels: nobody new comes
+    if (!campSafe(state)) return; // newcomers wait until the square is clear
+    if (n + eco.arriving >= pop.max) { eco.immT = Math.min(eco.immT, 1); return; }
+    eco.immT += dt;
+    const every = (ECO.immSlow + (ECO.immFast - ECO.immSlow) * (p - 50) / 50) / (hasBuilding(state, 'shahizinda') ? MONUMENTS.shahizinda.immigrate : 1); // pilgrims settle
+    if (eco.immT < every) return;
+    eco.immT = 0;
+    const e = keepDoor(state); // newcomers step out of the keep's gate and walk to the campfire
+    if (e) { spawnUnit(state, 'peasant', PLAYER, e[0], e[1], { job: 0, st: 'arrive', t: 0, load: 0, wait: 0, arrived: false, tgt: 0, fails: 0 }); eco.arriving++; }
+    else pop.idle++; // sealed in: newcomers are let in through the walls
+  } else {
+    eco.immT = 0;
+    if (n <= 0) return;
+    eco.emiT += dt;
+    const every = ECO.emiFast + (ECO.emiSlow - ECO.emiFast) * p / 50;
+    if (eco.emiT < every) return;
+    eco.emiT = 0;
+    leaveTown(state);
+  }
+}
+function leaveTown(state) { // one person goes: an idle one, else a worker walks out
+  if (state.pop.idle >= 1) { state.pop.idle--; return; }
+  for (const b of state.buildings.values()) {
+    if (b.owner !== PLAYER || !b.worker || !BUILDINGS[b.type].workers) continue;
+    state.units.delete(b.worker); b.worker = null; break;
+  }
+}
+
+// ---------------------------------------------------------------- main step
+export function stepEconomy(state, dt) {
+  if (!state.eco || !state.eco.homing) initEconomy(state);
+  const H = humansOf(state).filter((o) => !state.humans || alive(state, o)); // online, a fallen player has no town left to run
+  state.irrT = (state.irrT || 0) - dt; if (state.irrT <= 0) { state.irrT = 1; updateIrrigation(state); regrowPalms(state); } // water through the canals, palms growing back
+  for (const o of H) asHuman(state, o, () => { if (!(state.pop.idle >= 0)) state.pop.idle = 0; OWN = PLAYER; staffing(state); });
+  if (state.ais) for (const ai of state.ais) if (ai) { OWN = ai.owner; aiStaffing(state, dt); }
+
+  const arriving = {};
+  for (const u of state.units.values()) {
+    if (u.kind !== 'peasant') continue;
+    if (u.owner !== PLAYER && isHuman(state, u.owner)) asHuman(state, u.owner, () => stepPeasant(state, u, dt, arriving)); else stepPeasant(state, u, dt, arriving);
+  }
+  growFields(state, dt);
+  for (const o of H) asHuman(state, o, () => stepTown(state, dt, arriving[o] || 0));
+  OWN = PLAYER;
+}
+function stepPeasant(state, u, dt, arriving) {
+    OWN = u.owner;
+    if (u.st === 'arrive') arriving[OWN] = (arriving[OWN] || 0) + 1;
+    if (u.wait > 0) { u.wait -= dt; u.anim = 'idle'; return; }
+    if (u.st === 'home' || u.st === 'arrive') { stepWalker(state, u, dt); return; }
+    const b = u.job ? state.buildings.get(u.job) : null;
+    if (b && b.worker === u.id && fleeCheck(state, u, b, dt)) return;
+    if (!b || b.worker !== u.id) { layOff(state, u); return; }
+    if (GATHER.has(b.type)) stepGatherer(state, u, b, dt); else if (b.type === 'chaikhana') stepChaikhana(state, u, b, dt); else stepProcessor(state, u, b, dt);
+}
+function stepTown(state, dt, arriving) { // one player's household: people, popularity, the month's accounts
+  const eco = state.eco; OWN = PLAYER;
+  eco.arriving = arriving;
+  recount(state);
+  migration(state, dt);
+
+  eco.monthT += dt;
+  if (eco.monthT >= MONTH_SECONDS) { eco.monthT -= MONTH_SECONDS; monthly(state); }
+  state.pop.total = population(state);
+}

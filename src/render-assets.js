@@ -1,0 +1,1078 @@
+// Loads the Tripo-generated GLB models and prepares them for the renderer.
+// Every model is normalised (centred, base on y=0) and scaled to its footprint in tiles.
+// The enemy variant swaps the blue banner cloth to red in a copy of the texture.
+import * as THREE from 'three';
+import { Fn, If, uniform, texture, attribute, positionLocal, modelWorldMatrix, vec3, vec4, sin, floor, pow, clamp, min, select } from 'three/tsl';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { addWeapons, weaponMesh, place } from './unit-weapons.js';
+import { HANDS } from '../assets/models/hands.js';
+import { GOODS_MESHES } from '../assets/models/goods.js';
+import { NATURE_MESHES } from '../assets/models/nature.js';
+import { SLAVE, TORCH_SLAVE } from '../assets/models/slave.js';
+
+// Tripo goods (assets/models/goods.js): decimated meshes with the texture baked into sRGB vertex colours.
+// wood = stacked logs, ore = iron ore node (the iron deposits on the map, see maps.js placeOre), hay = rope-tied bale (wheat).
+function goodsGeo(name, table = GOODS_MESHES) {
+  const w = table && table[name]; if (!w) return null;
+  const dec = (s, T) => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new T(u.buffer); };
+  const p = dec(w.p, Float32Array), c = dec(w.c, Uint8Array), n = p.length / 3, col = new Float32Array(n * 3), t = new THREE.Color();
+  for (let i = 0; i < n; i++) { t.setRGB(c[i * 3] / 255, c[i * 3 + 1] / 255, c[i * 3 + 2] / 255, THREE.SRGBColorSpace); col[i * 3] = t.r; col[i * 3 + 1] = t.g; col[i * 3 + 2] = t.b; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(new THREE.BufferAttribute(new Uint32Array(dec(w.i, Uint16Array)), 1));
+  if (w.n) { const q = dec(w.n, Int8Array), nn = new Float32Array(q.length); for (let i = 0; i < q.length; i++) nn[i] = q[i] / 127; g.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); } // smooth normals over per-face colours
+  else g.computeVertexNormals();
+  return g;
+}
+export function slaveModel(height = 0.6, SRC = SLAVE) {
+  if (!SRC) return null;
+  const dec = (s, T) => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new T(u.buffer); };
+  const pos = (b) => Float32Array.from(dec(b, Int16Array), (x) => x / SRC.q);
+  const c = dec(SRC.c, Uint8Array), n = c.length / 3, col = new Float32Array(n * 3), t = new THREE.Color();
+  for (let i = 0; i < n; i++) { t.setRGB(c[i * 3] / 255, c[i * 3 + 1] / 255, c[i * 3 + 2] / 255, THREE.SRGBColorSpace); col[i * 3] = t.r; col[i * 3 + 1] = t.g; col[i * 3 + 2] = t.b; }
+  const colA = new THREE.BufferAttribute(col, 3), idx = new THREE.BufferAttribute(new Uint32Array(dec(SRC.i, Uint16Array)), 1);
+  const idle = pos(SRC.frames.idle); let ymax = 0; for (let i = 1; i < idle.length; i += 3) ymax = Math.max(ymax, idle[i]);
+  const k = height / ymax, frames = {}; 
+  for (const [name, b64] of Object.entries(SRC.frames)) {
+    const p = pos(b64); for (let i = 0; i < p.length; i++) p[i] *= k;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', colA); g.setIndex(idx);
+    g.rotateY(Math.PI / 2); g.computeVertexNormals(); g.computeBoundingSphere(); frames[name] = g; // model faces +Z, sim units face +X
+  }
+  const group = (p) => Object.keys(frames).filter((nm) => new RegExp('^' + p + '\\d+$').test(nm)).sort();
+  const m0 = new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(1.3, 1.26, 1.2) }), m1 = new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(1.35, 1.1, 1.05) });
+  return { sync: null, nv: 1, frames, mat: [m0, m1], height, walk: group('walk'), attack: SRC.frames.attack0 ? group('attack') : group('work'), work: SRC.frames.work0 ? group('work') : group('attack'), sets: {} };
+}
+function goodsSized(name, size, table) { // like sizeProp, but keeps the shipped normals (uniform scale leaves them valid)
+  const g = goodsGeo(name, table); if (!g) return null;
+  g.computeBoundingBox(); const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+  g.translate(-c.x, -bb.min.y, -c.z); const k = size / Math.max(sz.x, sz.y, sz.z); g.scale(k, k, k); g.computeBoundingSphere(); return g;
+}
+
+// target size in tiles. sx = size along X, y/z multipliers relative to sx (non-uniform for modular walls)
+const SPECS = {
+  keep:      { file: 'keep',      fit: 3.0, platform: 0.5 }, // platform = the roof terrace soldiers man (measured from the mesh)
+  tower:     { file: 'tower',     fit: 1.75, platform: 0.6 },
+  // Meshy watchtower (Chris): slim sandstone shaft with a roofed balcony; platform = balcony floor as a fraction of the height
+  watchtower: { file: 'watchtower', fit: 1.6, platform: 0.765 }, // ~5.9 tiles tall: about 1.5x the Tower (3.9)
+  wall:      { file: 'wall',      length: 1.02, ym: 2.0, zm: 2.1 },
+  gatehouse: { file: 'gatehouse', length: 1.6,  ym: 1.95, zm: 2.0 },
+  // Meshy round bastion and great gatehouse (Chris), 3x3 plots. platform = the bastion's roof deck as a fraction of its height
+  bastion:   { file: 'bastion',   fit: 2.9, platform: 0.62 },
+  greatgate: { file: 'greatgate', fit: 3.2, top: 2.2 }, // passage along Z like the small gatehouse; runs into the walls either side and stands a little taller than it is wide-proportioned
+  armoury:   { file: 'armoury',   fit: 1.96 },
+  bazaar:    { file: 'bazaar',    fit: 5.88 }, // Trading Domes (Tripo, from the ChatGPT concept)
+  shahizinda: { file: 'shahizinda', fit: 5.88 }, // Shah-i-Zinda (Tripo, retopologised by Chris)
+  // Ark of Bukhara (Tripo): the keep once upgraded to the Ark Citadel (b.ark), on the keep's 3x3 plot, its mound spilling a little past it
+  arkkeep:   { file: 'ark',       fit: 7.5, platform: 0.47 }, // 2.5x the keep, on the 7x7 plot it takes when upgraded
+  observatory: { file: 'observatory', fit: 3.92 }, // Ulugh Beg-style observatory (Meshy, Chris)
+  kalyan:    { file: 'kalyan',    fit: 5.88 }, // Kalyan Minaret, Bukhara (Tripo)
+  madrasa:   { file: 'madrasa',   fit: 7.84 }, // Mir-i-Arab Madrasa, Bukhara (Tripo)
+  cathedral: { file: 'cathedral', fit: 5.88 }, // oasis cathedral (Tripo, from Chris's ChatGPT concept)
+  university: { file: 'university', fit: 3.92 }, // sandstone university with its library tower (Tripo, from Chris's ChatGPT concept)
+  // economy (Anno-style concepts, 2x2 footprints; the model's own ground base fills the plot)
+  hovel:      { file: 'hovel',      fit: 1.96 },
+  woodcutter: { file: 'woodcutter', fit: 1.96 },
+  quarry:     { file: 'quarry', fit: 1.96, parts: [{ node: 'wheel', pivot: [0.265, 0.447, -0.305], axis: [1, 0, 0], motion: 'spin', speed: 0.9 }] },
+  stockpile:  { file: 'stockpile',  fit: 1.96 },
+  siegeworks: { file: 'siegeworks', fit: 2.94 },
+  // LOD models (tools/build-lods.mjs): the GLB holds nodes lod0..lod2 sharing one material. lodDist = camera distance in
+  // tiles at which each level takes over (budgets for buildings: 10,000 close-up / 4,500 normal view / 1,200 distant)
+  stables:    { file: 'stables', fit: 2.94 }, // Royal Stables v2 (Tripo, from the ChatGPT concept)
+  ironmine:   { file: 'ironmine', fit: 1.96, parts: [{ node: 'cart', pivot: [-0.136, 0.12, 0.22], axis: [0, 0, 1], motion: 'slide', amp: 0.07, speed: 0.55 }] },
+  granary:    { file: 'granary', fit: 1.96, parts: [{ node: 'sack', pivot: [0.02, 0.895, 0.39], axis: [1, 0, 0], motion: 'sway', amp: 0.09, speed: 1.3 }] },
+  datefarm:   { file: 'datefarm', fit: 1.96 }, // the date farmer's shed in the middle 2x2; the grove palms around it are drawn by render.js
+  teafarm:    { file: 'teafarm', fit: 1.96 },  // tea grower's hut in the middle 2x2; the tea rows around it are drawn by render.js
+  chaikhana:  { file: 'chaikhana', fit: 3.92, yaw: Math.PI / 2 }, // turned so the open pavilion faces the default camera
+  wheatfarm:  { file: 'wheatfarm', fit: 1.96 }, // farmhouse in the middle 2x2 of its 4x4 plot; the wheat fields around it are drawn by render.js
+  fishinghut: { file: 'fishinghut', fit: 1.96, parts: [{ node: 'boat', pivot: [-0.025, 0.07, 0.318], axis: [1, 0, 0], motion: 'bob', amp: 0.05, speed: 1.1 }] },
+  // parts: moving pieces cut out by tools/split-parts.mjs (see PIPELINE.md). pivot/axis are in the GLB's world space.
+  // motion: spin (turns while staffed) · swing/ring (bell) · sway (hanging things) · bob (boat on water) · slide (cart on rails)
+  mill:       { file: 'mill', fit: 1.96, parts: [{ node: 'sails', pivot: [0.0092, 0.6601, 0.1654], axis: [-0.1723, 0.0747, 0.9822], motion: 'spin', speed: 1.2 }] },
+  bakery:     { file: 'bakery', fit: 1.96, smoke: [[0.29, 0.88, -0.238, 'smoke']] },
+  chapel:     { file: 'chapel', fit: 1.96, parts: [{ node: 'bell', pivot: [0.307, 0.785, 0.022], axis: [1, 0, 0], motion: 'ring', amp: 0.5, speed: 3.2 }, { node: 'lanternL', pivot: [-0.12, 0.45, 0.105], axis: [1, 0, 0], motion: 'sway', amp: 0.1, speed: 1.6 }, { node: 'lanternR', pivot: [0.19, 0.45, 0.115], axis: [1, 0, 0], motion: 'sway', amp: 0.1, speed: 1.45 }] },
+  bathhouse:  { file: 'bathhouse', fit: 1.96, smoke: [[-0.153, 0.78, -0.055, 'steam'], [0.163, 0.715, -0.098, 'steam']] },
+  market:     { file: 'market', fit: 1.96 },
+  garden:     { file: 'garden', fit: 1.96 }, // charbagh courtyard (Tripo, Chris)
+  dungeon:    { file: 'dungeon', fit: 1.96 }, // gaol with a barred pit and a hanging cage (Tripo, from the ChatGPT concept)
+  pitch:      { file: 'pitch', fit: 1.0 }, // one straight, mirrored trench tile along X (Tripo); render.js pitchKit cuts it into sectors so runs, corners and ends join up
+  killingpit: { file: 'killingpit', fit: 0.98 }, // stakes under a thatch mat (Tripo); its floor is lifted to ground level so the stakes show
+  well:       { file: 'well', fit: 0.98 }, // Meshy well (Chris, from the wiki concept): tiled roof on posts over a stone shaft, 1x1
+  barracks:   { file: 'barracks', fit: 2.94 },
+  fletcher:   { file: 'fletcher', fit: 1.96 },
+  spearmaker: { file: 'spearmaker', fit: 1.96 },
+  blacksmith: { file: 'blacksmith', fit: 1.96, smoke: [[0.103, 0.85, -0.28, 'smoke']] },
+  mercpost:   { file: 'mercpost', fit: 1.96 },
+  stairs:     { file: 'stairs',     fit: 0.98, top: 1.0, yaw: -Math.PI / 2 }, // Tripo steps rise toward -Z; turned to rise toward +X like the gray-box
+};
+
+// Units: Tripo characters baked into pose frames (tools/pose-units.mjs). Height in tiles before the renderer's unit scale.
+const UNIT_SPECS = {
+  peasant:   { file: 'peasant',   height: 0.6 },
+  archer:    { file: 'archer',    height: 0.62 },
+  spearman:  { file: 'spearman',  height: 0.62 },
+  swordsman: { file: 'swordsman', height: 0.64 },
+  // siege engines: one static Tripo mesh each, sized by length along their facing (+X after yaw)
+  ram:       { file: 'ram',       length: 1.25, yaw: Math.PI / 2, static: true, // Tripo mesh points its ram along +Z
+    rig: { sync: 'swing', spokes: 6, parts: [ // log hangs on two chains from the roof beam; wheels turn about X (forward = +Z)
+      { node: 'log', pivot: [0, 0.43, -0.1], axis: [1, 0, 0], role: 'swing', chain: 0.18 },
+      { node: 'w1', pivot: [-0.1965, 0.11, 0.155], axis: [1, 0, 0], role: 'wheel', roll: 1 }, { node: 'w2', pivot: [0.215, 0.115, 0.145], axis: [1, 0, 0], role: 'wheel', roll: 1 },
+      { node: 'w3', pivot: [-0.161, 0.115, -0.385], axis: [1, 0, 0], role: 'wheel', roll: 1 }, { node: 'w4', pivot: [0.22, 0.105, -0.335], axis: [1, 0, 0], role: 'wheel', roll: 1 }] } },
+  // Meshy siege tower, textured like the other engines (was a vertex-coloured bake in nature.js, kept as a fallback); modelled facing -X
+  siegetower: { file: 'siegetower', length: 1.45, yaw: Math.PI, static: true, enemyTint: [1.15, 0.92, 0.88],
+    rig: { sync: 'dock', spokes: 8, rest: 1.45, parts: [ // wheels turn about Z (front = -X); the drawbridge stands up while rolling and drops when docked
+      { node: 'w1', pivot: [-0.149, -0.311, -0.222], axis: [0, 0, 1], role: 'wheel', roll: 1 }, { node: 'w2', pivot: [-0.149, -0.311, 0.2215], axis: [0, 0, 1], role: 'wheel', roll: 1 },
+      { node: 'w3', pivot: [0.216, -0.321, 0.2395], axis: [0, 0, 1], role: 'wheel', roll: 1 }, { node: 'w4', pivot: [0.221, -0.321, -0.244], axis: [0, 0, 1], role: 'wheel', roll: 1 },
+      { node: 'bridge', pivot: [-0.29, 0.19, 0], axis: [0, 0, -1], role: 'bridge' }] } },
+  // Meshy trebuchet (Chris): also mounted on towers (render.js, from these frames). Throws toward -X in the mesh; the beam pivots on the
+  // A-frame axle, counterweight and sling hang from its ends and stay upright
+  trebuchet: { file: 'trebuchet', length: 1.5, yaw: Math.PI, static: true, enemyTint: [1.15, 0.92, 0.88],
+    rig: { sync: 'treb', parts: [
+      { node: 'arm', pivot: [0.065, 0.125, -0.01], axis: [0, 0, -1], role: 'throw' },
+      { node: 'sling', on: 'arm', at: [-0.435, 0.385, -0.01], role: 'hang' }, { node: 'cw', on: 'arm', at: [0.385, -0.03, -0.01], role: 'hang' }] } },
+  // Tripo wagon (Chris, Age of Empires style): the trebuchet packed for travel, beam lashed flat on a four-wheeled cart.
+  // Drawn instead of the engine while it is packed (render.js). Draw pole toward -X; the wheels were cut out of the fused
+  // shell (glbcheck/packsplit.mjs) and turn about Z as it rolls; no attack frames (it cannot shoot packed)
+  'trebuchet@packed': { file: 'trebuchet_packed', length: 1.4, yaw: Math.PI, static: true, enemyTint: [1.15, 0.92, 0.88],
+    rig: { sync: 'roll', spokes: 10, parts: [
+      { node: 'w1', pivot: [-0.192, 0.132, 0.17], axis: [0, 0, 1], role: 'wheel', roll: 1 }, { node: 'w2', pivot: [-0.191, 0.132, -0.17], axis: [0, 0, 1], role: 'wheel', roll: 1 },
+      { node: 'w3', pivot: [0.296, 0.134, 0.171], axis: [0, 0, 1], role: 'wheel', roll: 1 }, { node: 'w4', pivot: [0.297, 0.134, -0.171], axis: [0, 0, 1], role: 'wheel', roll: 1 }] } },
+  // Meshy mounts (Chris): horse and camel generated with the rider already in the saddle and rigged by Chris with Meshy's
+  // Smart Rig (no animation library for it): prepareMount poses the skeleton procedurally (gaits, idle fidget, the rider's
+  // attack) and bakes each pose by CPU skinning. The rider's weapon (a Tripo bow / sword from weapons.js) rides on a bone.
+  // length = nose to tail in sim units (before US); the models face +Z
+  // Meshy engineer (Chris rigged it, Mixamo skeleton, faces +Z): frames baked from its clips at load (prepareHuman) — walk,
+  // idle, the heavy hammer swing as his work loop — plus a one-handed melee swing posed here, a hammer in his right hand.
+  // box = the source model's bounds (to map Meshy-space points into the quantized mesh)
+  engineer: { file: 'engineer', height: 0.6, human: { box: [[-0.45856, 0, -0.17947], [0.45856, 1.7, 0.17947]], idle: 'Idle_9', walk: 'Walking', work: 'Heavy_Hammer_Swing', workAt: [0.44, 0.53, 0.6, 0.66, 0.72, 0.78, 0.84, 0.9, 0.94, 0.84, 0.66, 0.53], // the swing polished into a loop: ready, raise, strike, hold, back up
+    grip: [-0.415, 0.897, 0.017], handle: [0, 0.15, 1], head: [0, 1, 0] } },
+  // Meshy halberdier (Chris rigged it, Mixamo skeleton, faces +Z): no idle clip — the bind pose with the arms brought down, the
+  // halberd (weapons.js, built in Blender) upright beside him, butt on the ground; the walk keeps his right fist on the shaft;
+  // the heavy two-handed swing is his attack, the shaft along the forearms and the axe blade leading the cut
+  halberdier: { file: 'halberdier', height: 0.65, human: { box: [[-0.44748, 0, -0.19165], [0.44748, 1.7, 0.19165]], walk: 'Walking', attack: 'Heavy_Hammer_Swing',
+    attackAt: [0.42, 0.52, 0.6, 0.66, 0.72, 0.78, 0.84, 0.92], tool: 'halberd', toolScale: 1.7, lean: 0.04 } },
+  // Meshy hakim (Chris rigged it): a field healer, no weapon; his heal is the charged spell cast (render plays it as his 'attack' set)
+  // Tripo Sufi dervish (Claude rigged it in Blender with Mixamo bone names and four skirt bones; clips 'Walking' and 'Whirl'):
+  // a carved staff planted beside him at rest and on the walk, raised in his right hand while he whirls (his heal, act = Whirl,
+  // one full turn per actT seconds); the robe flares as he turns. box = the model's own bounds (1.0 tall)
+  dervish: { file: 'dervish', height: 0.66, human: { box: [[-0.275, 0, -0.16], [0.275, 1.0, 0.16]], walk: 'Walking', act: 'Whirl', actT: 1.2,
+    actAt: [0, 1 / 12, 2 / 12, 3 / 12, 4 / 12, 5 / 12, 6 / 12, 7 / 12, 8 / 12, 9 / 12, 10 / 12, 11 / 12], tool: 'staff', toolScale: 1, lean: 0.03, slide: 0.42 } },
+  hakim: { file: 'hakim', height: 0.6, human: { box: [[-0.4962, 0, -0.19765], [0.4962, 1.7, 0.19765]], walk: 'Walking', act: 'Charged_Spell_Cast', actAt: [0.85, 0.93, 0.3, 0.42, 0.55, 0.7], bare: true } },
+  horsearcher: { file: 'horse', mount: { length: 1.0, rig: 'horse', weapon: 'bow' } },
+  camelknight: { file: 'camel', mount: { length: 0.9, rig: 'camel', weapon: 'gilded' } },
+  // Tripo war elephant, rigged in Blender (Claude): howdah and mahout ride on the body bone
+  warelephant: { file: 'warelephant', mount: { length: 1.35, rig: 'elephant' } },
+  catapult:  { file: 'catapult',  length: 1.15, yaw: Math.PI, static: true, // cup rests at the back and is flung up and over toward the target
+    rig: { sync: 'throw', spokes: 8, parts: [ // throwing arm pivots on the A-frame; the chassis sits ~12 deg off-axis in the mesh, hence the axle direction
+      { node: 'arm', pivot: [-0.08, 0.455, 0.025], axis: [0.204, 0, 0.979], role: 'throw' },
+      { node: 'w1', pivot: [-0.245, 0.134, 0.265], axis: [0.204, 0, 0.979], role: 'wheel', roll: -1 }, { node: 'w2', pivot: [0.24, 0.134, 0.185], axis: [0.204, 0, 0.979], role: 'wheel', roll: -1 },
+      { node: 'w3', pivot: [-0.345, 0.134, -0.215], axis: [0.204, 0, 0.979], role: 'wheel', roll: -1 }, { node: 'w4', pivot: [0.165, 0.134, -0.31], axis: [0.204, 0, 0.979], role: 'wheel', roll: -1 }] } },
+};
+export const UNIT_FRAMES = ['idle', 'walk0', 'walk1', 'walk2', 'walk3', 'attack0', 'attack1'];
+const units = {}; // kind -> { frames: {name: geo}, mat:[player, enemy] }
+export const getUnitModel = (kind) => (ready ? units[kind] || null : null);
+
+// Nature props (trees, rocks, shrubs): sized by height (or width for rocks), base on y=0, centred.
+// The palms, grove, grasses, reeds, dead tree and skeleton are Tripo community models Chris picked (Dec 2026), their colour
+// baked into the vertices and decimated (nat2/vc_prop.mjs) so hundreds can stand on the map.
+const PROP_SPECS = {
+  ironore:     { file: 'ironore',     width: 1.4 },  // iron ore deposit: rust-red hematite outcrop (ChatGPT concept -> Tripo H3.1)
+  teafield:    { file: 'teafield',    width: 1.0 },  // one tile of a tea garden: two clipped hedge rows on tilled soil (ChatGPT concept -> Tripo H3.1)
+  // palms: 'Tropical Palm Trees Pack' by ProngeR (Fab, Standard License), cut from 230,000 to about 4,000 triangles with a
+  // lighter copy (node 'lo') for far off. palm2 = the same tree mirrored, taller and leaning; the grove = three of them
+  palm:        { file: 'fabpalm',     height: 1.85 },
+  palm2:       { file: 'fabpalm',     height: 2.05, mirror: true, lean: 0.07 },
+  palmcluster: { file: 'fabgrove',    height: 2.15 },
+  rock:        { file: 'rock',        width: 1.15 }, // the quarry stone (kept as it was)
+  // desert scenery: Quixel Megascans scans from Fab (Standard License), leaves cut out of their textures
+  shrub:       { file: 'fshrub',      height: 0.4 },  // Rhazya, green
+  shrub2:      { file: 'fshrub2',     height: 0.34 }, // Rhazya, dry and golden
+  scrubpatch:  { file: 'fsaltbush',   width: 1.3 },   // River Saltbush, a low silver-green patch
+  grass:       { file: 'fgrass',      height: 0.55 }, // three Marram grass tufts (Megascans)
+  grassstrip:  { file: 'fgrassstrip', height: 0.42 }, // a wider Marram tuft
+  reeds:       { file: 'freeds',      height: 1.0 } , // a clump of Giant Reed (Megascans)
+  cattails:    { file: 'fcattails',   height: 0.7 },  // a smaller Giant Reed stand
+  deadtree:    { file: 'fdeadtree',   height: 1.5 },  // Dead Tree (Megascans)
+  skeleton:    { file: 'fskull',      width: 0.32 },  // bleached cow skull, half in the sand (Megascans)
+  shorerocks:  { file: 'fshorerock',  width: 1.0 },   // the desert rock without its ground patch, half under water
+  drygrass:    { file: 'fdrygrass',   height: 0.3 },  // golden grass tufts on the open sand (Megascans)
+  naphthapot:  { file: 'naphthapot',  height: 0.4 },  // what catapults and trebuchets throw once Naphtha Pots is researched (ChatGPT concept -> Tripo)
+  // Quixel Megascans from Fab (Standard License, use inside the game only; see the credits in the help panel), recoloured
+  // toward our sand with the shading baked in. Scenery only: none of it blocks anything.
+  ruinarch:    { file: 'ruinarch',    height: 2.3 },
+  ruinpillar:  { file: 'ruinpillar',  height: 1.55 },
+  ruinstairs:  { file: 'ruinstairs',  width: 1.5 },
+  ruinwall:    { file: 'ruinwall',    width: 1.2 },
+  cliff:       { file: 'cliff',       width: 3.5 },   // two layered cliffs: on the long rock walls and big massifs
+  cliff2:      { file: 'cliff2',      width: 3.9 },
+  bzpot:       { file: 'bzpot',       height: 0.25 }, // bazaar goods beside the market, bazaar, granary and keep
+  bzrug:       { file: 'bzrug',       width: 0.72 },
+  bzbasket:    { file: 'bzbasket',    width: 0.25 },
+  bzcrate:     { file: 'bzcrate',     width: 0.34 },
+  bzsack:      { file: 'bzsack',      height: 0.32 },
+  bzlamp:      { file: 'bzlamp',      height: 0.2 },
+  palmstump:   { file: 'palmstump',   width: 0.3 },  // what a felled palm leaves until it grows back
+  palmlog:     { file: 'palmlog',     width: 0.95 },  // lies along X
+  bridge:      { file: 'bridge',      width: 1.7 },   // sandstone footbridge over a canal (ChatGPT concept -> Tripo H3.5), deck along X
+};
+const props = {}; // name -> { geo, mat }
+// arch: a sandstone arch landmark over rock outcrops · scrubpatch: dry grass and saltbush on the sand · deadpalm: a fallen
+// palm and its stump · shorerocks: boulders standing in the oasis shallows
+export const NATURE_SIZES = {}; // the Meshy arch, scrub patch, fallen palm and shore rocks gave way to Megascans scans (PROP_SPECS); nature.js still holds the siege fallbacks
+export const getProp = (name) => (ready ? props[name] || null : null);
+
+function prepareProp(name, gltf) {
+  const spec = PROP_SPECS[name];
+  let mesh = null, loMesh = null; gltf.scene.traverse((o) => { if (o.isMesh && o.name === 'lo') loMesh = o; else if (!mesh && o.isMesh) mesh = o; });
+  gltf.scene.updateMatrixWorld(true);
+  const geo = toFloat(mesh.geometry); geo.applyMatrix4(mesh.matrixWorld);
+  if (spec.mirror) geo.scale(-1, 1, 1);
+  if (spec.lean) geo.rotateZ(spec.lean);
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox, size = bb.getSize(new THREE.Vector3()), ctr = bb.getCenter(new THREE.Vector3());
+  geo.translate(-ctr.x, -bb.min.y, -ctr.z);
+  const k = spec.height ? spec.height / size.y : spec.width / Math.max(size.x, size.z);
+  geo.scale(k, k, k); geo.computeBoundingSphere();
+  if (!geo.getAttribute('normal')) geo.computeVertexNormals();
+  // props are vertex-coloured (tools/bake-vcolor.mjs): the Tripo UV atlas does not survive heavy decimation
+  const vc = !!geo.getAttribute('color');
+  const mat = new THREE.MeshLambertMaterial({ map: vc ? null : mesh.material.map || null, vertexColors: vc, color: new THREE.Color(1.12, 1.1, 1.06), side: mesh.material.side });
+  if (mesh.material.alphaTest > 0) mat.alphaTest = mesh.material.alphaTest; // Megascans plants: leaves cut out of a texture (both sides are real faces)
+  if (mat.map) { mat.map.colorSpace = THREE.SRGBColorSpace; mat.map.anisotropy = ANISO; }
+  const nm = !vc && mesh.material.normalMap; if (nm) { mat.normalMap = nm; mat.normalScale.copy(mesh.material.normalScale); nm.anisotropy = ANISO; }
+  props[name] = { geo, mat };
+  if (loMesh) props[name].lo = loGeometry(geo, loMesh.geometry.index.array); // a lighter copy shipped in the file, for far off
+  if (name === 'ruinpillar') { // the same pillar toppled, half sunk in the sand
+    const g = geo.clone(); g.rotateZ(Math.PI / 2); g.computeBoundingBox(); const b = g.boundingBox; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y - (b.max.y - b.min.y) * 0.3, 0); g.computeBoundingSphere(); props.ruinfallen = { geo: g, mat };
+  }
+}
+
+const models = {}; // type -> { geo, mat:[player, enemy], height, platform }
+// Texture quality: 2048 px colour maps (1024 for units and small pieces) plus the Tripo normal maps, which put back
+// the carved detail the decimated meshes lost (tools/hires-tex.mjs).
+const ANISO = 16; // three.js clamps this to what the GPU supports
+function withNormals(m, src, k = 1) {
+  if (!src || !src.normalMap) return;
+  m.normalMap = src.normalMap; m.normalMap.anisotropy = ANISO;
+  m.normalScale = (src.normalScale ? src.normalScale.clone() : new THREE.Vector2(1, 1)).multiplyScalar(k);
+}
+let ready = false;
+export const modelsReady = () => ready;
+export const getModel = (type) => (ready ? models[type] : null);
+
+// Shader hooks, as TSL nodes (WebGPU / WebGL 2): a material's flags (userData.team / weapon / cloth) are turned into its
+// colour and position nodes. The materials are MeshLambertNodeMaterial; a clone carries the flags and gets its own nodes.
+function refreshNodes(mat) {
+  const f = mat.userData, map = mat.map;
+  if (f.team || f.weapon) {
+    mat.colorNode = Fn(() => {
+      const tx = map ? texture(map) : vec4(1.0), rgb = tx.rgb.toVar();
+      if (f.team) { // rival colours: blue faction cloth turns red, tested on the texel in sRGB (0..255) as the old canvas pass did
+        const s = pow(clamp(rgb, 0.0, 1.0), vec3(1.0 / 2.2)).mul(255.0);
+        If(s.b.greaterThan(s.r.add(18.0)).and(s.b.greaterThan(s.g.add(8.0))), () => { rgb.assign(pow(vec3(min(255.0, s.b.mul(1.15)), s.g.mul(0.55), s.r.mul(0.6)).div(255.0), vec3(2.2))); });
+      }
+      const col = uniform(mat.color); // the material's own colour (materialColor would already include the map)
+      const c = rgb.mul(col).toVar();
+      if (f.weapon) { const w = attribute('_wcol', 'vec4'); If(w.a.greaterThan(0.5), () => { c.assign(col.mul(w.rgb)); }); } // Tripo weapons carry their colour per vertex
+      return vec4(c, tx.a);
+    })();
+  }
+  if (f.cloth) {
+    const sw = attribute('_sway', 'vec4');
+    mat.positionNode = Fn(() => {
+      const pos = positionLocal.toVar();
+      If(sw.x.greaterThanEqual(0.0), () => {
+        const kind = floor(sw.x.mul(0.5)), w = sw.x.sub(kind.mul(2.0));
+        const wp = modelWorldMatrix.mul(vec4(positionLocal, 1.0)).xyz, seed = wp.x.mul(1.7).add(wp.z.mul(2.3));
+        const d = select(kind.lessThan(0.5), sin(WIND.mul(6.0).sub(w.mul(6.0)).add(seed)).mul(0.05),                       // flag: wave runs out from the pole
+          select(kind.lessThan(1.5), sin(WIND.mul(1.8).add(seed).add(w.mul(2.0))).mul(0.55).add(0.45).mul(0.03),            // banner: hem lifts off the wall
+            sin(WIND.mul(2.2).add(seed).add(wp.x.mul(2.0))).mul(0.018)));                                                    // awning: slow billow
+        pos.addAssign(sw.yzw.mul(d).mul(w));
+      });
+      return pos;
+    })();
+  }
+  mat.needsUpdate = true;
+}
+function teamSwap(mat) { mat.userData.team = true; refreshNodes(mat); }
+
+// ---------- cloth: banners, flags and awnings wave in the wind ----------
+// Each building GLB carries a per-vertex _SWAY (vec4) written by tools/add-sway.mjs:
+// x = -1 for static vertices, else kind*2 + w (kind 0 flag, 1 hanging banner, 2 awning; w = 0 at the fixed edge .. 1 at the free edge),
+// yzw = the direction that piece of cloth moves in (away from the wall, across the flag, or up for awnings).
+export const WIND = uniform(0); // the cloth clock (render.js advances WIND.value; it stops while paused)
+// Each building GLB carries a per-vertex _SWAY (tools/add-sway.mjs): banners, flags and awnings wave (refreshNodes)
+function clothShader(mat) { mat.userData.cloth = true; refreshNodes(mat); }
+
+function prepare(type, gltf) {
+  const spec = SPECS[type];
+  let mesh = null; const found = {}, partNames = new Set((spec.parts || []).map((p) => p.node)); gltf.scene.updateMatrixWorld(true);
+  const lodMeshes = [];
+  gltf.scene.traverse((o) => { if (!o.isMesh) return; const lv = spec.lods && /lod(\d)/.exec(o.name + ' ' + (o.parent ? o.parent.name : ''));
+    if (lv) { lodMeshes[+lv[1]] = o; return; } if (partNames.has(o.name)) found[o.name] = o; else if (!mesh) mesh = o; });
+  if (spec.lods) mesh = lodMeshes[0];
+  const geo = toFloat(mesh.geometry); // handles quantized (KHR_mesh_quantization) exports too
+  mesh.updateWorldMatrix(true, false); geo.applyMatrix4(mesh.matrixWorld);
+  if (spec.yaw) geo.rotateY(spec.yaw);
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox, size = bb.getSize(new THREE.Vector3()), ctr = bb.getCenter(new THREE.Vector3()), minY = bb.min.y; // bb is updated in place below
+  geo.translate(-ctr.x, -bb.min.y, -ctr.z);
+  let sx, sy, sz;
+  if (spec.fit) { sx = sz = spec.fit / Math.max(size.x, size.z); sy = spec.top ? spec.top / size.y : sx; }
+  else { sx = spec.length / size.x; sy = sx * spec.ym; sz = sx * spec.zm; }
+  geo.scale(sx, sy, sz); geo.computeBoundingBox(); geo.computeVertexNormals();
+  const parts = [];
+  for (const ps of spec.parts || []) { // moving parts: same placement as the body, re-centred on their pivot
+    const part = found[ps.node]; if (!part) continue;
+    const pg = toFloat(part.geometry); pg.applyMatrix4(part.matrixWorld);
+    const pivot = new THREE.Vector3(...ps.pivot), axis = new THREE.Vector3(...ps.axis).normalize();
+    if (spec.yaw) { pg.rotateY(spec.yaw); pivot.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw); axis.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw); }
+    pg.translate(-ctr.x, -bb.min.y, -ctr.z); pg.scale(sx, sy, sz); pivot.set((pivot.x - ctr.x) * sx, (pivot.y - bb.min.y) * sy, (pivot.z - ctr.z) * sz);
+    pg.translate(-pivot.x, -pivot.y, -pivot.z); pg.computeVertexNormals();
+    parts.push({ ...ps, geo: pg, pivot, axis, amp: ps.motion === 'slide' ? (ps.amp || 0) * sx : ps.amp || 0 });
+  }
+  const src = mesh.material;
+  const base = new THREE.MeshLambertNodeMaterial({ map: src.map || null, color: 0xffffff });
+  if (base.map) { base.map.colorSpace = THREE.SRGBColorSpace; base.map.anisotropy = ANISO; }
+  withNormals(base, src);
+  const enemy = base.clone(); if (base.map) teamSwap(enemy);
+  if (geo.getAttribute('_sway')) { clothShader(base); clothShader(enemy); for (const p of parts) if (!p.geo.getAttribute('_sway')) p.geo.setAttribute('_sway', geo.getAttribute('_sway')); }
+  const height = geo.boundingBox.max.y;
+  const smoke = (spec.smoke || []).map(([x, y, z, kind]) => { // chimney mouths, in the placed model's local space
+    const v = new THREE.Vector3(x, y, z); if (spec.yaw) v.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw);
+    return { at: new THREE.Vector3((v.x - ctr.x) * sx, (v.y - bb.min.y) * sy, (v.z - ctr.z) * sz), kind };
+  });
+  // further LOD levels: the same placement as lod0 (its bounding box sets the transform for all of them)
+  const lods = spec.lods ? lodMeshes.map((lm, i) => {
+    if (i === 0) return geo; if (!lm) return null;
+    const g = toFloat(lm.geometry); lm.updateWorldMatrix(true, false); g.applyMatrix4(lm.matrixWorld); if (spec.yaw) g.rotateY(spec.yaw);
+    g.translate(-ctr.x, -minY, -ctr.z); g.scale(sx, sy, sz); g.computeVertexNormals(); g.computeBoundingSphere(); return g;
+  }).filter(Boolean) : null;
+  models[type] = { geo, mat: [base, enemy], height, platform: spec.platform ? height * spec.platform : 0, parts, smoke, lods, lodDist: spec.lodDist || null, floor: spec.floor, kerb: spec.kerb };
+}
+
+// quantized (KHR_mesh_quantization) attributes -> plain float32 so matrices can be applied
+function toFloat(geo) {
+  const g = new THREE.BufferGeometry(); g.setIndex(geo.index);
+  for (const name of ['position', 'normal', 'uv', 'color', '_sway']) {
+    const a = geo.getAttribute(name); if (!a) continue;
+    const out = new Float32Array(a.count * a.itemSize);
+    const get = ['getX', 'getY', 'getZ', 'getW'];
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) out[i * a.itemSize + k] = a[get[k]](i);
+    if (name === '_sway') for (let i = 0; i < out.length; i++) out[i] /= i % 4 === 0 ? 21 : 127; // packed int8: x*21, dir*127
+    g.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize));
+  }
+  return g;
+}
+
+// ---------- rigged siege engines: bake pose frames from moving parts ----------
+// The GLB holds a body plus parts split out by tools/split-parts.mjs (arm/log and four wheels). Each frame is the body
+// merged with the parts turned about their pivots: idle, walk0-7 (wheels roll one spoke gap per cycle, so it loops),
+// attack0-N (catapult: throw + return, synced to the reload in render.js; ram: slow pull-back then the swing into the hit).
+const THROW = [0.6, 1.3, 1.8, 2.0, 1.55, 1.0, 0.55, 0.2];             // arm angle (rad) per attack frame: up and over past vertical, then back down
+const DOCK = [1.2, 0.85, 0.45, 0.12, 0];                                    // siege tower drawbridge (rad above flat) as it drops onto the wall
+// trebuchet beam angle (rad, + = long end back over the top): fire 0-3, settle 4-5, wind back 6-9 (9 = cocked, long end down behind)
+export const TREB = [2.1, 1.05, 0, -0.42, -0.15, 0, 0.7, 1.45, 2.3, 2.9];
+const SWING = Array.from({ length: 10 }, (_, i) => {                       // log angle per attack frame (-: forward / impact)
+  const ph = (i + 0.5) / 10; return ph < 0.8 ? -0.45 + 0.95 * (1 - Math.cos(Math.PI * ph / 0.8)) / 2 : 0.5 - 0.95 * (ph - 0.8) / 0.2;
+});
+function compactGeo(g) { // keep only the vertices this index uses
+  const idx = g.index.array, map = new Int32Array(g.attributes.position.count).fill(-1), keep = [];
+  const ni = new Uint32Array(idx.length);
+  for (let i = 0; i < idx.length; i++) { let v = map[idx[i]]; if (v < 0) { v = map[idx[i]] = keep.length; keep.push(idx[i]); } ni[i] = v; }
+  const out = new THREE.BufferGeometry(); out.setIndex(new THREE.BufferAttribute(ni, 1));
+  for (const name in g.attributes) { const a = g.attributes[name], n = a.itemSize, arr = new Float32Array(keep.length * n);
+    keep.forEach((v, k) => { for (let c = 0; c < n; c++) arr[k * n + c] = a.array[v * n + c]; }); out.setAttribute(name, new THREE.BufferAttribute(arr, n)); }
+  return out;
+}
+function mergeGeos(list) {
+  let nv = 0, ni = 0; for (const g of list) { nv += g.attributes.position.count; ni += g.index.count; }
+  const out = new THREE.BufferGeometry(), idx = new Uint32Array(ni); const names = Object.keys(list[0].attributes).filter((n) => list.every((g) => g.attributes[n]));
+  const arrs = {}; for (const n of names) arrs[n] = new Float32Array(nv * list[0].attributes[n].itemSize);
+  let vo = 0, io = 0;
+  for (const g of list) { const gi = g.index.array; for (let i = 0; i < gi.length; i++) idx[io + i] = gi[i] + vo; io += gi.length;
+    for (const n of names) arrs[n].set(g.attributes[n].array, vo * g.attributes[n].itemSize); vo += g.attributes.position.count; }
+  out.setIndex(new THREE.BufferAttribute(idx, 1)); for (const n of names) out.setAttribute(n, new THREE.BufferAttribute(arrs[n], list[0].attributes[n].itemSize));
+  return out;
+}
+function bakeRig(spec, rigParts) {
+  const names = new Set(spec.rig.parts.map((p) => p.node));
+  const body = compactGeo(mergeGeos(Object.keys(rigParts).filter((n) => !names.has(n)).flatMap((n) => rigParts[n])));
+  const parts = spec.rig.parts.filter((p) => rigParts[p.node]).map((p) => ({ ...p, geo: compactGeo(mergeGeos(rigParts[p.node])), pv: new THREE.Vector3(...(p.pivot || [0, 0, 0])), ax: new THREE.Vector3(...(p.axis || [0, 1, 0])).normalize() }));
+  const T = new THREE.Matrix4(), R = new THREE.Matrix4(), V = new THREE.Vector3();
+  const pose = (main, wheel) => {
+    const list = [body], Ms = {};
+    for (const p of parts) {
+      if (p.role === 'hang') continue;
+      const ang = p.role === 'wheel' ? wheel * (p.roll || 1) : main;
+      if (!ang) { list.push(p.geo); continue; }
+      const M = new THREE.Matrix4();
+      if (p.role === 'swing') { // two parallel chains: the log stays level and travels on an arc (chain length p.chain)
+        const L = p.chain || 0.18, f = p.ax.clone().cross(new THREE.Vector3(0, 1, 0)).normalize(); // forward (toward the tip) = axis x up
+        M.makeTranslation(f.x * -L * Math.sin(ang), L * (1 - Math.cos(ang)), f.z * -L * Math.sin(ang));
+      } else M.makeTranslation(p.pv.x, p.pv.y, p.pv.z).multiply(R.makeRotationAxis(p.ax, ang)).multiply(T.makeTranslation(-p.pv.x, -p.pv.y, -p.pv.z));
+      Ms[p.node] = M; list.push(p.geo.clone().applyMatrix4(M));
+    }
+    for (const p of parts) { // hanging pieces (counterweight, sling) follow the end they hang from but stay upright
+      if (p.role !== 'hang') continue;
+      const M = Ms[p.on]; if (!M) { list.push(p.geo); continue; }
+      V.set(...p.at).applyMatrix4(M); list.push(p.geo.clone().translate(V.x - p.at[0], V.y - p.at[1], V.z - p.at[2]));
+    }
+    const g = mergeGeos(list); g.rotateY(spec.yaw || 0); return g;
+  };
+  const rest = spec.rig.rest || 0, out = { idle: pose(rest, 0) }, gap = 2 * Math.PI / (spec.rig.spokes || 8);
+  if (parts.some((p) => p.role === 'wheel')) for (let k = 0; k < 8; k++) out['walk' + k] = pose(rest, gap * k / 8);
+  const sync = spec.rig.sync, seq = sync === 'throw' ? THROW : sync === 'dock' ? DOCK : sync === 'treb' ? TREB : SWING;
+  if (sync !== 'roll') seq.forEach((a, k) => { out['attack' + k] = pose(a, 0); });
+  return out;
+}
+
+// Tripo weapons in the unit frames carry their own colour (vertex attribute _wcol, alpha 1) instead of a texel
+function weaponShader(mat) { mat.userData.weapon = true; refreshNodes(mat); }
+
+// ---------- Smart-Rig mounts: procedural poses ----------
+// Bone names from Meshy's Smart Rig (Bone_NNN). Legs run shoulder/hip -> elbow/stifle -> knee/hock -> fetlock. Left = +X
+// (the models face +Z). The horse rider has his own spine; the camel rider is skinned to the camel's back.
+const MOUNT_RIGS = {
+  horse: {
+    legs: { LF: ['Bone_053', 'Bone_052', 'Bone_051', 'Bone_050'], RF: ['Bone_048', 'Bone_047', 'Bone_046', 'Bone_045'],
+      LH: ['Bone_024', 'Bone_023', 'Bone_022', 'Bone_021'], RH: ['Bone_018', 'Bone_017', 'Bone_016', 'Bone_015'] },
+    box: [[-0.3333, 0, -0.8585], [0.3333, 1.7, 0.8585]], neck: ['Bone_043', 'Bone_042'], tail: ['Bone_012', 'Bone_011'], rider: ['Bone_027', 'Bone_026'],
+    walk: { LH: 0, LF: 0.25, RH: 0.5, RF: 0.75, amp: 0.24, flex: 0.6 },   // four-beat walk
+    run: { LH: 0, RH: 0.12, LF: 0.5, RF: 0.62, amp: 0.46, flex: 1.0, bob: 0.035 }, // gallop
+    // bow in the left hand beside the neck; on the attack the rider turns a little left and raises it to aim
+    weapon: { bone: 'Bone_025', scale: 1.25, at: [0.16, 1.17, 0.17], up: [0.08, 1, 0.12], side: [1, 0, 0],
+      attack: [[0, 0, 0, 0], [0.5, 0.05, 0.06, 0.25], [1, 0.1, 0.1, 0.45], [1, 0.1, 0.1, 0.45], [0.6, 0.06, 0.06, 0.3], [0.2, 0.02, 0.02, 0.1]] },
+  },
+  camel: {
+    legs: { LF: ['Bone_032', 'Bone_031', 'Bone_030', 'Bone_029'], RF: ['Bone_027', 'Bone_026', 'Bone_025', 'Bone_024'],
+      LH: ['Bone_015', 'Bone_014', 'Bone_013', 'Bone_012'], RH: ['Bone_020', 'Bone_019', 'Bone_018', 'Bone_017'] },
+    box: [[-0.2619, 0, -0.7337], [0.2619, 1.7, 0.7337]], neck: ['Bone_035', 'Bone_034', 'Bone_033'], tail: ['Bone_010', 'Bone_009'], rider: [],
+    walk: { LF: 0, LH: 0.04, RF: 0.5, RH: 0.54, amp: 0.26, flex: 0.55 },  // camels pace: both legs of one side together
+    run: { LF: 0, LH: 0.06, RF: 0.5, RH: 0.56, amp: 0.4, flex: 0.85, bob: 0.03 },
+    // sword raised in the right hand; on the attack it winds back over the shoulder and cuts down past the camel's neck
+    weapon: { at: [-0.105, 1.215, 0.085], up: [-0.12, 1, 0.3], side: [1, 0, 0],
+      attack: [[0, 0, 0, -0.5], [0, 0, 0, -1.15], [0, 0, 0, -0.4], [0, 0, 0, 0.9], [0, 0, 0, 1.55], [0, 0, 0, 0.7]] },
+  },
+};
+// the war elephant (rigged in Blender, named bones): column legs whose front wrists fold back and hind knees bend; a
+// four-bone trunk; no weapon: it rears up and slams down (strike: [rear 0..1, trunk curl, head nod] per frame, the
+// last frame just before the blow lands, synced to its attack cooldown)
+MOUNT_RIGS.elephant = {
+  legs: { LF: ['LF0', 'LF1', 'LF2', 'LF3'], RF: ['RF0', 'RF1', 'RF2', 'RF3'], LH: ['LH0', 'LH1', 'LH2', 'LH3'], RH: ['RH0', 'RH1', 'RH2', 'RH3'] },
+  bend: { F: [-0.2, 1.0, 0.3], H: [0.7, -0.35, 0.2] }, neck: ['Neck', 'Head'], tail: ['Tail1', 'Tail2'], rider: [], trunk: ['Trunk1', 'Trunk2', 'Trunk3', 'Trunk4'], body: 'Body',
+  run: { LH: 0, LF: 0.25, RH: 0.5, RF: 0.75, amp: 0.2, flex: 0.7, bob: 0.012 }, walkT: 1.4,
+  strike: [[0, 0.3, 0.12], [0, 0.1, 0.06], [0.1, -0.1, 0], [0.45, -0.5, -0.08], [0.8, -0.8, -0.12], [1, -0.9, -0.15]],
+};
+const AX = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+
+// bake a Smart-Rig mount into frames: idle, walk0..7 (gait), rest0..3 (fidget), attack0..5 (the rider fights), facing +X
+function prepareMount(kind, gltf) {
+  const spec = UNIT_SPECS[kind].mount, rig = MOUNT_RIGS[spec.rig], scene = gltf.scene; let sk = null;
+  scene.traverse((o) => { if (o.isSkinnedMesh && !sk) sk = o; });
+  if (!sk) throw new Error('mount without a skinned mesh');
+  const bones = {}; for (const b of sk.skeleton.bones) bones[b.name] = b;
+  sk.skeleton.pose(); scene.updateMatrixWorld(true); sk.skeleton.update();
+  const q0 = {}, qp = {}; // bind-pose local rotation, and the parent's world rotation, per bone
+  for (const b of sk.skeleton.bones) { q0[b.name] = b.quaternion.clone(); qp[b.name] = b.parent.getWorldQuaternion(new THREE.Quaternion()); }
+  const tq = new THREE.Quaternion(), tp = new THREE.Quaternion();
+  // rotate a bone about a world axis (in the bind frame); turns down a chain add up, as the axes stay put
+  const turn = (name, axis, ang) => { const b = bones[name]; if (!b || !ang) return; tp.copy(qp[name]); tq.setFromAxisAngle(axis, ang); b.quaternion.premultiply(tp).premultiply(tq).premultiply(tp.invert()); };
+  const legs = (g, t) => {
+    for (const leg in rig.legs) {
+      const c = rig.legs[leg], s = 2 * Math.PI * (t + g[leg]), lift = Math.max(0, Math.cos(s)), front = leg[1] === 'F';
+      turn(c[0], AX.x, -g.amp * Math.sin(s)); // + swings the hoof back
+      const bd = rig.bend ? rig.bend[front ? 'F' : 'H'] : front ? [-0.25, 1.25, 0.5] : [-0.5, 0.95, 0.5];
+      turn(c[1], AX.x, bd[0] * g.flex * lift);
+      turn(c[2], AX.x, bd[1] * g.flex * lift);
+      turn(c[3], AX.x, bd[2] * g.flex * lift);
+    }
+  };
+  const nod = (a) => turn(rig.neck[0], AX.x, a), swish = (a) => { turn(rig.tail[0], AX.y, a); turn(rig.tail[1], AX.y, a * 0.6); };
+  const curl = (a, side = 0) => { for (const b of rig.trunk || []) { turn(b, AX.x, a); turn(b, AX.y, side); } }; // - lifts the trunk forward and up
+  // the weapon: Tripo mesh placed at the hand in the bind pose, then carried by a bone (or by whatever the hand is skinned to)
+  const W = rig.weapon || { attack: [] }, wsrc = rig.weapon ? weaponMesh(spec.weapon) : null, src = sk.geometry, n = src.attributes.position.count;
+  // the skinned mesh comes out in meshopt's quantized space (centred, scaled to +-1 on its longest side): map the
+  // Meshy-space hand position (rig.box = the source model's bounds) into it
+  const v = new THREE.Vector3(), qb = new THREE.Box3();
+  for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); qb.expandByPoint(v.applyMatrix4(sk.matrixWorld)); }
+  const [rmin, rmax] = rig.box || [[0, 0, 0], [1, 1, 1]], qs = (qb.max.z - qb.min.z) / (rmax[2] - rmin[2]);
+  const hand = new THREE.Vector3(...(W.at || [0, 0, 0])).sub(new THREE.Vector3(...rmin)).multiplyScalar(qs).add(qb.min); let wBone = W.bone && bones[W.bone];
+  if (!wBone && rig.weapon) { // the joint that moves the vertex nearest the hand
+    let best = 1e9, bi = 0; const si = src.attributes.skinIndex, sw = src.attributes.skinWeight;
+    for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); v.applyMatrix4(sk.matrixWorld); const d = v.distanceToSquared(hand); if (d < best) { best = d; bi = i; } }
+    let wmax = -1; for (let k = 0; k < 4; k++) if (sw.getComponent(bi, k) > wmax) { wmax = sw.getComponent(bi, k); wBone = sk.skeleton.bones[si.getComponent(bi, k)]; }
+  }
+  const m = wsrc ? wsrc.attributes.position.count : 0, wBind = wBone ? wBone.matrixWorld.clone().invert() : null; // the bone in the bind pose
+  const weaponPose = (a) => { // a = [raise 0..1, lift up, push forward, tilt] -> geometry in bind-pose world space
+    if (!wsrc) return null;
+    const ws = qs * (W.scale || 1), g = wsrc.clone().scale(ws, ws, ws), up = new THREE.Vector3(...W.up).normalize(), at = hand.clone().add(new THREE.Vector3(0, a[1] * qs, a[2] * qs));
+    if (spec.weapon === 'bow') up.applyAxisAngle(AX.z, -a[3]).applyAxisAngle(AX.x, a[0] * 0.35); // aim: canted and tipped forward
+    else up.applyAxisAngle(AX.x, a[3]); // sword: + swings the point forward and down
+    return place(g, at, up, new THREE.Vector3(...W.side));
+  };
+  // shared across frames: uv, weapon colour, triangles (body then weapon); each frame has its own positions and normals
+  const N = n + m, uv = new Float32Array(N * 2), wcol = new Float32Array(N * 4);
+  const su = src.attributes.uv; for (let i = 0; i < n; i++) { uv[i * 2] = su.getX(i); uv[i * 2 + 1] = su.getY(i); } // (may be quantized)
+  if (wsrc) { uv.set(wsrc.attributes.uv.array, n * 2); wcol.set(wsrc.attributes._wcol.array, n * 4); }
+  const bi = src.index.array, wi = wsrc ? wsrc.index.array : [], idx = new Uint32Array(bi.length + wi.length); idx.set(bi); for (let k = 0; k < wi.length; k++) idx[bi.length + k] = wi[k] + n;
+  const uvA = new THREE.BufferAttribute(uv, 2), wcA = new THREE.BufferAttribute(wcol, 4), ixA = new THREE.BufferAttribute(idx, 1);
+  const M = new THREE.Matrix4();
+  const bake = (fn, wa, dy = 0) => {
+    for (const b of sk.skeleton.bones) b.quaternion.copy(q0[b.name]);
+    if (fn) fn();
+    scene.updateMatrixWorld(true); sk.skeleton.update();
+    const pos = new Float32Array(N * 3);
+    for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); v.applyMatrix4(sk.matrixWorld); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y + dy; pos[i * 3 + 2] = v.z; }
+    const wg = weaponPose(wa || [0, 0, 0, 0]);
+    if (wg) { // rigid on the bone: its motion since the bind pose
+      M.copy(wBone.matrixWorld).multiply(wBind);
+      const wp = wg.attributes.position; for (let i = 0; i < m; i++) { v.fromBufferAttribute(wp, i).applyMatrix4(M); pos[(n + i) * 3] = v.x; pos[(n + i) * 3 + 1] = v.y + dy; pos[(n + i) * 3 + 2] = v.z; }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', uvA); g.setAttribute('_wcol', wcA); g.setIndex(ixA); g.computeVertexNormals();
+    return g;
+  };
+  const raw = { idle: bake(null) };
+  for (let i = 0; i < 8; i++) { const t = i / 8, s = 2 * Math.PI * t; // run cycle (what the sim shows while moving)
+    raw['walk' + i] = bake(() => { legs(rig.run, t); nod((rig.trunk ? 0.04 : 0.1) * Math.sin(s)); swish(0.18 * Math.sin(s)); curl(0.06 * Math.sin(s + 1), 0.05 * Math.sin(s)); for (const r of rig.rider) turn(r, AX.x, 0.04 * Math.sin(s)); }, null, rig.run.bob * Math.max(0, Math.sin(s)));
+  }
+  for (let i = 0; i < 4; i++) { const s = 2 * Math.PI * i / 4; raw['rest' + i] = bake(() => { nod(0.05 * Math.sin(s)); swish(0.28 * Math.sin(s + 1)); curl(-0.12 * Math.max(0, Math.sin(s + 0.5)), 0.08 * Math.sin(s)); }); }
+  W.attack.forEach((a, i) => { raw['attack' + i] = bake(() => { for (const r of rig.rider) turn(r, AX.y, a[0] * 0.14); nod(0.03 * a[0]); }, a); });
+  (rig.strike || []).forEach(([rear, tr, hd], i) => { raw['attack' + i] = bake(() => { // rear up on the hind legs, front feet off the ground, trunk raised; then slam down
+    turn(rig.body, AX.x, -0.16 * rear); for (const L of ['LH', 'RH']) turn(rig.legs[L][0], AX.x, 0.16 * rear);
+    for (const L of ['LF', 'RF']) { turn(rig.legs[L][0], AX.x, -0.3 * rear); turn(rig.legs[L][2], AX.x, 0.9 * rear); }
+    curl(tr * 0.5); nod(hd); swish(0.2 * rear); }); });
+  for (const b of sk.skeleton.bones) b.quaternion.copy(q0[b.name]);
+  // the models face +Z: turn to +X, base on y=0, centred, scaled to length
+  for (const f in raw) raw[f].rotateY(Math.PI / 2);
+  const idle = raw.idle; idle.computeBoundingBox(); const b2 = idle.boundingBox.clone(), ctr = b2.getCenter(new THREE.Vector3()), k = spec.length / (b2.max.x - b2.min.x);
+  const frames = {};
+  for (const f in raw) { const g = raw[f]; g.translate(-ctr.x, -b2.min.y, -ctr.z); g.scale(k, k, k); g.computeBoundingSphere(); frames[f] = g; }
+  const group = (pre) => Object.keys(frames).filter((nm) => new RegExp('^' + pre + '\\d+$').test(nm)).sort((a, b) => parseInt(a.slice(pre.length)) - parseInt(b.slice(pre.length)));
+  const mat = sk.material, base = new THREE.MeshLambertNodeMaterial({ map: mat.map || null, color: new THREE.Color(1.3, 1.26, 1.2) });
+  if (base.map) { base.map.colorSpace = THREE.SRGBColorSpace; base.map.anisotropy = ANISO; }
+  const enemy = base.clone(); if (base.map) teamSwap(enemy);
+  weaponShader(base); weaponShader(enemy);
+  units[kind] = { sync: rig.strike ? 'strike' : null, nv: 1, frames, mat: [base, enemy], height: frames.idle.boundingSphere.radius, walk: group('walk'),
+    attack: group('attack'), work: ['idle'], sets: { rest: group('rest') }, mount: { built: true, walkT: rig.walkT } };
+}
+// ---------- rigged humans (Meshy + Mixamo skeleton) ----------
+// a plain hammer: handle along +Y from the grip, head across X at the top; its colour rides in _wcol (weaponShader)
+function hammerGeo() {
+  const parts = [[new THREE.BoxGeometry(0.03, 0.36, 0.03).translate(0, 0.09, 0), [0.42, 0.27, 0.14]], [new THREE.BoxGeometry(0.15, 0.055, 0.06).translate(0.015, 0.265, 0), [0.2, 0.2, 0.22]],
+    [new THREE.BoxGeometry(0.036, 0.05, 0.036).translate(0, -0.09, 0), [0.3, 0.19, 0.1]]];
+  const gs = parts.map(([g, c]) => { g = g.toNonIndexed(); const n = g.attributes.position.count, w = new Float32Array(n * 4), uv = new Float32Array(n * 2).fill(0.5);
+    for (let i = 0; i < n; i++) w.set([c[0], c[1], c[2], 1], i * 4); g.setAttribute('_wcol', new THREE.BufferAttribute(w, 4)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.deleteAttribute('normal'); return g; });
+  return mergeGeometries(gs, false);
+}
+// the dervish's staff: grip at the origin, shaft along +Y (butt 0.56 below the grip), a brass knob and a turquoise band on top
+function staffGeo() {
+  const C = (g, c) => { g = g.toNonIndexed(); const n = g.attributes.position.count, w = new Float32Array(n * 4), uv = new Float32Array(n * 2).fill(0.5);
+    for (let i = 0; i < n; i++) w.set([c[0], c[1], c[2], 1], i * 4); g.setAttribute('_wcol', new THREE.BufferAttribute(w, 4)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.deleteAttribute('normal'); return g; };
+  return mergeGeometries([C(new THREE.CylinderGeometry(0.011, 0.013, 0.9, 7).translate(0, -0.11, 0), [0.34, 0.2, 0.1]),
+    C(new THREE.CylinderGeometry(0.016, 0.016, 0.03, 8).translate(0, 0.33, 0), [0.1, 0.5, 0.5]),
+    C(new THREE.SphereGeometry(0.024, 9, 7).translate(0, 0.37, 0), [0.8, 0.6, 0.22]), C(new THREE.ConeGeometry(0.008, 0.03, 6).translate(0, 0.405, 0), [0.8, 0.6, 0.22])], false);
+}
+function prepareHuman(kind, gltf) {
+  const spec = UNIT_SPECS[kind], H = spec.human, scene = gltf.scene; let sk = null;
+  scene.traverse((o) => { if (o.isSkinnedMesh && !sk) sk = o; });
+  if (!sk) throw new Error('human without a skinned mesh');
+  const bones = {}; for (const b of sk.skeleton.bones) bones[b.name.replace(/^mixamorig:?/, '')] = b;
+  const hips = bones.Hips, src = sk.geometry, n = src.attributes.position.count, v = new THREE.Vector3();
+  // no skeleton.pose(): Meshy/Mixamo rigs bind ~15% larger than the rest pose their clips animate from, so bake everything
+  // (idle without a clip included) from the rest pose the file loads in
+  scene.updateMatrixWorld(true); sk.skeleton.update();
+  const hip0 = hips.position.clone(), q0 = new Map(); for (const b of sk.skeleton.bones) q0.set(b, b.quaternion.clone());
+  // Meshy-space points -> the quantized mesh space the skinning comes out in (see prepareMount)
+  const qb = new THREE.Box3(); for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); qb.expandByPoint(v.applyMatrix4(sk.matrixWorld)); }
+  const [rmin, rmax] = H.box, qs = (qb.max.y - qb.min.y) / (rmax[1] - rmin[1]), toQ = (p) => new THREE.Vector3(...p).sub(new THREE.Vector3(...rmin)).multiplyScalar(qs).add(qb.min);
+  const hand = bones.RightHand, handBind = hand.matrixWorld.clone().invert();
+  // a polearm (H.tool, a weapons.js mesh in hand space: grip at the origin, +Y shaft, blade +X) is placed per frame;
+  // the hammer rides the hand from a bind-pose placement
+  const pole = H.tool ? (() => { const g0 = H.tool === 'staff' ? staffGeo() : weaponMesh(H.tool), g = g0.index ? g0.toNonIndexed() : g0; g.deleteAttribute('normal'); const s = (H.toolScale || 1.7) * qs; return g.scale(s, s, s); })() : null;
+  if (pole) pole.computeBoundingBox();
+  const tool = pole ? pole.clone() : place(hammerGeo().scale(qs, qs, qs), toQ(H.grip || [0, 0, 0]), new THREE.Vector3(...(H.handle || [0, 1, 0])), new THREE.Vector3(...(H.head || [1, 0, 0]))), m = tool.attributes.position.count;
+  const N = n + m, uv = new Float32Array(N * 2), wcol = new Float32Array(N * 4);
+  const su = src.attributes.uv; for (let i = 0; i < n; i++) { uv[i * 2] = su.getX(i); uv[i * 2 + 1] = su.getY(i); }
+  uv.set(tool.attributes.uv.array, n * 2); wcol.set(tool.attributes._wcol.array, n * 4);
+  const bi = src.index.array, idx = new Uint32Array(bi.length + m); idx.set(bi); for (let k = 0; k < m; k++) idx[bi.length + k] = n + k;
+  const uvA = new THREE.BufferAttribute(uv, 2), wcA = new THREE.BufferAttribute(wcol, 4), ixA = new THREE.BufferAttribute(idx, 1);
+  const mixer = new THREE.AnimationMixer(scene), clip = (nm) => gltf.animations.find((c) => c.name === nm);
+  const tq = new THREE.Quaternion(), pq = new THREE.Quaternion(), M = new THREE.Matrix4();
+  const turn = (name, axis, ang) => { const b = bones[name]; if (!b || !ang) return; b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(pq); tq.setFromAxisAngle(axis, ang); b.quaternion.premultiply(pq).premultiply(tq).premultiply(pq.invert()); };
+  const hammerQ = hammerGeo().scale(qs, qs, qs), hl = new THREE.Vector3(), hr = new THREE.Vector3(), tmp = new THREE.Vector3();
+  const gripAt = (h, f, out) => out.setFromMatrixPosition(h.matrixWorld).lerp(tmp.setFromMatrixPosition(f.matrixWorld), 0.6);
+  const bp = new THREE.Vector3(), cp = new THREE.Vector3(), rq = new THREE.Quaternion();
+  const aim = (name, child, dir) => { // point a bone at a world direction (toward its child joint)
+    const b = bones[name], c = bones[child]; if (!b || !c) return; scene.updateMatrixWorld(true);
+    bp.setFromMatrixPosition(b.matrixWorld); cp.setFromMatrixPosition(c.matrixWorld); rq.setFromUnitVectors(cp.sub(bp).normalize(), dir.clone().normalize());
+    b.parent.getWorldQuaternion(pq); b.quaternion.premultiply(pq).premultiply(rq).premultiply(pq.invert());
+  };
+  // two-bone IK: put a hand on a world point, the elbow bent toward `pole` (an arm a bit short just reaches toward it)
+  const ws = (nm) => new THREE.Vector3().setFromMatrixPosition(bones[nm].matrixWorld);
+  const reach = (side, target, poleDir) => {
+    scene.updateMatrixWorld(true);
+    const S = ws(side + 'Arm'), a = S.distanceTo(ws(side + 'ForeArm')), b = ws(side + 'ForeArm').distanceTo(ws(side + 'Hand'));
+    const to = target.clone().sub(S), D = Math.min(a + b - 1e-4, Math.max(Math.abs(a - b) + 1e-4, to.length())), u = to.normalize();
+    const ca = (a * a + D * D - b * b) / (2 * a * D), sa = Math.sqrt(Math.max(0, 1 - ca * ca));
+    const p = poleDir.clone().sub(u.clone().multiplyScalar(poleDir.dot(u))).normalize();
+    const E = S.clone().addScaledVector(u, a * ca).addScaledVector(p, a * sa);
+    aim(side + 'Arm', side + 'ForeArm', E.clone().sub(S)); scene.updateMatrixWorld(true);
+    aim(side + 'ForeArm', side + 'Hand', S.clone().addScaledVector(u, D).sub(ws(side + 'ForeArm')));
+  };
+  const bake = (c, t, fn, twoHand, noTool) => {
+    mixer.stopAllAction(); for (const b of sk.skeleton.bones) b.quaternion.copy(q0.get(b)); hips.position.copy(hip0);
+    if (c) { const a = mixer.clipAction(c); a.reset().play(); mixer.setTime(t); }
+    hips.position.x = hip0.x; hips.position.z = hip0.z; // in place: the sim moves him
+    if (fn) fn();
+    scene.updateMatrixWorld(true); sk.skeleton.update();
+    const pos = new Float32Array(N * 3);
+    for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); v.applyMatrix4(sk.matrixWorld); pos.set([v.x, v.y, v.z], i * 3); }
+    let dy = 0; // polearm men have no idle clip to match the walk's hip height: stand every frame on its lowest foot
+    if (pole || H.bare) { let lo = Infinity; for (let i = 0; i < n; i++) lo = Math.min(lo, pos[i * 3 + 1]); dy = qb.min.y - lo; for (let i = 0; i < n; i++) pos[i * 3 + 1] += dy; }
+    let tp = tool.attributes.position; M.copy(hand.matrixWorld).multiply(handBind);
+    if (pole && twoHand === 'carry') { // polearm at rest: upright through the fist, butt on the ground, blade to the front
+      gripAt(hand, bones.RightHandMiddle1, hr); hr.y += dy; const up = new THREE.Vector3(0, 1, H.lean || 0).normalize();
+      const down = (hr.y - qb.min.y - (fn && fn.lift || 0) * qs) / up.y, butt = -pole.boundingBox.min.y; // fist -> ground, grip -> butt along the shaft
+      tp = place(pole.clone(), hr.clone().addScaledVector(up, butt - down), up, new THREE.Vector3(0, 0, 1)).attributes.position; M.identity();
+    } else if (pole && twoHand === 'thrust') { // levelled at the enemy: the shaft on the posed line through the rear (right) fist, blade down
+      gripAt(hand, bones.RightHandMiddle1, hr); hr.y += dy; const up = fn.dir.clone().normalize();
+      tp = place(pole.clone(), hr.clone().addScaledVector(up, (H.reach || 0.5) * qs), up, new THREE.Vector3(0, -1, 0)).attributes.position; M.identity();
+    } else if (pole && twoHand) { // swinging: the shaft runs along the forearm through the fist, the blade leading the cut
+      gripAt(hand, bones.RightHandMiddle1, hr); hl.setFromMatrixPosition(bones.RightForeArm.matrixWorld); hr.y += dy; hl.y += dy;
+      const up = hr.clone().sub(hl).normalize(), side = new THREE.Vector3().crossVectors(new THREE.Vector3(1, 0, 0), up); if (side.lengthSq() < 1e-4) side.set(0, 0, 1);
+      tp = place(pole.clone(), hr.clone().addScaledVector(up, (H.slide || 0) * qs), up, side).attributes.position; M.identity();
+    } else if (twoHand) { // swinging: the handle carries on the line of the forearm, the head out beyond the fist
+      gripAt(hand, bones.RightHandMiddle1, hr); hl.setFromMatrixPosition(bones.RightForeArm.matrixWorld);
+      const up = hr.clone().sub(hl).normalize(), side = new THREE.Vector3().crossVectors(up, new THREE.Vector3(1, 0, 0)); if (side.lengthSq() < 1e-4) side.set(0, 1, 0);
+      tp = place(hammerQ.clone(), hr, up, side).attributes.position; M.identity();
+    }
+    if (noTool || H.bare) { hr.setFromMatrixPosition(hand.matrixWorld); for (let i = 0; i < m; i++) pos.set([hr.x, hr.y, hr.z], (n + i) * 3); } // hands busy: the hammer is tucked away (collapsed to nothing)
+    else for (let i = 0; i < m; i++) { v.fromBufferAttribute(tp, i).applyMatrix4(M); pos.set([v.x, v.y, v.z], (n + i) * 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', uvA); g.setAttribute('_wcol', wcA); g.setIndex(ixA); g.computeVertexNormals();
+    return g;
+  };
+  const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
+  const idleC = clip(H.idle), walkC = clip(H.walk), workC = clip(H.work);
+  let raw;
+  if (pole) { // polearm infantry: no idle clip, so the bind pose with the arms brought down; the walk keeps the right arm on the shaft
+    const carryArm = () => { aim('RightArm', 'RightForeArm', new THREE.Vector3(-0.22, -1, 0.06)); aim('RightForeArm', 'RightHand', new THREE.Vector3(-0.05, 0.3, 1)); };
+    const restArm = () => { aim('LeftArm', 'LeftForeArm', new THREE.Vector3(0.18, -1, 0.02)); aim('LeftForeArm', 'LeftHand', new THREE.Vector3(0.08, -1, 0.25)); };
+    const idleFn = () => { carryArm(); restArm(); };
+    raw = { idle: bake(idleC, 0, idleFn, 'carry') };
+    if (walkC) for (let i = 0; i < 8; i++) { const f = () => carryArm(); f.lift = 0.04; raw['walk' + i] = bake(walkC, (walkC.duration * i) / 8, f, 'carry'); }
+    const actC = H.act && clip(H.act);
+    if (actC) H.actAt.forEach((f, i) => { raw['attack' + i] = bake(actC, actC.duration * f, null, true); }); // a staff carrier's act from its clip, the staff raised along the forearm
+    const P = (x, y, z) => new THREE.Vector3(x, y, z);
+    if (!actC)
+    // the attack, posed: frame 0 is the moment of the hit (render.js plays the set once per cooldown from the blow) —
+    // thrust home, hold, draw back to guard, wind back for the next thrust. [lean, right upper arm, right forearm, left upper arm, left forearm, twist]
+    // [lean, twist, right fist from the right shoulder (raw metres: +X his left, +Y up, +Z ahead), shaft direction]
+    [[0.36, 0.24, P(0.06, -0.18, 0.5), P(0.04, -0.1, 1)],    // thrust home
+     [0.32, 0.22, P(0.05, -0.2, 0.45), P(0.04, -0.09, 1)],  // hold
+     [0.14, 0.05, P(0.02, -0.3, 0.18), P(0.06, 0.02, 1)],   // draw back
+     [0.06, -0.08, P(0, -0.36, 0.06), P(0.08, 0.14, 1)],    // guard
+     [0.0, -0.22, P(-0.04, -0.33, -0.15), P(0.1, 0.16, 1)],  // wind back
+     [-0.04, -0.3, P(-0.05, -0.32, -0.22), P(0.1, 0.14, 1)]] // coiled
+      .forEach(([lean, tw, rOff, dir], i) => {
+        const f = () => {
+          turn('Spine', X, lean * 0.6); turn('Spine1', X, lean * 0.4); turn('Spine1', Y, tw); scene.updateMatrixWorld(true);
+          const R = ws('RightArm').addScaledVector(rOff, qs), d = dir.clone().normalize();
+          reach('Right', R, P(-0.6, -1, -0.3)); reach('Left', R.clone().addScaledVector(d, (H.spacing || 0.4) * qs), P(0.5, -1, -0.2));
+        };
+        f.dir = dir; raw['attack' + i] = bake(null, 0, f, 'thrust');
+      });
+  } else if (H.bare) { // empty-handed (the hakim): bind pose with the arms down for idle, the walk, a clip as his act (heal)
+    const restArms = () => { aim('RightArm', 'RightForeArm', new THREE.Vector3(-0.18, -1, 0.02)); aim('RightForeArm', 'RightHand', new THREE.Vector3(-0.08, -1, 0.25)); aim('LeftArm', 'LeftForeArm', new THREE.Vector3(0.18, -1, 0.02)); aim('LeftForeArm', 'LeftHand', new THREE.Vector3(0.08, -1, 0.25)); };
+    raw = { idle: bake(idleC, 0, idleC ? null : restArms) };
+    const actC = clip(H.act); if (actC) (H.actAt || [0.2, 0.35, 0.5, 0.65, 0.8, 0.95]).forEach((f, i) => { raw['attack' + i] = bake(actC, actC.duration * f); });
+  } else raw = { idle: bake(idleC, 0) };
+  if (!pole && walkC) for (let i = 0; i < 8; i++) raw['walk' + i] = bake(walkC, (walkC.duration * i) / 8);
+  if (workC) { if (H.workAt) H.workAt.forEach((f, i) => { raw['work' + i] = bake(workC, workC.duration * f, null, true); }); else for (let i = 0; i < 8; i++) raw['work' + i] = bake(workC, (workC.duration * i) / 8); }
+  // pushing a siege engine: the walk with the body leaning in and both arms out in front on the frame
+  if (!pole && !H.bare && walkC) for (let i = 0; i < 8; i++) raw['push' + i] = bake(walkC, (walkC.duration * i) / 8, () => { turn('Spine', X, 0.42); turn('Spine1', X, 0.1); aim('RightArm', 'RightForeArm', new THREE.Vector3(0.12, -0.3, 1)); aim('LeftArm', 'LeftForeArm', new THREE.Vector3(-0.12, -0.3, 1)); aim('RightForeArm', 'RightHand', new THREE.Vector3(0.1, -0.05, 1)); aim('LeftForeArm', 'LeftHand', new THREE.Vector3(-0.1, -0.05, 1)); }, false, true);
+  // the melee swing: wind the hammer up over the right shoulder, cut down in front, recover (world axes: X = his left)
+  if (!pole && !H.bare) [[-1.3, -1.3, -0.25, 0], [-2.5, -1.5, -0.4, -0.05], [-1.8, -0.7, -0.1, 0.05], [-0.9, -0.25, 0.25, 0.18], [-0.55, -0.35, 0.3, 0.2], [-0.9, -0.9, 0.05, 0.05]].forEach(([sh, el, tw, lean], i) => {
+    raw['attack' + i] = bake(idleC, 0, () => { turn('Spine1', Y, tw); turn('Spine', X, lean); turn('RightArm', X, sh); turn('RightForeArm', X, el); });
+  });
+  mixer.stopAllAction(); for (const b of sk.skeleton.bones) b.quaternion.copy(q0.get(b)); hips.position.copy(hip0);
+  for (const f in raw) raw[f].rotateY(Math.PI / 2); // faces +Z -> the sim's +X
+  // size and centre from the body alone: a 2.2 m halberd must not shrink the man carrying it
+  const idle = raw.idle, bb = new THREE.Box3(), ip = idle.attributes.position; for (let i = 0; i < n; i++) bb.expandByPoint(v.fromBufferAttribute(ip, i));
+  const ctr = bb.getCenter(new THREE.Vector3()), k = spec.height / (bb.max.y - bb.min.y);
+  const frames = {}; for (const f in raw) { const g = raw[f]; g.translate(-ctr.x, -bb.min.y, -ctr.z); g.scale(k, k, k); g.computeBoundingSphere(); frames[f] = g; }
+  const group = (pre) => Object.keys(frames).filter((nm) => new RegExp('^' + pre + '\\d+$').test(nm)).sort((a, b) => parseInt(a.slice(pre.length)) - parseInt(b.slice(pre.length)));
+  const base = new THREE.MeshLambertNodeMaterial({ map: sk.material.map || null, color: new THREE.Color(1.35, 1.3, 1.25) });
+  if (base.map) { base.map.colorSpace = THREE.SRGBColorSpace; base.map.anisotropy = ANISO; }
+  const enemy = base.clone(); if (base.map) teamSwap(enemy);
+  weaponShader(base); weaponShader(enemy);
+  const work = group('work');
+  units[kind] = { sync: null, nv: 1, frames, mat: [base, enemy], height: spec.height, walk: group('walk'), attack: group('attack'), attackT: H.actT, work: work.length ? work : ['idle'], sets: { work, build: work, push: group('push') } };
+}
+// Feet on the ground in every pose. All frames of a unit were placed by the idle pose's lowest point, but a captured walk
+// or swing lifts or drops the body (up to ~7% of its height), so in those frames the feet hovered or sank. Each frame is
+// now set down on its own lowest body point; weapons (_wcol alpha) don't count, a blade may dip below the soles.
+// Siege engines and the half-body riders keep their placement; for a mount, the shift is kept in .snap so the rider's
+// saddle comes along (render.js).
+const SIEGE_KINDS = new Set(['ram', 'catapult', 'trebuchet', 'siegetower', 'mantlet']);
+function snapToGround() {
+  for (const kind in units) {
+    if (kind.includes('@') || SIEGE_KINDS.has(kind) || (UNIT_SPECS[kind] && UNIT_SPECS[kind].static)) continue;
+    const u = units[kind], snap = {}, done = new Map();
+    for (const f in u.frames) {
+      const g = u.frames[f];
+      let dy = done.get(g);
+      if (dy === undefined) {
+        const p = g.attributes.position, w = g.getAttribute('_wcol'); let lo = Infinity;
+        for (let i = 0; i < p.count; i++) { if (w && w.getW(i) > 0.5) continue; const y = p.getY(i); if (y < lo) lo = y; }
+        dy = Number.isFinite(lo) && Math.abs(lo) > 0.002 ? -lo : 0;
+        if (dy) { g.translate(0, dy, 0); g.computeBoundingSphere(); if (g.boundingBox) g.computeBoundingBox(); }
+        done.set(g, dy);
+      }
+      if (dy) snap[f] = dy;
+    }
+    if (u.mount) u.snap = snap;
+  }
+}
+// the rider: a soldier's frames from the hips up (legs would poke through the animal), for the mounted kinds
+function makeRiders() {
+  for (const kind in UNIT_SPECS) {
+    const m = units[kind] && units[kind].mount, r = m && units[m.rider]; if (!r) continue;
+    const frames = {}, cut = (g) => {
+      g.computeBoundingBox(); const hip = g.boundingBox.min.y + (g.boundingBox.max.y - g.boundingBox.min.y) * 0.46, p = g.attributes.position, ix = g.index ? g.index.array : null, out = [];
+      const tri = ix ? ix.length : p.count;
+      for (let t = 0; t < tri; t += 3) { const a = ix ? ix[t] : t, b = ix ? ix[t + 1] : t + 1, c = ix ? ix[t + 2] : t + 2; if ((p.getY(a) + p.getY(b) + p.getY(c)) / 3 > hip) out.push(a, b, c); }
+      const h = g.clone(); h.setIndex(out); h.translate(0, -hip, 0); h.computeBoundingSphere(); return h;
+    };
+    const keep = ['idle', ...r.attack]; for (const f of keep) if (r.frames[f] && !frames[f]) frames[f] = cut(r.frames[f]);
+    units[kind + '@rider'] = { sync: null, nv: 1, frames, mat: r.mat, walk: ['idle'], attack: r.attack, work: ['idle'], sets: {} };
+  }
+}
+
+function prepareUnit(kind, gltf) {
+  const spec = UNIT_SPECS[kind], raw = {}, rigParts = {}; let mat = null, nv = 1;
+  if (spec.mount) return prepareMount(kind, gltf);
+  if (spec.human) return prepareHuman(kind, gltf);
+  gltf.scene.updateMatrixWorld(true);
+  gltf.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    // rig parts by node name (gltfpack keeps the part names on the parent node, the mesh itself is mesh_N)
+    if (spec.static && spec.rig) { const g = toFloat(o.geometry); g.applyMatrix4(o.matrixWorld); if (!g.getAttribute('normal')) g.computeVertexNormals(); const want = new Set(spec.rig.parts.map((q) => q.node)), nm = want.has(o.name) ? o.name : o.parent && want.has(o.parent.name) ? o.parent.name : o.name; (rigParts[nm] = rigParts[nm] || []).push(g); mat = mat || o.material; return; }
+    if (spec.static) { if (!raw.idle) { const g = toFloat(o.geometry); g.applyMatrix4(o.matrixWorld); g.rotateY(spec.yaw || 0); raw.idle = g; mat = o.material; } return; }
+    const name = o.name || (o.parent && o.parent.name);
+    const g = toFloat(o.geometry); g.applyMatrix4(o.matrixWorld);
+    raw[name] = g; mat = mat || o.material;
+  });
+  if (!spec.static) { // weapons go into the hands in bake space, then the whole frame turns: model faces +Z, sim units face +X
+    try { nv = addWeapons(kind, raw, HANDS) || 1; } catch (e) { console.warn('weapons', kind, e); }
+    for (const n in raw) raw[n].rotateY(Math.PI / 2);
+  }
+  if (spec.rig) Object.assign(raw, bakeRig(spec, rigParts));
+  const idle = raw.idle; if (!idle) throw new Error('no idle frame');
+  idle.computeBoundingBox();
+  const bb = idle.boundingBox.clone(), ctr = bb.getCenter(new THREE.Vector3()), k = spec.length ? spec.length / (bb.max.x - bb.min.x) : spec.height / (bb.max.y - bb.min.y);
+  const frames = {}, done = new Set();
+  for (const f in raw) {
+    const g = raw[f]; if (done.has(g)) continue; done.add(g);
+    g.translate(-ctr.x, -bb.min.y, -ctr.z); g.scale(k, k, k); g.computeBoundingSphere();
+    frames[f] = g;
+  }
+  // animation groups: walk0..n, attack0..n, work0..n (Mixamo bakes) — older hand-posed files only have walk0-3/attack0-1
+  const group = (p) => Object.keys(frames).filter((n) => new RegExp('^' + p + '\\d+$').test(n)).sort((a, b) => parseInt(a.slice(p.length)) - parseInt(b.slice(p.length)));
+  const walk = group('walk'), attack = group('attack'), work = group('work');
+  // brighter than the buildings: small figures need contrast against the sand
+  const base = new THREE.MeshLambertNodeMaterial({ map: mat.map || null, color: spec.static ? new THREE.Color(1.1, 1.08, 1.05) : new THREE.Color(1.35, 1.3, 1.25) });
+  if (base.map) { base.map.colorSpace = THREE.SRGBColorSpace; base.map.anisotropy = ANISO; }
+  // units stay without normal maps: on the small, decimated bodies they read as faceting, not detail
+  const enemy = base.clone(); if (base.map) teamSwap(enemy); if (spec.enemyTint) enemy.color.multiply(new THREE.Color(...spec.enemyTint)); // no blue cloth to swap: tint the whole engine
+  if (frames.idle && frames.idle.getAttribute('_wcol')) { weaponShader(base); weaponShader(enemy); }
+  // every other <name><n> run is a job animation set (chop, mine, pick, harvest, craft, lift, carry ...)
+  const sets = {};
+  for (const n of Object.keys(frames)) { const m = /^([a-z@]+)\d+$/.exec(n); if (m && !sets[m[1]]) sets[m[1]] = group(m[1]); } // job sets, and job@tool sets with the tool in hand
+  const fallbackWork = work.length ? work : sets.craft || (attack.length ? attack : ['idle']);
+  units[kind] = { sync: spec.rig ? spec.rig.sync : null, nv, frames, mat: [base, enemy], height: spec.height, walk: walk.length ? walk : ['idle'], attack: attack.length ? attack : ['idle'], work: fallbackWork, sets };
+}
+
+// base64 -> bytes: the browser's own decoder (Uint8Array.fromBase64: Chrome 140+, Firefox 133+, Safari 18.2+) is ~6x faster
+// than a JS loop over every byte, which matters for ~88 MB of models; older browsers keep the loop (a data: URL fetch is slower)
+function fromBase64(b64) {
+  if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(b64);
+  const bin = atob(b64), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); return buf;
+}
+function parseModule(loader, url, onGltf, label) {
+  return import(url).then((mod) => {
+    const buf = fromBase64(mod.default);
+    return new Promise((res) => loader.parse(buf.buffer, '', (g) => { try { onGltf(g); } catch (e) { console.warn('model prep failed', label, e); } res(); },
+      (e) => { console.warn('model parse failed', label, e); res(); }));
+  }).catch((e) => console.warn('model load failed', label, e));
+}
+
+// Models ship as small JS modules (base64 GLB) so any static host serves them.
+// They come in three waves so the game looks right quickly: first the scenery, the castle pieces that stand on every map at
+// the start and the people you see first (about 40 MB); that resolves the promise. Then the other units (onUnits), then the
+// other buildings a few at a time, each calling onMore(type) as it lands; until then a building keeps its gray-box shape.
+// wantModel(type) moves a building to the front of the queue: the one being placed, or standing in a game just loaded.
+const FIRST_WAVE = new Set(['keep', 'tower', 'wall', 'gatehouse', 'stockpile', 'granary']);
+const FIRST_UNITS = new Set(['peasant', 'archer', 'spearman']);
+const SOON = ['woodcutter', 'hovel', 'quarry', 'datefarm', 'wheatfarm', 'goatfarm', 'well', 'barracks', 'armoury']; // what a new town builds first
+const queue = [];
+export function wantModel(type) { const i = queue.indexOf(type); if (i > 0) { queue.splice(i, 1); queue.unshift(type); } }
+// Colour maps ship as KTX2 (Basis ETC1S), transcoded on the fly to what the GPU reads natively (BC7 on desktops, ASTC on
+// Apple and phones): a quarter of the memory of the old WebP textures. The Basis transcoder travels inside the artifact
+// (assets/basis.js): its sandbox lets a page import scripts from the CDN but not fetch() files there, which KTX2Loader does.
+async function ktx2Loader(renderer, baseUrl) {
+  const B = await import(baseUrl + '../basis.js');
+  const bin = Uint8Array.from(atob(B.wasm), (c) => c.charCodeAt(0));
+  const jsURL = URL.createObjectURL(new Blob([B.js], { type: 'application/javascript' })), wasmURL = URL.createObjectURL(new Blob([bin], { type: 'application/wasm' }));
+  const mgr = new THREE.LoadingManager(); mgr.setURLModifier((u) => (u.endsWith('basis_transcoder.js') ? jsURL : u.endsWith('basis_transcoder.wasm') ? wasmURL : u));
+  if (renderer.init) await renderer.init(); // WebGPURenderer: its device must exist before the GPU's formats can be asked
+  return new KTX2Loader(mgr).setTranscoderPath('').detectSupport(renderer);
+}
+export async function loadModels(baseUrl = '../assets/models/', onMore = null, renderer = null, onUnits = null) {
+  const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder); // models ship meshopt-compressed (EXT_meshopt_compression)
+  if (renderer) { try { loader.setKTX2Loader(await ktx2Loader(renderer, baseUrl)); } catch (e) { console.warn('KTX2 transcoder unavailable', e); } }
+  const later = Object.keys(SPECS).filter((t) => !FIRST_WAVE.has(t)).sort((a, b) => (SOON.includes(b) ? 99 - SOON.indexOf(b) : 0) - (SOON.includes(a) ? 99 - SOON.indexOf(a) : 0));
+  queue.push(...later);
+  const unitJob = (kind) => parseModule(loader, baseUrl + UNIT_SPECS[kind].file + '.js', (g) => prepareUnit(kind, g), kind);
+  const buildingWave = () => { // a few at a time, so each finishes (and shows) early instead of all at the very end
+    let running = 0;
+    const pump = () => { while (running < 4 && queue.length) { const type = queue.shift(); running++;
+      parseModule(loader, baseUrl + SPECS[type].file + '.js', (g) => prepare(type, g), type).then(() => { running--; if (models[type] && onMore) { try { onMore(type); } catch (e) { console.warn('onMore', e); } } pump(); }); } };
+    pump();
+  };
+  const jobs = Object.keys(SPECS).filter((t) => FIRST_WAVE.has(t)).map((type) => parseModule(loader, baseUrl + SPECS[type].file + '.js', (g) => prepare(type, g), type))
+    .concat([...FIRST_UNITS].map(unitJob))
+    .concat(Object.keys(PROP_SPECS).map((n) => parseModule(loader, baseUrl + PROP_SPECS[n].file + '.js', (g) => prepareProp(n, g), n)))
+    .concat(Object.keys(CARRY_GLB).map((n) => parseModule(loader, baseUrl + CARRY_GLB[n].file + '.js', (g) => { carryGlb[n] = g; }, CARRY_GLB[n].file)));
+  const unitsIn = () => { // the second wave: every other unit, and what is put together from them
+    try { makeRiders(); } catch (e) { console.warn('riders', e); }
+    if (!units.halberdier && units.swordsman) units.halberdier = units.swordsman; // model missing: a swordsman stands in
+    if (!units.engineer && units.peasant) units.engineer = units.peasant; // until the engineer has his own model: a peasant (hammer in hand at work)
+    // Meshy siege pieces. Both were modelled facing -X (siege tower: drawbridge; trebuchet: throwing side): turn them to +X,
+    // the sim's facing. The tower trebuchet stands on a tower top (render.js); the siege tower is a unit with one frame.
+    const tb = goodsSized('trebuchet', 1.45, NATURE_MESHES);
+    if (units.trebuchet && !props.trebuchet) { // the tower trebuchet: the unit's frames (idle + throw cycle), a touch smaller
+      const ut = units.trebuchet, k = 1.45 / 1.5, frames = {};
+      for (const f in ut.frames) frames[f] = ut.frames[f].clone().scale(k, k, k);
+      props.trebuchet = { geo: frames.idle, frames, seq: ut.attack, mat: ut.mat[0], mats: ut.mat };
+    }
+    if (tb && !props.trebuchet) { tb.rotateY(Math.PI); props.trebuchet = { geo: tb, mat: new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(1.1, 1.08, 1.04) }) }; }
+    const st = goodsSized('siegetower', 1.45, NATURE_MESHES);
+    if (st && !units.siegetower) {
+      st.rotateY(Math.PI);
+      const m0 = new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(1.1, 1.08, 1.05) }), m1 = new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(1.15, 0.92, 0.88) }); // the enemy's a touch redder
+      st.computeBoundingBox();
+      units.siegetower = { sync: null, nv: 1, frames: { idle: st }, mat: [m0, m1], height: st.boundingBox.max.y, walk: ['idle'], attack: ['idle'], work: ['idle'], sets: {} };
+    }
+    // slaves: Chris's Meshy "Desert Wanderer", auto-rigged and posed offline (assets/models/slave.js): idle, walk0-3,
+    // work0-3 (pick-axe swing), attack0-1 — one vertex-coloured mesh per frame, sharing colours and triangles
+    if (!units.slave) { try { units.slave = slaveModel(); units['slave@torch'] = slaveModel(0.6, TORCH_SLAVE); } catch (e) { console.warn('slave model', e); } }
+    try { snapToGround(); } catch (e) { console.warn('ground snap', e); }
+    if (onUnits) { try { onUnits(); } catch (e) { console.warn('onUnits', e); } }
+  };
+  return Promise.all(jobs).then(async () => {
+    const ore = props.ironore ? null : goodsSized('ore', 1.0);
+    if (props.ironore) props.orenode = props.ironore;
+    else if (ore) props.orenode = { geo: ore, mat: new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(1.12, 1.1, 1.06) }) };
+    // Meshy nature props (assets/models/nature.js), sized in tiles by their widest side
+    for (const [n, size] of Object.entries(NATURE_SIZES)) {
+      const g = goodsSized(n, size, NATURE_MESHES);
+      if (g) props[n] = { geo: g, mat: new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(1.1, 1.08, 1.04) }) };
+    }
+    ready = Object.keys(models).length + Object.keys(units).length + Object.keys(props).length > 0;
+    try { buildCarry((await import(baseUrl + 'carry.js')).default); } catch (e) { console.warn('carried goods props unavailable', e); }
+    try { snapToGround(); } catch (e) { console.warn('ground snap', e); }
+    setTimeout(() => Promise.all(Object.keys(UNIT_SPECS).filter((k) => !FIRST_UNITS.has(k)).map(unitJob)).then(unitsIn).finally(buildingWave), 0);
+    return ready;
+  });
+}
+
+// ---------- unit LOD ----------
+// A light copy of every unit for the usual RTS zoom, where a soldier is 30-80 px tall and the full 6-30k triangle body is
+// wasted. The simplifier keeps a subset of the original vertices, and all pose frames of a unit share one triangle list
+// (only the positions move), so one simplification of the idle pose gives the index buffer for every frame; the light
+// geometry reuses the frame's vertex buffers and costs no extra vertex memory.
+let simplifierP = null;
+// meshoptimizer's simplifier (MIT), from the same CDN as three.js
+const SIMPLIFIER_URL = 'https://cdn.jsdelivr.net/npm/meshoptimizer@1.3.0/meshopt_simplifier.js';
+const simplifier = () => (simplifierP ||= import(SIMPLIFIER_URL).then(async (m) => { await m.MeshoptSimplifier.ready; return m.MeshoptSimplifier; }));
+const posArray = (g) => { const a = g.getAttribute('position'), n = a.count, out = new Float32Array(n * 3); for (let i = 0; i < n; i++) { out[i * 3] = a.getX(i); out[i * 3 + 1] = a.getY(i); out[i * 3 + 2] = a.getZ(i); } return out; };
+export const LOD_STATS = {};
+let workT = 0; // yield to the game only after ~8 ms of simplifying, not after every model (a yield costs a frame)
+const breathe = () => (performance.now() - workT < 8 ? null : new Promise((r) => setTimeout(r, 0)).then(() => { workT = performance.now(); }));
+// index buffer of a simplified copy of g (same vertices), or null when it would not save enough
+function simplifyIndex(S, g, ratio, err, minTris) {
+  const src = new Uint32Array(g.index.array), tris = src.length / 3;
+  if (tris < minTris * 1.6) return null;
+  const target = Math.max(minTris, Math.round(tris * ratio)) * 3, pos = posArray(g);
+  // Tripo bodies carry UV seams on most vertices and vertex-coloured props colour seams: the safe mode won't cross a seam,
+  // so if it gets nowhere, Permissive may, with the UVs / colours weighted so it doesn't collapse where that would smear
+  // them (the same recipe as glbcheck/tripo_opt.mjs UVW=2)
+  let [out] = S.simplify(src, pos, 3, target, err, []);
+  if (out.length > src.length * 0.6) {
+    const uv = g.getAttribute('uv'), col = g.getAttribute('color'), a = uv || col;
+    if (a) {
+      const k = uv ? 2 : 3, n = a.count, at = new Float32Array(n * k);
+      for (let i = 0; i < n; i++) { at[i * k] = a.getX(i); at[i * k + 1] = a.getY(i); if (k === 3) at[i * k + 2] = a.getZ(i); }
+      [out] = S.simplifyWithAttributes(src, pos, 3, at, k, uv ? [2, 2] : [1, 1, 1], null, target, err * 1.6, ['Permissive']);
+    }
+  }
+  return out.length < src.length * 0.75 ? out : null;
+}
+function loGeometry(g, idx) { // shares every vertex attribute with g; only the triangle list is shorter
+  const lg = new THREE.BufferGeometry();
+  for (const a in g.attributes) lg.setAttribute(a, g.attributes[a]);
+  lg.setIndex(new THREE.BufferAttribute(g.attributes.position.count < 65536 ? Uint16Array.from(idx) : idx, 1));
+  if (!g.boundingSphere) g.computeBoundingSphere(); lg.boundingSphere = g.boundingSphere;
+  return lg;
+}
+export async function buildUnitLods() {
+  const S = await simplifier(); workT = performance.now();
+  for (const kind in units) {
+    const u = units[kind]; if (u.lo) continue;
+    const byIndex = new Map(), byGeo = new Map(), lo = {}; let from = 0, to = 0;
+    for (const f in u.frames) {
+      const g = u.frames[f]; if (!g.index) continue;
+      let lg = byGeo.get(g);
+      if (lg === undefined) {
+        let idx = byIndex.get(g.index);
+        if (idx === undefined) { idx = simplifyIndex(S, g, 0.22, 0.0125, 1400); byIndex.set(g.index, idx); if (idx) { from += g.index.count / 3; to += idx.length / 3; } }
+        lg = idx ? loGeometry(g, idx) : null; byGeo.set(g, lg);
+      }
+      if (lg) lo[f] = lg;
+    }
+    u.lo = lo; if (from) LOD_STATS[kind] = [from, to];
+    await breathe(); // the game keeps running while this works
+  }
+  return LOD_STATS;
+}
+// nature props seen from afar (the upper half of the screen at the usual zoom): about a third of the triangles
+export async function buildPropLods() {
+  const S = await simplifier(); workT = performance.now();
+  for (const n in props) {
+    const p = props[n]; if (p.lo !== undefined || !p.geo.index) continue;
+    // a tight error: palm fronds are thin, and a looser one visibly narrows them
+    const idx = simplifyIndex(S, p.geo, 0.3, 0.005, 300); p.lo = idx ? loGeometry(p.geo, idx) : null;
+    if (idx) LOD_STATS['prop:' + n] = [p.geo.index.count / 3, idx.length / 3];
+    await breathe();
+  }
+  return LOD_STATS;
+}
+
+// ---------- carried goods ----------
+// Goods a worker hauls: props cut from our own buildings (logs, stone, jar, crate from the stockpile; the granary's
+// grain sack) plus a few small modelled ones (date basket, loaves, cheese wheel). Each is about a quarter tile wide.
+const carry = {};
+// downloaded low-poly goods (poly.pizza): wood = 7 logs from "Wood Pile" by K H (Kash), CC-BY 3.0;
+// stone = "Bricks" by Quaternius, CC0; iron/gold = "Gold Ingots" by Quaternius, CC0. Tints: [hex per material or null].
+// campfire = "Bonfire" by Quaternius, CC0 (stone ring and logs; flames, embers and light stay procedural in render.js).
+const CARRY_GLB = { wood: { file: 'carry-wood', size: 0.34, tint: null }, stone: { file: 'carry-stone', size: 0.26, tint: 0x9e8a68, flat: true },
+  iron: { file: 'carry-iron', size: 0.22, tint: 0x6f7378 }, campfire: { file: 'campfire', size: 0.78, tint: null, bright: 1.9 } };
+const carryGlb = {};
+function glbProp(n, tint) { // one vertex-coloured geometry from a downloaded GLB (material colours baked in)
+  const g = carryGlb[n]; if (!g) return null; g.scene.updateMatrixWorld(true);
+  const parts = [], c = new THREE.Color();
+  g.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const q = toFloat(o.geometry); q.applyMatrix4(o.matrixWorld); q.deleteAttribute('uv');
+    if (!q.getAttribute('normal')) q.computeVertexNormals();
+    c.copy(o.material.color || new THREE.Color(1, 1, 1)); if (CARRY_GLB[n].bright) c.multiplyScalar(CARRY_GLB[n].bright); if (tint != null) { const t = new THREE.Color(tint); c.setRGB(t.r * (0.7 + c.r * 0.6), t.g * (0.7 + c.g * 0.6), t.b * (0.7 + c.b * 0.6)); }
+    const n2 = q.attributes.position.count, col = new Float32Array(n2 * 3); for (let i = 0; i < n2; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+    q.setAttribute('color', new THREE.BufferAttribute(col, 3)); if (!q.index) q.setIndex([...Array(n2).keys()]); parts.push(q);
+  });
+  let m = parts.length ? mergeGeometries(parts, false) : null; if (m && CARRY_GLB[n].flat) m = m.toNonIndexed(); // flat-shaded blocks
+  return m ? sizeProp(m, CARRY_GLB[n].size) : null;
+}
+let campfireProp = null;
+export const getCampfire = () => { if (!campfireProp && carryGlb.campfire) { const g = glbProp('campfire', null); if (g) campfireProp = { geo: g, mat: new THREE.MeshLambertMaterial({ vertexColors: true }) }; } return campfireProp; };
+export const getCarry = (res) => carry[res] || carry.crate || null;
+function cutTris(geo, runs) { // copy the listed triangles of an indexed geometry into a compact new one
+  const idx = geo.index.array, map = new Map(), keep = [], ni = [];
+  for (const [a, n] of runs) for (let t = a; t < a + n; t++) for (let k = 0; k < 3; k++) {
+    const v = idx[t * 3 + k]; let m = map.get(v); if (m === undefined) { m = keep.length; map.set(v, m); keep.push(v); } ni.push(m);
+  }
+  const out = new THREE.BufferGeometry(); out.setIndex(ni);
+  for (const name of ['position', 'normal', 'uv']) { const a = geo.getAttribute(name); if (!a) continue; const w = a.itemSize, arr = new Float32Array(keep.length * w);
+    keep.forEach((v, k) => { for (let c = 0; c < w; c++) arr[k * w + c] = a.array[v * w + c]; }); out.setAttribute(name, new THREE.BufferAttribute(arr, w)); }
+  return out;
+}
+function dropSlivers(g, k = 2.6) { // the cuts catch long thin flaps of neighbouring geometry: drop triangles with an edge far above the median
+  const ix = g.index.array, P = g.attributes.position.array, n = ix.length / 3, L = new Float32Array(n);
+  const d = (a, b) => Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]);
+  for (let t = 0; t < n; t++) { const a = ix[t * 3], b = ix[t * 3 + 1], c = ix[t * 3 + 2]; L[t] = Math.max(d(a, b), d(b, c), d(c, a)); }
+  const med = Float32Array.from(L).sort()[n >> 1], keep = [];
+  for (let t = 0; t < n; t++) if (L[t] <= med * k) keep.push(ix[t * 3], ix[t * 3 + 1], ix[t * 3 + 2]);
+  g.setIndex(keep); return g;
+}
+function sizeProp(g, size) { // centre on x/z, sit on y = 0, longest side = size
+  g.computeBoundingBox(); const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+  g.translate(-c.x, -bb.min.y, -c.z); const k = size / Math.max(sz.x, sz.y, sz.z); g.scale(k, k, k); g.computeVertexNormals(); return g;
+}
+function tinted(mat, r, g, b) { const m = mat.clone(); m.color = new THREE.Color(r, g, b); m.side = THREE.DoubleSide; m.shadowSide = THREE.BackSide; m.onBeforeCompile = () => {}; m.customProgramCacheKey = () => 'carry'; return m; } // cut props are open shells: draw both sides
+function lowPoly(parts) { // [[geometry, hex], ...] -> one vertex-coloured mesh
+  const pos = [], col = [], idx = []; const c = new THREE.Color();
+  for (const [g, hex] of parts) { c.set(hex); const o = pos.length / 3;
+    pos.push(...g.attributes.position.array); for (let k = 0; k < g.attributes.position.count; k++) col.push(c.r, c.g, c.b);
+    if (g.index) for (const v of g.index.array) idx.push(v + o); else for (let v = 0; v < g.attributes.position.count; v++) idx.push(v + o); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+function buildCarry(spec) {
+  for (const key in spec) {
+    const md = models[spec[key].model]; if (!md) continue;
+    if (key !== 'jar') continue; // logs, stone and the crate cut from the stockpile were open shells (holes, stray flaps): modelled below
+    const plain = tinted(md.mat[0], 1, 1, 1), g = sizeProp(dropSlivers(cutTris(md.geo, spec[key].runs)), key === 'wood' ? 0.34 : 0.24);
+    carry[key] = { geo: g, mat: plain };
+  }
+  const gr = models.granary && models.granary.parts.find((p) => p.node === 'sack');
+  if (gr) { // the granary's hoisted sack, without the rope it hangs from (upper half of the part)
+    const ix = gr.geo.index.array, P = gr.geo.attributes.position.array; let lo = 1e9, hi = -1e9;
+    for (let i = 0; i < ix.length; i++) { const y = P[ix[i] * 3 + 1]; if (y < lo) lo = y; if (y > hi) hi = y; }
+    const cut = lo + (hi - lo) * 0.5, runs = [];
+    for (let t = 0; t < ix.length / 3; t++) { const y = (P[ix[t * 3] * 3 + 1] + P[ix[t * 3 + 1] * 3 + 1] + P[ix[t * 3 + 2] * 3 + 1]) / 3; if (y < cut) runs.push([t, 1]); }
+    carry.sack = { geo: sizeProp(cutTris(gr.geo, runs), 0.24), mat: tinted(models.granary.mat[0], 1, 1, 1) };
+  }
+  const vc = new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(1.1, 1.08, 1.04), side: THREE.DoubleSide, shadowSide: THREE.BackSide }); // back faces only into the shadow map: no self-shadow acne blotting out faces
+  const cyl = (rt, rb, h, y, seg = 9) => { const g = new THREE.CylinderGeometry(rt, rb, h, seg); g.translate(0, y, 0); return g; };
+  const sph = (r, sx, sy, sz, x, y, z) => { const g = new THREE.IcosahedronGeometry(r, 1); g.scale(sx, sy, sz); g.translate(x, y, z); return g; };
+  carry.dates = { geo: lowPoly([[cyl(0.12, 0.09, 0.1, 0.05), 0xa77a3e], [sph(0.105, 1, 0.45, 1, 0, 0.1, 0), 0x7a2a22], [sph(0.03, 1, 1, 1, 0.04, 0.13, 0.02), 0x8e3528], [sph(0.03, 1, 1, 1, -0.05, 0.12, -0.03), 0x6b2019]]), mat: vc };
+  carry.tea = { geo: lowPoly([[cyl(0.12, 0.09, 0.1, 0.05), 0xb0844a], [cyl(0.125, 0.125, 0.014, 0.1, 9), 0x7d5a2e], [sph(0.11, 1, 0.5, 1, 0, 0.105, 0), 0x4f8a2e],
+    [sph(0.035, 1.4, 0.5, 0.8, 0.04, 0.15, 0.02), 0x6aa83a], [sph(0.035, 1.4, 0.5, 0.8, -0.05, 0.14, -0.03), 0x3f7424], [sph(0.03, 1.4, 0.5, 0.8, 0, 0.155, -0.05), 0x76b844]]), mat: vc }; // a basket of plucked tea leaves
+  carry.bread = { geo: lowPoly([[(() => { const b = new THREE.BoxGeometry(0.26, 0.025, 0.14); b.translate(0, 0.012, 0); return b; })(), 0x8a5e34],
+    [sph(0.06, 1.3, 0.6, 0.9, -0.07, 0.05, 0), 0xc58a46], [sph(0.06, 1.3, 0.6, 0.9, 0.07, 0.05, 0), 0xb97b3b], [sph(0.055, 1.3, 0.6, 0.9, 0, 0.09, 0), 0xd09552]]), mat: vc };
+  const box = (w, h, d, x, y, z) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return g; };
+  const crate = [[box(0.22, 0.13, 0.15, 0, 0.065, 0), 0xa9773f]];
+  for (const y of [0.012, 0.118]) for (const z of [-0.07, 0.07]) crate.push([box(0.226, 0.018, 0.016, 0, y, z), 0x6e4522]); // frame battens
+  for (const x of [-0.105, 0.105]) crate.push([box(0.016, 0.13, 0.156, x, 0.065, 0), 0x6e4522]);
+  carry.crate = { geo: lowPoly(crate), mat: vc };
+  const log = (r, len, x, y, z) => { const g = new THREE.CylinderGeometry(r, r * 1.05, len, 8); g.rotateX(Math.PI / 2); g.translate(x, y, z); return g; };
+  const end = (r, x, y, z, s) => { const g = new THREE.CircleGeometry(r * 0.92, 8); if (s < 0) g.rotateY(Math.PI); g.translate(x, y, z); return g; };
+  const logs = [], L = 0.32, R0 = 0.04;
+  for (const [x, y] of [[-0.082, R0], [0, R0], [0.082, R0], [-0.041, R0 * 2.7], [0.041, R0 * 2.7]]) {
+    const r = R0 * (0.92 + ((x * 97 + y * 13) % 0.08)); logs.push([log(r, L, x, y, 0), 0x6e4a2a], [end(r, x, y, L / 2 + 0.001, 1), 0xd2a368], [end(r, x, y, -L / 2 - 0.001, -1), 0xc49558]);
+  }
+  logs.push([box(0.2, 0.012, 0.014, 0, 0.13, 0.08), 0x8c6a3c], [box(0.2, 0.012, 0.014, 0, 0.13, -0.08), 0x8c6a3c]); // rope ties
+  const tw = goodsSized('wood', 0.36), th = goodsSized('hay', 0.3);
+  carry.wood = { geo: tw || glbProp('wood', null) || lowPoly(logs), mat: vc };
+  if (th) carry.wheat = { geo: th, mat: vc };
+  const stone = [[box(0.12, 0.075, 0.09, -0.065, 0.0375, 0), 0xcdb994], [box(0.12, 0.075, 0.09, 0.065, 0.0375, 0.005), 0xc2ad86], [box(0.11, 0.07, 0.085, 0.0, 0.11, 0), 0xd8c6a2]];
+  carry.stone = { geo: glbProp('stone', CARRY_GLB.stone.tint) || lowPoly(stone), mat: vc };
+  const ingots = glbProp('iron', CARRY_GLB.iron.tint), gold = glbProp('iron', null);
+  if (ingots) carry.iron = { geo: ingots, mat: vc };
+  if (gold) carry.gold = { geo: gold, mat: vc };
+  const stick = (r, h, x, z, tilt) => { const g = new THREE.CylinderGeometry(r, r, h, 5); g.rotateZ(Math.PI / 2 + tilt); g.translate(x, 0.03, z); return g; };
+  const spears = []; for (let i = 0; i < 4; i++) { const z = (i - 1.5) * 0.022, y = (i % 2) * 0.012; spears.push([stick(0.008, 0.4, 0, z, 0).translate(0, y, 0), 0x8a5a2e]);
+    spears.push([(() => { const g = new THREE.ConeGeometry(0.014, 0.05, 4); g.rotateZ(-Math.PI / 2); g.translate(0.22, 0.03 + y, z); return g; })(), 0x6d6f74]); }
+  spears.push([box(0.02, 0.05, 0.1, -0.08, 0.035, 0), 0x5a3a1c], [box(0.02, 0.05, 0.1, 0.08, 0.035, 0), 0x5a3a1c]);           // twine
+  carry.spears = { geo: lowPoly(spears), mat: vc };
+  const bows = []; for (let i = 0; i < 3; i++) { const g = new THREE.TorusGeometry(0.2, 0.011, 4, 14, 1.9); g.rotateZ(-0.95 + Math.PI / 2); g.rotateX(Math.PI / 2); g.translate(0, 0.02 + i * 0.016, (i - 1) * 0.02 - 0.1); bows.push([g, 0x7a4e26]); }
+  bows.push([box(0.02, 0.07, 0.09, 0, 0.035, 0.07), 0x5a3a1c]);
+  carry.bows = { geo: lowPoly(bows), mat: vc };
+  const swords = crate.slice(); for (const z of [-0.04, 0, 0.04]) swords.push([box(0.012, 0.06, 0.012, 0.0, 0.16, z), 0x4a2e18], [box(0.06, 0.012, 0.014, 0.0, 0.135, z), 0x6d6f74]); // hilts stick out of the lid
+  carry.swords = { geo: lowPoly(swords), mat: vc };
+  carry.cheese = { geo: lowPoly([[cyl(0.1, 0.1, 0.07, 0.035, 12), 0xe6c766], [cyl(0.101, 0.101, 0.012, 0.072, 12), 0xd8b24c]]), mat: vc };
+  // which prop each good uses (tints for goods that share a prop)
+  const alias = { wheat: ['sack', 0xffe7a8], flour: ['sack', 0xffffff], fish: ['jar', 0xffffff], };
+  for (const r in alias) { const [base, hex] = alias[r], b = carry[base]; if (!b || carry[r]) continue; const c = new THREE.Color(hex); carry[r] = { geo: b.geo, mat: hex === 0xffffff ? b.mat : tinted(b.mat, c.r, c.g, c.b) }; }
+}

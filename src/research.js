@@ -1,0 +1,106 @@
+// Observatory research (Warcraft 3 style) and the Ark Citadel keep upgrade.
+// state.research[owner][key] = level reached; an observatory researching carries b.res = { k, t, T, cost }.
+// Effects are read where they apply: military.js (damage, armour, range), economy.js (work speed), core.js (masonry).
+import { PLAYER, BUILDINGS, RESEARCH, ARK_KEEP, TERRAIN, MONUMENTS } from './defs.js';
+import { pushMsg, rlvl, emit, idx, inBounds, evictUnits } from './core.js';
+
+const ROMAN = ['', 'I', 'II', 'III', 'IV'];
+export const roman = (n) => ROMAN[n] || String(n);
+const has = (res, cost) => { for (const k in cost) if ((res[k] || 0) < cost[k]) return false; return true; };
+const keepOf = (state, o) => state.buildings.get(state.keepId[o]);
+export const hasArk = (state, o) => { const k = keepOf(state, o); return !!(k && k.ark); };
+// an observatory of this lord already busy with this line (only one research of a kind at a time)
+// where research happens: the observatory (the army's studies) and the university (the town's), each line at its own
+// site (RESEARCH[k].site); a university makes every study of its lord UNIVERSITY_SPEED times as fast
+export const RESEARCH_SITES = { observatory: 1, university: 1 };
+export const UNIVERSITY_SPEED = 1.25;
+// the Great Madrasa's masters: every study faster and cheaper, and tier III without the Ark (MONUMENTS.madrasa)
+export const hasMadrasa = (state, o) => { for (const b of state.buildings.values()) if (b.owner === o && b.type === 'madrasa') return true; return false; };
+export const researchSpeed = (state, o) => { let k = 1; for (const b of state.buildings.values()) if (b.owner === o && b.type === 'university') { k = UNIVERSITY_SPEED; break; } return k * (hasMadrasa(state, o) ? MONUMENTS.madrasa.speed : 1); };
+function busyWith(state, o, key) { for (const b of state.buildings.values()) if (b.owner === o && b.res && b.res.k === key) return b; return null; }
+
+// can `owner` start the next level of `key` at observatory b? { ok, reason, level, cost, time }
+export function researchInfo(state, b, key, owner = PLAYER) {
+  const R = RESEARCH[key], lv = rlvl(state, owner, key), next = lv + 1;
+  const md = hasMadrasa(state, owner), rc = R.cost[lv] || null, cost = rc && md ? Object.fromEntries(Object.entries(rc).map(([k, v]) => [k, Math.round(v * MONUMENTS.madrasa.cost)])) : rc;
+  const out = { level: lv, next, max: R.levels, cost, time: R.time[lv] || 0, ok: false, reason: '' };
+  if (lv >= R.levels) { out.reason = 'Fully researched'; return out; }
+  const site = R.site || 'observatory';
+  if (!b || b.type !== site || b.owner !== owner) { out.reason = site === 'university' ? 'Studied at the university' : 'Studied at the observatory'; return out; }
+  if (b.res) { out.reason = b.res.k === key ? 'Researching…' : `The ${b.type === 'university' ? 'scholars' : 'astronomers'} are busy with another study`; return out; }
+  if (busyWith(state, owner, key)) { out.reason = 'Already being researched'; return out; }
+  if (next >= 3 && !hasArk(state, owner) && !md) { out.reason = 'Tier III needs the Ark Citadel (upgrade your keep)'; return out; }
+  if (owner === PLAYER && !has(state.res, out.cost)) { out.reason = 'Not enough resources'; return out; }
+  out.ok = true; return out;
+}
+export function startResearch(state, b, key, owner = PLAYER) {
+  const i = researchInfo(state, b, key, owner); if (!i.ok) return { ok: false, reason: i.reason };
+  if (owner === PLAYER) for (const k in i.cost) state.res[k] -= i.cost[k];
+  b.res = { k: key, t: 0, T: i.time, cost: i.cost };
+  return { ok: true };
+}
+export function cancelResearch(state, b) {
+  if (!b || !b.res) return false;
+  if (b.owner === PLAYER) for (const k in b.res.cost) state.res[k] = (state.res[k] || 0) + b.res.cost[k];
+  b.res = null; return true;
+}
+export function stepResearch(state, dt) {
+  for (const b of state.buildings.values()) {
+    if (!b.res) continue;
+    b.res.t += dt * researchSpeed(state, b.owner); if (b.res.t < b.res.T) continue;
+    const key = b.res.k, o = b.owner; b.res = null;
+    const r = state.research || (state.research = {}), mine = r[o] || (r[o] = {});
+    mine[key] = (mine[key] || 0) + 1;
+    if (o === PLAYER) { pushMsg(state, `Research complete: ${RESEARCH[key].label} ${roman(mine[key])}.`, 'good'); emit(state, { type: 'research', key, level: mine[key] }); }
+  }
+}
+
+// ---------- the Ark Citadel: an upgrade of the lord's keep ----------
+// the Ark's plot: a clear ARK_KEEP.size square that takes in the keep, as centred on it as the ground allows
+// (no other building, water, rock or the campfire). Returns { x, y } or { blockers: [types] } for the nearest try.
+export function arkPlot(state, k) {
+  const N = ARK_KEEP.size, cf = k.owner === PLAYER ? state.campfire : null, tries = [];
+  for (let oy = -(N - k.h); oy <= 0; oy++) for (let ox = -(N - k.w); ox <= 0; ox++) tries.push([ox, oy, Math.abs(ox + (N - k.w) / 2) + Math.abs(oy + (N - k.h) / 2)]);
+  tries.sort((a, b) => a[2] - b[2]);
+  let first = null;
+  for (const [ox, oy] of tries) {
+    const x0 = k.x + ox, y0 = k.y + oy, block = new Set(); let bad = false;
+    for (let y = y0; y < y0 + N && !bad; y++) for (let x = x0; x < x0 + N; x++) {
+      if (!inBounds(x, y)) { bad = true; break; }
+      const i = idx(x, y), t = state.map.terrain[i], id = state.map.occ[i];
+      if (t === TERRAIN.WATER || t === TERRAIN.ROCK) bad = true;
+      if (cf && x === cf.x && y === cf.y) bad = true;
+      if (id && id !== k.id) { const b = state.buildings.get(id); block.add(b ? (BUILDINGS[b.type] || {}).label || b.type : 'building'); }
+    }
+    if (bad) continue;
+    if (!block.size) return { x: x0, y: y0 };
+    if (!first) first = [...block];
+  }
+  return { blockers: first || [] };
+}
+export function arkInfo(state, owner = PLAYER) {
+  const k = keepOf(state, owner), cost = BUILDINGS.ark.cost;
+  if (!k) return { ok: false, reason: 'No keep' };
+  if (k.ark) return { ok: false, done: true, reason: 'Already the Ark Citadel' };
+  if (owner === PLAYER && state.allow && !state.allow.has('ark')) return { ok: false, reason: 'Not yet available in this battle', cost };
+  const plot = arkPlot(state, k);
+  if (plot.blockers) return { ok: false, cost, reason: plot.blockers.length ? `The Ark needs a clear ${ARK_KEEP.size}x${ARK_KEEP.size} plot around the keep. In the way: ${plot.blockers.slice(0, 3).join(', ')}` : `No room for a ${ARK_KEEP.size}x${ARK_KEEP.size} citadel around this keep` };
+  if (owner === PLAYER && !has(state.res, cost)) return { ok: false, reason: 'Not enough resources', cost };
+  return { ok: true, cost, plot };
+}
+export function upgradeKeep(state, owner = PLAYER) {
+  const i = arkInfo(state, owner); if (!i.ok) return i;
+  const k = keepOf(state, owner);
+  if (owner === PLAYER) for (const r in i.cost) state.res[r] -= i.cost[r];
+  k.ark = true; k.maxHp += ARK_KEEP.hp; k.hp += ARK_KEEP.hp;
+  // the citadel takes its whole plot: the keep's footprint grows to the 7x7 square
+  const N = ARK_KEEP.size; k.x = i.plot.x; k.y = i.plot.y; k.w = N; k.h = N;
+  for (let y = k.y; y < k.y + N; y++) for (let x = k.x; x < k.x + N; x++) {
+    const t = idx(x, y); state.map.occ[t] = k.id;
+    if (state.map.terrain[t] === TERRAIN.PALM) { state.map.terrain[t] = TERRAIN.SAND; state.map.trees[t] = 0; state.mapVersion++; }
+  }
+  state.navVersion++; evictUnits(state, k);
+  if (owner === PLAYER) pushMsg(state, 'Your keep rises as the Ark Citadel. Its bowmen now cover 9 tiles.', 'good');
+  emit(state, { type: 'upgrade', id: k.id, what: 'ark', owner });
+  return { ok: true };
+}

@@ -1,0 +1,446 @@
+// Main menu (Stronghold Crusader-style), campaign map + briefings, pause menu, options and the in-game objective tracker.
+import { weatherFx, setWeatherFx } from './fxprefs.js';
+import { ACTIONS, keyOf, keyName, nameOf, norm, refuse, bind, unbind, resetKeys, keysChanged } from './keys.js';
+import { CHANNELS } from './audio.js';
+import { LORDS, cleanName, cleanCode } from './net.js';
+import ICONS from '../assets/icons/buildings.js';
+import MENU_ART from '../assets/icons/menu.js';
+import { CAMPAIGN, missionById, missionIndex, progress, unlocked, nextMission, resetProgress, markDone, newBuildings, objectiveText, objectiveValue, visibleObjectives, mainObjectives, bonusObjectives, maxStars, unlockAll, setUnlockAll } from './campaign.js';
+import { MAPS } from './maps.js';
+import { LORD_COLORS } from './defs.js';
+import { DIFFICULTIES } from './enemy-ai.js';
+import { SLOTS, SLOT_LABEL, listSaves, latestSave, deleteSave, exportSave } from './save.js';
+import { BUILDINGS, UNITS, PLAYER } from './defs.js';
+import { lordName } from './enemy-ai.js';
+
+const $ = (id) => document.getElementById(id);
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
+
+// ---------- the campaign map: the same desert the battles are fought on, drawn as an old chart ----------
+const OASES = [[14, 58, 3], [24, 44, 2.2], [36, 38, 3.6], [48, 30, 2.4], [40, 16, 4.6], [8, 30, 2], [56, 52, 2.2], [26, 10, 2]];
+const ROCKS = [[5, 44, 2.4], [30, 58, 2.4], [58, 34, 2.4], [52, 6, 2.6], [18, 24, 2], [46, 44, 2], [60, 60, 3], [6, 6, 3], [30, 24, 1.8]];
+// a cliff line and a dry river drawn across the region (the battle maps' landmarks)
+const CLIFF = 'M 4 56 L 12 50 L 20 49 L 26 44';
+const RIVER = 'M 70 52 Q 62 50 58 42 T 52 30';
+const P = (v) => (v / 64) * 100;
+function castle(x, y, col, flag) { // tiny keep glyph with a pennant
+  return `<g transform="translate(${x} ${y})"><path d="M-3.2 2.4V-1.6h1.1v-1h1v1h2.2v-1h1v1h1.1v4z" fill="${col}" stroke="#3a2a14" stroke-width=".35"/>
+    <path d="M-.9 2.4v-1.6a.9.9 0 0 1 1.8 0v1.6z" fill="#2a1d0e"/><path d="M0 -2.6v-3.2" stroke="#3a2a14" stroke-width=".35"/><path d="M0 -5.8l${flag} .7L0 -4.4z" fill="${col}" stroke="#3a2a14" stroke-width=".25"/></g>`;
+}
+function mapSVG(sel) {
+  const done = progress().done, ms = CAMPAIGN.missions;
+  let s = `<svg viewBox="0 0 100 100" class="chart" role="img" aria-label="Campaign map">
+  <defs>
+    <radialGradient id="parch" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#f1dfb2"/><stop offset=".7" stop-color="#e2c68e"/><stop offset="1" stop-color="#b98f55"/></radialGradient>
+    <pattern id="hatch" width="1.2" height="1.2" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><path d="M0 0v1.2" stroke="#7a6248" stroke-width=".35"/></pattern>
+    <filter id="rough"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4"/><feColorMatrix values="0 0 0 0 .45  0 0 0 0 .3  0 0 0 0 .12  0 0 0 .22 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+  </defs>
+  <rect width="100" height="100" fill="url(#parch)"/><rect width="100" height="100" fill="#000" filter="url(#rough)"/>`;
+  for (let i = 0; i < 9; i++) { // dune ridges
+    const y = 8 + i * 10.5, o = (i % 3) * 7;
+    s += `<path d="M${-5 + o} ${y} q 8 -3.2 16 0 t 16 0 t 16 0 t 16 0 t 16 0 t 16 0 t 16 0" fill="none" stroke="#a5814e" stroke-opacity=".32" stroke-width=".45"/>`;
+  }
+  for (const [x, y, r] of OASES) s += `<circle cx="${P(x)}" cy="${P(y)}" r="${P(r + 4.2)}" fill="#7f9a4a" fill-opacity=".34"/>`;
+  for (const [x, y, r] of OASES) {
+    s += `<circle cx="${P(x)}" cy="${P(y)}" r="${P(r)}" fill="#6b9fb0" stroke="#3f6b78" stroke-width=".4"/>`;
+    for (let k = 0; k < 5; k++) { const a = k * 1.26 + x, d = P(r + 2.2); s += `<text x="${P(x) + Math.cos(a) * d}" y="${P(y) + Math.sin(a) * d}" class="palm">♣</text>`; }
+  }
+  for (const [x, y, r] of ROCKS) s += `<circle cx="${P(x)}" cy="${P(y)}" r="${P(r)}" fill="url(#hatch)" stroke="#6b5640" stroke-width=".3" stroke-dasharray=".8 .5"/>`;
+  s += `<path d="${CLIFF}" fill="none" stroke="#6b5640" stroke-width="1.6" stroke-dasharray="1.2 .6" stroke-linecap="round"/><path d="${RIVER}" fill="none" stroke="#6b9fb0" stroke-width="1.4" stroke-linecap="round"/>`;
+  s += castle(14, 92, '#3e74c8', 1.8) + castle(87, 10, '#c2402f', 1.8) + castle(90, 44, '#2f9e6a', 1.8) + castle(26, 20, '#8a4fc4', -1.8) + castle(84, 74, '#d6962a', 1.8);
+  // the road
+  for (let i = 1; i < ms.length; i++) {
+    const [ax, ay] = ms[i - 1].place, [bx, by] = ms[i].place, mx = (ax + bx) / 2 + (by - ay) * 0.18, my = (ay + by) / 2 - (bx - ax) * 0.18;
+    s += `<path d="M${ax} ${ay} Q${mx} ${my} ${bx} ${by}" class="road${done[ms[i - 1].id] ? ' won' : ''}"/>`;
+  }
+  ms.forEach((m, i) => {
+    const [x, y] = m.place, st = done[m.id] ? 'won' : unlocked(m.id) ? 'open' : 'locked';
+    s += `<g class="node ${st}${m.id === sel ? ' sel' : ''}" data-m="${m.id}" tabindex="0" role="button" aria-label="Battle ${ROMAN[i]}: ${esc(m.title)} (${st})">
+      <circle cx="${x}" cy="${y}" r="5.6" class="halo"/><circle cx="${x}" cy="${y}" r="4.1" class="disc"/>
+      <text x="${x}" y="${y + 1.25}" class="num">${st === 'won' ? '✓' : ROMAN[i]}</text>
+      <text x="${x}" y="${y + 8.6}" class="cap">${esc(m.title)}</text>${done[m.id] ? `<text x="${x}" y="${y - 5.6}" class="stars">${'★'.repeat(done[m.id].stars || 1)}${'☆'.repeat(Math.max(0, maxStars(m) - (done[m.id].stars || 1)))}</text>` : ''}</g>`;
+  });
+  s += `<g transform="translate(91 90)" class="rose"><circle r="5.5" fill="none" stroke="#6b5640" stroke-width=".3"/><path d="M0-6.5 1.2-1.2 6.5 0 1.2 1.2 0 6.5-1.2 1.2-6.5 0-1.2-1.2z" fill="#8a6a3e" stroke="#4a3620" stroke-width=".2"/><text y="-7.4" class="lbl">N</text></g>`;
+  return s + '</svg>';
+}
+
+function lordLine(m, L) {
+  const a = L.ai, D = { ...(DIFFICULTIES[a.base] || {}), ...a };
+  if (L.ally) return 'Fights at your side.';
+  if (D.grace >= 1e8) return 'Watches from his keep and will not march against you.';
+  if (L.hold) return 'Biding his time — for now.';
+  const mins = Math.max(1, Math.round(D.grace / 60));
+  return `First army after about ${mins} minute${mins > 1 ? 's' : ''}, ${D.first} strong, growing by ${D.step} each time${D.siegeFrom <= 4 ? ', with rams and catapults soon after' : ''}.`;
+}
+function startLine(m) {
+  const st = m.start || {}, bits = [];
+  const nb = (st.build || []).length; if (nb) bits.push(`${nb} buildings already standing`);
+  const sol = st.soldiers ? Object.entries(st.soldiers).map(([k, n]) => `${n} ${UNITS[k].label.toLowerCase()}${n > 1 ? 's' : ''}`) : [];
+  if (sol.length) bits.push(sol.join(', '));
+  const r = st.res || {}; bits.push(['wood', 'stone', 'gold'].filter((k) => r[k]).map((k) => `${r[k]} ${k}`).join(', '));
+  if (st.idle) bits.push(`${st.idle} peasants`);
+  return bits.filter(Boolean).join(' · ');
+}
+
+export function createMenu(app) {
+  const screens = { menu: $('menu'), camp: $('camp'), pause: $('pause'), opts: $('opts'), saves: $('saves'), mp: $('mp') };
+  let saveMode = 'load', lastSave = null;
+  let current = null, back = null, sel = null;
+
+  // ---------- main menu ----------
+  const ITEMS = [
+    { id: 'continue', icon: 'tower', label: 'Continue', sub: 'Return to the battle', desc: 'Go back to the battle you left. It is paused where you stopped.' },
+    { id: 'load', icon: 'stockpile', label: 'Load Game', sub: 'Pick up a saved battle', desc: 'Go back to a battle you saved, or to the last autosave. The game saves by itself every two minutes and when you close the tab.' },
+    { id: 'campaign', icon: 'keep', label: 'Campaign', sub: CAMPAIGN.title, desc: CAMPAIGN.blurb },
+    { id: 'skirmish', icon: 'barracks', label: 'Skirmish', sub: 'You against the rival lord', desc: 'A single battle on a fresh map. Choose how fierce the rival lord is, then build, fight and break his keep.' },
+    { id: 'online', icon: 'market', label: 'Multiplayer', sub: 'Play with friends', desc: 'Open a lobby and send your friends its code, or join one with the code they give you. Two to four players, against each other or together against the computer.' },
+    { id: 'help', icon: 'chapel', label: 'How to Play', sub: 'Controls and first steps', desc: 'The basics of building, feeding your people and commanding soldiers, and every keyboard and mouse control.' },
+    { id: 'options', icon: 'mill', label: 'Options', sub: 'Sound, keys and graphics', desc: 'Choose what you hear, change the keyboard controls, set the graphics and manage campaign progress.' },
+  ];
+  const nav = $('mmNav');
+  nav.innerHTML = ITEMS.map((it) => `<button class="mm-item" data-go="${it.id}" id="mm-${it.id}"><span class="medal${MENU_ART[it.id] ? ' art' : ''}"><img alt="" src="${MENU_ART[it.id] || ICONS[it.icon] || ''}"></span><span class="tx"><b>${it.label}</b><small>${esc(it.sub)}</small></span></button>`).join('');
+  const descEl = $('mmDesc');
+  const setDesc = (t) => { descEl.textContent = t; };
+  for (const b of nav.children) {
+    const it = ITEMS.find((x) => x.id === b.dataset.go);
+    b.addEventListener('mouseenter', () => setDesc(it.desc)); b.addEventListener('focus', () => setDesc(it.desc));
+    b.onclick = () => go(it.id);
+  }
+  function inProgress() { return app.started && !app.ended; }
+  function renderMenu() {
+    $('mm-continue').classList.toggle('hidden', !inProgress() && !lastSave);
+    $('mm-continue').querySelector('small').textContent = inProgress() ? 'Return to the battle' : lastSave ? `Last saved: ${lastSave.title || 'battle'}` : '';
+    if (!inProgress()) latestSave().then((m) => { const had = !!lastSave; lastSave = m; if (!!m !== had && current === 'menu') renderMenu(); }).catch(() => {});
+    const done = Object.keys(progress().done).length, n = CAMPAIGN.missions.length;
+    $('mmProgress').textContent = done >= n ? `${CAMPAIGN.title}: all ${n} battles won` : done ? `${CAMPAIGN.title}: ${done} of ${n} battles won` : '';
+    setDesc(inProgress() ? ITEMS[0].desc : 'Raise a fortress from the sand. Feed your people. Break the rival lord across the dunes.');
+  }
+  function go(id) {
+    app.audio.unlock();
+    if (id === 'continue') { if (inProgress()) { hide(); app.resume(); } else if (lastSave) loadSlot(lastSave.slot); }
+    else if (id === 'load') { saveMode = 'load'; show('saves', 'menu'); }
+    else if (id === 'campaign') { sel = (nextMission() || CAMPAIGN.missions[CAMPAIGN.missions.length - 1]).id; show('camp', 'menu'); }
+    else if (id === 'online') { if (inProgress() && app.canSave()) app.save('auto').catch(() => {}); show('mp', 'menu'); }
+    else if (id === 'skirmish') { hide(); app.newSkirmish(); }
+    else if (id === 'help') { hide(); app.showHelp('menu'); }
+    else if (id === 'options') show('opts', 'menu');
+  }
+
+  // ---------- campaign map + briefing ----------
+  function renderCamp() {
+    const box = $('campMap'); box.innerHTML = mapSVG(sel);
+    for (const g of box.querySelectorAll('.node')) {
+      const pick = () => { sel = g.dataset.m; renderCamp(); };
+      g.addEventListener('click', pick); g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+    }
+    const m = missionById(sel), i = missionIndex(sel), done = progress().done[m.id], open = unlocked(m.id);
+    $('campTitle').textContent = CAMPAIGN.title;
+    $('brief').innerHTML = `
+      <div class="kicker">Battle ${ROMAN[i]} · ${esc(m.kind)}${done ? ' · <span class="won">Won in ' + mmss(done.t) + '</span>' : ''}</div>
+      <h2>${esc(m.title)}</h2>
+      ${m.story.map((p) => `<p class="story">${esc(p)}</p>`).join('')}
+      <h4>Objectives</h4>
+      <ul class="objlist">${mainObjectives(m).filter((o) => !o.phase).map((o) => `<li>${esc(objectiveText(o, m))}</li>`).join('')}${mainObjectives(m).some((o) => o.phase) ? '<li class="more">…more orders will follow in battle</li>' : ''}</ul>
+      ${bonusObjectives(m).length ? `<h4>Side goals <span class="stars">${done ? '★'.repeat(done.stars || 1) + '☆'.repeat(Math.max(0, maxStars(m) - (done.stars || 1))) : ''}</span></h4><ul class="objlist bonus">${bonusObjectives(m).map((o) => `<li>${esc(objectiveText(o, m))}</li>`).join('')}</ul>` : ''}
+      <h4>Lords on this map · ${esc(MAPS[m.map] ? MAPS[m.map].name : '')}</h4>
+      <ul class="lordlist">${m.lords.map((L, k) => `<li><i class="ldot" style="background:${L.color || LORD_COLORS[k + 1]}"></i><b>${esc(L.name)}</b> <span class="${L.ally ? 'ally' : 'foe'}">${L.ally ? 'ally' : 'enemy'}</span><small>${esc(lordLine(m, L))}</small></li>`).join('')}</ul>
+      ${newBuildings(m).length ? `<h4>New in this battle</h4><p class="small">${newBuildings(m).map((t) => esc(BUILDINGS[t].label)).join(' · ')}</p>` : ''}
+      <h4>You begin with</h4><p class="small">${esc(startLine(m))}</p>
+      <div class="actions"><button class="big" id="marchBtn" ${open ? '' : 'disabled'}>${open ? (done ? 'Fight again' : 'March out') : 'Win the battle before it first'}</button>
+      <button class="ghostbtn" id="campBack">Main menu</button></div>`;
+    $('marchBtn').onclick = () => { if (!unlocked(m.id)) return; hide(); app.startMission(m.id); };
+    $('campBack').onclick = () => show('menu');
+  }
+
+  // ---------- pause ----------
+  $('pResume').onclick = () => { hide(); app.resume(); };
+  $('pHelp').onclick = () => { hide(); app.showHelp('pause'); };
+  $('pRestart').onclick = (e) => { const b = e.currentTarget; if (!b.dataset.armed) { b.dataset.armed = '1'; b.classList.add('danger'); b.textContent = 'Click again: this battle is lost'; return; } hide(); app.retry(); };
+  $('pOpts').onclick = () => show('opts', 'pause');
+  $('pQuit').onclick = (e) => {
+    if (!app.net.playing) { show('menu'); return; }
+    const b = e.currentTarget; if (!app.state.over && !b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Click again: your lands are lost'; return; } app.quitOnline();
+  };
+  function renderPause() {
+    const on = app.net.playing, pq = $('pQuit'); delete pq.dataset.armed; pq.textContent = on ? 'Leave the battle' : 'Quit to main menu';
+    for (const id of ['pSave', 'pLoad', 'pRestart']) $(id).classList.toggle('hidden', on);
+    if (on) { $('pTitle').textContent = 'Multiplayer'; $('pSub').textContent = 'The battle goes on while this menu is open'; return; }
+    const m = app.mission && missionById(app.mission.id);
+    $('pTitle').textContent = m ? m.title : 'Skirmish';
+    $('pSub').textContent = m ? `Battle ${ROMAN[missionIndex(m.id)]} of ${CAMPAIGN.title} · paused` : `Rival lord: ${(DIFFICULTIES[app.diff] || {}).label || ''} · paused`;
+    delete $('pRestart').dataset.armed; $('pRestart').classList.remove('danger'); $('pRestart').textContent = m ? 'Restart battle' : 'Restart this map';
+  }
+
+  $('pSave').onclick = () => { saveMode = 'save'; show('saves', 'pause'); };
+  $('pLoad').onclick = () => { saveMode = 'load'; show('saves', 'pause'); };
+
+  // ---------- saved games ----------
+  const when = (t) => { try { return new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }); } catch (e) { return ''; } };
+  async function loadSlot(slot, file) {
+    $('svNote').textContent = 'Loading…';
+    try { await app.load(file || slot); hide(); }
+    catch (e) { console.warn(e); $('svNote').textContent = `Could not load: ${e.message || e}`; if (current !== 'saves') { saveMode = 'load'; show('saves', 'menu'); $('svNote').textContent = `Could not load: ${e.message || e}`; } }
+  }
+  async function renderSaves() {
+    const saving = saveMode === 'save';
+    $('svTitle').textContent = saving ? 'Save game' : 'Load game';
+    $('svSub').textContent = saving ? 'Pick a slot. The autosave is written by the game every two minutes.' : 'Saved battles in this browser. Download one to keep it safe or move it to another computer.';
+    $('svImport').classList.toggle('hidden', saving); $('svNote').textContent = '';
+    $('svList').innerHTML = '<div class="svrow empty"><div>Reading saved games…</div></div>';
+    let metas = []; try { metas = await listSaves(); } catch (e) { $('svNote').textContent = 'This browser does not allow saving here.'; }
+    const by = Object.fromEntries(metas.map((m) => [m.slot, m]));
+    const slots = saving ? SLOTS.filter((s) => s !== 'auto') : SLOTS;
+    if (current !== 'saves' || (saving ? 'save' : 'load') !== saveMode) return;   // the player moved on meanwhile
+    $('svList').innerHTML = slots.map((slot) => {
+      const m = by[slot], info = m ? `${esc(m.title || 'Battle')}<small>${when(m.at)} · in battle ${mmss(m.time || 0)} · month ${(m.month || 0) + 1}</small>` : `<span>Empty</span>`;
+      const acts = saving ? `<button class="menubtn primary" data-act="save" data-slot="${slot}">${m ? 'Overwrite' : 'Save here'}</button>`
+        : m ? `<button class="menubtn primary" data-act="load" data-slot="${slot}">Load</button><button class="menubtn" data-act="file" data-slot="${slot}" title="Download this save as a file">Download</button><button class="menubtn danger" data-act="del" data-slot="${slot}">Delete</button>` : '';
+      return `<div class="svrow${m ? '' : ' empty'}"><div><b>${SLOT_LABEL[slot]}</b> · ${info}</div><div class="sva">${acts}</div></div>`;
+    }).join('');
+    for (const b of $('svList').querySelectorAll('button')) b.onclick = () => slotAction(b, b.dataset.act, b.dataset.slot, by[b.dataset.slot]);
+    if (!saving && !metas.length) $('svNote').textContent = 'No saved battles yet.';
+  }
+  async function slotAction(b, act, slot, m) {
+    const arm = (text) => { if (b.dataset.armed) return true; b.dataset.armed = '1'; b.textContent = text; return false; };
+    if (act === 'save') {
+      if (m && !arm('Click again to overwrite')) return;
+      $('svNote').textContent = 'Saving…';
+      try { await app.save(slot); await renderSaves(); $('svNote').textContent = `Saved to ${SLOT_LABEL[slot]}.`; } catch (e) { console.warn(e); $('svNote').textContent = `Could not save: ${e.message || e}`; }
+    } else if (act === 'load') {
+      if (inProgress() && !arm('Click again: unsaved progress is lost')) return;
+      loadSlot(slot);
+    } else if (act === 'del') {
+      if (!arm('Click again to delete')) return;
+      await deleteSave(slot); lastSave = null; renderSaves();
+    } else if (act === 'file') {
+      const blob = await exportSave(slot); if (!blob) return;
+      const a = document.createElement('a'), name = (m.title || 'battle').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+      a.href = URL.createObjectURL(blob); a.download = `oasis-keep-${name}.oksave`; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      $('svNote').textContent = 'Downloaded. Load it here with “Load from a file…”.';
+    }
+  }
+  $('svImport').onclick = () => $('svFile').click();
+  $('svFile').onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) loadSlot(null, f); };
+  $('svBack').onclick = () => show(back || 'menu');
+
+  // ---------- options ----------
+  let optTab = 'sound', waiting = null; // waiting: the action whose new key is being pressed
+  // ---------- multiplayer lobby (net.js) ----------
+  const nick = $('mpName'); try { nick.value = localStorage.getItem('oasiskeep.name') || ''; } catch (e) { /* storage blocked */ }
+  const myName = () => { const n = cleanName(nick.value); try { localStorage.setItem('oasiskeep.name', nick.value.trim() ? n : ''); } catch (e) { /* storage blocked */ } return n; };
+  $('mpOpen').onclick = () => { app.audio.unlock(); app.net.create(myName()); };
+  const joinNow = () => { app.audio.unlock(); app.net.join($('mpCode').value, myName()); };
+  $('mpJoin').onclick = joinNow; $('mpCode').oninput = (e) => { e.target.value = cleanCode(e.target.value); };
+  $('mpCode').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); joinNow(); } };
+  $('mpBack').onclick = () => { if (app.net.lobby || app.net.busy) app.net.leave(); else show('menu'); };
+  $('mpStart').onclick = () => app.net.start();
+  $('mpCopy').onclick = () => { const L = app.net.lobby; if (!L) return; const done = (t) => { $('mpCopy').textContent = t; setTimeout(() => { $('mpCopy').textContent = 'Copy code'; }, 1800); }; try { navigator.clipboard.writeText(L.code).then(() => done('Copied'), () => done('Copy it by hand')); } catch (e) { done('Copy it by hand'); } };
+  const mapSel = $('mpMap'); mapSel.innerHTML = Object.entries(MAPS).map(([k, m]) => `<option value="${k}">${esc(m.name)} (up to ${m.rivals + 1})</option>`).join('');
+  mapSel.onchange = () => app.net.set({ map: mapSel.value }); $('mpMode').onchange = (e) => app.net.set({ mode: e.target.value }); $('mpSpeed').onchange = (e) => app.net.set({ speed: +e.target.value });
+  $('mpLords').onchange = (e) => { const n = +e.target.value, d = $('mpDiff').value; app.net.set({ lords: Array(n).fill(d) }); }; $('mpDiff').onchange = (e) => { const L = app.net.lobby; if (L && L.cfg) app.net.set({ lords: L.cfg.lords.map(() => e.target.value) }); };
+  for (const [id, k] of [['mpWonder', 'wonder'], ['mpDesert', 'desert']]) $(id).onchange = (e) => app.net.set({ [k]: e.target.checked });
+  let mpKey = '';
+  function renderLobby() {
+    if (current !== 'mp') return;
+    const L = app.net.lobby, busy = app.net.busy, c = L && L.cfg, key = JSON.stringify([L, busy, app.net.error, app.net.canStart()]); if (key === mpKey) return; mpKey = key;
+    $('mpEntry').classList.toggle('hidden', !!L || busy); $('mpLobby').classList.toggle('hidden', !c); $('mpBack').textContent = L || busy ? 'Leave lobby' : 'Back';
+    $('mpNote').textContent = busy ? 'Connecting…' : L && !c ? `Looking for the lobby ${L.code}…` : app.net.error || '';
+    if (!c) return;
+    $('mpShow').textContent = L.code;
+    $('mpPlayers').innerHTML = Array.from({ length: L.slots }, (_, i) => { const p = L.players[i], a = i - L.players.length, d = !p && a < c.lords.length ? c.lords[a] : null; return `<li class="${p || d ? '' : 'empty'}"><i class="ldot" style="background:${p || d ? LORD_COLORS[i] : 'transparent'}"></i><span>${p ? esc(p.name) : d ? 'Computer lord' : 'Free place'}</span><small>${p ? [p.host && 'host', p.me && 'you'].filter(Boolean).join(', ') : d ? DIFFICULTIES[d].label : ''}</small></li>`; }).join('');
+    const room = L.slots - L.players.length; $('mpLords').innerHTML = Array.from({ length: room + 1 }, (_, n) => `<option value="${n}">${n || 'None'}</option>`).join('');
+    mapSel.value = c.map; $('mpMode').value = c.mode; $('mpSpeed').value = String(c.speed); $('mpLords').value = String(c.lords.length); if (c.lords[0]) $('mpDiff').value = c.lords[0]; $('mpDiff').classList.toggle('hidden', !c.lords.length); $('mpWonder').checked = c.wonder; $('mpDesert').checked = c.desert;
+    for (const x of $('mpSet').querySelectorAll('select,input')) x.disabled = !L.host;
+    $('mpStart').classList.toggle('hidden', !L.host); $('mpStart').disabled = !app.net.canStart();
+    $('mpHint').textContent = L.host ? (L.players.length < 2 ? 'Give your friend the code. You can start once somebody has joined.' : c.mode === 'coop' && !c.lords.length ? 'Playing together needs a computer lord: pick a bigger map.' : 'Everyone here? Then start.') : 'Waiting for the host to start the battle.';
+  }
+  $('mpDiff').innerHTML = LORDS.map((d) => `<option value="${d}"${d === 'normal' ? ' selected' : ''}>${esc(DIFFICULTIES[d].label)}</option>`).join('');
+  function setOptTab(t) {
+    optTab = t; stopWaiting();
+    for (const b of document.querySelectorAll('#optTabs button')) { const on = b.dataset.t === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); $('opt-' + b.dataset.t).classList.toggle('hidden', !on); }
+    $('oNote').textContent = '';
+  }
+  for (const b of document.querySelectorAll('#optTabs button')) b.onclick = () => setOptTab(b.dataset.t);
+  // sound: a switch and a slider for each group
+  for (const c in CHANNELS) {
+    const [label, about, kind] = CHANNELS[c], row = document.createElement('div'); row.className = 'chrow'; row.dataset.c = c;
+    row.innerHTML = `<button class="sw" role="switch" aria-label="${label}"><i></i></button><span class="cl"><b>${label}</b>${about ? `<small>${about}</small>` : ''}</span><input type="range" min="0" max="100" aria-label="${label} volume">`;
+    const sw = row.querySelector('.sw'), r = row.querySelector('input');
+    sw.onclick = () => { app.audio.setChannel(c, { on: !app.audio.channel(c).on }); renderSound(); app.audio.sample(c); };
+    r.oninput = () => { app.audio.setChannel(c, { v: r.value / 100 }); paintRow(row); }; r.onchange = () => { renderSound(); app.audio.sample(c); };
+    $(kind === 'voice' ? 'chVoice' : 'chSfx').appendChild(row);
+  }
+  function paintRow(row) { const ch = app.audio.channel(row.dataset.c), sw = row.querySelector('.sw'); sw.setAttribute('aria-checked', String(ch.on)); row.classList.toggle('off', !ch.on); return ch; }
+  function renderSound() {
+    for (const row of document.querySelectorAll('.chrow')) { const ch = paintRow(row); row.querySelector('input').value = ch.on ? Math.round(ch.v * 100) : 0; }
+    const v = app.audio.volumes; $('oSfx').value = Math.round(v.sfx * 100); $('oMusic').value = Math.round(v.music * 100); $('oVoice').value = Math.round(v.voice * 100);
+    $('oMute').textContent = app.audio.muted ? 'All sound: off' : 'All sound: on'; $('opt-sound').classList.toggle('muted', app.audio.muted);
+  }
+  $('oSndReset').onclick = () => { app.audio.resetChannels(); renderSound(); $('oNote').textContent = 'Sound is back to its defaults.'; };
+  // keys: click one, then press the new key
+  function renderKeys() {
+    let g = '', h = '';
+    for (const a of ACTIONS) { if (a.group !== g) { h += `${g ? '</div>' : ''}<h4>${a.group}</h4><div class="kgrid">`; g = a.group; } h += `<button class="krow" data-a="${a.id}"><span>${a.label}</span><kbd></kbd></button>`; }
+    $('keyList').innerHTML = h + '</div>';
+    for (const b of $('keyList').querySelectorAll('.krow')) b.onclick = () => wait(b.dataset.a);
+    paintKeyRows();
+  }
+  function paintKeyRows() {
+    for (const b of $('keyList').querySelectorAll('.krow')) { const id = b.dataset.a, w = waiting === id; b.classList.toggle('wait', w); b.classList.toggle('none', !keyOf(id)); b.querySelector('kbd').textContent = w ? 'Press a key…' : keyName(id); }
+    $('oKeyReset').disabled = !keysChanged();
+  }
+  function wait(id) { waiting = waiting === id ? null : id; paintKeyRows(); $('oNote').textContent = waiting ? 'Press the new key. Esc cancels, Backspace leaves it without a key.' : ''; }
+  function stopWaiting() { if (waiting) { waiting = null; paintKeyRows(); } }
+  addEventListener('keydown', (e) => {
+    if (!waiting) return;
+    if (['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock'].includes(e.key)) return;
+    e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return;
+    const a = ACTIONS.find((x) => x.id === waiting), note = $('oNote');
+    if (e.key === 'Escape') { stopWaiting(); note.textContent = ''; return; }
+    if (e.key === 'Backspace') { unbind(a.id); stopWaiting(); note.textContent = `${a.label} has no key now.`; return; }
+    const no = refuse(e); if (no) { note.textContent = no + ' Press another one.'; return; }
+    const k = norm(e), moved = bind(a.id, k); stopWaiting(); boundAt = k === ' ' ? performance.now() : 0;
+    note.textContent = `${a.label}: ${nameOf(k)}.` + moved.map((m) => (m.key ? ` ${m.label} is now ${nameOf(m.key)}.` : ` ${m.label} lost that key and has none now.`)).join('');
+  }, true);
+  addEventListener('keyup', (e) => { if (swallowUp(e)) e.preventDefault(); }, true);
+  const swallowUp = (e) => e.key === ' ' && current === 'opts' && optTab === 'keys' && document.activeElement && document.activeElement.classList.contains('krow') && justBound(); // Space just bound: its release must not click the row again
+  let boundAt = 0; const justBound = () => performance.now() - boundAt < 1500;
+  $('oKeyReset').onclick = () => { resetKeys(); stopWaiting(); paintKeyRows(); $('oNote').textContent = 'The keys are back to their defaults.'; };
+  function renderOpts() {
+    renderSound(); renderKeys(); setOptTab(optTab);
+    $('oUnlock').textContent = `Unlock everything: ${unlockAll() ? 'on' : 'off'}`; $('oUnlock').setAttribute('aria-pressed', String(unlockAll()));
+    $('oUnlock').title = 'Opens every campaign battle and every building in every battle';
+    $('oReset').textContent = 'Reset campaign progress'; $('oReset').dataset.armed = '';
+    const sm = app.R.shadows; $('oShadows').textContent = `Shadows: ${sm}`;
+    if (app.R.grade) $('oGrade').textContent = `Colour grade: ${app.R.grade}`;
+    $('oWeather').textContent = `Weather effects: ${weatherFx() ? 'on' : 'off'}`;
+    $('oRes').textContent = `Resolution: ${app.R.resolution}`;
+    $('oDetail').textContent = `Detail: ${app.R.detail}`;
+    $('oNote').textContent = '';
+  }
+  $('oMusic').oninput = (e) => app.audio.setVolume('music', e.target.value / 100);
+  $('oSfx').oninput = (e) => { app.audio.setVolume('sfx', e.target.value / 100); app.audio.ui('clash', 0.6); };
+  $('oVoice').onchange = () => app.audio.sample('soldiers');
+  $('oVoice').oninput = (e) => app.audio.setVolume('voice', e.target.value / 100);
+  $('oMute').onclick = () => { app.audio.unlock(); app.audio.toggleMute(); renderSound(); app.syncMute(); };
+  $('oReset').onclick = (e) => {
+    const b = e.currentTarget;
+    if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Click again to erase every won battle'; return; }
+    resetProgress(); renderOpts(); $('oNote').textContent = 'Campaign progress erased.';
+  };
+  $('oUnlock').onclick = () => { setUnlockAll(!unlockAll()); renderOpts(); $('oNote').textContent = unlockAll() ? 'Every battle is open, and every building can be built in every battle.' : 'Battles open one by one again, and each battle has its own buildings.'; };
+  $('oWeather').onclick = () => { setWeatherFx(!weatherFx()); renderOpts(); $('oNote').textContent = weatherFx() ? 'Sandstorms show their dust and wind again.' : 'Sandstorms still happen (bowmen see less, work is slower), but without the dust veil and the wind.'; };
+  $('oGrade').onclick = () => { app.R.setGrade(app.R.grade !== 'on'); renderOpts(); };
+  $('oShadows').onclick = () => { const order = ['auto', 'on', 'off'], cur = app.R.shadows; app.R.setShadows(order[(order.indexOf(cur) + 1) % 3]); renderOpts(); $('oNote').textContent = { auto: 'Shadows are on, and switch off by themselves if the game runs slowly.', on: 'Shadows stay on, even if the game runs slowly.', off: 'Shadows are off.' }[app.R.shadows]; };
+  $('oRes').onclick = () => {
+    const order = ['auto', 'sharp', 'native'], cur = app.R.resolution; app.R.setResolution(order[(order.indexOf(cur) + 1) % 3]); renderOpts();
+    $('oNote').textContent = { auto: 'Auto: as sharp as your graphics card keeps up with. Rises to 2.5× (retina) or 2× supersampling (normal screens) when there is headroom, eases down in small steps when frames run late.',
+      sharp: `Sharp: always drawn at ${app.R.pixelRatio}×, even if the game slows down.`, native: `Native: always drawn at your screen's own pixel density (${app.R.pixelRatio}×).` }[app.R.resolution];
+  };
+  $('oDetail').onclick = () => {
+    app.R.setDetail(app.R.detail === 'max' ? 'auto' : 'max'); renderOpts();
+    $('oNote').textContent = app.R.detail === 'max' ? `Max: every soldier, tree and rock at full detail at any distance, shadows at ${app.R.shadowSize} px. For strong graphics cards.`
+      : `Auto: full detail up close; far away, soldiers and scenery use lighter versions you cannot tell apart at that size. Shadows at ${app.R.shadowSize} px.`;
+  };
+  // graphics benchmark: about 25 seconds, the menu steps aside so the scene is measured on its own
+  $('oBenchBtn').onclick = async () => {
+    const pill = $('benchPill'); document.body.classList.add('benching'); pill.classList.remove('hidden');
+    const r = await app.R.benchmark((i, n, name) => { pill.textContent = `Measuring graphics ${i + 1}/${n} · ${name}`; });
+    document.body.classList.remove('benching'); pill.classList.add('hidden');
+    const f = (v, d = 1) => (v == null || isNaN(v) ? '–' : v.toFixed(d)), base = r.rows[0];
+    $('oBench').innerHTML = `<table><tr><th>Step</th><th>FPS</th><th>Frame ms</th><th>CPU ms</th><th>GPU ms</th><th>Draw calls</th><th>Triangles</th></tr>${r.rows.map((x) => `<tr><td>${x.name}</td><td>${f(x.fps, 0)}</td><td>${f(x.frameMs)}</td><td>${f(x.cpuMs, 2)}</td><td>${f(x.gpuMs, 2)}</td><td>${x.calls}</td><td>${(x.tris / 1000).toFixed(0)}k</td></tr>`).join('')}</table>
+      <small>${r.info.gpu} · ${r.info.size} px (×${r.info.pixelRatio})${r.info.gpuTimer ? '' : ' · this browser does not report GPU time'} · shadows cost ${f(base.frameMs - r.rows[1].frameMs)} ms per frame</small>`;
+    $('oBench').classList.remove('hidden');
+    try { console.log('OASIS_BENCH ' + JSON.stringify(r)); } catch (e) { /* ignore */ }
+  };
+  $('oBack').onclick = () => { stopWaiting(); $('oBench').classList.add('hidden'); show(back || 'menu'); };
+
+  $('startBack').onclick = () => { app.ui.showStart(false); show('menu'); };
+  $('endMenu').classList.remove('hidden');
+
+  // ---------- show / hide ----------
+  function show(name, from) {
+    for (const k in screens) screens[k].classList.toggle('hidden', k !== name);
+    if (name !== 'opts' && name !== 'saves') back = null; if (from) back = from;
+    stopWaiting(); current = name; app.screen = name;
+    document.body.classList.toggle('in-menu', name === 'menu' || name === 'camp' || name === 'mp' || ((name === 'opts' || name === 'saves') && back === 'menu'));
+    if (app.lord) { app.lord.menu(name === 'menu'); if (name === 'camp') app.lord.campaign(); }
+    if (name === 'menu') renderMenu(); else if (name === 'camp') renderCamp(); else if (name === 'pause') renderPause(); else if (name === 'opts') renderOpts(); else if (name === 'saves') renderSaves(); else if (name === 'mp') { mpKey = ''; renderLobby(); }
+    const f = screens[name].querySelector('button:not(.hidden):not([disabled])'); if (f) f.focus({ preventScroll: true });
+  }
+  function hide() { if (app.lord) app.lord.menu(false); for (const k in screens) screens[k].classList.add('hidden'); current = null; app.screen = null; document.body.classList.remove('in-menu'); }
+  function escape(k) { // Esc while a menu screen is up (Enter and H are left to the focused button)
+    if (k !== 'Escape') return;
+    if (current === 'mp') $('mpBack').click();
+    else if (current === 'camp') show('menu');
+    else if (current === 'opts' || current === 'saves') show(back || 'menu');
+    else if (current === 'pause') { hide(); app.resume(); }
+    else if (current === 'menu' && inProgress()) { hide(); app.resume(); }
+  }
+
+  // ---------- skirmish: the first steps of a new town, and the clock of a proclaimed monument ----------
+  const STEPS = [
+    ['Build 2 Woodcutters near palms', (n) => n('woodcutter') >= 2], ['Build a Quarry on grey rock', (n) => n('quarry') >= 1], ['Plant 2 farms (green soil) or Goat Farms', (n) => n('datefarm') + n('wheatfarm') + n('goatfarm') + n('fishinghut') >= 2],
+    ['Build 2 Hovels for more people', (n) => n('hovel') >= 2], ['Dig a Well: water, and buckets for fires', (n) => n('well') >= 1], ['Build an Armoury and a weapon maker', (n) => n('armoury') && n('spearmaker') + n('fletcher') >= 1], ['Build a Barracks and raise 5 soldiers', (n, s) => n('barracks') && [...s.units.values()].filter((u) => u.owner === PLAYER && u.kind !== 'peasant').length >= 5],
+  ];
+  let stepsOff = false; try { stepsOff = localStorage.getItem('oasiskeep.steps') === 'off'; } catch (e) { /* storage blocked */ }
+  const offSteps = () => { stepsOff = true; try { localStorage.setItem('oasiskeep.steps', 'off'); } catch (e) { /* storage blocked */ } };
+  function skirmishHUD(s) {
+    const clocks = Object.entries(s.wonders || {}).map(([o, w]) => [+o === PLAYER ? 'Hold your monument' : `Destroy ${lordName(s, +o)}'s monument`, mmss(Math.ceil(w.left)), +o === PLAYER]);
+    const count = {}; if (!stepsOff) for (const b of s.buildings.values()) if (b.owner === PLAYER) count[b.type] = (count[b.type] || 0) + 1;
+    const done = s.steps || (s.steps = {}); if (!stepsOff) STEPS.forEach(([, f], i) => { if (!done[i] && f((t) => count[t] || 0, s)) done[i] = true; });
+    if (!stepsOff && STEPS.every((_, i) => done[i])) offSteps();
+    if (stepsOff && !clocks.length) return false;
+    const key = 'sk' + JSON.stringify([clocks, stepsOff ? 0 : done, objs.dataset.min]); if (key === objKey) return true; objKey = key;
+    const min = objs.dataset.min, next = STEPS.findIndex((_, i) => !done[i]);
+    objs.innerHTML = `<button class="oh" title="Show or hide"><span>${clocks.length ? 'Monument victory' : 'First steps'}</span><i>${min ? '▸' : '▾'}</i></button>${min ? '' : `<ul>${clocks.map(([t, c, mine]) => `<li class="${mine ? 'bonus' : 'warnrow'}"><i>◆</i><span>${esc(t)}</span><b>${c}</b></li>`).join('')}${stepsOff ? '' : STEPS.map(([t], i) => `<li class="${done[i] ? 'done' : i === next ? 'bonus' : ''}"><i>${done[i] ? '✔' : '◇'}</i><span>${esc(t)}</span></li>`).join('') + '<li><button class="lk" id="stepsOff">Hide these tips for good</button></li>'}</ul>`}`;
+    objs.querySelector('.oh').onclick = () => { objs.dataset.min = objs.dataset.min ? '' : '1'; objKey = ''; updateHUD(); };
+    const off = $('stepsOff'); if (off) off.onclick = () => { offSteps(); objKey = ''; updateHUD(); };
+    objs.classList.remove('hidden'); document.documentElement.style.setProperty('--objh', objs.offsetHeight + 8 + 'px'); return true;
+  }
+
+  // ---------- in-game objective tracker ----------
+  const objs = $('objs'); let objKey = '';
+  function updateHUD() {
+    const s = app.state, ms = s.mission, m = ms && missionById(ms.id);
+    if (!m && app.started && skirmishHUD(s)) return;
+    if (!m) { objKey = ''; if (!objs.classList.contains('hidden')) { objs.classList.add('hidden'); document.documentElement.style.setProperty('--objh', '0px'); } return; }
+    const rows = visibleObjectives(s, m).map((o) => { const [h, n] = objectiveValue(s, o), d = ms.done[o.id], f = ms.failed[o.id]; return [d ? 'done' : f ? 'failed' : o.bonus ? 'bonus' : '', objectiveText(o, m), ['keep', 'fall', 'protect', 'stands'].includes(o.kind) ? '' : `${Math.min(h, n)}/${n}`]; });
+    const key = m.id + JSON.stringify(rows) + objs.dataset.min;
+    if (key === objKey) return; objKey = key;
+    objs.innerHTML = `<button class="oh" title="Show or hide the objectives"><span>Battle ${ROMAN[missionIndex(m.id)]} · ${esc(m.title)}</span><i>${objs.dataset.min ? '▸' : '▾'}</i></button>` +
+      (objs.dataset.min ? '' : `<ul>${rows.map(([st, t, c]) => `<li class="${st}"><i>${st === 'done' ? '✔' : st === 'failed' ? '✕' : st === 'bonus' ? '☆' : '◇'}</i><span>${esc(t)}</span><b>${st === 'done' || st === 'failed' ? '' : c}</b></li>`).join('')}</ul>`);
+    objs.querySelector('.oh').onclick = () => { objs.dataset.min = objs.dataset.min ? '' : '1'; objKey = ''; updateHUD(); };
+    objs.classList.remove('hidden');
+    document.documentElement.style.setProperty('--objh', objs.offsetHeight + 8 + 'px');
+  }
+
+  // ---------- mission end ----------
+  function missionEnd(kind) {
+    const s = app.state, m = missionById(s.mission.id), i = missionIndex(m.id), last = i === CAMPAIGN.missions.length - 1;
+    const stars = (s.mission && s.mission.stars) || 1;
+    if (kind === 'win') markDone(m.id, s.time, stars);
+    const nxt = !last && CAMPAIGN.missions[i + 1];
+    $('endTitle').textContent = kind === 'win' ? (last ? 'The Red Keep Has Fallen' : 'Victory') : 'Defeat';
+    $('endSub').textContent = kind === 'win'
+      ? (last ? 'Lord Varzan’s banner is torn down. From the old keep to the far wells, the oasis flies one banner, and it is blue.' : `${m.title} is won. Word of it travels across the dunes.`)
+      : (s.loseWhy || 'Your keep has fallen and the sands close over it. Gather what is left and try again.');
+    $('endStats').textContent = `Battle ${ROMAN[i]} · ${m.title} · ${mmss(s.time)} · month ${s.month + 1}${kind === 'win' ? ` · ${'★'.repeat(stars)}${'☆'.repeat(Math.max(0, maxStars(m) - stars))}` : ''}`;
+    for (const id of ['againBtn', 'againSameBtn']) $(id).classList.add('hidden');
+    $('endNext').classList.toggle('hidden', !(kind === 'win' && nxt));
+    if (nxt) $('endNext').textContent = `Next: ${nxt.title}`;
+    $('endRetry').classList.toggle('hidden', kind === 'win');
+    $('endCamp').classList.remove('hidden');
+    $('end').classList.remove('hidden');
+  }
+  $('endNext').onclick = () => { const n = nextMission(); $('end').classList.add('hidden'); sel = n ? n.id : sel; app.started = false; show('camp'); };
+  $('endRetry').onclick = () => { $('end').classList.add('hidden'); app.retry(); };
+  $('endCamp').onclick = () => { $('end').classList.add('hidden'); app.started = false; sel = (nextMission() || missionById(app.mission.id)).id; show('camp'); };
+  $('endMenu').onclick = () => { if (app.net.playing) { $('end').classList.add('hidden'); app.quitOnline(); return; } $('end').classList.add('hidden'); app.started = false; show('menu'); };
+
+  return {
+    renderLobby, syncSound: () => { if (current === 'opts') renderSound(); }, show, hide, escape, updateHUD, missionEnd, get current() { return current; } };
+}

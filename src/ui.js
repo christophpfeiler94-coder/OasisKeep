@@ -1,0 +1,814 @@
+import { weatherFx } from './fxprefs.js';
+import { canalStatus } from './irrigation.js';
+import { declined } from './config.js';
+// DOM HUD: top bar, build menu, panels, feed, minimap, overlays. Render agent.
+import { BUILDINGS, UNITS, RESOURCES, LATE_RESOURCES, PRICES, PLAYER, TERRAIN, MAP_W, MAP_H, MERC_COST, SIEGE_COST, FOODS, STORES, LORD_COLORS, TREBUCHET, TREB_MOUNTS, SIEGE_CREW, TREB_CREW, RESEARCH, ARK_KEEP, WEAPONS } from './defs.js';
+// what each troop is good for (the counter triangle in defs.js DAMAGE_VS)
+const UNIT_TIPS = { engineer: 'crews siege engines: a ram or siege tower takes 4, a catapult 2, a trebuchet 3', slave: 'digs irrigation canals near where you post him · right-click an enemy wooden building: he runs there with a torch, sets it on fire and goes on to the next', archer: 'beats swordsmen', spearman: 'beats archers and siege engines', swordsman: 'beats spearmen', hakim: 'heals the most wounded soldiers near him · keep him behind the line', dervish: 'whirls when friends are hurt: heals everyone around him a little and they take 15% less damage for a few seconds · unarmed', halberdier: 'stops riders and war elephants · weak to arrows', horsearcher: 'rides away from blades between shots · beats slow foot soldiers, loses to archers and camel knights', camelknight: 'rides down archers and horse archers · keep it away from halberds', warelephant: 'tramples formations and batters gates · arrows barely scratch it · pikes and halberds bring it down · needs the Ark Citadel', ram: 'breaks gates and walls · crew of 4 engineers', catapult: 'smashes walls from afar, or right-click soldiers to shoot at them · crew of 2 engineers', siegetower: 'foot soldiers climb over the wall it docks on, once its bridge is down (6 s) · crew of 4 engineers', trebuchet: 'out-ranges towers, smashes walls and shoots at soldiers you right-click · crew of 3 engineers' };
+import { storeCap, storeUsed, lordColor, canPlace, rlvl, isHuman } from './core.js';
+import { removeBuilding, setTax, setRations, trade, recruit, setStance, setFormation, stopUnits, disband, mountTrebuchet, unloadHowdahs, setTrebTarget, orderPack, startResearch, cancelResearch, upgradeKeep, repair, repairAll, proclaim, lightPitch, sendCaravan } from './orders.js';
+import * as eco from './economy.js';
+import { tradePrice, getPopularityBreakdown } from './economy.js';
+import { getWaveInfo, FORMATIONS, STANCES, RALLY_BUILDINGS, engineersOf, siegeBuilds, HOWDAH } from './military.js';
+import { researchInfo, arkInfo, hasArk, roman, researchSpeed } from './research.js';
+import { getAIInfo, DIFFICULTIES, lordName } from './enemy-ai.js';
+import { MAPS } from './maps.js';
+import { repairInfo, damaged, wonderInfo, WONDER, answer, ROUTES, CARAVAN_MAX, routeGold } from './realm.js';
+import { traitOf } from './enemy-ai.js';
+import {
+  buildMenu, menuPlace, costEntries, affordable, missing, fmtTime, countWorkers, mood, canDemolish, unitSummary, requirementText,
+  TAX_LABELS, RATION_LABELS, SPEEDS, isSoldier,
+} from './ui-logic.js';
+import { fillKeys } from './keys.js';
+import ICONS from '../assets/icons/buildings.js';
+import RESEARCH_ART from '../assets/icons/research.js'; // painted pictures of the studies
+import UNIT_ART from '../assets/icons/units.js'; // painted soldier & siege portraits
+
+const $ = (id) => document.getElementById(id);
+function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+const svg = (inner, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 16 16" aria-hidden="true">${inner}</svg>`;
+const ICON = {
+  wood: svg('<rect x="1" y="5" width="13" height="6" rx="3" fill="#8a5a2b"/><circle cx="12" cy="8" r="2.6" fill="#c99a5a"/><circle cx="12" cy="8" r="1" fill="#8a5a2b"/>'),
+  stone: svg('<path d="M2 12 L3 6 L7 3 L12 4 L14 9 L12 13 Z" fill="#b8b0a2"/><path d="M7 3 L8 8 L14 9 M8 8 L3 6" stroke="#857d70" fill="none"/>'),
+  wheat: svg('<path d="M8 15 V5" stroke="#c99a2a" stroke-width="1.4"/><g fill="#e8c040"><ellipse cx="8" cy="3" rx="1.6" ry="2.4"/><ellipse cx="5.4" cy="6" rx="1.4" ry="2.2" transform="rotate(-30 5.4 6)"/><ellipse cx="10.6" cy="6" rx="1.4" ry="2.2" transform="rotate(30 10.6 6)"/><ellipse cx="5.4" cy="9.6" rx="1.3" ry="2" transform="rotate(-30 5.4 9.6)"/><ellipse cx="10.6" cy="9.6" rx="1.3" ry="2" transform="rotate(30 10.6 9.6)"/></g>'),
+  flour: svg('<path d="M4 5 Q3 14 5 14 H11 Q13 14 12 5 Z" fill="#f1ead8"/><path d="M5 5 L6 2 H10 L11 5 Z" fill="#d8cdb0"/><path d="M5 5 H11" stroke="#a89468"/>'),
+  bread: svg('<ellipse cx="8" cy="9" rx="6.5" ry="4.2" fill="#c98a4a"/><path d="M5 7.4 L6.4 10 M8 6.8 L9.2 9.6 M11 7.4 L12 9.6" stroke="#f0cf9a" stroke-width="1.1"/>'),
+  dates: svg('<path d="M8 2 Q9 5 6 7 M8 2 Q8 6 10.5 8" stroke="#6a8a3a" fill="none"/><ellipse cx="5.4" cy="9.4" rx="2.3" ry="3.1" fill="#8a2f2a"/><ellipse cx="10.6" cy="10.6" rx="2.3" ry="3.1" fill="#a43a2e"/>'),
+  tea: svg('<path d="M3 7 H11 V10 Q11 14 7 14 Q3 14 3 10 Z" fill="#e8dcc0"/><path d="M11 8 Q14 8 13.4 10.4 Q12.8 12 11 11.6" stroke="#e8dcc0" stroke-width="1.2" fill="none"/><path d="M3.4 9 H10.6" stroke="#2f6fd0" stroke-width="1.2"/><path d="M6 1.6 Q9.6 1.4 9.4 5.2 Q5.6 5.6 6 1.6 Z" fill="#5e9a3a"/><path d="M6.4 2 L9 5" stroke="#3f6e24" stroke-width=".6"/>'),
+  gold: svg('<circle cx="8" cy="8" r="6" fill="#e6b422"/><circle cx="8" cy="8" r="3.6" fill="none" stroke="#a87a10" stroke-width="1.2"/>'),
+  bows: svg('<path d="M4 2 Q14 8 4 14" stroke="#8a5a2b" stroke-width="1.6" fill="none"/><path d="M4 2 V14" stroke="#e8dcc0" stroke-width=".8"/><path d="M2 8 H12" stroke="#c9b68c" stroke-width="1"/>'),
+  spears: svg('<path d="M2 14 L11 5" stroke="#8a5a2b" stroke-width="1.5"/><path d="M14 2 L9.4 4.2 L11.8 6.6 Z" fill="#aab0ba"/>'),
+  swords: svg('<path d="M12.6 2 L4.6 10" stroke="#d8dce4" stroke-width="2"/><path d="M3 9 L7 13" stroke="#c9a04a" stroke-width="1.6"/><path d="M4.2 11.8 L2 14" stroke="#6a4a2a" stroke-width="1.8"/>'),
+  iron: svg('<path d="M2 11 L4 6 H12 L14 11 Z" fill="#6f7680"/><path d="M4 6 H12" stroke="#a8b0ba"/><path d="M5 9 H11" stroke="#555b63"/>'),
+  salt: svg('<path d="M3 13 L8 4 L13 13 Z" fill="#f4f1e8"/><path d="M8 4 L10 13" stroke="#cfc8b6"/><path d="M2 13 H14" stroke="#b8ae96" stroke-width="1.2"/>'),
+  cheese: svg('<path d="M2 12 L14 12 L14 7 L4 4 Z" fill="#f0c84a"/><path d="M2 12 L4 4" stroke="#c9a030"/><circle cx="8" cy="9" r="1.1" fill="#c9a030"/><circle cx="11.5" cy="10" r=".8" fill="#c9a030"/>'),
+  fish: svg('<path d="M2 8 Q7 3 11 8 Q7 13 2 8 Z" fill="#8fb0c0"/><path d="M11 8 L14.5 5 V11 Z" fill="#6f90a0"/><circle cx="4.6" cy="7.4" r=".8" fill="#24343c"/>'),
+  pop: svg('<circle cx="8" cy="5" r="2.8" fill="#e2b08a"/><path d="M2.6 14 Q3 9 8 9 Q13 9 13.4 14 Z" fill="#c9b68c"/>'),
+  month: svg('<circle cx="8" cy="8" r="4" fill="#f0cf7a"/><g stroke="#f0cf7a" stroke-width="1.3"><path d="M8 0.6 V2.6 M8 13.4 V15.4 M0.6 8 H2.6 M13.4 8 H15.4 M2.8 2.8 L4.2 4.2 M11.8 11.8 L13.2 13.2 M2.8 13.2 L4.2 11.8 M11.8 4.2 L13.2 2.8"/></g>'),
+  wave: svg('<path d="M3 13 L12 4" stroke="#c9b68c" stroke-width="1.6"/><path d="M13 13 L4 4" stroke="#c9b68c" stroke-width="1.6"/><path d="M11 2 L14 2 L14 5 Z M5 2 L2 2 L2 5 Z" fill="#e0584a"/>'),
+};
+const MOOD_COL = { happy: '#8fd16a', ok: '#d9d05a', unhappy: '#f0a04a', angry: '#ef6a52' };
+function face(m, s = 20) {
+  const mouth = { happy: 'M5 9.5 Q8 13 11 9.5', ok: 'M5.2 10.4 Q8 11.6 10.8 10.4', unhappy: 'M5.4 11 H10.6', angry: 'M5 11.8 Q8 8.8 11 11.8' }[m];
+  return svg(`<circle cx="8" cy="8" r="7" fill="${MOOD_COL[m]}" stroke="#2a1b08"/><circle cx="5.6" cy="6.4" r="1" fill="#2a1b08"/><circle cx="10.4" cy="6.4" r="1" fill="#2a1b08"/><path d="${mouth}" stroke="#2a1b08" stroke-width="1.2" fill="none" stroke-linecap="round"/>`, s);
+}
+const costHTML = (cost, res) => {
+  const e = costEntries(cost); if (!e.length) return '<span class="cost">Free</span>';
+  return e.map(([k, v]) => `<span class="cost${res && (res[k] || 0) < v ? ' no' : ''}">${ICON[k] ? svg(ICON[k].replace(/^<svg[^>]*>|<\/svg>$/g, ''), 12) : k}${v}</span>`).join('');
+};
+const signed = (v) => `<span class="num ${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}">${v > 0 ? '+' : ''}${Math.round(v * 10) / 10}</span>`;
+
+export function createUI(app) {
+  const S = () => app.state;
+  const thumbs = app.R.thumbnails();
+  Object.assign(thumbs.buildings, ICONS); // painted concept-art icons win over the rendered 3D thumbnails
+  for (const k of ['ram', 'catapult']) if (ICONS[k] && thumbs.units) thumbs.units[k] = ICONS[k]; // siege engines too
+  if (thumbs.units) Object.assign(thumbs.units, UNIT_ART); // painted concept-art portraits of the troops win over everything
+  const thumb = (kind, id) => { const u = thumbs[kind][id]; return u ? `<img alt="" src="${u}">` : ''; };
+  // once the textured Tripo soldiers have loaded, use them instead of the gray-box stand-ins (painted portraits in UNIT_ART still win)
+  if (app.R.whenUnitsReady) app.R.whenUnitsReady(() => { Object.assign(thumbs.units, app.R.unitPortraits(), UNIT_ART); if (!ICONS.trebuchet && app.R.propThumb) { const tt = app.R.propThumb('trebuchet'); if (tt) thumbs.buildings.trebuchet = tt; } recKey = ''; combatKey = ''; if (app.sel && (app.sel.building || app.sel.units.size)) renderPanel(); });
+
+  // ---------- toasts / feed / banner ----------
+  const live = []; // {el, until}
+  let lastToast = '', lastToastT = 0;
+  function toast(text, kind = 'bad', ms = 2400) {
+    const now = performance.now(); if (!text || (text === lastToast && now - lastToastT < 900)) return;
+    lastToast = text; lastToastT = now;
+    const e = el('div', 'toast ' + kind); e.textContent = text; $('toasts').appendChild(e); live.push({ el: e, until: now + ms });
+    while ($('toasts').children.length > 4) $('toasts').firstChild.remove();
+  }
+  let lastMsg = null;
+  function pumpMessages() {
+    const msgs = S().messages; if (!msgs.length) return;
+    let i = msgs.lastIndexOf(lastMsg); if (lastMsg && i < 0) i = Math.max(-1, msgs.length - 4);
+    for (i++; i < msgs.length; i++) {
+      const m = msgs[i], e = el('div', 'msg ' + (m.kind || 'info'), '<i></i>'); e.firstChild.textContent = m.who ? m.who.name : 'Advisor'; if (m.who) e.style.borderColor = e.firstChild.style.color = lordColor(S(), m.who.owner); e.appendChild(document.createTextNode(m.text));
+      $('feed').appendChild(e); live.push({ el: e, until: performance.now() + 11000 });
+    }
+    lastMsg = msgs[msgs.length - 1];
+    while ($('feed').children.length > 6) $('feed').firstChild.remove();
+  }
+  function expire() {
+    const now = performance.now();
+    for (let i = live.length - 1; i >= 0; i--) {
+      const l = live[i];
+      if (now > l.until + 900 || !l.el.isConnected) { l.el.remove(); live.splice(i, 1); } else if (now > l.until) l.el.classList.add('old');
+    }
+    if (bannerUntil && now > bannerUntil) { $('banner').classList.remove('on'); bannerUntil = 0; }
+  }
+  let bannerUntil = 0;
+  function banner(text) { $('banner').textContent = text; $('banner').classList.add('on'); bannerUntil = performance.now() + 4200; }
+
+  // ---------- top bar ----------
+  const resEls = {}, cache = {};
+  for (const r of RESOURCES) {
+    const c = el('div', 'chip', `${ICON[r] || ''}<b>0</b>`); c.title = r[0].toUpperCase() + r.slice(1);
+    $('res').appendChild(c); resEls[r] = { chip: c, num: c.querySelector('b'), v: null, late: LATE_RESOURCES.includes(r), seen: false };
+    if (resEls[r].late) c.style.display = 'none';
+  }
+  SPEEDS.forEach((s) => {
+    const b = el('button', '', s === 0 ? '❚❚' : s + '×'); b.dataset.ktitle = s === 0 ? 'Pause ({pause})' : `Speed ${s}× ({speed${s}})`;
+    b.dataset.s = s; b.onclick = () => app.setSpeed(s); $('speed').appendChild(b);
+  });
+  $('helpBtn').onclick = () => app.showHelp();
+  $('moodBtn').onclick = () => { app.realmOpen = !app.realmOpen; if (app.realmOpen) app.select(null, 0); renderPanel(); };
+  function setHTML(key, node, html) { if (cache[key] !== html) { cache[key] = html; node.innerHTML = html; } }
+  function updateTop() {
+    const s = S(), res = s.res;
+    for (const r of RESOURCES) {
+      const e = resEls[r], v = Math.floor(res[r] || 0);
+      if (e.late && !e.seen && v > 0) { e.seen = true; e.chip.style.display = ''; }
+      if (e.v !== v) { if (e.v !== null && v > e.v) { e.chip.classList.remove('flash'); void e.chip.offsetWidth; e.chip.classList.add('flash'); } e.v = v; e.num.textContent = v; }
+    }
+    const w = countWorkers(s), p = s.pop, total = p.idle + w;
+    setHTML('pop', $('pop'), `${ICON.pop}<b class="num">${total}/${p.max}</b><small>${p.idle} idle · ${w} working</small>`);
+    $('pop').title = `Population ${total} of ${p.max} housing: ${p.idle} idle + ${w} working`;
+    const th = $('top').offsetHeight; if (cache.th !== th) { cache.th = th; document.documentElement.style.setProperty('--top', th + 'px'); }
+    const pv = Math.round(p.popularity), m = mood(pv);
+    setHTML('mood', $('moodBtn'), `${face(m)}<b class="num" style="color:${MOOD_COL[m]}">${pv}</b>`);
+    setHTML('month', $('month'), `${ICON.month}<span>Month <b class="num">${s.month + 1}</b></span>`);
+    // the rival lord: how big his army is, and whether it is coming
+    let wi = null, ai = null; try { wi = getWaveInfo(s); ai = getAIInfo(s); } catch (e) { /* not ready */ }
+    let txt = 'No rival sighted', soon = false, tip = '';
+    const foes = (s.ais || []).filter((a) => a && !a.dead && s.team[a.owner] !== s.team[PLAYER]);
+    if (foes.length > 1 || (foes.length === 1 && foes[0] !== s.ai)) { // several lords: who is coming, and how strong each one is
+      const infos = foes.map((a) => getAIInfo(s, a));
+      let field = 0; for (const u of s.units.values()) if (u.wave && u.tko === PLAYER && u.owner !== PLAYER) field++;
+      const massing = foes.find((a) => a.status === 'massing' && a.target === PLAYER);
+      if (field) { txt = `Enemy attacking · <b class="num">${field}</b>`; soon = true; }
+      else if (massing) { txt = `${lordName(s, massing.owner).split(' ').pop()} attacks in <b class="num">${fmtTime(Math.max(0, massing.massingAt - s.time))}</b>`; soon = true; }
+      else txt = infos.map((i) => `<i class="ldot" style="background:${lordColor(s, i.owner)}"></i><b class="num">${i.home}</b>`).join(' ');
+      tip = infos.map((i) => `${i.name} (${i.difficulty}): ${i.home} soldiers at home, ${i.field} in the field, ${i.workers} workers.`).join('\n');
+      ai = null;
+    }
+    if (s.humans) { // online: the other players and how many soldiers each has
+      const n = {}; for (const u of s.units.values()) if (u.kind !== 'peasant') n[u.owner] = (n[u.owner] || 0) + 1;
+      const ps = s.lords.filter((L) => L.owner !== PLAYER && !L.fallen);
+      if (!soon) txt = ps.map((L) => `<i class="ldot" style="background:${lordColor(s, L.owner)}"></i><b class="num">${n[L.owner] || 0}</b>`).join(' ') || 'No rivals left';
+      tip = ps.map((L) => `${lordName(s, L.owner)} (${s.team[L.owner] === s.team[PLAYER] ? 'ally' : 'enemy'}): ${n[L.owner] || 0} soldiers`).join('\n'); ai = null;
+    }
+    if (ai) {
+      tip = `The rival lord (${ai.difficulty}) has ${ai.buildings} working buildings, ${ai.workers} workers (${ai.killed} killed) and ${ai.home} soldiers${ai.siege ? ` and ${ai.siege} siege engine${ai.siege > 1 ? 's' : ''}` : ''} at his gate. He attacks once about ${ai.target} are ready.`;
+      if (ai.field) { txt = `Enemy attacking · <b class="num">${ai.field}</b>`; soon = true; }
+      else if (wi && wi.massingIn != null) { txt = `Attack #${ai.attacks + 1} in <b class="num">${fmtTime(wi.massingIn)}</b>`; soon = true; }
+      else if (ai.status === 'defending') txt = 'Rival defends his town';
+      else txt = `Rival army <b class="num">${ai.home}/${ai.target}</b>`;
+      if (((DIFFICULTIES[s.diff] || {}).grace || 0) >= 1e8 && !ai.field) { // campaign: a rival who only watches
+        txt = `Rival watches · <b class="num">${ai.home}</b> men`; tip = `${lordName(s, ai.owner)} keeps ${ai.home} soldiers at home. He will not march against you in this battle.`;
+      }
+    }
+    setHTML('wave', $('wave'), `${ICON.wave}<span>${txt}</span>`);
+    if ($('wave').title !== tip) $('wave').title = tip;
+    $('wave').classList.toggle('soon', soon);
+    for (const b of $('speed').children) { b.classList.toggle('on', +b.dataset.s === (app.net.playing ? app.net.speed : app.speed)); b.classList.toggle('hidden', app.net.playing && b.dataset.s === '4'); }
+  }
+
+  // ---------- build menu (Stronghold Crusader style) ----------
+  // a parchment of building pictures above a row of round category shields; the castle and food shields open sub-groups
+  // (walls, towers, gatehouses, military, traps; farms, food processing) shown as small medallions at the left of the parchment
+  const menu = buildMenu(); let tab = 'industry'; const sub = {}, itemEls = new Map();
+  for (const c of menu) if (c.groups) sub[c.id] = c.groups[0].id;
+  const catOf = (id) => menu.find((c) => c.id === id);
+  const groupOf = (c) => c.groups ? c.groups.find((g) => g.id === sub[c.id]) || c.groups[0] : null;
+  // category symbols for the shields (Stronghold Crusader style: an engraved emblem, not a picture). 24x24, gold fill
+  const SYM_WHEAT = '<path d="M11.3 21V10h1.4v11z"/><path d="M12 2c1.6 1.4 1.6 3.8 0 5.2-1.6-1.4-1.6-3.8 0-5.2zM7.6 4.6c2 .2 3.6 2 3.4 4.1-2-.2-3.6-2-3.4-4.1zm8.8 0c.2 2.1-1.4 3.9-3.4 4.1-.2-2.1 1.4-3.9 3.4-4.1zM6.6 9.4c2 .1 3.7 1.8 3.7 3.9-2-.1-3.7-1.8-3.7-3.9zm10.8 0c0 2.1-1.7 3.8-3.7 3.9 0-2.1 1.7-3.8 3.7-3.9zM8 14.6c1.6.4 2.9 1.6 3.2 3.2-1.6-.4-2.9-1.6-3.2-3.2zm8 0c-.3 1.6-1.6 2.8-3.2 3.2.3-1.6 1.6-2.8 3.2-3.2z"/>';
+  const SYM = {
+    castle: '<path d="M4 21V9h2V6h2v3h2V6h4v3h2V6h2v3h2v12h-6v-5a2 2 0 0 0-4 0v5z"/><path d="M11 2h1.6l2.4 1.2-2.4 1.2V6H11z"/>',
+    industry: '<path d="M14.5 3.2c2.6-.6 5 .6 6.3 2.6-1.8-.8-3.6-.8-5 0z"/><path d="M15.2 5.4l1.4 1.4L6 17.4l-1.4-1.4z"/><path d="M3.6 6.2l3-3 2.3 2.3-.9.9 2.8 2.8-1.4 1.4L6.6 7.8l-.8.8z"/><path d="M10.6 13l1.4-1.4 7.8 7.8-1.4 1.4z"/>',
+    farms: '<path d="M11.3 21V10h1.4v11z"/><path d="M12 2c1.6 1.4 1.6 3.8 0 5.2-1.6-1.4-1.6-3.8 0-5.2zM7.6 4.6c2 .2 3.6 2 3.4 4.1-2-.2-3.6-2-3.4-4.1zm8.8 0c.2 2.1-1.4 3.9-3.4 4.1-.2-2.1 1.4-3.9 3.4-4.1zM6.6 9.4c2 .1 3.7 1.8 3.7 3.9-2-.1-3.7-1.8-3.7-3.9zm10.8 0c0 2.1-1.7 3.8-3.7 3.9 0-2.1 1.7-3.8 3.7-3.9zM8 14.6c1.6.4 2.9 1.6 3.2 3.2-1.6-.4-2.9-1.6-3.2-3.2zm8 0c-.3 1.6-1.6 2.8-3.2 3.2.3-1.6 1.6-2.8 3.2-3.2z"/>',
+    town: '<path d="M12 3l9 7.5-1.3 1.5L18 10.6V21h-4.5v-6h-3v6H6V10.6L4.3 12 3 10.5z"/><path d="M15.5 4h2v3.2l-2-1.7z"/>',
+    weapons: '<path d="M4 3l9.2 9.2-1.4 1.4L2.6 4.4V3z"/><path d="M20 3h1.4v1.4l-9.2 9.2-1.4-1.4z"/><path d="M5.5 14.2l1.4-1.4 4.3 4.3-1.4 1.4-1.3-1.3-2.3 2.3-1.4-1.4 2.3-2.3z"/><path d="M18.5 14.2l-1.4-1.4-4.3 4.3 1.4 1.4 1.3-1.3 2.3 2.3 1.4-1.4-2.3-2.3z"/>',
+    food: SYM_WHEAT, // farms and food processing share the Food shield: the sheaf reads best
+    monuments: '<path d="M16.9 2.4h1.2l.7 2.2h.7v1.5h-.4L20 21h-4.6l.8-14.9h-.4V4.6h.7z"/><path d="M2.5 21v-7.6h12V21h-3.8v-3.2a2.2 2.2 0 0 0-4.4 0V21z"/><path d="M3.6 12.6c0-3.2 2.3-5.3 4.4-5.9V5.2h1v1.5c2.1.6 4.4 2.7 4.4 5.9z"/>',
+    demolish: '<path d="M13.6 2.8l7.6 7.6-2.1 2.1-2.4-2.4-9.3 9.3a1.6 1.6 0 0 1-2.3-2.3l9.3-9.3-2.9-2.9z"/><path d="M2.8 12.4l4-4 1.5 1.5-4 4z"/>',
+  };
+  const sym = (k) => `<svg class="sym" viewBox="0 0 24 24" aria-hidden="true">${SYM[k] || SYM.castle}</svg>`;
+  const curItems = () => { const c = catOf(tab), g = groupOf(c); return g ? g.items : c.items; };
+  const pic = (type) => { const u = thumbs.buildings && thumbs.buildings[type]; return u ? `<img alt="" src="${u}">` : thumb('buildings', type); };
+  function renderTabs() {
+    const t = $('tabs'); t.innerHTML = '';
+    menu.forEach((c, i) => {
+      const b = el('button', 'shield' + (c.id === tab ? ' on' : ''), `${sym(c.id)}${i < 9 ? `<i class="tk">⇧${i + 1}</i>` : ''}`);
+      b.title = c.label + (i < 9 ? ` (Shift + ${i + 1})` : ''); b.setAttribute('aria-label', c.label);
+      b.onclick = () => { tab = c.id; renderTabs(); renderItems(); };
+      b.onmouseenter = () => info(c.label); b.onmouseleave = () => info();
+      t.appendChild(b);
+    });
+    t.appendChild(el('div', 'g'));
+    const d = el('button', 'shield demo', sym('demolish')); d.id = 'demoBtn'; d.dataset.ktitle = 'Demolish ({demolish})'; d.setAttribute('aria-label', 'Demolish');
+    d.onclick = () => app.setMode(app.mode.kind === 'demolish' ? { kind: 'select' } : { kind: 'demolish' });
+    d.onmouseenter = () => info('Demolish', 'Tear down one of your buildings; drag across walls.'); d.onmouseleave = () => info(); t.appendChild(d);
+    const c = catOf(tab), sb = $('subs'); sb.innerHTML = ''; sb.classList.toggle('hidden', !c.groups);
+    if (c.groups) for (const g of c.groups) {
+      const b = el('button', 'sub' + (g.id === sub[c.id] ? ' on' : ''), pic(g.icon)); b.title = g.label; b.setAttribute('aria-label', g.label);
+      b.onclick = () => { sub[c.id] = g.id; renderTabs(); renderItems(); };
+      b.onmouseenter = () => info(g.label); b.onmouseleave = () => info(); sb.appendChild(b);
+    }
+    syncMode();
+  }
+  function renderItems() {
+    const box = $('items'); box.innerHTML = ''; itemEls.clear();
+    curItems().forEach((type, i) => {
+      const d = BUILDINGS[type], locked = S().allow && !S().allow.has(type), hk = i < 9 ? `<i class="hk">${i + 1}</i>` : '';
+      const b = el('button', 'item' + (locked ? ' locked' : ''), `${hk}${pic(type)}<span>${d.label}</span><div class="cs"></div>`);
+      b.dataset.type = type; b.setAttribute('aria-label', d.label);
+      b.onclick = () => { if (locked) { toast(`${d.label}: not yet available in this battle`); return; } app.setMode(app.mode.kind === 'build' && app.mode.type === type ? { kind: 'select' } : { kind: 'build', type }); };
+      b.onmouseenter = () => { showTip(b, type); info(d.label, '', d.cost); }; b.onmouseleave = () => { hideTip(); info(); };
+      box.appendChild(b); itemEls.set(type, { b, cs: b.querySelector('.cs'), key: '' });
+    });
+    updateItems(); syncMode(); info();
+  }
+  // the scroll's caption line: what the pointer is over, else the building being placed, else the open category
+  function info(title, text, cost) {
+    const bi = $('binfo'); if (!bi) return;
+    if (!title) {
+      const m = app.mode, c = catOf(tab), g = groupOf(c);
+      if (m.kind === 'build' && BUILDINGS[m.type]) { title = BUILDINGS[m.type].label; cost = BUILDINGS[m.type].cost; }
+      else title = g ? `${c.label} · ${g.label}` : c.label;
+    }
+    bi.innerHTML = `<b>${title}</b>${cost ? `<span class="cs">${costHTML(cost, S().res)}</span>` : text ? `<span>${text}</span>` : ''}`;
+  }
+  // keyboard: 1-9 pick the n-th building of the open tab (same as clicking it); Shift+1-9 or Tab / Shift+Tab switch tabs
+  function buildHotkey(n) {
+    const type = curItems()[n - 1], e = type && itemEls.get(type);
+    if (!e) return false; e.b.click(); return true;
+  }
+  function selectTab(n) { // Shift+1..9: open the n-th category
+    const c = menu[n - 1]; if (!c) return false; if (c.id !== tab) { tab = c.id; renderTabs(); renderItems(); } return true;
+  }
+  function cycleTab(dir) {
+    const i = menu.findIndex((c) => c.id === tab); tab = menu[(i + dir + menu.length) % menu.length].id; renderTabs(); renderItems();
+  }
+  function updateItems() {
+    const res = S().res;
+    for (const [type, e] of itemEls) {
+      const d = BUILDINGS[type], ok = affordable(res, d.cost), html = costHTML(d.cost, res);
+      if (e.key !== html) { e.key = html; e.cs.innerHTML = html; }
+      e.b.classList.toggle('off', !ok);
+    }
+  }
+  function syncMode(follow) {
+    const m = app.mode;
+    for (const [type, e] of itemEls) e.b.classList.toggle('on', m.kind === 'build' && m.type === type);
+    const d = $('demoBtn'); if (d) d.classList.toggle('on', m.kind === 'demolish');
+    if (follow === true && m.kind === 'build') { const at = menuPlace(menu, m.type); if (at && (at[0] !== tab || (at[1] && sub[at[0]] !== at[1]))) { tab = at[0]; if (at[1]) sub[tab] = at[1]; renderTabs(); renderItems(); } }
+    if (follow === true) info();
+    setHint(m.kind === 'demolish' ? 'Demolish: click one of your buildings (drag across walls). Right-click or Esc to stop.' : m.kind === 'amove' ? 'Attack-move: click where to march — they fight every enemy on the way. Click an enemy to attack it. Right-click or Esc to cancel.' : '', false);
+  }
+  function showTip(anchor, type) {
+    const d = BUILDINGS[type], t = $('tip'), req = requirementText(d), miss = missing(S().res, d.cost);
+    const hk = curItems().indexOf(type) + 1;
+    t.innerHTML = `<b>${d.label}</b>${hk > 0 && hk < 10 ? ` <kbd class="tipkey">${hk}</kbd>` : ''}<p>${d.desc || ''}</p><div>${costHTML(d.cost, S().res)}</div>${req.length ? '<ul>' + req.map((r) => `<li>${r}</li>`).join('') + '</ul>' : ''}${miss.length ? `<p class="neg">Missing: ${miss.join(', ')}</p>` : ''}`;
+    t.classList.remove('hidden');
+    const r = anchor.getBoundingClientRect(), w = t.offsetWidth, hgt = t.offsetHeight;
+    t.style.left = Math.max(6, Math.min(window.innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px'; t.style.top = Math.max(6, r.top - hgt - 8) + 'px';
+  }
+  function hideTip() { $('tip').classList.add('hidden'); }
+  // hover tooltip over a granary / stockpile: what the stores hold (all buildings of that kind share one store)
+  function storeTip(b, x, y) {
+    const t = $('tip');
+    if (!b) { if (t.dataset.store) { delete t.dataset.store; hideTip(); } return; }
+    const st = STORES[b.type], s = S(), cap = storeCap(s, b.type), used = storeUsed(s, b.type);
+    const rows = st.goods.filter((r) => (s.res[r] || 0) >= 1).map((r) => `<li>${ICON[r] || ''} ${r[0].toUpperCase() + r.slice(1)}: <b class="num">${Math.floor(s.res[r])}</b></li>`).join('');
+    t.innerHTML = `<b>${BUILDINGS[b.type].label}</b><p>${used} / ${cap} stored${used >= cap ? ' — <span class="neg">full</span>' : ''}</p>${rows ? '<ul class="store">' + rows + '</ul>' : '<p>Empty</p>'}`;
+    t.dataset.store = '1'; t.classList.remove('hidden');
+    const w = t.offsetWidth, hgt = t.offsetHeight;
+    t.style.left = Math.max(6, Math.min(window.innerWidth - w - 6, x + 16)) + 'px'; t.style.top = Math.max(6, Math.min(window.innerHeight - hgt - 6, y + 16)) + 'px';
+  }
+  function setHint(text, bad) { const h = $('hint'); if (cache.hint === text + bad) return; cache.hint = text + bad; h.textContent = text; h.classList.toggle('hidden', !text); h.classList.toggle('bad', !!bad); }
+
+  // ---------- side panel ----------
+  let panelRefresh = null, panelKey = '';
+  const hpRow = () => { const r = el('div', '', '<div class="hp"><i></i></div><div class="row"><span class="g">Condition</span><span class="num"></span></div>'); return { node: r, bar: r.querySelector('i'), txt: r.querySelector('.num') }; };
+  function setHp(h, hp, max) { const f = Math.max(0, Math.min(1, hp / max)); h.bar.style.width = f * 100 + '%'; h.bar.style.background = f > 0.5 ? 'var(--good)' : f > 0.25 ? 'var(--warn)' : 'var(--bad)'; h.txt.textContent = `${Math.max(0, Math.ceil(hp))} / ${max}`; }
+
+  function realmSection(p) {
+    const s = S();
+    p.appendChild(el('h4', '', 'Taxes · paid by working people'));
+    const tl = el('div', 'row', '<span class="g"></span><span class="num"></span>'), tr = el('input'); tr.type = 'range'; tr.min = -2; tr.max = 3; tr.step = 1; tr.value = s.pop.tax;
+    tr.oninput = () => { setTax(S(), +tr.value); refresh(); }; p.append(tr, tl);
+    p.appendChild(el('h4', '', 'Rations'));
+    const rl = el('div', 'row', '<span class="g"></span><span class="num"></span>'), rr = el('input'); rr.type = 'range'; rr.min = 0; rr.max = 3; rr.step = 1; rr.value = s.pop.rations;
+    rr.oninput = () => { setRations(S(), +rr.value); refresh(); }; p.append(rr, rl);
+    p.appendChild(el('h4', '', 'Popularity each month'));
+    const bd = el('div'); p.appendChild(bd);
+    const foot = el('p'); p.appendChild(foot);
+    let key = '';
+    function refresh() {
+      const st = S(), pop = st.pop;
+      if (document.activeElement !== tr) tr.value = pop.tax; if (document.activeElement !== rr) rr.value = pop.rations;
+      const E = eco.ECO || {}, lab = E.taxLabel && E.taxLabel[pop.tax], tg = eco.taxIncome(st);
+      tl.firstChild.textContent = lab ? lab[0].toUpperCase() + lab.slice(1) : TAX_LABELS[pop.tax] ?? 'Tax ' + pop.tax;
+      tl.lastChild.textContent = tg === null ? (pop.tax > 0 ? 'income' : pop.tax < 0 ? 'costs gold' : '') : `${tg > 0 ? '+' : ''}${tg} gold / month`;
+      rl.firstChild.textContent = RATION_LABELS[pop.rations] ?? 'Rations ' + pop.rations; rl.lastChild.textContent = `${FOODS.reduce((a, f) => a + Math.floor(st.res[f] || 0), 0)} food`;
+      let rows = [], sum = 0; try { rows = getPopularityBreakdown(st) || []; } catch (e) { rows = []; }
+      let html = '';
+      for (const r of rows) { sum += +r.value || 0; html += `<div class="row"><span class="g">${String(r.label).replace(/[<>&]/g, '')}</span>${signed(+r.value || 0)}</div>`; }
+      html += `<div class="row" style="border-top:1px solid var(--line);padding-top:3px"><b class="g">Total</b><b>${signed(sum)}</b></div>`;
+      if (html !== key) { key = html; bd.innerHTML = html; }
+      const pv = Math.round(pop.popularity);
+      foot.textContent = pv >= 50 ? (pop.idle + countWorkers(st) >= pop.max ? 'Housing is full — build hovels to grow.' : 'People are arriving while popularity stays at 50 or more.') : 'Below 50 your people start to leave.';
+    }
+    return refresh;
+  }
+  // the market: trade in lots of 5, 25 or 100, or everything at once (sell all you hold / buy all you can afford).
+  // Shift-click trades five times the chosen lot.
+  let marketLot = 5;
+  const LOTS = [[5, '5'], [25, '25'], [100, '100'], [0, 'All']];
+  function marketSection(p) {
+    p.appendChild(el('h4', '', 'Trade'));
+    const lot = el('div', 'mklot', '<span>Lot</span><span class="seg"></span><small>shift-click: ×5</small>'), seg = lot.querySelector('.seg');
+    for (const [n, label] of LOTS) { const b = el('button', n === marketLot ? 'on' : '', label); b.dataset.n = n; b.onclick = () => { marketLot = n; for (const o of seg.children) o.classList.toggle('on', +o.dataset.n === n); refresh(); }; seg.appendChild(b); }
+    p.appendChild(lot);
+    const deal = el('div', 'note', ''); p.appendChild(deal);
+    const t = el('table', 'mk'), rows = [];
+    t.appendChild(el('tr', 'mkh', '<td></td><td></td><td class="num" style="text-align:right">Have</td><td>Buy</td><td>Sell</td>'));
+    // how much a click trades: the lot (x5 with shift), cut down to what you can pay for / hold / store, in fives
+    const amounts = (s, r, shift) => {
+      const pr = tradePrice(s, r), res = s.res, want = marketLot ? marketLot * (shift ? 5 : 1) : Infinity;
+      let canBuy = Math.floor((res.gold || 0) / pr[0]) * 5;
+      const st = Object.keys(STORES).find((k) => STORES[k].goods.includes(r)), cap = st ? storeCap(s, st) : 0;
+      if (st && (cap || WEAPONS.includes(r))) canBuy = Math.min(canBuy, Math.max(0, Math.floor((cap - storeUsed(s, st)) / 5) * 5)); // only what the stockpile, granary or armoury still holds
+      const canSell = Math.floor((res[r] || 0) / 5) * 5;
+      return { pr, buy: Math.min(want, canBuy), sell: Math.min(want, canSell), want };
+    };
+    for (const r in PRICES) {
+      const tr = el('tr', '', `<td>${ICON[r] || ''}</td><td>${r[0].toUpperCase() + r.slice(1)}</td><td class="num" style="text-align:right"></td><td></td><td></td>`);
+      const buy = el('button', 'btn', ''), sell = el('button', 'btn', '');
+      const go = (dir, e) => {
+        const a = amounts(S(), r, e && e.shiftKey), amt = dir > 0 ? a.buy : -a.sell;
+        let res;
+        const st = Object.keys(STORES).find((k) => STORES[k].goods.includes(r));
+        if (!amt) res = { ok: false, reason: dir > 0 ? ((S().res.gold || 0) >= a.pr[0] ? (WEAPONS.includes(r) && !storeCap(S(), 'armoury') ? 'Build an armoury to store weapons' : `The ${st} is full`) : 'Not enough gold') : 'Not enough ' + r };
+        else { try { res = trade(S(), r, amt); } catch (err) { res = { ok: false, reason: 'Trade failed' }; } }
+        if (!res || !res.ok) toast((res && res.reason) || 'Cannot trade');
+        else if (Math.abs(amt) > 5) toast(`${dir > 0 ? 'Bought' : 'Sold'} ${Math.abs(amt)} ${r} for ${Math.abs(amt) / 5 * a.pr[dir > 0 ? 0 : 1]} gold`, 'info');
+        refresh(); updateTop();
+      };
+      buy.onclick = (e) => go(1, e); sell.onclick = (e) => go(-1, e);
+      tr.children[3].appendChild(buy); tr.children[4].appendChild(sell); t.appendChild(tr); rows.push({ r, have: tr.children[2], buy, sell });
+    }
+    p.appendChild(t);
+    function refresh() {
+      const s = S(), res = s.res, dome = [...s.buildings.values()].some((b) => b.owner === PLAYER && b.type === 'bazaar');
+      deal.textContent = dome ? 'Trading Domes: buying 20% cheaper, selling for 25% more.' : '';
+      for (const x of rows) {
+        const a = amounts(s, x.r, false), b = a.buy || Math.min(a.want, 5), sl = a.sell || Math.min(a.want, 5);
+        const bh = `<b>${b}</b><small>${b / 5 * a.pr[0]}g</small>`, sh = `<b>${sl}</b><small>${sl / 5 * a.pr[1]}g</small>`;
+        if (x.bh !== bh) { x.bh = bh; x.buy.innerHTML = bh; } if (x.sh !== sh) { x.sh = sh; x.sell.innerHTML = sh; }
+        x.buy.title = `${a.pr[0]} gold per 5`; x.sell.title = `${a.pr[1]} gold per 5`;
+        x.have.textContent = Math.floor(res[x.r] || 0); x.buy.classList.toggle('off', !a.buy); x.sell.classList.toggle('off', !a.sell);
+      }
+    }
+    return refresh;
+  }
+  function barracksSection(p, merc = false) { // merc: true (mercenary post) or 'siege' (siege workshop)
+    const siege = merc === 'siege';
+    p.appendChild(el('h4', '', siege ? 'Build siege engines' : merc ? 'Hire mercenaries' : 'Recruit'));
+    const rows = [];
+    const costOf = (k) => (siege ? SIEGE_COST[k] : merc ? MERC_COST[k] : UNITS[k].cost);
+    for (const k in UNITS) {
+      const d = UNITS[k];
+      if (siege ? !SIEGE_COST[k] : d.siege || d.stables || (!merc && d.cathedral) || (merc ? !MERC_COST[k] : !costEntries(d.cost).length)) continue; // slaves have no barracks cost, only a mercenary price
+      if (declined('units', k)) continue;
+      const info = siege ? `${d.hp} hp · ${d.bdmg} dmg vs buildings · ${d.ranged ? 'range ' + d.range : 'melee'}` : `${d.hp} hp · ${d.dmg} dmg · ${d.ranged ? 'range ' + d.range : 'melee'}`;
+      const b = el('button', 'btn wide', `${thumb('units', k)}<span class="g"><b>${merc && !siege && k !== 'slave' ? 'Mercenary ' + d.label.toLowerCase() : d.label}</b><small>${info}</small><span class="cs"></span></span>`);
+      b.onclick = () => { let r; try { r = recruit(S(), k, merc, app.sel.building); } catch (e) { r = { ok: false, reason: 'Cannot recruit' }; } if (!r || !r.ok) toast((r && r.reason) || 'Cannot recruit'); refresh(); updateTop(); };
+      p.appendChild(b); rows.push({ k, b, cs: b.querySelector('.cs'), key: '' });
+    }
+    const foot = el('p'); p.appendChild(foot);
+    const rh = el('p'); p.appendChild(rh);
+    function refresh() {
+      const s = S(), cb = s.buildings.get(app.sel.building);
+      rh.innerHTML = cb && cb.rally ? '⚑ New units march to the rally flag. <b>Right-click</b> the map to move it.' : '⚑ <b>Right-click</b> the map to set a rally point for new units.';
+      for (const x of rows) { const c = costOf(x.k), html = costHTML(c, s.res); if (html !== x.key) { x.key = html; x.cs.innerHTML = html; } x.b.classList.toggle('off', !affordable(s.res, c) || s.pop.idle < 1); }
+      foot.textContent = s.pop.idle > 0 ? `${s.pop.idle} idle peasant${s.pop.idle === 1 ? '' : 's'} ready to enlist.` : 'No idle peasants — recruits come from your idle population.';
+    }
+    return refresh;
+  }
+
+  // upgrades bought from a selected building's panel (Stronghold style): the round bastion can mount a trebuchet
+  function upgradeSection(p, b) {
+    p.appendChild(el('h4', '', 'Upgrades'));
+    const d = BUILDINGS.trebuchet, T = TREBUCHET;
+    const btn = el('button', 'btn wide', `${thumb('buildings', 'trebuchet')}<span class="g"><b>${d.label}</b><small>Hurls boulders ${T.min}–${T.range} tiles · deadly to siege engines · worked by ${TREB_CREW} engineers</small><span class="cs"></span></span>`);
+    btn.onclick = () => {
+      const cur = S().buildings.get(b.id); if (!cur || cur.treb) return;
+      const chk = canPlace(S(), 'trebuchet', cur.x, cur.y, PLAYER);
+      if (!chk.ok) { toast(chk.reason || 'Cannot build the trebuchet'); return; }
+      const r = mountTrebuchet(S(), cur, PLAYER); if (!r.ok) { toast(r.reason); return; }
+      updateTop(); refresh();
+    };
+    const done = el('p', '', '<b>Trebuchet mounted</b> — it fires on its own at attackers in range. Right-click an enemy, a building or the ground to choose its target.');
+    const free = el('button', 'btn wide hidden', '<span class="g"><b>Free fire</b><small>Forget the chosen target: the crew picks its own again</small></span>');
+    free.onclick = () => { const cur = S().buildings.get(b.id); if (cur) setTrebTarget(S(), cur, null); refresh(); };
+    p.appendChild(btn); p.appendChild(done); p.appendChild(free); let key = '';
+    function refresh() {
+      const s = S(), cur = s.buildings.get(b.id); if (!cur) return;
+      btn.classList.toggle('hidden', !!cur.treb); done.classList.toggle('hidden', !cur.treb);
+      free.classList.toggle('hidden', !(cur.treb && cur.treb.target));
+      const html = costHTML(d.cost, s.res); if (html !== key) { key = html; btn.querySelector('.cs').innerHTML = html; }
+      btn.classList.toggle('off', !affordable(s.res, d.cost) || engineersOf(s, PLAYER).length < TREB_CREW || (s.allow && !s.allow.has('trebuchet')));
+    }
+    refresh(); return refresh;
+  }
+  // the keep's own upgrade: the Ark Citadel (research.js upgradeKeep)
+  function arkSection(p) {
+    const d = BUILDINGS.ark;
+    p.appendChild(el('h4', '', 'Upgrade'));
+    const btn = el('button', 'btn wide', `${thumb('buildings', 'ark')}<span class="g"><b>${d.label}</b><small>+${ARK_KEEP.hp} health · bowmen reach 9 tiles · unlocks research tier III</small><span class="cs"></span></span>`);
+    btn.onclick = () => { const r = upgradeKeep(S(), PLAYER); if (!r.ok) { toast(r.reason || 'Cannot upgrade the keep'); return; } updateTop(); renderPanel(); };
+    const done = el('p', '', '<b>Your keep is the Ark Citadel.</b> Its garrison shoots at every enemy within 9 tiles.');
+    p.appendChild(btn); p.appendChild(done); let key = '';
+    return () => {
+      const s = S(), i = arkInfo(s, PLAYER);
+      btn.classList.toggle('hidden', !!i.done); done.classList.toggle('hidden', !i.done);
+      const html = costHTML(d.cost, s.res); if (html !== key) { key = html; btn.querySelector('.cs').innerHTML = html; }
+      btn.classList.toggle('off', !i.ok);
+    };
+  }
+  // research, Warcraft 3 style: one study at a time per site, each line levelled up one step after another; the observatory
+  // studies for the army, the university for the town
+  const resSpeed = (s) => researchSpeed(s, PLAYER);
+  function researchSection(p, b) {
+    p.appendChild(el('h4', '', 'Research'));
+    const cur = el('div', 'rescur'); p.appendChild(cur);
+    const who = b.type === 'university' ? 'scholars' : 'astronomers';
+    const rows = Object.keys(RESEARCH).filter((k) => (RESEARCH[k].site || 'observatory') === b.type).map((k) => {
+      const R = RESEARCH[k];
+      const btn = el('button', 'btn wide res', `<img class="ric" src="${RESEARCH_ART[k] || ''}" alt=""><span class="g"><b><span class="rn"></span> <span class="lv"></span></b><small>${R.desc}</small><span class="cs"></span><small class="why"></small></span>`);
+      btn.onclick = () => { const r = startResearch(S(), S().buildings.get(b.id), k, PLAYER); if (!r.ok) { toast(r.reason || 'Cannot research that'); return; } updateTop(); refresh(); };
+      p.appendChild(btn); return { k, btn, rn: btn.querySelector('.rn'), lv: btn.querySelector('.lv'), cs: btn.querySelector('.cs'), why: btn.querySelector('.why'), key: '' };
+    });
+    let curKey = '';
+    function refresh() {
+      const s = S(), ob = s.buildings.get(b.id); if (!ob) return;
+      const rk = ob.res ? ob.res.k : '';
+      if (rk !== curKey) {
+        curKey = rk;
+        cur.innerHTML = rk ? `<div class="row"><img class="ric" src="${RESEARCH_ART[rk] || ''}" alt=""><span class="g">Studying <b>${RESEARCH[rk].label} ${roman(rlvl(s, PLAYER, rk) + 1)}</b></span><span class="num rt"></span></div><div class="hp"><i style="background:var(--good)"></i></div><button class="btn rescancel">Cancel (refund)</button>`
+          : `<p>The ${who} are idle. Pick a study below.</p>`;
+        const c = cur.querySelector('.rescancel'); if (c) c.onclick = () => { cancelResearch(S(), S().buildings.get(b.id)); updateTop(); refresh(); };
+      }
+      if (ob.res) { cur.querySelector('i').style.width = (ob.res.t / ob.res.T * 100) + '%'; cur.querySelector('.rt').textContent = fmtTime((ob.res.T - ob.res.t) / resSpeed(s)); }
+      for (const r of rows) {
+        const i = researchInfo(s, ob, r.k, PLAYER), R = RESEARCH[r.k], max = i.level >= R.levels;
+        r.rn.textContent = R.label; r.lv.textContent = max ? `${roman(i.level)} — done` : `${roman(i.next)} / ${roman(R.levels)}`;
+        const html = max ? '' : costHTML(i.cost, s.res) + ` · ${fmtTime(i.time / resSpeed(s))}`; if (html !== r.key) { r.key = html; r.cs.innerHTML = html; }
+        const why = !max && !i.ok && i.reason !== 'Not enough resources' ? i.reason : ''; if (r.why.textContent !== why) r.why.textContent = why;
+        r.btn.classList.toggle('off', !i.ok); r.btn.classList.toggle('done', max); r.btn.classList.toggle('active', !!(ob.res && ob.res.k === r.k));
+      }
+    }
+    refresh(); return refresh;
+  }
+  // repairs (realm.js): this building, and from the keep everything that is damaged
+  function repairSection(p, b) {
+    const box = el('div'), one = el('button', 'btn wide', '<span class="g"><b>Repair</b><small></small></span><span class="cs"></span>'), all = b.type === 'keep' ? el('button', 'btn wide', '<span class="g"><b>Repair everything</b><small></small></span>') : null;
+    one.onclick = () => { const r = repair(S(), S().buildings.get(b.id)); if (!r.ok && r.reason) toast(r.reason); updateTop(); refresh(); };
+    if (all) all.onclick = () => { const r = repairAll(S()); toast(r.n ? `Masons sent to ${r.n} building${r.n === 1 ? '' : 's'}${r.left ? `, ${r.left} must wait` : ''}` : 'Nothing can be repaired right now', r.n ? 'info' : 'bad'); updateTop(); refresh(); };
+    box.append(one); if (all) box.append(all); p.appendChild(box); let key = '';
+    function refresh() {
+      const s = S(), cur = s.buildings.get(b.id); if (!cur) return;
+      const i = repairInfo(s, cur); one.classList.toggle('hidden', !!i.done);
+      if (!i.done) { const html = i.mending ? '' : costHTML(i.cost, s.res); if (html !== key) { key = html; one.querySelector('.cs').innerHTML = html; } const t = i.reason || 'Half price for what is missing'; if (one.querySelector('small').textContent !== t) one.querySelector('small').textContent = t; one.classList.toggle('off', !i.ok); }
+      if (all) { const n = damaged(s).length; all.classList.toggle('hidden', !n); all.querySelector('small').textContent = `${n} damaged, castle first`; }
+    }
+    return refresh;
+  }
+  // the monument victory (realm.js WONDER)
+  function wonderSection(p) {
+    p.appendChild(el('h4', '', 'Monument victory'));
+    const btn = el('button', 'btn wide', '<span class="g"><b>Proclaim the Pearl of the Silk Road</b><small></small><span class="cs"></span></span>'), note = el('p'); p.append(btn, note);
+    btn.onclick = () => { const r = proclaim(S()); if (!r.ok) { toast(r.reason); return; } updateTop(); refresh(); }; let key = '';
+    function refresh() {
+      const s = S(), i = wonderInfo(s), html = costHTML(i.cost, s.res); if (html !== key) { key = html; btn.querySelector('.cs').innerHTML = html; }
+      btn.classList.toggle('hidden', i.left !== null); btn.classList.toggle('off', !i.ok); btn.querySelector('small').textContent = i.ok || i.reason === 'Not enough resources' ? 'Every rival will march on you' : i.reason;
+      note.textContent = i.left !== null ? `Proclaimed. Hold this monument for ${fmtTime(i.left)} more and you win.` : `Then hold the monument for ${fmtTime(WONDER.time)} and the war is won.`;
+    }
+    return refresh;
+  }
+  // Silk Road caravans from the market (realm.js ROUTES)
+  let carRes = 'wood', carTo = 'bukhara';
+  function caravanSection(p) {
+    p.appendChild(el('h4', '', 'Send a caravan'));
+    const goods = Object.keys(PRICES).filter((r) => !WEAPONS.includes(r)), row = el('div', 'row'), a = el('select'), b = el('select'); row.append(a, b);
+    a.setAttribute('aria-label', 'Goods'); b.setAttribute('aria-label', 'Destination');
+    a.innerHTML = goods.map((r) => `<option value="${r}">${r[0].toUpperCase() + r.slice(1)}</option>`).join(''); b.innerHTML = Object.entries(ROUTES).map(([k, r]) => `<option value="${k}">${r.label}, ${r.months} months</option>`).join('');
+    a.value = carRes; b.value = carTo; a.onchange = () => { carRes = a.value; refresh(); }; b.onchange = () => { carTo = b.value; refresh(); };
+    const go = el('button', 'btn wide', '<span class="g"><b></b><small></small></span>'), road = el('p'); p.append(row, go, road);
+    const load = () => Math.min(CARAVAN_MAX, Math.floor((S().res[carRes] || 0) / 5) * 5);
+    go.onclick = () => { const r = sendCaravan(S(), carRes, load(), carTo); if (!r.ok) toast(r.reason); else toast('The caravan sets out', 'info'); updateTop(); refresh(); };
+    function refresh() {
+      const s = S(), n = load(), R = ROUTES[carTo]; go.classList.toggle('off', n < 5);
+      go.querySelector('b').textContent = n >= 5 ? `Send ${n} ${carRes} for ${routeGold(carRes, n, carTo)} gold` : `No ${carRes} to send`; go.querySelector('small').textContent = `${Math.round((R.gain - 1) * 100)}% above the base price · ${Math.round(R.risk * 100)}% chance of robbers · up to ${CARAVAN_MAX}`;
+      road.textContent = (s.caravans || []).map((c) => `${c.n} ${c.res} to ${ROUTES[c.to].label}: back in ${fmtTime(c.back - s.time)}`).join(' · ');
+    }
+    return refresh;
+  }
+  function rallyNote(p) {
+    const rh = el('p'); p.appendChild(rh);
+    return () => { const cb = S().buildings.get(app.sel.building); rh.innerHTML = cb && cb.rally ? '⚑ New units march to the rally flag. <b>Right-click</b> the map to move it.' : '⚑ <b>Right-click</b> the map to set a rally point for new units.'; };
+  }
+  function renderPanel() {
+    const p = $('panel'), s = S(), sel = app.sel; p.innerHTML = ''; panelRefresh = null;
+    const close = el('button', 'x', '×'); close.title = 'Close'; close.onclick = () => { app.realmOpen = false; app.select(null, 0); renderPanel(); };
+    const refreshers = [];
+    const b = sel.building && s.buildings.get(sel.building);
+    if (sel.units.size) {
+      const us = []; for (const id of sel.units) { const u = s.units.get(id); if (u) us.push(u); }
+      if (us.length && us[0].owner === PLAYER && us.every(isSoldier)) { p.classList.add('hidden'); return; } // the combat bar handles these
+      if (us.length) {
+        const own = us[0].owner === PLAYER, sum = unitSummary(us);
+        p.appendChild(el('h3', '', `${us.length === 1 ? sum[0].label : us.length + ' units'} <span class="tag${own ? '' : ' enemy'}">${own ? 'Yours' : 'Enemy'}</span>`));
+        const rows = sum.map((g) => { const r = el('div', 'row', `${thumb('units', g.kind)}<div class="g"><div><b>${g.label}</b> × <span class="num c"></span></div><div class="hp"><i></i></div></div>`); p.appendChild(r); return { kind: g.kind, c: r.querySelector('.c'), bar: r.querySelector('i') }; });
+        p.appendChild(el('p', '', own && us.some(isSoldier) ? 'Right-click ground to move, an enemy to attack. G: attack-move · T: stop · H: hold ground. Stand archers on a tower to garrison it.' : own ? 'Peasants work on their own — give them buildings to staff.' : 'Select your soldiers and right-click this unit to attack it.'));
+        refreshers.push(() => {
+          const cur = []; for (const id of app.sel.units) { const u = S().units.get(id); if (u) cur.push(u); }
+          const m = unitSummary(cur); for (const r of rows) { const g = m.find((x) => x.kind === r.kind); r.c.textContent = g ? g.count : 0; r.bar.style.width = (g ? (g.hp / g.maxHp) * 100 : 0) + '%'; }
+        });
+      }
+    } else if (b) {
+      const d = b.type === 'keep' && b.ark ? { ...BUILDINGS.keep, label: BUILDINGS.ark.label, desc: 'Your lord\'s seat, raised into the Ark of Bukhara. Lose it and the game is over.' } : BUILDINGS[b.type], own = b.owner === PLAYER;
+      p.appendChild(el('h3', '', `${thumb('buildings', b.type === 'keep' && b.ark ? 'ark' : b.type).replace('<img', '<img style="width:38px;height:38px"')}${d.label} <span class="tag${own ? '' : ' enemy'}">${own ? 'Yours' : 'Enemy'}</span>`));
+      p.appendChild(el('p', '', d.desc || ''));
+      const hp = hpRow(); p.appendChild(hp.node);
+      let wl = null; if (own && d.workers) { wl = el('p'); p.appendChild(wl); }
+      refreshers.push(() => {
+        const cur = S().buildings.get(b.id); if (!cur) return; setHp(hp, cur.hp, cur.maxHp);
+        if (wl) wl.textContent = cur.worker && S().units.has(cur.worker) ? 'A worker is on the job.' : S().pop.idle > 0 ? 'A peasant is on the way…' : 'Waiting for a worker — no idle peasants.';
+      });
+      if (own) refreshers.push(repairSection(p, b));
+      if (own && b.type === 'pitch') { const x = el('button', 'btn danger', 'Light it now'); x.onclick = () => { const cur = S().buildings.get(b.id); if (cur) lightPitch(S(), cur); }; p.appendChild(x); }
+      if (own && BUILDINGS[b.type].monument && S().opts && S().opts.wonder) refreshers.push(wonderSection(p));
+      if (own && (b.type === 'keep' || b.type === 'granary')) refreshers.push(realmSection(p));
+      if (own && b.type === 'keep' && !declined('buildings', 'ark')) refreshers.push(arkSection(p));
+      if (own && (b.type === 'observatory' || b.type === 'university')) refreshers.push(researchSection(p, b));
+      if (own && (b.type === 'market' || b.type === 'bazaar')) { refreshers.push(marketSection(p)); refreshers.push(caravanSection(p)); }
+      if (own && (b.type === 'barracks' || b.type === 'mercpost' || b.type === 'siegeworks' || b.type === 'stables' || b.type === 'cathedral')) refreshers.push(rallyNote(p)); // recruiting itself happens in the bar at the bottom
+      if (own && b.type === 'tower') p.appendChild(el('p', '', 'Select archers and right-click this tower to garrison it.'));
+      if (own && b.type === 'bastion') p.appendChild(el('p', '', 'Select archers and right-click this bastion to man its roof deck (up to nine, +3 range).'));
+      if (own && TREB_MOUNTS[b.type] && !declined('buildings', 'trebuchet')) refreshers.push(upgradeSection(p, b));
+      if (own && b.type === 'watchtower') p.appendChild(el('p', '', 'Select archers and right-click this watchtower to post them on the balcony (+4 range).'));
+      if (own && b.type === 'chaikhana') { const cs = el('p'); p.appendChild(cs); refreshers.push(() => { const s = S(), cur = s.buildings.get(b.id); if (!cur) return; const t = eco.teaInfo(s); cs.innerHTML = `Tea in the urns: <b class="num">${Math.floor(cur.tea || 0)}</b> / ${eco.ECO.chaikhana.cap}<br>Your chaikhanas serve <b class="num">${t.served}</b> of ${s.pop.total || 0} people (${Math.round(t.cover * 100)}%): <b class="num">+${t.value}</b> popularity a month.`; }); }
+      if (own && BUILDINGS[b.type].fields) { const cs = el('p'); p.appendChild(cs); const what = { datefarm: 'palms heavy with ripe dates', wheatfarm: 'fields of ripe wheat', teafarm: 'tea rows ready to pluck' }[b.type] || 'fields ripe'; refreshers.push(() => { const cur = S().buildings.get(b.id); if (!cur || !cur.fields) return; const r = cur.fields.filter((f) => f.g >= 1).length; cs.innerHTML = `<b class="num">${r}</b> / ${cur.fields.length} ${what}`; }); }
+      if (b.type === 'canal') { const cs = el('p'); p.appendChild(cs); refreshers.push(() => { const cur = S().buildings.get(b.id); if (cur) cs.innerHTML = '<b>' + canalStatus(cur) + '</b>'; }); }
+      if (!own) p.appendChild(el('p', '', 'Select your soldiers and right-click this building to attack it.'));
+      if (canDemolish(b)) { const x = el('button', 'btn danger', 'Demolish'); x.style.marginTop = '8px'; x.onclick = () => { if (!S().buildings.has(b.id)) return; if (app.confirmDemolish && !app.confirmDemolish(b)) return; removeBuilding(S(), b.id); app.select(null, 0); }; p.appendChild(x); }
+    } else if (app.realmOpen) {
+      p.appendChild(el('h3', '', 'Your realm'));
+      p.appendChild(el('p', '', 'Happy people stay and pay. Unhappy people pack their camels.'));
+      refreshers.push(realmSection(p));
+    } else { p.classList.add('hidden'); return; }
+    p.appendChild(close); p.classList.remove('hidden');
+    panelRefresh = () => { for (const f of refreshers) f(); }; panelRefresh();
+  }
+  // ---------- combat bar (replaces the build menu while your soldiers are selected) ----------
+  const SI = { // small line icons
+    aggr: '<path d="M4 20 L16 8 M14 6 L18 10 M12 4 L20 12" stroke="currentColor" stroke-width="2" fill="none"/><path d="M5 13 L11 19" stroke="currentColor" stroke-width="2"/>',
+    def: '<path d="M12 3 L20 6 V12 Q20 18 12 21 Q4 18 4 12 V6 Z" stroke="currentColor" stroke-width="2" fill="none"/>',
+    hold: '<path d="M7 21 V5 M7 5 H18 L15 9 L18 13 H7" stroke="currentColor" stroke-width="2" fill="none"/>',
+    line: '<g fill="currentColor">' + [0, 1, 2, 3, 4].map((i) => `<rect x="${2 + i * 4.2}" y="9" width="3" height="3"/><rect x="${2 + i * 4.2}" y="14" width="3" height="3"/>`).join('') + '</g>',
+    deep: '<g fill="currentColor">' + [0, 1, 2, 3, 4].map((i) => `<rect x="8" y="${2 + i * 4.2}" width="3" height="3"/><rect x="13" y="${2 + i * 4.2}" width="3" height="3"/>`).join('') + '</g>',
+    square: '<g fill="currentColor">' + [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => `<rect x="${5 + c * 5}" y="${5 + r * 5}" width="3.4" height="3.4"/>`)).join('') + '</g>',
+    wedge: '<g fill="currentColor"><rect x="10.3" y="4" width="3.4" height="3.4"/><rect x="7.3" y="9" width="3.4" height="3.4"/><rect x="13.3" y="9" width="3.4" height="3.4"/><rect x="4.3" y="14" width="3.4" height="3.4"/><rect x="10.3" y="14" width="3.4" height="3.4"/><rect x="16.3" y="14" width="3.4" height="3.4"/></g>',
+    loose: '<g fill="currentColor"><rect x="2" y="5" width="3" height="3"/><rect x="11" y="4" width="3" height="3"/><rect x="19" y="6" width="3" height="3"/><rect x="6" y="15" width="3" height="3"/><rect x="15" y="16" width="3" height="3"/></g>',
+    stop: '<rect x="6" y="6" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="2" fill="none"/>',
+    disband: '<path d="M6 6 L18 18 M18 6 L6 18" stroke="currentColor" stroke-width="2"/>',
+    unload: '<path d="M12 3 V15 M7 10 L12 15 L17 10" stroke="currentColor" stroke-width="2" fill="none"/><path d="M4 20 H20" stroke="currentColor" stroke-width="2"/>',
+  };
+  const ic = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${SI[k]}</svg>`;
+  let combatKey = '', combatRefresh = null;
+  function ownSoldiers() { const out = []; for (const id of app.sel.units) { const u = S().units.get(id); if (u && u.owner === PLAYER && isSoldier(u)) out.push(u); } return out; }
+  function renderCombat() {
+    const box = $('combat'), us = ownSoldiers();
+    const show = us.length > 0 && app.mode.kind === 'select';
+    $('build').classList.toggle('hidden', show); box.classList.toggle('hidden', !show);
+    if (!show) { combatKey = ''; combatRefresh = null; return; }
+    const sum = unitSummary(us), key = sum.map((g) => g.kind).join(',') + '|' + us.length;
+    if (key === combatKey && combatRefresh) { combatRefresh(); return; }
+    combatKey = key; box.innerHTML = '';
+    const ids = () => ownSoldiers().map((u) => u.id);
+    // portraits
+    const g1 = el('div', 'cg'); g1.appendChild(el('h5', '', `Army · ${us.length}`)); const r1 = el('div', 'row2'); g1.appendChild(r1);
+    const ports = sum.map((g) => { const b = el('button', 'ub', `${thumb('units', g.kind)}<b class="num">× ${g.count}</b><div class="hp"><i></i></div>`); b.title = `${g.label} — click to select only these`;
+      b.onclick = () => app.select(ownSoldiers().filter((u) => u.kind === g.kind).map((u) => u.id), 0); r1.appendChild(b); return { kind: g.kind, n: b.querySelector('b'), bar: b.querySelector('i') }; });
+    // stances
+    const g2 = el('div', 'cg'); g2.appendChild(el('h5', '', 'Stance')); const r2 = el('div', 'row2'); g2.appendChild(r2);
+    const stB = Object.entries(STANCES).map(([k, label]) => { const b = el('button', 'ob', `${ic(k)}<span>${label}</span>`); b.title = { aggr: 'Chase enemies far from the post', def: 'Answer threats nearby, then return', hold: 'Never leave the spot — fight what comes into reach' }[k]; b.onclick = () => { setStance(S(), ids(), k); refresh(); }; r2.appendChild(b); return [k, b]; });
+    // formations
+    const g3 = el('div', 'cg'); g3.appendChild(el('h5', '', 'Formation · right-drag to set the front')); const r3 = el('div', 'row2'); g3.appendChild(r3);
+    const fmB = Object.entries(FORMATIONS).map(([k, f]) => { const b = el('button', 'ob', `${ic(k)}<span>${f.label}</span>`); b.title = f.tip; b.onclick = () => { setFormation(S(), ids(), k); app.reform(k); refresh(); }; r3.appendChild(b); return [k, b]; });
+    // actions
+    const g4 = el('div', 'cg'); g4.appendChild(el('h5', '', 'Orders')); const r4 = el('div', 'row2'); g4.appendChild(r4);
+    const amv = el('button', 'ob', `${ic('aggr')}<span>Attack-move</span>`); amv.title = fillKeys('Attack-move ({amove}), then click: they march there and fight every enemy on the way'); amv.onclick = () => app.setMode({ kind: 'amove' });
+    const stop = el('button', 'ob', `${ic('stop')}<span>Stop</span>`); stop.title = fillKeys('Halt where they stand ({stop})'); stop.onclick = () => stopUnits(S(), ids());
+    const dis = el('button', 'ob danger', `${ic('disband')}<span>Disband</span>`); dis.title = 'Send them home as peasants (weapons are lost)';
+    dis.onclick = () => { const { n, crew } = disband(S(), ids()); app.select(null, 0); toast(`${n} soldier${n === 1 ? '' : 's'} went home${crew ? ` · ${crew} engineer${crew === 1 ? '' : 's'} climbed down from the engines` : ''}`, 'info'); };
+    // war elephants: archers in the howdah climb down
+    const unl = el('button', 'ob', `${ic('unload')}<span>Climb down</span>`); unl.title = 'The archers in the howdah climb down. Right-click one of your war elephants with archers selected to send up to 3 aboard';
+    unl.onclick = () => { const s = S(); const n = unloadHowdahs(s, ids().filter((id) => (s.units.get(id) || {}).kind === 'warelephant')); toast(n ? `${n} archer${n === 1 ? '' : 's'} climbed down` : 'No archers in the howdah', 'info'); refresh(); };
+    // trebuchets travel packed on their wagon and must be set up to throw (Age of Empires): they switch by themselves when
+    // ordered to move or when a target is in reach; this button does it by hand
+    const pk = el('button', 'ob', `${ic('unload')}<span>Set up</span>`); pk.title = 'Trebuchet: set it up to throw (it cannot move then) or pack it onto its wagon to travel. Takes 4 seconds; it also happens by itself when you order a move or an attack';
+    pk.onclick = () => { const s = S(), tr = ids().map((id) => s.units.get(id)).filter((u) => u && UNITS[u.kind] && UNITS[u.kind].pack); if (!tr.length) return;
+      const pack = tr.some((u) => (u.packT > 0 ? !u.packTo : !u.packed)); orderPack(s, tr.map((u) => u.id), pack); toast(pack ? 'Packing up the trebuchet' : 'Setting up the trebuchet', 'info'); refresh(); };
+    r4.append(amv, stop, unl, pk, dis);
+    const grp = el('div', 'grp'); g4.appendChild(grp);
+    box.append(g1, el('div', 'sep'), g2, el('div', 'sep'), g3, el('div', 'sep'), g4);
+    function refresh() {
+      const cur = ownSoldiers(); const m = unitSummary(cur);
+      for (const p of ports) { const g = m.find((x) => x.kind === p.kind); p.n.textContent = '× ' + (g ? g.count : 0); p.bar.style.width = (g ? (g.hp / g.maxHp) * 100 : 0) + '%'; }
+      const st = cur.length && cur.every((u) => (u.stance || 'def') === (cur[0].stance || 'def')) ? cur[0].stance || 'def' : '';
+      for (const [k, b] of stB) b.classList.toggle('on', k === st);
+      const fm = cur.length && cur.every((u) => (u.form || 'square') === (cur[0].form || 'square')) ? cur[0].form || 'square' : '';
+      for (const [k, b] of fmB) b.classList.toggle('on', k === fm);
+      const gn = app.groupOf ? app.groupOf(cur.map((u) => u.id)) : 0;
+      const els = cur.filter((u) => u.kind === 'warelephant'), aboard = els.reduce((n, u) => n + (u.howdah || 0), 0);
+      unl.classList.toggle('hidden', !els.length); unl.classList.toggle('off', !aboard);
+      unl.querySelector('span').textContent = aboard ? `Climb down (${aboard})` : `Howdah 0/${HOWDAH.max * els.length}`;
+      const trs = cur.filter((u) => UNITS[u.kind] && UNITS[u.kind].pack), busy = trs.some((u) => u.packT > 0), up = trs.some((u) => (u.packT > 0 ? !u.packTo : !u.packed));
+      pk.classList.toggle('hidden', !trs.length); pk.querySelector('span').textContent = busy ? (up ? 'Packing…' : 'Setting up…') : up ? 'Pack up' : 'Set up';
+      grp.innerHTML = gn ? `Group <b>${gn}</b> · press Alt + ${gn} to select` : 'Ctrl + 1–9 makes a group';
+    }
+    combatRefresh = refresh; refresh();
+  }
+
+  // ---------- recruitment bar (Stronghold style; replaces the build menu while a recruiting building is selected) ----------
+  const REC_HOMES = { barracks: { title: 'Barracks', src: false }, mercpost: { title: 'Mercenary Post', src: true }, siegeworks: { title: 'Siege Workshop', src: 'siege' }, stables: { title: 'Royal Stables', src: 'stables' }, cathedral: { title: 'Cathedral', src: 'cathedral' } };
+  let recKey = '', recRefresh = null;
+  function recBuilding() { const s = S(), b = app.sel.building && s.buildings.get(app.sel.building); return b && b.owner === PLAYER && REC_HOMES[b.type] && !app.sel.units.size && app.mode.kind === 'select' ? b : null; }
+  function renderRecruit() {
+    const box = $('recruit'), b = recBuilding();
+    if (!b) { box.classList.add('hidden'); recKey = ''; recRefresh = null; return; }
+    $('build').classList.add('hidden'); box.classList.remove('hidden');
+    const key = b.id + ':' + b.type;
+    if (key === recKey && recRefresh) { recRefresh(); return; }
+    recKey = key; box.innerHTML = '';
+    const home = REC_HOMES[b.type], src = home.src, siege = src === 'siege', merc = src === true;
+    const costOf = (k) => (siege ? SIEGE_COST[k] : merc ? MERC_COST[k] : UNITS[k].cost);
+    const stab = src === 'stables', cath = src === 'cathedral';
+    const kinds = Object.keys(UNITS).filter((k) => { const d = UNITS[k]; if (declined('units', k)) return false; return siege ? !!SIEGE_COST[k] : !d.siege && (merc ? !!MERC_COST[k] : !!d.stables === stab && !!d.cathedral === cath && costEntries(d.cost).length > 0); });
+    const goods = []; for (const k of kinds) for (const r in costOf(k)) if (r !== 'gold' && !goods.includes(r)) goods.push(r);
+    const nameOf = (k) => (merc && k !== 'slave' ? 'Mercenary ' + UNITS[k].label.toLowerCase() : UNITS[k].label);
+    const ico = (r, z) => (ICON[r] ? svg(ICON[r].replace(/^<svg[^>]*>|<\/svg>$/g, ''), z) : '');
+    const wall = el('div', 'wall'); box.appendChild(wall);
+    const rh = el('div', 'rh', `<span class="t">${home.title}</span><span class="info"></span><span class="chip pe">${ICON.pop}<span></span></span><span class="chip go">${ICON.gold}<span></span></span><span class="chip flag"><span class="fl">${svg('<path d="M4 15V2" stroke="#fff" stroke-width="1.8"/><path d="M4.5 2.5h8l-2.2 2.5 2.2 2.5h-8z" fill="#fff"/>', 10)}</span><span></span></span>`);
+    const x = el('button', 'x', '×'); x.title = 'Close'; x.onclick = () => app.select(null, 0); rh.appendChild(x);
+    wall.appendChild(rh);
+    const info = rh.querySelector('.info'), peEl = rh.querySelector('.pe span'), goEl = rh.querySelector('.go span'), flag = rh.querySelector('.flag');
+    const row = el('div', 'row'); wall.appendChild(row);
+    let hov = null, msg = '', msgT = 0;
+    const niches = kinds.map((k) => {
+      const n = el('button', 'niche', `${thumb('units', k).replace('<img', `<img class="${UNITS[k].siege ? 'sq' : 'pt'}"`)}<span class="n"></span><span class="band"></span><span class="nm">${UNITS[k].label}</span><span class="cs"></span>`);
+      n.title = `${nameOf(k)} — click to recruit, Shift+click for 5`;
+      n.onmouseenter = () => { hov = k; refresh(true); }; n.onmouseleave = () => { if (hov === k) hov = null; refresh(true); };
+      n.onclick = (e) => {
+        const want = e.shiftKey ? 5 : 1; let got = 0, reason = '';
+        for (let i = 0; i < want; i++) { let r; try { r = recruit(S(), k, src, b.id); } catch (err) { r = { ok: false, reason: 'Cannot recruit' }; } if (!r || !r.ok) { reason = (r && r.reason) || 'Cannot recruit'; break; } got++; }
+        const fx = got ? 'pulse' : 'deny'; n.classList.remove('pulse', 'deny'); void n.offsetWidth; n.classList.add(fx);
+        if (!got) toast(reason); else if (got < want) toast(`${got} recruited — ${reason.toLowerCase()}`, 'info');
+        msg = got ? `${got} ${nameOf(k).toLowerCase()}${got > 1 ? 's' : ''} ${siege && UNITS[k].siege ? 'ordered — the engineers walk over and build ' + (got > 1 ? 'them' : 'it') : 'recruited'}.` : reason; msgT = S().time;
+        refresh(true); updateTop();
+      };
+      row.appendChild(n); return { k, n, cnt: n.querySelector('.n'), cs: n.querySelector('.cs'), key: '' };
+    });
+    const arm = el('div', 'arm'); wall.appendChild(arm);
+    const slots = goods.map((r) => { const d = el('div', 'slot', `${ico(r, 28)}<b></b>`); d.title = r[0].toUpperCase() + r.slice(1) + ' in store'; arm.appendChild(d); return { r, d, n: d.querySelector('b') }; });
+    arm.appendChild(el('span', 'note', merc ? 'Mercenaries are paid in gold alone — no weapons needed.' : siege ? 'Train engineers first: every engine needs a crew of them, who ride with it.' : 'Weapons come from your armoury. Build a fletcher, spearmaker or blacksmith to make more.'));
+    let infoKey = '';
+    function refresh() {
+      const s = S(), cur = s.buildings.get(b.id); if (!cur) { app.select(null, 0); return; }
+      const res = s.res, idle = s.pop.idle;
+      const engs = siege ? engineersOf(s, PLAYER).length : 0;
+      peEl.textContent = siege ? `${idle} idle · ${engs} engineer${engs === 1 ? '' : 's'}` : `${idle} idle`; goEl.textContent = Math.floor(res.gold || 0);
+      flag.classList.toggle('on', !!cur.rally); flag.lastChild.textContent = cur.rally ? 'Rally flag set' : 'No rally flag';
+      flag.title = cur.rally ? 'New troops march to the flag. Right-click the map to move it.' : 'Right-click the map to plant a rally flag for new troops.';
+      const counts = {}; for (const u of s.units.values()) if (u.owner === PLAYER) counts[u.kind] = (counts[u.kind] || 0) + 1;
+      for (const x of niches) {
+        const c = costOf(x.k), crew = siege ? SIEGE_CREW[x.k] || 0 : 0, ok = affordable(res, c) && (crew ? engs >= crew : idle > 0) && (!UNITS[x.k].ark || hasArk(s, PLAYER));
+        x.n.classList.toggle('off', !ok);
+        const html = costEntries(c).map(([r, v]) => `<span class="${(res[r] || 0) < v ? 'no' : ''}">${ico(r, 11)}${v}</span>`).join('');
+        if (html !== x.key) { x.key = html; x.cs.innerHTML = html; }
+        const k = counts[x.k] || 0; x.cnt.textContent = '×' + k; x.cnt.classList.toggle('on', k > 0);
+      }
+      const need = hov ? costOf(hov) : {};
+      for (const sl of slots) { const v = Math.floor(res[sl.r] || 0); sl.n.textContent = v; sl.d.classList.toggle('zero', !v); sl.d.classList.toggle('need', !!need[sl.r] && v < need[sl.r]); sl.d.classList.toggle('hl', !!need[sl.r] && v >= need[sl.r]); }
+      if (msg && s.time - msgT > 4) msg = '';
+      let h;
+      if (hov) {
+        const d = UNITS[hov], c = costOf(hov);
+        const crew = siege ? SIEGE_CREW[hov] || 0 : 0;
+        const chips = costEntries(c).map(([r, v]) => `<span class="cost${(res[r] || 0) < v ? ' no' : ''}">${ico(r, 13)}${v}</span>`).join('') + (crew ? `<span class="cost${engs < crew ? ' no' : ''}">${ico('pop', 13)}${crew} engineers</span>` : `<span class="cost${idle < 1 ? ' no' : ''}">${ico('pop', 13)}1</span>`);
+        const pay = '', tip = UNIT_TIPS[hov] ? ` · ${UNIT_TIPS[hov]}` : '';
+        const st = siege && d.siege ? `<span class="st">HP <i>${d.hp}</i> · ${d.dock ? 'docks on walls' : 'vs walls <i>' + d.bdmg + '</i>'} · ${d.ranged ? 'range <i>' + d.range + '</i>' : 'melee'}${pay}${tip}</span>` : `<span class="st">HP <i>${d.hp}</i> · damage <i>${d.dmg}</i> · ${d.ranged ? 'range <i>' + d.range + '</i>' : 'melee'} · speed <i>${d.speed}</i>${pay}${tip}</span>`;
+        h = `<b>${nameOf(hov)}</b>${chips}${st}${msg ? `<span>${msg}</span>` : ''}`;
+      } else h = msg || (siege ? ((jobs) => jobs.length ? `Building: ${jobs.map((j) => UNITS[j.kind].label + (j.crew.length < j.need ? ` (waiting for ${j.need - j.crew.length} engineer${j.need - j.crew.length > 1 ? 's' : ''})` : j.t > 0 ? ` ${Math.round(Math.min(1, j.t / 7) * 100)}%` : ' (crew on the way)')).join(' · ')}` : engs ? `${engs} engineer${engs === 1 ? '' : 's'} ready to crew an engine.` : 'Train engineers first — every engine needs a crew.')(siegeBuilds(s, b.id)) : idle < 1 ? 'No idle peasants — recruits come from your idle population.' : 'Click a soldier to recruit him · Shift+click for five.');
+      if (h !== infoKey) { infoKey = h; info.innerHTML = h; }
+    }
+    recRefresh = refresh; refresh();
+  }
+  function selectionChanged() { if (app.sel.units.size || app.sel.building) app.realmOpen = false; renderPanel(); renderCombat(); renderRecruit(); }
+
+  // ---------- minimap ----------
+  const mm = $('minimap'), mctx = mm.getContext('2d'), mbase = document.createElement('canvas'); mbase.width = MAP_W; mbase.height = MAP_H;
+  const mbctx = mbase.getContext('2d'); let mmVer = -1, mmState = null;
+  const ORE_COL = '#8a4a2c'; // iron ore deposits
+  const MCOL = ['#dcbb80', '#7f9a4a', '#3f9fb4', '#8f8576', '#4f8a35'], UNIT_DARK = ['#0b3fa0', '#7a0c04', '#8a5300', '#4a1c80'];
+  function drawMinimap() {
+    const s = S(), k = mm.width / MAP_W;
+    if (s.mapVersion !== mmVer || s !== mmState) {
+      mmVer = s.mapVersion; mmState = s; const t = s.map.terrain;
+      const ore = s.map.ore;
+      for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) { mbctx.fillStyle = ore && ore[y * MAP_W + x] ? ORE_COL : MCOL[t[y * MAP_W + x]] || MCOL[0]; mbctx.fillRect(x, y, 1, 1); }
+    }
+    mctx.imageSmoothingEnabled = false; mctx.drawImage(mbase, 0, 0, mm.width, mm.height);
+    for (const b of s.buildings.values()) { const wl = b.type === 'wall' || b.type === 'palisade'; mctx.globalAlpha = wl ? 0.55 : 1; mctx.fillStyle = lordColor(s, b.owner); mctx.fillRect(b.x * k, b.y * k, b.w * k, b.h * k); }
+    mctx.globalAlpha = 1;
+    for (const u of s.units.values()) { mctx.fillStyle = u.owner === PLAYER ? (u.kind === 'peasant' ? '#e8f0ff' : '#0b3fa0') : u.kind === 'peasant' ? '#f3e2d0' : lordColor(s, u.owner); mctx.fillRect(u.x * k - 1, u.y * k - 1, u.kind === 'peasant' ? 2 : 3, u.kind === 'peasant' ? 2 : 3); }
+    const c = app.R.viewCorners(); mctx.strokeStyle = '#fff'; mctx.lineWidth = 1.2; mctx.beginPath();
+    c.forEach((pt, i) => (i ? mctx.lineTo(pt.x * k, pt.y * k) : mctx.moveTo(pt.x * k, pt.y * k))); mctx.closePath(); mctx.stroke();
+  }
+  let mmDown = false;
+  const mmGo = (e) => { const r = mm.getBoundingClientRect(); app.R.lookAt(((e.clientX - r.left) / r.width) * MAP_W, ((e.clientY - r.top) / r.height) * MAP_H); };
+  mm.addEventListener('mousedown', (e) => { if (e.button === 0) { mmDown = true; mmGo(e); } e.preventDefault(); });
+  window.addEventListener('mousemove', (e) => { if (mmDown) mmGo(e); });
+  window.addEventListener('mouseup', () => { mmDown = false; });
+  mm.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // ---------- overlays ----------
+  $('startBtn').onclick = () => app.start();
+  $('newMapBtn').onclick = () => { app.restart((Math.random() * 1e9) | 0, true); drawPreview(); $('startNote').textContent = 'The dunes have shifted.'; };
+  $('againBtn').onclick = () => app.restart((Math.random() * 1e9) | 0);
+  $('againSameBtn').onclick = () => app.restart(app.seed);
+  // skirmish setup (only before the game has begun: the lords are set up with the map)
+  const DIFF_IDS = Object.values(DIFFICULTIES).filter((d) => !d.campaign).map((d) => d.id);
+  function renderDiff() {
+    const sk = app.skirmish, box = $('mapPick'); if (!box) return;
+    box.innerHTML = Object.entries(MAPS).map(([id, m]) => `<button class="mapc${id === sk.map ? ' on' : ''}" data-m="${id}" aria-pressed="${id === sk.map}"><b>${m.name}</b><small>Up to ${m.rivals} rival${m.rivals > 1 ? 's' : ''}</small></button>`).join('');
+    for (const b of box.children) b.onclick = () => { app.setSkirmish({ map: b.dataset.m }); renderDiff(); };
+    const M = MAPS[sk.map]; $('mapNote').textContent = M.blurb;
+    const rv = $('rivalPick');
+    rv.innerHTML = sk.rivals.map((d, i) => `<div class="rival"><i class="ldot" style="background:${LORD_COLORS[i + 1]}"></i><span class="nm">${lordName(S(), i + 1)}<small>${traitOf({ owner: i + 1 }).title}. ${traitOf({ owner: i + 1 }).blurb}</small></span><span class="seg">${DIFF_IDS.map((id) => `<button data-i="${i}" data-d="${id}" class="${id === d ? 'on' : ''}" aria-pressed="${id === d}" title="${DIFFICULTIES[id].blurb}">${DIFFICULTIES[id].label}</button>`).join('')}</span>${i ? `<button class="x" data-rm="${i}" aria-label="Remove this rival">✕</button>` : '<span class="x"></span>'}</div>`).join('')
+      + (sk.rivals.length < M.rivals ? `<button class="addr" id="addRival">+ Add a rival lord</button>` : '');
+    for (const b of rv.querySelectorAll('.seg button')) b.onclick = () => { const r = sk.rivals.slice(); r[+b.dataset.i] = b.dataset.d; if (+b.dataset.i === 0) app.diff = b.dataset.d; app.setSkirmish({ rivals: r }); renderDiff(); };
+    for (const b of rv.querySelectorAll('[data-rm]')) b.onclick = () => { const r = sk.rivals.slice(); r.splice(+b.dataset.rm, 1); app.setSkirmish({ rivals: r }); renderDiff(); };
+    const add = $('addRival'); if (add) add.onclick = () => { app.setSkirmish({ rivals: sk.rivals.concat(sk.rivals[sk.rivals.length - 1]) }); renderDiff(); };
+    const ffa = $('ffaBox'); ffa.checked = !!sk.ffa; ffa.disabled = sk.rivals.length < 2; $('ffaRow').classList.toggle('dim', sk.rivals.length < 2);
+    ffa.onchange = () => { app.setSkirmish({ ffa: ffa.checked }); renderDiff(); };
+    for (const [id, k] of [['wonderBox', 'wonder'], ['desertBox', 'desert']]) { const c = $(id); c.checked = sk[k] !== false; c.onchange = () => app.setSkirmish({ [k]: c.checked }); }
+    drawPreview();
+  }
+  function drawPreview() { // the chosen map from above, with each lord's keep
+    const c = $('mapPrev'); if (!c) return; const g = c.getContext('2d'), s = S(), t = s.map.terrain, k = c.width / MAP_W;
+    for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) { g.fillStyle = s.map.ore && s.map.ore[y * MAP_W + x] ? ORE_COL : MCOL[t[y * MAP_W + x]] || MCOL[0]; g.fillRect(x * k, y * k, k + 0.5, k + 0.5); }
+    for (const L of s.lords) { g.fillStyle = lordColor(s, L.owner); g.strokeStyle = '#1a1208'; g.lineWidth = 1.5; g.beginPath(); g.arc((L.x + 1.5) * k, (L.y + 1.5) * k, 5, 0, 6.283); g.fill(); g.stroke(); }
+  }
+  // How to Play in tabs
+  for (const b of document.querySelectorAll('#helpTabs button')) b.onclick = () => { for (const o of document.querySelectorAll('#helpTabs button')) { const on = o === b; o.classList.toggle('on', on); o.setAttribute('aria-selected', String(on)); $('help-' + o.dataset.t).classList.toggle('hidden', !on); } };
+  function showStart(show, resume) { // resume: the help card; otherwise the skirmish setup
+    const card = $('start'); card.classList.toggle('hidden', !show); card.classList.toggle('setup', !resume);
+    $('startBtn').textContent = resume ? 'Resume' : 'Begin the battle'; $('newMapBtn').classList.toggle('hidden', !!resume);
+    $('startTitle').textContent = resume ? 'Oasis Keep' : 'Skirmish';
+    $('startSub').textContent = resume ? 'Raise a fortress from the sand. Feed your people. Break the rival lords across the dunes.' : 'Pick a map and your rivals. Up to three lords can stand against you, together or each for himself.';
+    $('diffRow').classList.toggle('hidden', !!resume); if (show) { $('startNote').textContent = ''; if (!resume) renderDiff(); }
+    const sb = $('startBack'); if (sb) sb.classList.toggle('hidden', !!resume);
+  }
+  function showEnd(kind) {
+    const e = $('end'); if (!kind) { e.classList.add('hidden'); return; }
+    const s = S();
+    $('endTitle').textContent = kind === 'win' ? 'Victory' : 'Defeat';
+    $('endSub').textContent = s.endWhy || (kind === 'win' ? 'The red keep lies in ruins. The oasis is yours.' : 'Your keep has fallen and the sands close over it.');
+    $('endStats').textContent = `${(DIFFICULTIES[s.diff] || {}).label || ''} · Month ${s.month + 1} · ${fmtTime(s.time)} played · ${s.pop.idle + countWorkers(s)} people · ${s.buildings.size} buildings standing`;
+    for (const id of ['againBtn', 'againSameBtn']) $(id).classList.toggle('hidden', app.net.playing);
+    if (s.humans && !s.endWhy) $('endSub').textContent = kind === 'win' ? 'Every enemy keep lies in ruins. The oasis is yours.' : 'Your banner comes down and the sands close over your keep.';
+    for (const id of ['endNext', 'endRetry', 'endCamp']) $(id).classList.add('hidden');
+    e.classList.remove('hidden');
+  }
+
+  // ---------- public ----------
+  function reset() {
+    tab = 'industry'; // a new town starts with woodcutters, not walls
+    lastMsg = null; $('feed').innerHTML = ''; $('toasts').innerHTML = ''; live.length = 0; app.realmOpen = false;
+    for (const k in cache) delete cache[k]; for (const r in resEls) resEls[r].v = null;
+    renderTabs(); renderItems(); renderPanel(); showEnd(null); update();
+  }
+  // a rival lord's letter (realm.js): pay or refuse
+  let askKey = null;
+  function renderAsk() {
+    const a = S().ask, box = $('ask'); $('storm').classList.toggle('on', S().storm > S().time && weatherFx());
+    if (!a) { if (askKey) { askKey = null; box.classList.add('hidden'); } return; }
+    if (askKey !== a) {
+      askKey = a; box.innerHTML = '<b></b><p></p><div class="row"><button class="btn yes"></button><button class="btn no"></button><span class="num g"></span></div>'; box.style.borderColor = lordColor(S(), a.from);
+      box.querySelector('b').textContent = `A letter from ${lordName(S(), a.from)}`; box.querySelector('p').textContent = a.text;
+      for (const [c, y] of [['.yes', true], ['.no', false]]) { const b = box.querySelector(c); b.textContent = y ? a.yes : a.no; b.onclick = () => { const r = answer(S(), y); if (!r.ok && r.reason) toast(r.reason); updateTop(); renderAsk(); }; }
+      box.classList.remove('hidden');
+    }
+    box.querySelector('.num').textContent = fmtTime(a.until - S().time);
+  }
+  function update() { renderAsk(); updateTop(); updateItems(); pumpMessages(); expire(); if (panelRefresh) panelRefresh(); renderCombat(); renderRecruit(); drawMinimap(); }
+  function handleEvents(events) {
+    for (let i = 0; i < events.length; i++) { const e = events[i]; if (e.type === 'wave') banner(e.owner && S().lords.length > 2 ? `${lordName(S(), e.owner)} is on the march` : e.number ? `Enemy attack ${e.number} is on the march` : 'The enemy is on the march'); else if (e.type === 'story') banner(e.text); }
+  }
+  renderTabs(); renderItems();
+  return { update, reset, toast, banner, handleEvents, selectionChanged, buildHotkey, selectTab, cycleTab, modeChanged: () => { syncMode(true); renderCombat(); renderRecruit(); }, setHint, showStart, showEnd, hideTip, storeTip, setFps(t) { $('fps').textContent = t; } };
+}

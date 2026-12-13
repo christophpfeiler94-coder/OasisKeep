@@ -1,0 +1,57 @@
+// Glue: the only module the UI needs for game lifecycle.
+import { createGame, pushMsg, foesOf, removeBuilding, emit, humansOf, isHuman, takeSeat, foe, alive } from './core.js';
+import { initEconomy, stepEconomy } from './economy.js';
+import { initMilitary, stepMilitary } from './military.js';
+import { initAI, stepAI, DEFAULT_DIFFICULTY, lordName } from './enemy-ai.js';
+import { PLAYER } from './defs.js';
+import { stepResearch } from './research.js';
+import { stepRealm } from './realm.js';
+// difficulty: 'easy' | 'normal' | 'hard' (see DIFFICULTIES in enemy-ai.js), or one per rival as an array.
+// online (net.js): opts.humans = the owners played by people, 0..n-1; difficulty then lists the computer lords after them (may be empty)
+// opts: { map, teams } — map id from maps.js; teams per owner (default: every rival allied against you)
+export function newGame(seed, difficulty = DEFAULT_DIFFICULTY, opts = {}) {
+  const diffs = Array.isArray(difficulty) ? difficulty : [difficulty];
+  const s = createGame(seed, { map: opts.map, lords: opts.humans ? opts.humans.length + diffs.length : diffs.length + 1, teams: opts.teams, humans: opts.humans, me: opts.me });
+  s.diff = diffs[0]; s.lordNames = opts.names || null;
+  s.opts = opts.rules ? { ...opts.rules } : null; // skirmish rules: { wonder: monument victory, desert: storms, locusts, rain }
+  initEconomy(s); initAI(s, diffs); initMilitary(s); if (s.humans) takeSeat(s); return s;
+}
+// Advance simulation by dt seconds (callers use fixed dt <= 0.1; call several times per frame for speed-up).
+export function step(state, dt) {
+  if (state.over) return;
+  run(state, 'economy', stepEconomy, dt); run(state, 'rivals', stepAI, dt); run(state, 'military', stepMilitary, dt); run(state, 'research', stepResearch, dt); run(state, 'realm', stepRealm, dt); state.time += dt;
+  if (state.over) return; // the monument victory (realm.js)
+  // a lord whose keep falls is finished: his people scatter and his town burns
+  for (const L of state.lords) if (!L.fallen && !state.buildings.has(state.keepId[L.owner])) { L.fallen = true; if (L.owner !== PLAYER || state.humans) fall(state, L); }
+  if (state.humans) { // online the battle goes on until one side is left; a player whose keep has fallen may watch
+    const left = state.lords.filter((L) => !L.fallen); if (left.some((a) => left.some((b) => foe(state, a.owner, b.owner)))) return;
+    state.over = left.length && !foe(state, PLAYER, left[0].owner) ? 'win' : 'lose'; return;
+  }
+  if (state.lords[PLAYER].fallen) { state.over = 'lose'; pushMsg(state, 'Your keep has fallen.', 'bad'); }
+  else if (!foesOf(state, PLAYER).length) { state.over = 'win'; pushMsg(state, state.lords.length > 2 ? 'Every rival keep lies in ruins. Victory!' : 'The enemy keep lies in ruins. Victory!', 'good'); }
+}
+// each part of the simulation runs on its own: one throwing (a bug) must not stop the others, nor time itself.
+// The first time a message turns up it is logged and kept in state.simErrors for the UI to show.
+function run(state, tag, f, dt) {
+  try { f(state, dt); } catch (e) {
+    const key = tag + ': ' + (e && e.message); state.simErrors = state.simErrors || [];
+    if (!state.simErrors.includes(key)) { state.simErrors.push(key); console.error('[Oasis Keep] ' + tag, e); }
+  }
+}
+function fall(state, L) {
+  if (L.owner === PLAYER) pushMsg(state, 'Your keep has fallen. You can watch the battle or leave it.', 'bad'); else pushMsg(state, `${lordName(state, L.owner)} has fallen! His keep lies in ruins and his men scatter.`, foe(state, PLAYER, L.owner) ? 'good' : 'bad');
+  for (const u of [...state.units.values()]) if (u.owner === L.owner) { state.units.delete(u.id); emit(state, { type: 'death', id: u.id, kind: u.kind, owner: u.owner, x: u.x, y: u.y }); }
+  for (const b of [...state.buildings.values()]) if (b.owner === L.owner) removeBuilding(state, b.id, true);
+  if (state.ais && state.ais[L.owner]) state.ais[L.owner].dead = true;
+}
+// a fingerprint of everything that must be the same on every player's computer (net.js compares it every few seconds)
+export function fingerprint(state) {
+  let h = 2166136261; const f = new Float64Array(1), w = new Uint32Array(f.buffer);
+  const add = (v) => { f[0] = v || 0; h = Math.imul(h ^ w[0], 16777619); h = Math.imul(h ^ w[1], 16777619); };
+  add(state.seed); add(state.time); add(state.nextId);
+  for (const u of state.units.values()) { add(u.id); add(u.x); add(u.y); add(u.hp); }
+  for (const b of state.buildings.values()) { add(b.id); add(b.hp); add(b.owner); }
+  for (const o of humansOf(state)) { const p = o === PLAYER ? state : state.purse[o]; for (const r in p.res) add(p.res[r]); add(p.pop.idle); add(p.pop.popularity); }
+  for (const ai of state.ais || []) if (ai) for (const r in ai.res) add(ai.res[r]);
+  return h >>> 0;
+}

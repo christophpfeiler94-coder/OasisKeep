@@ -1,0 +1,91 @@
+// Sound effects. Recorded takes (ElevenLabs, assets/audio/sfx.js) once load() has decoded them; until then, or if one
+// fails, the same effect made on the spot with the Web Audio API: filtered noise and short tones.
+// play(name, gain, pan): each effect has a shortest gap between two of itself, and there is a cap on voices at once.
+export function createSfx(ctx, out) {
+  const R = Math.random, sr = ctx.sampleRate;
+  const noiseBuf = ctx.createBuffer(1, sr * 2, sr); { const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = R() * 2 - 1; }
+  let voices = 0; const last = {};
+  // one layer of noise through a filter: f -> f1 Hz, level g, attack a, decay d, starting after w seconds
+  function noise(to, t, { type = 'bandpass', f = 1000, f1 = f, q = 1, g = 0.5, a = 0.002, d = 0.1, w = 0 }) {
+    const s = ctx.createBufferSource(); s.buffer = noiseBuf; const fl = ctx.createBiquadFilter(), v = ctx.createGain(); t += w;
+    fl.type = type; fl.Q.value = q; fl.frequency.setValueAtTime(f, t); fl.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + a + d);
+    v.gain.setValueAtTime(0.0001, t); v.gain.linearRampToValueAtTime(g, t + a); v.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
+    s.connect(fl); fl.connect(v); v.connect(to); s.start(t, R() * 1.5 % Math.max(0.01, 2 - a - d - 0.05)); s.stop(t + a + d + 0.02); return a + d + w;
+  }
+  function tone(to, t, { type = 'sine', f = 440, f1 = f, g = 0.4, a = 0.002, d = 0.12, w = 0 }) {
+    const o = ctx.createOscillator(), v = ctx.createGain(); t += w; o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + a + d);
+    v.gain.setValueAtTime(0.0001, t); v.gain.linearRampToValueAtTime(g, t + a); v.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
+    o.connect(v); v.connect(to); o.start(t); o.stop(t + a + d + 0.02); return a + d + w;
+  }
+  const j = (v, k = 0.12) => v * (1 - k + R() * 2 * k); // no two blows sound quite the same
+  const ring = (to, t, base, g, d, w = 0) => { let m = 0; for (const [k, l] of [[1, 1], [2.76, 0.55], [5.4, 0.3], [8.1, 0.14]]) m = Math.max(m, tone(to, t, { f: base * k, g: g * l, d: d / Math.sqrt(k), w })); return m; }; // struck metal
+  // name -> [shortest gap in s, recipe(to, t) returning its length]
+  const FX = {
+    clash: [0.07, (o, t) => { noise(o, t, { f: j(4200), q: 1.2, g: 0.3, d: 0.05 }); return ring(o, t, j(720, 0.25), 0.16, j(0.32)); }],
+    thud: [0.07, (o, t) => { noise(o, t, { type: 'lowpass', f: j(900), f1: 200, g: 0.5, d: 0.09 }); return tone(o, t, { f: j(150), f1: 60, g: 0.5, d: 0.11 }); }],
+    bow: [0.05, (o, t) => { tone(o, t, { type: 'triangle', f: j(210), f1: 110, g: 0.22, d: 0.07 }); return noise(o, t, { f: j(2600), f1: 900, q: 1.6, g: 0.22, a: 0.01, d: 0.2, w: 0.02 }); }],
+    throw: [0.12, (o, t) => { noise(o, t, { type: 'lowpass', f: 600, f1: 160, g: 0.6, d: 0.22 }); tone(o, t, { type: 'sawtooth', f: j(95), f1: 48, g: 0.22, d: 0.25 }); return noise(o, t, { f: 700, f1: 260, q: 0.8, g: 0.25, a: 0.12, d: 0.6, w: 0.12 }); }],
+    impact: [0.1, (o, t) => { tone(o, t, { f: 110, f1: 32, g: 0.9, d: 0.4 }); noise(o, t, { type: 'lowpass', f: 2400, f1: 180, g: 0.8, d: 0.4 }); let m = 0; for (let i = 0; i < 5; i++) m = noise(o, t, { f: j(1500, 0.5), q: 3, g: 0.16, d: 0.05, w: 0.1 + i * 0.07 + R() * 0.05 }); return m; }],
+    collapse: [0.25, (o, t) => { tone(o, t, { f: 80, f1: 28, g: 0.9, d: 0.9 }); noise(o, t, { type: 'lowpass', f: 1800, f1: 120, g: 0.85, a: 0.03, d: 1.3 }); for (let i = 0; i < 12; i++) noise(o, t, { f: j(900, 0.6), q: 2.5, g: 0.22, d: 0.07, w: 0.08 + R() * 0.9 }); return 1.4; }],
+    death: [0.1, (o, t) => { tone(o, t, { type: 'sawtooth', f: j(190, 0.2), f1: 85, g: 0.1, a: 0.02, d: 0.24 }); noise(o, t, { f: j(800), f1: 400, q: 2, g: 0.2, a: 0.02, d: 0.2 }); return noise(o, t, { type: 'lowpass', f: 420, f1: 110, g: 0.5, d: 0.13, w: 0.24 }); }],
+    place: [0.06, (o, t) => { let m = 0; for (let i = 0; i < 3; i++) { noise(o, t, { f: j(1300), q: 2, g: 0.35, d: 0.04, w: i * 0.13 }); m = tone(o, t, { type: 'triangle', f: j(330), f1: 180, g: 0.3, d: 0.07, w: i * 0.13 }); } return m; }],
+    tear: [0.15, (o, t) => { noise(o, t, { type: 'lowpass', f: 1500, f1: 200, g: 0.5, d: 0.5 }); for (let i = 0; i < 5; i++) noise(o, t, { f: j(1100, 0.4), q: 3, g: 0.3, d: 0.05, w: R() * 0.35 }); return 0.6; }],
+    coin: [0.1, (o, t) => { let m = 0; for (let i = 0; i < 4; i++) m = ring(o, t, j(2300, 0.15), 0.07, 0.2, i * 0.07); return m; }],
+    drop: [0.12, (o, t) => noise(o, t, { type: 'lowpass', f: j(700), f1: 160, g: 0.35, d: 0.12 })],
+    chop: [0.18, (o, t) => { noise(o, t, { f: j(1700), q: 1.6, g: 0.5, d: 0.05 }); return tone(o, t, { type: 'triangle', f: j(240), f1: 120, g: 0.4, d: 0.08 }); }],
+    pick: [0.18, (o, t) => { noise(o, t, { f: j(3300), q: 2, g: 0.32, d: 0.04 }); return ring(o, t, j(1350), 0.09, 0.14); }],
+    anvil: [0.25, (o, t) => ring(o, t, j(980, 0.06), 0.2, 0.7)],
+    saw: [0.5, (o, t) => { let m = 0; for (let i = 0; i < 3; i++) m = noise(o, t, { f: i % 2 ? 1500 : 2000, q: 3, g: 0.17, a: 0.08, d: 0.12, w: i * 0.22 }); return m; }],
+    scythe: [0.3, (o, t) => noise(o, t, { f: 2400, f1: 5200, q: 1.2, g: 0.16, a: 0.09, d: 0.16 })],
+    goat: [4, (o, t) => { const v = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain(); v.gain.value = 0.7; l.frequency.value = 17; lg.gain.value = 0.5; l.connect(lg); lg.connect(v.gain); l.start(t); l.stop(t + 0.8); v.connect(o); tone(v, t, { type: 'sawtooth', f: j(430), f1: 360, g: 0.09, a: 0.05, d: 0.6 }); return noise(v, t, { f: 1200, q: 5, g: 0.18, a: 0.05, d: 0.55 }); }],
+    fire: [0.4, (o, t) => { noise(o, t, { type: 'lowpass', f: 500, f1: 260, g: 0.3, a: 0.2, d: 0.8 }); for (let i = 0; i < 9; i++) noise(o, t, { f: j(3000, 0.6), q: 4, g: 0.24, d: 0.018, w: R() }); return 1.1; }],
+    whoosh: [0.3, (o, t) => noise(o, t, { type: 'lowpass', f: 300, f1: 2200, g: 0.7, a: 0.16, d: 0.6 })],
+    hiss: [0.5, (o, t) => noise(o, t, { type: 'highpass', f: 3000, g: 0.16, a: 0.05, d: 0.9 })],
+    horn: [3, (o, t) => { let m = 0; const v = ctx.createBiquadFilter(); v.type = 'lowpass'; v.frequency.value = 900; v.connect(o); for (const [f, w, d] of [[147, 0, 0.6], [220, 0.62, 1.3]]) for (const k of [1, 1.006, 2]) m = tone(v, t, { type: 'sawtooth', f: f * k, g: k === 2 ? 0.07 : 0.16, a: 0.09, d, w }); return m; }],
+    gallop: [0.35, (o, t) => { let m = 0; for (let i = 0; i < 6; i++) m = noise(o, t, { type: 'lowpass', f: j(480), f1: 130, g: 0.4, d: 0.06, w: (i / 3 | 0) * 0.3 + (i % 3) * 0.085 }); return m; }],
+    heal: [0.8, (o, t) => { let m = 0; [660, 880, 1320].forEach((f, i) => { m = tone(o, t, { f, g: 0.06, a: 0.02, d: 0.5, w: i * 0.09 }); }); return m; }],
+    chime: [0.5, (o, t) => { let m = 0; [587, 880, 1175].forEach((f, i) => { m = ring(o, t, f, 0.1, 0.8, i * 0.13); }); return m; }],
+    letter: [1, (o, t) => { noise(o, t, { type: 'highpass', f: 2500, g: 0.16, a: 0.03, d: 0.16 }); tone(o, t, { type: 'triangle', f: 294, g: 0.2, d: 0.35, w: 0.18 }); return tone(o, t, { type: 'triangle', f: 440, g: 0.2, d: 0.6, w: 0.36 }); }],
+    swarm: [4, (o, t) => { let m = 0; for (let i = 0; i < 6; i++) m = tone(o, t, { type: 'sawtooth', f: j(230, 0.15), f1: j(250, 0.15), g: 0.035, a: 1, d: 2.6, w: R() * 0.4 }); noise(o, t, { f: 5200, q: 3, g: 0.07, a: 1, d: 2.6 }); return m; }],
+    rain: [4, (o, t) => noise(o, t, { type: 'highpass', f: 1800, g: 0.14, a: 1.2, d: 0.7 }) + noise(o, t, { type: 'highpass', f: 1800, g: 0.14, a: 0.6, d: 1.2, w: 1.1 })],
+    click: [0.04, (o, t) => tone(o, t, { type: 'triangle', f: 620, f1: 420, g: 0.1, d: 0.035 })],
+  };
+  // measured peaks evened out (offline render), so that a saw or a hoof carries as well as a blow
+  const MAKE = { clash: 1.7, thud: 1.1, bow: 2.2, throw: 1.6, impact: 0.8, collapse: 0.9, death: 4, place: 1.6, tear: 3, coin: 3.2, drop: 5, pick: 2.4, anvil: 1.2, saw: 5, scythe: 3, goat: 3.5, fire: 3, whoosh: 3, hiss: 1.8, horn: 1.8, gallop: 5, heal: 2.4, chime: 1.8, letter: 2, swarm: 1.6, rain: 1.6, click: 1.6 };
+  // recorded takes: name -> decoded buffers. LEVEL brings each to the loudness of its made-up twin; TUNED ones keep their pitch
+  const takes = {}, lastTake = {}, LEVEL = {}, TUNED = { horn: 1, chime: 1, heal: 1 }, GAP = { fire: 1.2, gallop: 0.7, saw: 0.9 };
+  async function load(files, level = {}) {
+    Object.assign(LEVEL, level);
+    await Promise.all(Object.keys(files).flatMap((name) => files[name].map(async (b64) => {
+      try { const b = await ctx.decodeAudioData(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer); (takes[name] = takes[name] || []).push(b); } catch (e) { /* the made-up one stands in */ }
+    })));
+    if (wind && takes.wind) { const v = wind.level; wind.stop(); wind = null; setWind(v); }
+  }
+  function take(name, to, t) {
+    const l = takes[name]; let i = R() * l.length | 0; if (l.length > 1 && i === lastTake[name]) i = (i + 1) % l.length; lastTake[name] = i;
+    const s = ctx.createBufferSource(); s.buffer = l[i]; const r = TUNED[name] ? 1 : j(1, 0.06); s.playbackRate.value = r; s.connect(to); s.start(t); return l[i].duration / r;
+  }
+  function play(name, gain = 1, pan = 0) {
+    const e = FX[name], t = ctx.currentTime; if (!e || gain < 0.02 || ctx.state !== 'running') return false;
+    if (last[name] !== undefined && t - last[name] < (takes[name] && GAP[name] || e[0])) return false;
+    if (voices >= 22) return false;
+    last[name] = t; voices++;
+    const g = ctx.createGain(); g.gain.value = Math.min(1, gain) * (takes[name] ? LEVEL[name] ?? 1 : MAKE[name] || 1); let end = g;
+    if (ctx.createStereoPanner) { end = ctx.createStereoPanner(); end.pan.value = Math.max(-0.8, Math.min(0.8, pan)); g.connect(end); }
+    end.connect(out);
+    const d = (takes[name] ? take(name, g, t + 0.005) : e[1](g, t + 0.005)) || 1; setTimeout(() => { voices--; end.disconnect(); }, (Math.min(6, d) + 0.3) * 1000);
+    return true;
+  }
+  // the wind: a quiet desert breeze that swells in a sandstorm
+  let wind = null;
+  function setWind(level) {
+    if (!wind) {
+      const s = ctx.createBufferSource(), g = ctx.createGain(), l = ctx.createOscillator(); s.loop = true; g.gain.value = 0; g.connect(out);
+      if (takes.wind) { s.buffer = takes.wind[0]; s.connect(g); }
+      else { const f = ctx.createBiquadFilter(), lg = ctx.createGain(); s.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = 420; f.Q.value = 0.8; l.frequency.value = 0.13; lg.gain.value = 180; l.connect(lg); lg.connect(f.frequency); s.connect(f); f.connect(g); }
+      s.start(); l.start(); wind = { g, k: takes.wind ? LEVEL.wind ?? 1 : 1, stop() { s.stop(); l.stop(); g.disconnect(); } };
+    }
+    wind.level = level; wind.g.gain.setTargetAtTime(level * wind.k, ctx.currentTime, 1.2);
+  }
+  return { play, setWind, load, takes, names: Object.keys(FX) };
+}

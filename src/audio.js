@@ -1,0 +1,231 @@
+// Sound: advisor voice lines, soldier acknowledgements and (when present) music.
+// Everything is lazy: nothing decodes until the first user gesture unlocks audio.
+import { weatherFx } from './fxprefs.js';
+import { PLAYER, ENEMY, UNITS } from './defs.js';
+import { createSfx } from './sfx.js';
+
+const LS = 'oasiskeep.audio';
+const prefs = (() => { try { return { voice: 0.9, music: 0.45, sfx: 0.6, muted: false, ...JSON.parse(localStorage.getItem(LS) || '{}') }; } catch (e) { return { voice: 0.9, music: 0.45, sfx: 0.6, muted: false }; } })();
+// the sound effects and voices in groups, each with its own volume (prefs.mix) and switch (prefs.off) in Options > Sound
+export const CHANNELS = {
+  work: ['Workers', 'Chopping, mining, anvils, saws, goats, goods dropped off', 'sfx', 'chop'],
+  build: ['Building', 'Placing, repairing and demolishing', 'sfx', 'place'],
+  battle: ['Battle', 'Swords, bows, siege engines, falling walls', 'sfx', 'clash'],
+  nature: ['Fire and weather', 'Flames, wind, rain, locusts', 'sfx', 'fire'],
+  notice: ['Signals', 'War horn, coins, letters, finished research', 'sfx', 'chime'],
+  click: ['Button clicks', '', 'sfx', 'click'],
+  advisor: ['Advisor', 'Warnings and news', 'voice', 'a-welcome'],
+  soldiers: ['Soldiers\' replies', '“Ready!” when you select or order them', 'voice', 's-sel-ready'],
+  lord: ['Lords\' video scenes', 'Off: no scenes, the advisor speaks instead', 'voice', null],
+};
+const CH = { chop: 'work', pick: 'work', anvil: 'work', saw: 'work', scythe: 'work', goat: 'work', drop: 'work', place: 'build', tear: 'build', fire: 'nature', whoosh: 'nature', hiss: 'nature', swarm: 'nature', rain: 'nature', coin: 'notice', horn: 'notice', letter: 'notice', chime: 'notice', click: 'click' }; // everything else: battle
+for (const k of ['mix', 'off']) if (!prefs[k] || typeof prefs[k] !== 'object') prefs[k] = {};
+const level = (c) => (prefs.off[c] ? 0 : prefs.mix[c] ?? 1);
+const savePrefs = () => { try { localStorage.setItem(LS, JSON.stringify(prefs)); } catch (e) {} };
+
+// advisor line per game situation, with its own cooldown in real seconds
+const ADVISOR = {
+  welcome: ['a-welcome', 0], wave: ['a-raiders-gather', 20], attack: ['a-under-attack', 60], repelled: ['a-raid-repelled', 30],
+  foodlow: ['a-food-low', 90], starve: ['a-food-low', 60], unpop: ['a-pop-low', 90], pophigh: ['a-pop-high', 400], housing: ['a-housing-full', 120],
+  gold: ['a-gold-empty', 120], breach: ['a-wall-breached', 45], keep: ['a-keep-attacked', 40], win: ['a-victory', 0], lose: ['a-defeat', 0], cantbuild: ['a-cant-build', 8],
+};
+const ACK = {
+  select: ['s-sel-ready', 's-sel-orders', 's-sel-command'],
+  move: ['s-mov-out', 's-mov-way', 's-mov-wish'],
+  walls: ['s-mov-walls'],
+  attack: ['s-atk-oasis', 's-atk-charge', 's-atk-into'],
+};
+const FORT = { wall: 1, palisade: 1, gatehouse: 1, greatgate: 1, tower: 1, watchtower: 1, bastion: 1 };
+
+export function createAudio() {
+  let sfxGain = null, sfx = null, advGain = null, ackGain = null;
+  let ctx = null, voiceGain = null, musicGain = null, clips = null, music = null;
+  const buffers = new Map(), last = {}, queue = [];
+  let speaking = false, lastAck = -9, ackI = 0, held = false, ducked = false;
+  const now = () => performance.now() / 1000;
+
+  function unlock() {
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    ctx = new AC();
+    voiceGain = ctx.createGain(); voiceGain.connect(ctx.destination); advGain = ctx.createGain(); advGain.connect(voiceGain); ackGain = ctx.createGain(); ackGain.connect(voiceGain);
+    musicGain = ctx.createGain(); musicGain.connect(ctx.destination);
+    sfxGain = ctx.createGain(); { const c = ctx.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 6; sfxGain.connect(c); c.connect(ctx.destination); } // a big battle must not clip
+    sfx = createSfx(ctx, sfxGain);
+    import('../assets/audio/sfx.js').then((m) => sfx.load(m.SFX, m.LEVEL)).catch(() => {}); // recorded takes; the made-up ones stand in until then
+    applyVol();
+    import('../assets/audio/music.js').then((m) => { music = { tracks: m.MUSIC, cur: null, src: null, want: 'peace' }; playMusic(); }).catch(() => {}); // optional
+  }
+  for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, unlock, { capture: true, passive: true });
+  import('../assets/audio/voices.js').then((m) => { clips = m.VOICES; pump(); }).catch(() => {}); // fetch early, decode on demand
+
+  function applyVol() {
+    if (!ctx) return;
+    voiceGain.gain.value = prefs.muted ? 0 : prefs.voice; advGain.gain.value = level('advisor'); ackGain.gain.value = level('soldiers');
+    musicGain.gain.value = prefs.muted ? 0 : prefs.music * (ducked ? 0.3 : 1);
+    if (sfxGain) sfxGain.gain.value = prefs.muted ? 0 : prefs.sfx * (ducked ? 0.45 : 1);
+  }
+  async function buffer(key) {
+    if (buffers.has(key)) return buffers.get(key);
+    const src = (clips && clips[key]) || (music && music.tracks[key]); if (!src) return null;
+    const p = Promise.resolve(typeof src === 'function' ? src() : src)
+      .then((b64) => ctx.decodeAudioData(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer)).catch(() => null);
+    buffers.set(key, p); return p;
+  }
+  async function playClip(key, gain, onEnd) {
+    const b = await buffer(key); if (!b) { onEnd && onEnd(); return; }
+    const s = ctx.createBufferSource(); s.buffer = b; s.connect(gain); s.onended = () => onEnd && onEnd(); s.start();
+  }
+  // advisor lines never overlap: queue, newest-important first, drop stale ones
+  function pump() {
+    if (speaking || held || !ctx || !clips || prefs.muted) return;
+    const t = now(); while (queue.length && t - queue[0].t > queue[0].age) queue.shift();
+    const it = queue.shift(); if (!it) return;
+    speaking = true; playClip(it.key, advGain, () => { speaking = false; setTimeout(pump, 250); });
+  }
+  function advisor(what, urgent) {
+    const a = ADVISOR[what]; if (!a) return;
+    if (self.onLine && self.onLine(what)) { last[what] = now(); return; } // the lord says it himself, on video
+    if (prefs.muted || !level('advisor')) return;
+    const t = now(); if (last[what] !== undefined && t - last[what] < a[1]) return; last[what] = t;
+    const it = { key: a[0], t, age: what === 'welcome' || what === 'win' || what === 'lose' ? 40 : 10 }; if (urgent) queue.unshift(it); else queue.push(it); if (queue.length > 3) queue.length = 3; pump();
+  }
+  function ack(kind) {
+    if (!ctx || !clips || prefs.muted || speaking || held || !level('soldiers')) return;
+    const t = now(); if (t - lastAck < 1.2) return; lastAck = t;
+    const list = ACK[kind]; if (!list) return; playClip(list[ackI++ % list.length], ackGain);
+  }
+
+  // music: calm and battle pools; tracks play through and crossfade into the next one of the same mood
+  const FADE = 4;
+  function playMusic(force) {
+    if (!music || !ctx) return;
+    const want = music.want === 'battle' ? 'battle' : 'peace';
+    const pool = Object.keys(music.tracks).filter((k) => k.startsWith(want));
+    if (!pool.length || (!force && music.cur && music.cur.startsWith(want))) return;
+    const others = pool.filter((k) => k !== music.cur), key = (others.length ? others : pool)[(Math.random() * (others.length || pool.length)) | 0];
+    const old = music.src; music.cur = key; clearTimeout(music.next);
+    buffer(key).then((b) => {
+      if (!b || music.cur !== key) return;
+      const t = ctx.currentTime, g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + FADE); g.connect(musicGain);
+      const s = ctx.createBufferSource(); s.buffer = b; s.connect(g); s.start(t);
+      if (old) { old.g.gain.cancelScheduledValues(t); old.g.gain.setValueAtTime(old.g.gain.value, t); old.g.gain.linearRampToValueAtTime(0, t + FADE); try { old.s.stop(t + FADE + 0.1); } catch (e) {} }
+      music.src = { s, g };
+      music.next = setTimeout(() => { if (music.cur === key) playMusic(true); }, Math.max(1, b.duration - FADE - 0.5) * 1000);
+      // warm the other track of this mood so the next crossfade has no gap
+      const nxt = pool.find((k) => k !== key); if (nxt) setTimeout(() => buffer(nxt), 5000);
+    });
+  }
+  function mood(m) { if (!music) return; if (music.want !== m) { music.want = m; playMusic(); } }
+
+  // ---- watching the game ----
+  let keepHp = -1, threat = false, calmT = 0, monthGold = null;
+  function nearKeep(state, r) {
+    const k = state.buildings.get(state.keepId[PLAYER]); if (!k) return 0;
+    const cx = k.x + k.w / 2, cy = k.y + k.h / 2; let n = 0;
+    for (const u of state.units.values()) if (u.owner !== PLAYER && state.team[u.owner] !== state.team[PLAYER] && Math.abs(u.x - cx) < r && Math.abs(u.y - cy) < r) n++;
+    return n;
+  }
+  // ---- sound effects: louder the nearer the camera looks at the spot, panned left or right of it ----
+  let cam = null; // { x, y, dist, yaw } from the renderer
+  function at(name, x, y, k = 1) {
+    if (!sfx || prefs.muted || !cam) return;
+    k *= level(CH[name] || 'battle'); if (!k) return;
+    const dx = x - cam.x, dy = y - cam.y, d = Math.hypot(dx, dy), R = 10 + cam.dist * 0.75; if (d > R) return;
+    sfx.play(name, k * (1 - d / R) ** 1.3 * Math.min(1, 26 / (cam.dist + 4)), (dx * Math.cos(cam.yaw) - dy * Math.sin(cam.yaw)) / R);
+  }
+  const ui = (name, k = 0.7) => { if (sfx && !prefs.muted) sfx.play(name, k * level(CH[name] || 'battle')); };
+  const JOB = { woodcutter: 'chop', quarry: 'pick', ironmine: 'pick', blacksmith: 'anvil', fletcher: 'saw', spearmaker: 'saw', wheatfarm: 'scythe', datefarm: 'scythe', teafarm: 'scythe', goatfarm: 'goat' };
+  let workT = 0, fireT = 0;
+  function sounds(state, e) {
+    switch (e.type) {
+      case 'hit': at(Math.random() < 0.6 ? 'clash' : 'thud', e.x, e.y, 0.5); break;
+      case 'arrow': at('bow', e.from[0], e.from[1], 0.4); break;
+      case 'boulder': { at('throw', e.from[0], e.from[1], 0.8); const d = Math.hypot(e.to[0] - e.from[0], e.to[1] - e.from[1]); setTimeout(() => at('impact', e.to[0], e.to[1], 0.9), (Math.max(0.6, d / 7) + 0.22) * 1000 / Math.max(1, self.speed || 1)); break; }
+      case 'death': if (e.kind !== 'peasant' && UNITS[e.kind] && UNITS[e.kind].siege) at('collapse', e.x, e.y, 0.5); else at('death', e.x, e.y, 0.5); break;
+      case 'build': if (state.time > 0.5) at('place', e.x, e.y, 0.7); break;
+      case 'destroyed': at('collapse', e.x, e.y, 1); break;
+      case 'demolish': at('tear', e.x, e.y, 0.6); break;
+      case 'deliver': at('drop', e.x, e.y, 0.35); break;
+      case 'charge': at('gallop', e.x, e.y, 0.8); break;
+      case 'brace': at('clash', e.x, e.y, 0.8); break;
+      case 'heal': at('heal', e.at[0], e.at[1], 0.4); break;
+      case 'ignite': at('whoosh', e.x, e.y, 1); break;
+      case 'doused': at('hiss', e.x, e.y, 0.8); break;
+      case 'repair': at('place', e.x, e.y, 0.8); break;
+      case 'dock': at('impact', e.x, e.y, 0.8); break;
+      case 'pack': { const u = state.units.get(e.id); if (u) at('saw', u.x, u.y, 0.7); break; }
+      case 'caravan': ui('coin', 0.8); break;
+      case 'wave': ui('horn', 0.8); break;
+      case 'letter': ui('letter'); break;
+      case 'research': case 'upgrade': if (e.type === 'research' || e.owner === PLAYER) ui('chime', 0.6); break;
+      case 'story': ui('chime', 0.5); break;
+      case 'locusts': ui('swarm'); break;
+      case 'rain': ui('rain'); break;
+      case 'month': if (state.eco.lastMonth && state.eco.lastMonth.gold > 0) ui('coin', 0.25); break;
+    }
+  }
+  // the town at work: every now and then one of the workers near the camera is heard, and fires crackle
+  function ambience(state) {
+    if (!sfx || !cam) return;
+    sfx.setWind(prefs.muted ? 0 : level('nature') * (state.storm > state.time && weatherFx() ? 0.55 : 0.035));
+    const t = now();
+    if (t > workT && level('work')) {
+      workT = t + 0.25 + Math.random() * 0.35; let pick = null, n = 0;
+      if (cam.dist < 60) for (const u of state.units.values()) { if (u.kind !== 'peasant' || u.anim !== 'work' || Math.abs(u.x - cam.x) > 16 || Math.abs(u.y - cam.y) > 16) continue; if (Math.random() < 1 / ++n) pick = u; }
+      const b = pick && state.buildings.get(pick.job); if (b && JOB[b.type]) at(JOB[b.type], pick.x, pick.y, 0.55);
+    }
+    if (t > fireT && (state.burning || state.buildings.size)) { fireT = t + 0.5; for (const b of state.buildings.values()) if ((b.fire || (b.lit && b.lit <= state.time)) && Math.abs(b.x - cam.x) < 20 && Math.abs(b.y - cam.y) < 20) { at('fire', b.x, b.y, 0.8); break; } }
+  }
+  function handleEvents(state, events) {
+    for (const e of events) sounds(state, e);
+    for (const e of events) {
+      if (e.type === 'build') { const b = state.buildings.get(e.id); if (b && b.owner === PLAYER && state.time > 2 && self.onBuild) self.onBuild(b.type); }
+      else if (e.type === 'wave') advisor('wave', true);
+      else if (e.type === 'advise') { if (ADVISOR[e.key]) advisor(e.key); }
+      else if (e.type === 'destroyed' && e.owner === PLAYER && FORT[e.btype]) advisor('breach', true);
+      else if (e.type === 'month') {
+        if ((state.res.gold || 0) < 5 && state.time > 120) advisor('gold');
+        if (state.pop.popularity >= 80) advisor('pophigh');
+      }
+    }
+  }
+  function frame(state, camera, speed) { // ~6 times a second from the UI tick; speed 0: paused
+    cam = camera || cam; self.speed = speed; if (speed) ambience(state); else if (sfx) sfx.setWind(0);
+    if (state.over) { if (!last.end) { last.end = 1; advisor(state.over === 'win' ? 'win' : 'lose', true); mood('peace'); } return; }
+    last.end = 0;
+    const k = state.buildings.get(state.keepId[PLAYER]);
+    if (k) { if (keepHp >= 0 && k.hp < keepHp - 1) advisor('keep', true); keepHp = k.hp; }
+    const n = nearKeep(state, 22);
+    if (n > 0) { calmT = 0; if (!threat) { threat = true; advisor('attack', true); mood('battle'); } }
+    else if (threat) { calmT += 0.15; if (calmT > 8) { threat = false; advisor('repelled'); mood('peace'); } }
+  }
+  function reset() { keepHp = -1; threat = false; calmT = 0; queue.length = 0; for (const k in last) delete last[k]; mood('peace'); }
+
+  // a spoken video scene holds the advisor queue and ducks the music
+  function hold(on) {
+    held = !!on; ducked = !!on; applyVol();
+    if (!on) setTimeout(pump, 300);
+  }
+  const self = {
+    onLine: null, onBuild: null, // set by the lord's video scenes (lord.js)
+    advisor, ack, hold, ui, handleEvents, frame, reset, unlock,
+    get muted() { return prefs.muted; },
+    get volumes() { return { music: prefs.music, voice: prefs.voice, sfx: prefs.sfx }; },
+    toggleMute() { prefs.muted = !prefs.muted; savePrefs(); applyVol(); if (prefs.muted) queue.length = 0; return prefs.muted; },
+    // one group of sounds: { on, v }. setChannel(c, { v }) or ({ on }); sample(c) lets the player hear it
+    channel: (c) => ({ on: !prefs.off[c], v: prefs.mix[c] ?? 1 }), level,
+    setChannel(c, { on, v }) {
+      if (v !== undefined) { prefs.mix[c] = Math.max(0, Math.min(1, v)); on = v > 0; if (!v) prefs.mix[c] = 1; } // pulled to 0: off; switched on again it is back at full
+      if (on !== undefined) { if (on) delete prefs.off[c]; else prefs.off[c] = 1; }
+      if (c === 'advisor' && !on) queue.length = 0; savePrefs(); applyVol();
+    },
+    resetChannels() { prefs.mix = {}; prefs.off = {}; Object.assign(prefs, { voice: 0.9, music: 0.45, sfx: 0.6 }); savePrefs(); applyVol(); },
+    sample(c) {
+      const [, , kind, key] = CHANNELS[c]; if (!key || !ctx || prefs.muted || !level(c)) return;
+      if (kind === 'sfx') self.ui(key, 0.7); else if (clips && !speaking && !held) { const t = now(); if (t - lastAck < 1.5) return; lastAck = t; playClip(c === 'advisor' ? 'a-cant-build' : key, c === 'advisor' ? advGain : ackGain); }
+    },
+    setVolume(kind, v) { prefs[kind] = Math.max(0, Math.min(1, v)); savePrefs(); applyVol(); },
+  };
+  return self;
+}

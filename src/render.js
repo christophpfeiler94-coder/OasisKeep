@@ -1,0 +1,1909 @@
+import { declined } from './config.js';
+// Three.js view of the sim state. Render agent. Sim (x,y) -> three (x, 0, y).
+import * as THREE from 'three';
+import { Fn, Loop, uniform, texture, positionWorld, materialColor, materialOpacity, vec2, vec3, vec4, float, sin, cos, abs, pow, clamp, smoothstep, dot, normalize, floor, mod, select, mix, max, pass, screenUV, saturation } from 'three/tsl';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { TORCH_TIP } from '../assets/models/slave.js';
+import WHEAT_TOP from '../assets/icons/wheat.js';
+import { tileHash, rlvl } from './core.js';
+import { MAP_W, MAP_H, TERRAIN, PLAYER, BUILDINGS, UNITS, STORES, TREBUCHET, TOWERS, TREB_MOUNTS, GATES, SIEGE_CREW } from './defs.js';
+import {
+  buildingGeometry, unitGeometry, palmGeometry, rockGeometry, wallCoreGeometry, wallArmGeometry, palisadeCoreGeometry, palisadeArmGeometry,
+  BUILDING_H, TOWER_TOP, WALL_TINT, TEAM,
+} from './render-models.js';
+import { loadModels, getModel, getUnitModel, getProp, getCarry, getCampfire, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { createTerrain } from './render-terrain.js';
+import { weatherFx } from './fxprefs.js';
+import { createVFX } from './render-vfx.js';
+
+const SKY = 0xeed9b4; // the haze colour too: a pale, warm dust the distance fades into
+const RES_COLOR = { wood: 0x8a5a2b, stone: 0xb8b0a2, wheat: 0xe0b83a, flour: 0xf1ead8, bread: 0xc98a4a, dates: 0x8a2f2a, gold: 0xe6b422, bows: 0x5e3b1a, spears: 0x70747c };
+const CONNECTS = { wall: 1, palisade: 1, gatehouse: 1, greatgate: 1, tower: 1, watchtower: 1, bastion: 1, keep: 1 };
+const LINEAR = { wall: 1, palisade: 1, canal: 1 }; // walls: rebuildWalls; canals: syncCanals — not one mesh per building
+// workplace -> [peasant animation set, seconds per loop, tool in hand (unit-weapons.js bakes <set>@<tool> frames)]
+const JOB_ANIM = {
+  woodcutter: ['chop', 1.1, 'axe'], quarry: ['smash', 1.3, 'sledge'], ironmine: ['dig', 2.4, 'shovel'],
+  datefarm: ['pick', 2.4, 'basket'], wheatfarm: ['harvest', 1.6, 'sickle'], teafarm: ['pick', 2.0, 'basket'], chaikhana: ['lift', 2.6, 'tray'], goatfarm: ['milk', 2.2, 'bucket'],
+  fishinghut: ['fish', 6.0, 'rod'], mill: ['rope', 2.8, 'rope'], bakery: ['lift', 2.6, 'tray'],
+  fletcher: ['craft', 2.0, 'knife'], spearmaker: ['bang', 1.2, 'hammer'], blacksmith: ['mine', 0.9, 'hammer'],
+  saltpan: ['harvest', 1.8], granary: ['lift', 2.6], market: ['craft', 2.0],
+};
+const hash = tileHash;
+
+// Growable InstancedMesh wrapper with direct array writes.
+class Inst {
+  constructor(scene, geom, mat, cap, opts = {}) {
+    this.scene = scene; this.geom = geom; this.mat = mat; this.opts = opts; this.mesh = null; this.n = 0; this._make(cap);
+  }
+  _make(cap) {
+    const old = this.mesh;
+    const m = new THREE.InstancedMesh(this.geom, this.mat, cap);
+    // culled against the camera (and the sun's shadow camera) by a bounding sphere of its instances, refreshed in end()
+    m.frustumCulled = this.opts.cull !== false; m.castShadow = !!this.opts.cast; m.receiveShadow = !!this.opts.receive;
+    if (this.opts.order) m.renderOrder = this.opts.order;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    if (this.opts.color) { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); }
+    if (old) {
+      m.instanceMatrix.array.set(old.instanceMatrix.array); if (this.opts.color) m.instanceColor.array.set(old.instanceColor.array);
+      m.visible = old.visible; this.scene.remove(old); old.dispose();
+    }
+    m.count = 0; this.cap = cap; this.mesh = m; this.M = m.instanceMatrix.array; this.Cl = this.opts.color ? m.instanceColor.array : null;
+    this.scene.add(m);
+  }
+  begin() { this.n = 0; }
+  // reserve one slot, returns its index (grows when full)
+  next() { if (this.n >= this.cap) this._make(this.cap * 2); return this.n++; }
+  end() {
+    const m = this.mesh; m.count = this.n; m.instanceMatrix.needsUpdate = true; if (this.Cl) m.instanceColor.needsUpdate = true;
+    if (m.frustumCulled) instSphere(m, this.M, this.n);
+  }
+  // yaw-only transform with uniform-ish scale
+  put(i, x, y, z, yaw, sx, sy, sz) {
+    const M = this.M, o = i * 16, c = Math.cos(yaw), s = Math.sin(yaw);
+    M[o] = c * sx; M[o + 1] = 0; M[o + 2] = -s * sx; M[o + 3] = 0;
+    M[o + 4] = 0; M[o + 5] = sy; M[o + 6] = 0; M[o + 7] = 0;
+    M[o + 8] = s * sz; M[o + 9] = 0; M[o + 10] = c * sz; M[o + 11] = 0;
+    M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1;
+  }
+  color(i, r, g, b) { const o = i * 3; this.Cl[o] = r; this.Cl[o + 1] = g; this.Cl[o + 2] = b; }
+}
+
+// bounding sphere of an instanced mesh from its instances' positions and largest scale (cheaper than three's
+// computeBoundingSphere, which transforms the geometry's sphere per instance through Matrix4 objects)
+function instSphere(m, M, n) {
+  const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+  const gs = g.boundingSphere, bs = m.boundingSphere || (m.boundingSphere = new THREE.Sphere());
+  if (!n) { bs.center.set(0, -1e5, 0); bs.radius = 0; return; }
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity, sMax = 0;
+  for (let i = 0, o = 0; i < n; i++, o += 16) {
+    const x = M[o + 12], y = M[o + 13], z = M[o + 14];
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+    const sc = Math.max(Math.abs(M[o]) + Math.abs(M[o + 2]), Math.abs(M[o + 5]) + Math.abs(M[o + 4]) + Math.abs(M[o + 6]), Math.abs(M[o + 8]) + Math.abs(M[o + 10]));
+    if (sc > sMax) sMax = sc;
+  }
+  const r0 = gs.radius * sMax + gs.center.length() * sMax;
+  bs.center.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  bs.radius = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + r0;
+}
+// Static scenery spread over the whole world (palms, rocks, scrub, the desert past the edge): the same begin / next /
+// put / end interface as Inst, but end() files the instances into CHUNK x CHUNK tile cells, one InstancedMesh each,
+// so the camera and the sun's shadow camera skip every cell they can't see instead of drawing the whole world.
+const CHUNK = 12;
+class ChunkInst {
+  constructor(scene, geom, mat, cap, opts = {}) {
+    this.scene = scene; this.geom = geom; this.mat = mat; this.opts = opts; this.cells = new Map();
+    this.cap = Math.max(16, cap); this.M = new Float32Array(this.cap * 16); this.Cl = opts.color ? new Float32Array(this.cap * 3) : null; this.n = 0; this._vis = true;
+  }
+  begin() { this.n = 0; }
+  next() {
+    if (this.n >= this.cap) {
+      this.cap *= 2; const M = new Float32Array(this.cap * 16); M.set(this.M); this.M = M;
+      if (this.Cl) { const C = new Float32Array(this.cap * 3); C.set(this.Cl); this.Cl = C; }
+    }
+    return this.n++;
+  }
+  put(i, x, y, z, yaw, sx, sy, sz) { Inst.prototype.put.call(this, i, x, y, z, yaw, sx, sy, sz); }
+  color(i, r, g, b) { const o = i * 3; this.Cl[o] = r; this.Cl[o + 1] = g; this.Cl[o + 2] = b; }
+  end() {
+    const M = this.M, by = new Map();
+    for (let i = 0; i < this.n; i++) { const k = Math.floor(M[i * 16 + 12] / CHUNK) * 1000 + Math.floor(M[i * 16 + 14] / CHUNK); let a = by.get(k); if (!a) by.set(k, a = []); a.push(i); }
+    for (const [k, c] of this.cells) if (!by.has(k)) c.count = 0;
+    for (const [k, idx] of by) {
+      let m = this.cells.get(k);
+      if (!m || m.instanceMatrix.count < idx.length) {
+        if (m) { this.scene.remove(m); m.dispose(); }
+        const cap = Math.max(8, Math.ceil(idx.length * 1.25));
+        m = new THREE.InstancedMesh(this.geom, this.mat, cap); m.castShadow = !!this.opts.cast; m.receiveShadow = !!this.opts.receive;
+        if (this.Cl) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+        m.visible = this._vis; this.cells.set(k, m); this.scene.add(m);
+      }
+      const A = m.instanceMatrix.array, C = this.Cl && m.instanceColor.array;
+      for (let j = 0; j < idx.length; j++) { A.set(M.subarray(idx[j] * 16, idx[j] * 16 + 16), j * 16); if (C) C.set(this.Cl.subarray(idx[j] * 3, idx[j] * 3 + 3), j * 3); }
+      m.count = idx.length; m.instanceMatrix.needsUpdate = true; if (C) m.instanceColor.needsUpdate = true;
+      instSphere(m, A, idx.length);
+    }
+  }
+  get meshes() { return [...this.cells.values()]; }
+  get count() { return this.n; }
+  // level of detail per cell: cells whose nearest point is further than `far` from the eye draw the light geometry
+  setLod(lo, far = null) { this.lo = lo; this.far = far; }
+  lodPick(eye, far) {
+    if (!this.lo) return; if (this.far != null && far !== Infinity) far = this.far;
+    for (const m of this.cells.values()) {
+      if (!m.count) continue;
+      const bs = m.boundingSphere, d = bs ? bs.center.distanceTo(eye) - bs.radius : 0, g = d > far ? this.lo : this.geom;
+      if (m.geometry !== g) m.geometry = g;
+    }
+  }
+}
+
+// which material set a lord's buildings and men use: blue for the player's side, red for his foes
+let TEAMS = [0, 1, 1, 1];
+const MI = (o) => (TEAMS[o] === TEAMS[PLAYER] ? 0 : 1);
+// soft disc under each man in his lord's colour
+const DISC = [[0.2, 0.42, 0.95], [0.95, 0.22, 0.15], [0.98, 0.66, 0.12], [0.62, 0.32, 0.92]];
+const _dc = new Map();
+function discCol(state, o) { const hex = state.colors && state.colors[o]; if (!hex) return DISC[o] || DISC[1]; let c = _dc.get(hex); if (!c) { const n = parseInt(hex.slice(1), 16); c = [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; _dc.set(hex, c); } return c; }
+export function createRenderer(canvas) {
+  // WebGPU where the browser has it, WebGL 2 otherwise (three.js WebGPURenderer falls back by itself). 'oasiskeep.gpu' = 'webgl'
+  // in this browser's storage forces the fallback (Options), should a driver misbehave.
+  let forceWebGL = false; try { forceWebGL = localStorage.getItem('oasiskeep.gpu') === 'webgl'; } catch (e) { /* storage blocked */ }
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance', forceWebGL });
+  let gpuReady = false; const gpuInit = renderer.init().then(() => { gpuReady = true; }, (e) => console.error('[Oasis Keep] graphics init', e));
+  renderer.onDeviceLost = (info) => console.error('[Oasis Keep] GPU device lost', info && info.api, info && info.message, info && info.reason);
+  const backendName = () => (renderer.backend && renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2');
+  // resolution: drawn pixels per screen pixel.
+  //  'auto' (default): dynamic. Starts at the screen's own density and follows the GPU's headroom in small steps (RES_STEP):
+  //    up to resHi (2.5x on a retina screen, 2x supersampling on a 1x monitor) while frames arrive on time, down toward
+  //    resLo when they don't. When the CPU (simulation, many units) is what holds the frame rate back, it keeps the sharpness.
+  //  'sharp': fixed at the top (at least 2x).  'native': fixed at the screen's own density.
+  let resMode = 'auto'; try { const v = localStorage.getItem('oasiskeep.resmode'); if (v === 'sharp' || v === 'native') resMode = v; } catch (e) { /* storage blocked */ }
+  const DPR = () => Math.min(2, window.devicePixelRatio || 1);
+  const RES_STEP = 0.125, resHi = () => Math.max(2, Math.min(2.5, DPR() + 0.5)), resLo = () => Math.max(1, DPR() * 0.6);
+  // 'auto' starts a step above the screen's density (1.5x on a 1x monitor) and climbs from there if the GPU has room
+  const fullRatio = () => (resMode === 'sharp' ? resHi() : resMode === 'native' ? DPR() : Math.max(DPR(), 1.5));
+  let pixelRatio = fullRatio();
+  renderer.setPixelRatio(pixelRatio);
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  // frame() decides when the sun's shadow map is redrawn (every other frame when fast): per light under WebGPURenderer
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(SKY);
+  scene.fog = new THREE.Fog(SKY, 55, 150); // near/far follow the zoom (applyCamera): a soft haze on the far side of every view
+
+  const camera = new THREE.PerspectiveCamera(36, 1, 0.5, 175); // far plane just past the fog's end (150): nothing beyond it can be seen anyway
+  const cam = { x: 14, y: 50, yaw: 0.6, pitch: 0.93, dist: 30 };
+  function applyCamera() {
+    // world-edge rule: the camera stops a little inside the border (more when zoomed out), so the edge of the map can be
+    // reached and built on but the view never drifts out over the void beyond it
+    cam.dist = Math.max(9, Math.min(80, cam.dist));
+    const inset = Math.min(MAP_W / 2, MAP_H / 2, cam.dist * 0.15);
+    cam.x = Math.max(inset, Math.min(MAP_W - inset, cam.x)); cam.y = Math.max(inset, Math.min(MAP_H - inset, cam.y));
+    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+    camera.position.set(cam.x + cam.dist * cp * Math.sin(cam.yaw), cam.dist * sp, cam.y + cam.dist * cp * Math.cos(cam.yaw));
+    camera.lookAt(cam.x, 0, cam.y); camera.updateMatrixWorld();
+    // a lower afternoon sun (about 40 degrees up): longer shadows give the buildings and dunes depth
+    sun.position.set(cam.x - 30, 32, cam.y + 20); sun.target.position.set(cam.x, 0, cam.y); sun.target.updateMatrixWorld();
+    scene.fog.near = cam.dist * 0.9 + 18; scene.fog.far = Math.min(170, cam.dist * 2.6 + 60);
+    fitShadow();
+  }
+
+  // light: a warm sun against a slightly cool sky fill, so sunlit faces glow and shaded ones stay readable and a touch blue;
+  // the ground bounce is warm sand
+  scene.add(new THREE.HemisphereLight(0xdde6f2, 0xb88a58, 1.2));
+  const sun = new THREE.DirectionalLight(0xffd8a6, 2.75);
+  // shadow map: 4096 where the GPU allows it, and the shadow frustum follows the zoom so close views get sharper shadows
+  const SHADOW_HI = 4096; // WebGPU and WebGL 2 both guarantee 8192 px textures
+  sun.castShadow = true; sun.shadow.mapSize.set(SHADOW_HI, SHADOW_HI); sun.shadow.autoUpdate = false;
+  const sc = sun.shadow.camera; sc.left = -36; sc.right = 36; sc.top = 36; sc.bottom = -36; sc.near = 1; sc.far = 140;
+  let shadowHalf = 36;
+  function fitShadow() { // half-size of the sun's view in tiles: covers what the camera sees, no more
+    const h = Math.round(Math.max(12, Math.min(40, cam.dist * 0.95 + 6))); // close zooms: a tighter box, crisper shadows
+    if (h === shadowHalf) return; shadowHalf = h; sc.left = -h; sc.right = h; sc.top = h; sc.bottom = -h; sc.updateProjectionMatrix();
+  }
+  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
+  scene.add(sun, sun.target);
+  // ---------- colour grade ----------
+  // One gentle grade over the finished image pulls the painted buildings and the photo-scanned scenery into one look:
+  // a warm white balance, cool shadows and warm highlights, a little contrast, slightly calmer colours and a soft vignette.
+  // Drawn through three.js' render pipeline (one extra full-screen pass). 'oasiskeep.grade' = 'off' (Options) skips it,
+  // and so does the low-quality mode a slow machine falls back to.
+  let gradeOn = true; try { gradeOn = localStorage.getItem('oasiskeep.grade') !== 'off'; } catch (e) { /* storage blocked */ }
+  let pipe = null, pipeFailed = false;
+  const grade = Fn(([c]) => {
+    const wb = c.rgb.mul(vec3(1.035, 1.0, 0.94)).toVar();
+    const lum = dot(wb, vec3(0.2126, 0.7152, 0.0722));
+    const tone = mix(vec3(0.95, 0.98, 1.05), vec3(1.035, 1.0, 0.955), smoothstep(0.03, 0.55, lum)); // cool shadows, warm highlights
+    const g = pow(max(wb.mul(tone), vec3(0)), vec3(1 / 2.2)).sub(0.5).mul(1.08).add(0.5); // contrast, in display space
+    const col = saturation(pow(clamp(g, 0, 1), vec3(2.2)), float(0.93));
+    const v = smoothstep(0.42, 0.9, screenUV.sub(0.5).mul(vec2(1.25, 1)).length()); // vignette
+    return vec4(col.mul(mix(float(1), float(0.84), v)), c.a);
+  });
+  function drawScene() {
+    if (gradeOn && !lowQ && !pipeFailed) {
+      try {
+        if (!pipe) { pipe = new THREE.RenderPipeline(renderer); pipe.outputNode = grade(pass(scene, camera).getTextureNode('output')); }
+        pipe.render(); return;
+      } catch (e) { pipeFailed = true; console.error('[Oasis Keep] colour grade off', e); }
+    }
+    renderer.render(scene, camera);
+  }
+  // detail: 'auto' (units and scenery far from the eye use their light versions, 4096 px shadow map) or 'max' (always the
+  // full models, and an 8192 px shadow map where the GPU allows it: 4x the shadow texels). Chosen in Options, kept here.
+  let detailMode = 'auto'; try { if (localStorage.getItem('oasiskeep.detail') === 'max') detailMode = 'max'; } catch (e) { /* storage blocked */ }
+  const SHADOW_MAX = 8192;
+  function applyDetail() {
+    const sz = detailMode === 'max' ? SHADOW_MAX : SHADOW_HI;
+    if (sun.shadow.mapSize.x === sz) return;
+    sun.shadow.mapSize.set(sz, sz); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    sun.shadow.needsUpdate = true;
+  }
+  applyDetail();
+  // shadows: 'auto' (on, dropped if the frame rate stays low), 'on' or 'off' — chosen in Options, kept in this browser
+  let shadowMode = 'auto'; try { const v = localStorage.getItem('oasiskeep.shadows'); if (v === 'on' || v === 'off') shadowMode = v; } catch (e) { /* storage blocked */ }
+  const applyShadows = (on) => { renderer.shadowMap.enabled = on; sun.castShadow = on; };
+  if (shadowMode === 'off') applyShadows(false);
+
+  // ---------- materials ----------
+  const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const basicI = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
+
+  // ---------- terrain ----------
+  const terrain = createTerrain(scene); terrain.load();
+  const paintTerrain = (state) => terrain.paint(state), shapeGround = (state) => terrain.shape(state);
+  // the oasis water is the ground's own lake bed (render-terrain): its drifting caustic texture is the water, with soft,
+  // noise-broken shores. There is no separate water surface on top: one hid that texture under a flat sheet.
+  const water = null;
+  const palms = new ChunkInst(scene, palmGeometry(), vcMat, 512, { cast: true });
+  const rocks = new ChunkInst(scene, rockGeometry(), vcMat, 256, { cast: true, receive: true });
+  let flora = null; // Tripo nature props once loaded: { palm, palmcluster, acacia, rock, shrub } -> Inst
+  // Scenery past the edge of the world (not part of the game): scrub, groves and boulders thinning out with distance,
+  // so the desert runs on to the horizon instead of ending in bare sand.
+  function outerScenery() {
+    const B = 26;
+    for (let y = -B; y < MAP_H + B; y++) for (let x = -B; x < MAP_W + B; x++) {
+      if (x >= 0 && y >= 0 && x < MAP_W && y < MAP_H) continue;
+      const d = Math.max(-x, x - MAP_W + 1, -y, y - MAP_H + 1), fade = 1 - d / (B + 2);
+      const h1 = hash(x + 400, y + 400), h2 = hash(y + 491, x + 417), h3 = hash(x * 3 + 1207, y * 5 + 401);
+      const cell = hash(Math.floor((x + 400) / 7) * 13 + 5, Math.floor((y + 400) / 7) * 7 + 3); // clusters
+      if (cell > 0.8 && h3 < 0.3 * fade) { // a grove
+        const kind = palmKind(h1 < 0.45 ? 'acacia' : h1 > 0.8 ? 'palmcluster' : h1 > 0.62 ? 'palm2' : 'palm');
+        if (!kind) continue;
+        const s = 0.8 + h2 * 0.4, I = flora[kind]; I.put(I.next(), x + 0.3 + h2 * 0.4, 0, y + 0.3 + h1 * 0.4, h2 * 6.283, s, s * (0.92 + h1 * 0.16), s);
+      } else if (cell < 0.07 && h3 < 0.45 * fade) { // a boulder field
+        if (flora.rock) { const s = 0.7 + h2 * 0.7, I = flora.rock; I.put(I.next(), x + 0.5, -0.05, y + 0.5, h1 * 6.283, s, s * (0.6 + h2 * 0.7), s); }
+      } else if (h3 > 1 - 0.05 * fade && !declined('props', 'shrub')) {
+        if (flora.scrubpatch && h1 < 0.4) { const s = 0.75 + h2 * 0.4, I = flora.scrubpatch; I.put(I.next(), x + 0.5, 0, y + 0.5, h2 * 6.283, s, s * (0.85 + h1 * 0.4), s); }
+        else if (flora.shrub) { const s = 0.7 + h1 * 0.6, I = flora.shrub; I.put(I.next(), x + 0.25 + h2 * 0.5, 0, y + 0.25 + h1 * 0.5, h2 * 6.283, s, s, s); }
+      } else if (cell > 0.3 && cell < 0.36 && h3 > 0.5 && h3 < 0.5 + 0.012 * fade) { // a dead tree or old bones out in the open desert
+        desertRelic(x + 0.5, y + 0.5, h1, h2);
+      } else if (flora.deadpalm && cell > 0.8 && h3 > 0.3 && h3 < 0.06 * fade + 0.3) { // a fallen palm among the outer groves
+        const s = 0.8 + h1 * 0.3, I = flora.deadpalm; I.put(I.next(), x + 0.5, 0, y + 0.5, h2 * 6.283, s, s, s);
+      }
+    }
+    if (flora.arch) { // sandstone arches stand out in the desert beyond the edge: a few per side, 5..11 tiles out
+      const I = flora.arch;
+      for (let side = 0; side < 4; side++) for (let k = 0; k < 4; k++) {
+        const h = hash(side * 31 + k * 7 + 11, k * 13 + side * 5 + 3); if (h > 0.6) continue;
+        const along = (k + 0.25 + hash(k + 50, side + 70) * 0.5) / 4, out = 5 + hash(side + 90, k + 40) * 6;
+        const x = side === 0 ? -out : side === 1 ? MAP_W + out : along * MAP_W, y = side === 2 ? -out : side === 3 ? MAP_H + out : along * MAP_H;
+        const s = 0.85 + h * 0.4; I.put(I.next(), x, -0.05, y, hash(k + 3, side + 9) * 6.283, s, s * (0.9 + h * 0.2), s);
+      }
+    }
+  }
+  // a palm-tile kind that loaded and isn't switched off (falls back to the date palm); null when none can be drawn
+  const palmKind = (k) => { if (!flora[k] || declined('props', k)) k = 'palm'; return flora[k] && !declined('props', k) ? k : null; };
+  function desertRelic(x, z, h1, h2) { // the bleached dead tree, or (rarer) a skeleton half-buried in the sand
+    const kind = h1 < 0.62 ? 'deadtree' : 'skeleton', I = flora[kind]; if (!I || declined('props', kind)) return;
+    const s = kind === 'deadtree' ? 0.8 + h2 * 0.45 : 0.85 + h2 * 0.3; I.put(I.next(), x, kind === 'skeleton' ? -0.05 : 0, z, h2 * 6.283, s, s, s);
+  }
+  // ---------- ruins, cliffs, bazaar goods, stumps (Fab scans) ----------
+  // Where the ruins and the cliffs stand is worked out once per map, so nothing jumps about when something is built;
+  // a piece only disappears while a building stands on it. Pure scenery: the sim knows nothing of it.
+  const RUINS = [ // [prop, dx, dz, yaw, scale]
+    [['ruinarch', 0, 0, 0, 1], ['ruinpillar', -1.75, 0.5, 0.3, 1], ['ruinfallen', 1.6, 1.1, 0.5, 1], ['ruinstairs', 0, 1.35, 0, 0.95], ['ruinpillar', 1.8, -0.2, 1.8, 0.8]],
+    [['ruinpillar', -1.7, -0.6, 0, 1], ['ruinpillar', -0.5, -0.7, 1.6, 0.92], ['ruinpillar', 0.75, -0.6, 3.1, 1.04], ['ruinfallen', 0.5, 0.9, 1.1, 1], ['ruinwall', -1.5, 1, 0.2, 1]],
+    [['ruinstairs', 0, 0, 0, 1.15], ['ruinwall', -1.4, -0.9, 0, 1.1], ['ruinwall', 1.4, -0.9, -Math.PI / 2, 1.1], ['ruinpillar', -1.1, 1.1, 0.8, 0.9], ['ruinfallen', 1.3, 1.2, 2.2, 0.9]],
+  ];
+  let sceneryFor = null, ruinSites = [], cliffSites = [], duneSites = []; const onDune = new Set(); // tiles under a standing dune: no grass or scrub poking through
+  // Dunes, sculpted here: a sand ridge across the wind with a long gentle windward slope, a sharp crest and a short steep
+  // slip face on the lee; a crescent's horns trail downwind. The rim runs out to nothing, so the foot meets the ground.
+  // [half length, half breadth, height, horn bend] in tiles; the footprint test in planScenery uses the first two
+  const DUNE = { dune: [3.2, 1.8, 1.0, 0.45], dune2: [4.4, 1.45, 0.8, 0.12], dune3: [1.9, 1.2, 0.55, 0.3] };
+  function duneGeometry([hl, hb, H, bend], seed) {
+    const NX = 48, NZ = 26, pos = new Float32Array((NX + 1) * (NZ + 1) * 3), idx = [];
+    const wob = (u) => Math.sin(u * 5.1 + seed) * 0.5 + Math.sin(u * 11.7 + seed * 2.3) * 0.25;
+    for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
+      const u = -1 + 2 * i / NX, v = -1 + 2 * j / NZ, k = (j * (NX + 1) + i) * 3;
+      const vc = 0.5 + bend * u * u * 0.4 + wob(u) * 0.04; // the crest line, bent downwind at the ends
+      const amp = Math.pow(Math.max(0, 1 - u * u), 1.25) * (1 + wob(u * 0.7 + 1.3) * 0.12);
+      let prof;
+      if (v < vc) { const t = (v + 1) / (vc + 1); prof = 0.5 * t * t * (3 - 2 * t) + 0.5 * Math.pow(t, 1.3); } // windward: a long rise to a sharp crest
+      else { const t = (v - vc) / (1 - vc); prof = Math.pow(1 - t, 1.25) * (1 - 0.25 * t * (1 - t)); } // lee: a short, straight slip face
+      pos[k] = u * hl; pos[k + 1] = H * amp * prof; pos[k + 2] = v * hb;
+    }
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere(); return g;
+  }
+  function planScenery(state) {
+    const t = state.map.terrain, ore = state.map.ore; sceneryFor = state.map; ruinSites = []; cliffSites = []; duneSites = [];
+    const at = (x, y) => (x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? t[y * MAP_W + x] : -1), C = 17;
+    for (let cy = 0; cy * C < MAP_H; cy++) for (let cx = 0; cx * C < MAP_W; cx++) for (let k = 0; k < 7; k++) {
+      const x = cx * C + Math.floor(hash(cx * 7 + k * 31 + 3, cy * 11 + 5) * C), y = cy * C + Math.floor(hash(cy * 13 + k * 17 + 9, cx * 5 + 2) * C);
+      let ok = (state.lords || []).every((l) => Math.hypot(l.x - x, l.y - y) > 12);
+      for (let dy = -3; ok && dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (at(x + dx, y + dy) !== TERRAIN.SAND) { ok = false; break; }
+      if (!ok || ruinSites.some((r) => Math.hypot(r.x - x, r.y - y) < 12)) continue;
+      const h = hash(x + 5, y + 8); ruinSites.push({ x: x + 0.5, y: y + 0.5, kind: Math.floor(h * 2.999), yaw: hash(y + 2, x + 6) * 6.283 }); break;
+    }
+    const used = new Set(), mass = new Int32Array(t.length), size = [0]; // mass: which run of connected rock a tile belongs to
+    for (let i = 0; i < t.length; i++) if (t[i] === TERRAIN.ROCK && !mass[i]) {
+      const id = size.length, q = [i]; size.push(0); mass[i] = id;
+      while (q.length) { const j = q.pop(), jx = j % MAP_W; size[id]++; for (const [k, ok] of [[j - 1, jx > 0], [j + 1, jx < MAP_W - 1], [j - MAP_W, j >= MAP_W], [j + MAP_W, j + MAP_W < t.length]]) if (ok && t[k] === TERRAIN.ROCK && !mass[k]) { mass[k] = id; q.push(k); } }
+    }
+    for (let y = 1; y < MAP_H - 1; y++) for (let x = 1; x < MAP_W - 1; x++) {
+      let ok = true;
+      if (size[mass[y * MAP_W + x]] < 45) continue; // only the long rock walls and big massifs: the small outcrops stay as they are
+      const tiles = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const i = (y + dy) * MAP_W + x + dx; if (t[i] !== TERRAIN.ROCK || used.has(i) || ore && ore[i]) ok = false; tiles.push(i); }
+      if (!ok) continue;
+      for (const i of tiles) used.add(i);
+      const run = (ax, ay) => { let n = 0; for (const s of [1, -1]) for (let k = 2; k < 6 && at(x + ax * k * s, y + ay * k * s) === TERRAIN.ROCK; k++) n++; return n; };
+      cliffSites.push({ x: x + 0.5, y: y + 0.5, tiles, along: run(1, 0) >= run(0, 1) ? 0 : Math.PI / 2, h: hash(x + 21, y + 33) });
+    }
+    // dunes: open sand only, clear of the lords' homes, the ruins and anything wet or green; all laid along one wind
+    const wind = 2.16 + (hash(MAP_W + 3, MAP_H + 7) - 0.5) * 0.4, D = 13; // the windward slopes face the sun (see applyCamera), the slip faces lie in shade
+    for (let cy = 0; cy * D < MAP_H; cy++) for (let cx = 0; cx * D < MAP_W; cx++) for (let k = 0, got = 0; k < 6 && got < 2; k++) {
+      const x = cx * D + Math.floor(hash(cx * 19 + k * 7 + 41, cy * 3 + 77) * D), y = cy * D + Math.floor(hash(cy * 23 + k * 11 + 13, cx * 29 + 4) * D);
+      const h = hash(x + 61, y + 19), kind = h < 0.45 ? 'dune' : h < 0.75 ? 'dune2' : 'dune3', sc = 0.85 + hash(y + 3, x + 71) * 0.4;
+      const yaw = wind + (hash(x + 9, y + 99) - 0.5) * 0.45, [hl, hb] = DUNE[kind], c = Math.cos(yaw), s = Math.sin(yaw);
+      if ((state.lords || []).some((l) => Math.hypot(l.x - x, l.y - y) < 13) || ruinSites.some((r) => Math.hypot(r.x - x, r.y - y) < 7) || duneSites.some((d) => Math.hypot(d.x - x, d.y - y) < 5.5)) continue;
+      const tiles = []; let ok = true;
+      for (let dy = -5; ok && dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) {
+        const u = (dx * c - dy * s) / (hl * sc + 0.9), v = (dx * s + dy * c) / (hb * sc + 0.9); if (u * u + v * v > 1) continue; // the footprint plus a tile of sand round it
+        const q = at(x + dx, y + dy); if (q !== TERRAIN.SAND || ore && ore[(y + dy) * MAP_W + x + dx]) { ok = false; break; }
+        if ((dx * c - dy * s) ** 2 / (hl * sc) ** 2 + (dx * s + dy * c) ** 2 / (hb * sc) ** 2 <= 1) tiles.push((y + dy) * MAP_W + x + dx);
+      }
+      if (!ok || !tiles.length) continue;
+      duneSites.push({ x: x + 0.5, y: y + 0.5, kind, yaw, sc, rise: 0.8 + hash(x + 5, y + 55) * 0.4, tiles }); got++;
+    }
+  }
+  const GOODS_SETS = [ // [prop, dx, dz, y, yaw, scale] round a spot beside the building
+    [['bzrug', 0, 0, 0.004, 0, 1], ['bzpot', -0.2, -0.08, 0.02, 0, 0.9], ['bzbasket', 0.04, 0.06, 0.02, 1, 1], ['bzlamp', 0.24, -0.08, 0.02, 0, 0.8]],
+    [['bzcrate', 0, 0, 0, 0.15, 1], ['bzcrate', 0.03, 0.01, 0.155, 0.5, 0.85], ['bzsack', 0.3, 0.04, 0, 0.4, 1], ['bzsack', -0.29, 0.05, 0, 2.2, 0.9]],
+    [['bzpot', 0, 0, 0, 0, 1.15], ['bzpot', 0.22, 0.07, 0, 1, 0.85], ['bzpot', -0.2, 0.08, 0, 2, 0.95], ['bzbasket', 0.02, 0.24, 0, 0, 0.95]],
+    [['bzsack', 0, 0, 0, 0, 1.05], ['bzsack', 0.2, 0.06, 0, 1.4, 0.9], ['bzbasket', -0.22, 0.1, 0, 0, 1.05], ['bzpot', -0.06, 0.22, 0, 0, 0.75]],
+  ];
+  const GOODS_AT = { market: 4, bazaar: 8, granary: 3, keep: 4 }; // how many sets stand round each
+  function dressScenery(state, at) {
+    const occ = state.map.occ, put = (n, x, y, z, yaw, s, sy = s, sz = s) => { const I = flora[n]; if (I && !declined('props', n)) I.put(I.next(), x, y, z, yaw, s, sy, sz); };
+    const free = (x, y) => { const q = at(x, y); return (q === TERRAIN.SAND || q === TERRAIN.FERTILE) && !occ[y * MAP_W + x]; };
+    for (const r of ruinSites) {
+      const c = Math.cos(r.yaw), s = Math.sin(r.yaw);
+      for (const [n, dx, dz, yaw, k] of RUINS[r.kind]) { const x = r.x + dx * c + dz * s, z = r.y - dx * s + dz * c; if (free(Math.floor(x), Math.floor(z))) put(n, x, -0.04, z, r.yaw + yaw, k); }
+    }
+    onDune.clear();
+    for (const d of duneSites) if (flora[d.kind] && d.tiles.every((i) => !occ[i])) for (const i of d.tiles) onDune.add(i);
+    for (const d of duneSites) if (d.tiles.every((i) => !occ[i])) put(d.kind, d.x, -0.015, d.y, d.yaw, d.sc, d.sc * d.rise, d.sc);
+    for (const c of cliffSites) { if (!cliffUp(c, occ)) continue; const n = c.h < 0.5 && flora.cliff2 ? 'cliff2' : 'cliff', k = 0.94 + (c.h * 7 % 1) * 0.14; put(n, c.x, -0.12, c.y, c.along + (c.h * 3 % 1 < 0.5 ? Math.PI : 0), k, k * (0.72 + (c.h * 5 % 1) * 0.3), k * 1.45); }
+    for (const b of state.buildings.values()) {
+      const n = GOODS_AT[b.type]; if (!n) continue;
+      const w = b.w || BUILDINGS[b.type].w, h = b.h || BUILDINGS[b.type].h, spots = [];
+      for (let k = 0; k < w; k++) { spots.push([b.x + k + 0.5, b.y - 0.3, Math.PI, b.x + k, b.y - 1], [b.x + k + 0.5, b.y + h + 0.3, 0, b.x + k, b.y + h]); }
+      for (let k = 0; k < h; k++) { spots.push([b.x - 0.3, b.y + k + 0.5, -Math.PI / 2, b.x - 1, b.y + k], [b.x + w + 0.3, b.y + k + 0.5, Math.PI / 2, b.x + w, b.y + k]); }
+      const key = (p) => hash(p[3] * 3 + 11, p[4] * 7 + 5), pick = spots.sort((p, q) => key(p) - key(q)).slice(0, n); // fixed spots, so a new neighbour hides one set instead of shuffling them all
+      pick.forEach(([x, z, yaw, tx, ty], i) => {
+        if (!free(tx, ty)) return; const c = Math.cos(yaw), s = Math.sin(yaw);
+        for (const [m, dx, dz, y, ry, k] of GOODS_SETS[(i + b.x + b.y) % GOODS_SETS.length]) put(m, x + dx * c + dz * s, y, z - dx * s + dz * c, yaw + ry, k);
+      });
+    }
+    for (const [i] of state.palms || []) { // felled palms: the stump where the trunk stood, often the log beside it
+      const x = i % MAP_W, y = (i / MAP_W) | 0; if (at(x, y) !== TERRAIN.SAND || occ[i]) continue;
+      const h1 = hash(x, y), h2 = hash(y + 91, x + 17), px = x + 0.35 + h2 * 0.3, pz = y + 0.35 + h1 * 0.3, k = 0.85 + h1 * 0.3;
+      put('palmstump', px, -0.02, pz, h2 * 6.283, k, k * 1.7, k);
+      if (hash(x * 3 + 7, y * 5 + 1) < 0.65) { const a = h1 * 6.283; put('palmlog', px + Math.cos(a) * 0.2 - Math.sin(a) * 0.4, 0, pz - Math.sin(a) * 0.2 - Math.cos(a) * 0.4, a, 0.95, 0.5, 0.5); }
+    }
+  }
+  const cliffUp = (c, occ) => flora.cliff && !declined('props', 'cliff') && c.tiles.every((i) => !occ[i]);
+  let floraBuildings = -1;
+  function rebuildFlora(state) {
+    const t = state.map.terrain, tr = state.map.trees, occ = state.map.occ;
+    palms.begin(); rocks.begin(); if (flora) for (const k in flora) flora[k].begin();
+    const at = (x, y) => (x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? t[y * MAP_W + x] : -1);
+    const palmsNear = (x, y) => { let n = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (at(x + dx, y + dy) === TERRAIN.PALM) n++; return n; };
+    const freeAround = (x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const q = at(x + dx, y + dy); if (q !== TERRAIN.SAND && q !== TERRAIN.FERTILE || occ[(y + dy) * MAP_W + x + dx]) return false; } return true; };
+    const shore = (x, y) => { let land = 0, wet = 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = at(x + dx, y + dy); if (q === TERRAIN.WATER) wet++; else if (q >= 0) land++; } return land >= 1 && wet >= 1; };
+    const wetNear = (x, y) => { for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (at(x + dx, y + dy) === TERRAIN.WATER) return true; return false; };
+    const covered = new Set(); // rock tiles under a cliff's spine need no boulders of their own; they still gather round its foot
+    if (flora && flora.ruinpillar) { if (sceneryFor !== state.map) planScenery(state); for (const c of cliffSites) if (cliffUp(c, occ)) for (const k of c.along ? [1, 4, 7] : [3, 4, 5]) covered.add(c.tiles[k]); dressScenery(state, at); }
+    const fert = (x, y) => { for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const q = t[(y + dy) * MAP_W + (x + dx)]; if (q === TERRAIN.FERTILE || q === TERRAIN.WATER) return true; } return false; };
+    for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+      const i = y * MAP_W + x, h1 = hash(x, y), h2 = hash(y + 91, x + 17), h3 = hash(x * 3 + 7, y * 5 + 1);
+      if (onDune.has(i)) continue;
+      if (t[i] === TERRAIN.PALM) {
+        const grow = 0.6 + 0.4 * Math.min(1, tr[i] / 24);
+        if (flora) {
+          const oasis = x > 1 && y > 1 && x < MAP_W - 2 && y < MAP_H - 2 && fert(x, y);
+          const kind = palmKind(!oasis && h3 < 0.4 ? 'palm2' : h3 > 0.8 ? 'palmcluster' : h3 > 0.5 ? 'palm2' : 'palm');
+          if (kind) { const s = (0.8 + h1 * 0.35) * grow, I = flora[kind]; I.put(I.next(), x + 0.35 + h2 * 0.3, 0, y + 0.35 + h1 * 0.3, h2 * 6.283, s, s * (0.92 + h2 * 0.16), s); }
+        } else {
+          const s = (0.75 + h1 * 0.5) * grow;
+          palms.put(palms.next(), x + 0.3 + h2 * 0.4, 0, y + 0.3 + h1 * 0.4, h2 * 6.283, s, s * (0.9 + h2 * 0.3), s);
+        }
+      } else if (t[i] === TERRAIN.ROCK && !occ[i] && !covered.has(i)) { // no outcrop prop under a quarry / iron mine
+        if (flora && flora.rock) {
+          if (flora.orenode && state.map.ore && state.map.ore[i]) { // iron ore deposit: where iron mines go
+            const s = 0.82 + h3 * 0.3, I = flora.orenode;
+            I.put(I.next(), x + 0.5 + (h2 - 0.5) * 0.2, -0.04, y + 0.5 + (h1 - 0.5) * 0.2, h1 * 6.283, s, s * (0.6 + h2 * 0.3), s);
+          } else if (flora.rock) {
+            const s = 0.75 + h3 * 0.6, I = flora.rock;
+            I.put(I.next(), x + 0.5 + (h2 - 0.5) * 0.3, -0.05, y + 0.5 + (h1 - 0.5) * 0.3, h1 * 6.283, s, s * (0.65 + h2 * 0.7), s);
+          }
+        } else {
+          const s = 0.9 + h1 * 0.7;
+          rocks.put(rocks.next(), x + 0.35 + h2 * 0.3, 0, y + 0.35 + h1 * 0.3, h1 * 6.283, s, s * (0.7 + h2 * 0.8), s);
+        }
+      } else if (flora && (t[i] === TERRAIN.FERTILE || t[i] === TERRAIN.SAND && wetNear(x, y)) && !occ[i] && h3 > 0.68 && !declined('props', 'grass')) { // grass tufts on the oasis ground and along the water
+        const strip = flora.grassstrip && h1 < 0.35, I = strip ? flora.grassstrip : flora.grass;
+        if (I) { const s = strip ? 0.75 + h2 * 0.35 : 0.8 + h2 * 0.55; I.put(I.next(), x + 0.2 + h2 * 0.6, 0, y + 0.2 + h1 * 0.6, h1 * 6.283, s, s * (strip ? 0.65 : 0.85 + h3 * 0.3), s); }
+      } else if (flora && t[i] === TERRAIN.WATER && !occ[i] && h3 >= 0.16 && h3 < 0.62 && shore(x, y) && !declined('props', 'reeds')) { // reeds and cattails in the shallows
+        const I = flora.cattails && h1 < 0.35 ? flora.cattails : flora.reeds;
+        if (I) { const s = 0.75 + h2 * 0.5; I.put(I.next(), x + 0.25 + h2 * 0.5, -0.12, y + 0.25 + h1 * 0.5, h2 * 6.283, s, s * (0.9 + h1 * 0.3), s); }
+      } else if (flora && t[i] === TERRAIN.SAND && !occ[i] && h3 > 0.9 && h3 < 0.906 && !wetNear(x, y) && palmsNear(x, y) === 0 && freeAround(x, y)) { // now and then a dead tree or old bones on the open sand
+        desertRelic(x + 0.5, y + 0.5, h1, h2);
+      } else if (flora && t[i] === TERRAIN.SAND && !occ[i] && h3 > 0.955 && !declined('props', 'shrub')) { // decorative desert scrub
+        if (flora.scrubpatch && h1 < 0.4) { // dry grass and saltbush
+          const s = 0.75 + h2 * 0.4, I = flora.scrubpatch; I.put(I.next(), x + 0.5, 0, y + 0.5, h2 * 6.283, s, s * (0.85 + h1 * 0.4), s);
+        } else if (flora.shrub) {
+          const s = 0.7 + h1 * 0.6, I = flora.drygrass && h2 < 0.3 ? flora.drygrass : flora.shrub2 && h2 > 0.65 ? flora.shrub2 : flora.shrub;
+          I.put(I.next(), x + 0.25 + h2 * 0.5, 0, y + 0.25 + h1 * 0.5, h2 * 6.283, s, s, s);
+        }
+      } else if (flora && flora.palmlog && t[i] === TERRAIN.SAND && !occ[i] && h3 > 0.93 && h3 < 0.945 && palmsNear(x, y) >= 2 && freeAround(x, y)) { // a fallen palm at the edge of a grove: its stump and the trunk beside it
+        const a = h2 * 6.283, k = 0.85 + h1 * 0.3, S = flora.palmstump, L = flora.palmlog;
+        if (S) S.put(S.next(), x + 0.4, -0.02, y + 0.4, a, k, k * 1.7, k);
+        L.put(L.next(), x + 0.4 + Math.cos(a) * 0.2 - Math.sin(a) * 0.4, 0, y + 0.4 - Math.sin(a) * 0.2 - Math.cos(a) * 0.4, a, 1, 0.55, 0.55);
+      } else if (flora && flora.shorerocks && t[i] === TERRAIN.WATER && !occ[i] && h3 < 0.16 && shore(x, y)) { // boulders standing in the shallows
+        const s = 0.7 + h1 * 0.45, I = flora.shorerocks; I.put(I.next(), x + 0.5, -0.16, y + 0.5, h2 * 6.283, s, s * (0.85 + h2 * 0.3), s);
+      }
+    }
+    // world-edge rule: no scenery is placed past the edge of the world any more (outerScenery is kept but not called)
+    palms.end(); rocks.end(); if (flora) for (const k in flora) flora[k].end();
+    floraBuildings = state.buildings.size;
+  }
+
+  // ---------- buildings ----------
+  const bRecs = new Map(); // id -> {mesh, b}
+  const walls = new Inst(scene, wallCoreGeometry(), new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: true }), 512, { cast: true, receive: true, color: true });
+  const arms = new Inst(scene, wallArmGeometry(), walls.mat, 1024, { cast: true, receive: true, color: true });
+  const palMat = new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: true });
+  const palCore = new Inst(scene, palisadeCoreGeometry(), palMat, 256, { cast: true, receive: true }), palArm = new Inst(scene, palisadeArmGeometry(), palMat, 512, { cast: true, receive: true });
+  const growing = [];
+  const _wc = [new THREE.Color(WALL_TINT[0]), new THREE.Color(WALL_TINT[1])];
+  let mapVersionSeen = -1, stateSeen = null;
+  const DIRS = [[1, 0, 0], [0, 1, -Math.PI / 2], [-1, 0, Math.PI], [0, -1, Math.PI / 2]]; // dx, dy(sim), yaw
+  // Tripo models (loaded async). Until they arrive (or if they fail) the gray-box shapes are used.
+  let mWalls = null, towerTop = TOWER_TOP, watchTop = 3.1, bastionTop = 1.5, keepTop = 1.6, arkTop = 2.2, arkH = 0; // watchtower: balcony floor; bastion: roof deck (both set from the model)
+  let unitsReady = false; const unitsReadyCbs = []; // UI waits on this to swap gray-box unit thumbnails for real portraits
+  const buildingModelsIn = () => { // heights and roof platforms of whichever building models have arrived
+    for (const t in BUILDINGS) { const m = getModel(t); if (m) BUILDING_H[t] = m.height; }
+    const tw = getModel('tower'); if (tw) towerTop = tw.platform;
+    const wt = getModel('watchtower'); if (wt) watchTop = wt.platform;
+    const bs = getModel('bastion'); if (bs) bastionTop = bs.platform;
+    const kp = getModel('keep'); if (kp) keepTop = kp.platform;
+    const ak = getModel('arkkeep'); if (ak) { arkTop = ak.platform; arkH = ak.height; }
+  };
+  // second-wave building models: syncBuildings swaps each gray box for its model on the next frame (rec.real)
+  const setupUnits = () => { // Tripo characters: one instanced mesh per pose frame and owner, for every kind that has arrived
+    for (const kind in UNITS) {
+      const um = getUnitModel(kind); if (!um || uModel[kind]) continue;
+      const fr = { sync: um.sync, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], um.mat[o], 64, { cast: true }));
+      uModel[kind] = fr;
+      const rm = um.mount && getUnitModel(kind + '@rider'); // mounted kinds: the soldier riding it, drawn on the saddle
+      if (rm) { const rr = { attack: rm.attack, n: Object.keys(rm.frames) }; for (const f in rm.frames) rr[f] = [0, 1].map((o) => new Inst(scene, rm.frames[f], rm.mat[o], 64, { cast: true })); fr.mount = um.mount; uModel[kind + '@rider'] = rr; fr.rider = rr; }
+    }
+  };
+  const allUnitsIn = () => {
+    setupUnits();
+    { // the trebuchet packed on its wagon (Age of Empires style): drawn instead of the engine while it travels
+      const pm = getUnitModel('trebuchet@packed');
+      if (pm) { const fr = { sync: null, nv: 1, walk: pm.walk, attack: pm.attack, work: pm.work, sets: pm.sets || {}, mount: null, snap: null, n: Object.keys(pm.frames) }; for (const f in pm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, pm.frames[f], pm.mat[o], 32, { cast: true })); uModel['trebuchet@packed'] = fr; }
+      const tm = getUnitModel('slave@torch'); // a slave running with a torch
+      if (tm) { const fr = { sync: null, nv: 1, walk: tm.walk, attack: tm.attack, work: tm.work, sets: {}, mount: null, snap: tm.snap || null, n: Object.keys(tm.frames) }; for (const f in tm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, tm.frames[f], tm.mat[o], 32, { cast: true })); uModel['slave@torch'] = fr; }
+    }
+    unitsReady = true; for (const cb of unitsReadyCbs.splice(0)) { try { cb(); } catch (e) { console.warn('units-ready callback', e); } }
+    buildUnitLods().then(() => { // light bodies for units away from the camera (render-assets buildUnitLods)
+      for (const k in uModel) {
+        const um = getUnitModel(k); if (!um || !um.lo) continue;
+        const lo = {}; for (const f in um.lo) lo[f] = [0, 1].map((o) => new Inst(scene, um.lo[f], um.mat[o], 64, { cast: true }));
+        uModel[k].lo = lo;
+      }
+    }).catch((e) => console.warn('unit LOD unavailable', e));
+  };
+  loadModels(undefined, () => buildingModelsIn(), renderer, allUnitsIn).then((ok) => {
+    if (!ok) return;
+    const w = getModel('wall');
+    if (w) { // modular wall kit cut from the one Tripo segment (see rebuildWalls)
+      const parts = wallKit(w.geo);
+      mWalls = {};
+      for (const k in parts) mWalls[k] = [0, 1].map((o) => new Inst(scene, parts[k], w.mat[o], k === 'crest' ? 1024 : 512, { cast: true, receive: true }));
+    }
+    buildingModelsIn();
+    setupUnits();
+    const cfm = getCampfire();
+    if (cfm) { // downloaded stone ring + logs replace the primitive stand-ins; flames, embers and light stay
+      for (const o of fire.children.filter((c) => c.userData.proc)) fire.remove(o);
+      const m = new THREE.Mesh(cfm.geo, cfm.mat); m.castShadow = true; m.receiveShadow = true; fire.add(m);
+    }
+    const rk = getProp('rock');
+    if (rk) { // catapult boulders: our Tripo desert rock, shrunk to a 0.28-tile stone
+      const g = rk.geo.clone(); g.computeBoundingBox(); const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+      g.translate(-c.x, -c.y, -c.z); const k = 0.28 / Math.max(sz.x, sz.y, sz.z); g.scale(k, k, k);
+      scene.remove(stones.mesh); stones = new Inst(scene, g, rk.mat, 32, { cast: true });
+    }
+    const np = getProp('naphthapot');
+    if (np) { const g = np.geo.clone(); g.translate(0, -0.2, 0); pots = new Inst(scene, g, np.mat, 32, { cast: true }); }
+    if (getProp('palm')) { // nature props: any that loaded (a missing kind falls back in rebuildFlora)
+      flora = {};
+      const caps = { palm: 700, palm2: 600, palmcluster: 400, rock: 1400, shrub: 900, shrub2: 900, drygrass: 700, grass: 900, grassstrip: 500, reeds: 500, cattails: 400, deadtree: 64, skeleton: 32 }; // capacity covers the world plus the scenery around it
+      const flat = { shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, reeds: 1, cattails: 1, skeleton: 1 }; // too low to cast a shadow worth its cost
+      for (const n in caps) { const pr = getProp(n); if (pr) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, caps[n], { cast: !flat[n], receive: n === 'rock' || n === 'skeleton' }); }
+      const ore = getProp('orenode'); if (ore) flora.orenode = new ChunkInst(scene, ore.geo, ore.mat, 256, { cast: true, receive: true }); // iron ore deposits (state.map.ore)
+      for (const n of ['arch', 'scrubpatch', 'deadpalm', 'shorerocks']) { // Meshy nature props (see render-assets NATURE_SIZES)
+        const pr = getProp(n); if (pr && !declined('props', n)) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, n === 'arch' ? 32 : 400, { cast: n !== 'scrubpatch', receive: n === 'arch' || n === 'shorerocks' });
+      }
+      for (const n of ['ruinarch', 'ruinpillar', 'ruinfallen', 'ruinstairs', 'ruinwall', 'cliff', 'cliff2', 'bzpot', 'bzrug', 'bzbasket', 'bzcrate', 'bzsack', 'bzlamp', 'palmstump', 'palmlog']) {
+        const pr = getProp(n); if (pr) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, n.startsWith('palm') ? 256 : 64, { cast: n !== 'bzrug', receive: true });
+      }
+      if (terrain.duneMat && !declined('props', 'dune')) Object.keys(DUNE).forEach((n, k) => { flora[n] = new ChunkInst(scene, duneGeometry(DUNE[n], k * 2.7 + 1), terrain.duneMat, 200, { cast: false, receive: true }); });
+      mapVersionSeen = -1; // repaint flora with the new props
+      // thin-leaved plants lose some frond width when simplified, so they switch only far off, where they are a few pixels
+      const FOLIAGE = { palm: 1, palm2: 1, palmcluster: 1, shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, reeds: 1, cattails: 1, deadtree: 1, scrubpatch: 1, deadpalm: 1 };
+      buildPropLods().then(() => { for (const n in flora) { const pr = getProp(n); if (pr && pr.lo && flora[n].setLod) flora[n].setLod(pr.lo, FOLIAGE[n] ? 55 : null); } })
+        .catch((e) => console.warn('prop LOD unavailable', e));
+    }
+    for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
+    bRecs.clear(); // next frame re-creates every building with the new models
+  });
+
+  // Stronghold-style adaptive walls: every wall tile looks at its neighbours and picks pieces from a kit
+  // cut out of the Tripo segment (1.02 long on X, 0.43 thick on Z, walkway at ~1.04, merlons above WALL_CRENEL):
+  //  full   - the whole segment (isolated tile, straight run, wall end)
+  //  half   - centre -> +X half, rotated toward each connected neighbour (corners, T, crosses, diagonals)
+  //  core   - the 0.44 x 0.44 centre block, placed twice (0 and 90 deg) so a junction has merlons all round
+  //  body   - the plain masonry below the wall-walk, stretched over the whole tile for thick (2+ wide) walls
+  //  crest  - wall-walk + merlons, moved to the outer edges of a thick wall; a paved floor fills the middle
+  const WALL_CRENEL = 1.06, WALL_HALF_T = 0.215, WALK_Y = 0.9, CREST_HALF_T = 0.17, CAP_Y = 1.035;
+  // paved wall-walk on thick walls: a small procedural flagstone texture in the wall's sandstone
+  const wallFloor = new Inst(scene, (() => { const g = new THREE.PlaneGeometry(1.0, 1.0); g.rotateX(-Math.PI / 2); return g; })(),
+    new THREE.MeshLambertMaterial({ map: (() => {
+      const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+      x.fillStyle = '#5f4630'; x.fillRect(0, 0, 128, 128);
+      let sd = 7; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+      for (let r = 0; r < 4; r++) for (let i = -1; i < 4; i++) { // running-bond flagstones of uneven tone
+        const o = (r % 2) * 16, l = 0.72 + rnd() * 0.3, w = 28 + Math.round(rnd() * 2);
+        x.fillStyle = `rgb(${Math.round(186 * l)},${Math.round(150 * l)},${Math.round(104 * l)})`;
+        x.fillRect(i * 32 + o + 2, r * 32 + 2, w, 28);
+      }
+      for (let k = 0; k < 2200; k++) { const v = rnd(); x.fillStyle = v < 0.5 ? 'rgba(60,40,20,0.10)' : 'rgba(255,235,200,0.08)'; x.fillRect(rnd() * 128, rnd() * 128, 1 + rnd() * 2, 1 + rnd() * 2); }
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+    })() }), 512, { receive: true });
+  function wallKit(geo) {
+    const p = geo.attributes.position, ix = geo.index.array;
+    const cut = (keep) => {
+      const out = [];
+      for (let t = 0; t < ix.length; t += 3) {
+        const a = ix[t], b = ix[t + 1], c = ix[t + 2];
+        const x = (p.getX(a) + p.getX(b) + p.getX(c)) / 3, y = (p.getY(a) + p.getY(b) + p.getY(c)) / 3, z = (p.getZ(a) + p.getZ(b) + p.getZ(c)) / 3;
+        if (keep(x, y, z)) out.push(a, b, c);
+      }
+      const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
+      g.setIndex(out); g.computeBoundingSphere(); return g;
+    };
+    return {
+      full: geo,
+      half: cut((x) => x > -0.02),
+      core: cut((x) => Math.abs(x) < WALL_HALF_T + 0.01),
+      body: cut((x, y) => y < WALK_Y),
+      crest: cut((x, y) => y >= WALK_Y),
+      // the same pieces without merlons: the battlement opens where stairs come up onto the wall
+      fullFlat: cut((x, y) => y <= WALL_CRENEL),
+      halfFlat: cut((x, y) => x > -0.02 && y <= WALL_CRENEL),
+      coreFlat: cut((x, y) => Math.abs(x) < WALL_HALF_T + 0.01 && y <= WALL_CRENEL),
+    };
+  }
+  const ORTH = [[1, 0], [0, 1], [-1, 0], [0, -1]], DIAG = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+  function wallAt(state, x, y, owner) { const b = connAt(state, x, y, owner); return b && b.type === 'wall' ? b : null; }
+  // part of a 2x2 block of walls -> rendered as one solid, walkable-looking mass (thick wall)
+  function thickWall(state, b) {
+    for (const [dx, dy] of DIAG) if (wallAt(state, b.x + dx, b.y, b.owner) && wallAt(state, b.x, b.y + dy, b.owner) && wallAt(state, b.x + dx, b.y + dy, b.owner)) return true;
+    return false;
+  }
+  // stairs: the direction their steps rise in, from b.rot (see placeBuilding)
+  const STAIR_DIR = [[1, 0], [0, -1], [-1, 0], [0, 1]];
+  let stairTo = new Map(); // wall tile "x,y" -> [[dx,dy] toward each stairs that climbs onto it]
+  function collectStairs(state) {
+    stairTo = new Map();
+    for (const b of state.buildings.values()) {
+      if (b.type !== 'stairs') continue;
+      const [dx, dy] = STAIR_DIR[(b.rot || 0) & 3], k = (b.x + dx) + ',' + (b.y + dy);
+      if (!stairTo.has(k)) stairTo.set(k, []); stairTo.get(k).push([-dx, -dy]);
+    }
+  }
+  // how a thin wall tile is drawn: a whole segment along one axis, or a junction (core + halves)
+  function wallShape(state, b) {
+    const conn = ORTH.filter(([dx, dy]) => connAt(state, b.x + dx, b.y + dy, b.owner));
+    const diag = DIAG.filter(([dx, dy]) => wallAt(state, b.x + dx, b.y + dy, b.owner)
+      && !connAt(state, b.x + dx, b.y, b.owner) && !connAt(state, b.x, b.y + dy, b.owner)); // diagonal runs join corner to corner
+    const has = (dx, dy) => conn.some((c) => c[0] === dx && c[1] === dy);
+    const ew = has(1, 0) || has(-1, 0), ns = has(0, 1) || has(0, -1);
+    return { conn, diag, ns, full: !diag.length && !(ew && ns) };
+  }
+  // how far past the edge of its tile the top step must reach to sink into what it leads onto.
+  // Measured on the Tripo meshes: above knee height the wall face is ~0.14 from the wall's centre line (its flared
+  // base is wider), a thick wall's face sits ~0.08 inside its tile, and the tower ~0.3 inside its plot at step height.
+  // Each reach includes a little overlap so the join hides inside the masonry.
+  function stairReach(state, b) {
+    const [dx, dy] = STAIR_DIR[(b.rot || 0) & 3], tx = b.x + dx, ty = b.y + dy;
+    if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return 0;
+    const nb = state.buildings.get(state.map.occ[ty * MAP_W + tx]); if (!nb || nb.owner !== b.owner) return 0;
+    if (nb.type === 'tower' || nb.type === 'bastion') return 0.36;
+    if (nb.type !== 'wall' || !mWalls) return 0;
+    if (thickWall(state, nb)) return 0.14; // stays below the paved wall-walk (0.91); the landing tops out at 0.87
+    const sh = wallShape(state, nb);
+    if (sh.full && (dx !== 0) === !sh.ns) return 0.06; // the segment's end faces the stairs
+    return 0.42; // wall runs across the stairs: into the wall, short of its centre line
+  }
+  function placeStairs(state, rec) {
+    const b = rec.b, m = rec.mesh; if (!m) return;
+    const [dx, dy] = STAIR_DIR[(b.rot || 0) & 3], hi = 0.49 + stairReach(state, b);
+    // stretch the flight up to 30%, then slide it toward the wall for the rest (the foot may leave a strip of sand)
+    const L = Math.min(hi + 0.49, 0.98 * 1.3), o = hi - L / 2;
+    m.scale.x = L / 0.98;
+    m.position.set(b.x + 0.5 + dx * o, 0, b.y + 0.5 + dy * o);
+  }
+  function putWall(state, b) {
+    const open = mWalls.fullFlat && stairTo.get(b.x + ',' + b.y), FLAT = { full: 1, half: 1, core: 1 };
+    const P = (k) => mWalls[open && FLAT[k] ? k + 'Flat' : k][MI(b.owner)], cx = b.x + 0.5, cz = b.y + 0.5;
+    const cap = (x, z, yaw, lx, lz) => { if (open) wallFloor.put(wallFloor.next(), x, CAP_Y, z, yaw, lx, 1, lz); };
+    const conn = ORTH.filter(([dx, dy]) => connAt(state, b.x + dx, b.y + dy, b.owner));
+    // towers, gatehouses and the keep stand inset in their footprint: run an extra half segment into them so no gap shows
+    for (const [dx, dy] of conn) {
+      const nb = connAt(state, b.x + dx, b.y + dy, b.owner); if (!nb || nb.type === 'wall') continue;
+      if (nb.type === 'watchtower' || nb.type === 'bastion') { // round shaft / drum in the middle of its plot: angle the last run into it, not past its side
+        const ox = cx + dx * 0.35, oz = cz + dy * 0.35, ux = nb.x + nb.w / 2 - ox, uz = nb.y + nb.h / 2 - oz, L = Math.hypot(ux, uz);
+        const reach = Math.max(0.4, L - (nb.type === 'bastion' ? 0.85 : 0.3)), W = mWalls.half[MI(b.owner)]; // stop inside the shaft (0.52) / the drum (radius ~1.0-1.2 at wall height: its base flares out to 1.45)
+        W.put(W.next(), ox, 0, oz, Math.atan2(-uz, ux), reach / 0.5, 1, 1); continue;
+      }
+      const W = mWalls.half[MI(b.owner)]; W.put(W.next(), cx + dx * 0.38, 0, cz + dy * 0.38, Math.atan2(-dy, dx), 1, 1, 1);
+    }
+    if (thickWall(state, b)) {
+      let W = P('body'); for (const o of [-0.25, 0.25]) W.put(W.next(), cx, 0, cz + o, 0, 0.99, 1, 0.25 / WALL_HALF_T); // two courses side by side
+      W = wallFloor; W.put(W.next(), cx, WALK_Y + 0.01, cz, 0, 1, 1, 1);
+      W = P('crest');
+      for (const [dx, dy] of ORTH) {
+        if (connAt(state, b.x + dx, b.y + dy, b.owner)) continue; // battlements only where the wall faces open ground
+        if (open && open.some((d) => d[0] === dx && d[1] === dy)) continue; // ...and not where stairs come up
+        W.put(W.next(), cx + dx * (0.5 - CREST_HALF_T), 0, cz + dy * (0.5 - CREST_HALF_T), dx ? Math.PI / 2 : 0, 1.0, 1, 1);
+      }
+      return;
+    }
+    const { conn: oc, diag, ns, full } = wallShape(state, b);
+    if (!oc.length && diag.length === 2 && diag[0][0] === -diag[1][0] && diag[0][1] === -diag[1][1]) { // the middle of a 45-degree run: one whole segment along the diagonal
+      const yaw = Math.atan2(-diag[0][1], diag[0][0]), W = P('full'); W.put(W.next(), cx, 0, cz, yaw, Math.SQRT2 * 1.01, 1, 1);
+      cap(cx, cz, yaw, 1.02 * Math.SQRT2, 2 * WALL_HALF_T); return;
+    }
+    if (full) { // isolated, wall end or straight run: the whole segment along its axis
+      const W = P('full'); W.put(W.next(), cx, 0, cz, ns ? Math.PI / 2 : 0, 1, 1, 1);
+      cap(cx, cz, ns ? Math.PI / 2 : 0, 1.02, 2 * WALL_HALF_T); return;
+    }
+    let W = P('core'); W.put(W.next(), cx, 0, cz, 0, 1, 1.02, 1); W.put(W.next(), cx, 0, cz, Math.PI / 2, 1, 1.02, 1);
+    cap(cx, cz, 0, 2 * WALL_HALF_T + 0.02, 2 * WALL_HALF_T + 0.02);
+    W = P('half');
+    for (const [dx, dy] of conn) { W.put(W.next(), cx, 0, cz, Math.atan2(-dy, dx), 1, 1, 1); cap(cx + dx * 0.25, cz + dy * 0.25, Math.atan2(-dy, dx), 0.52, 2 * WALL_HALF_T); }
+    for (const [dx, dy] of diag) { W.put(W.next(), cx, 0, cz, Math.atan2(-dy, dx), Math.SQRT2, 1, 1); cap(cx + dx * 0.25, cz + dy * 0.25, Math.atan2(-dy, dx), 0.52 * Math.SQRT2, 2 * WALL_HALF_T); }
+  }
+  // pitch trenches: the tile's diagonals cut the model into four sectors. Toward a neighbouring trench a tile shows the open
+  // sector ('arm'), elsewhere the planked bank ('bank'), so straights, corners, crossings and closed ends all fit together
+  let pitchI = null;
+  function pitchKit() {
+    const md = !pitchI && getModel('pitch'); if (!md) return pitchI;
+    const p = md.geo.attributes.position, ix = md.geo.index.array, arm = [], bank = [];
+    for (let t = 0; t < ix.length; t += 3) {
+      const a = ix[t], b = ix[t + 1], c = ix[t + 2], x = p.getX(a) + p.getX(b) + p.getX(c), z = p.getZ(a) + p.getZ(b) + p.getZ(c);
+      if (x > Math.abs(z)) arm.push(a, b, c); else if (z > Math.abs(x)) bank.push(a, b, c);
+    }
+    const piece = (l) => { const g = new THREE.BufferGeometry(); for (const k in md.geo.attributes) g.setAttribute(k, md.geo.attributes[k]); g.setIndex(l); g.computeBoundingSphere(); return new Inst(scene, g, md.mat[0], 256, { cast: true, receive: true }); };
+    return (pitchI = { arm: piece(arm), bank: piece(bank) });
+  }
+  const pitchAt = (state, x, y) => { const n = x >= 0 && y >= 0 && x < MAP_W && y < MAP_H && state.buildings.get(state.map.occ[y * MAP_W + x]); return !!n && n.type === 'pitch'; };
+  function connAt(state, x, y, owner) {
+    if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return null;
+    const id = state.map.occ[y * MAP_W + x]; if (!id) return null;
+    const b = state.buildings.get(id); return b && b.owner === owner && CONNECTS[b.type] ? b : null;
+  }
+  function rebuildWalls(state) {
+    walls.begin(); arms.begin(); wallFloor.begin(); palCore.begin(); palArm.begin(); if (mWalls) for (const k in mWalls) { mWalls[k][0].begin(); mWalls[k][1].begin(); }
+    const pk = pitchKit(); if (pk) { pk.arm.begin(); pk.bank.begin(); }
+    collectStairs(state);
+    for (const rec of bRecs.values()) {
+      const b = rec.b;
+      if (b.type === 'stairs') placeStairs(state, rec);
+      else if (b.type === 'pitch') {
+        if (!pk) continue; // the gray box stands in until the model arrives
+        if (rec.mesh) rec.mesh.visible = false;
+        for (const [dx, dy, yaw] of DIRS) { const open = pitchAt(state, b.x + dx, b.y + dy), I = open ? pk.arm : pk.bank; I.put(I.next(), b.x + 0.5, 0, b.y + 0.5, open ? yaw : yaw + Math.PI / 2, 1, 1, 1); }
+      }
+      else if (b.type === 'palisade') {
+        const cx = b.x + 0.5, cz = b.y + 0.5; palCore.put(palCore.next(), cx, 0, cz, hash(b.x, b.y) * 6, 1, 1, 1);
+        for (const [dx, dy, yaw] of DIRS) if (connAt(state, b.x + dx, b.y + dy, b.owner)) palArm.put(palArm.next(), cx, 0, cz, yaw, 1, 1, 1);
+      } else if (b.type === 'wall' && mWalls) putWall(state, b);
+      else if (b.type === 'wall') {
+        const c = _wc[b.owner] || _wc[0], k = 0.9 + hash(b.x, b.y) * 0.14, cx = b.x + 0.5, cz = b.y + 0.5;
+        let i = walls.next(); walls.put(i, cx, 0, cz, 0, 1, 1, 1); walls.color(i, c.r * k, c.g * k, c.b * k);
+        for (const [dx, dy, yaw] of DIRS) {
+          const nb = connAt(state, b.x + dx, b.y + dy, b.owner); if (!nb) continue;
+          i = arms.next(); arms.put(i, cx, 0, cz, yaw, nb.type === 'wall' ? 1 : 1.5, 1, 1); arms.color(i, c.r * k, c.g * k, c.b * k);
+        }
+      } else if (GATES[b.type] && rec.mesh) { // passage along Z unless the wall line runs north-south through it
+        const mx = b.x + (b.w >> 1), my = b.y + (b.h >> 1); // middle row / column of a wide gate
+        const ew = connAt(state, b.x - 1, my, b.owner) || connAt(state, b.x + b.w, my, b.owner);
+        const ns = connAt(state, mx, b.y - 1, b.owner) || connAt(state, mx, b.y + b.h, b.owner);
+        rec.mesh.rotation.y = ns && !ew ? Math.PI / 2 : 0;
+      }
+    }
+    if (pk) { pk.arm.end(); pk.bank.end(); }
+    walls.end(); arms.end(); wallFloor.end(); palCore.end(); palArm.end(); if (mWalls) for (const k in mWalls) { mWalls[k][0].end(); mWalls[k][1].end(); }
+  }
+  // towers: the domed roof over the fighting platform is its own material group, so hovering can make it see-through
+  // watchtower: the tiled roof starts above the balcony railing
+  const ROOF_FROM = { tower: 0.745, watchtower: 0.86, bastion: 0.7 }; // fraction of the height: above the parapet / railing, below the roof
+  const splitCache = new Map();
+  function towerSplit(geo, type = 'tower') {
+    if (splitCache.has(geo)) return splitCache.get(geo);
+    const pos = geo.attributes.position, ix = geo.index.array, cut = (geo.boundingBox ? geo.boundingBox.max.y : 2) * ROOF_FROM[type];
+    const body = [], roof = [];
+    for (let t = 0; t < ix.length; t += 3) {
+      const y = (pos.getY(ix[t]) + pos.getY(ix[t + 1]) + pos.getY(ix[t + 2])) / 3;
+      (y > cut ? roof : body).push(ix[t], ix[t + 1], ix[t + 2]);
+    }
+    const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
+    g.setIndex(body.concat(roof)); g.addGroup(0, body.length, 0); g.addGroup(body.length, roof.length, 1);
+    g.boundingBox = geo.boundingBox; g.computeBoundingSphere();
+    splitCache.set(geo, g); return g;
+  }
+  // LOD buildings: three.js swaps the level by camera distance each frame (10% hysteresis so it doesn't flicker at the edge)
+  function lodObject(md, mat) {
+    const lod = new THREE.LOD();
+    md.lods.forEach((g, i) => { const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; lod.addLevel(m, md.lodDist[i] || 0, 0.1); });
+    lod.material = mat; // ghosting and owner checks read mesh.material
+    return lod;
+  }
+  function syncBuildings(state) {
+    let dirty = false;
+    for (const b of state.buildings.values()) {
+      const mk = b.type === 'keep' && b.ark && getModel('arkkeep') ? 'arkkeep' : b.type; // the keep upgraded to the Ark Citadel
+      const old = bRecs.get(b.id);
+      if (old && old.mk === mk && (old.real || LINEAR[b.type] || !getModel(mk))) continue; // a gray box is replaced once its model arrives
+      if (old) { if (old.mesh) scene.remove(old.mesh); bRecs.delete(b.id); }
+      let mesh = null;
+      if (!LINEAR[b.type]) {
+        const md = getModel(mk); if (!md) wantModel(mk); // not here yet: fetch it next
+        mesh = md && TOWERS[b.type] ? new THREE.Mesh(towerSplit(md.geo, b.type), [md.mat[MI(b.owner)], md.mat[MI(b.owner)]])
+          : md && md.lods && md.lods.length > 1 ? lodObject(md, md.mat[MI(b.owner)])
+          : md ? new THREE.Mesh(md.geo, md.mat[MI(b.owner)]) : new THREE.Mesh(buildingGeometry(b.type, MI(b.owner)), vcMat);
+        mesh.position.set(b.x + b.w / 2, 0, b.y + b.h / 2); mesh.rotation.y = (b.rot || 0) * Math.PI / 2; mesh.castShadow = true; mesh.receiveShadow = true;
+        if (state.time > 0.2 && !(old && old.mk === mk)) { mesh.scale.y = 0.05; growing.push(mesh); } // new buildings rise; a model swapped in for its gray box does not
+        scene.add(mesh);
+      }
+      const parts = [];
+      const md = mesh && getModel(mk);
+      if (md && md.parts) for (const sp of md.parts) { // moving parts: child meshes animated in animateParts()
+        const m = new THREE.Mesh(sp.geo, mesh.material); m.position.copy(sp.pivot); m.castShadow = true; mesh.add(m);
+        parts.push({ m, sp, t: hash(b.x + sp.node.length, b.y) * 40, rate: 0 });
+      }
+      bRecs.set(b.id, { mesh, b, parts, mk, real: !!md }); dirty = true;
+    }
+    if (bRecs.size !== state.buildings.size) {
+      for (const [id, rec] of bRecs) if (!state.buildings.has(id)) { if (rec.mesh) scene.remove(rec.mesh); bRecs.delete(id); dirty = true; }
+    }
+    if (dirty) rebuildWalls(state);
+  }
+
+  // ---------- moving building parts (windmill sails, quarry wheel, bell, boat, cart, hanging sacks) ----------
+  const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _side = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+  function animateParts(state, dt) {
+    WIND.value += dt; // cloth shader clock (stops while paused)
+    for (const rec of bRecs.values()) {
+      if (!rec.parts || !rec.parts.length) continue;
+      const b = rec.b, def = BUILDINGS[b.type];
+      const busy = b.owner !== PLAYER ? true : def.workers ? !!(b.worker && state.units.has(b.worker)) : true; // enemy and worker-less buildings always run
+      for (const p of rec.parts) {
+        const sp = p.sp, m = p.m;
+        if (sp.motion === 'spin') { // ease between full speed (staffed) and a slow drift
+          p.rate += ((busy ? 1 : 0.2) * sp.speed - p.rate) * Math.min(1, dt * 0.8); p.t += p.rate * dt;
+          m.quaternion.setFromAxisAngle(sp.axis, p.t);
+        } else if (sp.motion === 'slide') { // there and back along the rails while staffed, parked otherwise
+          p.rate += ((busy ? 1 : 0) - p.rate) * Math.min(1, dt * 0.6); p.t += dt * sp.speed * (busy ? 1 : 0);
+          const k = (0.5 - 0.5 * Math.cos(p.t)) * p.rate; m.position.copy(sp.pivot).addScaledVector(sp.axis, sp.amp * k);
+        } else if (sp.motion === 'ring') { // the bell rings for a few seconds every half minute
+          p.t += dt; const c = p.t % 30, env = c < 6 ? Math.sin(Math.PI * c / 6) : 0;
+          m.quaternion.setFromAxisAngle(sp.axis, sp.amp * env * Math.sin(p.t * sp.speed));
+        } else if (sp.motion === 'sway' || sp.motion === 'bob') { // wind / water: two slow out-of-phase wobbles
+          p.t += dt; const a = sp.amp * Math.sin(p.t * sp.speed), a2 = sp.amp * 0.6 * Math.sin(p.t * sp.speed * 0.73 + 1.7);
+          _side.crossVectors(sp.axis, _up).normalize();
+          m.quaternion.multiplyQuaternions(_q.setFromAxisAngle(sp.axis, a), _q2.setFromAxisAngle(_side, a2));
+          if (sp.motion === 'bob') m.position.copy(sp.pivot).setY(sp.pivot.y + 0.006 * Math.sin(p.t * sp.speed * 0.8));
+        }
+      }
+    }
+  }
+  // ---------- unit portraits (the textured Tripo soldiers, full body, 3:4) — for the recruitment bar & army panels ----------
+  function unitPortraits(w = 150, h = 200) {
+    const out = {};
+    try {
+      const ts = new THREE.Scene(); ts.add(new THREE.HemisphereLight(0xfff4dc, 0x8a6a40, 1.25));
+      const dl = new THREE.DirectionalLight(0xffffff, 1.9); dl.position.set(4, 6, 3); ts.add(dl);
+      const fl = new THREE.DirectionalLight(0xffe2b0, 0.6); fl.position.set(-3, 2, -4); ts.add(fl);
+      const fov = 24, tc = new THREE.PerspectiveCamera(fov, w / h, 0.02, 50), mesh = new THREE.Mesh(); ts.add(mesh);
+      const prevRatio = renderer.getPixelRatio(), prevSize = renderer.getSize(new THREE.Vector2());
+      renderer.setPixelRatio(1); renderer.setSize(w, h, false); renderer.setClearColor(0x000000, 0);
+      const t = Math.tan((fov / 2) * Math.PI / 180), dir = new THREE.Vector3(1, 0.16, 0.5).normalize(); // units face +X: look from front-right, a touch above
+      for (const k in UNITS) {
+        const um = getUnitModel(k); if (!um || (UNITS[k].siege && k !== 'siegetower' && k !== 'trebuchet') || k === 'peasant' || !um.frames.idle) continue;
+        const geo = um.frames.idle, pos = geo.attributes.position, n = pos.count;
+        // frame the body, not the weapon: a spear or pike would otherwise shrink the man to a speck. Slice the mesh into
+        // height bands and take the top as the highest band that is wider than a thin shaft; tall weapons get cut by the arch.
+        geo.computeBoundingBox(); const bb = geo.boundingBox, B = 48, lo = bb.min.y, span = (bb.max.y - lo) || 1;
+        const bx0 = new Float32Array(B).fill(1e9), bx1 = new Float32Array(B).fill(-1e9), bz0 = new Float32Array(B).fill(1e9), bz1 = new Float32Array(B).fill(-1e9);
+        for (let i = 0; i < n; i++) { const b = Math.min(B - 1, ((pos.getY(i) - lo) / span * B) | 0), x = pos.getX(i), z = pos.getZ(i); if (x < bx0[b]) bx0[b] = x; if (x > bx1[b]) bx1[b] = x; if (z < bz0[b]) bz0[b] = z; if (z > bz1[b]) bz1[b] = z; }
+        const wid = (b) => (bx1[b] < bx0[b] ? 0 : Math.min(bx1[b] - bx0[b], bz1[b] - bz0[b])); /* thinner axis: a slanted shaft is long one way, thin the other */ let maxW = 0; for (let b = 0; b < B; b++) maxW = Math.max(maxW, wid(b));
+        let top = B - 1; while (top > B / 3 && wid(top) < maxW * 0.16) top--;
+        const y0 = lo, y1 = lo + ((top + 1) / B) * span;
+        let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let b = 0; b <= top; b++) if (bx1[b] >= bx0[b]) { x0 = Math.min(x0, bx0[b]); x1 = Math.max(x1, bx1[b]); z0 = Math.min(z0, bz0[b]); z1 = Math.max(z1, bz1[b]); }
+        const c = new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), sz = new THREE.Vector3(x1 - x0, y1 - y0, z1 - z0);
+        const d = Math.max((sz.y * 0.5 * 1.08) / t, (Math.max(sz.x, sz.z) * 0.5 * 1.08) / (t * (w / h)));
+        mesh.geometry = geo; mesh.material = um.mat[0];
+        tc.position.copy(c).addScaledVector(dir, d); tc.lookAt(c); renderer.render(ts, tc);
+        out[k] = canvas.toDataURL('image/png');
+      }
+      renderer.setPixelRatio(prevRatio); renderer.setSize(prevSize.x, prevSize.y, false); renderer.render(scene, camera); /* refill the canvas the resize cleared: no blank frame */
+    } catch (e) { console.warn('unit portraits unavailable', e); }
+    return out;
+  }
+  // tower trebuchets: the Meshy trebuchet stands on the tower platform, turned toward its last target; after a throw it
+  // rocks back on its frame for a moment
+  let trebs = null;
+  // irrigation canals (irrigation.js): a raised earth bank, the dug trench inside it and, once water reaches it, water.
+  // Each tile is a centre piece plus an arm toward every neighbouring canal or lake tile, so runs join up. A planned
+  // canal shows as stakes; while slaves dig, the trench widens with b.dug.
+  const stakeGeo = new THREE.CylinderGeometry(0.025, 0.03, 0.22, 5).translate(0, 0.11, 0);
+  const canalI = {
+    stake: new Inst(scene, stakeGeo, new THREE.MeshLambertMaterial({ color: 0x6b4a2a }), 512, { cast: true }),
+  };
+  // watered canals: the ground already paints the oasis's drifting lake bed into a wet trench (render-terrain paintCanals),
+  // which is all the oasis water is, so the canal reads as the same water. On top, one square per tile carries only the
+  // current: faint bright bands and glints sliding downstream. Two things are encoded in the instance matrix: its
+  // +X points downstream (a faint ripple drifts that way), and its Y scale (a flat quad ignores it) carries 1 + a mask of
+  // the sides that join another wet canal or the lake (1 +X, 2 -X, 4 +Z, 8 -Z) — open sides fade into the muddy bank.
+  // Per tile (canalData, one texel a tile): RG the downstream direction, B a mask of the sides that join another wet canal
+  // or the lake (1 +X, 2 -X, 4 +Z, 8 -Z) — open sides fade into the muddy bank. Written by syncCanals.
+  const canalData = new THREE.DataTexture(new Uint8Array(MAP_W * MAP_H * 4), MAP_W, MAP_H);
+  canalData.magFilter = canalData.minFilter = THREE.NearestFilter; canalData.needsUpdate = true;
+  const canalWaterTime = uniform(0);
+  const canalWaterMat = new THREE.MeshBasicNodeMaterial({ color: 0xffffff, transparent: true, depthWrite: false });
+  canalWaterMat.colorNode = vec4(0.78, 0.96, 1.0, 1.0);
+  canalWaterMat.opacityNode = Fn(() => {
+    const wp = positionWorld.xz, cell = floor(wp), d = texture(canalData, cell.add(0.5).div(vec2(MAP_W, MAP_H)));
+    const dir = normalize(d.xy.mul(255.0).sub(128.0).div(127.0).add(1e-5)), off = wp.sub(cell).sub(0.5), m = floor(d.z.mul(255.0).div(16.0).add(0.5));
+    const along = dot(wp, dir), across = dot(wp, vec2(dir.y.negate(), dir.x)), t = canalWaterTime;
+    const flow = sin(along.mul(4.0).sub(t.mul(2.2)).add(sin(across.mul(5.0).add(t.mul(0.6))).mul(0.8))).mul(0.5).add(0.5); // the current, away from the oasis
+    const flow2 = sin(along.mul(9.0).sub(t.mul(3.6)).add(across.mul(3.0))).mul(0.5).add(0.5);
+    const glint = smoothstep(0.9, 1.0, flow.mul(flow2));
+    const ex = mod(m, 2.0), wx = mod(floor(m.div(2.0)), 2.0), ez = mod(floor(m.div(4.0)), 2.0), wz = mod(floor(m.div(8.0)), 2.0);
+    const side = (open, v) => select(open.lessThan(0.5), smoothstep(0.5, 0.2, v), float(1)); // open sides fade out toward the bank
+    return smoothstep(0.6, 1.0, flow).mul(0.1).add(glint.mul(0.25)).mul(side(ex, off.x)).mul(side(wx, off.x.negate())).mul(side(ez, off.y)).mul(side(wz, off.y.negate()));
+  })();
+  const canalWaterGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); // unit quad, one per tile
+  canalI.water = new Inst(scene, canalWaterGeo, canalWaterMat, 1024, { order: 2 });
+
+  let canalSeen = '', canalPaintT = 0;
+  // bridges over canals (b.bridge on the canal): the Tripo model once it has loaded, a plain stone placeholder before.
+  // The model's deck runs along its local X; it is turned to cross the canal.
+  let bridgeI = null, bridgeModel = false;
+  function bridgeInst() {
+    const pr = getProp('bridge');
+    if (bridgeI && (bridgeModel || !pr)) return bridgeI;
+    if (bridgeI) { scene.remove(bridgeI.mesh); bridgeI.mesh.dispose(); }
+    bridgeI = pr ? new Inst(scene, pr.geo, pr.mat, 64, { cast: true, receive: true }) : new Inst(scene, buildingGeometry('bridge', PLAYER), vcMat, 64, { cast: true });
+    bridgeModel = !!pr; return bridgeI;
+  }
+  function syncCanals(state, dt) {
+    let n = 0, nb = 0; for (const b of state.buildings.values()) if (b.type === 'canal') { n++; if (b.bridge) nb++; }
+    const key = `${state.irrVersion || 0}|${n}|${state.mapVersion}|${nb}|${getProp('bridge') ? 1 : 0}`; if (key === canalSeen) return;
+    canalPaintT -= dt; if (canalPaintT > 0 && key.split('|')[1] === canalSeen.split('|')[1]) return; // digging: repaint at most 4x a second
+    canalSeen = key; canalPaintT = 0.25;
+    terrain.paintCanals(state); // trench mud, lake bed and banks in the ground's own textures (render-terrain.js)
+    // plain earth channels (the ground paints the trench and its wet bed); watered ones carry flowing oasis water. The
+    // flow runs away from the oasis: each wet canal's distance from open water (BFS over the network) decides which way
+    // every arm of it streams
+    for (const I of Object.values(canalI)) I.begin(); canalData.image.data.fill(0);
+    buildBridgeGroups(state); // one bridge per group of neighbouring bridged tiles, scaled to span them
+    { const BI = bridgeInst(); BI.begin(); for (const g of bridgeGroups) BI.put(BI.next(), g.cx, 0, g.cy, g.ax ? 0 : Math.PI / 2, g.s, g.s, g.ws); }
+    const W = MAP_W, T = state.map.terrain, occ = state.map.occ;
+    const canalOf = (b, x, y) => { if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return null; const n = state.buildings.get(occ[y * W + x]); return n && n.type === 'canal' && n.owner === b.owner && n.dug >= 1 ? n : null; };
+    const isWater = (x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H && T[y * W + x] === TERRAIN.WATER;
+    const dist = new Map(), q = [];
+    for (const b of state.buildings.values()) if (b.type === 'canal' && b.wet && ORTH.some(([dx, dy]) => isWater(b.x + dx, b.y + dy))) { dist.set(b.id, 0); q.push(b); }
+    for (let k = 0; k < q.length; k++) { const b = q[k]; for (const [dx, dy] of ORTH) { const n = canalOf(b, b.x + dx, b.y + dy); if (n && n.wet && !dist.has(n.id)) { dist.set(n.id, dist.get(b.id) + 1); q.push(n); } } }
+    const wy = 0.012;
+    for (const b of state.buildings.values()) {
+      if (b.type !== 'canal') continue;
+      const cx = b.x + 0.5, cy = b.y + 0.5;
+      if (!(b.dug > 0)) { // staked out, not yet dug
+        for (const [sx, sy] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]) canalI.stake.put(canalI.stake.next(), cx + sx, 0, cy + sy, 0, 1, 1, 1);
+        continue;
+      }
+      if (!b.wet) continue; // dry or still being dug: just the trench
+      const d0 = dist.get(b.id) ?? 0; let mask = 0, fx = 0, fy = 0;
+      ORTH.forEach(([dx, dy]) => {
+        const bit = dx > 0 ? 1 : dx < 0 ? 2 : dy > 0 ? 4 : 8;
+        if (isWater(b.x + dx, b.y + dy)) { mask |= bit; fx -= dx; fy -= dy; return; } // fed from the oasis: flows away from it
+        const n = canalOf(b, b.x + dx, b.y + dy); if (!n || !n.wet) return;
+        mask |= bit; if ((dist.get(n.id) ?? 0) > d0) { fx += dx; fy += dy; } else { fx -= dx; fy -= dy; } // toward downstream, away from upstream
+      });
+      if (!fx && !fy) fx = 1;
+      const yaw = Math.atan2(-fy, fx); // local +X downstream (the quad is square: any turn still covers the tile)
+      canalI.water.put(canalI.water.next(), cx, wy, cy, yaw, 1, 1, 1);
+      { const i = (b.y * MAP_W + b.x) * 4, cd = canalData.image.data; cd[i] = 128 + Math.round(Math.cos(yaw) * 127); cd[i + 1] = 128 - Math.round(Math.sin(yaw) * 127); cd[i + 2] = mask * 16; cd[i + 3] = 255; }
+    }
+    for (const I of Object.values(canalI)) I.end(); bridgeInst().end(); canalData.needsUpdate = true;
+  }
+  function syncTrebuchets(state) {
+    const p = getProp('trebuchet'); if (!p) return;
+    if (!trebs) { // one instanced mesh per frame and side: the beam fires, settles and winds back with the tower's reload
+      trebs = {};
+      for (const f in (p.frames || { idle: p.geo })) trebs[f] = [0, 1].map((o) => new Inst(scene, (p.frames || { idle: p.geo })[f], (p.mats || [p.mat, p.mat])[o], 16, { cast: true, receive: true }));
+    }
+    for (const f in trebs) { trebs[f][0].begin(); trebs[f][1].begin(); }
+    for (const b of state.buildings.values()) {
+      if (!b.treb) continue;
+      const since = state.time - (b.treb.fired ?? -99), f = p.seq ? trebFrame(p.seq, since, TREBUCHET.cd) : 'idle';
+      const yaw = -(b.treb.aim || (b.owner === PLAYER ? 0 : Math.PI)), s = 0.95, own = state.team && state.team[b.owner] === state.team[PLAYER] ? 0 : 1;
+      const I = (trebs[f] || trebs.idle)[own]; I.put(I.next(), b.x + b.w / 2, (b.type === 'bastion' ? bastionTop : towerTop) + 0.01, b.y + b.h / 2, yaw, s, s, s);
+    }
+    for (const f in trebs) { trebs[f][0].end(); trebs[f][1].end(); }
+  }
+  // a rendered thumbnail of a prop (build menu icon for the tower trebuchet)
+  function propThumb(name, size = 96) {
+    const p = getProp(name); if (!p) return null;
+    try {
+      const ts = new THREE.Scene(); ts.add(new THREE.HemisphereLight(0xfff4dc, 0xb48a58, 1.5));
+      const dl = new THREE.DirectionalLight(0xffffff, 2.2); dl.position.set(-3, 6, 4); ts.add(dl);
+      const tc = new THREE.PerspectiveCamera(30, 1, 0.1, 100), mesh = new THREE.Mesh(p.geo, p.mat); ts.add(mesh);
+      const prevRatio = renderer.getPixelRatio(), prevSize = renderer.getSize(new THREE.Vector2());
+      renderer.setPixelRatio(1); renderer.setSize(size, size, false); renderer.setClearColor(0x000000, 0);
+      p.geo.computeBoundingBox(); const bb = p.geo.boundingBox, c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3()), r = Math.max(sz.x, sz.y, sz.z) * 0.5 + 0.05;
+      const d = r / Math.tan((15 * Math.PI) / 180) * 1.05; tc.position.set(c.x + d * 0.62, c.y + d * 0.5, c.z + d * 0.6); tc.lookAt(c); renderer.render(ts, tc);
+      const url = canvas.toDataURL('image/png'); renderer.setPixelRatio(prevRatio); renderer.setSize(prevSize.x, prevSize.y, false); renderer.render(scene, camera); /* refill the canvas the resize cleared: no blank frame */ return url;
+    } catch (e) { return null; }
+  }
+  function whenUnitsReady(cb) { if (unitsReady) setTimeout(cb, 0); else unitsReadyCbs.push(cb); }
+  // ---------- units ----------
+  const uInst = {}; // kind -> [player Inst, enemy Inst]
+  for (const kind in UNITS) uInst[kind] = [0, 1].map((o) => new Inst(scene, unitGeometry(kind, o), vcMat, UNITS[kind].siege ? 16 : 128, { cast: true }));
+  const uModel = {}; // kind -> {frame: [player Inst, enemy Inst]} once the Tripo units load
+  const uRecs = new Map(); // id -> {x,y,h,phase,stamp}
+  const carry = new Inst(scene, new THREE.BoxGeometry(0.16, 0.16, 0.16), new THREE.MeshLambertMaterial(), 64, { color: true }); // fallback until models load
+  const carryP = {}; // resource -> Inst of its prop (render-assets getCarry)
+  const carryInst = (res) => { if (carryP[res]) return carryP[res]; const c = getCarry(res); return c ? (carryP[res] = new Inst(scene, c.geo, c.mat, 32, { cast: true })) : null; };
+  const _rc = {}; for (const k in RES_COLOR) _rc[k] = new THREE.Color(RES_COLOR[k]);
+  // the flame of a slave sent to burn a building (u.lt, drawn with the torch runner's body 'slave@torch'): TORCH_TIP is the
+  // torch head in each pose frame (forward = z, his right = -x, one unit = his height)
+  const torchPos = (u, f, x, y, z) => { const t = TORCH_TIP[f] || TORCH_TIP.idle, k = 0.6 * US, c = Math.cos(u.dir), s = Math.sin(u.dir); return [x + (c * t[2] + s * t[0]) * k, y + t[1] * k, z + (s * t[2] - c * t[0]) * k]; };
+  const rings = new Inst(scene, (() => { const g = new THREE.RingGeometry(0.26, 0.34, 18); g.rotateX(-Math.PI / 2); return g; })(),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false, fog: false }), 128, { color: true });
+  const bars = new Inst(scene, new THREE.PlaneGeometry(1, 1), basicI, 256, { color: true, order: 20 });
+  // under every unit: a soft dark contact shadow that grounds the feet on the sand, and a faint team-coloured halo for
+  // ownership at RTS zoom. Both lie flat on the ground (they used to be a bright unlit plate 3 cm up, which covered the
+  // soles and made the soldiers look as if they hovered on it).
+  const radial = (stops) => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    for (const [at, a] of stops) g.addColorStop(at, `rgba(255,255,255,${a})`); x.fillStyle = g; x.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const flatDisc = (r) => { const g = new THREE.PlaneGeometry(r * 2, r * 2); g.rotateX(-Math.PI / 2); return g; };
+  const shadowBlobs = new Inst(scene, flatDisc(0.2), new THREE.MeshBasicMaterial({ color: 0x1a1208, map: radial([[0, 0.62], [0.45, 0.42], [1, 0]]), transparent: true, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 256, { order: 2 });
+  const discs = new Inst(scene, flatDisc(0.26), new THREE.MeshBasicMaterial({ map: radial([[0, 0], [0.5, 0.06], [0.74, 0.55], [0.86, 0.32], [1, 0]]), transparent: true, opacity: 0.8, depthWrite: false, fog: false,
+    polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 256, { color: true, order: 3 });
+  const groundMark = (x, h, z, c, k = 1) => { // contact shadow + team halo, a few mm above whatever the unit stands on
+    shadowBlobs.put(shadowBlobs.next(), x, h + 0.004, z, 0, k, 1, k);
+    const i = discs.next(); discs.put(i, x, h + 0.006, z, 0, k, 1, k); discs.color(i, c[0], c[1], c[2]);
+  };
+  let selUnits = new Set(), selBuilding = 0, frameNo = 0, clock = 0;
+  // formation drag preview: gold slot rings + a facing arrow
+  const prevRings = new Inst(scene, (() => { const g = new THREE.RingGeometry(0.22, 0.32, 16); g.rotateX(-Math.PI / 2); return g; })(),
+    new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.85, depthWrite: false, fog: false }), 256, { order: 21 });
+  const prevArrow = new THREE.Mesh((() => { const sh = new THREE.Shape(); sh.moveTo(0, 0.5); sh.lineTo(0.35, 0); sh.lineTo(0.12, 0); sh.lineTo(0.12, -0.5); sh.lineTo(-0.12, -0.5); sh.lineTo(-0.12, 0); sh.lineTo(-0.35, 0); sh.closePath(); const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); return g; })(),
+    new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.9, depthWrite: false, fog: false })); prevArrow.renderOrder = 21; prevArrow.visible = false; scene.add(prevArrow);
+  let preview = null, previewFace = 0;
+  // rally flag of the selected barracks / mercenary post / siege workshop
+  const rallyFlag = (() => {
+    const g = new THREE.Group(), wood = new THREE.MeshLambertMaterial({ color: 0x6b4a2a }), cloth = new THREE.MeshLambertMaterial({ color: 0x2f62b8, side: THREE.DoubleSide });
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.1, 6), wood); pole.position.y = 0.55;
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.28, 4, 1), cloth); flag.position.set(0.22, 0.92, 0);
+    const ring = new THREE.Mesh((() => { const r = new THREE.RingGeometry(0.28, 0.36, 20); r.rotateX(-Math.PI / 2); return r; })(), new THREE.MeshBasicMaterial({ color: 0x8fc4ff, transparent: true, opacity: 0.8, depthWrite: false }));
+    ring.position.y = 0.05; g.add(pole, flag, ring); g.visible = false; scene.add(g); g.userData.flag = flag; return g;
+  })();
+  const rallyLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineDashedMaterial({ color: 0x8fc4ff, dashSize: 0.3, gapSize: 0.2, transparent: true, opacity: 0.8 }));
+  rallyLine.visible = false; scene.add(rallyLine);
+  const US = 1.3; // unit model scale (readability at RTS zoom)
+  const BIG = { ram: 1.25, siegetower: 1.75, trebuchet: 1.55, warelephant: 1.85 };
+  // the war elephant's howdah (model units: along the body, across it; floor height): where its archers stand
+  const HOWDAH_SEATS = [[-0.07, 0.15], [-0.07, -0.15], [-0.38, 0]], HOWDAH_Y = 0.8; // at the railing, clear of the canopy
+  const MARK = { warelephant: 2.4 }; // big beasts still get a ground mark, scaled up // big engines: health bar height, wide ring, no ground disc, easier to click
+  // trebuchet beam frames (render-assets TREB): fire 0-3 as the boulder leaves, settle 4-5, rest, then wind back 6-9 and wait cocked
+  const trebFrame = (seq, since, cd) => since < 0 ? 'idle' : since < 0.32 ? seq[Math.min(3, Math.floor(since / 0.32 * 4))] : since < 0.9 ? seq[4 + Math.min(1, Math.floor((since - 0.32) / 0.58 * 2))]
+    : since < cd * 0.35 ? 'idle' : seq[6 + Math.min(3, Math.floor((since - cd * 0.35) / (cd * 0.45) * 4))];
+  const stats = { syncMs: 0, calls: 0, tris: 0 };
+  const camR = new THREE.Vector3(), camU = new THREE.Vector3();
+
+  function putBar(x, y, z, w, frac, own) {
+    const hgt = 0.07;
+    for (let pass = 0; pass < 2; pass++) {
+      const i = bars.next(), M = bars.M, o = i * 16, ww = pass ? Math.max(0.001, w * frac) : w + 0.04, hh = pass ? hgt : hgt + 0.04;
+      const off = pass ? -(w - ww) / 2 : 0;
+      M[o] = camR.x * ww; M[o + 1] = camR.y * ww; M[o + 2] = camR.z * ww; M[o + 3] = 0;
+      M[o + 4] = camU.x * hh; M[o + 5] = camU.y * hh; M[o + 6] = camU.z * hh; M[o + 7] = 0;
+      M[o + 8] = 0; M[o + 9] = 0; M[o + 10] = 1; M[o + 11] = 0;
+      M[o + 12] = x + camR.x * off; M[o + 13] = y + camR.y * off; M[o + 14] = z + camR.z * off; M[o + 15] = 1;
+      if (!pass) bars.color(i, 0.05, 0.04, 0.03);
+      else if (!own) bars.color(i, 0.9, 0.22, 0.16);
+      else bars.color(i, frac > 0.5 ? (1 - frac) * 1.7 : 0.9, frac > 0.5 ? 0.8 : frac * 1.6, 0.12);
+    }
+  }
+  // ---------- siege crews ----------
+  // An engine's engineers (u.crew; rival engines: their full crew) are drawn around it with the engineer model: on the
+  // move they walk behind it pushing, a ram's crew keeps pushing while it batters, catapult and trebuchet crews stand at
+  // its sides working it while it shoots, otherwise they wait at the back. Purely visual: the crew rides with the engine.
+  const crewDims = {};
+  function engineDims(kind) {
+    if (crewDims[kind]) return crewDims[kind];
+    const em = getUnitModel(kind), g = em && em.frames && em.frames.idle; if (!g) return { front: 0.6, back: -0.6, W: 0.3 };
+    g.computeBoundingBox(); const b = g.boundingBox;
+    return (crewDims[kind] = { front: b.max.x, back: b.min.x, W: Math.max(Math.abs(b.min.z), Math.abs(b.max.z)) });
+  }
+  function drawCrew(u, r, px, py, pz, own, an) {
+    const em = uModel.engineer, n = u.crew ?? SIEGE_CREW[u.kind] ?? 0; if (!em || !n) return;
+    const d = engineDims(u.kind), def = UNITS[u.kind];
+    const mode = an === 'walk' || (an === 'attack' && u.kind === 'ram') ? 'push' : an === 'attack' && def.ranged ? 'work' : 'wait';
+    const push = em.sets && em.sets.push && em.sets.push.length ? em.sets.push : em.walk, c = Math.cos(u.dir), sn = Math.sin(u.dir);
+    const behind = n <= 3 ? n : 2; // more than three: two behind, the rest along the sides at the back
+    for (let i = 0; i < n; i++) {
+      let lx, lz, rel = 0;
+      if (mode === 'work') { const side = i % 2 ? -1 : 1; lz = side * (d.W + 0.16); lx = d.back * 0.25 - 0.26 * (i >> 1); rel = -side * Math.PI / 2; } // at the sides, facing the engine
+      else if (i < behind) { lx = d.back - 0.14; lz = (i - (behind - 1) / 2) * 0.24; }
+      else { const k = i - behind, side = k % 2 ? -1 : 1; lx = d.back * 0.45 - 0.2 * (k >> 1); lz = side * (d.W + 0.1); }
+      const ph = r.phase * 0.13 + i * 0.29, cyc = (list, secs) => list[Math.floor((((clock / secs + ph) % 1) + 1) % 1 * list.length)];
+      const f = mode === 'push' ? cyc(push, an === 'attack' ? 1.0 : 1.3) : mode === 'work' ? cyc(em.work, 1.2) : 'idle', inst = uPick(em, em[f] ? f : 'idle', own, px, py, pz);
+      inst.put(inst.next(), px + (c * lx - sn * lz) * US, py, pz + (sn * lx + c * lz) * US, -(u.dir + rel), US, US, US);
+    }
+  }
+  // over a bridge (Tripo model, 1.7 tiles long): its deck stands 0.245 over the canal tile, its ramps run down onto the
+  // banks to either side. Height along the crossing from the canal tile's centre.
+  const isCanal = (state, tx, ty) => { const n = tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H && state.buildings.get(state.map.occ[ty * MAP_W + tx]); return n && n.type === 'canal'; };
+  const runs = (state, tx, ty) => isCanal(state, tx, ty) || (tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H && state.map.terrain[ty * MAP_W + tx] === TERRAIN.WATER);
+  const bridgeAcrossX = (state, b) => !(runs(state, b.x + 1, b.y) || runs(state, b.x - 1, b.y)); // canal runs along Z: the deck crosses along X
+  // Bridges next to each other join into one bigger bridge, like walls into thick walls: a run of bridged tiles across a
+  // wide canal becomes one long, taller bridge; bridges side by side along the canal become one wide one. Groups are
+  // rebuilt with the canals (syncCanals); each knows its crossing axis, size and the tiles it covers, ramps included.
+  let bridgeGroups = [], bridgeAt = new Map(); // tile index -> group
+  function buildBridgeGroups(state) {
+    bridgeGroups = []; bridgeAt = new Map(); const seen = new Set(), occ = state.map.occ;
+    const tileB = (tx, ty) => { if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return null; const n = state.buildings.get(occ[ty * MAP_W + tx]); return n && n.type === 'canal' && n.bridge ? n : null; };
+    for (const b of state.buildings.values()) {
+      if (b.type !== 'canal' || !b.bridge || seen.has(b.id)) continue;
+      const tiles = [], q = [b]; seen.add(b.id);
+      while (q.length) { const c = q.pop(); tiles.push(c); for (const [dx, dy] of ORTH) { const n = tileB(c.x + dx, c.y + dy); if (n && !seen.has(n.id)) { seen.add(n.id); q.push(n); } } }
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (const c of tiles) { x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); y0 = Math.min(y0, c.y); y1 = Math.max(y1, c.y); }
+      // crossing axis: the way the canal has banks at both ends of the group
+      let bx = 0, bz = 0;
+      for (let y = y0; y <= y1; y++) { if (!runs(state, x0 - 1, y)) bx++; if (!runs(state, x1 + 1, y)) bx++; }
+      for (let x = x0; x <= x1; x++) { if (!runs(state, x, y0 - 1)) bz++; if (!runs(state, x, y1 + 1)) bz++; }
+      bx /= 2 * (y1 - y0 + 1); bz /= 2 * (x1 - x0 + 1);
+      const ax = bx > bz ? true : bz > bx ? false : x1 - x0 !== y1 - y0 ? x1 - x0 > y1 - y0 : bridgeAcrossX(state, tiles[0]);
+      const len = ax ? x1 - x0 + 1 : y1 - y0 + 1, wid = ax ? y1 - y0 + 1 : x1 - x0 + 1, sc = Math.max((len + 0.7) / 1.7, wid > 1 ? 0.85 + 0.25 * wid : 1); // wider bridges stand a little taller too
+      const g = { ax, cx: (x0 + x1 + 1) / 2, cy: (y0 + y1 + 1) / 2, len, wid, s: sc, ws: wid === 1 ? sc : Math.max(sc, wid * 0.82 / 0.5),
+        deck: 0.245 * sc, ramp: 0.35 * sc, half: len / 2, halfW: wid === 1 ? 0.25 * sc + 0.07 : wid * 0.41 + 0.07 };
+      bridgeGroups.push(g);
+      const reach = Math.ceil(g.ramp - 0.001); // tiles the ramps run onto beyond each end
+      for (let k = -reach; k < len + reach; k++) for (let w = 0; w < wid; w++) {
+        const tx = ax ? x0 + k : x0 + w, ty = ax ? y0 + w : y0 + k; if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) continue;
+        const i = ty * MAP_W + tx; if (!bridgeAt.has(i)) bridgeAt.set(i, g);
+      }
+    }
+  }
+  function bridgeHAt(x, y) { // deck height over a bridge group, sloping down its ramps onto the banks
+    const g = bridgeAt.size ? bridgeAt.get((y | 0) * MAP_W + (x | 0)) : null; if (!g) return 0;
+    const along = g.ax ? x - g.cx : y - g.cy, side = g.ax ? y - g.cy : x - g.cx;
+    if (Math.abs(side) > g.halfW) return 0;
+    const d = Math.abs(along); return d <= g.half ? g.deck : d < g.half + g.ramp ? g.deck * (1 - (d - g.half) / g.ramp * 0.65) : 0;
+  }
+  function standH(state, x, y) { // height a soldier stands at: tower top, wall-walk, or partway up the stairs
+    const tx = x | 0, ty = y | 0; if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return 0;
+    const id = state.map.occ[ty * MAP_W + tx]; if (!id) return bridgeHAt(x, y);
+    const b = state.buildings.get(id); if (!b) return 0;
+    if (b.type === 'tower') return towerTop;
+    if (b.type === 'watchtower') return watchTop;
+    if (b.type === 'bastion') return bastionTop;
+    if (b.type === 'keep') return b.ark ? arkTop : keepTop;
+    if (b.type === 'wall') return mWalls && thickWall(state, b) ? WALK_Y + 0.01 : mWalls ? 1.04 : 1.2;
+    if (b.type === 'canal' && b.bridge) return bridgeHAt(x, y);
+    if (b.type === 'stairs') { // ramp: height grows toward the wall the steps face
+      const a = (b.rot || 0) * Math.PI / 2, f = (x - (tx + 0.5)) * Math.cos(a) - (y - (ty + 0.5)) * Math.sin(a);
+      return Math.max(0, Math.min(1, 0.5 + f)) * 1.0;
+    }
+    return 0;
+  }
+  function unitH(state, u) { // military marks garrisoned units with u.tw = tower id
+    if (u.tw) { const b = state.buildings.get(u.tw); if (b) return b.type === 'watchtower' ? watchTop : b.type === 'bastion' ? bastionTop : b.type === 'keep' ? (b.ark ? arkTop : keepTop) : towerTop; }
+    if (u.kind === 'peasant') { if (u.floorH) return u.floorH; const b = state.buildings.get(state.map.occ[(u.y | 0) * MAP_W + (u.x | 0)]); return b && !(b.type === 'canal' && b.bridge) ? 0 : bridgeHAt(u.x, u.y); } // a workshop floor or jetty, or a bridge and its ramps
+    return UNITS[u.kind] && UNITS[u.kind].siege ? 0 : standH(state, u.x, u.y);
+  }
+  // ---------- campfire ----------
+  const fire = new THREE.Group(); fire.visible = false; scene.add(fire);
+  {
+    const stoneMat = new THREE.MeshLambertMaterial({ color: 0x9a8b76, flatShading: true });
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2, st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.075 + (i % 3) * 0.012, 0), stoneMat);
+      st.position.set(Math.cos(a) * 0.3, 0.04, Math.sin(a) * 0.3); st.rotation.set(i, i * 2, 0); st.castShadow = true; st.userData.proc = true; fire.add(st);
+    }
+    const logMat = new THREE.MeshLambertMaterial({ color: 0x5a3a1e });
+    for (let i = 0; i < 3; i++) {
+      const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.46, 6), logMat);
+      lg.rotation.set(Math.PI / 2 - 0.35, (i / 3) * Math.PI, 0); lg.position.y = 0.09; lg.userData.proc = true; fire.add(lg);
+    }
+    const ember = new THREE.Mesh(new THREE.CircleGeometry(0.2, 12), new THREE.MeshBasicMaterial({ color: 0xff5a14, fog: false }));
+    ember.rotation.x = -Math.PI / 2; ember.position.y = 0.02; fire.add(ember);
+  }
+  const flameMat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const flames = [[0xff7a1a, 0.9, 0.17, 0.42], [0xffb030, 0.85, 0.12, 0.34], [0xffe28a, 0.8, 0.07, 0.24]].map(([c, o, r, h]) => {
+    const f = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7, 1, true), flameMat(c, o)); f.position.y = 0.08 + h / 2; fire.add(f); return f;
+  });
+  const fireLight = new THREE.PointLight(0xff8a36, 2.2, 4.5, 1.6); fireLight.position.y = 0.55; fire.add(fireLight);
+  function fireUpdate(cf) {
+    if (!cf) { fire.visible = false; return; }
+    fire.visible = true; fire.position.set(cf.x + 0.5, 0, cf.y + 0.5);
+    flames.forEach((f, i) => {
+      const k = 1 + 0.18 * Math.sin(clock * (11 + i * 3.1) + i) + 0.1 * Math.sin(clock * (23 + i * 5.3));
+      f.scale.set(1 - 0.08 * Math.sin(clock * 9 + i), k, 1 - 0.08 * Math.cos(clock * 8 + i)); f.position.y = 0.08 + f.geometry.parameters.height * k / 2;
+      f.rotation.y = clock * (0.8 + i * 0.5);
+    });
+    fireLight.intensity = 2.0 + 0.5 * Math.sin(clock * 13) + 0.3 * Math.sin(clock * 29);
+  }
+
+  // a unit further than lodNear from the eye is drawn with its light body (same pose, about a fifth of the triangles)
+  let lodNear2 = 16 * 16, PROP_LOD_FAR = 30;
+  const uPick = (um, f, own, x, y, z) => {
+    const lo = um.lo && um.lo[f];
+    if (lo && detailMode !== 'max') { const c = camera.position, dx = c.x - x, dy = c.y - y, dz = c.z - z; if (dx * dx + dy * dy + dz * dz > lodNear2) return lo[own]; }
+    return um[f][own];
+  };
+  const eachUnitInst = (cb) => { for (const k in uModel) { const um = uModel[k]; for (const f of um.n) { cb(um[f][0]); cb(um[f][1]); } if (um.lo) for (const f in um.lo) { cb(um.lo[f][0]); cb(um.lo[f][1]); } } };
+  const _uBegin = (I) => I.begin(), _uEnd = (I) => { I.end(); I.mesh.visible = I.n > 0; };
+  function syncUnits(state, dt) {
+    for (const k in uInst) { uInst[k][0].begin(); uInst[k][1].begin(); }
+    eachUnitInst(_uBegin);
+    carry.begin(); for (const k in carryP) carryP[k].begin(); rings.begin(); bars.begin(); discs.begin(); shadowBlobs.begin(); frameNo++;
+    const a = Math.min(1, dt * 14);
+    for (const u of state.units.values()) {
+      let r = uRecs.get(u.id);
+      if (!r) { r = { x: u.x, y: u.y, h: unitH(state, u), phase: (u.id * 0.618) % 1 * 6.283, stamp: 0 }; uRecs.set(u.id, r); }
+      const dx = u.x - r.x, dy = u.y - r.y;
+      if (dx * dx + dy * dy > 9) { r.x = u.x; r.y = u.y; } else { r.x += dx * a; r.y += dy * a; }
+      r.h += (unitH(state, u) - r.h) * Math.min(1, dt * 8); r.stamp = frameNo;
+      const packedLook = UNITS[u.kind].pack && (u.packT > 0 ? u.packTo === false : !!u.packed); // unpacking still shows the wagon, packing still the engine
+      const own = state.team && state.team[u.owner] === state.team[PLAYER] ? 0 : 1, um = (packedLook && uModel[u.kind + '@packed']) || (u.lt && uModel[u.kind + '@torch']) || uModel[u.kind];
+      let px = r.x, pz = r.y, py = r.h, sy = 1;
+      if (u.tw) { const wb = state.buildings.get(u.tw); if (wb && (wb.type === 'watchtower' || wb.type === 'bastion' || wb.type === 'keep')) { const cx = wb.x + wb.w / 2, cz = wb.y + wb.h / 2, k = wb.type === 'bastion' ? 0.68 : wb.type === 'keep' ? (wb.ark ? 0.7 : 0.55) : 0.5; px = cx + (px - cx) * k; pz = cz + (pz - cz) * k; } } // the balcony is narrower than the 2x2 plot
+      const an = u.anim;
+      if (um) { // posed Tripo model: pick a baked frame
+        let f = 'idle';
+        const cyc = (list, secs) => list[Math.floor(((clock / secs + r.phase * 0.13) % 1) * list.length)];
+        if (um.sync === 'dock') { // siege tower: wheels roll on the move; docked, the drawbridge drops onto the wall and stays down
+          if (u.docked) { if (r.dockT == null) r.dockT = clock; f = um.attack[Math.min(um.attack.length - 1, Math.floor((clock - r.dockT) / 0.9 * um.attack.length))]; }
+          else { r.dockT = null; f = an === 'walk' ? cyc(um.walk, 0.9) : 'idle'; }
+        }
+        else if (an === 'walk') {
+          if (u.carrying && um.sets.carry && !declined('anims', u.kind + '.carry')) f = cyc(um.sets.carry, 1.0); // hauling goods: arms full
+          else f = cyc(um.walk, (um.mount && um.mount.walkT) || (um.walk.length > 4 ? 0.9 : 0.57)); // (no vertical hop: it lifted the feet off the ground)
+        }
+        else if (an === 'attack' && declined('anims', u.kind + '.attack')) f = 'idle';
+        else if (an === 'attack' && um.sync) { // siege engines follow their reload: catapult throws as the boulder leaves, ram strikes on the hit
+          const cd = UNITS[u.kind].cd, since = cd - Math.max(0, u.cd || 0), L = um.attack.length;
+          if (um.sync === 'treb') f = trebFrame(um.attack, u.cd == null ? cd : since, cd);
+          else if (um.sync === 'throw') f = since < 0.3 ? um.attack[Math.min(3, Math.floor(since / 0.3 * 4))] : since < 1.5 ? um.attack[4 + Math.min(3, Math.floor((since - 0.3) / 1.2 * 4))] : 'idle';
+          else f = um.attack[Math.min(L - 1, Math.floor(since / cd * L))];
+        }
+        else if (an === 'attack') { f = cyc(um.attack, um.attackT || (um.attack.length > 2 ? 1.1 : 0.9)); if (um.attack.length <= 2) { const l = Math.max(0, Math.sin(clock * 7 + r.phase)) * 0.08; px += Math.cos(u.dir) * l; pz += Math.sin(u.dir) * l; } }
+        else if (an === 'work') { // each profession has its own motion
+          const job = u.job && state.buildings.get(u.job), js = job && JOB_ANIM[job.type], set = js && !declined('anims', u.kind + '.' + js[0]) && ((js[2] && um.sets[js[0] + '@' + js[2]]) || um.sets[js[0]]);
+          f = set ? cyc(set, js[1]) : js ? 'idle' : cyc(um.work, 1.2);
+        }
+        if (um.mount && an !== 'walk' && !(an === 'attack' && um.sync)) f = um.mount.built && an === 'attack' && !declined('anims', u.kind + '.attack') ? cyc(um.attack, 1.1) : cyc(um.sets.rest || um.attack, 4); // the rider fights from the saddle; otherwise the animal fidgets
+        const wv = um.nv > 1 ? u.id % um.nv : 0, inst = uPick(um, wv && um[f + '~' + wv] ? f + '~' + wv : f, own, px, py, pz); inst.put(inst.next(), px, py, pz, -u.dir, US, US, US);
+        if (UNITS[u.kind].siege) drawCrew(u, r, px, py, pz, own, an);
+        r.f = f;
+        if (um.rider) { // the rider sits on the saddle and shoots / swings from it
+          const rd = um.rider, rf = an === 'attack' ? cyc(rd.attack, rd.attack.length > 2 ? 1.1 : 0.9) : 'idle', ri = uPick(rd, rd[rf] ? rf : 'idle', own, px, py, pz);
+          const bob = an === 'walk' ? Math.abs(Math.sin(clock * 9 + r.phase)) * 0.03 : 0, sx = um.mount.seatX * US;
+          const snap = (um.snap && um.snap[f]) || 0; // the animal's frame was set down onto its hooves: the saddle moves with it
+          ri.put(ri.next(), px + Math.cos(u.dir) * sx, py + (um.mount.seat + bob + snap) * US, pz + Math.sin(u.dir) * sx, -u.dir, US, US, US);
+        }
+        if (u.howdah && uModel.archer) { // archers in the war elephant's howdah: stand on its floor, turn and loose at their target
+          const am = uModel.archer, c = Math.cos(u.dir), sn = Math.sin(u.dir), snap = (um.snap && um.snap[f]) || 0, k = US * 0.72;
+          const shooting = state.time - (u.howdahT ?? -9) < 1.2, aim = shooting ? u.howdahAim : u.dir;
+          for (let j = 0; j < Math.min(HOWDAH_SEATS.length, u.howdah); j++) {
+            const [ox, oz] = HOWDAH_SEATS[j], wx = px + (c * ox - sn * oz) * US, wz = pz + (sn * ox + c * oz) * US;
+            const rf = shooting ? cyc(am.attack, am.attackT || 1.1) : 'idle', I = uPick(am, am[rf] ? rf : 'idle', own, wx, py, wz);
+            I.put(I.next(), wx, py + (HOWDAH_Y + snap) * US, wz, -aim, k, k, k);
+          }
+        }
+      } else {
+        const inst = (uInst[u.kind] || uInst.peasant)[own];
+        if (an === 'walk') py += Math.abs(Math.sin(clock * 9 + r.phase)) * (BIG[u.kind] ? 0.015 : 0.05);
+        else if (an === 'attack') { const l = Math.max(0, Math.sin(clock * 7 + r.phase)) * 0.12; px += Math.cos(u.dir) * l; pz += Math.sin(u.dir) * l; }
+        else if (an === 'work') sy = 0.9 + 0.1 * Math.abs(Math.sin(clock * 6 + r.phase));
+        inst.put(inst.next(), px, py, pz, -u.dir, US, US * sy, US);
+      }
+      if (u.carrying) { // goods on the shoulder: a real prop once models are in, a coloured block before
+        const ci = carryInst(u.carrying);
+        if (ci) ci.put(ci.next(), px, py + 0.5 * US, pz, -u.dir + Math.PI / 2, US, US, US); // balanced on the head, porter style
+        else { const i = carry.next(), c = _rc[u.carrying] || _rc.wood; carry.put(i, px, py + 0.62 * US, pz, -u.dir, 1, 1, 1); carry.color(i, c.r, c.g, c.b); }
+      }
+      if (!BIG[u.kind] || MARK[u.kind]) groundMark(px, r.h, pz, discCol(state, u.owner), MARK[u.kind] || 1);
+      const sel = selUnits.has(u.id);
+      if (sel) { const i = rings.next(); { const rs = BIG[u.kind] ? 2.6 : 1.25; rings.put(i, px, r.h + 0.04, pz, 0, rs, 1, rs); } if (u.owner === PLAYER) rings.color(i, 0.45, 1, 0.5); else rings.color(i, 1, 0.4, 0.3); }
+      if (sel || u.hp < u.maxHp) putBar(r.x, py + (BIG[u.kind] || 0.95), r.y, BIG[u.kind] ? 0.9 : 0.5, Math.max(0, u.hp / u.maxHp), u.owner === PLAYER);
+    }
+    if (uRecs.size !== state.units.size) for (const [id, r] of uRecs) if (r.stamp !== frameNo) uRecs.delete(id);
+    for (const b of state.buildings.values()) {
+      if (b.hp < b.maxHp || b.id === selBuilding) putBar(b.x + b.w / 2, (b.ark && arkH ? arkH : BUILDING_H[b.type] || 1.2) + 0.35, b.y + b.h / 2, 0.5 + b.w * 0.3, Math.max(0, b.hp / b.maxHp), b.owner === PLAYER);
+    }
+    // idle people gather around the campfire (Stronghold style): drawn from the idle pool, facing the fire
+    const cf = state.campfire, idle = cf ? Math.min(18, Math.floor(state.pop.idle || 0)) : 0;
+    for (let i = 0; i < idle; i++) {
+      const ring = i < 9 ? 0 : 1, nOn = ring ? Math.min(9, idle - 9) : Math.min(9, idle);
+      const a = ((i % 9) + ring * 0.5) / nOn * Math.PI * 2 + 0.3, rr = 0.95 + ring * 0.45;
+      const px = cf.x + 0.5 + Math.cos(a) * rr, pz = cf.y + 0.5 + Math.sin(a) * rr, dir = Math.atan2(-Math.sin(a), -Math.cos(a));
+      const um = uModel.peasant, warm = Math.sin(clock * 0.7 + i * 1.7) > 0.85; // now and then someone warms their hands
+      const inst = um ? uPick(um, warm ? um.work[0] : 'idle', 0, px, 0, pz) : uInst.peasant[0];
+      inst.put(inst.next(), px, 0, pz, -dir, US, US, US);
+      groundMark(px, 0, pz, [0.2, 0.42, 0.95]);
+    }
+    { // a mounted trebuchet's two engineers stand on the tower top either side of it, working it after each throw
+      const em = uModel.engineer;
+      if (em) for (const b of state.buildings.values()) {
+        if (!b.treb) continue;
+        const aim = b.treb.aim || (b.owner === PLAYER ? 0 : Math.PI), own = state.team && state.team[b.owner] === state.team[PLAYER] ? 0 : 1, y = (b.type === 'bastion' ? bastionTop : towerTop) + 0.01;
+        const busy = state.time - (b.treb.fired ?? -99) < TREBUCHET.cd * 0.8;
+        for (const side of [1, -1]) {
+          const ox = -Math.sin(aim) * side * 0.62, oz = Math.cos(aim) * side * 0.62, f = busy ? em.work[Math.floor(((clock / 1.2 + (side > 0 ? 0 : 0.5) + b.id * 0.13) % 1) * em.work.length)] : 'idle';
+          const I = uPick(em, em[f] ? f : 'idle', own, b.x + b.w / 2, y, b.y + b.h / 2); I.put(I.next(), b.x + b.w / 2 + ox - Math.cos(aim) * 0.25, y, b.y + b.h / 2 + oz - Math.sin(aim) * 0.25, -(aim - side * Math.PI / 2), US, US, US);
+        }
+      }
+    }
+    fireUpdate(cf);
+    for (const k in uInst) { uInst[k][0].end(); uInst[k][1].end(); }
+    eachUnitInst(_uEnd);
+    carry.end(); for (const k in carryP) carryP[k].end(); rings.end(); bars.end(); discs.end(); shadowBlobs.end();
+  }
+
+  // selected building outline
+  // (a frame of four flat bars: the WebGPU renderer has no line loops, and its lines are one pixel wide)
+  const selBox = new THREE.Group(), selMat = new THREE.MeshBasicMaterial({ color: 0xffe27a, fog: false, depthTest: false, depthWrite: false, transparent: true, opacity: 0.95 });
+  const selBars = [0, 1, 2, 3].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 0.02, 1), selMat); m.renderOrder = 15; m.frustumCulled = false; selBox.add(m); return m; });
+  selBox.visible = false; scene.add(selBox);
+  function frameBuilding(b) {
+    const T = 0.09, x0 = b.x - 0.06, y0 = b.y - 0.06, w = b.w + 0.12, h = b.h + 0.12;
+    [[x0 + w / 2, y0, w + T, T], [x0 + w / 2, y0 + h, w + T, T], [x0, y0 + h / 2, T, h - T], [x0 + w, y0 + h / 2, T, h - T]].forEach(([x, z, sx, sz], i) => { selBars[i].position.set(x, 0.07, z); selBars[i].scale.set(sx, 1, sz); });
+  }
+
+  // ---------- ghost ----------
+  const ghostTiles = new Inst(scene, (() => { const g = new THREE.PlaneGeometry(0.94, 0.94); g.rotateX(-Math.PI / 2); return g; })(),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.45, depthWrite: false, fog: false }), 256, { color: true, order: 5 });
+  const ghostBoxes = new Inst(scene, new THREE.BoxGeometry(0.66, 1.2, 0.66), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, depthWrite: false, fog: false }), 256, { color: true, order: 6 });
+  const ghostMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false, color: 0x66ff88, fog: false });
+  const ghostMesh = new THREE.Mesh(buildingGeometry('hovel', 0), ghostMat); ghostMesh.visible = false; ghostMesh.renderOrder = 6; scene.add(ghostMesh);
+  // g: null | {type, x, y, ok, drag, tiles:[{x,y,ok}]}
+  function setGhost(g) {
+    ghostTiles.begin(); ghostBoxes.begin(); ghostMesh.visible = false;
+    if (g) {
+      for (const t of g.tiles) {
+        const i = ghostTiles.next(); ghostTiles.put(i, t.x + 0.5, 0.05, t.y + 0.5, 0, 1, 1, 1);
+        if (t.ok) ghostTiles.color(i, 0.25, 1, 0.4); else ghostTiles.color(i, 1, 0.22, 0.16);
+        if (g.drag) { const j = ghostBoxes.next(); ghostBoxes.put(j, t.x + 0.5, 0.6, t.y + 0.5, 0, 1, 1, 1); if (t.ok) ghostBoxes.color(j, 0.4, 1, 0.5); else ghostBoxes.color(j, 1, 0.3, 0.2); }
+      }
+      if (!g.drag) {
+        const d = BUILDINGS[g.type], tp = d.needs === 'onTower' ? getProp('trebuchet') : d.needs === 'onCanal' ? getProp('bridge') : null;
+        ghostMesh.geometry = tp ? tp.geo : buildingGeometry(g.type, PLAYER);
+        const cb = d.needs === 'onCanal' && stateSeen && stateSeen.buildings.get(stateSeen.map.occ[g.y * MAP_W + g.x]); // a bridge turns to cross the canal under it
+        ghostMesh.position.set(g.x + d.w / 2, d.needs === 'onTower' && tp ? towerTop + 0.02 : 0.02, g.y + d.h / 2);
+        ghostMesh.rotation.y = cb && cb.type === 'canal' ? (bridgeAcrossX(stateSeen, cb) ? 0 : Math.PI / 2) : (g.rot || 0) * Math.PI / 2; ghostMat.color.set(g.ok ? 0x66ff88 : 0xff5544); ghostMesh.visible = true;
+      }
+    }
+    ghostTiles.end(); ghostBoxes.end();
+  }
+
+  // ---------- effects (sprite particles, see render-vfx.js) ----------
+  const vfx = createVFX(scene, camera), FX = vfx.fx;
+  // legacy helper: a small dust/colour burst (kept for any caller not yet on a named effect)
+  function puff(x, y, z, n, hex, spread, up, life, size) { FX.dust(x, y, z, Math.max(1, Math.round(n / 3)), spread * 0.6, size * 3.5, [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]); }
+  // arrows
+  const NA = 256, aFrom = new Float32Array(NA * 3), aTo = new Float32Array(NA * 3), aT = new Float32Array(NA), aDur = new Float32Array(NA), aKind = new Uint8Array(NA); // kind 1 = catapult stone, 2 = burning naphtha pot
+  let aN = 0;
+  const aStone = new Uint8Array(NA); // arrow will land on masonry (sparks + chips) rather than sand
+  const arrowGeo = (() => { // shaft + iron head + fletching, pointing along +X with the head at the origin
+    const parts = [[0.44, 0.022, 0.022, -0.24, 0x7a5532], [0.07, 0.04, 0.04, -0.005, 0x9a9890], [0.09, 0.05, 0.006, -0.42, 0xf2ece0], [0.09, 0.006, 0.05, -0.42, 0xf2ece0]];
+    const pos = [], colr = [], idx = []; const c = new THREE.Color();
+    for (const [lx, ly, lz, ox, hex] of parts) {
+      const b = new THREE.BoxGeometry(lx, ly, lz); b.translate(ox, 0, 0); c.set(hex);
+      const o = pos.length / 3; pos.push(...b.attributes.position.array); for (let k = 0; k < b.attributes.position.count; k++) colr.push(c.r, c.g, c.b);
+      for (const v of b.index.array) idx.push(v + o);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3)); g.setIndex(idx); return g;
+  })();
+  const arrows = new Inst(scene, arrowGeo, new THREE.MeshBasicMaterial({ vertexColors: true }), NA, {});
+  let stones = new Inst(scene, new THREE.IcosahedronGeometry(0.13, 0), new THREE.MeshLambertMaterial({ color: 0x8d867b, flatShading: true }), 32, { cast: true });
+  let pots = null; // naphtha pots (research): the Tripo jar, tumbling and on fire
+  let trailT = 0;
+  function stepArrows(dt) {
+    arrows.begin(); stones.begin(); if (pots) pots.begin(); trailT += dt; const trail = trailT > 0.05; if (trail) trailT = 0;
+    for (let i = 0; i < aN;) {
+      aT[i] += dt / aDur[i];
+      if (aT[i] >= 1) {
+        if (aKind[i]) { FX.boulderImpact(aTo[i * 3], aTo[i * 3 + 2]); if (aKind[i] === 2) FX.naphthaBurst(aTo[i * 3], aTo[i * 3 + 1], aTo[i * 3 + 2]); }
+        else FX.arrowLand(aTo[i * 3], aTo[i * 3 + 1], aTo[i * 3 + 2], aStone[i]);
+        const l = --aN; if (l !== i) { for (let k = 0; k < 3; k++) { aFrom[i * 3 + k] = aFrom[l * 3 + k]; aTo[i * 3 + k] = aTo[l * 3 + k]; } aT[i] = aT[l]; aDur[i] = aDur[l]; aKind[i] = aKind[l]; aStone[i] = aStone[l]; }
+        continue;
+      }
+      if (aT[i] < 0) { i++; continue; } // boulder still in the cup: the catapult arm is mid-swing
+      const t = aT[i], fx = aFrom[i * 3], fy = aFrom[i * 3 + 1], fz = aFrom[i * 3 + 2], dx = aTo[i * 3] - fx, dy = aTo[i * 3 + 1] - fy, dz = aTo[i * 3 + 2] - fz;
+      const len = Math.hypot(dx, dz), arc = aKind[i] ? 1.5 + len * 0.35 : 0.5 + len * 0.16;
+      const x = fx + dx * t, y = fy + dy * t + arc * 4 * t * (1 - t), z = fz + dz * t;
+      if (aKind[i] === 2 && pots) { // yaw toward the target, then end over end
+        const j = pots.next(), o = j * 16, M = pots.M, L = len || 1, hx = dx / L, hz = dz / L, c = Math.cos(t * 11), s = Math.sin(t * 11);
+        M[o] = -hz; M[o + 1] = 0; M[o + 2] = hx; M[o + 4] = hx * s; M[o + 5] = c; M[o + 6] = hz * s; M[o + 8] = -hx * c; M[o + 9] = s; M[o + 10] = -hz * c;
+        M[o + 3] = M[o + 7] = M[o + 11] = 0; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1;
+        if (trail) { FX.torch(x + hx * s * 0.2, y + c * 0.2, z + hz * s * 0.2); FX.boulderTrail(x, y, z); } i++; continue;
+      }
+      if (aKind[i]) { const j = stones.next(); stones.put(j, x, y, z, t * 9, 1, 1, 1); if (trail) FX.boulderTrail(x, y, z); i++; continue; }
+      // tangent
+      let tx = dx, ty = dy + arc * 4 * (1 - 2 * t), tz = dz; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+      // side = tangent x up (normalised), up' = side x tangent
+      let sx = -tz, sz = tx; const sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl;
+      const ux = -sz * ty, uy = sz * tx - sx * tz, uz = sx * ty;
+      const j = arrows.next(), M = arrows.M, o = j * 16;
+      M[o] = tx; M[o + 1] = ty; M[o + 2] = tz; M[o + 3] = 0; M[o + 4] = ux; M[o + 5] = uy; M[o + 6] = uz; M[o + 7] = 0;
+      M[o + 8] = sx; M[o + 9] = 0; M[o + 10] = sz; M[o + 11] = 0; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1;
+      FX.streak(x - tx * 0.3, y - ty * 0.3, z - tz * 0.3, tx, ty, tz);
+      i++;
+    }
+    arrows.end(); stones.end(); if (pots) pots.end();
+  }
+  // order markers (shrinking rings)
+  const NM = 24, mk = new Float32Array(NM * 5); let mN = 0; // x,y,t,r,g/b packed: x,y,t,kind
+  const markers = new Inst(scene, rings.geom, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false, fog: false, depthTest: false }), NM, { color: true, order: 12 });
+  function marker(x, y, kind) { if (mN >= NM) mN = 0; const o = mN++ * 5; mk[o] = x; mk[o + 1] = y; mk[o + 2] = 0; mk[o + 3] = kind; }
+  function stepMarkers(dt) {
+    markers.begin();
+    for (let i = 0; i < mN;) {
+      const o = i * 5; mk[o + 2] += dt * 2;
+      if (mk[o + 2] >= 1) { const l = --mN; if (l !== i) for (let k = 0; k < 5; k++) mk[o + k] = mk[l * 5 + k]; continue; }
+      const s = 2.4 - mk[o + 2] * 1.8, j = markers.next(); markers.put(j, mk[o], 0.06, mk[o + 1], 0, s, 1, s);
+      if (mk[o + 3]) markers.color(j, 1, 0.3, 0.2); else markers.color(j, 0.5, 1, 0.55);
+      i++;
+    }
+    markers.end();
+  }
+
+  function handleEvents(state) {
+    const evs = state.events;
+    for (let k = 0; k < evs.length; k++) {
+      const e = evs[k];
+      switch (e.type) {
+        case 'build': FX.construct(e.x, e.y); break;
+        case 'destroyed': FX.collapse(e.x, e.y, 1); break;
+        case 'doused': for (let k = 0; k < 4; k++) FX.steam(e.x + (k % 2 - 0.5), 0.8, e.y + ((k >> 1) - 0.5)); break;
+        case 'repair': FX.dust(e.x, 0.3, e.y, 5, 1, 0.6); break;
+        case 'demolish': FX.dust(e.x, 0.2, e.y, 10, 2, 1); FX.debris(e.x, 0.3, e.y, 6, 2, [0.6, 0.45, 0.3]); break;
+        case 'death': FX.death(e.x, e.y); break;
+        case 'hit': FX.meleeHit(e.x, 0.45, e.y); break;
+        case 'charge': FX.dust(e.x, 0.08, e.y, 5, 1.3, 0.5); FX.sparks(e.x, 0.45, e.y, 4); break; // a rider's charge going home
+        case 'brace': FX.sparks(e.x, 0.5, e.y, 5); FX.debris(e.x, 0.4, e.y, 3, 2, [0.45, 0.32, 0.2]); break; // a charge broken on braced pikes
+        case 'deliver': FX.dot(e.x, 0.5, e.y, RES_COLOR[e.res] || 0xffffff, 3); break;
+        case 'pack': { const pu = state.units.get(e.id); if (pu) FX.dust(pu.x, 0.2, pu.y, 6, 1.2, 0.8); break; } // the crew at work: dust round the engine
+        case 'caravan': for (let k = 0; k < 6; k++) FX.dot(e.x + (k % 3 - 1) * 0.9, 1.4 + (k >> 1) * 0.35, e.y + ((k + 1) % 3 - 1) * 0.9, 0xf0cf7a, 4); break; // gold for the caravan's goods
+        case 'heal': FX.healMote(e.at[0], standH(state, e.at[0], e.at[1]), e.at[1]); if (e.from) FX.tend(e.from[0], standH(state, e.from[0], e.from[1]), e.from[1]); break; // a healer's care
+        case 'whirl': FX.whirl(e.x, standH(state, e.x, e.y), e.y, e.r); break; // the dervish's whirl rolling out
+        case 'arrow': case 'boulder': {
+          if (aN >= NA || !e.from || !e.to) break;
+          const i = aN++, d = Math.hypot(e.to[0] - e.from[0], e.to[1] - e.from[1]); aKind[i] = e.type !== 'boulder' ? 0 : rlvl(state, e.owner, 'naphtha') ? 2 : 1;
+          aFrom[i * 3] = e.from[0]; aFrom[i * 3 + 1] = standH(state, e.from[0], e.from[1]) + 0.45; aFrom[i * 3 + 2] = e.from[1];
+          aTo[i * 3] = e.to[0]; aTo[i * 3 + 1] = standH(state, e.to[0], e.to[1]) + 0.3; aTo[i * 3 + 2] = e.to[1];
+          aT[i] = 0; aDur[i] = aKind[i] ? Math.max(0.6, d / 7) : Math.max(0.18, d / 16);
+          { const tx = Math.floor(e.to[0]), ty = Math.floor(e.to[1]), bid = tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H ? state.map.occ[ty * MAP_W + tx] : 0; aStone[i] = bid ? 1 : 0; }
+          if (aKind[i] && d > 0.01) { // released at the top of the swing: a moment after the shot, from above the catapult's front
+            const ux = (e.to[0] - e.from[0]) / d, uy = (e.to[1] - e.from[1]) / d;
+            aFrom[i * 3] += ux * 0.25 * US; aFrom[i * 3 + 2] += uy * 0.25 * US; aFrom[i * 3 + 1] += 0.55 * US;
+            aT[i] = -0.22 / aDur[i];
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  // ---------- picking ----------
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), _v = new THREE.Vector3();
+  let vw = 1, vh = 1;
+  function setRay(cx, cy) { const r = canvas.getBoundingClientRect(); ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); return ray.ray; }
+  function pickGround(cx, cy) {
+    const r = setRay(cx, cy); if (r.direction.y >= -1e-4) return null;
+    const t = -r.origin.y / r.direction.y; return { x: r.origin.x + r.direction.x * t, y: r.origin.z + r.direction.z * t };
+  }
+  function pickBuilding(state, cx, cy) {
+    const r = setRay(cx, cy); if (r.direction.y >= -1e-4) return null;
+    const o = r.origin, d = r.direction, t1 = -o.y / d.y;
+    for (let t = (4.6 - o.y) / d.y; t <= t1 + 0.05; t += 0.07) {
+      const x = Math.floor(o.x + d.x * t), z = Math.floor(o.z + d.z * t), y = o.y + d.y * t;
+      if (x < 0 || z < 0 || x >= MAP_W || z >= MAP_H) continue;
+      const id = state.map.occ[z * MAP_W + x]; if (!id) continue;
+      const b = state.buildings.get(id); if (b && y <= (b.ark && arkH ? arkH : BUILDING_H[b.type] || 1.2)) return b;
+    }
+    return null;
+  }
+  function toScreen(x, h, y, out) { // returns false if behind camera
+    _v.set(x, h, y).project(camera); const r = canvas.getBoundingClientRect();
+    out.x = r.left + (_v.x * 0.5 + 0.5) * r.width; out.y = r.top + (-_v.y * 0.5 + 0.5) * r.height; return _v.z < 1;
+  }
+  const _sp = { x: 0, y: 0 };
+  function pickUnit(state, cx, cy, filter) {
+    let best = null, bd = 1e9; const rad = Math.max(14, 520 / cam.dist);
+    for (const u of state.units.values()) {
+      if (filter && !filter(u)) continue;
+      const r = uRecs.get(u.id), x = r ? r.x : u.x, y = r ? r.y : u.y, h = (r ? r.h : 0) + 0.3;
+      if (!toScreen(x, h, y, _sp)) continue;
+      const d = Math.hypot(_sp.x - cx, _sp.y - cy) / (BIG[u.kind] ? 2 : 1);
+      if (d < rad && d < bd) { bd = d; best = u; }
+    }
+    return best;
+  }
+  function unitsInRect(state, x0, y0, x1, y1, filter) {
+    const out = []; if (x0 > x1) [x0, x1] = [x1, x0]; if (y0 > y1) [y0, y1] = [y1, y0];
+    for (const u of state.units.values()) {
+      if (filter && !filter(u)) continue;
+      const r = uRecs.get(u.id);
+      if (toScreen(r ? r.x : u.x, (r ? r.h : 0) + 0.3, r ? r.y : u.y, _sp) && _sp.x >= x0 && _sp.x <= x1 && _sp.y >= y0 && _sp.y <= y1) out.push(u);
+    }
+    return out;
+  }
+  function viewCorners() { // ground points of the 4 viewport corners (for the minimap)
+    const r = canvas.getBoundingClientRect(), out = [];
+    for (const [fx, fy] of [[0, 0], [1, 0], [1, 1], [0, 1]]) out.push(pickGround(r.left + fx * r.width, r.top + fy * r.height) || { x: cam.x, y: cam.y });
+    return out;
+  }
+
+  // ---------- thumbnails (data URLs of the actual models) ----------
+  function thumbnails(size = 96) {
+    const out = { buildings: {}, units: {} };
+    try {
+      const ts = new THREE.Scene(); ts.add(new THREE.HemisphereLight(0xfff4dc, 0xb48a58, 1.5));
+      const dl = new THREE.DirectionalLight(0xffffff, 2.2); dl.position.set(-3, 6, 4); ts.add(dl);
+      const tc = new THREE.PerspectiveCamera(30, 1, 0.1, 100), mesh = new THREE.Mesh(buildingGeometry('hovel', 0), vcMat); ts.add(mesh);
+      const prevRatio = renderer.getPixelRatio(), prevSize = renderer.getSize(new THREE.Vector2());
+      renderer.setPixelRatio(1); renderer.setSize(size, size, false); renderer.setClearColor(0x000000, 0);
+      const shoot = (geo) => {
+        mesh.geometry = geo; const bb = geo.boundingBox, c = bb.getCenter(new THREE.Vector3()), s = bb.getSize(new THREE.Vector3()), r = Math.max(s.x, s.y, s.z) * 0.5 + 0.1;
+        const d = r / Math.tan((15 * Math.PI) / 180) * 1.15; tc.position.set(c.x + d * 0.55, c.y + d * 0.55, c.z + d * 0.62); tc.lookAt(c); renderer.render(ts, tc); return canvas.toDataURL('image/png');
+      };
+      for (const t in BUILDINGS) out.buildings[t] = shoot(t === 'wall' ? wallCoreGeometry() : t === 'palisade' ? palisadeCoreGeometry() : buildingGeometry(t, PLAYER));
+      for (const k in UNITS) out.units[k] = shoot(unitGeometry(k, PLAYER));
+      renderer.setPixelRatio(prevRatio); renderer.setSize(prevSize.x, prevSize.y, false); renderer.render(scene, camera); /* refill the canvas the resize cleared: no blank frame */
+    } catch (e) { /* thumbnails are optional */ }
+    return out;
+  }
+
+  // ---------- frame ----------
+  let slowT = 0, lowQ = 0, upT = 0, smokeT = 0; const _sm = new THREE.Vector3();
+  function reset(state) {
+    for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
+    bRecs.clear(); uRecs.clear(); growing.length = 0; vfx.clear(); aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
+    selUnits = new Set(); selBuilding = 0; setGhost(null); shapeGround(state);
+  }
+  // ---------- store view (Stronghold): hovering a granary or stockpile turns it see-through and shows what is inside ----------
+  let hoverStore = 0, ghosted = null; const ghostMats = new Map(), storeInst = {};
+  const ghostOf = (m) => { let g = ghostMats.get(m); if (!g) { g = m.clone(); g.transparent = true; g.opacity = 0.22; g.depthWrite = false; ghostMats.set(m, g); } return g; };
+  function setSeeThrough(rec, on) {
+    if (!rec || !rec.mesh) return;
+    if (Array.isArray(rec.mesh.material)) { const m = rec.mesh.material; m[1] = on ? ghostOf(m[0]) : m[0]; return; } // tower: roof only
+    rec.mesh.traverse((o) => { if (!o.isMesh) return; if (on) { o.userData.solid = o.userData.solid || o.material; o.material = ghostOf(o.userData.solid); } else if (o.userData.solid) o.material = o.userData.solid; });
+  }
+  function storeView(state) {
+    for (const k in storeInst) storeInst[k].begin();
+    const hb = hoverStore && state.buildings.get(hoverStore), rec = hb && bRecs.get(hb.id);
+    if (ghosted && ghosted !== rec) { setSeeThrough(ghosted, false); ghosted = null; }
+    if (hb && rec && TOWERS[hb.type]) { // tower: lift the roof so the archers on the platform show
+      if (ghosted !== rec) { setSeeThrough(rec, true); ghosted = rec; }
+    } else if (hb && rec && STORES[hb.type]) {
+      if (ghosted !== rec) { setSeeThrough(rec, true); ghosted = rec; }
+      let n = 0; for (const b of state.buildings.values()) if (b.type === hb.type && b.owner === hb.owner) n++;
+      const a = (hb.rot || 0) * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a), cx = hb.x + hb.w / 2, cz = hb.y + hb.h / 2;
+      // one pile per 10 units (this building's share of the total). Every good gets its own patch of the 4x4 floor and
+      // stacks only on itself: dates on dates, bread on bread. The stacks grow taller until every good fits its patch.
+      const items = [];
+      for (const r of STORES[hb.type].goods) {
+        const amount = Math.max(0, Math.floor((state.res[r] || 0) / Math.max(1, n))); if (!amount) continue;
+        let I = storeInst[r]; if (!I) { const c = getCarry(r); if (!c) continue; I = storeInst[r] = new Inst(scene, c.geo, c.mat, 48, {}); }
+        items.push({ I, p: Math.ceil(amount / 10) });
+      }
+      const total = items.reduce((t, it) => t + it.p, 0);
+      if (total > 48) for (const it of items) it.p = Math.max(1, Math.floor(it.p * 48 / total));
+      let L = 1; while (L < 8 && items.reduce((t, it) => t + Math.ceil(it.p / L), 0) > 16) L++;
+      let cell0 = 0;
+      for (const it of items) {
+        const cells = Math.min(16 - cell0, Math.ceil(it.p / L)); if (cells <= 0) break;
+        for (let j = 0; j < Math.min(it.p, cells * L); j++) {
+          const cell = cell0 + (j % cells), layer = Math.floor(j / cells), lx = ((cell % 4) - 1.5) * 0.44, lz = (Math.floor(cell / 4) - 1.5) * 0.44;
+          it.I.put(it.I.next(), cx + lx * ca + lz * sa, 0.06 + layer * 0.17, cz - lx * sa + lz * ca, -a + (cell % 3) * 0.4, 1.25, 1.25, 1.25);
+        }
+        cell0 += cells;
+      }
+    } else if (ghosted) { setSeeThrough(ghosted, false); ghosted = null; }
+    for (const k in storeInst) storeInst[k].end();
+  }
+
+  // ---------- wheat fields (the 12 tiles around each wheat farm's house; growth state lives on the building) ----------
+  const fieldTex = (() => {
+    const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+    // ploughed soil, warm like the painted field edge
+    const sc = mk(128, 128), g = sc.getContext('2d');
+    g.fillStyle = '#a2693a'; g.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 8; i++) { const y = i * 16 + 8; g.fillStyle = '#8a5530'; g.fillRect(0, y - 3, 128, 6); g.fillStyle = '#b97d46'; g.fillRect(0, y + 3, 128, 2); }
+    for (let i = 0; i < 260; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(70,40,18,.45)' : 'rgba(214,160,96,.4)'; g.fillRect(Math.random() * 128, Math.random() * 128, 2, 2); }
+    // a clump of wheat stalks with ears and awns, golden like the concept art; transparent around it
+    const wc = mk(128, 160), w = wc.getContext('2d');
+    for (let i = 0; i < 11; i++) {
+      const bx = 10 + i * 10.5 + (Math.random() * 4 - 2), lean = (Math.random() - 0.5) * 22, top = 18 + Math.random() * 22, ex = bx + lean, ey = top;
+      w.strokeStyle = i % 3 ? '#c9952e' : '#b07a1f'; w.lineWidth = 2.2; w.beginPath(); w.moveTo(bx, 160); w.quadraticCurveTo(bx + lean * 0.3, 90, ex, ey + 30); w.stroke();
+      w.strokeStyle = '#a8862c'; w.lineWidth = 2; w.beginPath(); w.moveTo(bx, 140); w.quadraticCurveTo(bx + 10, 118, bx + 16 * (i % 2 ? 1 : -1), 112); w.stroke(); // a leaf
+      for (let k = 0; k < 7; k++) { // grains along the ear
+        const t = k / 6, x = ex + lean * 0.02 * k, y = ey + 30 - t * 30;
+        for (const sd of [-1, 1]) { w.fillStyle = k % 2 ? '#f2c14a' : '#e3a92e'; w.beginPath(); w.ellipse(x + sd * 2.6, y, 2.6, 4.2, sd * 0.45, 0, 6.283); w.fill(); w.strokeStyle = 'rgba(140,90,20,.6)'; w.lineWidth = 0.8; w.stroke(); }
+        w.strokeStyle = 'rgba(245,214,130,.85)'; w.lineWidth = 0.7; w.beginPath(); w.moveTo(x, y); w.lineTo(x + (k % 2 ? 7 : -7), y - 9); w.stroke(); // awns
+      }
+    }
+    const tex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+    const soil = tex(sc); soil.wrapS = soil.wrapT = THREE.RepeatWrapping;
+    return { soil, wheat: tex(wc) };
+  })();
+  const fieldSoil = new Inst(scene, (() => { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); return g; })(),
+    new THREE.MeshLambertMaterial({ map: fieldTex.soil }), 128, { receive: true, order: 1 });
+  const fieldWheat = new Inst(scene, (() => { // one tile: 4x4 clumps of two crossed cards, jittered, base at y = 0
+    const parts = []; let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) {
+      const x = -0.4 + i * 0.2 + (rnd() - 0.5) * 0.07, z = -0.4 + j * 0.2 + (rnd() - 0.5) * 0.07, h = 0.3 + rnd() * 0.07, a = rnd() * Math.PI;
+      for (const da of [0, Math.PI / 2]) { const q = new THREE.PlaneGeometry(0.3, h); q.translate(0, h / 2, 0); q.rotateY(a + da); q.translate(x, 0, z); parts.push(q); }
+    }
+    return mergeGeometries(parts);
+  })(), new THREE.MeshLambertMaterial({ map: fieldTex.wheat, alphaTest: 0.45, side: THREE.DoubleSide, color: new THREE.Color(1.25, 1.18, 1.05) }), 128, { color: true });
+  // the ripe heads seen from above: the painted wheat field, gaps between the rows cut out so the stalks show through
+  const fieldTop = new Inst(scene, (() => { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); return g; })(),
+    new THREE.MeshLambertMaterial({ map: (() => { const t = new THREE.TextureLoader().load(WHEAT_TOP); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })(), alphaTest: 0.5, side: THREE.DoubleSide, color: new THREE.Color(1.15, 1.1, 1.0) }), 128, { color: true });
+  // packed-earth yard under the farmhouse: its model base is smaller than the 2x2 plot and grass showed through the gap
+  const fieldYard = new Inst(scene, (() => { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); return g; })(),
+    new THREE.MeshLambertMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+      g.fillStyle = '#b8874f'; g.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 420; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(120,80,40,.35)' : 'rgba(225,180,120,.35)'; g.fillRect(Math.random() * 128, Math.random() * 128, 2 + Math.random() * 2, 2); }
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })() }), 32, { receive: true, order: 1 });
+  // ---------- tea gardens: two clipped hedge rows per tile; the bushes flush light green when ready to pluck ----------
+  const teaSoil = new Inst(scene, fieldSoil.geom, new THREE.MeshLambertMaterial({ map: fieldTex.soil, color: new THREE.Color(0.86, 0.8, 0.72) }), 64, { receive: true, order: 1 });
+  const teaBush = new Inst(scene, (() => { // two clipped hedge rows per tile: a long rounded body with a leafy, lumpy skin
+    const parts = []; let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const ph = [rnd() * 6.3, rnd() * 6.3, rnd() * 6.3];
+    for (const z of [-0.24, 0.24]) {
+      // a dark core so no ground shows through, then ~40 leaf clumps packed over the hedge's rounded top
+      const core = new THREE.BoxGeometry(0.94, 0.18, 0.22).toNonIndexed(); core.translate(0, 0.09, z); core.deleteAttribute('uv');
+      core.setAttribute('color', new THREE.BufferAttribute(new Float32Array(core.attributes.position.count * 3).fill(0.42), 3)); parts.push(core);
+      for (let i = 0; i < 46; i++) {
+        const u = rnd() * 2 - 1, a = rnd() * Math.PI, r = 0.06 + rnd() * 0.035;
+        const x = u * 0.45, y = 0.12 + Math.sin(a) * 0.12, zz = z + Math.cos(a) * 0.1;
+        const g = new THREE.IcosahedronGeometry(r, 0); g.scale(1.2, 0.85, 1); g.rotateY(rnd() * 6.3); g.translate(x, y, zz); g.deleteAttribute('uv');
+        const t = Math.min(1, Math.max(0, (y - 0.06) / 0.22)), j = 0.8 + rnd() * 0.25, n = g.attributes.position.count, col = new Float32Array(n * 3);
+        for (let v = 0; v < n; v++) { const k = (0.5 + 0.5 * t) * j * (0.92 + 0.08 * Math.min(1, Math.max(0, (g.attributes.position.getY(v) - y) / r + 0.5))); col[v * 3] = k; col[v * 3 + 1] = k * (1.02 + rnd() * 0.04); col[v * 3 + 2] = k; }
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3)); parts.push(g);
+      }
+    }
+    const m = mergeGeometries(parts); m.computeVertexNormals(); return m;
+  })(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 192, { color: true, cast: true, receive: true });
+  const _teaCut = [0.17, 0.3, 0.12], _teaRipe = [0.42, 0.66, 0.2];
+  let teaProp = null; const TEA_Y = -0.03, TEA_YAW = 0, _teaCutT = [0.6, 0.7, 0.55];
+  const teaTile = () => { if (!teaProp && getProp('teafield')) { const pr = getProp('teafield'); teaProp = new Inst(scene, pr.geo, pr.mat, 96, { color: true, cast: true, receive: true }); } return teaProp; };
+  // ---------- date groves: a palm on every field tile; the bunches under the crown swell from green to amber ----------
+  let grovePalm = null, groveDates = null;
+  const groveBunch = (() => { // four heavy bunches of dates hanging round the trunk just under the fronds; origin at the crown
+    const parts = []; let seed = 5; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let k = 0; k < 4; k++) {
+      const a = k * Math.PI / 2 + 0.5, bx = Math.cos(a) * 0.3, bz = Math.sin(a) * 0.3;
+      const st = new THREE.CylinderGeometry(0.01, 0.01, 0.34, 4).toNonIndexed(); st.rotateZ(1.0); st.rotateY(-a); st.translate(bx * 0.55, 0.0, bz * 0.55); parts.push(st);
+      for (let i = 0; i < 16; i++) { const d = new THREE.IcosahedronGeometry(0.045, 0); d.scale(0.85, 1.35, 0.85); const r = rnd() * 0.08, q = rnd() * 6.283; d.translate(bx + Math.cos(q) * r, -0.04 - rnd() * 0.18 + r * 0.6, bz + Math.sin(q) * r); parts.push(d); }
+    }
+    for (const g of parts) g.deleteAttribute('uv');
+    return mergeGeometries(parts);
+  })();
+  const _dGreen = [0.62, 0.74, 0.2], _dRipe = [0.95, 0.45, 0.08];
+  const GROVE_H = 0.72, GROVE_CROWN = 0.5; // grove palms are smaller than wild ones; the bunches hang where the fronds spring from the trunk
+  const _gold = [1, 1, 1], _green = [0.55, 0.95, 0.42], _stub = [0.78, 0.66, 0.5];
+  function fieldsView(state) {
+    fieldSoil.begin(); fieldWheat.begin(); fieldTop.begin(); fieldYard.begin(); teaSoil.begin(); teaBush.begin(); if (teaProp) teaProp.begin();
+    if (!grovePalm && getProp('palm')) { const pr = getProp('palm'); grovePalm = new Inst(scene, pr.geo, pr.mat, 96, { cast: true }); groveDates = new Inst(scene, groveBunch, new THREE.MeshLambertMaterial({ color: 0xffffff }), 96, { color: true, cast: true }); }
+    if (grovePalm) { grovePalm.begin(); groveDates.begin(); }
+    for (const b of state.buildings.values()) {
+      const def = BUILDINGS[b.type]; if (!def || !def.fields || !b.fields) continue;
+      fieldYard.put(fieldYard.next(), b.x + b.w / 2, 0.012, b.y + b.h / 2, 0, b.w - 2 + 0.04, 1, b.h - 2 + 0.04); // the house plot, edge to edge with the fields
+      if (b.type === 'teafarm' && teaTile()) { // the Tripo tea-field tile; hedges grow taller and flush lighter as they ripen
+        for (let i = 0; i < b.fields.length; i++) {
+          const f = b.fields[i], g = Math.min(1, f.g), j = teaProp.next(), t = f.g >= 1 ? 1 : g * 0.7;
+          teaProp.put(j, f.x + 0.5, TEA_Y, f.y + 0.5, TEA_YAW + ((b.rot || 0) % 2) * Math.PI / 2, 1.0, 0.72 + 0.28 * g, 1.0);
+          teaProp.color(j, _teaCutT[0] + (1 - _teaCutT[0]) * t, _teaCutT[1] + (1 - _teaCutT[1]) * t, _teaCutT[2] + (1 - _teaCutT[2]) * t);
+        }
+        continue;
+      }
+      if (b.type === 'teafarm') {
+        for (let i = 0; i < b.fields.length; i++) {
+          const f = b.fields[i], cx = f.x + 0.5, cz = f.y + 0.5, g = f.g;
+          teaSoil.put(teaSoil.next(), cx, 0.015, cz, 0, 1, 1, 1);
+          const j = teaBush.next(), h = 0.62 + 0.38 * Math.min(1, g), w = 0.9 + 0.1 * Math.min(1, g);
+          teaBush.put(j, cx, 0.015, cz, ((b.rot || 0) % 2) * Math.PI / 2, w, h, w);
+          const t = g >= 1 ? 1 : Math.max(0, (g - 0.35) / 0.65) * 0.75;
+          teaBush.color(j, _teaCut[0] + (_teaRipe[0] - _teaCut[0]) * t, _teaCut[1] + (_teaRipe[1] - _teaCut[1]) * t, _teaCut[2] + (_teaRipe[2] - _teaCut[2]) * t);
+        }
+        continue;
+      }
+      if (b.type === 'datefarm') {
+        for (let i = 0; i < b.fields.length; i++) {
+          const f = b.fields[i], cx = f.x + 0.5 + (hash(f.x, f.y + 7) - 0.5) * 0.16, cz = f.y + 0.5 + (hash(f.y, f.x + 3) - 0.5) * 0.16, g = f.g;
+          if (!grovePalm) continue;
+          const s = GROVE_H * (0.94 + hash(f.x + 5, f.y) * 0.12), yaw = hash(f.x, f.y) * 6.283;
+          grovePalm.put(grovePalm.next(), cx, 0, cz, yaw, s, s, s);
+          if (g < 0.08) continue; // just picked: no fruit yet
+          const k = 0.45 + 0.55 * Math.min(1, g), t = g >= 1 ? 1 : Math.max(0, (g - 0.4) / 0.6) * 0.7, d = groveDates.next();
+          groveDates.put(d, cx, 1.85 * s * GROVE_CROWN, cz, yaw, s * k, s * k, s * k);
+          groveDates.color(d, _dGreen[0] + (_dRipe[0] - _dGreen[0]) * t, _dGreen[1] + (_dRipe[1] - _dGreen[1]) * t, _dGreen[2] + (_dRipe[2] - _dGreen[2]) * t);
+        }
+        continue;
+      }
+      for (let i = 0; i < b.fields.length; i++) {
+        const f = b.fields[i], cx = f.x + 0.5, cz = f.y + 0.5;
+        fieldSoil.put(fieldSoil.next(), cx, 0.015, cz, 0, 1.0, 1, 1.0);
+        const g = f.g, k = g <= 0.02 ? 0.1 : 0.16 + 0.84 * Math.min(1, g * 1.05), j = fieldWheat.next();
+        fieldWheat.put(j, cx, 0.015, cz, (i % 4) * Math.PI / 2, 1, k, 1);
+        const c = g <= 0.02 ? _stub : g >= 1 ? _gold : (() => { const t = Math.max(0, (g - 0.55) / 0.45); return [_green[0] + (1 - _green[0]) * t, _green[1] + (1 - _green[1]) * t, _green[2] + (1 - _green[2]) * t]; })();
+        fieldWheat.color(j, c[0], c[1], c[2]);
+        if (g >= 0.55) { const t = fieldTop.next(); fieldTop.put(t, cx, 0.015 + 0.31 * k, cz, 0, 1, 1, 1); fieldTop.color(t, c[0], c[1], c[2]); }
+      }
+    }
+    fieldSoil.end(); fieldWheat.end(); fieldTop.end(); fieldYard.end(); teaSoil.end(); teaBush.end(); if (teaProp) teaProp.end();
+    if (grovePalm) { grovePalm.end(); groveDates.end(); }
+  }
+
+  function frame(state, dt, perfDt) { // dt: animation time (0 when paused), perfDt: real frame time
+    if (!gpuReady) return; // the GPU device is still being set up (a few frames at start)
+    if (state !== stateSeen) reset(state);
+    if (state.team) TEAMS = state.team;
+    const t0 = performance.now(); clock += dt;
+    if (state.mapVersion !== mapVersionSeen) { mapVersionSeen = state.mapVersion; paintTerrain(state); rebuildFlora(state); }
+    else if (flora && state.buildings.size !== floraBuildings) rebuildFlora(state); // shrubs clear out of new buildings
+    syncBuildings(state);
+    syncTrebuchets(state);
+    syncCanals(state, dt);
+    animateParts(state, dt);
+    for (let i = growing.length - 1; i >= 0; i--) { const m = growing[i]; m.scale.y = Math.min(1, m.scale.y + perfDt * 3.2); if (m.scale.y >= 1) growing.splice(i, 1); }
+    applyCamera();
+    camR.setFromMatrixColumn(camera.matrixWorld, 0); camU.setFromMatrixColumn(camera.matrixWorld, 1);
+    syncUnits(state, perfDt);
+    for (const n in flora) if (flora[n].lodPick) flora[n].lodPick(camera.position, detailMode === 'max' ? Infinity : PROP_LOD_FAR);
+    smokeT += dt;
+    if (smokeT > 0.25) { smokeT = 0;
+      for (const rec of bRecs.values()) { // chimney smoke / bath steam while the building is working
+        const md = rec.mesh && getModel(rec.b.type); if (!md || !md.smoke || !md.smoke.length) continue;
+        const b = rec.b, def = BUILDINGS[b.type], busy = b.owner ? true : def.workers ? !!(b.worker && state.units.has(b.worker)) : true;
+        if (!busy) continue;
+        for (const c of md.smoke) {
+          _sm.copy(c.at); rec.mesh.localToWorld(_sm);
+          if (c.kind === 'steam') { if (Math.random() < 0.6) FX.steam(_sm.x, _sm.y, _sm.z); }
+          else FX.smoke(_sm.x, _sm.y, _sm.z);
+        }
+      }
+      for (const b of state.buildings.values()) { // buildings on fire, and burning pitch (realm.js)
+        if (b.lit && b.lit <= state.time) { FX.fire(b.x + 0.2 + Math.random() * 0.6, 0.25, b.y + 0.2 + Math.random() * 0.6); FX.fire(b.x + 0.2 + Math.random() * 0.6, 0.35, b.y + 0.2 + Math.random() * 0.6); if (Math.random() < 0.3) FX.smoke(b.x + 0.5, 0.8, b.y + 0.5, true, 0.8); }
+        if (!b.fire) continue;
+        const H = BUILDING_H[b.type] || 1; for (let k = 0; k < 1 + b.w; k++) FX.fire(b.x + 0.2 + Math.random() * (b.w - 0.4), H * (0.35 + Math.random() * 0.5), b.y + 0.2 + Math.random() * (b.h - 0.4));
+        FX.smoke(b.x + b.w * (0.3 + Math.random() * 0.4), H, b.y + b.h * (0.3 + Math.random() * 0.4), true, 1 + b.w * 0.2);
+      }
+      for (const u of state.units.values()) if (u.lt) { const r = uRecs.get(u.id); if (r) { const [x, y, z] = torchPos(u, r.f, r.x, r.h, r.y); FX.torch(x, y, z); } }
+      if (state.aflame > state.time) for (const u of state.units.values()) if (u.burn > state.time) FX.fire(u.x, 0.4, u.y);
+      if (state.storm > state.time && weatherFx()) for (let k = 0; k < 14; k++) FX.dust(cam.x + (Math.random() - 0.5) * cam.dist * 1.3, 0.4 + Math.random() * 2, cam.y + (Math.random() - 0.5) * cam.dist * 1.3, 1, 3, 3); // a sandstorm sweeping through the view
+      for (const b of state.buildings.values()) if (b.hp < b.maxHp * 0.5 && Math.random() < 0.6) { // damaged: smoke, and fire once badly hurt
+        const x = b.x + 0.2 + Math.random() * (b.w - 0.4), y = (BUILDING_H[b.type] || 1) * (0.5 + Math.random() * 0.3), z = b.y + 0.2 + Math.random() * (b.h - 0.4);
+        FX.smoke(x, y, z, true, 0.8 + b.w * 0.15); if (b.hp < b.maxHp * 0.25) { FX.fire(x, y - 0.1, z); FX.fire(x + 0.15, y - 0.15, z - 0.1); }
+      } }
+    vfx.step(dt, scene.fog); stepArrows(dt); stepMarkers(perfDt);
+    const sb = selBuilding && state.buildings.get(selBuilding);
+    if (sb) { selBox.visible = true; frameBuilding(sb); selMat.color.setHex(sb.owner === PLAYER ? 0xffe27a : 0xff7a5a); } else selBox.visible = false;
+    if (sb && sb.rally) { // rally flag + dashed line from the building
+      rallyFlag.visible = rallyLine.visible = true; rallyFlag.position.set(sb.rally[0], 0, sb.rally[1]);
+      const fl = rallyFlag.userData.flag; fl.rotation.y = Math.sin(clock * 2.2) * 0.25;
+      const P = rallyLine.geometry.attributes.position; P.setXYZ(0, sb.x + sb.w / 2, 0.08, sb.y + sb.h / 2); P.setXYZ(1, sb.rally[0], 0.08, sb.rally[1]); P.needsUpdate = true; rallyLine.computeLineDistances();
+    } else rallyFlag.visible = rallyLine.visible = false;
+    prevRings.begin();
+    if (preview) { for (const [x, y] of preview) prevRings.put(prevRings.next(), x, 0.07, y, 0, 1, 1, 1);
+      let cx = 0, cy = 0; for (const [x, y] of preview) { cx += x; cy += y; } cx /= preview.length; cy /= preview.length;
+      prevArrow.visible = true; prevArrow.position.set(cx + Math.cos(previewFace) * 0.9, 0.08, cy + Math.sin(previewFace) * 0.9); prevArrow.rotation.y = -previewFace - Math.PI / 2;
+    } else prevArrow.visible = false;
+    prevRings.end();
+    canalWaterTime.value = clock; if (terrain.setTime) terrain.setTime(clock);
+    storeView(state);
+    fieldsView(state);
+    stats.syncMs = performance.now() - t0;
+    // shadow map: redrawn every other frame while the game runs fast (units' shadows trail by at most one frame), every
+    // frame when it is slow or being measured. Between redraws the old map and its matrix stay consistent with each other.
+    sun.shadow.needsUpdate = renderer.shadowMap.enabled && (!!bench || perfDt > 1 / 45 || (frameNo & 1) === 0);
+    applyPendingRatio(); // before drawing, never after (see setRatio)
+    const r0 = performance.now(); gpuBegin(resMode === 'auto' && (frameNo & 3) === 0);
+    drawScene();
+    gpuEnd(); stats.renderMs = performance.now() - r0;
+    stats.calls = renderer.info.render.drawCalls; stats.tris = renderer.info.render.triangles;
+    if (bench) benchFrame(perfDt);
+    dynRes(perfDt);
+    // last resort: shadows off if the game still crawls (under 25 fps for 4 s) with the resolution already at its floor.
+    // Single hitches (loading a model, rebuilding the map) and the first seconds after start don't count.
+    upT += perfDt;
+    if (shadowMode === 'auto' && !bench && upT > 8 && perfDt < 0.25 && !lowQ) {
+      slowT = perfDt > 0.04 ? slowT + perfDt : Math.max(0, slowT - perfDt * 0.5);
+      if (slowT > 4 && (resMode !== 'auto' || pixelRatio <= resLo() + 1e-3)) { lowQ = 1; slowT = 0; renderer.shadowMap.enabled = false; sun.castShadow = false; vfx.setBudget(0.5); terrain.setDetail(false); }
+    }
+  }
+  // ---------- dynamic resolution ('auto') ----------
+  // Judged once a second. With the GPU timer (most desktop Chrome / Edge / Firefox): scale toward ~11.5 ms of GPU work
+  // per frame (drawn pixels grow with the square of the ratio). Without it: from the frame interval, aiming at 60 fps;
+  // each step is checked a second later: a step down that didn't help means the CPU is the limit (undo it, hold 20 s),
+  // a step up that made frames late is undone and not tried again for a minute.
+  const dyn = { t: 0, n: 0, sum: 0, gpu: [], time: 0, hold: 0, ceil: 9, ceilT: 0, lastUp: -99, probe: null, pending: null };
+  const median = (a) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; };
+  // A new pixel ratio resizes the canvas, and resizing clears what is on it: done after the frame was drawn, the screen
+  // shows that empty canvas for one frame (a flash). So the change waits and is applied at the start of the next frame,
+  // before anything is drawn.
+  function setRatio(r) { r = Math.round(r / RES_STEP) * RES_STEP; dyn.pending = Math.abs(r - pixelRatio) < 1e-3 ? null : r; }
+  function applyPendingRatio() { if (dyn.pending == null) return; const r = dyn.pending; dyn.pending = null; renderer.setPixelRatio(pixelRatio = r); resize(); }
+  function dynRes(perfDt) {
+    dyn.time += perfDt;
+    if (resMode !== 'auto' || bench || perfDt > 0.25 || document.hidden) return;
+    dyn.t += perfDt; dyn.n++; dyn.sum += perfDt;
+    if (dyn.t < 1) return;
+    const f = dyn.sum / dyn.n, g = dyn.gpu.length >= 2 ? median(dyn.gpu) : null;
+    dyn.t = 0; dyn.n = 0; dyn.sum = 0; dyn.gpu.length = 0;
+    if (dyn.time < 4) return; // let the first seconds (shader compiles, model uploads) settle
+    const lo = resLo(), hi = Math.min(resHi(), dyn.ceilT > dyn.time ? dyn.ceil : 9), TARGET = 1 / 60;
+    if (pixelRatio > hi + 1e-3) { setRatio(hi); return; } // moved to another screen
+    if (g !== null) {
+      const want = pixelRatio * Math.sqrt(11.5 / Math.max(0.5, g));
+      // a step down blocks steps up for 15 s, and steps up come at most every 5 s: no see-saw between two sizes
+      if (want < pixelRatio - RES_STEP * 0.5 && pixelRatio > lo + 1e-3) { setRatio(Math.max(lo, want, pixelRatio - 2 * RES_STEP)); dyn.lastUp = dyn.time + 10; }
+      else if (want > pixelRatio + RES_STEP * 1.5 && pixelRatio < hi - 1e-3 && dyn.time - dyn.lastUp > 5) { dyn.lastUp = dyn.time; setRatio(Math.min(hi, pixelRatio + RES_STEP)); }
+      return;
+    }
+    if (dyn.probe) {
+      const p = dyn.probe; dyn.probe = null;
+      if (p.dir < 0 && f > p.f * 0.96) { setRatio(p.r); dyn.hold = dyn.time + 20; }
+      else if (p.dir > 0 && f > Math.max(TARGET, p.f) * 1.12) { setRatio(p.r); dyn.ceil = p.r; dyn.ceilT = dyn.time + 60; }
+      return;
+    }
+    if (dyn.hold > dyn.time) return;
+    if (f > TARGET * 1.15 && pixelRatio > lo + 1e-3) { dyn.probe = { dir: -1, r: pixelRatio, f }; setRatio(Math.max(lo, pixelRatio - RES_STEP)); }
+    else if (f < TARGET * 1.06 && pixelRatio < hi - 1e-3 && dyn.time - dyn.lastUp > 6) { dyn.lastUp = dyn.time; dyn.probe = { dir: 1, r: pixelRatio, f }; setRatio(Math.min(hi, pixelRatio + RES_STEP)); }
+  }
+  // ---------- graphics benchmark (Options → Measure graphics) ----------
+  // GPU time per frame from the timer-query extension where the browser offers it, CPU time of the render call,
+  // draw calls and triangles; each step hides one part of the scene to see what it costs.
+  const gl = null, tq = null; // GPU timer queries were WebGL-only; under WebGPURenderer the frame time drives the dynamic resolution
+  let gq = null; const gpuPending = []; let gpuMs = [];
+  // GPU time: every frame while benchmarking, every 4th frame for the dynamic resolution
+  function gpuBegin(sample) { if (!tq || !gl || !(bench || sample) || gq || gpuPending.length > 4) return; gq = gl.createQuery(); gl.beginQuery(tq.TIME_ELAPSED_EXT, gq); }
+  function gpuEnd() {
+    if (!gl) return;
+    if (gq) { gl.endQuery(tq.TIME_ELAPSED_EXT); gpuPending.push(gq); gq = null; }
+    while (gpuPending.length && gl.getQueryParameter(gpuPending[0], gl.QUERY_RESULT_AVAILABLE)) {
+      const q = gpuPending.shift(); if (!gl.getParameter(tq.GPU_DISJOINT_EXT)) { const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; (bench ? gpuMs : dyn.gpu).push(ms); } gl.deleteQuery(q);
+    }
+  }
+  const instOf = (...xs) => xs.flatMap((x) => (!x ? [] : x instanceof Inst ? [x.mesh] : x instanceof ChunkInst ? x.meshes : Array.isArray(x) ? x.flatMap((y) => instOf(y)) : typeof x === 'object' && !x.isObject3D ? Object.values(x).flatMap((y) => instOf(y)) : [x]));
+  function parts() {
+    const skirt = terrain.skirt;
+    const vfxMesh = scene.children.filter((c) => c.userData.vfx);
+    return {
+      terrain: [terrain.ground, skirt, terrain.dio, terrain.cliff, water].filter(Boolean),
+      nature: instOf(palms, rocks, flora),
+      buildings: [...[...bRecs.values()].map((r) => r.mesh).filter(Boolean), ...instOf(walls, arms, palCore, palArm, wallFloor, mWalls)],
+      people: instOf(uInst, discs, shadowBlobs, carry, carryP, bars, rings, storeInst),
+      effects: [...vfxMesh, fire, ...instOf(arrows, stones)],
+    };
+  }
+  const STEPS = [
+    { name: 'Everything, shadows on', shadows: true },
+    { name: 'Everything, shadows off', shadows: false },
+    { name: 'No ground or water', shadows: false, hide: 'terrain' },
+    { name: 'No palms or rocks', shadows: false, hide: 'nature' },
+    { name: 'No buildings or walls', shadows: false, hide: 'buildings' },
+    { name: 'No people', shadows: false, hide: 'people' },
+    { name: 'No effects', shadows: false, hide: 'effects' },
+  ];
+  let bench = null;
+  function benchStep() {
+    const st = STEPS[bench.i], prev = STEPS[bench.i - 1]; applyShadows(st.shadows);
+    bench.settle = !prev || prev.shadows !== st.shadows ? 2.0 : 0.6; // switching shadows rebuilds the materials' pipelines: let that finish
+    for (const o of bench.hidden) o.visible = true; bench.hidden = [];
+    if (st.hide) for (const o of parts()[st.hide]) if (o.visible) { o.visible = false; bench.hidden.push(o); }
+    bench.t0 = performance.now(); bench.last = bench.t0; bench.t = 0; bench.dts = []; bench.cpu = []; bench.calls = 0; bench.tris = 0; gpuMs = [];
+    if (bench.onStep) bench.onStep(bench.i, STEPS.length, st.name);
+  }
+  function benchFrame() { // wall-clock time, so a throttled (hidden) tab still finishes
+    const now = performance.now(), dt = (now - bench.last) / 1000; bench.last = now; bench.t = (now - bench.t0) / 1000;
+    if (bench.t < bench.settle) return;                                   // let the new setting settle first
+    bench.dts.push(dt * 1000); bench.cpu.push(stats.renderMs + (stats.syncMs || 0)); bench.calls = Math.max(bench.calls, stats.calls); bench.tris = Math.max(bench.tris, stats.tris);
+    if (bench.t < bench.settle + 3) return;
+    const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN), st = STEPS[bench.i], ms = avg(bench.dts);
+    bench.rows.push({ name: st.name, fps: 1000 / ms, frameMs: ms, cpuMs: avg(bench.cpu), gpuMs: gpuMs.length ? avg(gpuMs) : null, calls: bench.calls, tris: bench.tris });
+    if (++bench.i < STEPS.length) return benchStep();
+    for (const o of bench.hidden) o.visible = true;
+    applyShadows(shadowMode === 'off' ? false : shadowMode === 'on' ? true : !lowQ);
+    const dbg = null;
+    const info = { gpu: backendName(), size: `${renderer.domElement.width}×${renderer.domElement.height}`, pixelRatio, gpuTimer: !!tq };
+    const done = bench.done, rows = bench.rows; bench = null; done({ rows, info });
+  }
+  function resize() {
+    vw = canvas.clientWidth || window.innerWidth; vh = canvas.clientHeight || window.innerHeight;
+    renderer.setSize(vw, vh, false); camera.aspect = vw / vh; camera.updateProjectionMatrix();
+  }
+  resize(); applyCamera();
+
+  return {
+    _dbg: { scene, renderer, sun, terrain, vfx, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
+    ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
+    cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, viewCorners, setGhost, marker, thumbnails, unitPortraits, propThumb, whenUnitsReady,
+    wantModel, setSelection(units, buildingId) { selUnits = units; selBuilding = buildingId || 0; },
+    setHoverStore(id) { hoverStore = id || 0; },
+    setPreview(slots, face) { preview = slots && slots.length ? slots : null; previewFace = face || 0; },
+    get scenery() { return { ruinSites, cliffSites, duneSites }; },
+    pan(right, fwd) { cam.x += Math.cos(cam.yaw) * right - Math.sin(cam.yaw) * fwd; cam.y += -Math.sin(cam.yaw) * right - Math.cos(cam.yaw) * fwd; },
+    lookAt(x, y) { cam.x = x; cam.y = y; },
+    toScreen(x, y, h = 0) { // tile coords -> client pixels (play-testing / tutorials)
+      const v = new THREE.Vector3(x, h, y).project(camera), r = canvas.getBoundingClientRect();
+      return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height, visible: v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 };
+    },
+    stats, get lowQuality() { return !!lowQ && shadowMode === 'auto'; },
+    get resolution() { return resMode; }, get pixelRatio() { return pixelRatio; },
+    get detail() { return detailMode; },
+    setDetail(mode) { detailMode = mode === 'max' ? 'max' : 'auto'; try { localStorage.setItem('oasiskeep.detail', detailMode); } catch (e) { /* storage blocked */ } applyDetail(); },
+    get shadowSize() { return sun.shadow.mapSize.x; },
+    setResolution(mode) { // 'auto' | 'sharp' | 'native'
+      resMode = mode === 'sharp' || mode === 'native' ? mode : 'auto'; try { localStorage.setItem('oasiskeep.resmode', resMode); } catch (e) { /* storage blocked */ }
+      slowT = 0; upT = 0; Object.assign(dyn, { hold: 0, ceilT: 0, probe: null, lastUp: -99, time: 0 }); setRatio(fullRatio()); // applied before the next frame is drawn
+    },
+    get shadows() { return shadowMode; },
+    get grade() { return gradeOn ? 'on' : 'off'; },
+    setGrade(on) { gradeOn = !!on; try { localStorage.setItem('oasiskeep.grade', on ? 'on' : 'off'); } catch (e) { /* storage blocked */ } },
+    setShadows(mode) {
+      shadowMode = mode; try { localStorage.setItem('oasiskeep.shadows', mode); } catch (e) { /* storage blocked */ }
+      if (mode !== 'off' && lowQ) { lowQ = 0; slowT = 0; upT = 0; vfx.setBudget(1); terrain.setDetail(true); }
+      applyShadows(mode === 'on' || (mode === 'auto' && !lowQ));
+    },
+    // run the graphics benchmark: onStep(i, n, name) per step, resolves with { rows, info }
+    benchmark(onStep) { return new Promise((done) => { bench = { i: 0, rows: [], hidden: [], done, onStep }; benchStep(); }); }, get vfxCount() { return vfx.count; }, vfx,
+  };
+}
