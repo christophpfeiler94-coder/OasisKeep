@@ -1,5 +1,6 @@
+import { stepDiplomacy } from './diplomacy.js';
 // Glue: the only module the UI needs for game lifecycle.
-import { createGame, pushMsg, foesOf, removeBuilding, emit, humansOf, isHuman, takeSeat, foe, alive } from './core.js';
+import { createGame, pushMsg, opponent, removeBuilding, emit, humansOf, isHuman, takeSeat, foe, alive } from './core.js';
 import { initEconomy, stepEconomy } from './economy.js';
 import { initMilitary, stepMilitary } from './military.js';
 import { initAI, stepAI, DEFAULT_DIFFICULTY, lordName } from './enemy-ai.js';
@@ -19,16 +20,17 @@ export function newGame(seed, difficulty = DEFAULT_DIFFICULTY, opts = {}) {
 // Advance simulation by dt seconds (callers use fixed dt <= 0.1; call several times per frame for speed-up).
 export function step(state, dt) {
   if (state.over) return;
+  run(state, 'diplomacy', stepDiplomacy, dt);
   run(state, 'economy', stepEconomy, dt); run(state, 'rivals', stepAI, dt); run(state, 'military', stepMilitary, dt); run(state, 'research', stepResearch, dt); run(state, 'realm', stepRealm, dt); state.time += dt;
   if (state.over) return; // the monument victory (realm.js)
   // a lord whose keep falls is finished: his people scatter and his town burns
   for (const L of state.lords) if (!L.fallen && !state.buildings.has(state.keepId[L.owner])) { L.fallen = true; if (L.owner !== PLAYER || state.humans) fall(state, L); }
   if (state.humans) { // online the battle goes on until one side is left; a player whose keep has fallen may watch
-    const left = state.lords.filter((L) => !L.fallen); if (left.some((a) => left.some((b) => foe(state, a.owner, b.owner)))) return;
-    state.over = left.length && !foe(state, PLAYER, left[0].owner) ? 'win' : 'lose'; return;
+    const left = state.lords.filter((L) => !L.fallen); if (left.some((a) => left.some((b) => opponent(state, a.owner, b.owner)))) return;
+    state.over = left.length && !opponent(state, PLAYER, left[0].owner) ? 'win' : 'lose'; return;
   }
   if (state.lords[PLAYER].fallen) { state.over = 'lose'; pushMsg(state, 'Your keep has fallen.', 'bad'); }
-  else if (!state.mission && !foesOf(state, PLAYER).length) { state.over = 'win'; pushMsg(state, state.lords.length > 2 ? 'Every rival keep lies in ruins. Victory!' : 'The enemy keep lies in ruins. Victory!', 'good'); }
+  else if (!state.mission && !state.lords.some(l => !l.fallen && opponent(state,PLAYER,l.owner))) { state.over = 'win'; pushMsg(state, state.lords.length > 2 ? 'Every rival keep lies in ruins. Victory!' : 'The enemy keep lies in ruins. Victory!', 'good'); }
 }
 // each part of the simulation runs on its own: one throwing (a bug) must not stop the others, nor time itself.
 // The first time a message turns up it is logged and kept in state.simErrors for the UI to show.

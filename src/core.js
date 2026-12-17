@@ -93,7 +93,8 @@ export const lordCount = (state) => state.lords.length;
 // online every player sees himself in blue: he and whoever would be blue trade colours
 const hue = (state, o) => (!state || !state.humans || !state.me ? o : o === state.me ? 0 : o === 0 ? state.me : o);
 export const lordColor = (state, o) => (o = hue(state, o), (state && state.colors && state.colors[o]) || LORD_COLORS[o] || '#c23a2e');
-export const foe = (state, a, b) => a !== b && state.team[a] !== state.team[b];
+export const opponent = (state, a, b) => a !== b && state.team[a] !== state.team[b];
+export const foe = (state, a, b) => opponent(state,a,b) && !(state.cease?.[a]?.[b] > state.time);
 export const ally = (state, a, b) => a === b || state.team[a] === state.team[b];
 export const lordAt = (state, o) => state.lords[o];
 // lords still standing (their keep is up) hostile to `o`
@@ -369,6 +370,7 @@ export function tileLevel(state, x, y, owner) { // 0 ground, 1 link (both), 2 hi
   const id = state.map.occ[idx(x, y)]; if (!id) return 0;
   const b = state.buildings.get(id); if (!b) return 0;
   if (b.owner !== owner) {
+    if (!foe(state,owner,b.owner)) return GATES[b.type] && ally(state,owner,b.owner) ? 1 : 0;
     if (b.ladder?.owner === owner || (b.dock?.owner === owner && state.units.has(b.dock.id))) return 1;
     return state.mil.assault?.get(id) & (1 << owner) ? 2 : 0;
   }
@@ -387,6 +389,10 @@ export function tileCost(state, x, y, owner, breach = false, climb = false) {
   if (id) {
     const b = state.buildings.get(id), p = BUILDINGS[b.type].passable;
     if (b.owner === owner && (HIGH[b.type] || DOOR[b.type])) return climb ? 1 : 0;
+    if (b.owner !== owner && !foe(state,owner,b.owner)) {
+      if (p === 'all' || (GATES[b.type] && ally(state,owner,b.owner))) return 1;
+      return 0;
+    }
     if (b.ladder?.owner === owner || (state.mil.assault?.get(id) & (1 << owner))) return climb ? 1.65 : breach ? 25 : 0;
     if (b.dock && b.dock.owner === owner && state.units.has(b.dock.id)) return climb ? 1.5 : breach ? 25 : 0; // a docked siege tower: its foot soldiers climb over (no riders, no engines)
     if (b.type === 'canal' && b.dug >= 1 && !b.bridge) return b.owner !== owner && breach ? 25 : 0; // a dug canal is water: round it, over a bridge, or (an attacker) fill it in

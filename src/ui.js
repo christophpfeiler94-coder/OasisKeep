@@ -1,3 +1,4 @@
+import { embassy } from './ui-diplomacy.js';
 import { townPanels, branches, trend } from './ui-town.js';
 import { season } from './town.js';
 import { SAPPER, DEFENCES, RAMPART, defensiveSite, breachStage, ammunition } from './siege.js';
@@ -116,7 +117,9 @@ export function createUI(app) {
     b.dataset.s = s; b.onclick = () => app.setSpeed(s); $('speed').appendChild(b);
   });
   $('helpBtn').onclick = () => app.showHelp();
-  $('moodBtn').onclick = () => { app.realmOpen = !app.realmOpen; if (app.realmOpen) app.select(null, 0); renderPanel(); };
+  const showRealm = which => { app.realmOpen=which; app.select(null,0); };
+  const court=embassy(app,el,toast,showRealm);
+  $('moodBtn').onclick = () => showRealm(app.realmOpen !== true);
   function setHTML(key, node, html) { if (cache[key] !== html) { cache[key] = html; node.innerHTML = html; } }
   function updateTop() {
     const s = S(), res = s.res;
@@ -620,6 +623,8 @@ export function createUI(app) {
       if (b.type === 'canal') { const cs = el('p'); p.appendChild(cs); refreshers.push(() => { const cur = S().buildings.get(b.id); if (cur) cs.innerHTML = '<b>' + canalStatus(cur) + '</b>'; }); }
       if (!own) p.appendChild(el('p', '', 'Select your soldiers and right-click this building to attack it.'));
       if (canDemolish(b)) { const x = el('button', 'btn danger', 'Demolish'); x.style.marginTop = '8px'; x.onclick = () => { if (!S().buildings.has(b.id)) return; if (app.confirmDemolish && !app.confirmDemolish(b)) return; removeBuilding(S(), b.id); app.select(null, 0); }; p.appendChild(x); }
+    } else if (app.realmOpen === 'envoys' && !s.mission) {
+      refreshers.push(court.panel(p));
     } else if (app.realmOpen) {
       p.appendChild(el('h3', '', 'Your realm'));
       p.appendChild(el('p', '', 'Happy people stay and pay. Unhappy people pack their camels.'));
@@ -927,7 +932,7 @@ export function createUI(app) {
     }
     box.querySelector('.num').textContent = fmtTime(a.until - S().time);
   }
-  function update() { renderAsk(); updateTop(); updateItems(); pumpMessages(); expire(); if (panelRefresh) panelRefresh(); renderCombat(); renderRecruit(); drawMinimap(); }
+  function update() { renderAsk(); court.update(); updateTop(); updateItems(); pumpMessages(); expire(); if (panelRefresh) panelRefresh(); renderCombat(); renderRecruit(); drawMinimap(); }
   function handleEvents(events) {
     const broken = events.filter(e => (e.type === 'surrender' || e.type === 'rout') && e.owner === PLAYER);
     if (broken.length && S().time >= (app.warnRout || 0)) {

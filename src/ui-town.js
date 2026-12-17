@@ -44,6 +44,8 @@ const goodsList = dict => Object.entries(dict || {}).map(([k, v]) => Math.floor(
 function cityWater(w) {
   if (!w) return '';
   return row('Drinking water', pct(w.domestic)) + row('Supply / demand', Math.round(w.supply) + ' / ' + Math.round(w.demand)) +
+    (w.imported ? row('Convoy imports', Math.round(w.imported)) : '') +
+    (w.exported ? row('Convoy exports', Math.round(w.exported)) : '') +
     (w.reserves ? row('Water stored', Math.round(w.stored) + ' / ' + w.reserves) : '') +
     (w.coverage < .99 ? `<p>${pct(w.coverage)} of demand met. Add a well near dry homes or extend a fed aqueduct.</p>` : '');
 }

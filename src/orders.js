@@ -1,3 +1,4 @@
+import * as diplomacy from './diplomacy.js';
 import * as town from './town.js';
 // Orders: everything a player can do to the battle. The UI calls these instead of the simulation.
 // Against the computer an order takes effect at once. In an online battle (link is set by net.js) it is sent as a short list
@@ -44,6 +45,8 @@ const RUN = {
   aim(s, id, t) { const b = house(s, id); if (!b) return null; const q = t && typeof t === 'object' ? (t.unit ? { unit: t.unit | 0 } : t.b ? { b: t.b | 0 } : { x: num(t.x), y: num(t.y) }) : null; return mil.setTrebTarget(s, b, q); },
   treb(s, id) { const b = house(s, id); return b ? mil.mountTrebuchet(s, b, PLAYER) : null; },
   recruit(s, kind, src, id) { return has(UNITS, kind) ? mil.recruit(s, kind, src, id | 0) : null; },
+  envoy(s, to, kind) { return diplomacy.sendEnvoy(s,to,kind); },
+  reply(s, id, yes) { return diplomacy.respond(s,id,yes); },
   levy(s, group, n) { return town.setLevy(s, group, n); },
   develop(s, id) { return town.develop(s, house(s, id)); },
   merchant(s, turn) { return town.merchantDeal(s, turn); },
@@ -97,6 +100,8 @@ export const setRally = (s, id, x, y) => go(x == null ? ['rally', id, null] : ['
 export const setTrebTarget = (s, b, t) => go(['aim', b.id, t], OK, () => mil.setTrebTarget(s, b, t));
 export const mountTrebuchet = (s, b, o) => go(['treb', b.id], OK, () => mil.mountTrebuchet(s, b, o));
 export const recruit = (s, kind, src, id) => go(['recruit', kind, src || 0, id || 0], OK, () => mil.recruit(s, kind, src, id));
+export const sendEnvoy = (s, to, kind) => go(['envoy',to,kind],OK,()=>diplomacy.sendEnvoy(s,to,kind));
+export const respond = (s, id, yes) => go(['reply',id,yes],OK,()=>diplomacy.respond(s,id,yes));
 export const setLevy = (s, group, n) => go(['levy', group, n], OK, () => town.setLevy(s, group, n));
 export const develop = (s, id) => go(['develop', id], OK, () => town.develop(s, house(s, id)));
 export const acceptMerchant = (s, turn) => go(['merchant', turn], OK, () => town.merchantDeal(s, turn));

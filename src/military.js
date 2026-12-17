@@ -366,7 +366,7 @@ function scan(state, mil, u, def) {
   refreshTower(state, u);
   if (!def.dmg) { u.tu = 0; return; }
   if (u.lt) { u.tu = 0; return; } // a slave on his way with a torch runs past everyone
-  if (u.ord === ATKU) { if (state.units.has(u.ou)) { u.tu = u.ou; return; } }
+  if (u.ord === ATKU) { if (state.units.has(u.ou) && foe(state,u.owner,state.units.get(u.ou).owner)) { u.tu = u.ou; return; } }
   if (u.ord === MOVE && isHuman(state, u.owner) && !u.amove) { u.tu = 0; return; } // player move orders are obeyed without distraction (attack-move fights its way)
   const tw = onTower(state, u);
   let R, leash = 0, melee = !def.ranged;
@@ -380,7 +380,7 @@ function scan(state, mil, u, def) {
   const cur = u.tu ? state.units.get(u.tu) : null;
   let cand = nearestEnemy(state, u, R, true, melee, leash);
   if (!cand) cand =  /* workers are fair game for raiders of either side */ nearestEnemy(state, u, Math.min(R, def.ranged ? R : WORKER_AGGRO), false, melee, leash);
-  if (cur && cur.hp > 0 && cand && cand !== cur && cur.kind !== 'peasant') {
+  if (cur && cur.hp > 0 && foe(state,u.owner,cur.owner) && cand && cand !== cur && cur.kind !== 'peasant') {
     const dc = dist(u.x, u.y, cur.x, cur.y), dn = dist(u.x, u.y, cand.x, cand.y);
     if (dc <= R && dn > dc - 1 && !(melee && onTower(state, cur))) cand = cur; // stick with the current target unless clearly closer
   }
@@ -636,7 +636,7 @@ function torchRun(state, u, def, dt) {
 }
 
 function chooseObjective(state, u) {
-  let keep = u.tko !== undefined ? state.buildings.get(state.keepId[u.tko]) : null;
+  let keep = u.tko !== undefined && foe(state,u.owner,u.tko) ? state.buildings.get(state.keepId[u.tko]) : null;
   if (!keep) { let bd = 1e9; for (const o of G.foes[u.owner]) { const k = state.buildings.get(state.keepId[o]); if (k) { const d = rectDist(u.x, u.y, k); if (d < bd) { bd = d; keep = k; } } } } // his target fell: the nearest foe
   if (UNITS[u.kind].torch) { const b = torchNext(state, u, 30); if (b) return b.id; }
   if (u.role === 'raid') {
@@ -654,14 +654,14 @@ function strikeBuilding(state, target, damage, owner, def) {
 
 function engageBuilding(state, mil, u, def, dt) {
   const ob = state.buildings.get(u.ob);
-  if (!ob) {
+  if (!ob || !foe(state,u.owner,ob.owner)) {
     const next = !isHuman(state, u.owner) ? chooseObjective(state, u) : 0;
     if (!next) { holdHere(u); return; }
     u.ob = next; u.blk = 0; u.alt = 0; u.pk = 0; u.path = null; u.arr = false;
     return;
   }
-  if (u.alt && !state.buildings.has(u.alt)) { u.alt = 0; u.pk = 0; u.arr = false; }
-  if (u.blk && !state.buildings.has(u.blk)) { u.blk = 0; u.pk = 0; u.arr = false; }
+  if (u.alt && (!state.buildings.has(u.alt) || !foe(state,u.owner,state.buildings.get(u.alt).owner))) { u.alt = 0; u.pk = 0; u.arr = false; }
+  if (u.blk && (!state.buildings.has(u.blk) || !foe(state,u.owner,state.buildings.get(u.blk).owner))) { u.blk = 0; u.pk = 0; u.arr = false; }
   // the walls changed (a gate fell, a tower docked) while he was hacking at something in the way: take the open way in
   if ((u.blk || u.alt) && u.navAt !== state.navVersion && state.time >= (u.navT || 0)) {
     u.navT = state.time + 0.8 + (u.id % 5) * 0.1;

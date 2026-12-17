@@ -1,9 +1,10 @@
+import { armistice, breakArmistices } from './diplomacy.js';
 // The life of the realm beyond food and war: fire, repairs, the monument victory, the rival lords' letters, the desert's
 // weather, the mood of the streets (gardens and dungeons) and the caravans on the Silk Road.
 // Pure simulation (node-safe, deterministic), stepped by game.js. Skirmish switches: state.opts = { wonder, desert }.
 import { hypot } from './dmath.js';
 import { PLAYER, BUILDINGS, UNITS, PRICES, WEAPONS, MONTH_SECONDS, MAP_W, MAP_H } from './defs.js';
-import { rand, emit, pushMsg, foe, foesOf, damageBuilding, damageUnit, removeBuilding, rlvl, idx, inBounds, storeCap, storeUsed, humansOf, asHuman } from './core.js';
+import { rand, emit, pushMsg, foe, ally, foesOf, damageBuilding, damageUnit, removeBuilding, rlvl, idx, inBounds, storeCap, storeUsed, humansOf, asHuman } from './core.js';
 import { lordName, traitOf } from './enemy-ai.js';
 
 const gap = (a, b) => Math.max(Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w), Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h), 0);
@@ -145,6 +146,7 @@ export function wonderInfo(state, owner = PLAYER) {
 }
 export function proclaim(state, owner = PLAYER) {
   const i = wonderInfo(state, owner); if (!i.ok) return i;
+  breakArmistices(state,owner);
   const res = owner === PLAYER ? state.res : state.ais[owner].res, m = monumentOf(state, owner); for (const r in WONDER.cost) res[r] -= WONDER.cost[r];
   (state.wonders || (state.wonders = {}))[owner] = { id: m.id, left: WONDER.time, told: WONDER.time };
   for (const ai of state.ais || []) if (ai && !ai.dead && foe(state, ai.owner, owner)) { ai.oldFocus = ai.focus; ai.focus = owner; ai.hold = false; ai.truce = 0; ai.lastAttackT = -1e4; }
@@ -165,7 +167,7 @@ function stepWonders(state, dt) {
     w.left -= dt;
     for (const t of [180, 60, 20]) if (w.left <= t && w.told > t) { w.told = t; pushMsg(state, `${name} monument: ${t >= 60 ? t / 60 + ' minute' + (t > 60 ? 's' : '') : t + ' seconds'} until the war is decided.`, foe(state, PLAYER, o) ? 'bad' : 'good'); }
     if (w.left > 0 || state.over) continue;
-    const won = !foe(state, PLAYER, o); state.over = won ? 'win' : 'lose';
+    const won = ally(state, PLAYER, o); state.over = won ? 'win' : 'lose';
     state.endWhy = won ? 'Your monument still stands, and caravans from every land carry your name. The rival lords lay down their banners.' : `${lordName(state, o)}'s monument still stands. The desert bows to him, and your banner comes down.`;
   }
 }
@@ -211,7 +213,7 @@ export function answer(state, yes) {
   }
   state.ask = null; if (!ai) return { ok: true };
   ai.sayT = -99;
-  if (a.kind === 'tribute') { if (yes) { ai.truce = state.time + LETTER.truce; say(state, ai, 'paid'); } else { ai.lastAttackT -= 80; say(state, ai, 'refused'); } }
+  if (a.kind === 'tribute') { if (yes) { ai.truce = armistice(state, PLAYER, ai.owner, LETTER.truce); (state.pacts ||= []).push({from:PLAYER,to:ai.owner,kind:'tribute',start:state.time,end:ai.truce,next:ai.truce}); say(state, ai, 'paid'); } else { ai.lastAttackT -= 80; say(state, ai, 'refused'); } }
   return { ok: true };
 }
 

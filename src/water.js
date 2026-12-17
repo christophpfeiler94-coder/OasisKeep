@@ -43,7 +43,7 @@ function roads(state, buildings, owner) {
   }
 }
 
-function district(state, buildings, owner, dt) {
+function district(state, buildings, owner, dt, imported, exported) {
   const list = buildings.filter(b => CONDUITS.has(b.type) || b.type === 'keep');
   const network = new Map(), groups = [], occ = state.map.occ;
   const bonus = 1 + .12 * rlvl(state, owner, 'hydraulics');
@@ -54,7 +54,7 @@ function district(state, buildings, owner, dt) {
     for (let i = 0; i < g.nodes.length; i++) {
       const b = g.nodes[i];
       b.head = 0;
-      if (b.type === 'keep') { g.capacity += WATER.keep; b.head = 74; }
+      if (b.type === 'keep') { g.capacity += WATER.keep + imported; b.head = 74; }
       if (b.type === 'well') { g.capacity += WATER.well * bonus; b.head = 100; }
       if (b.type === 'reservoir') { b.stored ??= 0; g.tanks.push(b); }
       around(b, tile => {
@@ -75,8 +75,13 @@ function district(state, buildings, owner, dt) {
   const population = (city?.pop?.idle ?? city?.idle ?? 0) + (city?.eco?.workers ?? city?.workers ?? 0);
   let beds = 0;
   for (const b of buildings) beds += housing(b);
-  const report = { field, supply: 0, stored: 0, reserves: 0, demand: 0, served: 0, coverage: 1, domestic: 1, districts: 0, wells: 0 };
+  const report = { field, imported, exported, supply: 0, stored: 0, reserves: 0, demand: 0, served: 0, coverage: 1, domestic: 1, districts: 0, wells: 0 };
   for (const g of groups) {
+    // Divert only the pledged well output. Incoming water arrives in the
+    // receiving keep district and cannot be relayed as another export.
+    const wells = g.nodes.filter(b => b.type === 'well').length;
+    const diverted = Math.min(exported,wells*WATER.well*bonus);
+    g.capacity-=diverted; exported-=diverted;
     g.live = g.capacity > 0;
     for (const b of g.nodes) if (b.type === 'well') report.wells++;
     const pumps = g.nodes.filter(b => b.head);
@@ -155,10 +160,18 @@ export function updateWater(state, dt = 1) {
   if (state.waterRoads !== state.navVersion || !state.roadOwners) { state.waterRoads = -1; state.roadOwners = []; }
   const byOwner = state.lords.map(() => []);
   for (const b of state.buildings.values()) byOwner[b.owner].push(b);
+  const imported = byOwner.map(()=>0), exported = byOwner.map(()=>0);
+  for (const p of state.pacts || []) if (p.kind === 'water' && p.end > state.time) {
+    const source = state.water[p.to], capacity = byOwner[p.to].filter(b=>b.type==='well').length*WATER.well;
+    if (!source || !capacity) continue;
+    const spare = source.supply + (source.exported||0) - (source.imported||0) - source.demand;
+    const delivery = Math.min(10, Math.max(0, Math.min(spare,capacity)-exported[p.to]));
+    imported[p.from]+=delivery; exported[p.to]+=delivery;
+  }
   for (const lord of state.lords) {
     const owner = lord.owner, local = byOwner[owner];
     if (state.waterRoads !== state.navVersion) roads(state, local, owner);
-    state.water[owner] = district(state, local, owner, dt);
+    state.water[owner] = district(state, local, owner, dt, imported[owner], exported[owner]);
   }
   state.waterRoads = state.navVersion;
 }

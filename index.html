@@ -35,6 +35,12 @@ button{font:inherit;color:inherit;cursor:pointer}
 .stat small{color:var(--dim);font-size:11px}
 #moodBtn{background:rgba(255,236,190,.07);border:1px solid transparent;border-radius:5px}
 #moodBtn:hover{border-color:var(--line)}
+#envoyBtn{background:#1b665066;border:1px solid #4894826b;color:#8fd8be}
+#envoyBtn.waiting{background:#6f4414;border-color:var(--gold2)}
+#envoyBtn.waiting small{display:block;color:white}
+.inbox:not(:empty){padding:8px;background:#1a736645;border:1px solid #5cc5ac99}
+.inbox button{margin-left:4px}.inbox small{font-variant-numeric:tabular-nums}
+.btn small.reason{color:var(--gold2)}#panel>select{width:100%;margin-top:5px}
 #wave.soon{color:var(--bad);font-weight:600}
 .spacer{flex:1}
 #speed{display:flex;gap:2px}
@@ -520,6 +526,7 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
     <div class="sep"></div>
     <div class="stat" id="pop" title="Population: idle + working / housing"></div>
     <button class="stat" id="moodBtn" title="Popularity — click for taxes, rations and the breakdown"></button>
+    <button class="stat" id="envoyBtn" title="Diplomacy and alliances" aria-label="Diplomacy"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="1" y="5" width="22" height="15" rx="2"/><path d="M2 6l10 8L22 6m-20 13 7-7m13 7-7-7"/><circle cx="12" cy="14" r="3" fill="#af4921"/></svg><small>Diplomacy</small></button>
     <div class="stat" id="month"></div>
     <div class="stat" id="wave" title="The rival lord's army"></div>
     <div id="speed"></div>

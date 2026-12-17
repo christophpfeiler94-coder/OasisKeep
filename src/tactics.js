@@ -89,6 +89,7 @@ export function readLine(state, u, grid, stride) {
   const bx = u.x >> 2, by = u.y >> 2;
   for (const lord of state.lords) {
     const ally = state.team[lord.owner] === state.team[u.owner];
+    if (!ally && state.cease?.[u.owner]?.[lord.owner] > state.time) continue;
     for (let y = Math.max(0, by - 1); y <= Math.min(stride - 1, by + 1); y++) {
       for (let x = Math.max(0, bx - 1); x <= Math.min(stride - 1, bx + 1); x++) {
         for (const v of grid[lord.owner][y * stride + x]) {
