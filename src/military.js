@@ -367,7 +367,7 @@ function scan(state, mil, u, def) {
   if (!def.dmg) { u.tu = 0; return; }
   if (u.lt) { u.tu = 0; return; } // a slave on his way with a torch runs past everyone
   if (u.ord === ATKU) { if (state.units.has(u.ou) && foe(state,u.owner,state.units.get(u.ou).owner)) { u.tu = u.ou; return; } }
-  if (u.ord === MOVE && isHuman(state, u.owner) && !u.amove) { u.tu = 0; return; } // player move orders are obeyed without distraction (attack-move fights its way)
+  if (u.ord === MOVE && (isHuman(state, u.owner) || u.scouting || u.withdrawUntil>state.time) && !u.amove) { u.tu = 0; return; } // player move orders are obeyed without distraction (attack-move fights its way)
   const tw = onTower(state, u);
   let R, leash = 0, melee = !def.ranged;
   if (def.ranged) R = unitRange(state, u, def) + (u.ord === ATKB && !tw ? 4 : 0);
@@ -636,11 +636,14 @@ function torchRun(state, u, def, dt) {
 }
 
 function chooseObjective(state, u) {
+  const objective=state.buildings.get(u.objective);
+  if (objective && foe(state,u.owner,objective.owner)) return objective.id;
+  u.objective=0;
   let keep = u.tko !== undefined && foe(state,u.owner,u.tko) ? state.buildings.get(state.keepId[u.tko]) : null;
   if (!keep) { let bd = 1e9; for (const o of G.foes[u.owner]) { const k = state.buildings.get(state.keepId[o]); if (k) { const d = rectDist(u.x, u.y, k); if (d < bd) { bd = d; keep = k; } } } } // his target fell: the nearest foe
   if (UNITS[u.kind].torch) { const b = torchNext(state, u, 30); if (b) return b.id; }
   if (u.role === 'raid') {
-    const b = nearestBuilding(state, u, 16, b => !isFort(b) && b.type !== 'keep' && !BUILDINGS[b.type].trap && b.type !== 'pitch' && canReachBuilding(state, u.owner, u.x, u.y, b));
+    const b = nearestBuilding(state, u, 16, b => b.type!=='road' && b.type!=='aqueduct' && !isFort(b) && b.type !== 'keep' && !BUILDINGS[b.type].trap && b.type !== 'pitch' && canReachBuilding(state, u.owner, u.x, u.y, b));
     if (b) return b.id;
   }
   return keep ? keep.id : 0;
@@ -1089,9 +1092,10 @@ function buildFort(state, L) {
 }
 
 // The rival lord sends its army: route to a staging point in front of the player keep, gather there, then charge.
-export function marchArmy(state, ids, n, owner = ENEMY, target = PLAYER) {
+export function marchArmy(state, ids, n, owner = ENEMY, target = PLAYER, plan = null) {
   const mil = ensureMil(state), lm = mil.lord[owner]; if (target === PLAYER) mil.wave.number = n;
-  const keep = state.buildings.get(state.keepId[target]);
+  const objective=state.buildings.get(plan?.objective);
+  const keep = objective || state.buildings.get(state.keepId[target]);
   const wave = { id: ++mil.waveSeq, n, owner, target, q: [], spawnT: 0, t0: state.time, members: [], path: null, sx: lm.spawn.x, sy: lm.spawn.y, slot: 0 };
   if (keep) {
     const r = computeRoute(state, owner, lm.spawn.x, lm.spawn.y, keep);
@@ -1106,14 +1110,21 @@ export function marchArmy(state, ids, n, owner = ENEMY, target = PLAYER) {
   for (const id of ids) {
     const u = state.units.get(id); if (!u || wave.members.length >= WAVE_MAX_ALIVE) continue;
     clearOrders(u); u.wave = wave.id; u.garr = false; u.tko = target;
-    if (u.kind === 'spearman' && k % 3 === 2) u.role = 'raid';
-    const s = stageSlot(state, wave, wave.slot++);
+    u.withdrawUntil=0; u.objective=objective?.id || 0;
+    u.role=(plan?.strategy==='raid' || (!plan && u.kind==='spearman' && k%3===2))?'raid':'';
+    if (plan) u.form=plan.formation;
+    const s = plan ? [wave.sx,wave.sy] : stageSlot(state, wave, wave.slot++);
     u.ord = MOVE; u.dx = s[0]; u.dy = s[1];
     u.pk = 3000000 + idx(Math.floor(u.dx), Math.floor(u.dy)); u.dirT = state.time + 0.5 + (k % 10) * 0.1;
     wave.members.push(u.id); k++;
   }
+  if (plan && wave.members.length) {
+    const squad=wave.members.map(id=>state.units.get(id));
+    moveInFormation(state,squad,wave.sx,wave.sy,plan.formation,
+      keep ? atan2(keep.y+keep.h/2-wave.sy,keep.x+keep.w/2-wave.sx) : undefined,0);
+  }
   mil.waves.push(wave);
-  if (target === PLAYER) pushMsg(state, `${lordName(state, owner)} attacks: ${wave.members.length} soldiers march on your keep!`, 'bad');
+  if (target === PLAYER) pushMsg(state, `${lordName(state, owner)} attacks: ${wave.members.length} soldiers march on your ${objective ? BUILDINGS[objective.type].label.toLowerCase() : 'keep'}!`, 'bad');
   else if (ally(state, PLAYER, target)) pushMsg(state, `${lordName(state, owner)} marches ${wave.members.length} soldiers on ${lordName(state, target)}, your ally.`, 'warn');
   else if (owner !== PLAYER && ally(state, PLAYER, owner)) pushMsg(state, `${lordName(state, owner)} sends ${wave.members.length} soldiers against ${lordName(state, target)}.`, 'good');
   return wave;
@@ -1157,7 +1168,7 @@ function stageSlot(state, wave, k) {
 }
 function launchWave(state, mil, wave) {
   for (const id of wave.members) {
-    const u = state.units.get(id); if (!u) continue;
+    const u = state.units.get(id); if (!u || u.wave!==wave.id || !foe(state,u.owner,wave.target)) continue;
     clearOrders(u); u.ord = ATKB; u.tko = wave.target; u.ob = chooseObjective(state, u); u.repT = state.time + (u.id % 6) * 0.05;
   }
 }

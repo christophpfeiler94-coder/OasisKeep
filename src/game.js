@@ -15,7 +15,7 @@ export function newGame(seed, difficulty = DEFAULT_DIFFICULTY, opts = {}) {
   const s = createGame(seed, { map: opts.map, lords: opts.humans ? opts.humans.length + diffs.length : diffs.length + 1, teams: opts.teams, humans: opts.humans, me: opts.me });
   s.diff = diffs[0]; s.lordNames = opts.names || null;
   s.opts = opts.rules ? { ...opts.rules } : null; // skirmish rules: { wonder: monument victory, desert: storms, locusts, rain }
-  initEconomy(s); initAI(s, diffs); initMilitary(s); if (s.humans) takeSeat(s); return s;
+  initEconomy(s); initAI(s, diffs, opts.policies); initMilitary(s); if (s.humans) takeSeat(s); return s;
 }
 // Advance simulation by dt seconds (callers use fixed dt <= 0.1; call several times per frame for speed-up).
 export function step(state, dt) {

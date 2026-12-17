@@ -559,11 +559,11 @@ const AI_ARRIVE = 4;                 // seconds between newcomers at prod 1 (a p
 function aiStaffing(state, dt) {
   const ai = AIOF(state); if (!ai || ai.dead || !state.buildings.has(state.keepId[OWN])) return;
   if (!(ai.idle >= 0)) ai.idle = ai.peasants0 || 4;
-  let housing = 0, workers = 0;
+  let beds = 0, workers = 0;
   for (const b of state.buildings.values()) {
     if (b.owner !== OWN) continue;
     const def = BUILDINGS[b.type];
-    if (def.housing) housing += def.housing;
+    if (def.housing) beds += housing(b);
     if (!def.workers) continue;
     if (b.worker && !state.units.has(b.worker)) { b.worker = null; ai.killed = (ai.killed || 0) + 1; }
     if (b.worker) { workers++; continue; }
@@ -573,9 +573,9 @@ function aiStaffing(state, dt) {
       b.worker = u.id; ai.idle--; workers++;
     }
   }
-  ai.workers = workers; ai.housing = housing;
+  ai.workers = workers; ai.housing = beds;
   ai.immT = (ai.immT || 0) + dt * (ai.prod || 1);
-  if (ai.immT >= AI_ARRIVE) { ai.immT = 0; if (workers + ai.idle < housing) ai.idle++; }
+  if (ai.immT >= AI_ARRIVE) { ai.immT = 0; if (workers + ai.idle < beds) ai.idle++; }
 }
 
 function layOff(state, u) { // building gone: back to the idle pool at once; the figure walks home and disappears

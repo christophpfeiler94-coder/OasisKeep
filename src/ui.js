@@ -20,7 +20,7 @@ import { researchInfo, arkInfo, hasArk, roman, studySpeed } from './research.js'
 import { getAIInfo, DIFFICULTIES, lordName } from './enemy-ai.js';
 import { MAPS } from './maps.js';
 import { repairInfo, damaged, wonderInfo, WONDER, answer, ROUTES, CARAVAN_MAX, routeGold } from './realm.js';
-import { traitOf } from './enemy-ai.js';
+import { traitOf, TRAITS } from './enemy-ai.js';
 import {
   buildMenu, menuPlace, costEntries, affordable, missing, fmtTime, countWorkers, mood, canDemolish, unitSummary, requirementText,
   TAX_LABELS, RATION_LABELS, SPEEDS, isSoldier,
@@ -875,10 +875,19 @@ export function createUI(app) {
     for (const b of box.children) b.onclick = () => { app.setSkirmish({ map: b.dataset.m }); renderDiff(); };
     const M = MAPS[sk.map]; $('mapNote').textContent = M.blurb;
     const rv = $('rivalPick');
-    rv.innerHTML = sk.rivals.map((d, i) => `<div class="rival"><i class="ldot" style="background:${LORD_COLORS[i + 1]}"></i><span class="nm">${lordName(S(), i + 1)}<small>${traitOf({ owner: i + 1 }).title}. ${traitOf({ owner: i + 1 }).blurb}</small></span><span class="seg">${DIFF_IDS.map((id) => `<button data-i="${i}" data-d="${id}" class="${id === d ? 'on' : ''}" aria-pressed="${id === d}" title="${DIFFICULTIES[id].blurb}">${DIFFICULTIES[id].label}</button>`).join('')}</span>${i ? `<button class="x" data-rm="${i}" aria-label="Remove this rival">✕</button>` : '<span class="x"></span>'}</div>`).join('')
+    const traits = i => {
+      const t=traitOf({owner:i+1, policy:sk.policies[i]});
+      const options=Object.entries(TRAITS).map(([id,tr])=>`<option value="${id}" ${t===tr?'selected':''}>${tr.title}</option>`);
+      return `<select data-trait="${i}" aria-label="Strategy for rival ${i+1}">${options.join('')}</select><small>${t.blurb}</small>`;
+    };
+    rv.innerHTML = sk.rivals.map((d, i) => `<div class="rival"><i class="ldot" style="background:${LORD_COLORS[i + 1]}"></i><span class="nm">${lordName(S(), i + 1)}${traits(i)}</span><span class="seg">${DIFF_IDS.map((id) => `<button data-i="${i}" data-d="${id}" class="${id === d ? 'on' : ''}" aria-pressed="${id === d}" title="${DIFFICULTIES[id].blurb}">${DIFFICULTIES[id].label}</button>`).join('')}</span>${i ? `<button class="x" data-rm="${i}" aria-label="Remove this rival">✕</button>` : '<span class="x"></span>'}</div>`).join('')
       + (sk.rivals.length < M.rivals ? `<button class="addr" id="addRival">+ Add a rival lord</button>` : '');
+    for (const b of rv.querySelectorAll('[data-trait]')) b.onchange=()=>{
+      const policies=sk.policies.slice(); policies[+b.dataset.trait]=+b.value;
+      app.setSkirmish({policies}); renderDiff();
+    };
     for (const b of rv.querySelectorAll('.seg button')) b.onclick = () => { const r = sk.rivals.slice(); r[+b.dataset.i] = b.dataset.d; if (+b.dataset.i === 0) app.diff = b.dataset.d; app.setSkirmish({ rivals: r }); renderDiff(); };
-    for (const b of rv.querySelectorAll('[data-rm]')) b.onclick = () => { const r = sk.rivals.slice(); r.splice(+b.dataset.rm, 1); app.setSkirmish({ rivals: r }); renderDiff(); };
+    for (const b of rv.querySelectorAll('[data-rm]')) b.onclick = () => { const r = sk.rivals.slice(); r.splice(+b.dataset.rm, 1); const policies=sk.policies.slice(); policies.splice(+b.dataset.rm,1); app.setSkirmish({ rivals:r, policies }); renderDiff(); };
     const add = $('addRival'); if (add) add.onclick = () => { app.setSkirmish({ rivals: sk.rivals.concat(sk.rivals[sk.rivals.length - 1]) }); renderDiff(); };
     const ffa = $('ffaBox'); ffa.checked = !!sk.ffa; ffa.disabled = sk.rivals.length < 2; $('ffaRow').classList.toggle('dim', sk.rivals.length < 2);
     ffa.onchange = () => { app.setSkirmish({ ffa: ffa.checked }); renderDiff(); };

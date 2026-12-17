@@ -10,7 +10,7 @@ import { createUI } from './ui.js';
 import { attachInput } from './ui-input.js';
 import { createAudio } from './audio.js';
 import { createLord } from './lord.js';
-import { DIFFICULTIES, DEFAULT_DIFFICULTY } from './enemy-ai.js';
+import { DIFFICULTIES, DEFAULT_DIFFICULTY, TRAITS } from './enemy-ai.js';
 import { MAPS } from './maps.js';
 import { createMissionGame, missionById, missionIndex, tickMission, registerAI, battleName, fullBattleName, applyNames, selectCampaign, campaignOf } from './campaign.js';
 import { saveGame, loadGame, importSave } from './save.js';
@@ -32,9 +32,11 @@ async function boot() {
   let savedDiff = DEFAULT_DIFFICULTY; try { const d = localStorage.getItem('oasiskeep.diff'); if (DIFFICULTIES[d]) savedDiff = d; } catch (e) { /* storage blocked */ }
   // skirmish setup: map, one difficulty per rival lord, and whether the rivals stand together or fight each other too
   let sk = { map: 'twin-oases', rivals: [savedDiff], ffa: false, wonder: true, desert: true };
-  try { const v = JSON.parse(localStorage.getItem('oasiskeep.skirmish') || 'null'); if (v && MAPS[v.map] && Array.isArray(v.rivals) && v.rivals.length) sk = { map: v.map, rivals: v.rivals.filter((d) => DIFFICULTIES[d] && !DIFFICULTIES[d].campaign).slice(0, MAPS[v.map].rivals), ffa: !!v.ffa, wonder: v.wonder !== false, desert: v.desert !== false }; } catch (e) { /* storage blocked */ }
+  try { const v = JSON.parse(localStorage.getItem('oasiskeep.skirmish') || 'null'); if (v && MAPS[v.map] && Array.isArray(v.rivals) && v.rivals.length) sk = { map: v.map, policies: v.policies, rivals: v.rivals.filter((d) => DIFFICULTIES[d] && !DIFFICULTIES[d].campaign).slice(0, MAPS[v.map].rivals), ffa: !!v.ffa, wonder: v.wonder !== false, desert: v.desert !== false }; } catch (e) { /* storage blocked */ }
   if (!sk.rivals.length) sk.rivals = [savedDiff];
-  const skGame = (seed) => newGame(seed, sk.rivals, { map: sk.map, teams: sk.ffa ? sk.rivals.map((_, i) => i + 1).concat(0).sort() : undefined, rules: { wonder: sk.wonder !== false, desert: sk.desert !== false } });
+  const policies = () => sk.rivals.map((_,i)=>Number.isInteger(sk.policies?.[i]) && TRAITS[sk.policies[i]] ? sk.policies[i] : i+1);
+  sk.policies=policies();
+  const skGame = (seed) => newGame(seed, sk.rivals, { map: sk.map, policies: sk.policies, teams: sk.ffa ? sk.rivals.map((_, i) => i + 1).concat(0).sort() : undefined, rules: { wonder: sk.wonder !== false, desert: sk.desert !== false } });
   const app = {
     diff: savedDiff, skirmish: sk, state: newGame(firstSeed, savedDiff, { rules: { wonder: true, desert: true } }), seed: firstSeed, R, ui: null, input: null, audio: createAudio(),
     speed: 1, lastSpeed: 1, started: false, helpOpen: false, helpFrom: null, realmOpen: false, ended: false, screen: null, mission: null, menu: null,
@@ -98,6 +100,7 @@ async function boot() {
     setSkirmish(patch) { // map / rivals / ffa, then a fresh game on the setup screen
       Object.assign(sk, patch);
       const max = MAPS[sk.map].rivals; if (sk.rivals.length > max) sk.rivals = sk.rivals.slice(0, max); if (!sk.rivals.length) sk.rivals = [app.diff];
+      sk.policies=policies();
       app.diff = sk.rivals[0];
       try { localStorage.setItem('oasiskeep.skirmish', JSON.stringify(sk)); } catch (e) { /* storage blocked */ }
       app.restart(app.seed, true);
@@ -121,7 +124,7 @@ async function boot() {
       const { state, meta } = got;
       if (meta.mission) { const m = missionById(meta.mission); if (!m) throw new Error('This save is from a battle this version does not have'); m.lords.forEach((_, i) => registerAI(m, i)); }
       applyNames(meta.mission ? missionById(meta.mission) : null); if (meta.mission) selectCampaign(campaignOf(missionById(meta.mission)).id);
-      if (!meta.mission && meta.skirmish && MAPS[meta.skirmish.map]) { Object.assign(sk, meta.skirmish); app.diff = sk.rivals[0] || app.diff; }
+      if (!meta.mission && meta.skirmish && MAPS[meta.skirmish.map]) { Object.assign(sk, meta.skirmish); sk.policies=policies(); app.diff = sk.rivals[0] || app.diff; }
       app.mission = meta.mission ? { id: meta.mission } : null; app.seed = meta.seed ?? app.seed;
       app.state = state; app.ended = false; acc = 0; app.audio.reset(); app.lord.reset();
       resetView();
