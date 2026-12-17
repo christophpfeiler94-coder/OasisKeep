@@ -1,3 +1,4 @@
+import { createPost } from './render-post.js';
 import { livingCity } from './render-life.js';
 import { assembly } from './render-build.js';
 import { createLighting } from './render-light.js';
@@ -7,11 +8,11 @@ import { RAMPART, breachStage } from './siege.js';
 import { combatMotion, enginePose, fallPose, samplePose, still, strikePose, turnTowards } from './motion.js';
 import { createPosePool, crown, incline } from './render-poses.js';
 import { rankOf } from './tactics.js';
-import { buildingLevel, sharpRatio } from './render-quality.js';
+import { buildingLevel, sharpRatio, AO_MODES } from './render-quality.js';
 import { declined } from './config.js';
 // Three.js view of the sim state. Render agent. Sim (x,y) -> three (x, 0, y).
 import * as THREE from 'three';
-import { Fn, Loop, uniform, texture, positionWorld, materialColor, materialOpacity, vec2, vec3, vec4, float, sin, cos, abs, pow, clamp, smoothstep, dot, normalize, floor, mod, select, mix, max, pass, screenUV, saturation } from 'three/tsl';
+import { Fn, Loop, uniform, texture, positionWorld, materialColor, materialOpacity, vec2, vec3, vec4, float, sin, cos, abs, pow, clamp, smoothstep, dot, normalize, floor, mod, select, mix, max } from 'three/tsl';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TORCH_TIP } from '../assets/models/slave.js';
 import WHEAT_TOP from '../assets/icons/wheat.js';
@@ -215,31 +216,14 @@ export function createRenderer(canvas) {
   }
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
   scene.add(sun, sun.target);
-  // ---------- colour grade ----------
-  // One gentle grade over the finished image pulls the painted buildings and the photo-scanned scenery into one look:
-  // a warm white balance, cool shadows and warm highlights, a little contrast, slightly calmer colours and a soft vignette.
-  // Drawn through three.js' render pipeline (one extra full-screen pass). 'oasiskeep.grade' = 'off' (Options) skips it,
-  // and so does the low-quality mode a slow machine falls back to.
-  let gradeOn = true; try { gradeOn = localStorage.getItem('oasiskeep.grade') !== 'off'; } catch (e) { /* storage blocked */ }
-  let pipe = null, pipeFailed = false;
-  const grade = Fn(([c]) => {
-    const wb = c.rgb.mul(vec3(1.035, 1.0, 0.94)).toVar();
-    const lum = dot(wb, vec3(0.2126, 0.7152, 0.0722));
-    const tone = mix(vec3(0.95, 0.98, 1.05), vec3(1.035, 1.0, 0.955), smoothstep(0.03, 0.55, lum)); // cool shadows, warm highlights
-    const g = pow(max(wb.mul(tone), vec3(0)), vec3(1 / 2.2)).sub(0.5).mul(1.1).add(0.5); // contrast, in display space
-    const col = saturation(pow(clamp(g, 0, 1), vec3(2.2)), float(0.93));
-    const v = smoothstep(0.42, 0.9, screenUV.sub(0.5).mul(vec2(1.25, 1)).length()); // vignette
-    return vec4(col.mul(mix(float(1), float(0.8), v)), c.a);
-  });
-  function drawScene() {
-    if (gradeOn && !lowQ && !pipeFailed) {
-      try {
-        if (!pipe) { pipe = new THREE.RenderPipeline(renderer); pipe.outputNode = grade(pass(scene, camera).getTextureNode('output')); }
-        pipe.render(); return;
-      } catch (e) { pipeFailed = true; console.error('[Oasis Keep] colour grade off', e); }
-    }
-    renderer.render(scene, camera);
-  }
+  const post=createPost(renderer,scene,camera);
+  let gradeOn=true, aoMode='Auto';
+  try {
+    gradeOn=localStorage.getItem('oasiskeep.grade')!=='off';
+    const mode=localStorage.getItem('oasiskeep.ao');
+    if (AO_MODES.includes(mode)) aoMode=mode;
+  } catch {}
+  function drawScene() { post.draw(aoMode,gradeOn && !lowQ,lowQ,cam.dist); }
   // detail: 'auto' (units and scenery far from the eye use their light versions, 4096 px shadow map) or 'max' (always the
   // full models, and an 8192 px shadow map where the GPU allows it: 4x the shadow texels). Chosen in Options, kept here.
   let detailMode = 'auto'; try { if (localStorage.getItem('oasiskeep.detail') === 'max') detailMode = 'max'; } catch (e) { /* storage blocked */ }
@@ -2075,7 +2059,7 @@ export function createRenderer(canvas) {
   resize(); applyCamera();
 
   return {
-    _dbg: { scene, renderer, sun, terrain, vfx, poses, fallen, siegeView, civic, life, atmosphere, camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
+    _dbg: { scene, renderer, post, sun, terrain, vfx, poses, fallen, siegeView, civic, life, atmosphere, camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
     ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
     cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, viewCorners, setGhost, marker, thumbnails, unitPortraits, propThumb, whenUnitsReady,
     wantModel, setSelection(units, buildingId) { selUnits = units; selBuilding = buildingId || 0; },
@@ -2099,6 +2083,12 @@ export function createRenderer(canvas) {
       slowT = 0; upT = 0; Object.assign(dyn, { hold: 0, ceilT: 0, probe: null, lastUp: -99, time: 0 }); setRatio(fullRatio()); // applied before the next frame is drawn
     },
     get shadows() { return shadowMode; },
+    get ao() { return aoMode; },
+    setAO(mode) {
+      if (!AO_MODES.includes(mode)) return;
+      aoMode=mode; post.retry();
+      try { localStorage.setItem('oasiskeep.ao',mode); } catch {}
+    },
     get grade() { return gradeOn ? 'on' : 'off'; },
     setGrade(on) { gradeOn = !!on; try { localStorage.setItem('oasiskeep.grade', on ? 'on' : 'off'); } catch (e) { /* storage blocked */ } },
     setShadows(mode) {

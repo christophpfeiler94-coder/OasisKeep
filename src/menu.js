@@ -1,3 +1,4 @@
+import { AO_MODES } from './render-quality.js';
 // Main menu (Stronghold Crusader-style), campaign map + briefings, pause menu, options and the in-game objective tracker.
 import { weatherFx, setWeatherFx, LIGHT, lighting, setLighting } from './fxprefs.js';
 import { ACTIONS, keyOf, keyName, nameOf, norm, refuse, bind, unbind, resetKeys, keysChanged } from './keys.js';
@@ -378,6 +379,7 @@ export function createMenu(app) {
     $('oReset').textContent = 'Reset progress in both campaigns'; $('oReset').dataset.armed = '';
     const sm = app.R.shadows; $('oShadows').textContent = `Shadows: ${sm}`;
     $('oGrade').textContent = `Colour grade: ${app.R.grade}${app.R.grade === 'on' && app.R.lowQuality ? ' (paused while the game runs in low quality)' : ''}`;
+    $('oAO').textContent = 'Contact shadows · GTAO · ' + app.R.ao;
     $('oLight').textContent = 'Lighting · ' + lighting();
     $('oWeather').textContent = `Weather effects: ${weatherFx() ? 'on' : 'off'}`;
     $('oRes').textContent = `Resolution: ${app.R.resolution}`;
@@ -395,6 +397,10 @@ export function createMenu(app) {
     resetProgress(); renderOpts(); $('oNote').textContent = 'Progress in both campaigns erased.';
   };
   $('oUnlock').onclick = () => { setUnlockAll(!unlockAll()); renderOpts(); $('oNote').textContent = unlockAll() ? 'Every battle is open, and every building can be built in every battle.' : 'Battles open one by one again, and each battle has its own buildings.'; };
+  $('oAO').onclick = () => {
+    app.R.setAO(AO_MODES[(AO_MODES.indexOf(app.R.ao)+1)%AO_MODES.length]); renderOpts();
+    $('oNote').textContent='GTAO darkens small crevices and areas where objects meet. Higher settings sample more of the scene.';
+  };
   $('oLight').onclick = () => {
     setLighting(LIGHT[(LIGHT.indexOf(lighting())+1)%LIGHT.length]);
     renderOpts();

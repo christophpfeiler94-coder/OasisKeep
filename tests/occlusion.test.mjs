@@ -17,3 +17,20 @@ test('absent indices or zero normals retain a neutral occlusion mask', () => {
   assert.deepEqual([...shelterBake([0,0,0], [0,0,0], [0,0,0])], [255]);
   assert.deepEqual([...shelterBake([0,0,0], null, [])], [255]);
 });
+
+import { aoSettings, AO_MODES } from '../src/render-quality.js';
+test('GTAO scales in drawing pixels and drops out on a constrained Auto budget', () => {
+  assert.equal(aoSettings('Off',1_000_000),null);
+  assert.equal(aoSettings('Auto',1_000_000,true),null);
+  assert.deepEqual(aoSettings('High',1920*1080,true),{resolution:.75,samples:18});
+  const uhd = 3840 * 2160;
+  let previousCost = 0;
+  for (const mode of AO_MODES.slice(0,3)) {
+    const {resolution,samples} = aoSettings(mode,uhd);
+    assert.ok(resolution>0 && resolution<=1);
+    assert.ok(uhd*resolution**2<=6220801);
+    assert.ok(uhd*resolution**2*samples>previousCost);
+    previousCost=uhd*resolution**2*samples;
+  }
+});
+
