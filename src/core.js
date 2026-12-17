@@ -272,10 +272,10 @@ export function removeBridge(state, c) {
 }
 // anyone standing where a solid building goes up steps out to the nearest free open tile (else they would be walled in
 // inside its footprint, unable to path anywhere)
-export function evictUnits(state, b) {
+export function evictUnits(state, b, owner = null) {
   const inside = (u) => u.x >= b.x && u.x < b.x + b.w && u.y >= b.y && u.y < b.y + b.h;
   for (const u of state.units.values()) {
-    if (!inside(u) || u.tw) continue; // up in a tower: not standing on the ground
+    if (!inside(u) || u.tw || (owner !== null && u.owner !== owner)) continue; // up in a tower: not standing on the ground
     const best = freeTileNear(state, u.x, u.y, b); if (!best) continue;
     u.x = best[0]; u.y = best[1]; u.path = null; u.pathI = 0;
     if (u.hx !== undefined && u.hx >= b.x && u.hx < b.x + b.w && u.hy >= b.y && u.hy < b.y + b.h) { u.hx = u.x; u.hy = u.y; }
@@ -292,6 +292,15 @@ export function removeBuilding(state, id, destroyed = false) {
   const lose = stockpileLoss(state, b);
   for (let ty = b.y; ty < b.y + b.h; ty++) for (let tx = b.x; tx < b.x + b.w; tx++) state.map.occ[idx(tx, ty)] = 0;
   state.buildings.delete(id); state.navVersion++;
+  if (b.type === 'wall' || DOOR[b.type] || b.type === 'watchtower') {
+    // When the parapet gives way, defenders land in the breach and lose
+    // their cover immediately. Dismantling it in peacetime is safe.
+    for (const u of state.units.values()) {
+      if (u.tw !== id && u.wl !== id) continue;
+      u.tw = 0; u.wl = 0; u.path = null; u.pk = 0;
+      if (destroyed) damageUnit(state, u, b.type === 'wall' ? 16 : 34);
+    }
+  }
   if (lose > 0) { // the stockpile's share of the goods goes with it, taken evenly from every kind it holds
     const used = storeUsed(state, 'stockpile'), target = Math.max(0, used - lose), keep = target / used, rows = [];
     for (const r of STORES.stockpile.goods) { const n = Math.floor(state.res[r] || 0); rows.push({ r, n, k: Math.floor(n * keep), f: (n * keep) % 1 }); }
@@ -357,7 +366,11 @@ const RAMPART = { wall: 1, tower: 1, bastion: 1 }; // what stairs may lean again
 export function tileLevel(state, x, y, owner) { // 0 ground, 1 link (both), 2 high
   if (!inBounds(x, y)) return 0;
   const id = state.map.occ[idx(x, y)]; if (!id) return 0;
-  const b = state.buildings.get(id); if (!b || b.owner !== owner) return 0;
+  const b = state.buildings.get(id); if (!b) return 0;
+  if (b.owner !== owner) {
+    if (b.ladder?.owner === owner || (b.dock?.owner === owner && state.units.has(b.dock.id))) return 1;
+    return state.mil.assault?.get(id) & (1 << owner) ? 2 : 0;
+  }
   return HIGH[b.type] ? 2 : LINK[b.type] ? 1 : 0;
 }
 // may a climbing unit step from tile a to tile b? (never straight from the ground onto a wall or back down)
@@ -373,6 +386,7 @@ export function tileCost(state, x, y, owner, breach = false, climb = false) {
   if (id) {
     const b = state.buildings.get(id), p = BUILDINGS[b.type].passable;
     if (b.owner === owner && (HIGH[b.type] || DOOR[b.type])) return climb ? 1 : 0;
+    if (b.ladder?.owner === owner || (state.mil.assault?.get(id) & (1 << owner))) return climb ? 1.65 : breach ? 25 : 0;
     if (b.dock && b.dock.owner === owner && state.units.has(b.dock.id)) return climb ? 1.5 : breach ? 25 : 0; // a docked siege tower: its foot soldiers climb over (no riders, no engines)
     if (b.type === 'canal' && b.dug >= 1 && !b.bridge) return b.owner !== owner && breach ? 25 : 0; // a dug canal is water: round it, over a bridge, or (an attacker) fill it in
     if (p === 'all') return 1;

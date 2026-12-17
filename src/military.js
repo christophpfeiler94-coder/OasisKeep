@@ -1,3 +1,4 @@
+import { sap, stepSiege, tendEngine, consumeRound } from './siege.js';
 import { advanceRun, bearingOffset, breakCheck, canCharge, gainExperience, guard, moveSpeed, rankOf, readLine, shockLine, stepReadiness, strikePower } from './tactics.js';
 import { beginAttack } from './combat.js';
 import { atan2, cos, hypot, sin, sq } from './dmath.js';
@@ -6,7 +7,7 @@ import { declined } from './config.js';
 // Pure sim module (node-safe, deterministic). Private data lives in state.mil and in extra fields on non-peasant units.
 import { IRR } from './irrigation.js';
 import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, dmgVs, FORT_DMG, KEEP_DMG, GATE_DMG, TRAMPLE, TREBUCHET, TOWER_RANGE_BONUS, TOWER_DAMAGE_TAKEN, WATCHTOWER_RANGE_BONUS, TOWERS, GARRISON, HEAL, DERVISH, COMBAT, SIEGE_SHOT, TREB_MOUNTS, GATES, WALL_RANGE_BONUS, WALL_DAMAGE_TAKEN, MERC_COST, SIEGE_COST, SIEGE_CREW, TREB_CREW, RESEARCH, MONUMENTS } from './defs.js';
-import { rand, idx, inBounds, pushMsg, emit, evictUnits, canAfford, pay, placeBuilding, damageBuilding, removeBuilding, buildingAt, spawnUnit, removeUnit, damageUnit, tileCost, findPath, canClimb, foe, ally, rlvl, isHuman, joyOf, asHuman } from './core.js';
+import { rand, idx, inBounds, pushMsg, emit, evictUnits, canAfford, pay, placeBuilding, damageBuilding, removeBuilding, buildingAt, spawnUnit, removeUnit, damageUnit, tileCost, tileLevel, findPath, canClimb, foe, ally, rlvl, isHuman, joyOf, asHuman } from './core.js';
 import { lordName } from './enemy-ai.js';
 import { ignite, naphthaHit, FIRE, FLAMMABLE, TORCH, canBurn, FEAR, DESERT, storming } from './realm.js';
 
@@ -73,12 +74,13 @@ function initUnit(state, u) {
 function refreshTower(state, u) {
   const b = buildingAt(state, Math.floor(u.x), Math.floor(u.y));
   u.tw = b && GARRISON[b.type] && b.owner === u.owner ? b.id : 0;
-  u.wl = b && b.type === 'wall' && b.owner === u.owner ? b.id : 0;
+  u.wl = b && b.type === 'wall' && climbs(u) &&
+    (b.owner === u.owner || (state.mil.assault?.get(b.id) & (1 << u.owner))) ? b.id : 0;
 }
 const onTower = (state, u) => u.tw && state.buildings.has(u.tw);
 const onWall = (state, u) => u.wl && state.buildings.has(u.wl);
 const onHigh = (state, u) => onTower(state, u) || onWall(state, u);
-function clearOrders(u) { u.marchSpeed = 0; u.board = 0; u.amove = false; u.kin = 0; u.tu = 0; u.ou = 0; u.ob = 0; u.blk = 0; u.alt = 0; u.pk = 0; u.path = null; u.arr = false; u.stuckT = 0; u.repT = 0; u.dirT = 0; }
+function clearOrders(u) { u.volley = null; u.marchSpeed = 0; u.board = 0; u.amove = false; u.kin = 0; u.tu = 0; u.ou = 0; u.ob = 0; u.blk = 0; u.alt = 0; u.pk = 0; u.path = null; u.arr = false; u.stuckT = 0; u.repT = 0; u.dirT = 0; }
 function holdHere(u) { clearOrders(u); u.ord = HOLD; u.hx = u.x; u.hy = u.y; }
 
 // ---------- connectivity (per owner, lazily per navVersion) ----------
@@ -101,6 +103,12 @@ function getComp(state, owner, climb = true) {
       if (x < MAP_W - 1) visit(i + 1, x, y, x + 1, y);
       if (y > 0) visit(i - MAP_W, x, y, x, y - 1);
       if (y < MAP_H - 1) visit(i + MAP_W, x, y, x, y + 1);
+      // The A* solver permits a 45-degree step along joined wall walks.
+      if (climb && state.map.occ[i] && tileLevel(state, x, y, owner) === 2) {
+        for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+          if (tileLevel(state, x + dx, y + dy, owner) === 2) visit(i + dx + dy * MAP_W, x, y, x + dx, y + dy);
+        }
+      }
     }
   }
   return comp;
@@ -529,6 +537,8 @@ function towerTrebuchets(state, mil, dt) {
   const T = TREBUCHET;
   for (const b of state.buildings.values()) {
     if (!b.treb) continue; // bastions (upgrade) and the towers of a warlord's fort
+    tendEngine(state, b);
+    if (b.ammo === 0) continue;
     const tr = b.treb; tr.cd -= dt; if (tr.cd > 0) continue;
     const cx = b.x + b.w / 2, cy = b.y + b.h / 2, R = T.range;
     // a target the lord chose (right-click with the bastion selected): a soldier, a building or a spot on the ground
@@ -536,7 +546,7 @@ function towerTrebuchets(state, mil, dt) {
     if (aim) {
       const d = hypot(aim.x - cx, aim.y - cy), fl = Math.max(0.6, d / 7) + 0.22;
       const tx = aim.x + (rand(state) - 0.5) * 0.8, ty = aim.y + (rand(state) - 0.5) * 0.8;
-      tr.cd = T.cd; tr.aim = atan2(ty - cy, tx - cx); tr.fired = state.time;
+      consumeRound(state, b); tr.cd = T.cd; tr.aim = atan2(ty - cy, tx - cx); tr.fired = state.time;
       (mil.shots || (mil.shots = [])).push({ x: tx, y: ty, t: state.time + fl, owner: b.owner, bid: aim.bid || 0 });
       emit(state, { type: 'boulder', from: [cx, cy], to: [tx, ty], owner: b.owner, treb: b.id });
       continue;
@@ -556,7 +566,7 @@ function towerTrebuchets(state, mil, dt) {
     // lead a walking target a little, and miss by up to half a tile
     const d = hypot(best.x - cx, best.y - cy), fl = Math.max(0.6, d / 7) + 0.22;
     const tx = best.x + (rand(state) - 0.5), ty = best.y + (rand(state) - 0.5);
-    tr.cd = T.cd; tr.aim = atan2(ty - cy, tx - cx); tr.fired = state.time;
+    consumeRound(state, b); tr.cd = T.cd; tr.aim = atan2(ty - cy, tx - cx); tr.fired = state.time;
     (mil.shots || (mil.shots = [])).push({ x: tx, y: ty, t: state.time + fl, owner: b.owner });
     emit(state, { type: 'boulder', from: [cx, cy], to: [tx, ty], owner: b.owner, treb: b.id });
   }
@@ -678,12 +688,26 @@ function engageBuilding(state, mil, u, def, dt) {
     else { const w = nearestBuilding(state, u, 7, (b) => isDockable(b) && !b.dock && canReachBuilding(state, u.owner, u.x, u.y, b)); if (w && w.id !== u.alt) { u.alt = w.id; u.pk = 0; u.arr = false; } else holdHere(u); }
     return;
   }
+  if (d <= reach && def.engineer && !u.sj && u.sapper) {
+    if (!isHuman(state, u.owner) && u.sapper === 'ladder' && !isDockable(target)) u.sapper = 'tunnel';
+    const status = sap(state, u, target, dt);
+    if (status === 'done') {
+      holdHere(u);
+      if (u.wave && !isHuman(state, u.owner)) {
+        u.sapper = 'attack'; u.ob = chooseObjective(state, u);
+        if (u.ob) u.ord = ATKB;
+      }
+    }
+    if (status) return;
+  }
   if (d <= reach && def.pack && !setUp(state, u, def)) { u.path = null; u.stuckT = 0; u.arr = true; return; } // in reach: set up first
   if (d <= reach) {
+    if (SIEGE_SHOT[u.kind] && u.ammo === 0) { u.anim = 'idle'; return; }
     u.path = null; beginAttack(u, -target.id, false); u.stuckT = 0; u.arr = true;
     const cx = Math.min(Math.max(u.x, target.x), target.x + target.w), cy = Math.min(Math.max(u.y, target.y), target.y + target.h);
     if (d > 1e-4) u.dir = atan2(cy - u.y, cx - u.x);
     if (u.cd <= 0) {
+      if (SIEGE_SHOT[u.kind] && !consumeRound(state, u)) return;
       u.cd = def.cd;
       const hurt = strikePower(u) * def.bdmg * (target.type === 'keep' ? KEEP_DMG[u.kind] ?? 1 : GATES[target.type] && GATE_DMG[u.kind] !== undefined ? GATE_DMG[u.kind] : isFort(target) && FORT_DMG[u.kind] !== undefined ? FORT_DMG[u.kind] : 1);
       if (hurt > 0) {
@@ -774,8 +798,9 @@ function bombard(state, mil, u, def, dt) {
   }
   u.path = null; u.pk = 0; if (d > 1e-4) u.dir = atan2(t.y - u.y, t.x - u.x);
   if (def.pack && !setUp(state, u, def)) return;
-  if (d > R || d < S.min) return; // too far or too close for now
+  if (d > R || d < S.min || u.ammo === 0) return; // too far or too close for now
   u.anim = 'attack'; if (u.cd > 0) return;
+  if (!consumeRound(state, u)) return;
   u.cd = def.cd; u.didT = state.time;
   const fl = Math.max(0.6, d / 7) + 0.22, tx = t.x + (rand(state) - 0.5) * S.miss, ty = t.y + (rand(state) - 0.5) * S.miss;
   (mil.shots || (mil.shots = [])).push({ x: tx, y: ty, t: state.time + fl, owner: u.owner, dmg: S.dmg * (rlvl(state, u.owner, 'naphtha') ? 1.4 : 1), splash: S.splash });
@@ -806,6 +831,19 @@ function skirmish(state, u, def, dt) {
 function stepUnit0(state, mil, u, dt, def) {
   u.anim = 'idle';
   if (u.cd > 0) u.cd -= dt;
+  if (u.volley) {
+    const target = state.units.get(u.volley.id);
+    if (target && foe(state, target.owner, u.owner) && dist(u.x, u.y, target.x, target.y) <= unitRange(state, u, def) + 1) {
+      u.anim = 'attack'; u.dir = atan2(target.y - u.y, target.x - u.x);
+      u.cd = Math.max(0, u.volley.due - state.time);
+      if (state.time + 1e-8 >= u.volley.due) {
+        looseArrow(state, [u.x, u.y], target, u.owner, u.kind, def.dmg * 1.55 * strikePower(u), u.id);
+        u.didT = state.time; u.cd = def.cd; u.volley = null;
+      }
+      return;
+    }
+    u.volley = null;
+  }
   if (u.lt && u.ord !== ATKB) { u.lt = 0; u.tch = 0; }
   if (u.ord === ATKU && SIEGE_SHOT[u.kind]) { bombard(state, mil, u, def, dt); return; } // a catapult or trebuchet told to shoot at troops
   u.scanT -= dt;
@@ -1202,11 +1240,13 @@ export function stepMilitary(state, dt) {
   stepHowdahs(state, mil, dt);
   towerTrebuchets(state, mil, dt);
   stepDocks(state, mil);
+  stepSiege(state);
   stepSiegeJobs(state, mil, dt);
   springTraps(state);
   const list = G.list;
   for (let i = 0; i < list.length; i++) {
     const u = list[i]; if (!(u.hp > 0 && state.units.has(u.id))) continue;
+    if (SIEGE_SHOT[u.kind]) tendEngine(state, u);
     if (!UNITS[u.kind].siege && (u.pressure == null || u.id % 4 === mil.lineTick)) readLine(state, u, G.sold, NB);
     stepReadiness(state, u, dt);
     if (rout(state, mil, u, dt)) continue;
@@ -1653,6 +1693,13 @@ export function orderAttack(state, unitIds, targetId) {
     if (tu && !UNITS[u.kind].dmg && !SIEGE_SHOT[u.kind]) { cannot.push(u.kind); continue; }
     clearOrders(u); u.repT = state.time + (i++ % 10) * 0.01;
     if (tu) { u.ord = ATKU; u.ou = tu.id; u.tu = tu.id; }
+    else if (climbs(u) && tb.ladder?.owner === u.owner && u.sapper !== 'tunnel') {
+      // A second right click on a ladder orders an assault over the wall.
+      const dx = tb.ladder.dx, dy = tb.ladder.dy, acrossX = Math.abs(dx) >= Math.abs(dy);
+      const tx = tb.x - (acrossX ? Math.sign(dx) : 0), ty = tb.y - (acrossX ? 0 : Math.sign(dy));
+      const open = walk(state, tx, ty, u.owner);
+      u.ord = MOVE; u.amove = true; u.dx = (open ? tx : tb.x) + .5; u.dy = (open ? ty : tb.y) + .5;
+    }
     else { u.ord = ATKB; u.ob = tb.id; }
     u.hx = u.x; u.hy = u.y;
   }

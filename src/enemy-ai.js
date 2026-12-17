@@ -1,3 +1,4 @@
+import { defensiveOrder, defensiveSite } from './siege.js';
 // The rival lord: builds an economy around the red keep, recruits an army from what it produces,
 // and marches when the army is strong enough. Replaces the old timer-driven waves.
 //
@@ -271,6 +272,13 @@ function recruitOne(state, ai, D) {
     let rams = 0, cats = 0, towers = 0; for (const id of home) { const u = state.units.get(id); if (u.kind === 'ram') rams++; else if (u.kind === 'catapult') cats++; else if (u.kind === 'siegetower') towers++; }
     const wantRams = Math.min(4, 1 + ((ai.attacks + 1 - D.siegeFrom) >> 1)), wantCats = ai.attacks + 1 >= D.siegeFrom + 1 ? Math.min(3, 1 + ((ai.attacks - D.siegeFrom) >> 1)) : 0;
     let walls = 0; for (const b of state.buildings.values()) if (b.owner === ai.target && b.type === 'wall') walls++;
+    if (walls >= 6 && drafted && !declined('units', 'engineer') && !home.some(id => state.units.get(id)?.kind === 'engineer') &&
+        affordable(res, { gold: SIEGE_COST.engineer.gold, wood: 12 })) {
+      spend(res, SIEGE_COST.engineer); ai.idle--;
+      const worker = enemySpawn(state, 'engineer', siegeworks);
+      worker.sapper = ai.attacks % 2 ? 'tunnel' : 'ladder';
+      ai.home.push(worker.id); return;
+    }
     const wantTowers = walls >= 10 && ai.attacks + 1 >= D.siegeFrom ? Math.min(2, 1 + ((ai.attacks + 1 - D.siegeFrom) >> 2)) : 0; // a walled-in rival: towers to climb over
     for (const [kind, have, want] of [['ram', rams, wantRams], ['siegetower', towers, wantTowers], ['catapult', cats, wantCats]]) {
       const cost = { ...SIEGE_COST[kind], gold: (SIEGE_COST[kind].gold || 0) + (SIEGE_CREW[kind] || 0) * SIEGE_COST.engineer.gold }; // he hires the crew with it
@@ -323,6 +331,17 @@ function defend(state, ai) {
   if (raiders.length) {
     if (ai.raid) ai.raid.n = Math.max(ai.raid.n || 0, raiders.length);
     if (!ai.raid) { ai.raid = { t: state.time, n: raiders.length }; if (raiders.some((u) => u.owner === PLAYER)) pushMsg(state, `${lordName(state, ai.owner)} turns his guards against your raiders.`, 'info'); }
+    // A captain can concentrate the archers on one approach and pour
+    // oil at one breach per decision. The same supplies and cooldowns apply.
+    let oil = false, volley = false;
+    for (const b of state.buildings.values()) {
+      if (b.owner !== ai.owner || !defensiveSite(b)) continue;
+      if (!oil && (b.ladder || b.sap || raiders.some(u => Math.abs(u.x - b.x - b.w/2) < b.w/2 + 1.65 && Math.abs(u.y - b.y - b.h/2) < b.h/2 + 1.65))) {
+        oil = defensiveOrder(state, b, 'oil', ai.owner).ok;
+      }
+      if (!volley && b.type !== 'wall') volley = defensiveOrder(state, b, 'volley', ai.owner).ok;
+      if (oil && volley) break;
+    }
     // aim each defender at the raider nearest to him; send about twice the raiders' number
     const want = Math.min(home.length, raiders.length * 2 + 2);
     const pick = home.slice().sort((a, b) => near(a, raiders).d - near(b, raiders).d).slice(0, want);

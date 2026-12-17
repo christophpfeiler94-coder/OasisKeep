@@ -1,3 +1,5 @@
+import { SAPPER, DEFENCES, RAMPART, defensiveSite, breachStage, ammunition } from './siege.js';
+import { defend, setSapper, supply } from './orders.js';
 import { morale, stamina, rankOf, RANKS } from './tactics.js';
 import { weatherFx } from './fxprefs.js';
 import { canalStatus } from './irrigation.js';
@@ -5,7 +7,7 @@ import { declined } from './config.js';
 // DOM HUD: top bar, build menu, panels, feed, minimap, overlays. Render agent.
 import { BUILDINGS, UNITS, RESOURCES, LATE_RESOURCES, PRICES, PLAYER, TERRAIN, MAP_W, MAP_H, MERC_COST, SIEGE_COST, FOODS, STORES, LORD_COLORS, TREBUCHET, TREB_MOUNTS, SIEGE_CREW, TREB_CREW, RESEARCH, ARK_KEEP, WEAPONS } from './defs.js';
 // what each troop is good for (the counter triangle in defs.js DAMAGE_VS)
-const UNIT_TIPS = { engineer: 'crews siege engines: a ram or siege tower takes 4, a catapult 2, a trebuchet 3', slave: 'digs irrigation canals near where you post him · right-click an enemy wooden building: he runs there with a torch, sets it on fire and goes on to the next', archer: 'beats swordsmen', spearman: 'beats archers and siege engines', swordsman: 'beats spearmen', hakim: 'heals the most wounded soldiers near him · keep him behind the line', dervish: 'whirls when friends are hurt: heals everyone around him a little and they take 15% less damage for a few seconds · unarmed', halberdier: 'stops riders and war elephants · weak to arrows', horsearcher: 'rides away from blades between shots · beats slow foot soldiers, loses to archers and camel knights', camelknight: 'rides down archers and horse archers · keep it away from halberds', warelephant: 'tramples formations and batters gates · arrows barely scratch it · pikes and halberds bring it down · needs the Ark Citadel', ram: 'breaks gates and walls · crew of 4 engineers', catapult: 'smashes walls from afar, or right-click soldiers to shoot at them · crew of 2 engineers', siegetower: 'foot soldiers climb over the wall it docks on, once its bridge is down (6 s) · crew of 4 engineers', trebuchet: 'out-ranges towers, smashes walls and shoots at soldiers you right-click · crew of 3 engineers' };
+const UNIT_TIPS = { engineer: 'crews engines or raises ladders and digs mines at enemy walls. Choose a method, then right-click a fortification.', slave: 'digs irrigation canals near where you post him · right-click an enemy wooden building: he runs there with a torch, sets it on fire and goes on to the next', archer: 'beats swordsmen', spearman: 'beats archers and siege engines', swordsman: 'beats spearmen', hakim: 'heals the most wounded soldiers near him · keep him behind the line', dervish: 'whirls when friends are hurt: heals everyone around him a little and they take 15% less damage for a few seconds · unarmed', halberdier: 'stops riders and war elephants · weak to arrows', horsearcher: 'rides away from blades between shots · beats slow foot soldiers, loses to archers and camel knights', camelknight: 'rides down archers and horse archers · keep it away from halberds', warelephant: 'tramples formations and batters gates · arrows barely scratch it · pikes and halberds bring it down · needs the Ark Citadel', ram: 'breaks gates and walls · crew of 4 engineers', catapult: 'smashes walls from afar, or right-click soldiers to shoot at them · crew of 2 engineers', siegetower: 'foot soldiers climb over the wall it docks on, once its bridge is down (6 s) · crew of 4 engineers', trebuchet: 'out-ranges towers, smashes walls and shoots at soldiers you right-click · crew of 3 engineers' };
 import { storeCap, storeUsed, lordColor, canPlace, rlvl, isHuman } from './core.js';
 import { soundHorn, removeBuilding, setTax, setRations, trade, recruit, setStance, setFormation, stopUnits, disband, mountTrebuchet, unloadHowdahs, setTrebTarget, orderPack, startResearch, cancelResearch, upgradeKeep, repair, repairAll, proclaim, lightPitch, sendCaravan } from './orders.js';
 import * as eco from './economy.js';
@@ -510,6 +512,56 @@ export function createUI(app) {
     const rh = el('p'); p.appendChild(rh);
     return () => { const cb = S().buildings.get(app.sel.building); rh.innerHTML = cb && cb.rally ? '⚑ New units march to the rally flag. <b>Right-click</b> the map to move it.' : '⚑ <b>Right-click</b> the map to set a rally point for new units.'; };
   }
+  function fortSection(p, b, own) {
+    const row = el('div', 'row siege-actions'), note = el('p');
+    const actions = [];
+    if (own && defensiveSite(b)) {
+      for (const [action, cfg] of Object.entries(DEFENCES)) {
+        const button = el('button', 'btn', cfg.label);
+        button.title = action === 'oil' ? 'Defenders burn nearby attackers and break ladders. Costs 2 wood and 8 gold.'
+          : 'Two or more archers on nearby ramparts concentrate fire. Costs 1 wood.';
+        button.onclick = () => {
+          const result = defend(S(), b.id, action);
+          if (!result?.ok) toast(result?.reason);
+          refresh();
+        };
+        actions.push([button, action, cfg.label]);
+        row.appendChild(button);
+      }
+    }
+    const refill = el('button', 'btn');
+    refill.onclick = () => { const result = supply(S(), [b.id]); if (!result?.ok) toast(result?.reason); refresh(); };
+    row.appendChild(refill); p.append(note, row);
+    function refresh() {
+      const s = S(), cur = s.buildings.get(b.id); if (!cur) return;
+      const tags = [];
+      if (RAMPART(cur)) tags.push(['Sound masonry', 'Cracked', 'Near collapse'][breachStage(cur)]);
+      if (cur.sap) tags.push(SAPPER[cur.sap.mode].label + ' ' + Math.floor(100 * cur.sap.work / SAPPER[cur.sap.mode].seconds) + '%');
+      if (cur.ladder) tags.push('Ladder · ' + Math.ceil(cur.ladder.expires - s.time) + 's');
+      if (cur.dock) tags.push('Siege tower attached');
+      if (own && cur.treb) tags.push(ammoLabel(s, [cur]));
+      note.textContent = tags.join(' · '); note.classList.toggle('hidden', !tags.length);
+      for (const [button, action, label] of actions) {
+        const wait = Math.ceil((cur[action + 'Ready'] || 0) - s.time);
+        button.disabled = wait > 0;
+        button.textContent = wait > 0 ? label + ' ' + wait + 's' : label;
+      }
+      const ammo = ammunition(cur);
+      refill.classList.toggle('hidden', !own || !cur.treb || !!cur.delivery || ammo.left >= ammo.cap);
+      refill.textContent = 'Refill · ' + Math.ceil((ammo.cap - ammo.left) / 2) + ' stone';
+      row.classList.toggle('hidden', !own || !defensiveSite(cur));
+    }
+    return refresh;
+  }
+  function ammoLabel(state, group) {
+    let count = 0, cap = 0, eta = Infinity;
+    for (const u of group) {
+      const ammo = ammunition(u);
+      count += ammo.left; cap += ammo.cap;
+      if (u.delivery) eta = Math.min(eta, u.delivery - state.time);
+    }
+    return cap ? 'Stones ' + count + '/' + cap + (eta < Infinity ? ' · Cart ' + Math.ceil(eta) + 's' : '') : '';
+  }
   function renderPanel() {
     const p = $('panel'), s = S(), sel = app.sel; p.innerHTML = ''; panelRefresh = null;
     const close = el('button', 'x', '×'); close.title = 'Close'; close.onclick = () => { app.realmOpen = false; app.select(null, 0); renderPanel(); };
@@ -538,6 +590,7 @@ export function createUI(app) {
         const cur = S().buildings.get(b.id); if (!cur) return; setHp(hp, cur.hp, cur.maxHp);
         if (wl) wl.textContent = cur.worker && S().units.has(cur.worker) ? 'A worker is on the job.' : S().pop.idle > 0 ? 'A peasant is on the way…' : 'Waiting for a worker — no idle peasants.';
       });
+      if (RAMPART(b) || b.type === 'keep') refreshers.push(fortSection(p, b, own));
       if (own) refreshers.push(repairSection(p, b));
       if (own && b.type === 'pitch') { const x = el('button', 'btn danger', 'Light it now'); x.onclick = () => { const cur = S().buildings.get(b.id); if (cur) lightPitch(S(), cur); }; p.appendChild(x); }
       if (own && BUILDINGS[b.type].monument && S().opts && S().opts.wonder) refreshers.push(wonderSection(p));
@@ -570,6 +623,9 @@ export function createUI(app) {
     hold: '<path d="M7 21 V5 M7 5 H18 L15 9 L18 13 H7" stroke="currentColor" stroke-width="2" fill="none"/>',
     shield: '<path d="M3 5L12 2L21 5V11Q21 17 12 22Q3 17 3 11Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 5V18Q18 14 18 10V7Z" fill="currentColor"/>',
     pike: '<path d="M4 22L8 9M9 22L13 9M14 22L18 9" stroke="currentColor" stroke-width="2"/><path d="M5 10L10 2L11 10 M10 10L15 2L16 10 M15 10L20 2L21 10" fill="currentColor"/>',
+    supply: '<path d="M2 5H5L7 16H19L22 7H6M7 12H20M12 7V16M16 7V16" stroke="currentColor" stroke-width="1.7" fill="none"/><circle cx="9" cy="19" r="2" fill="currentColor"/><circle cx="18" cy="19" r="2" fill="currentColor"/>',
+    ladder: '<path d="M4 22L10 2M14 22L20 2M9 5H19M8 9H18M6 14H16M5 18H15" stroke="currentColor" stroke-width="2" fill="none"/>',
+    tunnel: '<path d="M3 21V12Q3 3 12 3T21 12V21H16V12Q16 8 12 8T8 12V21ZM5 7L9 10M12 3V8M19 7L15 10M3 16H8M16 16H21" stroke="currentColor" stroke-width="1.7" fill="none"/>',
     horn: '<path d="M3 15Q12 15 18 4L22 14Q16 20 3 18Z M6 18L6 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
     line: '<g fill="currentColor">' + [0, 1, 2, 3, 4].map((i) => `<rect x="${2 + i * 4.2}" y="9" width="3" height="3"/><rect x="${2 + i * 4.2}" y="14" width="3" height="3"/>`).join('') + '</g>',
     deep: '<g fill="currentColor">' + [0, 1, 2, 3, 4].map((i) => `<rect x="8" y="${2 + i * 4.2}" width="3" height="3"/><rect x="13" y="${2 + i * 4.2}" width="3" height="3"/>`).join('') + '</g>',
@@ -625,7 +681,22 @@ export function createUI(app) {
       if (result?.ok === false) toast(result.reason);
       refresh();
     };
-    r4.append(amv, stop, horn, unl, pk, dis);
+    const refill = el('button', 'ob', ic('supply') + '<span>Resupply</span>');
+    refill.onclick = () => { const result = supply(S(), ids()); if (!result?.ok) toast(result?.reason); refresh(); };
+    const tools = ['ladder', 'tunnel'].map(mode => {
+      const cfg = SAPPER[mode], button = el('button', 'ob', ic(mode) + '<span>' + cfg.label + '</span>');
+      button.title = (mode === 'ladder' ? 'Right-click an enemy wall for a 45-second infantry crossing.' : 'Right-click an enemy fortification to dig under it and collapse its foundations.')
+        + ' Costs ' + cfg.wood + ' wood. Takes ' + cfg.seconds + 's for one engineer. Click again to fight.';
+      button.onclick = () => {
+        const next = button.classList.contains('on') ? 'attack' : mode;
+        const result = setSapper(S(), ids(), next);
+        if (!result?.ok) toast(result?.reason);
+        else if (next !== 'attack') toast(cfg.label + ' · Right-click an enemy wall.', 'info');
+        refresh();
+      };
+      return { button, mode };
+    });
+    r4.append(amv, stop, horn, unl, pk, refill, ...tools.map(t => t.button), dis);
     const grp = el('div', 'grp'); g4.appendChild(grp);
     box.append(g1, el('div', 'sep'), g2, el('div', 'sep'), g3, el('div', 'sep'), g4);
     function refresh() {
@@ -639,6 +710,20 @@ export function createUI(app) {
       readiness.textContent = n ? `Morale ${avg(morale)} · Stamina ${avg(stamina)} · ${broken ? broken + ' routing' : level}` : 'Siege crew';
       readiness.title = n === 1 ? `${Math.floor(troops[0].xp || 0)} XP · ${troops[0].kills || 0} kills. Each promotion improves weapon damage and armour.` : 'Form ranks and rest away from enemies to recover morale and stamina.';
       readiness.classList.toggle('shaken', !!broken || avg(morale) < 35);
+      const engines = cur.filter(u => ammunition(u).cap);
+      if (engines.length) {
+        readiness.textContent = (n ? readiness.textContent + ' · ' : '') + ammoLabel(S(), engines);
+        let price = 0;
+        for (const u of engines) { const a = ammunition(u); if (!u.delivery) price += Math.ceil((a.cap - a.left) / 2); }
+        refill.title = 'Request a cart for ' + price + ' stone. Idle engines also collect one stone every 6s within five tiles of a depot.';
+        refill.disabled = !price;
+      }
+      refill.classList.toggle('hidden', !engines.length);
+      for (const { button, mode } of tools) {
+        const engineers = troops.filter(u => u.kind === 'engineer' && !u.sj);
+        button.classList.toggle('hidden', !engineers.length);
+        button.classList.toggle('on', engineers.length > 0 && engineers.every(u => u.sapper === mode));
+      }
       horn.classList.toggle('hidden', !n);
       const wait = n ? Math.ceil(Math.min(...troops.map(u => (u.hornReady || 0) - S().time))) : 0;
       horn.disabled = wait > 0;

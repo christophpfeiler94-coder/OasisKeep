@@ -1,3 +1,5 @@
+import { createSiegeView } from './render-siege.js';
+import { RAMPART, breachStage } from './siege.js';
 import { combatMotion, enginePose, fallPose, samplePose, still, strikePose, turnTowards } from './motion.js';
 import { createPosePool, crown, incline } from './render-poses.js';
 import { rankOf } from './tactics.js';
@@ -624,6 +626,12 @@ export function createRenderer(canvas) {
       body: cut((x, y) => y < WALK_Y),
       crest: cut((x, y) => y >= WALK_Y),
       // the same pieces without merlons: the battlement opens where stairs come up onto the wall
+      // A broken stretch loses sections of the crest first, then the
+      // parapet. Share the authored vertex buffers across all damage states.
+      fullChipped: cut((x, y) => y <= WALL_CRENEL || x < -.18 || x > .22),
+      halfChipped: cut((x, y) => x > -.02 && (y <= WALL_CRENEL || x > .22)),
+      coreChipped: cut((x, y) => Math.abs(x) < WALL_HALF_T + .01 && (y <= WALL_CRENEL || x < 0)),
+      crestChipped: cut((x, y) => y >= WALK_Y && (y <= WALL_CRENEL || Math.abs(x) > .21)),
       fullFlat: cut((x, y) => y <= WALL_CRENEL),
       halfFlat: cut((x, y) => x > -0.02 && y <= WALL_CRENEL),
       coreFlat: cut((x, y) => Math.abs(x) < WALL_HALF_T + 0.01 && y <= WALL_CRENEL),
@@ -680,8 +688,9 @@ export function createRenderer(canvas) {
     m.position.set(b.x + 0.5 + dx * o, 0, b.y + 0.5 + dy * o);
   }
   function putWall(state, b) {
-    const open = mWalls.fullFlat && stairTo.get(b.x + ',' + b.y), FLAT = { full: 1, half: 1, core: 1 };
-    const P = (k) => mWalls[open && FLAT[k] ? k + 'Flat' : k][MI(b.owner)], cx = b.x + 0.5, cz = b.y + 0.5;
+    const stage = breachStage(b), stair = stairTo.get(b.x + ',' + b.y);
+    const open = stage === 2 || stair;
+    const P = k => ((open && mWalls[k + 'Flat']) || (stage && mWalls[k + 'Chipped']) || mWalls[k])[MI(b.owner)], cx = b.x + 0.5, cz = b.y + 0.5;
     const cap = (x, z, yaw, lx, lz) => { if (open) wallFloor.put(wallFloor.next(), x, CAP_Y, z, yaw, lx, 1, lz); };
     const conn = ORTH.filter(([dx, dy]) => connAt(state, b.x + dx, b.y + dy, b.owner));
     // towers, gatehouses and the keep stand inset in their footprint: run an extra half segment into them so no gap shows
@@ -700,7 +709,7 @@ export function createRenderer(canvas) {
       W = P('crest');
       for (const [dx, dy] of ORTH) {
         if (connAt(state, b.x + dx, b.y + dy, b.owner)) continue; // battlements only where the wall faces open ground
-        if (open && open.some((d) => d[0] === dx && d[1] === dy)) continue; // ...and not where stairs come up
+        if (stage === 2 || stair && stair.some((d) => d[0] === dx && d[1] === dy)) continue; // ...and not where stairs come up
         W.put(W.next(), cx + dx * (0.5 - CREST_HALF_T), 0, cz + dy * (0.5 - CREST_HALF_T), dx ? Math.PI / 2 : 0, 1.0, 1, 1);
       }
       return;
@@ -799,10 +808,22 @@ export function createRenderer(canvas) {
       const pos = rec.mesh.position;
       const depth = -(view[2] * pos.x + view[6] * md.height * 0.5 + view[10] * pos.z + view[14]);
       const level = detailMode === 'max' ? 0 : buildingLevel(md.extent * focal / Math.max(0.1, depth), rec.level);
-      if (level === rec.level) continue;
+      if (level === rec.level && rec.lodDamage === rec.damage) continue;
+      rec.lodDamage = rec.damage;
       rec.level = level;
       const geo = md.lods[level];
       rec.mesh.geometry = TOWERS[rec.b.type] ? towerSplit(geo, rec.b.type) : geo;
+      if (TOWERS[rec.b.type] && rec.damage === 2) {
+        const g = rec.mesh.geometry;
+        if (!g.userData.broken) {
+          const broken = new THREE.BufferGeometry();
+          for (const k in g.attributes) broken.setAttribute(k, g.attributes[k]);
+          broken.setIndex(g.index); broken.addGroup(0, g.groups[0].count, 0);
+          broken.boundingBox = g.boundingBox; broken.boundingSphere = g.boundingSphere;
+          g.userData.broken = broken;
+        }
+        rec.mesh.geometry = g.userData.broken;
+      }
     }
   }
   function syncBuildings(state) {
@@ -810,6 +831,11 @@ export function createRenderer(canvas) {
     for (const b of state.buildings.values()) {
       const mk = b.type === 'keep' && b.ark && getModel('arkkeep') ? 'arkkeep' : b.type; // the keep upgraded to the Ark Citadel
       const old = bRecs.get(b.id);
+      const damage = RAMPART(b) ? breachStage(b) : 0;
+      if (old && old.damage !== damage) {
+        if (damage > old.damage) siegeView.breakApart(b.x + b.w * .5, b.y + b.h * .5, b.id, b.type, TOWERS[b.type] ? 2.4 : 1, damage * 6);
+        old.damage = damage; dirty = true;
+      }
       if (old && old.mk === mk && (old.real || LINEAR[b.type] || !getModel(mk))) continue; // a gray box is replaced once its model arrives
       if (old) { if (old.mesh) scene.remove(old.mesh); bRecs.delete(b.id); }
       let mesh = null;
@@ -827,7 +853,7 @@ export function createRenderer(canvas) {
         const m = new THREE.Mesh(sp.geo, mesh.material); m.position.copy(sp.pivot); m.castShadow = true; mesh.add(m);
         parts.push({ m, sp, t: hash(b.x + sp.node.length, b.y) * 40, rate: 0 });
       }
-      bRecs.set(b.id, { mesh, b, parts, mk, real: !!md }); dirty = true;
+      bRecs.set(b.id, { mesh, b, parts, mk, damage, real: !!md }); dirty = true;
     }
     if (bRecs.size !== state.buildings.size) {
       for (const [id, rec] of bRecs) if (!state.buildings.has(id)) { if (rec.mesh) scene.remove(rec.mesh); bRecs.delete(id); dirty = true; }
@@ -1072,9 +1098,13 @@ export function createRenderer(canvas) {
   const camR = new THREE.Vector3(), camU = new THREE.Vector3();
 
   function putBar(x, y, z, w, frac, own) {
-    const hgt = 0.07;
+    // At inspection zoom keep the gauge above the subject and out of
+    // adjacent soldiers' faces. Preserve a legible lower bound at map scale.
+    const k = Math.max(.45, Math.min(1.7, cam.dist / 22));
+    w *= Math.min(1.25, .48 + .52 * k);
+    const hgt = .062 * k;
     for (let pass = 0; pass < 2; pass++) {
-      const i = bars.next(), M = bars.M, o = i * 16, ww = pass ? Math.max(0.001, w * frac) : w + 0.04, hh = pass ? hgt : hgt + 0.04;
+      const i = bars.next(), M = bars.M, o = i * 16, ww = pass ? Math.max(0.001, w * frac) : w + .032 * k, hh = pass ? hgt : hgt + .032 * k;
       const off = pass ? -(w - ww) / 2 : 0;
       M[o] = camR.x * ww; M[o + 1] = camR.y * ww; M[o + 2] = camR.z * ww; M[o + 3] = 0;
       M[o + 4] = camU.x * hh; M[o + 5] = camU.y * hh; M[o + 6] = camU.z * hh; M[o + 7] = 0;
@@ -1386,7 +1416,7 @@ export function createRenderer(canvas) {
     drawFallen(state);
     if (uRecs.size !== state.units.size) for (const [id, r] of uRecs) if (r.stamp !== frameNo) uRecs.delete(id);
     for (const b of state.buildings.values()) {
-      if (b.hp < b.maxHp || b.id === selBuilding) putBar(b.x + b.w / 2, (b.ark && arkH ? arkH : BUILDING_H[b.type] || 1.2) + 0.35, b.y + b.h / 2, 0.5 + b.w * 0.3, Math.max(0, b.hp / b.maxHp), b.owner === PLAYER);
+      if (b.hp < b.maxHp || b.id === selBuilding) putBar(b.x + b.w / 2, (b.ark && arkH ? arkH : BUILDING_H[b.type] || 1.2) + (b.type === 'wall' ? 1.03 : .35), b.y + b.h / 2, 0.5 + b.w * 0.3, Math.max(0, b.hp / b.maxHp), b.owner === PLAYER);
     }
     // idle people gather around the campfire (Stronghold style): drawn from the idle pool, facing the fire
     const cf = state.campfire, idle = cf ? Math.min(18, Math.floor(state.pop.idle || 0)) : 0;
@@ -1455,6 +1485,7 @@ export function createRenderer(canvas) {
 
   // ---------- effects (sprite particles, see render-vfx.js) ----------
   const vfx = createVFX(scene, camera), FX = vfx.fx;
+  const siegeView = createSiegeView(scene, Inst, FX, duneH, wallShape);
   // legacy helper: a small dust/colour burst (kept for any caller not yet on a named effect)
   function puff(x, y, z, n, hex, spread, up, life, size) { FX.dust(x, y, z, Math.max(1, Math.round(n / 3)), spread * 0.6, size * 3.5, [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]); }
   // arrows
@@ -1539,7 +1570,10 @@ export function createRenderer(canvas) {
       const e = evs[k];
       switch (e.type) {
         case 'build': FX.construct(e.x, e.y); break;
-        case 'destroyed': FX.collapse(e.x, e.y, 1); break;
+        case 'destroyed': siegeView.destroyed(e, bRecs.get(e.id)); FX.collapse(e.x, e.y, TOWERS[e.btype] ? 2.4 : 1); break;
+        case 'sapping': case 'ladder': case 'resupply': FX.dust(e.x, .1, e.y, 6, 1.35, .72); break;
+        case 'mine': siegeView.breakApart(e.x, e.y, e.id, 'wall', .55, 22, true); FX.collapse(e.x, e.y, .6); break;
+        case 'oil': FX.fire(e.x, .2, e.y); FX.smoke(e.x, .5, e.y, true, .8); break;
         case 'doused': for (let k = 0; k < 4; k++) FX.steam(e.x + (k % 2 - 0.5), 0.8, e.y + ((k >> 1) - 0.5)); break;
         case 'repair': FX.dust(e.x, 0.3, e.y, 5, 1, 0.6); break;
         case 'demolish': FX.dust(e.x, 0.2, e.y, 10, 2, 1); FX.debris(e.x, 0.3, e.y, 6, 2, [0.6, 0.45, 0.3]); break;
@@ -1664,7 +1698,7 @@ export function createRenderer(canvas) {
   let slowT = 0, lowQ = 0, upT = 0, smokeT = 0; const _sm = new THREE.Vector3();
   function reset(state) {
     for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
-    bRecs.clear(); uRecs.clear(); fallen.length = 0; growing.length = 0; vfx.clear(); aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
+    bRecs.clear(); uRecs.clear(); fallen.length = 0; siegeView.clear(); growing.length = 0; vfx.clear(); aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
     selUnits = new Set(); selBuilding = 0; setGhost(null); shapeGround(state);
   }
   // ---------- store view (Stronghold): hovering a granary or stockpile turns it see-through and shows what is inside ----------
@@ -1851,6 +1885,7 @@ export function createRenderer(canvas) {
     if (state.mapVersion !== mapVersionSeen) { mapVersionSeen = state.mapVersion; paintTerrain(state); rebuildFlora(state); }
     else if (flora && state.buildings.size !== floraBuildings) rebuildFlora(state); // shrubs clear out of new buildings
     syncBuildings(state);
+    siegeView.frame(state, dt);
     syncTrebuchets(state);
     syncCanals(state, dt);
     animateParts(state, dt);
@@ -2028,7 +2063,7 @@ export function createRenderer(canvas) {
   resize(); applyCamera();
 
   return {
-    _dbg: { scene, renderer, sun, terrain, vfx, poses, fallen, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
+    _dbg: { scene, renderer, sun, terrain, vfx, poses, fallen, siegeView, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
     ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
     cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, viewCorners, setGhost, marker, thumbnails, unitPortraits, propThumb, whenUnitsReady,
     wantModel, setSelection(units, buildingId) { selUnits = units; selBuilding = buildingId || 0; },
