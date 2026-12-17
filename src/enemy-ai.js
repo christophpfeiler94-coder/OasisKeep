@@ -182,6 +182,7 @@ function buildLate(state, ai) {
   const D = getDifficulty(state, ai);
   for (const [item, want, tech] of LATE_PLAN) {
     if ((D.tech || 0) < tech) continue;
+    if (D.ancient && (item === 'ark' || item === 'monument')) continue; // a campaign battle set before the Ark and the Samarkand monuments were built
     if (ai.noSite && ai.noSite[item] > state.time) continue;
     if (item === 'ark') {
       if (hasArk(state, ai.owner) || declined('buildings', 'ark')) continue;

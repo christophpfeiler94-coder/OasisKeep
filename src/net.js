@@ -46,7 +46,7 @@ export function createNet(app) {
   let ch = null, code = '', host = false, name = 'Lord', since = 0, cfg = null, order = [], timer = 0, seenHost = 0, G = null;
   const ui = () => app.menu && app.menu.renderLobby && app.menu.renderLobby();
   const say = (m) => { self.error = m; ui(); };
-  const WHY = { offline: 'This page cannot connect to other players. Sign in to claude.ai and open the game from your invitation. Visitors with only the public link cannot play online.', busy: 'The connection failed. Please try again.' };
+  const WHY = { offline: 'Online play needs an invitation. The public link alone cannot connect to other players. Ask the game’s owner to invite you by email (Share → invite), sign in to claude.ai, then open the game from that invitation.', busy: 'The connection failed. Please try again.' };
 
   // ---------- lobby ----------
   const fresh = () => ({ map: 'twin-oases', mode: 'ffa', lords: [], speed: 1, wonder: true, desert: true });

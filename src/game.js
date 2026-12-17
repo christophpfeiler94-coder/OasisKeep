@@ -28,7 +28,7 @@ export function step(state, dt) {
     state.over = left.length && !foe(state, PLAYER, left[0].owner) ? 'win' : 'lose'; return;
   }
   if (state.lords[PLAYER].fallen) { state.over = 'lose'; pushMsg(state, 'Your keep has fallen.', 'bad'); }
-  else if (!foesOf(state, PLAYER).length) { state.over = 'win'; pushMsg(state, state.lords.length > 2 ? 'Every rival keep lies in ruins. Victory!' : 'The enemy keep lies in ruins. Victory!', 'good'); }
+  else if (!state.mission && !foesOf(state, PLAYER).length) { state.over = 'win'; pushMsg(state, state.lords.length > 2 ? 'Every rival keep lies in ruins. Victory!' : 'The enemy keep lies in ruins. Victory!', 'good'); }
 }
 // each part of the simulation runs on its own: one throwing (a bug) must not stop the others, nor time itself.
 // The first time a message turns up it is logged and kept in state.simErrors for the UI to show.

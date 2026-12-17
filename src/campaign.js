@@ -14,6 +14,7 @@ import { population } from './economy.js';
 import { grantSoldiers, enemySpawn, marchArmy, lordMil } from './military.js';
 import { DIFFICULTIES, lordName, prebuild } from './enemy-ai.js';
 import { newGame } from './game.js';
+import { PERSIA } from './campaign-persia.js';
 
 const ECON = ['wall', 'tower', 'watchtower', 'gatehouse', 'stairs', 'stockpile', 'woodcutter', 'quarry', 'granary', 'datefarm', 'hovel', 'chapel', 'well', 'market'];
 const BREAD = ['wheatfarm', 'mill', 'bakery', 'teafarm', 'chaikhana'];
@@ -30,8 +31,9 @@ const TOWN_S = ['stockpile', 'woodcutter', 'datefarm', 'granary', 'armoury', 'sp
 const TOWN_M = [...TOWN_S, 'datefarm', 'market', 'ironmine', 'blacksmith', 'woodcutter', 'hovel'];
 const TOWN_L = [...TOWN_M, 'siegeworks', 'wheatfarm', 'hovel', 'spearmaker', 'fletcher', 'datefarm', 'mercpost'];
 
-export const CAMPAIGN = {
+const BLUE = {
   id: 'blue-banner',
+  tag: 'The story campaign',
   title: 'The Blue Banner',
   blurb: 'A young lord, an abandoned keep and four rival lords across the dunes. Seven battles from the first palm felled to the fall of the Red Keep.',
   missions: [
@@ -137,7 +139,7 @@ export const CAMPAIGN = {
       lords: [
         { name: 'Lord Varzan', build: TOWN_M, army: { spearman: 6, archer: 4 }, ai: { base: 'normal', label: 'Scheming', prod: 0.8, first: 7, step: 4, cap: 35, grace: 420, patience: 260, recruitCd: 7, siegeFrom: 3, garrison: 1 } },
         { name: 'Emir Kassim', build: TOWN_M, army: { spearman: 8, archer: 6 }, focus: 3, ai: { base: 'normal', label: 'Aggressive', prod: 1.0, first: 8, step: 4, cap: 45, grace: 200, patience: 160, recruitCd: 5, siegeFrom: 3, garrison: 1.5 } },
-        { name: 'Sheikha Amira', build: TOWN_M, army: { spearman: 6, archer: 6 }, ally: true, color: '#2f9e6a', ai: { base: 'normal', label: 'Allied', prod: 1.0, first: 8, step: 3, cap: 30, grace: 360, patience: 240, recruitCd: 7, siegeFrom: 3, garrison: 1 } },
+        { name: 'Sheikha Amira', he: 'her', build: TOWN_M, army: { spearman: 6, archer: 6 }, ally: true, color: '#2f9e6a', ai: { base: 'normal', label: 'Allied', prod: 1.0, first: 8, step: 3, cap: 30, grace: 360, patience: 240, recruitCd: 7, siegeFrom: 3, garrison: 1 } },
       ],
       allow: [...ECON, ...ARMS, ...BREAD, ...NEW2, ...NEW3, ...NEW4],
       objectives: [
@@ -228,7 +230,7 @@ export const CAMPAIGN = {
       lords: [
         { name: 'Lord Varzan', build: TOWN_L, army: { spearman: 14, archer: 12, swordsman: 6 }, keepHp: 5000, ai: { base: 'hard', label: 'Desperate', prod: 1.2, first: 12, step: 6, cap: 80, grace: 360, patience: 220, recruitCd: 4, siegeFrom: 2, garrison: 2 } },
         { name: 'Young Kassim', build: TOWN_M, army: { spearman: 8, archer: 6 }, ai: { base: 'normal', label: 'Vengeful', prod: 1.0, first: 8, step: 4, cap: 40, grace: 300, patience: 200, recruitCd: 6, siegeFrom: 3, garrison: 1 } },
-        { name: 'Sheikha Amira', build: TOWN_M, army: { spearman: 8, archer: 8 }, ally: true, color: '#2f9e6a', focus: 1, ai: { base: 'normal', label: 'Allied', prod: 1.1, first: 9, step: 4, cap: 40, grace: 300, patience: 220, recruitCd: 6, siegeFrom: 3, garrison: 1 } },
+        { name: 'Sheikha Amira', he: 'her', build: TOWN_M, army: { spearman: 8, archer: 8 }, ally: true, color: '#2f9e6a', focus: 1, ai: { base: 'normal', label: 'Allied', prod: 1.1, first: 9, step: 4, cap: 40, grace: 300, patience: 220, recruitCd: 6, siegeFrom: 3, garrison: 1 } },
       ],
       allow: null,
       objectives: [
@@ -253,46 +255,69 @@ export const CAMPAIGN = {
     },
   ],
 };
-export const missionById = (id) => CAMPAIGN.missions.find((m) => m.id === id) || null;
+// ---------- campaigns ----------
+// Two campaigns: the story of the Blue Banner, and a history of Persia. CAMPAIGN is the one the campaign screen shows
+// (a live binding: switching updates every importer). Mission ids are unique across both.
+export const CAMPAIGNS = [BLUE, PERSIA];
+const CSEL = 'oasiskeep.campaign.selected';
+export let CAMPAIGN = (() => { try { return CAMPAIGNS.find((c) => c.id === localStorage.getItem(CSEL)) || BLUE; } catch (e) { return BLUE; } })();
+export function selectCampaign(id) { const c = CAMPAIGNS.find((k) => k.id === id); if (!c) return; CAMPAIGN = c; try { localStorage.setItem(CSEL, id); } catch (e) { /* storage blocked */ } }
+export const campaignOf = (m) => CAMPAIGNS.find((c) => c.missions.includes(m)) || CAMPAIGN;
+export const missionById = (id) => { for (const c of CAMPAIGNS) { const m = c.missions.find((k) => k.id === id); if (m) return m; } return null; };
 // buildings a battle has that the one before it had not (the briefing lists them)
 export function newBuildings(m) {
-  const i = CAMPAIGN.missions.indexOf(m), all = Object.keys(BUILDINGS).filter((t) => BUILDINGS[t].cat && t !== 'keep' && t !== 'palisade');
-  if (i < 1) return []; const prev = CAMPAIGN.missions[i - 1].allow; return (m.allow || all).filter((t, k, a) => a.indexOf(t) === k && !prev.includes(t));
+  const ms = campaignOf(m).missions, i = ms.indexOf(m), all = Object.keys(BUILDINGS).filter((t) => BUILDINGS[t].cat && t !== 'keep' && t !== 'palisade');
+  if (i < 1) return []; const prev = ms[i - 1].allow || all; return (m.allow || all).filter((t, k, a) => a.indexOf(t) === k && !prev.includes(t));
 }
-export const missionIndex = (id) => CAMPAIGN.missions.findIndex((m) => m.id === id);
+export const missionIndex = (id) => { const m = missionById(id); return m ? campaignOf(m).missions.indexOf(m) : -1; };
+export const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+export const battleName = (id) => { const m = missionById(id); return m ? `Battle ${ROMAN[missionIndex(id)]} · ${m.title}` : ''; };
+export const fullBattleName = (id) => { const m = missionById(id); return m ? `${campaignOf(m).title} · ${battleName(id)}` : ''; };
 export const mainObjectives = (m) => m.objectives.filter((o) => !o.bonus);
 export const bonusObjectives = (m) => m.objectives.filter((o) => o.bonus);
 const phases = (m) => Math.max(0, ...mainObjectives(m).map((o) => o.phase || 0)) + 1;
 
-// ---------- progress (local to this browser) ----------
-const LS = 'oasiskeep.campaign.' + CAMPAIGN.id + '.v2';
-export function loadProgress() { try { return { done: {}, ...JSON.parse(localStorage.getItem(LS) || '{}') }; } catch (e) { return { done: {} }; } }
-function saveProgress(p) { try { localStorage.setItem(LS, JSON.stringify(p)); } catch (e) { /* storage blocked: progress lasts this visit */ } }
-let mem = loadProgress();
-export const progress = () => mem;
+// ---------- era names ----------
+// A battle can call a building by the name of its age (the chapel is a Fire Temple in Cyrus's day, a Mosque in Shah
+// Abbas's). Labels only: the rules are the same. Set when a game starts; a skirmish puts the usual names back.
+const LABELS = Object.fromEntries(Object.keys(BUILDINGS).map((t) => [t, BUILDINGS[t].label]));
+export function applyNames(m) { for (const t in LABELS) BUILDINGS[t].label = (m && m.names && m.names[t]) || LABELS[t]; }
+export const labelIn = (m, t) => (m && m.names && m.names[t]) || LABELS[t] || t;
+
+// ---------- progress (local to this browser, one record per campaign) ----------
+const key = (c) => 'oasiskeep.campaign.' + c.id + '.v2';
+const load = (c) => { try { return { done: {}, ...JSON.parse(localStorage.getItem(key(c)) || '{}') }; } catch (e) { return { done: {} }; } };
+function saveProgress(c, p) { try { localStorage.setItem(key(c), JSON.stringify(p)); } catch (e) { /* storage blocked: progress lasts this visit */ } }
+const MEM = Object.fromEntries(CAMPAIGNS.map((c) => [c.id, load(c)]));
+export function loadProgress() { return MEM[CAMPAIGN.id]; }
+export const progress = (c = CAMPAIGN) => MEM[c.id];
 // stars: 1 for winning, +1 for each bonus objective finished (best run kept)
 export function markDone(id, secs, stars = 1) {
-  const prev = mem.done[id];
+  const m = missionById(id); if (!m) return; const c = campaignOf(m), mem = MEM[c.id], prev = mem.done[id];
   mem.done[id] = { t: prev && prev.t < secs ? prev.t : Math.round(secs), stars: Math.max(stars, (prev && prev.stars) || 1) };
-  saveProgress(mem);
+  saveProgress(c, mem);
 }
-export function resetProgress() { mem = { done: {}, unlockAll: mem.unlockAll }; saveProgress(mem); }
-// Options: open every battle, and every building in every battle
-export const unlockAll = () => !!mem.unlockAll;
-export function setUnlockAll(on) { mem.unlockAll = !!on; saveProgress(mem); }
-export function unlocked(id) { const i = missionIndex(id); if (mem.unlockAll) return i >= 0; for (let k = 0; k < i; k++) if (!mem.done[CAMPAIGN.missions[k].id]) return false; return i >= 0; }
-export function nextMission() { return CAMPAIGN.missions.find((m) => !mem.done[m.id]) || null; }
+export function resetProgress() { for (const c of CAMPAIGNS) { MEM[c.id] = { done: {}, unlockAll: MEM[BLUE.id].unlockAll }; saveProgress(c, MEM[c.id]); } }
+// Options: open every battle, and every building in every battle (kept with the Blue Banner's record)
+export const unlockAll = () => !!MEM[BLUE.id].unlockAll;
+export function setUnlockAll(on) { MEM[BLUE.id].unlockAll = !!on; saveProgress(BLUE, MEM[BLUE.id]); }
+export function unlocked(id) {
+  const m = missionById(id); if (!m) return false; const c = campaignOf(m), i = c.missions.indexOf(m), done = MEM[c.id].done;
+  if (unlockAll()) return true; for (let k = 0; k < i; k++) if (!done[c.missions[k].id]) return false; return true;
+}
+export function nextMission(c = CAMPAIGN) { return c.missions.find((m) => !MEM[c.id].done[m.id]) || null; }
 export const maxStars = (m) => 1 + bonusObjectives(m).length;
 
 // ---------- objectives ----------
-const name = (type) => BUILDINGS[type] ? BUILDINGS[type].label : type;
+const name = (type, m) => labelIn(m, type);
 const plural = (s, n) => (n === 1 ? s : /y$/.test(s) && !/[aeiou]y$/.test(s) ? s.slice(0, -1) + 'ies' : s + 's');
 const lordOf = (m, o) => (m.lords[o - 1] && m.lords[o - 1].name) || 'the rival lord';
 export function objectiveText(o, m) {
   if (o.text) return o.text;
   const by = o.by ? ` by month ${o.by}` : '';
   switch (o.kind) {
-    case 'build': return `Build ${o.n > 1 ? o.n + ' ' : 'a '}${plural(name(o.type), o.n)}${by}`;
+    case 'build': return `Build ${o.n > 1 ? o.n + ' ' : /^[AEIOU]/.test(name(o.type, m)) ? 'an ' : 'a '}${plural(name(o.type, m), o.n)}${by}`;
+    case 'canals': return `Dig ${o.n} canals (slaves dig them out)${by}`;
     case 'res': return `Store ${o.n} ${o.r}${by}`;
     case 'pop': return `Grow to ${o.n} people${by}`;
     case 'popularity': return `Reach popularity ${o.n}${by}`;
@@ -314,6 +339,7 @@ export function objectiveValue(s, o) {
   const ms = s.mission || {};
   switch (o.kind) {
     case 'build': return [own(s, o.type), o.n];
+    case 'canals': { let n = 0; for (const b of s.buildings.values()) if (b.owner === PLAYER && b.type === 'canal' && b.dug >= 1) n++; return [n, o.n]; }
     case 'res': return [Math.floor(s.res[o.r] || 0), o.n];
     case 'pop': return [population(s), o.n];
     case 'popularity': return [Math.round(s.pop.popularity), o.n];
@@ -354,6 +380,7 @@ function siteNear(s, type) {
   return null;
 }
 export function createMissionGame(m) {
+  selectCampaign(campaignOf(m).id); applyNames(m);
   const diffs = m.lords.map((_, i) => registerAI(m, i));
   const teams = [0, ...m.lords.map((L) => (L.ally ? 0 : 1))];
   const names = [null, ...m.lords.map((L) => L.name)];
@@ -363,7 +390,7 @@ export function createMissionGame(m) {
   const st = m.start || {};
   s.res = { ...START_RES, ...Object.fromEntries(Object.keys(START_RES).map((k) => [k, 0])), ...st.res };
   if (st.idle) s.pop.idle = st.idle;
-  s.allow = m.allow && !mem.unlockAll ? new Set(m.allow) : null;
+  s.allow = m.allow && !unlockAll() ? new Set(m.allow) : null;
   for (const type of st.build || []) { const p = siteNear(s, type); if (p) placeBuilding(s, type, p[0], p[1], PLAYER, { free: true }); }
   if (st.soldiers) { let i = 0; for (const kind in st.soldiers) grantSoldiers(s, kind, st.soldiers[kind], s.campfire.x + 3 + (i++) * 2, s.campfire.y - 1); }
   s.mission = { id: m.id, phase: 0, done: {}, failed: {}, razed: 0, kills: 0, tip: 0, fired: {}, announced: false, say: [], stars: 1 };
@@ -386,6 +413,8 @@ function act(s, m, a) {
     const [o, t] = a.march, ai = s.ais[o];
     if (ai && !ai.campaign && s.buildings.has(s.keepId[t])) { ai.hold = false; ai.focus = t; ai.target = t; ai.status = 'massing'; ai.massingAt = s.time + (a.in || 10); }
   }
+  if (a.weaken) { const [o, f] = a.weaken, k = s.buildings.get(s.keepId[o]); if (k) { k.maxHp = Math.round(k.maxHp * f); k.hp = Math.min(k.hp, k.maxHp); } } // his walls lose their strength
+  if (a.color) { const [o, c] = a.color; if (!s.colors) s.colors = s.lords.map(() => null); s.colors[o] = c; } // a lord who changed sides flies new colours
   if (a.team) { // a lord changes sides
     const [o, t] = a.team; s.team[o] = t;
     for (const u of s.units.values()) if (u.owner === o && u.wave) { u.wave = 0; } // his armies in the field forget their old orders
@@ -419,6 +448,7 @@ function reward(s, o) {
 }
 
 // ---------- per frame ----------
+const FIGHT = new Set(['month', 'kills', 'raze', 'soldiers']);
 // Called once per rendered frame, before the frame's events are drained. Returns objectives completed this frame.
 export function tickMission(s) {
   const ms = s.mission; if (!ms) return [];
@@ -431,12 +461,13 @@ export function tickMission(s) {
   while (m.tips && ms.tip < m.tips.length && s.time >= m.tips[ms.tip][0]) pushMsg(s, m.tips[ms.tip++][1], 'info');
   if (s.over) return [];
   checkEvents(s, m);
-  const fresh = [], month = s.month + 1;
+  const fresh = [], month = s.month + 1, noFoes = !foesOf(s, PLAYER).length;
   for (const o of m.objectives) {
     if (ms.done[o.id] || ms.failed[o.id]) continue;
     if (!o.bonus && (o.phase || 0) > ms.phase) continue;
-    const [have, need] = objectiveValue(s, o);
-    if (o.kind === 'protect') { if (have < need) { ms.failed[o.id] = true; s.over = 'lose'; s.loseWhy = `${lordOf(m, o.o)} has fallen — and with her, your cause.`; pushMsg(s, s.loseWhy, 'bad'); return fresh; } continue; }
+    let [have, need] = objectiveValue(s, o);
+    if (noFoes && FIGHT.has(o.kind)) have = need; // nobody left to fight: holding out and slaying are done
+    if (o.kind === 'protect') { if (have < need) { ms.failed[o.id] = true; s.over = 'lose'; s.loseWhy = `${lordOf(m, o.o)} has fallen — and with ${m.lords[o.o - 1] && m.lords[o.o - 1].he || 'that ally'}, your cause.`; pushMsg(s, s.loseWhy, 'bad'); return fresh; } continue; }
     if (o.kind === 'stands') continue; // judged at the end
     if (o.bonus && o.by && month > o.by) { ms.failed[o.id] = true; pushMsg(s, `Side goal missed: ${objectiveText(o, m)}`, 'warn'); continue; }
     if (have >= need) {

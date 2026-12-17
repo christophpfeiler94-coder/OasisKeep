@@ -2,9 +2,10 @@
 
 A 3D real-time strategy and castle-building game set in a Silk Road desert: raise walls, farms and
 workshops around a keep, feed a town, recruit armies and siege engines, and break rival lords in
-skirmishes or a seven-battle campaign.
+skirmishes or two campaigns: the seven-battle story of the Blue Banner, and King of Kings, eight
+battles from Persian history (Cyrus the Great to Shah Abbas).
 
-Migrated from the Claude artifact "Oasis Keep" (version `1796830867-1828`).
+Migrated from the Claude artifact "Oasis Keep" (version `1797499118-ce4a`).
 
 ## Running locally
 
@@ -21,7 +22,8 @@ map in `index.html`, so the first load needs internet access.
 ## Layout
 
 - `index.html` – page shell, styles and HUD markup
-- `src/` – game code (simulation, economy, military, AI, rendering, UI, audio, saves)
+- `src/` – game code (simulation, economy, military, AI, rendering, UI, audio, saves); the campaigns are
+  `src/campaign.js` (the Blue Banner, and the campaign machinery) and `src/campaign-persia.js` (King of Kings)
 - `assets/models/` – glTF/GLB models, each wrapped as a JS module exporting a base64 string
 - `assets/terrain/`, `assets/vfx/`, `assets/icons/`, `assets/audio/` – terrain, effects, icons, music, SFX and voices (same JS-module wrapping)
 - `assets/video/` – lord portrait clips (`.webm`) and stills (`.webp`)

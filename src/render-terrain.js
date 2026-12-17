@@ -148,12 +148,17 @@ export function createTerrain(scene) {
   // dunes: real shapes on the flat ground, coloured with the open ground's own sand by world position, so where a dune's
   // foot runs out into the plain there is no edge to see. Their slopes catch the sun through their own normals.
   const sandColor = Fn(() => {
-    const p = positionWorld.xz, nm = tNoise.sample(p.mul(0.025)).b;
+    const p = positionWorld.xz, nm = tNoise.sample(p.mul(0.025)).b, SUN = vec2(26.0 / 44.0, -16.0 / 44.0);
     const c = golden(mix(T.sand.sample(p.div(6.0)).rgb, T.sand.sample(p.div(15.0).add(0.37)).rgb, 0.45)).toVar();
-    const fd = float(1).sub(smoothstep(40.0, 110.0, length(positionWorld.sub(cameraPosition)))).mul(uDetail);
-    If(fd.greaterThan(0), () => {
-      const R = mat2(0.8, -0.6, 0.6, 0.8), d1 = tDetail.sample(p.mul(0.31)), d2 = tDetail.sample(R.mul(p).mul(0.47).add(0.5));
-      c.assign(mix(c, c.mul(d1.r.add(d2.r).mul(0.5).mul(0.2).add(0.9)), fd)); // the grain, without the ground's painted slope light
+    If(uDetail.greaterThan(0), () => { // the same swells and ripples as the open sand, so a dune's foot runs out into the plain unseen
+      const du = tDune.sample(vec2(p.x.mul(0.022).add(p.y.mul(0.004)), p.y.mul(0.046).sub(p.x.mul(0.003))));
+      c.mulAssign(du.r.mul(0.14).add(0.93).mul(dot(du.gb.sub(0.5).mul(vec2(1.0, 2.1)), SUN).mul(0.2).add(1)));
+      const fd = float(1).sub(smoothstep(40.0, 110.0, length(positionWorld.sub(cameraPosition)))).mul(uDetail);
+      If(fd.greaterThan(0), () => {
+        const R = mat2(0.8, -0.6, 0.6, 0.8), d1 = tDetail.sample(p.mul(0.31)), d2 = tDetail.sample(R.mul(p).mul(0.47).add(0.5));
+        const gd = d1.gb.sub(0.5).add(R.mul(d2.gb.sub(0.5))), hd = d1.r.add(d2.r).mul(0.5);
+        c.assign(mix(c, c.mul(hd.mul(0.28).add(0.86)).mul(dot(gd, SUN).mul(0.22).add(1)), fd));
+      });
     });
     c.mulAssign(nm.mul(0.2).add(0.9));
     c.assign(mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 0.88));
@@ -161,7 +166,7 @@ export function createTerrain(scene) {
   });
   const duneMat = new THREE.MeshLambertNodeMaterial({ color: 0xffffff });
   duneMat.colorNode = sandColor();
-  duneMat.emissiveNode = duneMat.colorNode.rgb.mul(float(1).sub(normalWorld.y).mul(0.55)); // light bounced off the plain onto the steep faces only (the flat foot must match the ground): slip faces stay warm sand
+  duneMat.emissiveNode = duneMat.colorNode.rgb.mul(float(1).sub(normalWorld.y)).mul(vec3(1.04, 0.97, 0.88)); // light bounced off the plain onto the steep faces only (the flat foot must match the ground): slip faces stay warm sand
 
   const geo = new THREE.PlaneGeometry(MAP_W, MAP_H, MAP_W, MAP_H); geo.rotateX(-Math.PI / 2); geo.translate(MAP_W / 2, 0, MAP_H / 2);
   const ground = new THREE.Mesh(geo, mat); ground.receiveShadow = true; scene.add(ground);
@@ -301,7 +306,7 @@ export function createTerrain(scene) {
           TX[l] = tx; res();
         }, undefined, () => res());
       })));
-    }).then(() => { mat.colorNode = groundColor(); mat.needsUpdate = true; duneMat.colorNode = sandColor(); duneMat.emissiveNode = duneMat.colorNode.rgb.mul(float(1).sub(normalWorld.y).mul(0.55)); duneMat.needsUpdate = true; })
+    }).then(() => { mat.colorNode = groundColor(); mat.needsUpdate = true; duneMat.colorNode = sandColor(); duneMat.emissiveNode = duneMat.colorNode.rgb.mul(float(1).sub(normalWorld.y)).mul(vec3(1.04, 0.97, 0.88)); duneMat.needsUpdate = true; })
       .catch((e) => console.warn('terrain textures failed', e));
   }
 

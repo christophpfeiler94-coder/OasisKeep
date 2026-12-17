@@ -213,10 +213,10 @@ export function createRenderer(canvas) {
     const wb = c.rgb.mul(vec3(1.035, 1.0, 0.94)).toVar();
     const lum = dot(wb, vec3(0.2126, 0.7152, 0.0722));
     const tone = mix(vec3(0.95, 0.98, 1.05), vec3(1.035, 1.0, 0.955), smoothstep(0.03, 0.55, lum)); // cool shadows, warm highlights
-    const g = pow(max(wb.mul(tone), vec3(0)), vec3(1 / 2.2)).sub(0.5).mul(1.08).add(0.5); // contrast, in display space
+    const g = pow(max(wb.mul(tone), vec3(0)), vec3(1 / 2.2)).sub(0.5).mul(1.1).add(0.5); // contrast, in display space
     const col = saturation(pow(clamp(g, 0, 1), vec3(2.2)), float(0.93));
     const v = smoothstep(0.42, 0.9, screenUV.sub(0.5).mul(vec2(1.25, 1)).length()); // vignette
-    return vec4(col.mul(mix(float(1), float(0.84), v)), c.a);
+    return vec4(col.mul(mix(float(1), float(0.8), v)), c.a);
   });
   function drawScene() {
     if (gradeOn && !lowQ && !pipeFailed) {
@@ -305,21 +305,26 @@ export function createRenderer(canvas) {
     [['ruinstairs', 0, 0, 0, 1.15], ['ruinwall', -1.4, -0.9, 0, 1.1], ['ruinwall', 1.4, -0.9, -Math.PI / 2, 1.1], ['ruinpillar', -1.1, 1.1, 0.8, 0.9], ['ruinfallen', 1.3, 1.2, 2.2, 0.9]],
   ];
   let sceneryFor = null, ruinSites = [], cliffSites = [], duneSites = []; const onDune = new Set(); // tiles under a standing dune: no grass or scrub poking through
+  const DHR = 4, duneHF = new Float32Array(MAP_W * DHR * MAP_H * DHR); // the dunes' height, 4 samples a tile: units walk over them (drawing only)
+  const duneH = (x, y) => { const gx = (x * DHR) | 0, gy = (y * DHR) | 0; return gx >= 0 && gy >= 0 && gx < MAP_W * DHR && gy < MAP_H * DHR ? duneHF[gy * MAP_W * DHR + gx] : 0; };
   // Dunes, sculpted here: a sand ridge across the wind with a long gentle windward slope, a sharp crest and a short steep
   // slip face on the lee; a crescent's horns trail downwind. The rim runs out to nothing, so the foot meets the ground.
   // [half length, half breadth, height, horn bend] in tiles; the footprint test in planScenery uses the first two
-  const DUNE = { dune: [3.2, 1.8, 1.0, 0.45], dune2: [4.4, 1.45, 0.8, 0.12], dune3: [1.9, 1.2, 0.55, 0.3] };
-  function duneGeometry([hl, hb, H, bend], seed) {
-    const NX = 48, NZ = 26, pos = new Float32Array((NX + 1) * (NZ + 1) * 3), idx = [];
-    const wob = (u) => Math.sin(u * 5.1 + seed) * 0.5 + Math.sin(u * 11.7 + seed * 2.3) * 0.25;
+  const DUNE = { dune: [3.2, 2.4, 1.15, 0.45], dune2: [4.4, 2.0, 0.9, 0.12], dune3: [1.9, 1.6, 0.62, 0.3] };
+  const DUNE_SEED = { dune: 1, dune2: 3.7, dune3: 6.4 };
+  // height of a dune at (u, v), both -1..1 along its length and across it, as a share of its full height
+  function duneProfile([, , , bend], seed, u, v) {
+    const wob = (x) => Math.sin(x * 5.1 + seed) * 0.5 + Math.sin(x * 11.7 + seed * 2.3) * 0.25;
+    const vc = 0.4 + bend * u * u * 0.45 + wob(u) * 0.04; // the crest line, bent downwind at the ends
+    const amp = Math.pow(Math.max(0, 1 - u * u), 1.25) * (1 + wob(u * 0.7 + 1.3) * 0.12);
+    if (v < vc) { const t = (v + 1) / (vc + 1); return amp * (0.5 * t * t * (3 - 2 * t) + 0.5 * Math.pow(t, 1.3)); } // windward: a long rise to a sharp crest
+    const t = (v - vc) / (1 - vc); return amp * Math.pow(1 - t, 1.25) * (1 - 0.25 * t * (1 - t)); // lee: a short, straight slip face
+  }
+  function duneGeometry(D, seed) {
+    const [hl, hb, H] = D, NX = 48, NZ = 30, pos = new Float32Array((NX + 1) * (NZ + 1) * 3), idx = [];
     for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
       const u = -1 + 2 * i / NX, v = -1 + 2 * j / NZ, k = (j * (NX + 1) + i) * 3;
-      const vc = 0.5 + bend * u * u * 0.4 + wob(u) * 0.04; // the crest line, bent downwind at the ends
-      const amp = Math.pow(Math.max(0, 1 - u * u), 1.25) * (1 + wob(u * 0.7 + 1.3) * 0.12);
-      let prof;
-      if (v < vc) { const t = (v + 1) / (vc + 1); prof = 0.5 * t * t * (3 - 2 * t) + 0.5 * Math.pow(t, 1.3); } // windward: a long rise to a sharp crest
-      else { const t = (v - vc) / (1 - vc); prof = Math.pow(1 - t, 1.25) * (1 - 0.25 * t * (1 - t)); } // lee: a short, straight slip face
-      pos[k] = u * hl; pos[k + 1] = H * amp * prof; pos[k + 2] = v * hb;
+      pos[k] = u * hl; pos[k + 1] = H * duneProfile(D, seed, u, v); pos[k + 2] = v * hb;
     }
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere(); return g;
@@ -379,9 +384,18 @@ export function createRenderer(canvas) {
       const c = Math.cos(r.yaw), s = Math.sin(r.yaw);
       for (const [n, dx, dz, yaw, k] of RUINS[r.kind]) { const x = r.x + dx * c + dz * s, z = r.y - dx * s + dz * c; if (free(Math.floor(x), Math.floor(z))) put(n, x, -0.04, z, r.yaw + yaw, k); }
     }
-    onDune.clear();
+    onDune.clear(); duneHF.fill(0);
     for (const d of duneSites) if (flora[d.kind] && d.tiles.every((i) => !occ[i])) for (const i of d.tiles) onDune.add(i);
-    for (const d of duneSites) if (d.tiles.every((i) => !occ[i])) put(d.kind, d.x, -0.015, d.y, d.yaw, d.sc, d.sc * d.rise, d.sc);
+    for (const d of duneSites) if (d.tiles.every((i) => !occ[i])) {
+      put(d.kind, d.x, -0.015, d.y, d.yaw, d.sc, d.sc * d.rise, d.sc);
+      if (!flora[d.kind]) continue;
+      const D = DUNE[d.kind], [hl, hb, H] = D, c = Math.cos(d.yaw), sn = Math.sin(d.yaw), r = Math.hypot(hl, hb) * d.sc;
+      for (let gy = Math.max(0, Math.floor((d.y - r) * DHR)); gy <= Math.min(MAP_H * DHR - 1, Math.ceil((d.y + r) * DHR)); gy++) for (let gx = Math.max(0, Math.floor((d.x - r) * DHR)); gx <= Math.min(MAP_W * DHR - 1, Math.ceil((d.x + r) * DHR)); gx++) {
+        const wx = (gx + 0.5) / DHR - d.x, wz = (gy + 0.5) / DHR - d.y, u = (c * wx - sn * wz) / (hl * d.sc), v = (sn * wx + c * wz) / (hb * d.sc);
+        if (u <= -1 || u >= 1 || v <= -1 || v >= 1) continue;
+        const h = H * d.sc * d.rise * duneProfile(D, DUNE_SEED[d.kind], u, v) - 0.015, i = gy * MAP_W * DHR + gx; if (h > duneHF[i]) duneHF[i] = h;
+      }
+    }
     for (const c of cliffSites) { if (!cliffUp(c, occ)) continue; const n = c.h < 0.5 && flora.cliff2 ? 'cliff2' : 'cliff', k = 0.94 + (c.h * 7 % 1) * 0.14; put(n, c.x, -0.12, c.y, c.along + (c.h * 3 % 1 < 0.5 ? Math.PI : 0), k, k * (0.72 + (c.h * 5 % 1) * 0.3), k * 1.45); }
     for (const b of state.buildings.values()) {
       const n = GOODS_AT[b.type]; if (!n) continue;
@@ -551,7 +565,7 @@ export function createRenderer(canvas) {
       for (const n of ['ruinarch', 'ruinpillar', 'ruinfallen', 'ruinstairs', 'ruinwall', 'cliff', 'cliff2', 'bzpot', 'bzrug', 'bzbasket', 'bzcrate', 'bzsack', 'bzlamp', 'palmstump', 'palmlog']) {
         const pr = getProp(n); if (pr) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, n.startsWith('palm') ? 256 : 64, { cast: n !== 'bzrug', receive: true });
       }
-      if (terrain.duneMat && !declined('props', 'dune')) Object.keys(DUNE).forEach((n, k) => { flora[n] = new ChunkInst(scene, duneGeometry(DUNE[n], k * 2.7 + 1), terrain.duneMat, 200, { cast: false, receive: true }); });
+      if (terrain.duneMat && !declined('props', 'dune')) Object.keys(DUNE).forEach((n) => { flora[n] = new ChunkInst(scene, duneGeometry(DUNE[n], DUNE_SEED[n]), terrain.duneMat, 200, { cast: false, receive: true }); });
       mapVersionSeen = -1; // repaint flora with the new props
       // thin-leaved plants lose some frond width when simplified, so they switch only far off, where they are a few pixels
       const FOLIAGE = { palm: 1, palm2: 1, palmcluster: 1, shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, reeds: 1, cattails: 1, deadtree: 1, scrubpatch: 1, deadpalm: 1 };
@@ -1140,7 +1154,8 @@ export function createRenderer(canvas) {
     }
     return 0;
   }
-  function unitH(state, u) { // military marks garrisoned units with u.tw = tower id
+  function unitH(state, u) { const h = unitH0(state, u); return h > 0.001 ? h : duneH(u.x, u.y); } // on the ground: over any dune
+  function unitH0(state, u) { // military marks garrisoned units with u.tw = tower id
     if (u.tw) { const b = state.buildings.get(u.tw); if (b) return b.type === 'watchtower' ? watchTop : b.type === 'bastion' ? bastionTop : b.type === 'keep' ? (b.ark ? arkTop : keepTop) : towerTop; }
     if (u.kind === 'peasant') { if (u.floorH) return u.floorH; const b = state.buildings.get(state.map.occ[(u.y | 0) * MAP_W + (u.x | 0)]); return b && !(b.type === 'canal' && b.bridge) ? 0 : bridgeHAt(u.x, u.y); } // a workshop floor or jetty, or a bridge and its ramps
     return UNITS[u.kind] && UNITS[u.kind].siege ? 0 : standH(state, u.x, u.y);

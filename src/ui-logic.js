@@ -9,7 +9,7 @@ export const SPEEDS = [0, 1, 2, 4];
 
 // Build menu model, Stronghold Crusader style: round category shields along the bottom of the panel (Castle, Industry, Food,
 // Town, Weapons, Monuments); Castle, Food and Town open sub-groups: walls, towers, gatehouses, traps and military; farms,
-// granary and kitchens, water; homes and trade, faith and leisure, order and learning.
+// granary and bakers, water; homes and trade, faith and leisure, order and learning.
 // [{id, label, icon, items:[type,...], groups?:[{id, label, icon, items}]}]; for a castle category `items` holds every group's
 // buildings. Buildings not listed here fall into a category by their `cat`, so a new building always shows up somewhere.
 export const SH_MENU = [
@@ -23,11 +23,11 @@ export const SH_MENU = [
   { id: 'industry', label: 'Industry', icon: 'woodcutter', items: ['stockpile', 'woodcutter', 'quarry', 'ironmine'] },
   { id: 'food', label: 'Food', icon: 'wheatfarm', groups: [
     { id: 'farms', label: 'Farms', icon: 'wheatfarm', items: ['datefarm', 'wheatfarm', 'teafarm', 'goatfarm', 'fishinghut'] },
-    { id: 'foodproc', label: 'Granary and Kitchens', icon: 'mill', items: ['granary', 'mill', 'bakery'] },
-    { id: 'water', label: 'Water', icon: 'canal', items: ['canal', 'bridge'] }, // irrigation for the farms, bridges over it
+    { id: 'foodproc', label: 'Granary and Bakers', icon: 'mill', items: ['granary', 'mill', 'bakery'] },
+    { id: 'water', label: 'Wells and Canals', icon: 'canal', items: ['well', 'canal', 'bridge'] }, // wells, irrigation for the farms, bridges over it
   ] },
   { id: 'town', label: 'Town', icon: 'hovel', groups: [
-    { id: 'homes', label: 'Homes and Trade', icon: 'hovel', items: ['hovel', 'well', 'market'] },
+    { id: 'homes', label: 'Homes and Trade', icon: 'hovel', items: ['hovel', 'market'] },
     { id: 'faith', label: 'Faith and Leisure', icon: 'chapel', items: ['chapel', 'cathedral', 'chaikhana', 'bathhouse', 'garden'] },
     { id: 'order', label: 'Order and Learning', icon: 'university', items: ['dungeon', 'university', 'observatory'] },
   ] },

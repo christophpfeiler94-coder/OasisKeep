@@ -12,7 +12,7 @@ import { createAudio } from './audio.js';
 import { createLord } from './lord.js';
 import { DIFFICULTIES, DEFAULT_DIFFICULTY } from './enemy-ai.js';
 import { MAPS } from './maps.js';
-import { createMissionGame, missionById, missionIndex, tickMission, registerAI } from './campaign.js';
+import { createMissionGame, missionById, missionIndex, tickMission, registerAI, battleName, fullBattleName, applyNames, selectCampaign, campaignOf } from './campaign.js';
 import { saveGame, loadGame, importSave } from './save.js';
 import { createMenu } from './menu.js';
 import { createNet } from './net.js';
@@ -77,7 +77,7 @@ async function boot() {
     openPause() { if (!app.started || app.ended || app.screen) return; app.menu.show('pause'); },
     // ---------- online battles (net.js) ----------
     startOnline(state) {
-      app.mission = null; app.ended = false; acc = 0; app.audio.reset(); app.lord.reset();
+      applyNames(null); app.mission = null; app.ended = false; acc = 0; app.audio.reset(); app.lord.reset();
       app.state = state; resetView(); app.started = false; app.start(); app.ui.update(); app.ui.banner('The battle begins');
     },
     quitOnline() { app.net.quit(); app.started = false; app.restart(1234, true); app.ui.showStart(false); app.menu.show('menu'); },
@@ -88,7 +88,7 @@ async function boot() {
       const m = missionById(id); if (!m) return;
       app.mission = { id }; app.ended = false; acc = 0; app.audio.reset(); app.lord.reset();
       app.state = createMissionGame(m); resetView(); app.started = false; app.start(); app.setSpeed(1);
-      app.ui.banner(`Battle ${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][missionIndex(id)]} · ${m.title}`);
+      app.ui.banner(battleName(id));
     },
     retry() { if (app.mission) app.startMission(app.mission.id); else app.restart(app.seed); },
     setDifficulty(d) { // only before the first move: the rival lord and the starting stock are set when the game is made
@@ -106,7 +106,7 @@ async function boot() {
     canSave() { return !app.net.playing && app.started && !app.ended && !app.state.over; },
     saveTitle() {
       const m = app.mission && missionById(app.mission.id);
-      if (m) return `Battle ${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][missionIndex(m.id)]} · ${m.title}`;
+      if (m) return fullBattleName(m.id);
       return `Skirmish · ${(MAPS[sk.map] || {}).name || sk.map} · ${sk.rivals.map((d) => (DIFFICULTIES[d] || {}).label || d).join(', ')}${sk.ffa ? ' · free for all' : ''}`;
     },
     async save(slot = 'auto') {
@@ -120,6 +120,7 @@ async function boot() {
       if (!got) throw new Error('That save is empty');
       const { state, meta } = got;
       if (meta.mission) { const m = missionById(meta.mission); if (!m) throw new Error('This save is from a battle this version does not have'); m.lords.forEach((_, i) => registerAI(m, i)); }
+      applyNames(meta.mission ? missionById(meta.mission) : null); if (meta.mission) selectCampaign(campaignOf(missionById(meta.mission)).id);
       if (!meta.mission && meta.skirmish && MAPS[meta.skirmish.map]) { Object.assign(sk, meta.skirmish); app.diff = sk.rivals[0] || app.diff; }
       app.mission = meta.mission ? { id: meta.mission } : null; app.seed = meta.seed ?? app.seed;
       app.state = state; app.ended = false; acc = 0; app.audio.reset(); app.lord.reset();
@@ -132,7 +133,7 @@ async function boot() {
     },
     restart(seed, keepStartScreen) {
       app.seed = seed == null ? (Math.random() * 1e9) | 0 : seed;
-      app.mission = null; app.state = skGame(app.seed); app.ended = false; acc = 0; app.audio.reset(); app.lord.reset();
+      applyNames(null); app.mission = null; app.state = skGame(app.seed); app.ended = false; acc = 0; app.audio.reset(); app.lord.reset();
       resetView();
       if (!keepStartScreen) { app.start(); if (!app.speed) app.setSpeed(1); }
       return app.state;
