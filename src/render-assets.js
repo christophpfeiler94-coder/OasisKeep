@@ -1,3 +1,5 @@
+import { repairAtlas } from './repair-uv.js';
+import { buildingColor } from './building-detail.js';
 // Loads the Tripo-generated GLB models and prepares them for the renderer.
 // Every model is normalised (centred, base on y=0) and scaled to its footprint in tiles.
 // The enemy variant swaps the blue banner cloth to red in a copy of the texture.
@@ -77,8 +79,6 @@ const SPECS = {
   quarry:     { file: 'quarry', fit: 1.96, parts: [{ node: 'wheel', pivot: [0.265, 0.447, -0.305], axis: [1, 0, 0], motion: 'spin', speed: 0.9 }] },
   stockpile:  { file: 'stockpile',  fit: 1.96 },
   siegeworks: { file: 'siegeworks', fit: 2.94 },
-  // LOD models (tools/build-lods.mjs): the GLB holds nodes lod0..lod2 sharing one material. lodDist = camera distance in
-  // tiles at which each level takes over (budgets for buildings: 10,000 close-up / 4,500 normal view / 1,200 distant)
   stables:    { file: 'stables', fit: 2.94 }, // Royal Stables v2 (Tripo, from the ChatGPT concept)
   ironmine:   { file: 'ironmine', fit: 1.96, parts: [{ node: 'cart', pivot: [-0.136, 0.12, 0.22], axis: [0, 0, 1], motion: 'slide', amp: 0.07, speed: 0.55 }] },
   granary:    { file: 'granary', fit: 1.96, parts: [{ node: 'sack', pivot: [0.02, 0.895, 0.39], axis: [1, 0, 0], motion: 'sway', amp: 0.09, speed: 1.3 }] },
@@ -249,8 +249,7 @@ function prepareProp(name, gltf) {
 }
 
 const models = {}; // type -> { geo, mat:[player, enemy], height, platform }
-// Texture quality: 2048 px colour maps (1024 for units and small pieces) plus the Tripo normal maps, which put back
-// the carved detail the decimated meshes lost (tools/hires-tex.mjs).
+// Most buildings ship a complete 4096-to-1 KTX2 mip chain.
 const ANISO = 16; // three.js clamps this to what the GPU supports
 function withNormals(m, src, k = 1) {
   if (!src || !src.normalMap) return;
@@ -265,9 +264,9 @@ export const getModel = (type) => (ready ? models[type] : null);
 // colour and position nodes. The materials are MeshLambertNodeMaterial; a clone carries the flags and gets its own nodes.
 function refreshNodes(mat) {
   const f = mat.userData, map = mat.map;
-  if (f.team || f.weapon) {
+  if (f.team || f.weapon || f.building) {
     mat.colorNode = Fn(() => {
-      const tx = map ? texture(map) : vec4(1.0), rgb = tx.rgb.toVar();
+      const tx = map ? texture(map) : vec4(1.0), rgb = (f.building ? buildingColor(map) : tx.rgb).toVar();
       if (f.team) { // rival colours: blue faction cloth turns red, tested on the texel in sRGB (0..255) as the old canvas pass did
         const s = pow(clamp(rgb, 0.0, 1.0), vec3(1.0 / 2.2)).mul(255.0);
         If(s.b.greaterThan(s.r.add(18.0)).and(s.b.greaterThan(s.g.add(8.0))), () => { rgb.assign(pow(vec3(min(255.0, s.b.mul(1.15)), s.g.mul(0.55), s.r.mul(0.6)).div(255.0), vec3(2.2))); });
@@ -308,10 +307,11 @@ function clothShader(mat) { mat.userData.cloth = true; refreshNodes(mat); }
 function prepare(type, gltf) {
   const spec = SPECS[type];
   let mesh = null; const found = {}, partNames = new Set((spec.parts || []).map((p) => p.node)); gltf.scene.updateMatrixWorld(true);
-  const lodMeshes = [];
-  gltf.scene.traverse((o) => { if (!o.isMesh) return; const lv = spec.lods && /lod(\d)/.exec(o.name + ' ' + (o.parent ? o.parent.name : ''));
-    if (lv) { lodMeshes[+lv[1]] = o; return; } if (partNames.has(o.name)) found[o.name] = o; else if (!mesh) mesh = o; });
-  if (spec.lods) mesh = lodMeshes[0];
+  gltf.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    if (partNames.has(o.name)) found[o.name] = o;
+    else if (!mesh) mesh = o;
+  });
   const geo = toFloat(mesh.geometry); // handles quantized (KHR_mesh_quantization) exports too
   mesh.updateWorldMatrix(true, false); geo.applyMatrix4(mesh.matrixWorld);
   if (spec.yaw) geo.rotateY(spec.yaw);
@@ -322,6 +322,7 @@ function prepare(type, gltf) {
   if (spec.fit) { sx = sz = spec.fit / Math.max(size.x, size.z); sy = spec.top ? spec.top / size.y : sx; }
   else { sx = spec.length / size.x; sy = sx * spec.ym; sz = sx * spec.zm; }
   geo.scale(sx, sy, sz); geo.computeBoundingBox(); geo.computeVertexNormals();
+  repairAtlas(type, geo, sx * mesh.matrixWorld.getMaxScaleOnAxis());
   const parts = [];
   for (const ps of spec.parts || []) { // moving parts: same placement as the body, re-centred on their pivot
     const part = found[ps.node]; if (!part) continue;
@@ -334,7 +335,12 @@ function prepare(type, gltf) {
   }
   const src = mesh.material;
   const base = new THREE.MeshLambertNodeMaterial({ map: src.map || null, color: 0xffffff });
-  if (base.map) { base.map.colorSpace = THREE.SRGBColorSpace; base.map.anisotropy = ANISO; }
+  if (base.map) {
+    base.map.colorSpace = THREE.SRGBColorSpace;
+    base.map.anisotropy = ANISO;
+    base.userData.building = true;
+    refreshNodes(base);
+  }
   withNormals(base, src);
   const enemy = base.clone(); if (base.map) teamSwap(enemy);
   if (geo.getAttribute('_sway')) { clothShader(base); clothShader(enemy); for (const p of parts) if (!p.geo.getAttribute('_sway')) p.geo.setAttribute('_sway', geo.getAttribute('_sway')); }
@@ -343,13 +349,36 @@ function prepare(type, gltf) {
     const v = new THREE.Vector3(x, y, z); if (spec.yaw) v.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw);
     return { at: new THREE.Vector3((v.x - ctr.x) * sx, (v.y - bb.min.y) * sy, (v.z - ctr.z) * sz), kind };
   });
-  // further LOD levels: the same placement as lod0 (its bounding box sets the transform for all of them)
-  const lods = spec.lods ? lodMeshes.map((lm, i) => {
-    if (i === 0) return geo; if (!lm) return null;
-    const g = toFloat(lm.geometry); lm.updateWorldMatrix(true, false); g.applyMatrix4(lm.matrixWorld); if (spec.yaw) g.rotateY(spec.yaw);
-    g.translate(-ctr.x, -minY, -ctr.z); g.scale(sx, sy, sz); g.computeVertexNormals(); g.computeBoundingSphere(); return g;
-  }).filter(Boolean) : null;
-  models[type] = { geo, mat: [base, enemy], height, platform: spec.platform ? height * spec.platform : 0, parts, smoke, lods, lodDist: spec.lodDist || null, floor: spec.floor, kerb: spec.kerb };
+  const extent = geo.boundingBox.getSize(new THREE.Vector3());
+  const model = models[type] = { geo, mat: [base, enemy], height, platform: spec.platform ? height * spec.platform : 0,
+    parts, smoke, extent: Math.max(extent.x, extent.y, extent.z), floor: spec.floor, kerb: spec.kerb };
+  if (geo.index && geo.index.count > 24000 && geo.attributes.uv) queueBuildingLods(type, model);
+}
+
+let worker, pending = 0, unavailable = false;
+function queueBuildingLods(type, model) {
+  if (unavailable) return;
+  const failed = (err) => {
+    console.warn('Building LOD unavailable, keeping full meshes', err);
+    unavailable = true;
+    worker?.terminate();
+  };
+  try {
+    if (!worker) {
+      worker = new Worker(new URL('./building-worker.js', import.meta.url), { type: 'module' });
+      worker.onerror = failed;
+      worker.onmessage = ({ data: { type, levels } }) => {
+        const md = models[type];
+        const mid = levels[0] ? loGeometry(md.geo, levels[0]) : md.geo;
+        const far = levels[1] && levels[1].length < mid.index.count ? loGeometry(md.geo, levels[1]) : mid;
+        md.lods = [md.geo, mid, far];
+        if (--pending === 0 && !queue.length) { worker.terminate(); worker = null; }
+      };
+    }
+    const { index, attributes: a } = model.geo;
+    pending++;
+    worker.postMessage({ type, index: index.array, position: a.position.array, uv: a.uv.array, sway: a._sway?.array });
+  } catch (err) { failed(err); }
 }
 
 // quantized (KHR_mesh_quantization) attributes -> plain float32 so matrices can be applied
@@ -924,7 +953,7 @@ function loGeometry(g, idx) { // shares every vertex attribute with g; only the 
   const lg = new THREE.BufferGeometry();
   for (const a in g.attributes) lg.setAttribute(a, g.attributes[a]);
   lg.setIndex(new THREE.BufferAttribute(g.attributes.position.count < 65536 ? Uint16Array.from(idx) : idx, 1));
-  if (!g.boundingSphere) g.computeBoundingSphere(); lg.boundingSphere = g.boundingSphere;
+  if (!g.boundingSphere) g.computeBoundingSphere(); lg.boundingSphere = g.boundingSphere; lg.boundingBox = g.boundingBox;
   return lg;
 }
 export async function buildUnitLods() {

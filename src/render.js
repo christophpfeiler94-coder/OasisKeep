@@ -1,3 +1,5 @@
+import { attackFrame, strikeOffset } from './combat.js';
+import { buildingLevel, sharpRatio } from './render-quality.js';
 import { declined } from './config.js';
 // Three.js view of the sim state. Render agent. Sim (x,y) -> three (x, 0, y).
 import * as THREE from 'three';
@@ -152,16 +154,13 @@ export function createRenderer(canvas) {
   let gpuReady = false; const gpuInit = renderer.init().then(() => { gpuReady = true; }, (e) => console.error('[Oasis Keep] graphics init', e));
   renderer.onDeviceLost = (info) => console.error('[Oasis Keep] GPU device lost', info && info.api, info && info.message, info && info.reason);
   const backendName = () => (renderer.backend && renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2');
-  // resolution: drawn pixels per screen pixel.
-  //  'auto' (default): dynamic. Starts at the screen's own density and follows the GPU's headroom in small steps (RES_STEP):
-  //    up to resHi (2.5x on a retina screen, 2x supersampling on a 1x monitor) while frames arrive on time, down toward
-  //    resLo when they don't. When the CPU (simulation, many units) is what holds the frame rate back, it keeps the sharpness.
-  //  'sharp': fixed at the top (at least 2x).  'native': fixed at the screen's own density.
+  // Auto adapts to frame time, Sharp supersamples up to UHD, Native follows the display.
   let resMode = 'auto'; try { const v = localStorage.getItem('oasiskeep.resmode'); if (v === 'sharp' || v === 'native') resMode = v; } catch (e) { /* storage blocked */ }
   const DPR = () => Math.min(2, window.devicePixelRatio || 1);
-  const RES_STEP = 0.125, resHi = () => Math.max(2, Math.min(2.5, DPR() + 0.5)), resLo = () => Math.max(1, DPR() * 0.6);
+  const sharp = () => sharpRatio(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, DPR());
+  const RES_STEP = 0.125, resHi = () => Math.min(sharp(), Math.max(2, DPR() + 0.5)), resLo = () => Math.max(1, DPR() * 0.6);
   // 'auto' starts a step above the screen's density (1.5x on a 1x monitor) and climbs from there if the GPU has room
-  const fullRatio = () => (resMode === 'sharp' ? resHi() : resMode === 'native' ? DPR() : Math.max(DPR(), 1.5));
+  const fullRatio = () => (resMode === 'sharp' ? sharp() : resMode === 'native' ? DPR() : Math.min(resHi(), Math.max(DPR(), 1.5)));
   let pixelRatio = fullRatio();
   renderer.setPixelRatio(pixelRatio);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -507,7 +506,7 @@ export function createRenderer(canvas) {
   const setupUnits = () => { // Tripo characters: one instanced mesh per pose frame and owner, for every kind that has arrived
     for (const kind in UNITS) {
       const um = getUnitModel(kind); if (!um || uModel[kind]) continue;
-      const fr = { sync: um.sync, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], um.mat[o], 64, { cast: true }));
+      const fr = { sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], um.mat[o], 64, { cast: true }));
       uModel[kind] = fr;
       const rm = um.mount && getUnitModel(kind + '@rider'); // mounted kinds: the soldier riding it, drawn on the saddle
       if (rm) { const rr = { attack: rm.attack, n: Object.keys(rm.frames) }; for (const f in rm.frames) rr[f] = [0, 1].map((o) => new Inst(scene, rm.frames[f], rm.mat[o], 64, { cast: true })); fr.mount = um.mount; uModel[kind + '@rider'] = rr; fr.rider = rr; }
@@ -782,12 +781,21 @@ export function createRenderer(canvas) {
     g.boundingBox = geo.boundingBox; g.computeBoundingSphere();
     splitCache.set(geo, g); return g;
   }
-  // LOD buildings: three.js swaps the level by camera distance each frame (10% hysteresis so it doesn't flicker at the edge)
-  function lodObject(md, mat) {
-    const lod = new THREE.LOD();
-    md.lods.forEach((g, i) => { const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; lod.addLevel(m, md.lodDist[i] || 0, 0.1); });
-    lod.material = mat; // ghosting and owner checks read mesh.material
-    return lod;
+  function updateBuildingLods() {
+    const focal = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
+    const view = camera.matrixWorldInverse.elements;
+    for (const rec of bRecs.values()) {
+      if (!rec.real) continue;
+      const md = getModel(rec.mk);
+      if (!md?.lods) continue;
+      const pos = rec.mesh.position;
+      const depth = -(view[2] * pos.x + view[6] * md.height * 0.5 + view[10] * pos.z + view[14]);
+      const level = detailMode === 'max' ? 0 : buildingLevel(md.extent * focal / Math.max(0.1, depth), rec.level);
+      if (level === rec.level) continue;
+      rec.level = level;
+      const geo = md.lods[level];
+      rec.mesh.geometry = TOWERS[rec.b.type] ? towerSplit(geo, rec.b.type) : geo;
+    }
   }
   function syncBuildings(state) {
     let dirty = false;
@@ -800,7 +808,6 @@ export function createRenderer(canvas) {
       if (!LINEAR[b.type]) {
         const md = getModel(mk); if (!md) wantModel(mk); // not here yet: fetch it next
         mesh = md && TOWERS[b.type] ? new THREE.Mesh(towerSplit(md.geo, b.type), [md.mat[MI(b.owner)], md.mat[MI(b.owner)]])
-          : md && md.lods && md.lods.length > 1 ? lodObject(md, md.mat[MI(b.owner)])
           : md ? new THREE.Mesh(md.geo, md.mat[MI(b.owner)]) : new THREE.Mesh(buildingGeometry(b.type, MI(b.owner)), vcMat);
         mesh.position.set(b.x + b.w / 2, 0, b.y + b.h / 2); mesh.rotation.y = (b.rot || 0) * Math.PI / 2; mesh.castShadow = true; mesh.receiveShadow = true;
         if (state.time > 0.2 && !(old && old.mk === mk)) { mesh.scale.y = 0.05; growing.push(mesh); } // new buildings rise; a model swapped in for its gray box does not
@@ -1193,10 +1200,10 @@ export function createRenderer(canvas) {
   }
 
   // a unit further than lodNear from the eye is drawn with its light body (same pose, about a fifth of the triangles)
-  let lodNear2 = 16 * 16, PROP_LOD_FAR = 30;
+  let lodScale = 1, lodNear2 = 16 * 16, PROP_LOD_FAR = 30;
   const uPick = (um, f, own, x, y, z) => {
     const lo = um.lo && um.lo[f];
-    if (lo && detailMode !== 'max') { const c = camera.position, dx = c.x - x, dy = c.y - y, dz = c.z - z; if (dx * dx + dy * dy + dz * dz > lodNear2) return lo[own]; }
+    if (lo && detailMode !== 'max') { const c = camera.position, dx = c.x - x, dy = c.y - y, dz = c.z - z; if (dx * dx + dy * dy + dz * dz > lodNear2 * lodScale * lodScale) return lo[own]; }
     return um[f][own];
   };
   const eachUnitInst = (cb) => { for (const k in uModel) { const um = uModel[k]; for (const f of um.n) { cb(um[f][0]); cb(um[f][1]); } if (um.lo) for (const f in um.lo) { cb(um.lo[f][0]); cb(um.lo[f][1]); } } };
@@ -1216,7 +1223,13 @@ export function createRenderer(canvas) {
       const own = state.team && state.team[u.owner] === state.team[PLAYER] ? 0 : 1, um = (packedLook && uModel[u.kind + '@packed']) || (u.lt && uModel[u.kind + '@torch']) || uModel[u.kind];
       let px = r.x, pz = r.y, py = r.h, sy = 1;
       if (u.tw) { const wb = state.buildings.get(u.tw); if (wb && (wb.type === 'watchtower' || wb.type === 'bastion' || wb.type === 'keep')) { const cx = wb.x + wb.w / 2, cz = wb.y + wb.h / 2, k = wb.type === 'bastion' ? 0.68 : wb.type === 'keep' ? (wb.ark ? 0.7 : 0.55) : 0.5; px = cx + (px - cx) * k; pz = cz + (pz - cz) * k; } } // the balcony is narrower than the 2x2 plot
-      const an = u.anim;
+      const an = u.anim, def = UNITS[u.kind], cd = Math.max(0, u.cd || 0);
+      // A grounded step through contact and a short recoil on taking damage.
+      // Keep selection, pathing and the simulation at their original coordinates.
+      const recoil = Math.max(0, 1 - (state.time - (u.lastHit ?? -1)) / 0.22);
+      const forward = (an === 'attack' ? strikeOffset(u.kind, cd, def.cd) : 0)
+        - (def.siege || def.big ? 0 : 0.065 * recoil);
+      px += Math.cos(u.dir) * forward; pz += Math.sin(u.dir) * forward;
       if (um) { // posed Tripo model: pick a baked frame
         let f = 'idle';
         const cyc = (list, secs) => list[Math.floor(((clock / secs + r.phase * 0.13) % 1) * list.length)];
@@ -1235,34 +1248,39 @@ export function createRenderer(canvas) {
           else if (um.sync === 'throw') f = since < 0.3 ? um.attack[Math.min(3, Math.floor(since / 0.3 * 4))] : since < 1.5 ? um.attack[4 + Math.min(3, Math.floor((since - 0.3) / 1.2 * 4))] : 'idle';
           else f = um.attack[Math.min(L - 1, Math.floor(since / cd * L))];
         }
-        else if (an === 'attack') { f = cyc(um.attack, um.attackT || (um.attack.length > 2 ? 1.1 : 0.9)); if (um.attack.length <= 2) { const l = Math.max(0, Math.sin(clock * 7 + r.phase)) * 0.08; px += Math.cos(u.dir) * l; pz += Math.sin(u.dir) * l; } }
+        else if (an === 'attack') {
+          const duration = um.attackT || def.cd;
+          const remaining = um.attackT ? duration - ((def.cd - cd) % duration) : cd;
+          f = attackFrame(u.kind, um.attack, remaining, duration);
+        }
         else if (an === 'work') { // each profession has its own motion
           const job = u.job && state.buildings.get(u.job), js = job && JOB_ANIM[job.type], set = js && !declined('anims', u.kind + '.' + js[0]) && ((js[2] && um.sets[js[0] + '@' + js[2]]) || um.sets[js[0]]);
           f = set ? cyc(set, js[1]) : js ? 'idle' : cyc(um.work, 1.2);
         }
-        if (um.mount && an !== 'walk' && !(an === 'attack' && um.sync)) f = um.mount.built && an === 'attack' && !declined('anims', u.kind + '.attack') ? cyc(um.attack, 1.1) : cyc(um.sets.rest || um.attack, 4); // the rider fights from the saddle; otherwise the animal fidgets
+        if (um.mount && an !== 'walk' && an !== 'attack') f = cyc(um.sets.rest || um.attack, 4);
         const wv = um.nv > 1 ? u.id % um.nv : 0, inst = uPick(um, wv && um[f + '~' + wv] ? f + '~' + wv : f, own, px, py, pz); inst.put(inst.next(), px, py, pz, -u.dir, US, US, US);
         if (UNITS[u.kind].siege) drawCrew(u, r, px, py, pz, own, an);
         r.f = f;
         if (um.rider) { // the rider sits on the saddle and shoots / swings from it
-          const rd = um.rider, rf = an === 'attack' ? cyc(rd.attack, rd.attack.length > 2 ? 1.1 : 0.9) : 'idle', ri = uPick(rd, rd[rf] ? rf : 'idle', own, px, py, pz);
+          const rd = um.rider, rf = an === 'attack' ? attackFrame(u.kind, rd.attack, cd, def.cd) : 'idle', ri = uPick(rd, rd[rf] ? rf : 'idle', own, px, py, pz);
           const bob = an === 'walk' ? Math.abs(Math.sin(clock * 9 + r.phase)) * 0.03 : 0, sx = um.mount.seatX * US;
           const snap = (um.snap && um.snap[f]) || 0; // the animal's frame was set down onto its hooves: the saddle moves with it
           ri.put(ri.next(), px + Math.cos(u.dir) * sx, py + (um.mount.seat + bob + snap) * US, pz + Math.sin(u.dir) * sx, -u.dir, US, US, US);
         }
         if (u.howdah && uModel.archer) { // archers in the war elephant's howdah: stand on its floor, turn and loose at their target
           const am = uModel.archer, c = Math.cos(u.dir), sn = Math.sin(u.dir), snap = (um.snap && um.snap[f]) || 0, k = US * 0.72;
-          const shooting = state.time - (u.howdahT ?? -9) < 1.2, aim = shooting ? u.howdahAim : u.dir;
+          const riders = state.mil.howdah?.[u.id]?.riders;
           for (let j = 0; j < Math.min(HOWDAH_SEATS.length, u.howdah); j++) {
             const [ox, oz] = HOWDAH_SEATS[j], wx = px + (c * ox - sn * oz) * US, wz = pz + (sn * ox + c * oz) * US;
-            const rf = shooting ? cyc(am.attack, am.attackT || 1.1) : 'idle', I = uPick(am, am[rf] ? rf : 'idle', own, wx, py, wz);
+            const rider = riders?.[j], shooting = rider && state.time - (rider.shotAt ?? -9) < UNITS.archer.cd;
+            const aim = shooting ? rider.aim : u.dir;
+            const rf = shooting ? attackFrame('archer', am.attack, rider.cd, UNITS.archer.cd) : 'idle', I = uPick(am, am[rf] ? rf : 'idle', own, wx, py, wz);
             I.put(I.next(), wx, py + (HOWDAH_Y + snap) * US, wz, -aim, k, k, k);
           }
         }
       } else {
         const inst = (uInst[u.kind] || uInst.peasant)[own];
         if (an === 'walk') py += Math.abs(Math.sin(clock * 9 + r.phase)) * (BIG[u.kind] ? 0.015 : 0.05);
-        else if (an === 'attack') { const l = Math.max(0, Math.sin(clock * 7 + r.phase)) * 0.12; px += Math.cos(u.dir) * l; pz += Math.sin(u.dir) * l; }
         else if (an === 'work') sy = 0.9 + 0.1 * Math.abs(Math.sin(clock * 6 + r.phase));
         inst.put(inst.next(), px, py, pz, -u.dir, US, US * sy, US);
       }
@@ -1351,6 +1369,7 @@ export function createRenderer(canvas) {
   function puff(x, y, z, n, hex, spread, up, life, size) { FX.dust(x, y, z, Math.max(1, Math.round(n / 3)), spread * 0.6, size * 3.5, [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]); }
   // arrows
   const NA = 256, aFrom = new Float32Array(NA * 3), aTo = new Float32Array(NA * 3), aT = new Float32Array(NA), aDur = new Float32Array(NA), aKind = new Uint8Array(NA); // kind 1 = catapult stone, 2 = burning naphtha pot
+  const aTarget = new Uint32Array(NA), aDue = new Float64Array(NA);
   let aN = 0;
   const aStone = new Uint8Array(NA); // arrow will land on masonry (sparks + chips) rather than sand
   const arrowGeo = (() => { // shaft + iron head + fletching, pointing along +X with the head at the origin
@@ -1367,14 +1386,21 @@ export function createRenderer(canvas) {
   let stones = new Inst(scene, new THREE.IcosahedronGeometry(0.13, 0), new THREE.MeshLambertMaterial({ color: 0x8d867b, flatShading: true }), 32, { cast: true });
   let pots = null; // naphtha pots (research): the Tripo jar, tumbling and on fire
   let trailT = 0;
-  function stepArrows(dt) {
+  function stepArrows(state, dt) {
     arrows.begin(); stones.begin(); if (pots) pots.begin(); trailT += dt; const trail = trailT > 0.05; if (trail) trailT = 0;
     for (let i = 0; i < aN;) {
-      aT[i] += dt / aDur[i];
+      if (aDue[i]) {
+        const target = state.units.get(aTarget[i]);
+        if (target) {
+          aTo[i * 3] = target.x; aTo[i * 3 + 2] = target.y;
+          aTo[i * 3 + 1] = unitH(state, target) + (UNITS[target.kind].mounted ? 0.78 : 0.42);
+        }
+        aT[i] = 1 - (aDue[i] - state.time) / aDur[i];
+      } else aT[i] += dt / aDur[i];
       if (aT[i] >= 1) {
         if (aKind[i]) { FX.boulderImpact(aTo[i * 3], aTo[i * 3 + 2]); if (aKind[i] === 2) FX.naphthaBurst(aTo[i * 3], aTo[i * 3 + 1], aTo[i * 3 + 2]); }
         else FX.arrowLand(aTo[i * 3], aTo[i * 3 + 1], aTo[i * 3 + 2], aStone[i]);
-        const l = --aN; if (l !== i) { for (let k = 0; k < 3; k++) { aFrom[i * 3 + k] = aFrom[l * 3 + k]; aTo[i * 3 + k] = aTo[l * 3 + k]; } aT[i] = aT[l]; aDur[i] = aDur[l]; aKind[i] = aKind[l]; aStone[i] = aStone[l]; }
+        const l = --aN; if (l !== i) { for (let k = 0; k < 3; k++) { aFrom[i * 3 + k] = aFrom[l * 3 + k]; aTo[i * 3 + k] = aTo[l * 3 + k]; } aT[i] = aT[l]; aDur[i] = aDur[l]; aKind[i] = aKind[l]; aStone[i] = aStone[l]; aTarget[i] = aTarget[l]; aDue[i] = aDue[l]; }
         continue;
       }
       if (aT[i] < 0) { i++; continue; } // boulder still in the cup: the catapult arm is mid-swing
@@ -1428,7 +1454,11 @@ export function createRenderer(canvas) {
         case 'repair': FX.dust(e.x, 0.3, e.y, 5, 1, 0.6); break;
         case 'demolish': FX.dust(e.x, 0.2, e.y, 10, 2, 1); FX.debris(e.x, 0.3, e.y, 6, 2, [0.6, 0.45, 0.3]); break;
         case 'death': FX.death(e.x, e.y); break;
-        case 'hit': FX.meleeHit(e.x, 0.45, e.y); break;
+        case 'hit': {
+          const target = state.units.get(e.target);
+          FX.meleeHit(e.x, (target ? unitH(state, target) : duneH(e.x, e.y)) + 0.45, e.y);
+          break;
+        }
         case 'charge': FX.dust(e.x, 0.08, e.y, 5, 1.3, 0.5); FX.sparks(e.x, 0.45, e.y, 4); break; // a rider's charge going home
         case 'brace': FX.sparks(e.x, 0.5, e.y, 5); FX.debris(e.x, 0.4, e.y, 3, 2, [0.45, 0.32, 0.2]); break; // a charge broken on braced pikes
         case 'deliver': FX.dot(e.x, 0.5, e.y, RES_COLOR[e.res] || 0xffffff, 3); break;
@@ -1441,7 +1471,19 @@ export function createRenderer(canvas) {
           const i = aN++, d = Math.hypot(e.to[0] - e.from[0], e.to[1] - e.from[1]); aKind[i] = e.type !== 'boulder' ? 0 : rlvl(state, e.owner, 'naphtha') ? 2 : 1;
           aFrom[i * 3] = e.from[0]; aFrom[i * 3 + 1] = standH(state, e.from[0], e.from[1]) + 0.45; aFrom[i * 3 + 2] = e.from[1];
           aTo[i * 3] = e.to[0]; aTo[i * 3 + 1] = standH(state, e.to[0], e.to[1]) + 0.3; aTo[i * 3 + 2] = e.to[1];
-          aT[i] = 0; aDur[i] = aKind[i] ? Math.max(0.6, d / 7) : Math.max(0.18, d / 16);
+          aTarget[i] = e.target || 0; aDue[i] = e.due || 0;
+          aT[i] = 0; aDur[i] = e.flight || (aKind[i] ? Math.max(0.6, d / 7) : Math.max(0.18, d / 16));
+          const shooter = state.units.get(e.source);
+          if (!aKind[i] && shooter) {
+            const seat = HOWDAH_SEATS[e.seat];
+            const h = seat ? HOWDAH_Y + 0.35 : shooter.kind === 'horsearcher' ? 0.78 : 0.48;
+            aFrom[i * 3 + 1] = unitH(state, shooter) + h * US;
+            if (seat) {
+              const c = Math.cos(shooter.dir), s = Math.sin(shooter.dir);
+              aFrom[i * 3] += (c * seat[0] - s * seat[1]) * US;
+              aFrom[i * 3 + 2] += (s * seat[0] + c * seat[1]) * US;
+            }
+          }
           { const tx = Math.floor(e.to[0]), ty = Math.floor(e.to[1]), bid = tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H ? state.map.occ[ty * MAP_W + tx] : 0; aStone[i] = bid ? 1 : 0; }
           if (aKind[i] && d > 0.01) { // released at the top of the swing: a moment after the shot, from above the catapult's front
             const ux = (e.to[0] - e.from[0]) / d, uy = (e.to[1] - e.from[1]) / d;
@@ -1721,8 +1763,10 @@ export function createRenderer(canvas) {
     for (let i = growing.length - 1; i >= 0; i--) { const m = growing[i]; m.scale.y = Math.min(1, m.scale.y + perfDt * 3.2); if (m.scale.y >= 1) growing.splice(i, 1); }
     applyCamera();
     camR.setFromMatrixColumn(camera.matrixWorld, 0); camU.setFromMatrixColumn(camera.matrixWorld, 1);
+    applyPendingRatio();
+    lodScale = Math.max(0.8, Math.min(2, renderer.domElement.height / 1080));
     syncUnits(state, perfDt);
-    for (const n in flora) if (flora[n].lodPick) flora[n].lodPick(camera.position, detailMode === 'max' ? Infinity : PROP_LOD_FAR);
+    for (const n in flora) if (flora[n].lodPick) flora[n].lodPick(camera.position, detailMode === 'max' ? Infinity : PROP_LOD_FAR * lodScale);
     smokeT += dt;
     if (smokeT > 0.25) { smokeT = 0;
       for (const rec of bRecs.values()) { // chimney smoke / bath steam while the building is working
@@ -1748,7 +1792,7 @@ export function createRenderer(canvas) {
         const x = b.x + 0.2 + Math.random() * (b.w - 0.4), y = (BUILDING_H[b.type] || 1) * (0.5 + Math.random() * 0.3), z = b.y + 0.2 + Math.random() * (b.h - 0.4);
         FX.smoke(x, y, z, true, 0.8 + b.w * 0.15); if (b.hp < b.maxHp * 0.25) { FX.fire(x, y - 0.1, z); FX.fire(x + 0.15, y - 0.15, z - 0.1); }
       } }
-    vfx.step(dt, scene.fog); stepArrows(dt); stepMarkers(perfDt);
+    vfx.step(dt, scene.fog); stepArrows(state, dt); stepMarkers(perfDt);
     const sb = selBuilding && state.buildings.get(selBuilding);
     if (sb) { selBox.visible = true; frameBuilding(sb); selMat.color.setHex(sb.owner === PLAYER ? 0xffe27a : 0xff7a5a); } else selBox.visible = false;
     if (sb && sb.rally) { // rally flag + dashed line from the building
@@ -1769,7 +1813,7 @@ export function createRenderer(canvas) {
     // shadow map: redrawn every other frame while the game runs fast (units' shadows trail by at most one frame), every
     // frame when it is slow or being measured. Between redraws the old map and its matrix stay consistent with each other.
     sun.shadow.needsUpdate = renderer.shadowMap.enabled && (!!bench || perfDt > 1 / 45 || (frameNo & 1) === 0);
-    applyPendingRatio(); // before drawing, never after (see setRatio)
+    updateBuildingLods();
     const r0 = performance.now(); gpuBegin(resMode === 'auto' && (frameNo & 3) === 0);
     drawScene();
     gpuEnd(); stats.renderMs = performance.now() - r0;
@@ -1794,7 +1838,7 @@ export function createRenderer(canvas) {
   // A new pixel ratio resizes the canvas, and resizing clears what is on it: done after the frame was drawn, the screen
   // shows that empty canvas for one frame (a flash). So the change waits and is applied at the start of the next frame,
   // before anything is drawn.
-  function setRatio(r) { r = Math.round(r / RES_STEP) * RES_STEP; dyn.pending = Math.abs(r - pixelRatio) < 1e-3 ? null : r; }
+  function setRatio(r) { if (resMode === 'auto') r = Math.min(resHi(), Math.round(r / RES_STEP) * RES_STEP); dyn.pending = Math.abs(r - pixelRatio) < 1e-3 ? null : r; }
   function applyPendingRatio() { if (dyn.pending == null) return; const r = dyn.pending; dyn.pending = null; renderer.setPixelRatio(pixelRatio = r); resize(); }
   function dynRes(perfDt) {
     dyn.time += perfDt;
@@ -1883,6 +1927,8 @@ export function createRenderer(canvas) {
   }
   function resize() {
     vw = canvas.clientWidth || window.innerWidth; vh = canvas.clientHeight || window.innerHeight;
+    const ratio = resMode === 'auto' ? Math.min(resHi(), Math.max(resLo(), pixelRatio)) : fullRatio();
+    if (pixelRatio !== ratio) renderer.setPixelRatio(pixelRatio = ratio);
     renderer.setSize(vw, vh, false); camera.aspect = vw / vh; camera.updateProjectionMatrix();
   }
   resize(); applyCamera();

@@ -113,6 +113,15 @@ function frameWeapons(kind, name, R, L, c, wpn) {
     const g = L.p.clone().lerp(L.f, 0.8).addScaledVector(L.z, 0.015);
     let limbs = L.x.clone().negate(), belly = L.y.clone(); // left thumb axis is mirrored; limbs leave the fist on the thumb side
     if (!/^attack/.test(name)) { limbs = L.y.clone().negate().addScaledVector(L.x, -0.35); belly = L.x.clone().negate(); } // carried: hangs upright at the side
+    // The nock follows the drawing hand until the release pose (attack5).
+    if (/^attack[234]$/.test(name)) {
+      const nock = grip(R), aim = g.clone().sub(nock).normalize();
+      const side = new THREE.Vector3().crossVectors(limbs, aim);
+      const shaft = new THREE.CylinderGeometry(0.006, 0.006, 0.53, 6).translate(0, 0.265, 0);
+      const tip = new THREE.ConeGeometry(0.016, 0.048, 5).translate(0, 0.554, 0);
+      const vane = new THREE.BoxGeometry(0.004, 0.08, 0.032).translate(0, 0.06, 0);
+      for (const piece of [part(shaft, c.wood), part(tip, c.steel), part(vane, c.leather)]) out.push(place(piece, nock, aim, side));
+    }
     const tm = wpn && tripoMesh(wpn, c.wood);
     for (const p of tm ? [tm] : bow(c)) out.push(place(p, g, limbs, new THREE.Vector3().crossVectors(limbs, belly)));
   }

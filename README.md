@@ -33,3 +33,28 @@ map in `index.html`, so the first load needs internet access.
 - Online multiplayer (`src/net.js`) uses the Claude artifact runtime's `window.claude` rooms. Outside
   claude.ai it reports "offline"; single-player and campaign are unaffected.
 - `src/config.js` holds content switches that were written from the Oasis Keep Wiki artifact.
+
+## Graphics and combat
+
+For close views, choose **Resolution → Sharp** and **Detail → Auto** in Options.
+Sharp targets a 3840 × 2160 pixel budget at up to 3× supersampling and keeps
+native density on larger screens. Auto detail selects building meshes by
+projected size. Max keeps the original meshes at every distance.
+
+Building meshes above 8,000 triangles get two simplified index buffers from
+a background worker using the same free meshoptimizer package as unit LODs.
+If workers or the CDN are unavailable, buildings retain their full geometry.
+The cathedral, university, tea farm and chaikhana receive UV repairs at load
+time. The atlas measurements in `src/repair-uv.js` are specific to those
+exports and should be checked when replacing their GLBs.
+
+Combat uses the existing unit rigs and pose sets. A new target requires a
+windup unless a mounted charge is already underway. Arrows track their
+intended unit and deal damage on arrival. Siege shots against buildings also
+wait for impact. In-flight damage persists across saves.
+
+Run the simulation and rendering math tests with Node.js 22.7 or later.
+
+```bash
+node --test tests/*.mjs
+```

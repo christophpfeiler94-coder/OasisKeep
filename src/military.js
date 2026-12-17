@@ -1,3 +1,4 @@
+import { beginAttack } from './combat.js';
 import { atan2, cos, hypot, sin, sq } from './dmath.js';
 import { declined } from './config.js';
 // Military: soldiers of both owners, combat, sieges, enemy castle + wave AI.
@@ -286,6 +287,33 @@ function hitUnit(state, u, t, dmg, owner) {
   if (t.scanT !== undefined && !t.tu) t.scanT = Math.min(t.scanT, 0.1);
   damageUnit(state, t, dmg * mult);
 }
+// Arrows against units land on simulation time. Store plain data for saves and
+// lockstep, so a shot survives its archer and never transfers to another unit.
+function looseArrow(state, from, target, owner, kind, damage, source = 0, seat = -1) {
+  const flight = Math.max(0.18, dist(from[0], from[1], target.x, target.y) / 16);
+  const due = state.time + flight;
+  (state.mil.projectiles ||= []).push({ due, target: target.id, kind, owner, damage });
+  emit(state, { type: 'arrow', from, to: [target.x, target.y], target: target.id, owner, source, seat, flight, due });
+}
+
+function landProjectiles(state, mil) {
+  if (!mil.projectiles?.length) return;
+  let keep = 0;
+  for (const shot of mil.projectiles) {
+    if (shot.due > state.time + 1e-8) { mil.projectiles[keep++] = shot; continue; }
+    if (shot.building) {
+      const b = state.buildings.get(shot.building);
+      if (b && foe(state, shot.owner, b.owner)) strikeBuilding(state, b, shot.damage, shot.owner, UNITS[shot.kind]);
+      continue;
+    }
+    const t = state.units.get(shot.target);
+    if (t && foe(state, shot.owner, t.owner)) {
+      hitUnit(state, shot.kind ? { kind: shot.kind, owner: shot.owner } : null, t, shot.damage, shot.owner);
+    }
+  }
+  mil.projectiles.length = keep;
+}
+
 // the war elephant's blow (and its tusks and feet) also catches enemy foot soldiers round the one it struck
 const trampled = (state, u, o) => o.hp > 0 && !o.tw && foe(state, u.owner, o.owner) && !UNITS[o.kind].siege && !UNITS[o.kind].big && o.kind !== 'peasant';
 function trampleSplash(state, u, t, dmg) {
@@ -358,15 +386,18 @@ function engageUnit(state, mil, u, def, t, dt) {
   const d = dist(u.x, u.y, t.x, t.y), R = unitRange(state, u, def);
   if (d <= R) {
     if (def.pack && !setUp(state, u, def)) { u.path = null; u.pk = 0; if (d > 1e-4) u.dir = atan2(t.y - u.y, t.x - u.x); return true; } // in reach: set up first
-    u.path = null; u.pk = 0; u.anim = 'attack';
+    u.path = null; u.pk = 0; beginAttack(u, t.id, def.mounted && !def.ranged && u.run >= COMBAT.chargeRun);
     if (d > 1e-4) u.dir = atan2(t.y - u.y, t.x - u.x);
     if (u.cd <= 0) {
       u.cd = def.cd;
-      if (def.ranged) emit(state, { type: 'arrow', from: [u.x, u.y], to: [t.x, t.y], owner: u.owner });
-      else emit(state, { type: 'hit', x: t.x, y: t.y });
       const dmg = def.dmg * battleMult(state, u, def, t);
       if (u.hp <= 0) return true; // broke on braced pikes
-      u.didT = state.time; hitUnit(state, u, t, dmg);
+      u.didT = state.time;
+      if (def.ranged) looseArrow(state, [u.x, u.y], t, u.owner, u.kind, dmg, u.id);
+      else {
+        emit(state, { type: 'hit', x: t.x, y: t.y, target: t.id });
+        hitUnit(state, u, t, dmg);
+      }
       if (def.trample) trampleSplash(state, u, t, def.dmg * TRAMPLE.splash);
     }
     return true;
@@ -580,6 +611,12 @@ function chooseObjective(state, u) {
   return keep ? keep.id : 0;
 }
 
+function strikeBuilding(state, target, damage, owner, def) {
+  if (damageBuilding(state, target.id, damage)) return;
+  if (def.siege && def.ranged) naphthaHit(state, owner, target);
+  else if (!def.siege && !def.big && FLAMMABLE.has(target.type) && rand(state) < FIRE.torch) ignite(state, target, owner);
+}
+
 function engageBuilding(state, mil, u, def, dt) {
   const ob = state.buildings.get(u.ob);
   if (!ob) {
@@ -618,18 +655,24 @@ function engageBuilding(state, mil, u, def, dt) {
   }
   if (d <= reach && def.pack && !setUp(state, u, def)) { u.path = null; u.stuckT = 0; u.arr = true; return; } // in reach: set up first
   if (d <= reach) {
-    u.path = null; u.anim = 'attack'; u.stuckT = 0; u.arr = true;
+    u.path = null; beginAttack(u, -target.id, false); u.stuckT = 0; u.arr = true;
     const cx = Math.min(Math.max(u.x, target.x), target.x + target.w), cy = Math.min(Math.max(u.y, target.y), target.y + target.h);
     if (d > 1e-4) u.dir = atan2(cy - u.y, cx - u.x);
     if (u.cd <= 0) {
       u.cd = def.cd;
-      if (def.ranged) emit(state, { type: def.siege ? 'boulder' : 'arrow', from: [u.x, u.y], to: [target.x + target.w / 2, target.y + target.h / 2], owner: u.owner });
-      else emit(state, { type: 'hit', x: cx, y: cy });
       const hurt = def.bdmg * (target.type === 'keep' ? KEEP_DMG[u.kind] ?? 1 : GATES[target.type] && GATE_DMG[u.kind] !== undefined ? GATE_DMG[u.kind] : isFort(target) && FORT_DMG[u.kind] !== undefined ? FORT_DMG[u.kind] : 1);
       if (hurt > 0) {
-        u.didT = state.time; damageBuilding(state, target.id, hurt);
-        if (def.siege && def.ranged) naphthaHit(state, u.owner, state.buildings.get(target.id));
-        else if (!def.siege && !def.big && FLAMMABLE.has(target.type) && rand(state) < FIRE.torch) ignite(state, state.buildings.get(target.id), u.owner); // torches
+        u.didT = state.time;
+        if (def.ranged) {
+          const to = [target.x + target.w / 2, target.y + target.h / 2], distance = dist(u.x, u.y, ...to);
+          const flight = def.siege ? Math.max(0.6, distance / 7) : Math.max(0.18, distance / 16);
+          const due = state.time + flight + (def.siege ? 0.22 : 0);
+          (mil.projectiles ||= []).push({ due, building: target.id, damage: hurt, owner: u.owner, kind: u.kind });
+          emit(state, { type: def.siege ? 'boulder' : 'arrow', source: u.id, from: [u.x, u.y], to, owner: u.owner, flight, due });
+        } else {
+          emit(state, { type: 'hit', x: cx, y: cy });
+          strikeBuilding(state, target, hurt, u.owner, def);
+        }
       } // didT: he is getting somewhere (enemy-ai.js checkRetreat)
     }
     return;
@@ -720,7 +763,7 @@ function skirmish(state, u, def, dt) {
   if (u.wind === undefined) u.wind = SKIRMISH.wind;
   if (u.blown && u.wind >= SKIRMISH.wind * 0.6) u.blown = false;
   if (u.blown || !u.sk) u.wind = Math.min(SKIRMISH.wind, u.wind + SKIRMISH.rest * dt);
-  if (u.blown || !(u.cd > 0.2) || (u.ord === MOVE && !u.amove && isHuman(state, u.owner))) return false;
+  if (u.blown || !(u.cd > 0.3) || (u.ord === MOVE && !u.amove && isHuman(state, u.owner))) return false;
   if ((u.skT = (u.skT || 0) - dt) <= 0) {
     u.skT = 0.25; u.sk = null; let bd = SKIRMISH.near, best = null;
     const bx0 = Math.max(0, (u.x - bd) >> 2), bx1 = Math.min(NB - 1, (u.x + bd) >> 2), by0 = Math.max(0, (u.y - bd) >> 2), by1 = Math.min(NB - 1, (u.y + bd) >> 2);
@@ -838,8 +881,7 @@ function keepFire(state, mil, dt) {
     }
     if (!best) { mil.keepCd[o] = 0.25; continue; }
     mil.keepCd[o] = F.cd;
-    emit(state, { type: 'arrow', from: [cx, cy], to: [best.x, best.y], owner: o });
-    hitUnit(state, null, best, F.dmg, o);
+    looseArrow(state, [cx, cy], best, o, null, F.dmg);
   }
 }
 
@@ -903,9 +945,8 @@ function stepHowdahs(state, mil, dt) {
         if (t.hp <= 0) continue; const d2 = sq(t.x - el.x) + sq(t.y - el.y); if (d2 < bd) { bd = d2; best = t; }
       }
       if (!best) { r.cd = 0.3; continue; }
-      r.cd = def.cd; el.howdahAim = atan2(best.y - el.y, best.x - el.x); el.howdahT = state.time; // the renderer turns them to shoot
-      emit(state, { type: 'arrow', from: [el.x, el.y], to: [best.x, best.y], owner: h.owner });
-      hitUnit(state, { kind: 'archer', owner: h.owner }, best, def.dmg, h.owner);
+      r.cd = def.cd; r.aim = atan2(best.y - el.y, best.x - el.x); r.shotAt = state.time;
+      looseArrow(state, [el.x, el.y], best, h.owner, 'archer', def.dmg, el.id, h.riders.indexOf(r));
     }
   }
 }
@@ -926,8 +967,7 @@ function minaretWatch(state, mil, dt) {
     }
     if (!best) { mil.minCd[o] = 0.25; continue; }
     mil.minCd[o] = M.cd;
-    emit(state, { type: 'arrow', from: [cx, cy], to: [best.x, best.y], owner: o, high: true });
-    hitUnit(state, null, best, M.dmg, o);
+    looseArrow(state, [cx, cy], best, o, null, M.dmg);
   }
 }
 // Shah-i-Zinda: a blessed army heals its wounds once out of the fight (no blow taken for MONUMENTS.shahizinda.calm s)
@@ -1092,6 +1132,7 @@ function stepWaves(state, mil, dt) {
 export function stepMilitary(state, dt) {
   const mil = ensureMil(state);
   mil.budget = PATH_BUDGET;
+  landProjectiles(state, mil);
   buildGrid(state);
   stepWaves(state, mil, dt);
   keepFire(state, mil, dt);
@@ -1105,6 +1146,7 @@ export function stepMilitary(state, dt) {
   for (let i = 0; i < list.length; i++) {
     const u = list[i]; if (!(u.hp > 0 && state.units.has(u.id))) continue;
     const x0 = u.x, y0 = u.y; stepUnit(state, mil, u, dt);
+    if (u.strikeTarget && u.anim !== 'attack') u.strikeTarget = 0;
     // ground covered at a run since the last blow (a charge needs a run-up); standing about lets it fade
     const d = hypot(u.x - x0, u.y - y0); u.run = d > 0.2 * dt ? (u.run || 0) + d : Math.max(0, (u.run || 0) - dt * 2);
   }
@@ -1137,7 +1179,7 @@ function heal(state, dt) {
         const td = UNITS[t.kind]; if (t.hp < td.hp) { t.hp = Math.min(td.hp, t.hp + DERVISH.amount * medicine(state, u.owner)); emit(state, { type: 'heal', at: [t.x, t.y], owner: u.owner }); }
       }
       emit(state, { type: 'whirl', x: u.x, y: u.y, r: DERVISH.range, owner: u.owner });
-      u.hcd = def.cd; u.healT = state.time; continue;
+      u.hcd = def.cd; u.healT = state.time; u.anim = 'attack'; u.cd = def.cd; continue;
     }
     const hurt = [], R2 = HEAL.range * HEAL.range;
     for (const t of G.list) {
@@ -1148,7 +1190,7 @@ function heal(state, dt) {
     if (!hurt.length) { u.hcd = 0.4; continue; }
     hurt.sort((a, b) => a[0] - b[0]);
     hurt.slice(0, HEAL.targets).forEach(([, t], k) => { t.hp = Math.min(UNITS[t.kind].hp, t.hp + HEAL.amount * medicine(state, u.owner)); emit(state, { type: 'heal', at: [t.x, t.y], from: k ? null : [u.x, u.y], owner: u.owner }); });
-    u.hcd = def.cd; u.healT = state.time;
+    u.hcd = def.cd; u.healT = state.time; u.anim = 'attack'; u.cd = def.cd;
     const t0 = hurt[0][1]; if (hypot(t0.x - u.x, t0.y - u.y) > 1e-3) u.dir = atan2(t0.y - u.y, t0.x - u.x);
   }
 }

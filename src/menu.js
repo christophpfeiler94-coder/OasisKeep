@@ -400,12 +400,12 @@ export function createMenu(app) {
   $('oRes').onclick = () => {
     const order = ['auto', 'sharp', 'native'], cur = app.R.resolution; app.R.setResolution(order[(order.indexOf(cur) + 1) % 3]); renderOpts();
     $('oNote').textContent = { auto: 'Auto: as sharp as your graphics card keeps up with. Rises to 2.5× (retina) or 2× supersampling (normal screens) when there is headroom, eases down in small steps when frames run late.',
-      sharp: `Sharp: always drawn at ${app.R.pixelRatio}×, even if the game slows down.`, native: `Native: always drawn at your screen's own pixel density (${app.R.pixelRatio}×).` }[app.R.resolution];
+      sharp: `Sharp: supersampling up to 4K (3× maximum). May slow down the game.`, native: `Native: always drawn at your screen's own pixel density.` }[app.R.resolution];
   };
   $('oDetail').onclick = () => {
     app.R.setDetail(app.R.detail === 'max' ? 'auto' : 'max'); renderOpts();
-    $('oNote').textContent = app.R.detail === 'max' ? `Max: every soldier, tree and rock at full detail at any distance, shadows at ${app.R.shadowSize} px. For strong graphics cards.`
-      : `Auto: full detail up close; far away, soldiers and scenery use lighter versions you cannot tell apart at that size. Shadows at ${app.R.shadowSize} px.`;
+    $('oNote').textContent = app.R.detail === 'max' ? `Max: every building, soldier, tree and rock at full detail at any distance, shadows at ${app.R.shadowSize} px. For strong graphics cards.`
+      : `Auto: full detail up close; far away, buildings, soldiers and scenery use lighter models. Shadows at ${app.R.shadowSize} px.`;
   };
   // graphics benchmark: about 25 seconds, the menu steps aside so the scene is measured on its own
   $('oBenchBtn').onclick = async () => {
