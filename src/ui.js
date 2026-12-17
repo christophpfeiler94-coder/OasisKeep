@@ -1,3 +1,5 @@
+import { townPanels, branches, trend } from './ui-town.js';
+import { season } from './town.js';
 import { SAPPER, DEFENCES, RAMPART, defensiveSite, breachStage, ammunition } from './siege.js';
 import { defend, setSapper, supply } from './orders.js';
 import { morale, stamina, rankOf, RANKS } from './tactics.js';
@@ -13,7 +15,7 @@ import { soundHorn, removeBuilding, setTax, setRations, trade, recruit, setStanc
 import * as eco from './economy.js';
 import { tradePrice, getPopularityBreakdown } from './economy.js';
 import { getWaveInfo, FORMATIONS, STANCES, RALLY_BUILDINGS, engineersOf, siegeBuilds, HOWDAH } from './military.js';
-import { researchInfo, arkInfo, hasArk, roman, researchSpeed } from './research.js';
+import { researchInfo, arkInfo, hasArk, roman, studySpeed } from './research.js';
 import { getAIInfo, DIFFICULTIES, lordName } from './enemy-ai.js';
 import { MAPS } from './maps.js';
 import { repairInfo, damaged, wonderInfo, WONDER, answer, ROUTES, CARAVAN_MAX, routeGold } from './realm.js';
@@ -129,7 +131,7 @@ export function createUI(app) {
     const th = $('top').offsetHeight; if (cache.th !== th) { cache.th = th; document.documentElement.style.setProperty('--top', th + 'px'); }
     const pv = Math.round(p.popularity), m = mood(pv);
     setHTML('mood', $('moodBtn'), `${face(m)}<b class="num" style="color:${MOOD_COL[m]}">${pv}</b>`);
-    setHTML('month', $('month'), `${ICON.month}<span>Month <b class="num">${s.month + 1}</b></span>`);
+    setHTML('month', $('month'), `${ICON.month}<span>${season(s)} <b class="num">${s.month + 1}</b></span>`);
     // the rival lord: how big his army is, and whether it is coming
     let wi = null, ai = null; try { wi = getWaveInfo(s); ai = getAIInfo(s); } catch (e) { /* not ready */ }
     let txt = 'No rival sighted', soon = false, tip = '';
@@ -285,11 +287,13 @@ export function createUI(app) {
   const hpRow = () => { const r = el('div', '', '<div class="hp"><i></i></div><div class="row"><span class="g">Condition</span><span class="num"></span></div>'); return { node: r, bar: r.querySelector('i'), txt: r.querySelector('.num') }; };
   function setHp(h, hp, max) { const f = Math.max(0, Math.min(1, hp / max)); h.bar.style.width = f * 100 + '%'; h.bar.style.background = f > 0.5 ? 'var(--good)' : f > 0.25 ? 'var(--warn)' : 'var(--bad)'; h.txt.textContent = `${Math.max(0, Math.ceil(hp))} / ${max}`; }
 
+  const towns = townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON });
   function realmSection(p) {
     const s = S();
-    p.appendChild(el('h4', '', 'Taxes · paid by working people'));
+    p.appendChild(el('h4', '', 'General tax rate'));
     const tl = el('div', 'row', '<span class="g"></span><span class="num"></span>'), tr = el('input'); tr.type = 'range'; tr.min = -2; tr.max = 3; tr.step = 1; tr.value = s.pop.tax;
     tr.oninput = () => { setTax(S(), +tr.value); refresh(); }; p.append(tr, tl);
+    const ledger = towns.households(p);
     p.appendChild(el('h4', '', 'Rations'));
     const rl = el('div', 'row', '<span class="g"></span><span class="num"></span>'), rr = el('input'); rr.type = 'range'; rr.min = 0; rr.max = 3; rr.step = 1; rr.value = s.pop.rations;
     rr.oninput = () => { setRations(S(), +rr.value); refresh(); }; p.append(rr, rl);
@@ -298,10 +302,10 @@ export function createUI(app) {
     const foot = el('p'); p.appendChild(foot);
     let key = '';
     function refresh() {
-      const st = S(), pop = st.pop;
+      const st = S(), pop = st.pop; ledger();
       if (document.activeElement !== tr) tr.value = pop.tax; if (document.activeElement !== rr) rr.value = pop.rations;
       const E = eco.ECO || {}, lab = E.taxLabel && E.taxLabel[pop.tax], tg = eco.taxIncome(st);
-      tl.firstChild.textContent = lab ? lab[0].toUpperCase() + lab.slice(1) : TAX_LABELS[pop.tax] ?? 'Tax ' + pop.tax;
+      tl.firstChild.textContent = pop.levies ? 'By occupation' : lab ? lab[0].toUpperCase() + lab.slice(1) : TAX_LABELS[pop.tax] ?? 'Tax ' + pop.tax;
       tl.lastChild.textContent = tg === null ? (pop.tax > 0 ? 'income' : pop.tax < 0 ? 'costs gold' : '') : `${tg > 0 ? '+' : ''}${tg} gold / month`;
       rl.firstChild.textContent = RATION_LABELS[pop.rations] ?? 'Rations ' + pop.rations; rl.lastChild.textContent = `${FOODS.reduce((a, f) => a + Math.floor(st.res[f] || 0), 0)} food`;
       let rows = [], sum = 0; try { rows = getPopularityBreakdown(st) || []; } catch (e) { rows = []; }
@@ -320,6 +324,7 @@ export function createUI(app) {
   const LOTS = [[5, '5'], [25, '25'], [100, '100'], [0, 'All']];
   function marketSection(p) {
     p.appendChild(el('h4', '', 'Trade'));
+    const caravan = towns.visitor(p);
     const lot = el('div', 'mklot', '<span>Lot</span><span class="seg"></span><small>shift-click: ×5</small>'), seg = lot.querySelector('.seg');
     for (const [n, label] of LOTS) { const b = el('button', n === marketLot ? 'on' : '', label); b.dataset.n = n; b.onclick = () => { marketLot = n; for (const o of seg.children) o.classList.toggle('on', +o.dataset.n === n); refresh(); }; seg.appendChild(b); }
     p.appendChild(lot);
@@ -336,7 +341,7 @@ export function createUI(app) {
       return { pr, buy: Math.min(want, canBuy), sell: Math.min(want, canSell), want };
     };
     for (const r in PRICES) {
-      const tr = el('tr', '', `<td>${ICON[r] || ''}</td><td>${r[0].toUpperCase() + r.slice(1)}</td><td class="num" style="text-align:right"></td><td></td><td></td>`);
+      const tr = el('tr', '', `<td>${ICON[r] || ''}</td><td>${r[0].toUpperCase() + r.slice(1)}<small class="priceTrend"></small></td><td class="num" style="text-align:right"></td><td></td><td></td>`);
       const buy = el('button', 'btn', ''), sell = el('button', 'btn', '');
       const go = (dir, e) => {
         const a = amounts(S(), r, e && e.shiftKey), amt = dir > 0 ? a.buy : -a.sell;
@@ -349,17 +354,21 @@ export function createUI(app) {
         refresh(); updateTop();
       };
       buy.onclick = (e) => go(1, e); sell.onclick = (e) => go(-1, e);
-      tr.children[3].appendChild(buy); tr.children[4].appendChild(sell); t.appendChild(tr); rows.push({ r, have: tr.children[2], buy, sell });
+      tr.children[3].appendChild(buy); tr.children[4].appendChild(sell); t.appendChild(tr); rows.push({ r, have: tr.children[2], change: tr.querySelector('.priceTrend'), buy, sell });
     }
     p.appendChild(t);
     function refresh() {
       const s = S(), res = s.res, dome = [...s.buildings.values()].some((b) => b.owner === PLAYER && b.type === 'bazaar');
+      caravan();
       deal.textContent = dome ? 'Trading Domes: buying 20% cheaper, selling for 25% more.' : '';
       for (const x of rows) {
         const a = amounts(s, x.r, false), b = a.buy || Math.min(a.want, 5), sl = a.sell || Math.min(a.want, 5);
         const bh = `<b>${b}</b><small>${b / 5 * a.pr[0]}g</small>`, sh = `<b>${sl}</b><small>${sl / 5 * a.pr[1]}g</small>`;
         if (x.bh !== bh) { x.bh = bh; x.buy.innerHTML = bh; } if (x.sh !== sh) { x.sh = sh; x.sell.innerHTML = sh; }
         x.buy.title = `${a.pr[0]} gold per 5`; x.sell.title = `${a.pr[1]} gold per 5`;
+        const delta = trend(s, x.r);
+        x.change.textContent = delta;
+        x.change.title = 'Local demand and seasonal price movement';
         x.have.textContent = Math.floor(res[x.r] || 0); x.buy.classList.toggle('off', !a.buy); x.sell.classList.toggle('off', !a.sell);
       }
     }
@@ -432,14 +441,17 @@ export function createUI(app) {
   }
   // research, Warcraft 3 style: one study at a time per site, each line levelled up one step after another; the observatory
   // studies for the army, the university for the town
-  const resSpeed = (s) => researchSpeed(s, PLAYER);
+  const studyArt = k => RESEARCH_ART[k] || RESEARCH_ART[RESEARCH[k]?.requires] || RESEARCH_ART.masonry;
   function researchSection(p, b) {
     p.appendChild(el('h4', '', 'Research'));
     const cur = el('div', 'rescur'); p.appendChild(cur);
     const who = b.type === 'university' ? 'scholars' : 'astronomers';
-    const rows = Object.keys(RESEARCH).filter((k) => (RESEARCH[k].site || 'observatory') === b.type).map((k) => {
-      const R = RESEARCH[k];
-      const btn = el('button', 'btn wide res', `<img class="ric" src="${RESEARCH_ART[k] || ''}" alt=""><span class="g"><b><span class="rn"></span> <span class="lv"></span></b><small>${R.desc}</small><span class="cs"></span><small class="why"></small></span>`);
+    let branch = '';
+    const keys = [...new Set([...branches.keys(), ...Object.keys(RESEARCH)])];
+    const rows = keys.filter((k) => RESEARCH[k] && (RESEARCH[k].site || 'observatory') === b.type).map((k) => {
+      const R = RESEARCH[k], area = branches.get(k) || 'Studies';
+      if (branch !== area) { branch = area; p.appendChild(el('h4', '', area)); }
+      const btn = el('button', 'btn wide res', `<img class="ric" src="${studyArt(k)}" alt=""><span class="g"><b><span class="rn"></span> <span class="lv"></span></b><small>${R.desc}</small><span class="cs"></span><small class="why"></small></span>`);
       btn.onclick = () => { const r = startResearch(S(), S().buildings.get(b.id), k, PLAYER); if (!r.ok) { toast(r.reason || 'Cannot research that'); return; } updateTop(); refresh(); };
       p.appendChild(btn); return { k, btn, rn: btn.querySelector('.rn'), lv: btn.querySelector('.lv'), cs: btn.querySelector('.cs'), why: btn.querySelector('.why'), key: '' };
     });
@@ -449,15 +461,15 @@ export function createUI(app) {
       const rk = ob.res ? ob.res.k : '';
       if (rk !== curKey) {
         curKey = rk;
-        cur.innerHTML = rk ? `<div class="row"><img class="ric" src="${RESEARCH_ART[rk] || ''}" alt=""><span class="g">Studying <b>${RESEARCH[rk].label} ${roman(rlvl(s, PLAYER, rk) + 1)}</b></span><span class="num rt"></span></div><div class="hp"><i style="background:var(--good)"></i></div><button class="btn rescancel">Cancel (refund)</button>`
+        cur.innerHTML = rk ? `<div class="row"><img class="ric" src="${studyArt(rk)}" alt=""><span class="g">Studying <b>${RESEARCH[rk].label} ${roman(rlvl(s, PLAYER, rk) + 1)}</b></span><span class="num rt"></span></div><div class="hp"><i style="background:var(--good)"></i></div><button class="btn rescancel">Cancel (refund)</button>`
           : `<p>The ${who} are idle. Pick a study below.</p>`;
         const c = cur.querySelector('.rescancel'); if (c) c.onclick = () => { cancelResearch(S(), S().buildings.get(b.id)); updateTop(); refresh(); };
       }
-      if (ob.res) { cur.querySelector('i').style.width = (ob.res.t / ob.res.T * 100) + '%'; cur.querySelector('.rt').textContent = fmtTime((ob.res.T - ob.res.t) / resSpeed(s)); }
+      if (ob.res) { cur.querySelector('i').style.width = (ob.res.t / ob.res.T * 100) + '%'; cur.querySelector('.rt').textContent = fmtTime((ob.res.T - ob.res.t) / studySpeed(s, ob)); }
       for (const r of rows) {
         const i = researchInfo(s, ob, r.k, PLAYER), R = RESEARCH[r.k], max = i.level >= R.levels;
         r.rn.textContent = R.label; r.lv.textContent = max ? `${roman(i.level)} — done` : `${roman(i.next)} / ${roman(R.levels)}`;
-        const html = max ? '' : costHTML(i.cost, s.res) + ` · ${fmtTime(i.time / resSpeed(s))}`; if (html !== r.key) { r.key = html; r.cs.innerHTML = html; }
+        const html = max ? '' : costHTML(i.cost, s.res) + ` · ${fmtTime(i.time / studySpeed(s, ob))}`; if (html !== r.key) { r.key = html; r.cs.innerHTML = html; }
         const why = !max && !i.ok && i.reason !== 'Not enough resources' ? i.reason : ''; if (r.why.textContent !== why) r.why.textContent = why;
         r.btn.classList.toggle('off', !i.ok); r.btn.classList.toggle('done', max); r.btn.classList.toggle('active', !!(ob.res && ob.res.k === r.k));
       }
@@ -591,7 +603,7 @@ export function createUI(app) {
         if (wl) wl.textContent = cur.worker && S().units.has(cur.worker) ? 'A worker is on the job.' : S().pop.idle > 0 ? 'A peasant is on the way…' : 'Waiting for a worker — no idle peasants.';
       });
       if (RAMPART(b) || b.type === 'keep') refreshers.push(fortSection(p, b, own));
-      if (own) refreshers.push(repairSection(p, b));
+      if (own) refreshers.push(repairSection(p, b), towns.site(p, b));
       if (own && b.type === 'pitch') { const x = el('button', 'btn danger', 'Light it now'); x.onclick = () => { const cur = S().buildings.get(b.id); if (cur) lightPitch(S(), cur); }; p.appendChild(x); }
       if (own && BUILDINGS[b.type].monument && S().opts && S().opts.wonder) refreshers.push(wonderSection(p));
       if (own && (b.type === 'keep' || b.type === 'granary')) refreshers.push(realmSection(p));

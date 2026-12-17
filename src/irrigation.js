@@ -14,7 +14,7 @@ export const IRR = {
   greenP: [0.3, 0.22, 0.15, 0.1], // chance per month for a sand tile at distance 1..4 to turn fertile
   farmBoost: 1.4,     // irrigated farms work this much faster
 };
-export const FARMS = new Set(['datefarm', 'wheatfarm', 'goatfarm']);
+export const FARMS = new Set(['datefarm', 'wheatfarm', 'teafarm', 'goatfarm']);
 
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const canalAt = (state, x, y) => { if (!inBounds(x, y)) return null; const id = state.map.occ[idx(x, y)], b = id && state.buildings.get(id); return b && b.type === 'canal' ? b : null; };
@@ -39,12 +39,16 @@ export function updateIrrigation(state) {
   // farms that touch a watered canal (any tile in the ring around their footprint)
   for (const b of state.buildings.values()) {
     if (!FARMS.has(b.type)) continue;
-    let irr = false;
-    for (let y = b.y - 1; y <= b.y + b.h && !irr; y++) for (let x = b.x - 1; x <= b.x + b.w && !irr; x++) {
-      const c = canalAt(state, x, y); if (c && c.wet && c.owner === b.owner) irr = true;
-    }
-    b.irrigated = irr;
+    b.irrigated = irrigatedAt(state, b);
   }
+}
+export function irrigatedAt(state, b) {
+  if (!FARMS.has(b.type)) return false;
+  for (let y = b.y - 1; y <= b.y + b.h; y++) for (let x = b.x - 1; x <= b.x + b.w; x++) {
+    const c = canalAt(state, x, y);
+    if (c?.wet && c.owner === b.owner) return true;
+  }
+  return false;
 }
 
 // once a month: sand near watered canals turns into fertile soil, a few tiles at a time

@@ -1,0 +1,201 @@
+// Town records are projections of the fixed-step simulation. An open panel
+// must never change a price, run a census or change multiplayer state.
+import { BUILDINGS, PLAYER, WEAPONS, STORES, MONTH_SECONDS } from './defs.js';
+import { workSpeed, ECO } from './economy.js';
+import { storeCap, storeUsed } from './core.js';
+import { season, merchant, commerceRate, taxes, CLASSES, LEVELS, canDevelop,
+  developmentInfo, stageOf, climate, societyOf } from './town.js';
+import { roadNear, pressureAt, waterFor, housing, tankCapacity, WATER_NEED, CONDUITS } from './water.js';
+import { irrigatedAt, FARMS } from './irrigation.js';
+import { setLevy, setTax, acceptMerchant, develop } from './orders.js';
+
+const pct = n => Math.round(n * 100) + '%';
+const row = (title, value) => `<div class="row"><span class="g">${title}</span><b class="num">${value}</b></div>`;
+const cache = (e, html) => { if (html !== e._last) { e.innerHTML = html; e._last = html; } };
+const groups = [
+  ['Agriculture', ['farming', 'rotation', 'vaults', 'medicine']],
+  ['Architecture', ['masonry', 'hydraulics', 'stores', 'racks']],
+  ['Craft & trade', ['tools', 'trade']],
+  ['Military', ['armour', 'drill', 'blades', 'arrows']],
+  ['Engineering', ['astronomy', 'naphtha']],
+];
+export const branches = new Map(groups.flatMap(([label, keys]) => keys.map(k => [k, label])));
+export function sitePreview(s, type, x, y) {
+  const { w, h, workers, housing } = BUILDINGS[type];
+  if (!workers && !housing && !WATER_NEED[type] && !canDevelop({ type, w, h })) return '';
+  const b = { x, y, w, h, type, owner: PLAYER, road: roadNear(s, x, y, w, h), pressure: 0 };
+  b.irrigated = irrigatedAt(s, b);
+  for (let i = x; i < x + w; i++) for (let j = y; j < y + h; j++) b.pressure = Math.max(b.pressure, pressureAt(s, PLAYER, i, j));
+  const parts = [b.road ? 'Road linked' : 'No road'];
+  if (WATER_NEED[type] || housing) parts.push(b.pressure ? 'Pressure ' + b.pressure + '%' : 'Dry');
+  if (FARMS.has(type)) parts.push(b.irrigated ? 'Irrigated' : 'No canal');
+  if (workers && ECO[type]?.time) parts.push('Est. work ' + pct(workSpeed(s, b)));
+  return parts.join(' · ') + ' · ';
+}
+
+function traits(report, home = false) {
+  const fields = home ? ['health', 'education', 'wealth'] : ['diet', 'health', 'education', 'wealth'];
+  return '<div class="traits">' + fields.map(key => {
+    const n = report[key];
+    return `<div><span>${key}</span><i><b style="width:${n}%"></b></i><strong>${n}</strong></div>`;
+  }).join('') + '</div>';
+}
+const goodsList = dict => Object.entries(dict || {}).map(([k, v]) => Math.floor(v) + ' ' + k).join(', ') || 'none';
+function cityWater(w) {
+  if (!w) return '';
+  return row('Drinking water', pct(w.domestic)) + row('Supply / demand', Math.round(w.supply) + ' / ' + Math.round(w.demand)) +
+    (w.reserves ? row('Water stored', Math.round(w.stored) + ' / ' + w.reserves) : '') +
+    (w.coverage < .99 ? `<p>${pct(w.coverage)} of demand met. Add a well near dry homes or extend a fed aqueduct.</p>` : '');
+}
+const LINES = [
+  ['wheatfarm', 'mill', 'bakery', 'granary'], ['datefarm', 'granary'], ['goatfarm', 'granary'], ['fishinghut', 'granary'],
+  ['teafarm', 'chaikhana'], ['ironmine', 'blacksmith', 'armoury'], ['woodcutter', 'fletcher', 'armoury'],
+  ['woodcutter', 'spearmaker', 'armoury'], ['quarry', 'stockpile'],
+];
+
+export function townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON }) {
+  const S = () => app.state;
+  function households(p) {
+    const report = el('div', 'townReport'), taxesBox = el('details', 'subpanel', '<summary>Set rates by occupation</summary>');
+    p.append(taxesBox, report);
+    const levies = Object.entries(CLASSES).map(([group, label]) => {
+      const field = el('label', 'occupation', `<span class="row"><span class="g">${label} <b class="num"></b></span><small></small></span><input type="range" min="-2" max="3" step="1">`);
+      const input = field.querySelector('input');
+      input.oninput = () => { const r = setLevy(S(), group, +input.value); if (!r.ok) toast(r.reason); refresh(); };
+      taxesBox.append(field);
+      return { input, group, title: field.querySelector('small'), count: field.querySelector('b') };
+    });
+    const flat = el('button', 'btn wide', 'Apply the general rate to all');
+    flat.onclick = () => { setTax(S(), S().pop.tax); refresh(); };
+    taxesBox.append(flat, el('p', '', 'Gifts also go to idle residents at the general rate. Changing the general rate clears all overrides.'));
+    function refresh() {
+      const s = S(), pop = s.pop, budget = taxes(s, ECO), reportData = societyOf(s), m = s.eco.lastMonth;
+      for (const { input, group, title, count } of levies) {
+        const rate = pop.levies?.[group] ?? pop.tax;
+        if (document.activeElement !== input) input.value = rate;
+        count.textContent = budget.counts[group]; title.textContent = ECO.taxLabel[rate];
+      }
+      flat.disabled = !pop.levies;
+      cache(report, `<h4>${season(s)} · Town ledger</h4>` + cityWater(waterFor(s)) +
+        (reportData ? row('Quality of life', reportData.quality + ' / 100') + traits(reportData)
+          : '<p>The first census closes at the end of the month.</p>') +
+        (m ? `<p>Last month · Ate ${m.ate} food<br>Lost to spoilage · ${goodsList(m.spoiled)}<br>Produced · ${goodsList(m.produced)}</p>` : ''));
+    }
+    return refresh;
+  }
+
+  function visitor(p) {
+    const button = el('button', 'btn wide merchant');
+    const text = el('p'); p.append(button, text);
+    let shownTurn;
+    button.onclick = () => {
+      const r = acceptMerchant(S(), shownTurn);
+      if (!r.ok) toast(r.reason); else if (r.gold) toast('Caravan paid ' + r.gold + ' gold', 'good');
+      refresh(); updateTop();
+    };
+    function refresh() {
+      const s = S(), m = merchant(s);
+      shownTurn = m.turn;
+      const left = Math.ceil((2 - (s.month % 2)) * MONTH_SECONDS - s.eco.monthT);
+      const amount = Math.floor(s.res[m.wants] || 0);
+      button.disabled = m.sold;
+      button.classList.toggle('off', m.sold || amount < m.qty);
+      cache(button, `${ICON[m.wants] || ''}<span class="g"><b>${m.name} caravan</b><small>${m.sold ? 'Contract fulfilled' : 'Sell ' + m.qty + ' ' + m.wants + ' for ' + m.gold + ' gold'}</small></span><b>${left}s</b>`);
+      text.textContent = 'Discount on ' + m.offer + ' · High demand for ' + m.wants +
+        '. Buying drives prices up. Selling lowers them.' + (s.eco.tradePacts ? ' A trade agreement improves your rates.' : '');
+    }
+    return refresh;
+  }
+
+  function chain(p, b) {
+    const lines = LINES.filter(line => line.includes(b.type) || b.type === 'stockpile' && line.some(k => ECO[k]?.dest === 'stockpile'));
+    if (!lines.length) return () => {};
+    const panel = el('details', 'subpanel', '<summary>Production routes</summary>'); p.append(panel);
+    panel.open = lines.length === 1;
+    const steps = [];
+    for (const line of lines) {
+      const group = el('div', 'chain'); panel.append(group);
+      for (const k of line) {
+        if (group.childElementCount) group.append(el('span', '', '›'));
+        const cfg = ECO[k], label = BUILDINGS[k].label;
+        const btn = el('button', 'routeStop', thumb('buildings', k) + '<span>' + (cfg?.out || label) + '</span><b></b>');
+        const step = { k, label, btn, qty: btn.querySelector('b') }; steps.push(step);
+        btn.onclick = () => {
+          if (!step.nearest) { toast('Build a ' + label + ' to complete this route.', 'info'); return; }
+          const dest = step.nearest;
+          app.R.lookAt(dest.x + dest.w / 2, dest.y + dest.h / 2);
+          app.select(null, dest.id);
+        };
+        group.append(btn);
+      }
+    }
+    const note = el('p'); panel.append(note);
+    return () => {
+      if (!panel.open) return;
+      const s = S();
+      for (const step of steps) {
+        const { k, label, btn, qty } = step;
+        let n = 0, nearest = null, dist = Infinity;
+        for (const candidate of s.buildings.values()) if (candidate.owner === PLAYER && candidate.type === k) {
+          n++;
+          const d = (candidate.x - b.x) ** 2 + (candidate.y - b.y) ** 2;
+          if (d < dist) { nearest = candidate; dist = d; }
+        }
+        step.nearest = nearest;
+        btn.classList.toggle('missing', !nearest);
+        btn.classList.toggle('here', nearest?.id === b.id);
+        btn.title = label + (nearest ? ' · ' + n + ' built' : ' needed');
+        const product = ECO[k]?.out;
+        qty.textContent = !n ? 'Needed' : product ? Math.floor(s.res[product] || 0) : STORES[k] ? storeUsed(s, k) + '/' + storeCap(s, k) : '×' + n;
+      }
+      const c = ECO[b.type];
+      const txt = c?.in && c.out ? `${c.inPer} ${c.in} → ${c.outPer} ${c.out} per batch unit. ` : '';
+      const dest = WEAPONS.includes(c?.out) ? 'armoury' : c?.dest;
+      note.textContent = txt + (dest ? 'Deliver to ' + BUILDINGS[dest].label + '. ' : '') + 'Select a stop to visit it. Numbers show goods in store.';
+    };
+  }
+
+  function site(p, b) {
+    const box = el('div', 'siteStatus'), button = el('button', 'btn wide develop');
+    p.append(box);
+    if (canDevelop(b)) p.append(button);
+    const routes = chain(p, b);
+    button.onclick = () => { const r = develop(S(), b.id); if (!r.ok) toast(r.reason); updateTop(); refresh(); };
+    function refresh() {
+      const s = S(), cur = s.buildings.get(b.id); if (!cur) return;
+      const d = BUILDINGS[cur.type], job = cur.development;
+      const n = stageOf(cur), w = waterFor(s);
+      let html = '';
+      if (canDevelop(cur)) html += row(LEVELS[n - 1] + ' · ' + n + '/3', cur.road ? 'Road linked' : 'No road');
+      if (cur.type === 'road') html += row('Depot connection', cur.road ? 'Linked' : 'Missing');
+      if (WATER_NEED[cur.type] || housing(cur) || CONDUITS.has(cur.type)) {
+        html += row('Water pressure', (cur.pressure || 0) + '%');
+        if (cur.type === 'reservoir') html += row('Tank', Math.floor(cur.stored || 0) + ' / ' + tankCapacity(cur));
+        if (CONDUITS.has(cur.type)) html += cityWater(w);
+      }
+      if (STORES[cur.type]) html += row('Total in stores', storeUsed(s, cur.type) + ' / ' + storeCap(s, cur.type));
+      if (housing(cur) && cur.quality != null) html += row(housing(cur) + ' beds · Quality', cur.quality + ' / 100') + traits(cur, true);
+      if (d.workers && ECO[cur.type]?.time) {
+        const rate = workSpeed(s, cur), factor = climate(s, cur);
+        html += row('Work rate', pct(rate));
+        if (factor !== 1) html += row(season(s) + ' yield', pct(factor));
+        if (FARMS.has(cur.type)) html += row('Irrigation', cur.irrigated ? 'Canal +40%' : 'No canal');
+      }
+      cache(box, html); routes();
+      if (!canDevelop(cur)) { button.hidden = true; return; }
+      const info = developmentInfo(s, cur);
+      button.disabled = !!job || info.complete;
+      button.classList.toggle('off', !info.ok && !job);
+      const title = job ? 'Building · ' + pct(job.work / job.seconds) : info.complete ? LEVELS[n - 1] : 'Develop · ' + LEVELS[n];
+      const caption = job ? cur.fire || cur.hp < cur.maxHp / 2 ? 'Paused for repairs' : Math.ceil(job.seconds - job.work) + ' seconds left'
+        : info.complete ? info.reason : info.benefit + ' · +15% base health' + (info.reason ? '<br>' + info.reason : '');
+      cache(button, `<span class="g"><b>${title}</b><small>${caption}</small></span>` + (job || !info.cost ? '' : '<span class="price">' + costHTML(info.cost, s.res) + '</span>'));
+    }
+    return refresh;
+  }
+  return { households, visitor, site };
+}
+export function trend(s, key) {
+  const n = Math.round((commerceRate(s, key) - 1) * 100);
+  return n === 0 ? '' : (n > 0 ? '+' : '') + n + '%';
+}

@@ -25,7 +25,7 @@ export function ignite(state, b, by = -1) {
   }
   return true;
 }
-function wellsNear(state, b) { let n = 0; for (const w of state.buildings.values()) if (w.type === 'well' && w.owner === b.owner && gap(w, b) <= FIRE.wellR) n++; return Math.min(3, n); }
+function wellsNear(state, b) { let n = b.pressure >= 60 ? 1 : 0; for (const w of state.buildings.values()) if (w.type === 'well' && w.owner === b.owner && gap(w, b) <= FIRE.wellR) n++; return Math.min(3, n); }
 function stepFires(state, dt) {
   if (!state.burning) return;
   let n = 0;

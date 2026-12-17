@@ -1,3 +1,4 @@
+import { societyOf, stageOf } from './town.js';
 // Observatory research (Warcraft 3 style) and the Ark Citadel keep upgrade.
 // state.research[owner][key] = level reached; an observatory researching carries b.res = { k, t, T, cost }.
 // Effects are read where they apply: military.js (damage, armour, range), economy.js (work speed), core.js (masonry).
@@ -17,6 +18,7 @@ export const UNIVERSITY_SPEED = 1.25;
 // the Great Madrasa's masters: every study faster and cheaper, and tier III without the Ark (MONUMENTS.madrasa)
 export const hasMadrasa = (state, o) => { for (const b of state.buildings.values()) if (b.owner === o && b.type === 'madrasa') return true; return false; };
 export const researchSpeed = (state, o) => { let k = 1; for (const b of state.buildings.values()) if (b.owner === o && b.type === 'university') { k = UNIVERSITY_SPEED; break; } return k * (hasMadrasa(state, o) ? MONUMENTS.madrasa.speed : 1); };
+export const studySpeed = (state, b) => researchSpeed(state, b.owner) * (1 + .10 * (stageOf(b) - 1) + .002 * (societyOf(state, b.owner)?.education || 0));
 function busyWith(state, o, key) { for (const b of state.buildings.values()) if (b.owner === o && b.res && b.res.k === key) return b; return null; }
 
 // can `owner` start the next level of `key` at observatory b? { ok, reason, level, cost, time }
@@ -25,6 +27,7 @@ export function researchInfo(state, b, key, owner = PLAYER) {
   const md = hasMadrasa(state, owner), rc = R.cost[lv] || null, cost = rc && md ? Object.fromEntries(Object.entries(rc).map(([k, v]) => [k, Math.round(v * MONUMENTS.madrasa.cost)])) : rc;
   const out = { level: lv, next, max: R.levels, cost, time: R.time[lv] || 0, ok: false, reason: '' };
   if (lv >= R.levels) { out.reason = 'Fully researched'; return out; }
+  if (R.requires && !rlvl(state, owner, R.requires)) { out.reason = 'Requires ' + RESEARCH[R.requires].label + ' I'; return out; }
   const site = R.site || 'observatory';
   if (!b || b.type !== site || b.owner !== owner) { out.reason = site === 'university' ? 'Studied at the university' : 'Studied at the observatory'; return out; }
   if (b.res) { out.reason = b.res.k === key ? 'Researching…' : `The ${b.type === 'university' ? 'scholars' : 'astronomers'} are busy with another study`; return out; }
@@ -47,7 +50,7 @@ export function cancelResearch(state, b) {
 export function stepResearch(state, dt) {
   for (const b of state.buildings.values()) {
     if (!b.res) continue;
-    b.res.t += dt * researchSpeed(state, b.owner); if (b.res.t < b.res.T) continue;
+    b.res.t += dt * studySpeed(state, b); if (b.res.t < b.res.T) continue;
     const key = b.res.k, o = b.owner; b.res = null;
     const r = state.research || (state.research = {}), mine = r[o] || (r[o] = {});
     mine[key] = (mine[key] || 0) + 1;
@@ -81,6 +84,7 @@ export function arkPlot(state, k) {
 export function arkInfo(state, owner = PLAYER) {
   const k = keepOf(state, owner), cost = BUILDINGS.ark.cost;
   if (!k) return { ok: false, reason: 'No keep' };
+  if (k.development) return { ok: false, reason: 'Wait for the keep upgrade to finish.', cost };
   if (k.ark) return { ok: false, done: true, reason: 'Already the Ark Citadel' };
   if (owner === PLAYER && state.allow && !state.allow.has('ark')) return { ok: false, reason: 'Not yet available in this battle', cost };
   const plot = arkPlot(state, k);

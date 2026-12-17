@@ -67,6 +67,26 @@ button{font:inherit;color:inherit;cursor:pointer}
 #panel p{margin:4px 0;color:var(--dim)}
 #panel .x{position:absolute;right:6px;top:4px;background:none;border:0;color:var(--dim);font-size:16px;padding:2px 6px}
 #panel .x:hover{color:var(--ink)}
+#panel .subpanel{margin:6px 0;padding:5px 0;border-block:1px solid var(--line)}
+.subpanel summary{cursor:pointer;color:var(--gold2);font-weight:bold;padding:2px 0}
+.occupation small,.priceTrend{color:#8ed8cc;font-variant-numeric:tabular-nums}
+.priceTrend{display:block;font-size:10px}
+.traits{margin:6px 0;padding:6px 8px;background:#0002;border-radius:4px}
+.traits div{display:grid;grid-template-columns:5em 1fr 2em;align-items:center;font-size:12px;gap:4px;text-transform:capitalize}
+.traits i{height:4px;background:#0005;border-radius:2px;overflow:hidden}
+.traits b{display:block;background:linear-gradient(90deg,#168887,#8ed8cc);height:100%}
+.traits strong{font-variant-numeric:tabular-nums;text-align:right}
+.siteStatus .row{font-size:12px;color:var(--dim)}.siteStatus b{color:#a7e2d7}
+.btn.wide .g{flex:1;min-width:0}.btn.wide .price{max-width:70px;text-align:right}
+.btn.develop[hidden]{display:none}
+.chain{display:flex;align-items:center;gap:3px;margin:6px 0;color:var(--gold2)}
+.chain .routeStop{flex:1 1 0;min-width:0;display:grid;justify-items:center;align-content:start;background:#0002;border:1px solid var(--line);border-radius:4px;padding:3px 1px;color:var(--ink);font-size:10px}
+.chain .routeStop:hover,.chain .routeStop.here{border-color:var(--gold2)}
+.routeStop img{width:34px;height:34px;object-fit:contain}
+.routeStop span{text-transform:capitalize;overflow-wrap:anywhere;max-width:100%}
+.routeStop b{font-weight:500;color:#90d5c7;font-variant-numeric:tabular-nums}
+.routeStop.missing b{color:var(--warn)}
+
 .tag{font:600 10px var(--sans);letter-spacing:.06em;text-transform:uppercase;padding:1px 6px;border-radius:8px;background:var(--blue);color:#07182e}
 .tag.enemy{background:var(--red);color:#2a0805}
 .hp{height:8px;border-radius:4px;background:rgba(0,0,0,.45);overflow:hidden;margin:4px 0;border:1px solid rgba(255,236,190,.15)}

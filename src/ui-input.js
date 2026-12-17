@@ -1,3 +1,4 @@
+import { sitePreview } from './ui-town.js';
 // Mouse / keyboard: camera, selection, orders, placement, demolish. Render agent.
 import { keyOf, isKey, anyKey, norm } from './keys.js';
 import { BUILDINGS, UNITS, PLAYER, STORES, TOWERS, GARRISON } from './defs.js';
@@ -27,11 +28,11 @@ export function attachInput(app, canvas) {
     if (!force && key === ghostKey) return; ghostKey = key;
     if (def.drag) {
       const a = left && left.tile ? left.tile : o;
-      ghost = planDrag(s, m.type, wallLineTiles(a.x, a.y, o.x, o.y));
+      ghost = planDrag(s, m.type, wallLineTiles(a.x, a.y, o.x, o.y, ['road', 'canal', 'aqueduct'].includes(m.type)));
       app.ui.setHint(ghost.count ? `${def.label} × ${ghost.count} — ${costText(ghost.total)}${ghost.count < ghost.tiles.length ? ` (${ghost.tiles.length - ghost.count} blocked: ${ghost.reason})` : ''}` : `${def.label}: ${ghost.reason}`, !ghost.count);
     } else {
       ghost = planSingle(s, m.type, o.x, o.y); ghost.rot = ghost.autoRot !== undefined ? ghost.autoRot : rot;
-      app.ui.setHint(ghost.ok ? `${def.label} — ${costText(def.cost)} · click to place, E to rotate, right-click to stop` : `${def.label}: ${ghost.reason}`, !ghost.ok);
+      app.ui.setHint(ghost.ok ? `${def.label} — ${costText(def.cost)} · ${sitePreview(s, m.type, o.x, o.y)}E rotate · Esc stop` : `${def.label}: ${ghost.reason}`, !ghost.ok);
     }
     R.setGhost(ghost);
   }

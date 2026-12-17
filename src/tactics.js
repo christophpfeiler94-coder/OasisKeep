@@ -117,7 +117,10 @@ export function stepReadiness(state, u, dt) {
   const fighting = u.anim === 'attack' && !def.healer, moving = u.anim === 'walk';
   const recent = state.time - (u.lastHit ?? -99) < 4;
   const fatigue = fighting ? 3.3 : moving ? (def.mounted ? 1.25 : 0.85) : -7.5;
-  u.fatigue = clamp((u.fatigue || 0) + fatigue * dt);
+  const training = 1 - .12 * (state.research?.[u.owner]?.drill || 0);
+  const water = state.water?.[u.owner]?.domestic ?? 1;
+  const drain = fatigue > 0 ? training * (1 + .26 * (1 - water)) : .65 + .35 * water;
+  u.fatigue = clamp((u.fatigue || 0) + fatigue * dt * drain);
   const isolated = (u.pressure || 0) >= 3;
   let regen = !recent && !fighting ? 3.2 : isolated ? -2.6 : -0.28;
   if (u.cohesion) regen += 0.85;

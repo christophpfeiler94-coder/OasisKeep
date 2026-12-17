@@ -297,7 +297,7 @@ function researchMult(state, u, t, owner) {
   return m;
 }
 function hitUnit(state, u, t, dmg, owner) {
-  const mult = (onTower(state, t) ? TOWER_DAMAGE_TAKEN : onWall(state, t) ? WALL_DAMAGE_TAKEN : 1) * dmgVs(u ? u.kind : 'keep', t.kind) * researchMult(state, u, t, owner);
+  const mult = (onTower(state, t) ? TOWER_DAMAGE_TAKEN * (1 - .08 * ((state.buildings.get(t.tw).stage || 1) - 1)) : onWall(state, t) ? WALL_DAMAGE_TAKEN : 1) * dmgVs(u ? u.kind : 'keep', t.kind) * researchMult(state, u, t, owner);
   if (t.scanT !== undefined && !t.tu) t.scanT = Math.min(t.scanT, 0.1);
   const hp = t.hp;
   const killed = damageUnit(state, t, dmg * mult, u);

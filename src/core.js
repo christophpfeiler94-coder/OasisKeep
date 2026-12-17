@@ -37,7 +37,7 @@ export const idx = (x, y) => y * MAP_W + x;
 // storage room: buildings of the type x their capacity, raised by the university's storage studies (RESEARCH[k].store)
 const STORE_RESEARCH = Object.fromEntries(Object.entries(RESEARCH).filter(([, r]) => r.store).map(([k, r]) => [r.store, k]));
 export function storeCap(state, type, owner = PLAYER) {
-  let n = 0; for (const b of state.buildings.values()) if (b.type === type && b.owner === owner) n++;
+  let n = 0; for (const b of state.buildings.values()) if (b.type === type && b.owner === owner) n += 1 + .25 * ((b.stage || 1) - 1);
   const rk = STORE_RESEARCH[type], up = rk ? 1 + RESEARCH[rk].per * rlvl(state, owner, rk) : 1;
   return Math.round(n * (STORES[type] ? STORES[type].cap : 0) * up);
 }
@@ -284,7 +284,8 @@ export function evictUnits(state, b, owner = null) {
 // goods the player would lose if stockpile b went: what no longer fits the stockpiles that stay (Stronghold)
 export function stockpileLoss(state, b) {
   if (!b || b.type !== 'stockpile' || b.owner !== PLAYER) return 0;
-  return Math.max(0, storeUsed(state, 'stockpile') - (storeCap(state, 'stockpile') - STORES.stockpile.cap));
+  const cap = STORES.stockpile.cap * (1 + .25 * ((b.stage || 1) - 1)) * (1 + RESEARCH.stores.per * rlvl(state, b.owner, 'stores'));
+  return Math.max(0, storeUsed(state, 'stockpile') - (storeCap(state, 'stockpile') - Math.round(cap)));
 }
 export function removeBuilding(state, id, destroyed = false) {
   const b = state.buildings.get(id); if (!b) return;
@@ -414,7 +415,9 @@ export function findPath(state, sx, sy, tx, ty, opts = {}) {
     if (b) return !(x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
     return true;
   };
-  const hx = (x, y) => { const dx = Math.max(x0 - x, 0, x - x1), dy = Math.max(y0 - y, 0, y - y1); return Math.max(dx, dy) + 0.414 * Math.min(dx, dy); };
+  const roads = opts.porter && state.roadOwners?.[owner];
+  const lower = roads ? 1 / 1.35 : 1;
+  const hx = (x, y) => { const dx = Math.max(x0 - x, 0, x - x1), dy = Math.max(y0 - y, 0, y - y1); return lower * (Math.max(dx, dy) + 0.414 * Math.min(dx, dy)); };
   _run++;
   const heap = []; // [f, index]
   const push = (f, i) => { heap.push([f, i]); let c = heap.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
@@ -424,6 +427,8 @@ export function findPath(state, sx, sy, tx, ty, opts = {}) {
     const [, ci] = pop(); if (_closed[ci] === _run) continue; _closed[ci] = _run;
     const cx = ci % MAP_W, cy = (ci / MAP_W) | 0;
     if (isGoal(cx, cy)) { const out = []; let i = ci; while (i !== si && i !== -1) { out.push([i % MAP_W + 0.5, ((i / MAP_W) | 0) + 0.5]); i = _from[i]; } return out.reverse(); }
+    const pavement = roads && state.buildings.get(state.map.occ[ci]);
+    const travelCost = pavement?.type === 'road' && pavement.road && pavement.owner === owner ? lower : 1;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       if (!dx && !dy) continue;
       const nx = cx + dx, ny = cy + dy, c = tileCost(state, nx, ny, owner, breach, climb); if (!c) continue;
@@ -432,7 +437,7 @@ export function findPath(state, sx, sy, tx, ty, opts = {}) {
       if (!walk45 && dx && dy && (!tileCost(state, cx + dx, cy, owner, breach, climb) || !tileCost(state, cx, cy + dy, owner, breach, climb))) continue;
       if (climb && !walk45 && (!canClimb(state, cx, cy, nx, ny, owner) || (dx && dy && (!canClimb(state, cx, cy, cx + dx, cy, owner) || !canClimb(state, cx, cy, cx, cy + dy, owner))))) continue;
       const ni = idx(nx, ny); if (_closed[ni] === _run) continue;
-      const g = _g[ci] + c * (dx && dy ? 1.414 : 1);
+      const g = _g[ci] + c * travelCost * (dx && dy ? 1.414 : 1);
       if (_stamp[ni] !== _run || g < _g[ni]) { _g[ni] = g; _from[ni] = ci; _stamp[ni] = _run; push(g + hx(nx, ny), ni); }
     }
   }

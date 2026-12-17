@@ -1,3 +1,5 @@
+import { census, commerceRate, finishMarketMonth, localProduction, recordTrade, season, spoil, stepDevelopment, taxes } from './town.js';
+import { updateWater, waterFor, housing } from './water.js';
 // Economy: workers, production chains, food / tax / popularity, immigration, trade, advisor.
 // Owns every unit of kind 'peasant', for both lords: the rival's workers run the same state machines, but draw on and
 // deliver to state.ai.res and come out of the red keep (see aiStaffing). Private data lives in state.eco / state.ai and
@@ -90,7 +92,7 @@ export function farmFields(b) {
   b.fields = f; return f;
 }
 function growFields(state, dt) {
-  for (const b of state.buildings.values()) if (BUILDINGS[b.type] && BUILDINGS[b.type].fields) for (const fl of farmFields(b)) if (fl.g < 1) fl.g = Math.min(1, fl.g + dt / fieldGrow(b) * (b.irrigated ? IRR.farmBoost : 1) * (1 + RESEARCH.farming.per * rlvl(state, b.owner, 'farming')));
+  for (const b of state.buildings.values()) if (BUILDINGS[b.type] && BUILDINGS[b.type].fields) for (const fl of farmFields(b)) if (fl.g < 1) fl.g = Math.min(1, fl.g + dt / fieldGrow(b) * localProduction(state, b) * (b.irrigated ? IRR.farmBoost : 1) * (1 + RESEARCH.farming.per * rlvl(state, b.owner, 'farming')));
 }
 const GATHER = new Set(['woodcutter', 'quarry', 'datefarm', 'wheatfarm', 'teafarm', 'goatfarm', 'ironmine', 'saltpan', 'fishinghut']);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -103,8 +105,8 @@ function addStock(state, res, n) {
   if (OWN === PLAYER) { state.res[res] = (state.res[res] || 0) + n; return; }
   const ai = AIOF(state); if (!ai) return; const k = aiKey(res); ai.res[k] = (ai.res[k] || 0) + n; (ai.made || (ai.made = {}))[k] = (ai.made[k] || 0) + n;
 }
-const workSpeed = (state, b) => (OWN !== PLAYER && AIOF(state) ? AIOF(state).prod || 1 : 1 - FEAR.work * (state.joy || 0)) * (storming(state) ? DESERT.stormWork : 1) * (b && b.irrigated ? IRR.farmBoost : 1) // irrigated farms work faster
-  * (b ? 1 + (RESEARCH_FOOD[b.type] ? RESEARCH.farming.per * rlvl(state, OWN, 'farming') : RESEARCH_TOOLS[b.type] ? RESEARCH.tools.per * rlvl(state, OWN, 'tools') : 0) : 1); // observatory research
+export const workSpeed = (state, b) => localProduction(state, b) * (isHuman(state, b.owner) ? 1 - FEAR.work * (state.joy || 0) : state.ais?.[b.owner]?.prod || 1) * (storming(state) ? DESERT.stormWork : 1) * (b && b.irrigated ? IRR.farmBoost : 1) // irrigated farms work faster
+  * (b ? 1 + (RESEARCH_FOOD[b.type] ? RESEARCH.farming.per * rlvl(state, b.owner, 'farming') : RESEARCH_TOOLS[b.type] ? RESEARCH.tools.per * rlvl(state, b.owner, 'tools') : 0) : 1); // observatory research
 
 // ---------------------------------------------------------------- init / public API
 export function initEconomy(state) { for (const o of humansOf(state)) asHuman(state, o, () => initTown(state)); }
@@ -117,15 +119,23 @@ function initTown(state) {
   };
   recount(state);
 }
-export function setTax(state, n) { state.pop.tax = clamp(Math.round(Number(n) || 0), -2, 3); }
+export function setTax(state, n) { delete state.pop.levies; state.pop.tax = clamp(Math.round(Number(n) || 0), -2, 3); }
 export function setRations(state, n) { state.pop.rations = clamp(Math.round(Number(n) || 0), 0, 3); }
 
 // [buy, sell] per lot of 5; the Trading Domes make every trade better
 export function tradePrice(state, res) {
-  const p = PRICES[res]; if (!p) return null;
-  const bz = hasBuilding(state, 'bazaar'), bk = RESEARCH.trade.per * rlvl(state, PLAYER, 'trade'); // university bookkeeping
-  const buy = Math.max(2, Math.round(p[0] * (bz ? BAZAAR_TRADE.buy : 1) * (1 - bk)));
-  return [buy, Math.min(buy - 1, Math.round(p[1] * (bz ? BAZAAR_TRADE.sell : 1) * (1 + bk)))]; // selling never pays what buying costs, whatever the bonuses
+  if (typeof res !== 'string' || !Object.hasOwn(PRICES, res)) return null;
+  const p = PRICES[res], bz = hasBuilding(state, 'bazaar');
+  const bk = RESEARCH.trade.per * rlvl(state, PLAYER, 'trade');
+  const pact = state.eco.tradePacts ? .04 : 0;
+  const market = commerceRate(state, res);
+  // Pressure changes immediately after a purchase. Keep the highest bid
+  // below the lowest ask of this session, even with every discount stacked.
+  const ask = p[0] * (bz ? BAZAAR_TRADE.buy : 1) * (1 - bk - pact);
+  const buy = Math.max(2, Math.round(ask * market));
+  const bid = p[1] * (bz ? BAZAAR_TRADE.sell : 1) * (1 + bk + pact) * market;
+  const floor = Math.round(ask * market / (1 + (state.eco.demand?.[res] || 0)) * .84);
+  return [buy, Math.max(1, Math.min(buy - 1, floor - 1, Math.round(bid)))];
 }
 // the Trading Domes' caravan (one a season, every BAZAAR_TRADE.caravanEvery months): it buys a share of what you hold beyond a reserve (weapons stay in the armoury),
 // at the domes' prices
@@ -161,6 +171,7 @@ export function trade(state, res, amount) {
     if ((state.res[res] || 0) < -amount) return { ok: false, reason: 'Not enough ' + res };
     state.res[res] += amount; state.res.gold += price[1] * lots;
   }
+  recordTrade(state, res, amount);
   return { ok: true };
 }
 
@@ -198,13 +209,16 @@ function travel(state, u, dt, tx, ty, opts) {
   if (u.path) {
     const p = u.path[u.pathI];
     if (p && !tileCost(state, Math.floor(p[0]), Math.floor(p[1]), OWN)) { u.path = null; u.anim = 'idle'; return 0; } // route got blocked: re-path next tick
-    if (moveAlong(u, dt, SPEED)) { u.arrived = true; return 1; }
+    const tile = state.map.occ[(u.y | 0) * MAP_W + (u.x | 0)];
+    const paving = tile && state.buildings.get(tile);
+    const pace = paving?.type === 'road' && paving.road && paving.owner === OWN ? SPEED * 1.35 : SPEED;
+    if (moveAlong(u, dt, pace)) { u.arrived = true; return 1; }
     return 0;
   }
   if (!u.inside && !tileCost(state, Math.floor(u.x), Math.floor(u.y), OWN)) { // stuck on a blocked tile (a building went up on his doorstep): step off it
     const free = freeTileNear(state, u.x, u.y); if (free) { u.x = free[0]; u.y = free[1]; }
   }
-  const p = findPath(state, u.x, u.y, tx, ty, OWN === PLAYER ? opts : Object.assign({ owner: OWN }, opts));
+  const p = findPath(state, u.x, u.y, tx, ty, { owner: OWN, porter: true, ...opts });
   if (!p) { u.wait = ECO.retry + rand(state) * 2; u.anim = 'idle'; u.fails = (u.fails || 0) + 1; return -1; }
   u.fails = 0;
   if (!p.length) { u.arrived = true; return 1; }
@@ -576,7 +590,7 @@ function recount(state) {
   for (const b of state.buildings.values()) {
     if (b.owner !== PLAYER) continue;
     const def = BUILDINGS[b.type];
-    if (def.housing) max += def.housing;
+    if (def.housing) max += housing(b);
     if (def.workers && b.worker && state.units.has(b.worker)) workers++;
   }
   state.pop.max = max; state.eco.workers = workers; state.pop.workers = workers;
@@ -629,14 +643,18 @@ function factors(state, n, plan) {
   list.push({ label: plan.ratio < 1 ? (plan.eat > 0 ? 'Food (running short)' : 'Food (none left)') : `Food (${ECO.rationLabel[r]})`, value: food });
   list.push({ label: plan.kinds > 1 ? `Food variety (${plan.kinds} kinds)` : 'Food variety', value: Math.max(0, plan.kinds - 1) * ECO.varietyPop });
   const tax = clamp(pop.tax | 0, -2, 3);
-  list.push({ label: `Tax (${ECO.taxLabel[tax]})`, value: ECO.taxPop[tax] });
+  list.push({ label: pop.levies ? 'Taxes by occupation' : `Tax (${ECO.taxLabel[tax]})`, value: pop.levies ? taxes(state, ECO).mood : ECO.taxPop[tax] });
+  const city = state.eco.society;
+  if (city && (city.quality >= 65 || city.health < 36)) list.push({ label: 'Living conditions', value: city.health < 36 ? -2 : 1 });
   list.push({ label: n > pop.max ? 'Housing (overcrowded)' : 'Housing', value: n > pop.max ? ECO.crowdPop : 0 });
   let chapels = 0, cath = 0; for (const b of state.buildings.values()) if (b.owner === PLAYER) { if (b.type === 'chapel') chapels++; else if (b.type === 'cathedral') cath++; }
   const served = chapels * ECO.chapelServes + cath * ECO.cathedralServes;
   list.push({ label: 'Faith', value: served ? Math.max(1, Math.round(ECO.faithPop * Math.min(1, served / Math.max(1, n)))) : 0 });
   if (cath) list.push({ label: 'Cathedral feasts', value: ECO.cathedralPop });
-  let wells = 0, baths = 0; for (const b of state.buildings.values()) if (b.owner === PLAYER) { if (b.type === 'well') wells++; else if (b.type === 'bathhouse') baths++; }
-  if (wells) list.push({ label: 'Fresh water', value: wells * ECO.wellServes >= n ? ECO.waterPop : 1 });
+  let wells = 0, baths = 0; for (const b of state.buildings.values()) if (b.owner === PLAYER) { if (b.type === 'well') wells++; else if (b.type === 'bathhouse' && b.pressure >= 15) baths++; }
+  const water = waterFor(state);
+  if (water && water.domestic < .65 && n > 8) list.push({ label: 'Water shortage', value: water.domestic < .35 ? -4 : -2 });
+  else if (wells || water?.reserves) list.push({ label: 'Fresh water', value: !water || water.domestic >= .95 ? ECO.waterPop : 1 });
   if (baths) { const paid = Math.min(baths, Math.floor((state.res.gold || 0) / BUILDINGS.bathhouse.upkeep)); list.push({ label: paid < baths ? 'Bathhouses (unpaid)' : 'Bathhouses', value: Math.min(ECO.bathMax, paid * ECO.bathPop) }); }
   if (state.joy) list.push({ label: state.joy > 0 ? 'Gardens' : 'Dungeons (fear)', value: state.joy * FEAR.pop });
   const tea = teaService(state, n, false);
@@ -652,7 +670,7 @@ function factors(state, n, plan) {
 }
 
 // gold a month at the present tax: working people pay, the idle do not; gifts go to everyone
-export function taxIncome(state) { const t = clamp(state.pop.tax | 0, -2, 3); return Math.round((t > 0 ? state.eco.workers || 0 : population(state)) * ECO.taxGold[t]); }
+export function taxIncome(state) { return taxes(state, ECO).gold; }
 // what weighs most on the people's mood right now, in words: 'average taxes (-3), not enough food (-5)'
 function grievances(list) {
   const bad = list.filter((f) => f.value < 0).sort((a, b) => a.value - b.value).slice(0, 2);
@@ -675,12 +693,13 @@ function regrowPalms(state) {
 function monthly(state) {
   if (PLAYER === humansOf(state)[0]) greenDesert(state); // the sand along watered canals turns green (once, however many play)
   const eco = state.eco, pop = state.pop, res = state.res, n = population(state);
-  const plan = foodPlan(state, n), f = factors(state, n, plan);
+  const plan = foodPlan(state, n);
+  const report = census(state, PLAYER, plan), f = factors(state, n, plan);
   // eat
   for (const k in plan.eats) res[k] -= plan.eats[k];
   teaService(state, n, true); // the chaikhanas pour this month's tea
   // bathhouse upkeep
-  let baths = 0; for (const b of state.buildings.values()) if (b.owner === PLAYER && b.type === 'bathhouse') baths++;
+  let baths = 0; for (const b of state.buildings.values()) if (b.owner === PLAYER && b.type === 'bathhouse' && b.pressure >= 15) baths++;
   if (baths) res.gold = Math.max(0, res.gold - Math.min(baths, Math.floor(res.gold / BUILDINGS.bathhouse.upkeep)) * BUILDINGS.bathhouse.upkeep);
   if (hasBuilding(state, 'shahizinda')) res.gold += ECO.shrineGold; // pilgrims' offerings
   if (hasBuilding(state, 'madrasa')) res.gold += ECO.madrasaGold; // the madrasa's endowment (waqf)
@@ -696,13 +715,16 @@ function monthly(state) {
   const tax = clamp(pop.tax | 0, -2, 3);
   let gold = taxIncome(state);
   if (gold < 0 && res.gold < -gold) { // cannot afford the gifts
-    gold = 0; pop.tax = 0; f.total += ECO.taxPop[0] - ECO.taxPop[tax];
+    const previous = pop.levies ? taxes(state, ECO).mood : ECO.taxPop[tax];
+    gold = 0; setTax(state, 0); f.total += ECO.taxPop[0] - previous;
     pushMsg(state, 'The treasury is empty - gifts to the people have stopped.', 'warn');
   }
   res.gold += gold;
   pop.popularity = clamp(pop.popularity + f.total, 0, 100);
+  const spoiled = spoil(state);
   state.month++;
-  eco.lastMonth = { month: state.month, pop: n, ate: plan.eat, gold, delta: f.total, produced: eco.produced };
+  finishMarketMonth(state);
+  eco.lastMonth = { season: season(state), spoiled, diet: report.diet, month: state.month, pop: n, ate: plan.eat, gold, delta: f.total, produced: eco.produced };
   eco.produced = {};
   emit(state, { type: 'month' });
   // advisor
@@ -724,7 +746,7 @@ function migration(state, dt) {
     if (eco.fed !== undefined && eco.fed < ECO.hungerStop) { eco.immT = 0; return; } // word of the hunger travels: nobody new comes
     if (!campSafe(state)) return; // newcomers wait until the square is clear
     if (n + eco.arriving >= pop.max) { eco.immT = Math.min(eco.immT, 1); return; }
-    eco.immT += dt;
+    eco.immT += dt * (.83 + (eco.society?.quality ?? 45) * .0038) * (.77 + .23 * (waterFor(state)?.domestic ?? 1));
     const every = (ECO.immSlow + (ECO.immFast - ECO.immSlow) * (p - 50) / 50) / (hasBuilding(state, 'shahizinda') ? MONUMENTS.shahizinda.immigrate : 1); // pilgrims settle
     if (eco.immT < every) return;
     eco.immT = 0;
@@ -753,9 +775,18 @@ function leaveTown(state) { // one person goes: an idle one, else a worker walks
 export function stepEconomy(state, dt) {
   if (!state.eco || !state.eco.homing) initEconomy(state);
   const H = humansOf(state).filter((o) => !state.humans || alive(state, o)); // online, a fallen player has no town left to run
-  state.irrT = (state.irrT || 0) - dt; if (state.irrT <= 0) { state.irrT = 1; updateIrrigation(state); regrowPalms(state); } // water through the canals, palms growing back
+  stepDevelopment(state, dt);
+  state.irrT = (state.irrT || 0) - dt;
+  state.flowTime = (state.flowTime || 0) + dt;
+  if (state.irrT < 1e-8) {
+    state.irrT = 1; updateIrrigation(state); updateWater(state, state.flowTime);
+    state.flowTime = 0; regrowPalms(state);
+  }
   for (const o of H) asHuman(state, o, () => { if (!(state.pop.idle >= 0)) state.pop.idle = 0; OWN = PLAYER; staffing(state); });
-  if (state.ais) for (const ai of state.ais) if (ai) { OWN = ai.owner; aiStaffing(state, dt); }
+  if (state.ais) for (const ai of state.ais) if (ai) {
+    OWN = ai.owner; aiStaffing(state, dt);
+    if ((ai.censusAt || 0) <= state.time) { census(state, ai.owner); ai.censusAt = state.time + MONTH_SECONDS; }
+  }
 
   const arriving = {};
   for (const u of state.units.values()) {

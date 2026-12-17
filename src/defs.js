@@ -71,6 +71,9 @@ export const BUILDINGS = {
   bridge:     { label: 'Bridge', cat: 'food', w: 1, h: 1, hp: 300, cost: { wood: 10, stone: 4 }, needs: 'onCanal', desc: 'A sandstone footbridge laid over one of your canals. A dug canal cannot be crossed on foot - peasants and soldiers walk round it or over a bridge (enemies use your bridges too, or fill the canal in).' },
   hovel:      { label: 'Hovel',       cat: 'town',     w: 2, h: 2, hp: 200,  cost: { wood: 10 }, housing: 8, desc: 'Houses 8 more people.' },
   chapel:     { label: 'Chapel',      cat: 'town',     w: 2, h: 2, hp: 400,  cost: { stone: 15, gold: 50 }, desc: 'Faith raises popularity.' },
+  road:       { label: 'Paved Road', cat: 'town', w: 1, h: 1, hp: 100, drag: true, passable: 'all', cost: { gold: 1 }, desc: 'Connect workshops and homes to stores, markets or the keep. Porters move 35% faster on a connected road.' },
+  aqueduct:   { label: 'Aqueduct', cat: 'town', w: 1, h: 1, hp: 280, drag: true, passable: 'all', cost: { stone: 2 }, desc: 'Drag stone arches from a well, reservoir, flowing canal or river. Head falls with distance. People can pass beneath the arches.' },
+  reservoir:  { label: 'Cistern', cat: 'town', w: 2, h: 2, hp: 680, cost: { stone: 25, wood: 8, gold: 30 }, desc: 'A raised reservoir. Stores up to 100 measures of surplus water, renews pressure and supplies nearby districts when a line is cut.' },
   well:       { label: 'Well',        cat: 'town',     w: 1, h: 1, hp: 200,  cost: { stone: 8 }, desc: 'Fresh water for 20 people raises popularity, and buckets for the fire: wells put out burning buildings within 10 tiles.' },
   // the mood of the streets (realm.js FEAR): a garden lifts it, a dungeon presses it down
   garden:     { label: 'Garden',      cat: 'town',     w: 2, h: 2, hp: 150,  cost: { wood: 10, gold: 60 }, desc: 'Roses, cypresses and a fountain. +1 popularity a month and your soldiers strike 3% harder, but people work 4% slower. Up to five count; a dungeon cancels one out.' },
@@ -227,6 +230,12 @@ export const RESEARCH = {
     desc: 'Cool, sealed vaults under the granaries: each granary holds 25% more food per level.' },
   racks:     { label: 'Weapon Racks', site: 'university', store: 'armoury', levels: 2, per: 0.5, cost: [{ wood: 40, iron: 10, gold: 100 }, { wood: 80, iron: 20, gold: 200 }], time: [35, 50],
     desc: 'The armouries are fitted with racks and chests: each holds 50% more bows, spears and swords per level.' },
+  hydraulics: { label: 'Hydraulic Engineering', site: 'university', requires: 'masonry', levels: 2, per: .12, cost: [{ stone: 35, gold: 105 }, { stone: 60, iron: 10, gold: 200 }], time: [40, 65],
+    desc: 'Each level increases well and intake capacity by 12% and reduces pressure loss along aqueducts.' },
+  rotation: { label: 'Crop Rotation', site: 'university', requires: 'farming', levels: 2, per: .35, cost: [{ wheat: 12, gold: 85 }, { wheat: 25, gold: 150 }], time: [35, 55],
+    desc: 'Each level recovers 35% of the seasonal harvest penalty. Farms retain peak-season bonuses.' },
+  drill: { label: 'Royal Drill', site: 'observatory', requires: 'armour', levels: 2, per: .12, cost: [{ gold: 100, iron: 4 }, { gold: 170, iron: 10 }], time: [40, 60],
+    desc: 'Close-order drill reduces the fatigue of marching and fighting by 12% per level.' },
   medicine:  { label: 'Canon of Medicine', site: 'university', levels: 2, per: 0.3, cost: [{ wood: 30, gold: 140 }, { wood: 60, gold: 260 }], time: [45, 65],
     desc: 'Ibn Sina\'s Canon is taught to your healers: hakims and dervishes heal 30% more per level.' },
 };
