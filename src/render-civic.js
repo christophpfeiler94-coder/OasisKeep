@@ -1,5 +1,6 @@
+import { daylight } from './light-field.js';
 import { construction } from './street-life.js';
-import { waves } from './render-water.js';
+import { waves, liquid, dielectric, waterNormal, viewNormal } from './render-water.js';
 import { masonryMaterial } from './building-detail.js';
 import { shelterBake } from './occlusion.js';
 import * as THREE from 'three';
@@ -19,13 +20,16 @@ const make = { paving, kerb, pier, span, chute, stopEnd, reservoir, frontage, ga
 function civicWater(clock) {
   // The channels share a world-space phase, so the water doesn't restart at
   // a bend. Three's node compiler emits GLSL ES and WGSL from this material.
-  const mat = new THREE.MeshStandardNodeMaterial({ roughness: .23, metalness: .07 });
+  const mat = liquid();
   const p = positionWorld, d = cameraPosition.sub(p), t = clock.mul(1.7);
   const q = waves(p.xz.mul(2.7),t,smoothstep(3,19,length(d)).oneMinus());
-  const a = q.z.sub(.5).mul(1.8);
-  const spec = smoothstep(.096,.144,q.x.add(q.y.mul(.37))).mul(smoothstep(3,23,length(d)).oneMinus());
-  const sky = d.normalize().y.oneMinus().pow(3);
-  mat.colorNode = mix(vec3(.017,.30,.34), vec3(.24,.81,.82), a.mul(.12).add(.24).add(sky.mul(.7))).add(spec.mul(.26));
+  const N=waterNormal(q.xy.mul(.73)),V=d.normalize();
+  mat.normalNode=viewNormal(N);
+  const f=dielectric(N,V);
+  const tile=mix(vec3(.018,.21,.23),vec3(.15,.43,.39),q.z.mul(.47).add(.19));
+  const gleam=mix(vec3(.13,.41,.62),vec3(.89,.82,.62),V.y.oneMinus());
+  mat.colorNode=tile.mul(f.oneMinus());
+  mat.emissiveNode=gleam.mul(f).mul(daylight.mul(.91).add(.09));
   return mat;
 }
 

@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { textureBudget, textureRequests, TERRAIN_LAYERS } from '../src/render-quality.js';
+import { waveField } from '../src/wave-field.js';
+
+test('capillary field is reproducible and conserves refracted light',()=>{
+  const data=waveField(128);
+  assert.deepEqual(data,waveField(128));
+  const density=data.filter((c,i)=>i%4===2);
+  const mean=density.reduce((a,b)=>a+b)/density.length;
+  assert.ok(mean>65 && mean<74);
+  assert.ok(density.some(x=>x>200) && density.some(x=>x<10));
+});
+test('resolution changes use hysteresis and an upper memory bound',()=>{
+  assert.equal(textureBudget(71,false,false),0);
+  assert.equal(textureBudget(71,false,false,6),6);
+  assert.equal(textureBudget(120,false,false,9),9);
+  assert.equal(textureBudget(500,true,true,9),0);
+  assert.equal(textureBudget(30,false,true),11);
+  const w=32,h=32,a=new Uint8Array(4*w*h),b=new Uint8Array(a.length);
+  for(let i=0;i<w*h;i++) {
+    if(i%w<12) a[4*i]=255;
+    else if(i%w>22) {a[4*i+3]=255;a[4*i+2]=255;}
+    b[4*i]=120;
+  }
+  let cam={x:5,y:16,dist:4};
+  assert.deepEqual(textureRequests(6,cam,a,b,w,h),['sand','grass','road']);
+  cam.x=27;
+  assert.deepEqual(textureRequests(6,cam,a,b,w,h),['sand','water','mud']);
+  assert.deepEqual(textureRequests(0,cam,a,b,w,h),[]);
+});
+test('every shipping tile includes a preview and surface data, and metadata records the actual size',async()=>{
+  for(const name of TERRAIN_LAYERS) {
+    const file=new URL('../assets/materials/'+name,import.meta.url);
+    const meta=JSON.parse(await readFile(new URL(file.href+'.json'),'utf8'));
+    for(const suffix of ['','-small','-surface']){
+      const webp=await readFile(new URL(file.href+suffix+'.webp'));
+      assert.equal(webp.subarray(8,12).toString(),'WEBP');
+      const fmt=webp.subarray(12,16).toString();
+      const w=fmt==='VP8X'?webp.readUIntLE(24,3)+1:webp.readUInt16LE(26)&16383;
+      const h=fmt==='VP8X'?webp.readUIntLE(27,3)+1:webp.readUInt16LE(28)&16383;
+      assert.equal(w,h);
+      assert.equal(w,suffix?Math.min(512,meta.size):meta.size);
+    }
+    assert.ok(meta.size>=256 && meta.size<=4096);
+  }
+});

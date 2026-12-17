@@ -4,14 +4,19 @@
 import * as THREE from 'three';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { Fn, uniform, pass, vec2, vec3, vec4, float, dot, mix, abs, clamp, max,
-  pow, smoothstep, saturation, screenUV, perspectiveDepthToViewZ } from 'three/tsl';
+  pow, min, smoothstep, saturation, screenUV, perspectiveDepthToViewZ } from 'three/tsl';
 import { aoSettings } from './render-quality.js';
 
 const grade = Fn(([c]) => {
   const wb=c.rgb.mul(vec3(1.035,1,.94)).toVar();
   const lum=dot(wb,vec3(.2126,.7152,.0722));
   const tone=mix(vec3(.95,.98,1.05),vec3(1.035,1,.955),smoothstep(.03,.55,lum));
-  const g=pow(max(wb.mul(tone),vec3(0)),vec3(1/2.2)).sub(.5).mul(1.1).add(.5);
+  // Compress only the shoulder. This retains differences between very
+  // bright sun glints and lit mortar without shifting middle grey.
+  const scene=max(wb.mul(tone),vec3(0));
+  const over=max(scene.sub(.62),vec3(0));
+  const rolloff=min(scene,vec3(.62)).add(over.mul(.35).div(over.add(.35)));
+  const g=pow(rolloff,vec3(1/2.2)).sub(.5).mul(1.075).add(.5);
   const col=saturation(pow(clamp(g,0,1),vec3(2.2)),float(.93));
   const vignette=smoothstep(.42,.9,screenUV.sub(.5).mul(vec2(1.25,1)).length());
   return vec4(col.mul(mix(float(1),float(.8),vignette)),c.a);

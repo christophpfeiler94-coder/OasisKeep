@@ -1,25 +1,23 @@
+import { createMaterials } from './terrain-stream.js';
+import { TERRAIN_LAYERS } from './render-quality.js';
+import { rainAmount } from './building-detail.js';
 import { lamplight, daylight } from './light-field.js';
 import { createWater } from './render-water.js';
 import { createFootprint } from './render-ground.js';
-// Painted ground: tileable textures (ChatGPT terrain sheets W2/W3) blended per tile by a splat map.
+// Tileable terrain materials blended by two control maps, one texel per tile.
 // Sand is the base; grass, rock, shoreline mud, water bed, road and wadi are painted over it with
-// noise-broken soft edges so the 64x64 grid never reads as a chessboard.
+// noise-broken soft edges so the tile grid never reads as a chessboard.
 import * as THREE from 'three';
-import { Fn, If, uniform, texture, positionWorld, normalWorld, cameraPosition, vec2, vec3, vec4, float, mat2, mix, smoothstep, dot, length, max, sin, cos } from 'three/tsl';
+import { Fn, If, int, dFdx, dFdy, normalize, cameraViewMatrix, uniform, texture, positionWorld, normalWorld, cameraPosition, vec2, vec3, vec4, float, mat2, mix, smoothstep, dot, length, max, sin, cos } from 'three/tsl';
 import { MAP_W, MAP_H, TERRAIN } from './defs.js';
 import { mapDef } from './maps.js';
-
-const LAYERS = ['sand', 'grass', 'rock', 'mud', 'water', 'road', 'wadi', 'farm'];
-const FALLBACK = { sand: [226, 164, 92], grass: [104, 120, 40], rock: [196, 134, 76], mud: [150, 104, 60], water: [80, 160, 140], road: [204, 140, 80], wadi: [214, 160, 108], farm: [130, 82, 36] };
-
-function solid(rgb) { const t = new THREE.DataTexture(new Uint8Array([rgb[0], rgb[1], rgb[2], 255]), 1, 1); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; }
 
 function noiseTexture() { // value noise: random texels + linear filtering + repeat
   const N = 128, d = new Uint8Array(N * N * 4); let s = 9781;
   const r = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
   for (let i = 0; i < d.length; i++) d[i] = (r() * 255) | 0;
   const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+  t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return t;
 }
 
 // Tileable height fields made at start-up (no download): R = height, G/B = its slope along x/y (0.5 = flat), A = mask.
@@ -83,96 +81,93 @@ function bezierDist(px, py, a, c, b) {
 
 export function createTerrain(scene) {
   const splatA = new THREE.DataTexture(new Uint8Array(MAP_W * MAP_H * 4), MAP_W, MAP_H); // grass rock mud water
-  const splatB = new THREE.DataTexture(new Uint8Array(MAP_W * MAP_H * 4), MAP_W, MAP_H); // road wadi farm -
+  const splatB = new THREE.DataTexture(new Uint8Array(MAP_W * MAP_H * 4), MAP_W, MAP_H); // road wadi farm signed shore distance
   for (const t of [splatA, splatB]) { t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; }
   // The ground's colour, as a TSL node graph (WebGPU / WebGL 2 through three.js WebGPURenderer): the splat maps blend the
-  // layer textures, noise breaks their edges, dune swells and close-up grain give relief, the lake bed drifts like water.
+  // layer textures, noise breaks their edges, dune swells and close-up grain give relief, the lake has a separate refracting surface.
   const uTime = uniform(0), uDetail = uniform(1);
-  const water = createWater(scene,uTime), footprint = createFootprint();
-  // layer textures: a plain colour until load() has the real ones, then the ground's node graph is built again with them
-  // (TSL copies the texture into each read, and a swapped texture isn't reliably re-bound under WebGPU)
-  const TX = {}, T = {};
-  for (const l of LAYERS) { TX[l] = solid(FALLBACK[l]); T[l] = { sample: (uv) => texture(TX[l], uv) }; }
-  const noiseTex = noiseTexture();
-  const tSplatA = texture(splatA), tSplatB = texture(splatB), tNoise = texture(noiseTex), tDetail = texture(detailTexture()), tDune = texture(duneTexture());
-  const W = float(MAP_W), H = float(MAP_H);
-  const golden = (c) => mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 0.72).mul(vec3(1.05, 1.25, 0.95));
-  const edge = (w, n) => smoothstep(0.32, 0.68, w.add(n.sub(0.5).mul(0.5)));
-  const tile = (t, p, s) => mix(t.sample(p.div(s)).rgb, t.sample(p.div(s * 2.7).add(0.37)).rgb, 0.3);
-  const groundColor = Fn(() => {
-    const p = positionWorld.xz, suv = p.div(vec2(W, H));
-    const A = tSplatA.sample(suv), B = tSplatB.sample(suv);
-    const n1 = tNoise.sample(p.mul(0.11)).r, n2 = tNoise.sample(p.mul(0.43)).g, nm = tNoise.sample(p.mul(0.025)).b;
-    const n = mix(n1, n2, 0.25);
-    const c = golden(mix(T.sand.sample(p.div(6.0)).rgb, T.sand.sample(p.div(15.0).add(0.37)).rgb, 0.45)).toVar(); // paler, golden sand
-    const sandW = float(1).toVar(), pebW = float(1).toVar();
-    const layer = (w, col, sand = true, peb = false) => { const e = w; c.assign(mix(c, col, e)); if (sand) sandW.mulAssign(float(1).sub(e)); if (peb) pebW.mulAssign(float(1).sub(e)); };
-    layer(edge(B.g, n), golden(tile(T.wadi, p, 3.5)));
-    layer(edge(B.r, n), golden(tile(T.road, p, 3.0)).mul(0.95));
-    layer(edge(A.r, n), tile(T.grass, p, 3.2).mul(1.12), true, true);
-    layer(edge(B.b, n), tile(T.farm, p, 2.5), true, true);
-    layer(edge(A.b, n).mul(0.85), tile(T.mud, p, 3.0));
-    layer(edge(A.g, n), golden(tile(T.rock, p, 3.5)).mul(0.92));
-    const landW = float(1).sub(edge(A.a, n));
-    If(uDetail.greaterThan(0), () => {
-      const SUN = vec2(26.0 / 44.0, -16.0 / 44.0); // the sun stands up-left of the view: slopes facing it are lit
-      // broad dune swells over the open sand, lit by the sun so the desert has relief
-      const du = tDune.sample(vec2(p.x.mul(0.022).add(p.y.mul(0.004)), p.y.mul(0.046).sub(p.x.mul(0.003))));
-      const gu = du.gb.sub(0.5).mul(vec2(1.0, 2.1));
-      c.mulAssign(mix(float(1), du.r.mul(0.14).add(0.93).mul(dot(gu, SUN).mul(0.2).add(1)), sandW.mul(landW)));
-      // close-up grain, ripples and pebbles; fades out with distance where it would only shimmer
-      const fd = float(1).sub(smoothstep(40.0, 110.0, length(positionWorld.sub(cameraPosition)))).mul(landW).mul(uDetail);
-      If(fd.greaterThan(0), () => {
-        const R = mat2(0.8, -0.6, 0.6, 0.8);
-        const d1 = tDetail.sample(p.mul(0.31)), d2 = tDetail.sample(R.mul(p).mul(0.47).add(0.5));
-        const gd = d1.gb.sub(0.5).add(R.mul(d2.gb.sub(0.5)));
-        const hd = d1.r.add(d2.r).mul(0.5), peb = max(d1.a, d2.a).mul(pebW);
-        const cd = c.mul(hd.mul(0.28).add(0.86)).mul(dot(gd, SUN).mul(mix(0.22, 0.5, peb)).add(1)).toVar();
-        cd.assign(mix(cd, cd.mul(vec3(0.8, 0.76, 0.74)), peb.mul(0.55)));
-        c.assign(mix(c, cd, fd));
-      });
-    });
-    c.assign(footprint.shade(c, suv, n, landW));
-    If(A.a.greaterThan(.025), () => { // the lake bed texture drifts in two crossing layers with a slow wobble, so the light pattern moves like real water
-      const q = p.add(vec2(sin(p.y.mul(1.1).add(uTime.mul(0.9))), cos(p.x.mul(0.9).add(uTime.mul(0.7)))).mul(0.12));
-      const w1 = T.water.sample(q.div(4.0).add(vec2(uTime.mul(0.035), uTime.mul(0.018)))).rgb;
-      const w2 = T.water.sample(q.div(6.3).add(vec2(uTime.mul(-0.024), uTime.mul(0.03))).add(0.37)).rgb;
-      const w = mix(w1, w2, 0.45).add(max(w1.sub(0.55), 0.0).mul(max(w2.sub(0.55), 0.0)).mul(2.5)); // bright where the two caustic nets cross
-      c.assign(mix(c, water.surface(w,A.a,n), edge(A.a, n)));
-    });
-    c.mulAssign(mix(nm.mul(0.2).add(0.9), float(1), float(1).sub(landW))); // large-scale light/dark patches (not on the lake)
-    c.assign(mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 0.88)); // tame the saturation a touch
-    // world-edge rule: the land runs right up to the border, where it breaks off into the cliffs of the diorama below;
-    // the last few tenths of a tile darken a little as the lip of that drop
-    const in_ = positionWorld.x.min(W.sub(positionWorld.x)).min(positionWorld.z.min(H.sub(positionWorld.z)));
-    c.mulAssign(mix(0.62, 1.0, smoothstep(0.0, 0.6, in_)));
-    return vec4(c, 1.0);
+  const footprint = createFootprint();
+  const materials=createMaterials(), T=materials.textures;
+  const noiseTex=noiseTexture();
+  const tSplatA=texture(splatA),tSplatB=texture(splatB),tNoise=texture(noiseTex);
+  const tDetail=texture(detailTexture()),tDune=texture(duneTexture());
+  const water=createWater(scene,uTime,tSplatB,T.water,T.sand);
+  const W=float(MAP_W), H=float(MAP_H);
+  const p=positionWorld.xz, suv=p.div(vec2(W,H));
+  const A=tSplatA.sample(suv), B=tSplatB.sample(suv);
+  const n1=tNoise.sample(p.mul(.093)).r,n2=tNoise.sample(p.mul(.392)).g;
+  const n=mix(n1,n2,.29),nm=tNoise.sample(p.mul(.009)).b;
+  const damp=smoothstep(-.46,.01,B.a.sub(.5).mul(8).add(n.sub(.5).mul(.17)));
+  const landW=smoothstep(.33,.69,A.a).oneMinus();
+  const edge=w=>smoothstep(.31,.69,w.add(n.sub(.5).mul(.46)));
+  const uvScale={sand:6,wadi:3.5,road:3,grass:3.2,mud:3,rock:3.5,farm:2.5};
+  const coats=[['wadi',edge(B.g)],['road',edge(B.r)],['grass',edge(A.r)],
+    ['mud',edge(A.b)],['rock',edge(A.g)]];
+  const sandW=coats.reduce((k,[,e])=>k.mul(e.oneMinus()),float(1)).mul(landW);
+  const ridge=tDune.sample(vec2(p.x.mul(.022).add(p.y.mul(.004)),p.y.mul(.046).sub(p.x.mul(.003))));
+  const ripplePhase=p.x.mul(12.4).add(p.y.mul(21.3)).add(sin(p.x.mul(4.2).sub(p.y.mul(1.7))).mul(.73))
+    .add(sin(p.x.mul(1.1).add(p.y.mul(.63))).mul(2.4)).add(ridge.r.mul(4.1));
+  const fine=smoothstep(.016,.073,max(length(dFdx(p)),length(dFdy(p)))).oneMinus().mul(uDetail);
+  const windward=smoothstep(.25,.78,ridge.r).mul(fine);
+  const ripple=sin(ripplePhase).mul(.73).add(sin(ripplePhase.mul(2)).mul(.27)).mul(windward);
+  const mixed=(key)=>{
+    const uv=p.div(uvScale[key]);
+    const base=T[key].sample(uv).rgb;
+    const overlay=T[key].sample(mat2(.8,-.6,.6,.8).mul(uv).mul(.53).add(.39)).rgb;
+    return mix(base,overlay,nm.mul(.25).add(.08));
+  };
+  const desert=mixed('sand').mul(vec3(1.025,1,.97));
+  const detail=tDetail.sample(p.mul(.41));
+  const sandColour=desert.mul(ridge.r.mul(.19).add(.915)).mul(ripple.mul(.059).add(1))
+    .mul(detail.r.sub(.5).mul(.215).sub(detail.a.mul(.17)).mul(fine).add(1));
+  const groundColor=Fn(()=>{
+    const c=sandColour.toVar();
+    for(const [key,e] of coats)c.assign(mix(c,mixed(key),e));
+    c.assign(footprint.shade(c,suv,n,landW));
+    const gravel=T.water.sample(p.mul(.82)).rgb;
+    c.assign(mix(c,mix(c.mul(.64),gravel.mul(.79),smoothstep(-.21,.06,B.a.sub(.5).mul(8))),damp));
+    const shade=nm.mul(.24).add(.88).mul(rainAmount.mul(.18).oneMinus());
+    c.mulAssign(mix(float(1),shade,landW));
+    const inset=p.x.min(W.sub(p.x)).min(p.y.min(H.sub(p.y)));
+    return vec4(c.mul(mix(.62,1,smoothstep(0,.6,inset))),1);
   });
-  const mat = new THREE.MeshLambertNodeMaterial({ color: 0xffffff });
-  mat.emissiveNode = lamplight().mul(.68);
-  mat.colorNode = groundColor();
-  // dunes: real shapes on the flat ground, coloured with the open ground's own sand by world position, so where a dune's
-  // foot runs out into the plain there is no edge to see. Their slopes catch the sun through their own normals.
-  const sandColor = Fn(() => {
-    const p = positionWorld.xz, nm = tNoise.sample(p.mul(0.025)).b, SUN = vec2(26.0 / 44.0, -16.0 / 44.0);
-    const c = golden(mix(T.sand.sample(p.div(6.0)).rgb, T.sand.sample(p.div(15.0).add(0.37)).rgb, 0.45)).toVar();
-    If(uDetail.greaterThan(0), () => { // the same swells and ripples as the open sand, so a dune's foot runs out into the plain unseen
-      const du = tDune.sample(vec2(p.x.mul(0.022).add(p.y.mul(0.004)), p.y.mul(0.046).sub(p.x.mul(0.003))));
-      c.mulAssign(du.r.mul(0.14).add(0.93).mul(dot(du.gb.sub(0.5).mul(vec2(1.0, 2.1)), SUN).mul(0.2).add(1)));
-      const fd = float(1).sub(smoothstep(40.0, 110.0, length(positionWorld.sub(cameraPosition)))).mul(uDetail);
-      If(fd.greaterThan(0), () => {
-        const R = mat2(0.8, -0.6, 0.6, 0.8), d1 = tDetail.sample(p.mul(0.31)), d2 = tDetail.sample(R.mul(p).mul(0.47).add(0.5));
-        const gd = d1.gb.sub(0.5).add(R.mul(d2.gb.sub(0.5))), hd = d1.r.add(d2.r).mul(0.5);
-        c.assign(mix(c, c.mul(hd.mul(0.28).add(0.86)).mul(dot(gd, SUN).mul(0.22).add(1)), fd));
-      });
+
+  // One array binding contains tangent XY, perceptual roughness and AO.
+  // Choose the dominant layer, fading the normal slope at blend boundaries.
+  // This keeps the shadowed shader within WebGL 2's 16-sampler minimum.
+  const surface=Fn(()=>{
+    const id=int(0).toVar(),scale=float(uvScale.sand).toVar();
+    for(const [key,e] of coats)If(e.greaterThan(.5),()=>{
+      id.assign(int(TERRAIN_LAYERS.indexOf(key)));scale.assign(uvScale[key]);
     });
-    c.mulAssign(nm.mul(0.2).add(0.9));
-    c.assign(mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 0.88));
-    return vec4(c, 1.0);
-  });
-  const duneMat = new THREE.MeshLambertNodeMaterial({ color: 0xffffff });
-  duneMat.colorNode = sandColor();
-  duneMat.emissiveNode = duneMat.colorNode.rgb.mul(float(1).sub(normalWorld.y)).mul(vec3(1.04, 0.97, 0.88)).mul(daylight.mul(.85).add(.15)); // light bounced off the plain onto the steep faces only (the flat foot must match the ground): slip faces stay warm sand
+    return materials.props(id,p.div(scale));
+  })();
+  const mapN=surface.rg.sub(128/255).mul(.94);
+  const swells=ridge.gb.sub(.5).mul(vec2(-.21,-.37));
+  const engraving=detail.gb.sub(.5).mul(fine).mul(-.14);
+  const crest=cos(ripplePhase).mul(windward).mul(vec2(-.033,-.055));
+  const blend=coats.reduce((k,[,e])=>k.mul(e.mul(e.oneMinus()).mul(2).oneMinus()),float(1));
+  const slope=mapN.mul(blend).add(swells.add(engraving).add(crest).mul(sandW)).mul(uDetail);
+  const mat=new THREE.MeshStandardNodeMaterial({roughness:.89});
+  mat.emissiveNode=lamplight().mul(.68);
+  mat.colorNode=groundColor();
+  mat.normalNode=normalize(cameraViewMatrix.mul(vec4(slope.x,1,slope.y,0)).xyz);
+  mat.roughnessNode=mix(surface.b.mul(.48).add(.49),float(.33),damp.max(rainAmount.mul(.79)));
+  mat.aoNode=surface.a.mul(.65).add(.35);
+
+  // The foot of a dune meets exactly the same world-space sand pattern.
+  const duneMat=new THREE.MeshStandardNodeMaterial({roughness:.9});
+  duneMat.colorNode=sandColour.mul(nm.mul(.24).add(.88)).mul(rainAmount.mul(.18).oneMinus());
+  duneMat.emissiveNode=duneMat.colorNode.rgb.mul(float(1).sub(normalWorld.y)).mul(vec3(1.04,.97,.88))
+    .mul(daylight.mul(.85).add(.15));
+  const soilMat=new THREE.MeshStandardNodeMaterial();
+  const soil=materials.props('farm',p.div(uvScale.farm));
+  const furrow=p.y.mul(Math.PI*16).add(detail.r.mul(.9));
+  const coarse=soil.rg.sub(.5).mul(.88);
+  soilMat.colorNode=mixed('farm').mul(sin(furrow).mul(.13).mul(fine).add(1));
+  soilMat.normalNode=normalize(cameraViewMatrix.mul(vec4(coarse.x,1,coarse.y.sub(cos(furrow).mul(.19).mul(fine)),0)).xyz);
+  soilMat.roughnessNode=soil.b.mul(.6).add(.22);
+  soilMat.aoNode=soil.a;
 
   const geo = new THREE.PlaneGeometry(MAP_W, MAP_H, MAP_W, MAP_H); geo.rotateX(-Math.PI / 2); geo.translate(MAP_W / 2, 0, MAP_H / 2);
   const ground = new THREE.Mesh(geo, mat); ground.receiveShadow = true; scene.add(ground);
@@ -279,7 +274,7 @@ export function createTerrain(scene) {
     paintCanals(state);
   }
   // irrigation canals in the ground's own textures: a dug trench is shoreline mud (deeper as it is dug), a watered canal
-  // the drifting lake bed under the water, with a muddy bank along it like the oasis shore. Cheap: only the canal tiles
+  // the water surface, with a muddy bank along it like the oasis shore. Cheap: only the canal tiles
   // and their neighbours are touched, over the copy of the full paint.
   let baseA = null;
   function paintCanals(state) {
@@ -295,26 +290,27 @@ export function createTerrain(scene) {
     splatA.needsUpdate = true; water.track(a);
   }
 
-  function shape(state) { // the ground stays flat: the lake is painted on it (the drifting lake-bed texture), not sunk
+  function shape(state) { // Navigation remains at the plane of the bank.
+    water.reset();fieldKey='';
     const pos = geo.attributes.position; for (let i = 0; i < pos.count; i++) pos.setY(i, 0); pos.needsUpdate = true;
   }
 
 
-  // textures ship as one JS module of data URLs (the artifact host serves .js reliably)
-  function load(baseUrl = '../assets/terrain/') {
+  async function load(baseUrl='../assets/terrain/') {
     loadDiorama(baseUrl);
-    return import(baseUrl + 'terrain.js').then((mod) => {
-      const loader = new THREE.TextureLoader();
-      return Promise.all(LAYERS.map((l) => new Promise((res) => {
-        if (!mod.default[l]) return res();
-        loader.load(mod.default[l], (tx) => {
-          tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 16;
-          TX[l] = tx; res();
-        }, undefined, () => res());
-      })));
-    }).then(() => { mat.colorNode = groundColor(); mat.needsUpdate = true; duneMat.colorNode = sandColor(); duneMat.emissiveNode = duneMat.colorNode.rgb.mul(float(1).sub(normalWorld.y)).mul(vec3(1.04, 0.97, 0.88)).mul(daylight.mul(.85).add(.15)); duneMat.needsUpdate = true; })
-      .catch((e) => console.warn('terrain textures failed', e));
+    await materials.load(baseUrl);
   }
-
-  return { water, footprint, ground, skirt, dio, cliff, duneMat, paint, paintCanals, shape, load, setTime(t) { uTime.value = t; }, setDetail(on) { uDetail.value = on ? 1 : 0; } };
+  let fieldKey='';
+  function stream(state,cam,height,low,ultra,now) {
+    const key=state.navVersion+'-'+state.mapVersion;
+    if(fieldKey!==key) {
+      fieldKey=key;
+      const b=splatB.image.data;
+      for(let j=2;j<b.length;j+=4)b[j]=0;
+      for(const field of state.buildings.values())if(field.fields)
+        for(const t of field.fields)b[4*(t.y*MAP_W+t.x)+2]=255;
+    }
+    materials.stream(cam,height,low,ultra,splatA.image.data,splatB.image.data,now);
+  }
+  return { water, materials, soilMat, stream, footprint, ground, skirt, dio, cliff, duneMat, paint, paintCanals, shape, load, setTime(t){uTime.value=t;},setDetail(on){uDetail.value=on?1:0;} };
 }

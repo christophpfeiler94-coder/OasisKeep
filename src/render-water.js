@@ -1,109 +1,239 @@
-// The native fragment functions take the same arguments on both backends.
-// XY holds the surface slope and Z the wave crest. The high frequency ripples
-// fade out in screen space before they can break up into distant white dots.
+// Small gravity waves in world space with dispersive phase speeds. The CPU
+// height field adds impacts and rain. Finer capillaries are filtered in screen
+// space to avoid distant glitter. Both backends use the same wave spectrum.
 import * as THREE from 'three';
-import { Fn, glslFn, wgslFn, uniform, positionWorld, cameraPosition, screenUV, texture,
-  vec3, float, mix, clamp, smoothstep, length, normalize, dot, sin, dFdx, dFdy, max } from 'three/tsl';
+import { Fn, glslFn, wgslFn, uniform, positionWorld, positionGeometry, cameraPosition, cameraViewMatrix,
+  screenUV, texture, vec2, vec3, vec4, float, mix, clamp, smoothstep, length, normalize,
+  dot, sin, exp, refract, reflect, dFdx, dFdy, max, min, mat2 } from 'three/tsl';
 import { MAP_W, MAP_H } from './defs.js';
+import { daylight, windForce, lamplight } from './light-field.js';
 import { rainAmount } from './building-detail.js';
+import { createRipples, bankDistances } from './water-physics.js';
+import { waveField } from './wave-field.js';
 
 const wavesGL = glslFn(`
 vec3 oasisWaves(vec2 p, float t, float fine) {
-  vec3 a = vec3(dot(p,vec2(4.5,2.1)), dot(p,vec2(-3.2,7.8)), dot(p,vec2(1.7,-2.4))) + vec3(1.5,-1.2,0.82)*t;
-  vec3 b = vec3(21.3*p.x+6.6*p.y, 13.8*p.y-10.7*p.x, 23.5*p.y+7.0*p.x) + t*vec3(2.7,-2.0,1.9) + 1.8*sin(a.yzx);
-  vec3 largeWave = cos(a);
-  vec3 smallWave = fine*cos(b);
-  vec2 slope = largeWave.xy*0.058 + largeWave.zz*vec2(0.041,-0.032) + 0.036*smallWave.xy + 0.014*smallWave.zz;
-  return vec3(slope, 0.5 + 0.22*sin(a.x) + 0.17*sin(a.z) + 0.11*smallWave.y);
+  vec3 a = vec3(dot(p,vec2(4.5,2.1)), dot(p,vec2(-3.2,7.8)), dot(p,vec2(1.7,-2.4))) - vec3(2.42,3.15,1.87)*t;
+  vec3 b = vec3(21.3*p.x+6.6*p.y, 13.8*p.y-10.7*p.x, 23.5*p.y+7.0*p.x) - t*vec3(5.1,-4.54,5.36) + 1.65*sin(a.yzx);
+  vec3 lo = cos(a);
+  vec3 hi = fine*cos(b);
+  vec2 slope = lo.x*vec2(-.031,-.014) + lo.y*vec2(.011,-.027) + lo.z*vec2(-.008,.011)
+             + hi.x*vec2(-.034,-.010) + hi.y*vec2(.011,-.014) + hi.z*vec2(-.004,-.013);
+  return vec3(slope, 0.5 + dot(sin(a), vec3(.22,.118,.15)));
 }
 `);
 const wavesGPU = wgslFn(`
 fn oasisWaves(p: vec2<f32>, t: f32, fine: f32) -> vec3<f32> {
-  let a = vec3<f32>(dot(p,vec2<f32>(4.5,2.1)), dot(p,vec2<f32>(-3.2,7.8)), dot(p,vec2<f32>(1.7,-2.4))) + vec3<f32>(1.5,-1.2,0.82)*t;
-  let b = vec3<f32>(21.3*p.x+6.6*p.y, 13.8*p.y-10.7*p.x, 23.5*p.y+7.0*p.x) + t*vec3<f32>(2.7,-2.0,1.9) + 1.8*sin(a.yzx);
-  let largeWave = cos(a);
-  let smallWave = fine*cos(b);
-  let slope = largeWave.xy*0.058 + largeWave.zz*vec2<f32>(0.041,-0.032) + 0.036*smallWave.xy + 0.014*smallWave.zz;
-  return vec3<f32>(slope, 0.5 + 0.22*sin(a.x) + 0.17*sin(a.z) + 0.11*smallWave.y);
+  let a = vec3<f32>(dot(p,vec2<f32>(4.5,2.1)), dot(p,vec2<f32>(-3.2,7.8)), dot(p,vec2<f32>(1.7,-2.4))) - vec3<f32>(2.42,3.15,1.87)*t;
+  let b = vec3<f32>(21.3*p.x+6.6*p.y, 13.8*p.y-10.7*p.x, 23.5*p.y+7.0*p.x) - t*vec3<f32>(5.1,-4.54,5.36) + 1.65*sin(a.yzx);
+  let lo = cos(a);
+  let hi = fine*cos(b);
+  let slope = lo.x*vec2<f32>(-.031,-.014) + lo.y*vec2<f32>(.011,-.027) + lo.z*vec2<f32>(-.008,.011)
+            + hi.x*vec2<f32>(-.034,-.010) + hi.y*vec2<f32>(.011,-.014) + hi.z*vec2<f32>(-.004,-.013);
+  return vec3<f32>(slope, 0.5 + dot(sin(a), vec3<f32>(.22,.118,.15)));
 }
 `);
 export const waves = Fn(([p,t,fine],{ renderer }) => (renderer.backend.isWebGPUBackend ? wavesGPU : wavesGL)(p,t,fine));
 export const lightDirection = uniform(new THREE.Vector3(-30,32,20).normalize());
-
-export function createWater(scene, time) {
-  const view = new THREE.PerspectiveCamera();
-  const target = new THREE.RenderTarget(4,4,{ depthBuffer:true, samples:0, minFilter:THREE.LinearFilter });
-  target.texture.name = 'Oasis reflection';
-  const reflection = uniform(0);
-  const surface = (bed, shore, variation) => {
-    const p = positionWorld.xz, V = normalize(cameraPosition.sub(positionWorld));
-    const fine = smoothstep(.015,.095,max(length(dFdx(p)),length(dFdy(p)))).oneMinus();
-    const wave = waves(p,time,fine);
-    const slope = wave.xy.mul(rainAmount.mul(.7).add(1));
-    const normal = normalize(vec3(slope.x,1,slope.y));
-    const facing = clamp(dot(normal,V),0,1);
-    const fresnel = facing.oneMinus().pow(4);
-    const half = normalize(lightDirection.add(V));
-    const sun = max(dot(normal,half),0);
-    const sparkle = sun.pow(360).mul(.87).add(sun.pow(48).mul(.09));
-    const sky = mix(vec3(.15,.43,.57),vec3(.85,.76,.55),fresnel);
-    const offset = slope.mul(.038).mul(fine.mul(.58).add(.42));
-    const mirrored = texture(target.texture,clamp(screenUV.flipX().add(offset),.002,.998)).rgb;
-    const reflected = mix(sky, mirrored, reflection);
-    const shallow = smoothstep(.33,.90,shore).oneMinus();
-    const colour = mix(bed.mul(vec3(.88,1.02,1.09)), vec3(.045,.38,.35), .26);
-    const pool = mix(colour, reflected, fresnel.mul(.45).add(.23)).mul(wave.z.mul(.1).add(.96));
-    const edge = shore.sub(.47).sub(variation.sub(.5).mul(.15)).sub(wave.z.mul(.103));
-    const foam = smoothstep(0,.083,edge.abs()).oneMinus().mul(wave.z.mul(.46).add(.16));
-    const swell = sin(shore.mul(34).sub(time.mul(2.5)).add(wave.z)).mul(.045).mul(shallow);
-    return mix(pool,vec3(.83,.94,.79),foam.add(swell)).add(vec3(1,.91,.66).mul(sparkle));
-  };
-  const tiles = [], point = new THREE.Vector3();
-  function track(mask) {
-    tiles.length = 0;
-    for (let y=0;y<MAP_H;y+=4) for (let x=0;x<MAP_W;x+=4) {
-      let wet = false;
-      for (let j=0;j<4 && !wet;j++) for (let i=0;i<4;i++) if (mask[4*((y+j)*MAP_W+x+i)+3] > 170) { wet=true; break; }
-      if (wet) tiles.push(new THREE.Sphere(new THREE.Vector3(x+2,0,y+2),3));
+const level=.016;
+const world=vec2(MAP_W,MAP_H);
+function surfaceGeometry(distances) {
+  const pos=[], index=[], n=4;
+  // Include a shore margin so the swash can move a little beyond a tile.
+  // Emit geometry only around actual water, never across the whole desert.
+  for(let y=0;y<MAP_H;y++) for(let x=0;x<MAP_W;x++) {
+    if(distances[y*MAP_W+x]<-1) continue;
+    const start=pos.length/3;
+    for(let j=0;j<=n;j++) for(let i=0;i<=n;i++) {
+      pos.push(x+i/n,level,y+j/n);
+      if(i<n && j<n) {
+        const a=start+j*(n+1)+i,b=a+n+1;
+        index.push(a,b,a+1,b,b+1,a+1);
+      }
     }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setIndex(index);
+  if(pos.length){geo.computeVertexNormals();geo.computeBoundingSphere();geo.boundingSphere.radius+=.05;}
+  return geo;
+}
+function data(pixels,size,repeat=false) {
+  const tex=new THREE.DataTexture(pixels,size,size);
+  tex.magFilter=tex.minFilter=THREE.LinearFilter;
+  if(repeat) {
+    tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+    tex.minFilter=THREE.LinearMipmapLinearFilter;tex.generateMipmaps=true;
+    tex.anisotropy=4;
+  }
+  tex.needsUpdate=true;
+  return tex;
+}
+// Give reservoirs, channels and the lake the same water IOR and highlights.
+export function liquid() {
+  return new THREE.MeshPhysicalNodeMaterial({roughness:.165,metalness:0,ior:1.333});
+}
+export const waterNormal=slope=>normalize(vec3(slope.x,1,slope.y));
+export const viewNormal=N=>normalize(cameraViewMatrix.mul(vec4(N,0)).xyz);
+export const dielectric=(N,V)=>clamp(dot(N,V),0,1).oneMinus().pow(5).mul(.97963).add(.02037);
+
+function createSurface(time,banks,bed,sand,reflection,target,patch,impulses) {
+  const mat=liquid();
+  mat.transparent=true;mat.depthWrite=false;mat.alphaTest=.002;
+  const normalMap=texture(data(waveField(),256,true));
+  const contact=texture(impulses);
+  const localUV=p=>p.sub(patch.xy).mul(patch.z).add(.5);
+  const coast=uv=>banks.sample(uv).a.sub(.5).mul(8);
+  const wind=windForce.sub(1).mul(.43).add(1);
+  mat.positionNode=Fn(()=>{
+    const xz=positionGeometry.xz;
+    const h=waves(xz,time,float(0)).z.sub(.5).mul(.025);
+    const depth=coast(xz.div(world));
+    const push=contact.sample(localUV(xz)).level(0).b.sub(128/255).mul(.09);
+    const dy=clamp(h.mul(wind).add(push),-.012,.028).mul(smoothstep(-.02,.52,depth));
+    return positionGeometry.add(vec3(0,dy,0));
+  })();
+  const p=positionWorld.xz, V=normalize(cameraPosition.sub(positionWorld));
+  const footprint=max(length(dFdx(p)),length(dFdy(p)));
+  const fine=smoothstep(.011,.096,footprint).oneMinus();
+  const wave=waves(p,time,fine);
+  const rot=mat2(.8,-.6,.6,.8);
+  const fieldUV=p.add(wave.xy.mul(.14));
+  const a=normalMap.sample(fieldUV.mul(.48).sub(time.mul(vec2(.081,.031))));
+  const b=normalMap.sample(rot.mul(fieldUV).mul(.81).add(time.mul(vec2(.028,-.074))));
+  const width=coast(p.div(world));
+  const shoreBreak=normalMap.sample(p.mul(.075)).g.sub(.5).mul(.36)
+    .add(normalMap.sample(p.mul(.015)).r.sub(.5).mul(.95));
+  const wet=width.add(shoreBreak);
+  const runup=wave.z.sub(.48).mul(.094).add(sin(time.mul(1.7).add(wet.mul(18))).mul(.018));
+  const swash=wet.add(runup);
+  const micro=a.rg.sub(.5).add(rot.mul(b.rg.sub(.5)).mul(.72));
+  const impacts=contact.sample(localUV(p));
+  const slope=wave.xy.add(micro.mul(.195).mul(fine)).mul(wind)
+    .mul(smoothstep(0,.37,swash).mul(.51).add(.49))
+    .add(impacts.rg.sub(128/255).mul(.92));
+  const N=waterNormal(slope),f=dielectric(N,V);
+  const R=reflect(V.negate(),N);
+  const ray=refract(V.negate(),N,float(1/1.333));
+  // Shallow light refracts through a thin lens. Red light is absorbed first
+  // as the two optical paths (sun to bed and bed to eye) become longer.
+  const variation=normalMap.sample(p.mul(.009)).r.sub(.5);
+  const depth=wet.max(0).mul(.53).min(2.25).mul(wave.z.mul(.045).add(.98)).mul(variation.mul(.82).add(1));
+  const path=depth.div(max(.6,ray.y.negate()));
+  const through=exp(vec3(-2.40,-1.27,-.94).mul(path.add(depth.mul(.73))));
+  const bedPos=p.add(ray.xz.mul(path)).sub(slope.mul(.029));
+  const pebbles=bed.sample(bedPos.mul(.82)).rgb;
+  const silt=sand.sample(bedPos.mul(.31)).rgb;
+  const gravel=normalMap.sample(bedPos.mul(.026)).g;
+  const bottom=mix(silt.mul(.72),pebbles,smoothstep(.14,.7,gravel).mul(.67).add(.28));
+  const lightUV=bedPos.add(lightDirection.xz.mul(depth.mul(.55))).add(wave.xy.mul(.41));
+  const causticA=normalMap.sample(lightUV.mul(.345).add(time.mul(vec2(.041,.019)))).b;
+  const causticB=normalMap.sample(rot.mul(lightUV).mul(.29).sub(time.mul(vec2(.028,.021)))).b;
+  const focal=causticA.add(causticB).sub(.57).mul(1.17).mul(daylight).mul(rainAmount.mul(.85).oneMinus());
+  const lit=bottom.mul(vec3(.94,1.05,1.10)).mul(focal.mul(smoothstep(.01,.17,depth)).add(1));
+  const water=mix(vec3(.008,.113,.154),vec3(.039,.285,.255),exp(depth.mul(-1.3)));
+  const body=mix(water,lit,through);
+  const scattered=impacts.a.mul(.68).add(a.a.sub(.5)).add(b.a.sub(.5));
+  const foam=smoothstep(.003,.052,swash.abs()).oneMinus().mul(smoothstep(-.16,.41,scattered)).mul(.42);
+  mat.colorNode=mix(body,vec3(.76,.84,.74),foam).mul(f.oneMinus());
+  mat.normalNode=viewNormal(N);
+  mat.roughnessNode=clamp(float(.138).add(fine.oneMinus().mul(.135))
+    .add(rainAmount.mul(.086)).add(foam.mul(.25)),.11,.53);
+  // A mirrored camera supplies real scene radiance. Rotate the distortion
+  // into camera space, and blend to a sky probe at the screen boundary.
+  const offset=cameraViewMatrix.mul(vec4(slope.x,0,slope.y,0)).xy.mul(vec2(-.089,-.138));
+  const uv=screenUV.flipX().add(offset);
+  const room=min(min(uv.x,uv.y),min(uv.x.oneMinus(),uv.y.oneMinus()));
+  const mirror=texture(target.texture,clamp(uv,.001,.999)).rgb;
+  const sky=mix(vec3(.81,.75,.60),vec3(.098,.39,.66),smoothstep(.06,.78,R.y))
+    .mul(mix(vec3(.045,.1,.22),vec3(1),daylight));
+  const reflected=mix(sky,mirror,reflection.mul(smoothstep(.002,.042,room)));
+  mat.emissiveNode=reflected.mul(f).add(lamplight().mul(.25));
+  mat.opacityNode=smoothstep(-.078,.075,swash);
+  return mat;
+}
+
+export function createWater(scene,time,banks,bed,sand) {
+  const view = new THREE.PerspectiveCamera();
+  const target = new THREE.RenderTarget(4,4,{depthBuffer:true,samples:0,minFilter:THREE.LinearFilter,type:THREE.HalfFloatType});
+  target.texture.name='Oasis reflection';
+  const reflection=uniform(0);
+  const ripples=createRipples(), impulses=data(ripples.pixels,ripples.size);
+  const patch=uniform(new THREE.Vector3(0,0,1/ripples.side));
+  const mat=createSurface(time,banks,bed,sand,reflection,target,patch,impulses);
+  const mesh=new THREE.Mesh(new THREE.BufferGeometry(),mat);
+  mesh.name='Oasis and canals';mesh.receiveShadow=true;mesh.visible=false;
+  mesh.userData.noMirror=true;mesh.renderOrder=1;scene.add(mesh);
+  const point=new THREE.Vector3(), tiles=[];
+  let wet, distances, previousTime, revisionNo=0;
+  function track(mask) {
+    const active=new Uint8Array(MAP_W*MAP_H);
+    for(let i=0;i<active.length;i++)active[i]=+(mask[4*i+3]>170);
+    if(!wet || active.some((v,i)=>wet[i]!==v)){
+      wet=active;
+      distances=bankDistances(wet,MAP_W,MAP_H);
+      revisionNo++;
+      mesh.geometry.dispose();mesh.geometry=surfaceGeometry(distances);
+      tiles.length=0;
+      for(let y=0;y<MAP_H;y+=4)for(let x=0;x<MAP_W;x+=4){
+        let found=false;
+        for(let j=0;j<4 && !found;j++)for(let i=0;i<4;i++)if(wet[(y+j)*MAP_W+x+i]){found=true;break;}
+        if(found) tiles.push(new THREE.Sphere(new THREE.Vector3(x+2,0,y+2),3.1));
+      }
+    }
+    const raster=banks.value.image.data;
+    for(let i=0;i<active.length;i++)raster[4*i+3]=Math.round(255*(.5+distances[i]/8));
+    banks.value.needsUpdate=true;
+    mesh.visible=tiles.length>0;
+  }
+  function simulate(camera,now,near) {
+    const dt=previousTime==null?0:Math.max(0,now-previousTime);
+    previousTime=now;
+    if(!near && !ripples.active)return;
+    camera.getWorldDirection(point);
+    point.multiplyScalar(camera.position.y/Math.max(.05,-point.y)).add(camera.position);
+    ripples.centre(point.x,point.z,distances,MAP_W,MAP_H);
+    patch.value.set(ripples.x,ripples.z,1/ripples.side);
+    if(ripples.advance(dt,near?rainAmount.value:0)) impulses.needsUpdate=true;
   }
   const clipped = new THREE.Frustum(), vp = new THREE.Matrix4();
   let stamp = -1, prev = '', seen, init = false, failed = false, captures = 0;
   function paint(renderer, camera, terrain, now, pixels, revision) {
-    reflection.value = 0;
-    if (failed) return;
-    if (!init) { renderer.initRenderTarget(target); init = true; }
-    if (!pixels || !tiles.length) return;
+    reflection.value=0;
+    if (!init) {renderer.initRenderTarget(target);init=true;}
+    if(!tiles.length || !mesh.visible || !terrain.ground.visible) return;
     clipped.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem);
-    if (!tiles.some(sphere => clipped.intersectsSphere(sphere))) return;
-    const width = Math.min(pixels,renderer.domElement.width);
-    const height = Math.max(1,Math.round(width/camera.aspect));
-    // At rest update the reflected poses at 10 Hz. Movement and building
+    if(!tiles.some(sphere=>clipped.intersectsSphere(sphere)))return;
+    simulate(camera,now,pixels>0);
+    if(!pixels || failed)return;
+    const width=Math.min(pixels,renderer.domElement.width);
+    const height=Math.max(1,Math.round(width/camera.aspect));
+    // At rest update reflected poses at 10 Hz. Movement and building
     // placement invalidate immediately, so reflections remain registered.
-    const k = [width,height,...camera.position,...camera.quaternion].join(',');
-    if (prev === k && seen === revision && now >= stamp && now-stamp < .1) { reflection.value = 1; return; }
-    prev=k; seen=revision; stamp=now;
+    const k=[width,height,revisionNo,...camera.position,...camera.quaternion].join(',');
+    if(prev===k && seen===revision && now>=stamp && now-stamp<.1){reflection.value=1;return;}
+    prev=k;seen=revision;stamp=now;
     target.setSize(width,height);
-    view.copy(camera,false); view.position.y *= -1;
-    camera.getWorldDirection(point); point.y *= -1;
-    view.up.set(0,-1,0); view.lookAt(point.add(view.position)); view.updateMatrixWorld();
-    const hidden = [], old = renderer.getRenderTarget();
-    // Exclude the sampling material, diorama below the water plane and flat
-    // interface markers. Buildings, trees, siege engines and people reflect.
-    for (const mesh of scene.children) if (mesh.visible && (mesh === terrain.ground || mesh === terrain.skirt ||
-      mesh === terrain.dio || mesh === terrain.cliff || mesh.material?.depthTest === false || mesh.userData.noMirror)) {
-      mesh.visible = false; hidden.push(mesh);
+    view.copy(camera,false);view.position.y=2*level-camera.position.y;
+    camera.getWorldDirection(point);point.y*=-1;
+    view.up.set(0,-1,0);view.lookAt(point.add(view.position));view.updateMatrixWorld();
+    const hidden=[],old=renderer.getRenderTarget();
+    for(const obj of scene.children) if(obj.visible && (obj===terrain.ground || obj===terrain.skirt ||
+      obj===terrain.dio || obj===terrain.cliff || obj.material?.depthTest===false || obj.userData.noMirror)){
+      obj.visible=false;hidden.push(obj);
     }
     try {
-      renderer.setRenderTarget(target);
-      renderer.render(scene,view);
-      reflection.value = 1; captures++;
-    } catch (e) {
-      failed = true; console.warn('Using sky reflection',e);
+      renderer.setRenderTarget(target);renderer.render(scene,view);reflection.value=1;captures++;
+    } catch(e) {
+      failed=true;console.warn('Using sky reflection',e);
     } finally {
-      renderer.setRenderTarget(old);
-      for (const m of hidden) m.visible = true;
+      renderer.setRenderTarget(old);for(const obj of hidden)obj.visible=true;
     }
   }
-  return { surface, paint, track, target, get captures() { return captures; } };
+  function reset(){
+    previousTime=undefined;stamp=-1;prev='';ripples.clear();
+    ripples.advance(0);impulses.needsUpdate=true;
+  }
+  reset();
+  return {mesh,paint,track,target,reset,ripples,splash:ripples.splash,get captures(){return captures;}};
 }

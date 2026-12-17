@@ -247,9 +247,7 @@ export function createRenderer(canvas) {
   // ---------- terrain ----------
   const terrain = createTerrain(scene); terrain.load();
   const paintTerrain = (state) => terrain.paint(state), shapeGround = (state) => terrain.shape(state);
-  // the oasis water is the ground's own lake bed (render-terrain): its drifting caustic texture is the water, with soft,
-  // noise-broken shores. There is no separate water surface on top: one hid that texture under a flat sheet.
-  const water = null;
+  const water = terrain.water.mesh;
   const palms = new ChunkInst(scene, palmGeometry(), vcMat, 512, { cast: true });
   const rocks = new ChunkInst(scene, rockGeometry(), vcMat, 256, { cast: true, receive: true });
   let flora = null; // Tripo nature props once loaded: { palm, palmcluster, acacia, rock, shrub } -> Inst
@@ -872,7 +870,14 @@ export function createRenderer(canvas) {
           p.t += dt; const a = sp.amp * Math.sin(p.t * sp.speed), a2 = sp.amp * 0.6 * Math.sin(p.t * sp.speed * 0.73 + 1.7);
           _side.crossVectors(sp.axis, _up).normalize();
           m.quaternion.multiplyQuaternions(_q.setFromAxisAngle(sp.axis, a), _q2.setFromAxisAngle(_side, a2));
-          if (sp.motion === 'bob') m.position.copy(sp.pivot).setY(sp.pivot.y + 0.006 * Math.sin(p.t * sp.speed * 0.8));
+          if (sp.motion === 'bob') {
+            m.position.copy(sp.pivot).setY(sp.pivot.y + 0.01 * Math.sin(p.t * sp.speed * 0.8));
+            const beat=Math.floor(p.t*sp.speed/Math.PI);
+            if (beat!==p.lastBeat) {
+              p.lastBeat=beat;m.getWorldPosition(_side);
+              terrain.water.splash(_side.x,_side.z,.018,2);
+            }
+          }
         }
       }
     }
@@ -920,11 +925,7 @@ export function createRenderer(canvas) {
   const canalI = {
     stake: new Inst(scene, stakeGeo, new THREE.MeshLambertMaterial({ color: 0x6b4a2a }), 512, { cast: true }),
   };
-  // watered canals: the ground already paints the oasis's drifting lake bed into a wet trench (render-terrain paintCanals),
-  // which is all the oasis water is, so the canal reads as the same water. On top, one square per tile carries only the
-  // current: faint bright bands and glints sliding downstream. Two things are encoded in the instance matrix: its
-  // +X points downstream (a faint ripple drifts that way), and its Y scale (a flat quad ignores it) carries 1 + a mask of
-  // the sides that join another wet canal or the lake (1 +X, 2 -X, 4 +Z, 8 -Z) — open sides fade into the muddy bank.
+  // Movement along the canal is composited over the common water surface.
   // Per tile (canalData, one texel a tile): RG the downstream direction, B a mask of the sides that join another wet canal
   // or the lake (1 +X, 2 -X, 4 +Z, 8 -Z) — open sides fade into the muddy bank. Written by syncCanals.
   const canalData = new THREE.DataTexture(new Uint8Array(MAP_W * MAP_H * 4), MAP_W, MAP_H);
@@ -945,6 +946,7 @@ export function createRenderer(canvas) {
   })();
   const canalWaterGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); // unit quad, one per tile
   canalI.water = new Inst(scene, canalWaterGeo, canalWaterMat, 1024, { order: 2 });
+  canalI.water.mesh.userData.noMirror=true;
 
   let canalSeen = '', canalPaintT = 0;
   // bridges over canals (b.bridge on the canal): the Tripo model once it has loaded, a plain stone placeholder before.
@@ -975,7 +977,7 @@ export function createRenderer(canvas) {
     const dist = new Map(), q = [];
     for (const b of state.buildings.values()) if (b.type === 'canal' && b.wet && ORTH.some(([dx, dy]) => isWater(b.x + dx, b.y + dy))) { dist.set(b.id, 0); q.push(b); }
     for (let k = 0; k < q.length; k++) { const b = q[k]; for (const [dx, dy] of ORTH) { const n = canalOf(b, b.x + dx, b.y + dy); if (n && n.wet && !dist.has(n.id)) { dist.set(n.id, dist.get(b.id) + 1); q.push(n); } } }
-    const wy = 0.012;
+    const wy = 0.033;
     for (const b of state.buildings.values()) {
       if (b.type !== 'canal') continue;
       const cx = b.x + 0.5, cy = b.y + 0.5;
@@ -1323,6 +1325,10 @@ export function createRenderer(canvas) {
       let px = r.x, pz = r.y, py = r.h, sy = 1;
       if (u.tw) { const wb = state.buildings.get(u.tw); if (wb && (wb.type === 'watchtower' || wb.type === 'bastion' || wb.type === 'keep')) { const cx = wb.x + wb.w / 2, cz = wb.y + wb.h / 2, k = wb.type === 'bastion' ? 0.68 : wb.type === 'keep' ? (wb.ark ? 0.7 : 0.55) : 0.5; px = cx + (px - cx) * k; pz = cz + (pz - cz) * k; } } // the balcony is narrower than the 2x2 plot
       const an = u.anim, cd = Math.max(0, (u.cd || 0) - fraction);
+      if (an==='walk' && py<.08 && r.wakeStride!==Math.floor(r.stride*2)) {
+        r.wakeStride=Math.floor(r.stride*2);
+        terrain.water.splash(px,pz,def.mounted?.045:.023);
+      }
       combatMotion(motion, u, def, state.time + fraction, cd);
       px += Math.cos(r.dir) * motion.forward; pz += Math.sin(r.dir) * motion.forward;
       if (um) {
@@ -1511,6 +1517,7 @@ export function createRenderer(canvas) {
         aT[i] = 1 - (aDue[i] - state.time) / aDur[i];
       } else aT[i] += dt / aDur[i];
       if (aT[i] >= 1) {
+        if (aTo[i*3+1] < .35) terrain.water.splash(aTo[i*3],aTo[i*3+2],aKind[i]?.09:.023,aKind[i]?2.1:1);
         if (aKind[i]) { FX.boulderImpact(aTo[i * 3], aTo[i * 3 + 2]); if (aKind[i] === 2) FX.naphthaBurst(aTo[i * 3], aTo[i * 3 + 1], aTo[i * 3 + 2]); }
         else FX.arrowLand(aTo[i * 3], aTo[i * 3 + 1], aTo[i * 3 + 2], aStone[i]);
         const l = --aN; if (l !== i) { for (let k = 0; k < 3; k++) { aFrom[i * 3 + k] = aFrom[l * 3 + k]; aTo[i * 3 + k] = aTo[l * 3 + k]; } aT[i] = aT[l]; aDur[i] = aDur[l]; aKind[i] = aKind[l]; aStone[i] = aStone[l]; aTarget[i] = aTarget[l]; aDue[i] = aDue[l]; }
@@ -1738,11 +1745,6 @@ export function createRenderer(canvas) {
   // ---------- wheat fields (the 12 tiles around each wheat farm's house; growth state lives on the building) ----------
   const fieldTex = (() => {
     const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-    // ploughed soil, warm like the painted field edge
-    const sc = mk(128, 128), g = sc.getContext('2d');
-    g.fillStyle = '#a2693a'; g.fillRect(0, 0, 128, 128);
-    for (let i = 0; i < 8; i++) { const y = i * 16 + 8; g.fillStyle = '#8a5530'; g.fillRect(0, y - 3, 128, 6); g.fillStyle = '#b97d46'; g.fillRect(0, y + 3, 128, 2); }
-    for (let i = 0; i < 260; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(70,40,18,.45)' : 'rgba(214,160,96,.4)'; g.fillRect(Math.random() * 128, Math.random() * 128, 2, 2); }
     // a clump of wheat stalks with ears and awns, golden like the concept art; transparent around it
     const wc = mk(128, 160), w = wc.getContext('2d');
     for (let i = 0; i < 11; i++) {
@@ -1756,11 +1758,10 @@ export function createRenderer(canvas) {
       }
     }
     const tex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
-    const soil = tex(sc); soil.wrapS = soil.wrapT = THREE.RepeatWrapping;
-    return { soil, wheat: tex(wc) };
+    return { wheat: tex(wc) };
   })();
   const fieldSoil = new Inst(scene, (() => { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); return g; })(),
-    new THREE.MeshLambertMaterial({ map: fieldTex.soil }), 128, { receive: true, order: 1 });
+    terrain.soilMat, 128, { receive: true, order: 1 });
   const fieldWheat = new Inst(scene, (() => { // one tile: 4x4 clumps of two crossed cards, jittered, base at y = 0
     const parts = []; let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) {
@@ -1779,7 +1780,7 @@ export function createRenderer(canvas) {
       for (let i = 0; i < 420; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(120,80,40,.35)' : 'rgba(225,180,120,.35)'; g.fillRect(Math.random() * 128, Math.random() * 128, 2 + Math.random() * 2, 2); }
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })() }), 32, { receive: true, order: 1 });
   // ---------- tea gardens: two clipped hedge rows per tile; the bushes flush light green when ready to pluck ----------
-  const teaSoil = new Inst(scene, fieldSoil.geom, new THREE.MeshLambertMaterial({ map: fieldTex.soil, color: new THREE.Color(0.86, 0.8, 0.72) }), 64, { receive: true, order: 1 });
+  const teaSoil = new Inst(scene, fieldSoil.geom, terrain.soilMat, 64, { receive: true, order: 1 });
   const teaBush = new Inst(scene, (() => { // two clipped hedge rows per tile: a long rounded body with a leafy, lumpy skin
     const parts = []; let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const ph = [rnd() * 6.3, rnd() * 6.3, rnd() * 6.3];
@@ -1885,6 +1886,7 @@ export function createRenderer(canvas) {
     camR.setFromMatrixColumn(camera.matrixWorld, 0); camU.setFromMatrixColumn(camera.matrixWorld, 1);
     applyPendingRatio();
     lodScale = Math.max(0.8, Math.min(2, renderer.domElement.height / 1080));
+    terrain.stream(state,cam,renderer.domElement.height,lowQ,detailMode==='max',performance.now()/1000);
     atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
     syncUnits(state, perfDt, Math.min(.0499, fraction), dt);
