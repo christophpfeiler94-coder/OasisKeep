@@ -5,7 +5,7 @@ workshops around a keep, feed a town, recruit armies and siege engines, and brea
 skirmishes or two campaigns: the seven-battle story of the Blue Banner, and King of Kings, eight
 battles from Persian history (Cyrus the Great to Shah Abbas).
 
-Migrated from the Claude artifact "Oasis Keep" (version `1797499118-ce4a`).
+Migrated from the Claude artifact "Oasis Keep" (version `1797500613-27be`).
 
 ## Running locally
 
@@ -33,39 +33,3 @@ map in `index.html`, so the first load needs internet access.
 - Online multiplayer (`src/net.js`) uses the Claude artifact runtime's `window.claude` rooms. Outside
   claude.ai it reports "offline"; single-player and campaign are unaffected.
 - `src/config.js` holds content switches that were written from the Oasis Keep Wiki artifact.
-
-## Missing assets (still to migrate)
-
-These 30 model files are larger than 4 MiB and could not be exported through the artifact tools in
-the first migration pass. Until they are added, the buildings/units they hold will not load:
-
-- `assets/models/ark.js`
-- `assets/models/armoury.js`
-- `assets/models/bakery.js`
-- `assets/models/barracks.js`
-- `assets/models/bastion.js`
-- `assets/models/bathhouse.js`
-- `assets/models/bazaar.js`
-- `assets/models/blacksmith.js`
-- `assets/models/chapel.js`
-- `assets/models/datefarm.js`
-- `assets/models/fishinghut.js`
-- `assets/models/fletcher.js`
-- `assets/models/gatehouse.js`
-- `assets/models/granary.js`
-- `assets/models/greatgate.js`
-- `assets/models/hovel.js`
-- `assets/models/kalyan.js`
-- `assets/models/madrasa.js`
-- `assets/models/market.js`
-- `assets/models/mill.js`
-- `assets/models/peasant.js`
-- `assets/models/siegeworks.js`
-- `assets/models/spearmaker.js`
-- `assets/models/tower.js`
-- `assets/models/university.js`
-- `assets/models/wall.js`
-- `assets/models/watchtower.js`
-- `assets/models/well.js`
-- `assets/models/wheatfarm.js`
-- `assets/models/woodcutter.js`

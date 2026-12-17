@@ -5,6 +5,7 @@ import { CHANNELS } from './audio.js';
 import { LORDS, cleanName, cleanCode } from './net.js';
 import ICONS from '../assets/icons/buildings.js';
 import MENU_ART from '../assets/icons/menu.js';
+import { makeZip } from './zip.js';
 import { CAMPAIGN, CAMPAIGNS, selectCampaign, campaignOf, labelIn, missionById, missionIndex, progress, unlocked, nextMission, resetProgress, markDone, newBuildings, objectiveText, objectiveValue, visibleObjectives, mainObjectives, bonusObjectives, maxStars, unlockAll, setUnlockAll } from './campaign.js';
 import { MAPS } from './maps.js';
 import { LORD_COLORS } from './defs.js';
@@ -14,6 +15,7 @@ import { BUILDINGS, UNITS, PLAYER } from './defs.js';
 import { lordName } from './enemy-ai.js';
 
 const $ = (id) => document.getElementById(id);
+let dlP = null; const getDownloads = () => (dlP = dlP || (window.claude && window.claude.use ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null)));
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
@@ -270,10 +272,16 @@ export function createMenu(app) {
       await deleteSave(slot); lastSave = null; renderSaves();
     } else if (act === 'file') {
       const blob = await exportSave(slot); if (!blob) return;
-      const a = document.createElement('a'), name = (m.title || 'battle').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
-      a.href = URL.createObjectURL(blob); a.download = `oasis-keep-${name}.oksave`; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-      $('svNote').textContent = 'Downloaded. Load it here with “Load from a file…”.';
+      const name = (m.title || 'battle').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+      // claude.ai only lets a page save common file types, so the save travels inside a .zip
+      const zip = makeZip([{ name: `oasis-keep-${name}.oksave`, data: new Uint8Array(await blob.arrayBuffer()) }]);
+      if (!window.claude) { // a copy served on its own (e.g. from GitHub): an ordinary browser download
+        const a = document.createElement('a'); a.href = URL.createObjectURL(zip); a.download = `oasis-keep-${name}.zip`; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000); $('svNote').textContent = 'Downloaded. Load it here with “Load from a file…” (the .zip as it is).'; return;
+      }
+      const dl = await getDownloads(); if (!dl) { $('svNote').textContent = 'Downloads are not available in this view.'; return; }
+      try { await dl.save({ filename: `oasis-keep-${name}.zip`, data: zip }); $('svNote').textContent = 'Downloaded. Load it here with “Load from a file…” (the .zip as it is).'; }
+      catch (e) { $('svNote').textContent = e && e.code === 'declined' ? 'Download cancelled.' : 'The download did not work here. Please try again.'; }
     }
   }
   $('svImport').onclick = () => $('svFile').click();

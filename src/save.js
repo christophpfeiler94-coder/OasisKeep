@@ -1,4 +1,5 @@
 // Saved games: the whole game state, written to the browser (IndexedDB, or localStorage where that is all there is).
+import { readZip } from './zip.js';
 // The state is plain data (objects, arrays, Maps, Sets and typed arrays), so it is encoded generically: an object
 // met twice (state.ai is also state.ais[1]) is written once and referenced, typed arrays go as base64, and the whole
 // thing is gzipped. Slots: 'auto' (written by the game every few minutes and when the tab is hidden) and three of the
@@ -158,7 +159,8 @@ export async function exportSave(slot) {
   return new Blob([head, rec.data], { type: 'application/octet-stream' });
 }
 export async function importSave(file) {
-  const u8 = new Uint8Array(await file.arrayBuffer());
+  let u8 = new Uint8Array(await file.arrayBuffer());
+  if (u8[0] === 0x50 && u8[1] === 0x4b) { const e = readZip(u8).find((f) => f.name.endsWith('.oksave')); if (!e) throw new Error('No Oasis Keep save in this zip'); u8 = e.data; } // downloaded saves come zipped
   const magic = new TextEncoder().encode(MAGIC);
   if (!magic.every((c, i) => u8[i] === c)) throw new Error('Not an Oasis Keep save file');
   let i = magic.length; while (i < u8.length && u8[i] !== 10) i++;
