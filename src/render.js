@@ -1,4 +1,6 @@
-import { attackFrame, strikeOffset } from './combat.js';
+import { combatMotion, enginePose, fallPose, samplePose, still, strikePose, turnTowards } from './motion.js';
+import { createPosePool, crown, incline } from './render-poses.js';
+import { rankOf } from './tactics.js';
 import { buildingLevel, sharpRatio } from './render-quality.js';
 import { declined } from './config.js';
 // Three.js view of the sim state. Render agent. Sim (x,y) -> three (x, 0, y).
@@ -39,6 +41,12 @@ class Inst {
   }
   _make(cap) {
     const old = this.mesh;
+    const pose = this.geom.attributes._pose;
+    if (pose && pose.count < cap) {
+      const next = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+      next.array.set(pose.array);
+      this.geom.setAttribute('_pose', next.setUsage(THREE.DynamicDrawUsage));
+    }
     const m = new THREE.InstancedMesh(this.geom, this.mat, cap);
     // culled against the camera (and the sun's shadow camera) by a bounding sphere of its instances, refreshed in end()
     m.frustumCulled = this.opts.cull !== false; m.castShadow = !!this.opts.cast; m.receiveShadow = !!this.opts.receive;
@@ -56,7 +64,7 @@ class Inst {
   // reserve one slot, returns its index (grows when full)
   next() { if (this.n >= this.cap) this._make(this.cap * 2); return this.n++; }
   end() {
-    const m = this.mesh; m.count = this.n; m.instanceMatrix.needsUpdate = true; if (this.Cl) m.instanceColor.needsUpdate = true;
+    const m = this.mesh; if (!this.n && !m.count) return; m.count = this.n; m.instanceMatrix.needsUpdate = true; if (this.Cl) m.instanceColor.needsUpdate = true;
     if (m.frustumCulled) instSphere(m, this.M, this.n);
   }
   // yaw-only transform with uniform-ish scale
@@ -1092,16 +1100,18 @@ export function createRenderer(canvas) {
     const em = uModel.engineer, n = u.crew ?? SIEGE_CREW[u.kind] ?? 0; if (!em || !n) return;
     const d = engineDims(u.kind), def = UNITS[u.kind];
     const mode = an === 'walk' || (an === 'attack' && u.kind === 'ram') ? 'push' : an === 'attack' && def.ranged ? 'work' : 'wait';
-    const push = em.sets && em.sets.push && em.sets.push.length ? em.sets.push : em.walk, c = Math.cos(u.dir), sn = Math.sin(u.dir);
+    const push = em.sets && em.sets.push && em.sets.push.length ? em.sets.push : em.walk, c = Math.cos(r.dir), sn = Math.sin(r.dir);
     const behind = n <= 3 ? n : 2; // more than three: two behind, the rest along the sides at the back
     for (let i = 0; i < n; i++) {
       let lx, lz, rel = 0;
       if (mode === 'work') { const side = i % 2 ? -1 : 1; lz = side * (d.W + 0.16); lx = d.back * 0.25 - 0.26 * (i >> 1); rel = -side * Math.PI / 2; } // at the sides, facing the engine
       else if (i < behind) { lx = d.back - 0.14; lz = (i - (behind - 1) / 2) * 0.24; }
       else { const k = i - behind, side = k % 2 ? -1 : 1; lx = d.back * 0.45 - 0.2 * (k >> 1); lz = side * (d.W + 0.1); }
-      const ph = r.phase * 0.13 + i * 0.29, cyc = (list, secs) => list[Math.floor((((clock / secs + ph) % 1) + 1) % 1 * list.length)];
-      const f = mode === 'push' ? cyc(push, an === 'attack' ? 1.0 : 1.3) : mode === 'work' ? cyc(em.work, 1.2) : 'idle', inst = uPick(em, em[f] ? f : 'idle', own, px, py, pz);
-      inst.put(inst.next(), px + (c * lx - sn * lz) * US, py, pz + (sn * lx + c * lz) * US, -(u.dir + rel), US, US, US);
+      const ph = r.phase * .13 + i * .29;
+      if (mode === 'push') samplePose(crewKey, push, (an === 'walk' ? r.stride + i * .3 : clock + ph) * push.length);
+      else if (mode === 'work') samplePose(crewKey, em.work, (clock / 1.2 + ph) * em.work.length);
+      else still(crewKey);
+      drawKey(em, crewKey, own, px + (c * lx - sn * lz) * US, py, pz + (sn * lx + c * lz) * US, r.dir + rel, US);
     }
   }
   // over a bridge (Tripo model, 1.7 tiles long): its deck stands 0.245 over the canal tile, its ramps run down onto the
@@ -1208,92 +1218,172 @@ export function createRenderer(canvas) {
   };
   const eachUnitInst = (cb) => { for (const k in uModel) { const um = uModel[k]; for (const f of um.n) { cb(um[f][0]); cb(um[f][1]); } if (um.lo) for (const f in um.lo) { cb(um.lo[f][0]); cb(um.lo[f][1]); } } };
   const _uBegin = (I) => I.begin(), _uEnd = (I) => { I.end(); I.mesh.visible = I.n > 0; };
-  function syncUnits(state, dt) {
+  const poses = createPosePool(scene, Inst), key = {}, motion = {}, riderKey = {}, crewKey = {};
+  const fallen = [], fall = {}, fallenKey = {};
+  const headpiece = new Inst(scene, new THREE.SphereGeometry(.027, 10, 5), new THREE.MeshLambertMaterial({ color: 0xf1ba48 }), 32);
+  const feathers = new Inst(scene, new THREE.SphereGeometry(1, 8, 6), new THREE.MeshLambertMaterial(), 32, { color: true });
+  function drawKey(um, k, own, x, h, z, dir, scale, twist = 0, knee = 0, lean = 0, roll = 0, level = 0, sway = 0) {
+    const a = uPick(um, um[k.from] ? k.from : 'idle', own, x, h, z);
+    const b = k.mix > 0 && um[k.to] ? uPick(um, k.to, own, x, h, z) : a;
+    const [instance, i] = poses.submit(a, b, k.mix, twist, knee, sway);
+    instance.put(i, x, h, z, -dir, scale, scale, scale);
+    incline(instance.M, i, lean, roll);
+    if (!level) return;
+    const ca = crown(a.geom), cb = crown(b.geom);
+    const ax = ca[0] + (cb[0] - ca[0]) * k.mix;
+    const ay = ca[1] + (cb[1] - ca[1]) * k.mix;
+    const az = ca[2] + (cb[2] - ca[2]) * k.mix;
+    const fx = ax * Math.cos(twist) - az * Math.sin(twist) + sway;
+    const fz = az * Math.cos(twist) + ax * Math.sin(twist);
+    const M = instance.M, o = 16 * i;
+    const hx = x + M[o] * fx + M[o + 4] * ay + M[o + 8] * fz;
+    const hy = h + M[o + 1] * fx + M[o + 5] * ay + M[o + 9] * fz;
+    const hz = z + M[o + 2] * fx + M[o + 6] * ay + M[o + 10] * fz;
+    headpiece.put(headpiece.next(), hx, hy - .007, hz, -dir, scale, .7 * scale, scale);
+    if (level >= 2) {
+      const len = level === 3 ? .084 : .055, j = feathers.next();
+      feathers.put(j, hx - Math.cos(dir) * len * .6, hy + len, hz - Math.sin(dir) * len * .6, -dir, .023, len * 1.3, .021);
+      incline(feathers.M, j, .54 + .08 * Math.sin(clock * 5 + hx));
+      if (level === 3) feathers.color(j, 1, .72, .24);
+      else if (own) feathers.color(j, .88, .11, .03);
+      else feathers.color(j, .02, .61, .68);
+    }
+  }
+  function rememberFall(e) {
+    const def = UNITS[e.kind];
+    if (!def || def.siege) return;
+    const rec = uRecs.get(e.id);
+    if (fallen.length >= 72) fallen.shift();
+    fallen.push({ x: rec?.x ?? e.x, y: rec?.y ?? e.y, height: rec?.h, kind: e.kind,
+      dir: rec?.dir ?? e.dir ?? 0, owner: e.owner, at: clock, mounted: !!def.mounted,
+      pose: rec?.f || 'idle', hit: e.hitDir ?? e.dir ?? 0, spin: (e.id & 1 ? 1 : -1), surrender: e.type === 'surrender' });
+  }
+  function drawFallen(state) {
+    let count = 0;
+    for (const f of fallen) {
+      const age = clock - f.at, ttl = f.surrender ? 3.2 : 14;
+      if (age >= ttl) continue;
+      fallen[count++] = f;
+      const um = uModel[f.kind]; if (!um) continue;
+      const own = state.team[f.owner] === state.team[PLAYER] ? 0 : 1;
+      const ground = standH(state, f.x, f.y) || duneH(f.x, f.y);
+      fallPose(fall, age, f.mounted, f.surrender);
+      const h = Math.max(ground, (f.height ?? ground) - 4.9 * age * age) + fall.lift;
+      const fade = Math.min(1, (ttl - age) / 1.2);
+      still(fallenKey, f.pose);
+      fallenKey.to = 'idle'; fallenKey.mix = Math.min(1, age / .46);
+      if (fallenKey.mix === 1) still(fallenKey);
+      const side = Math.sin(f.hit - f.dir), back = Math.cos(f.hit - f.dir);
+      const roll = f.mounted ? f.spin : -side + .1 * f.spin;
+      const pitch = f.mounted ? 0 : back * fall.angle;
+      drawKey(um, fallenKey, own, f.x, h - (1 - fade) * .5, f.y, f.dir, US, 0,
+        f.mounted ? 0 : fall.knee, pitch, fall.angle * roll);
+      shadowBlobs.put(shadowBlobs.next(), f.x, ground + .005, f.y, -f.dir, 1.9 * fade, 1, fade);
+    }
+    fallen.length = count;
+  }
+  function syncUnits(state, dt, fraction) {
     for (const k in uInst) { uInst[k][0].begin(); uInst[k][1].begin(); }
-    eachUnitInst(_uBegin);
+    eachUnitInst(_uBegin); poses.begin(); headpiece.begin(); feathers.begin();
     carry.begin(); for (const k in carryP) carryP[k].begin(); rings.begin(); bars.begin(); discs.begin(); shadowBlobs.begin(); frameNo++;
     const a = Math.min(1, dt * 14);
     for (const u of state.units.values()) {
       let r = uRecs.get(u.id);
       if (!r) { r = { x: u.x, y: u.y, h: unitH(state, u), phase: (u.id * 0.618) % 1 * 6.283, stamp: 0 }; uRecs.set(u.id, r); }
       const dx = u.x - r.x, dy = u.y - r.y;
+      const def = UNITS[u.kind];
+      r.dir = turnTowards(r.dir ?? u.dir, u.dir, dt * (def.siege ? 3.5 : def.mounted ? 6.5 : u.anim === 'attack' ? 14 : 9));
+      const distance = Math.min(.36, Math.hypot(dx, dy) * a);
+      const gait = def.siege ? .9 : def.mounted ? 1.68 : 1.12;
+      r.stride = ((r.stride ?? r.phase / 6.283) + distance / gait) % 1;
       if (dx * dx + dy * dy > 9) { r.x = u.x; r.y = u.y; } else { r.x += dx * a; r.y += dy * a; }
       r.h += (unitH(state, u) - r.h) * Math.min(1, dt * 8); r.stamp = frameNo;
       const packedLook = UNITS[u.kind].pack && (u.packT > 0 ? u.packTo === false : !!u.packed); // unpacking still shows the wagon, packing still the engine
       const own = state.team && state.team[u.owner] === state.team[PLAYER] ? 0 : 1, um = (packedLook && uModel[u.kind + '@packed']) || (u.lt && uModel[u.kind + '@torch']) || uModel[u.kind];
       let px = r.x, pz = r.y, py = r.h, sy = 1;
       if (u.tw) { const wb = state.buildings.get(u.tw); if (wb && (wb.type === 'watchtower' || wb.type === 'bastion' || wb.type === 'keep')) { const cx = wb.x + wb.w / 2, cz = wb.y + wb.h / 2, k = wb.type === 'bastion' ? 0.68 : wb.type === 'keep' ? (wb.ark ? 0.7 : 0.55) : 0.5; px = cx + (px - cx) * k; pz = cz + (pz - cz) * k; } } // the balcony is narrower than the 2x2 plot
-      const an = u.anim, def = UNITS[u.kind], cd = Math.max(0, u.cd || 0);
-      // A grounded step through contact and a short recoil on taking damage.
-      // Keep selection, pathing and the simulation at their original coordinates.
-      const recoil = Math.max(0, 1 - (state.time - (u.lastHit ?? -1)) / 0.22);
-      const forward = (an === 'attack' ? strikeOffset(u.kind, cd, def.cd) : 0)
-        - (def.siege || def.big ? 0 : 0.065 * recoil);
-      px += Math.cos(u.dir) * forward; pz += Math.sin(u.dir) * forward;
-      if (um) { // posed Tripo model: pick a baked frame
-        let f = 'idle';
-        const cyc = (list, secs) => list[Math.floor(((clock / secs + r.phase * 0.13) % 1) * list.length)];
-        if (um.sync === 'dock') { // siege tower: wheels roll on the move; docked, the drawbridge drops onto the wall and stays down
-          if (u.docked) { if (r.dockT == null) r.dockT = clock; f = um.attack[Math.min(um.attack.length - 1, Math.floor((clock - r.dockT) / 0.9 * um.attack.length))]; }
-          else { r.dockT = null; f = an === 'walk' ? cyc(um.walk, 0.9) : 'idle'; }
+      const an = u.anim, cd = Math.max(0, (u.cd || 0) - fraction);
+      combatMotion(motion, u, def, state.time + fraction, cd);
+      px += Math.cos(r.dir) * motion.forward; pz += Math.sin(r.dir) * motion.forward;
+      if (um) {
+        still(key);
+        if (um.sync === 'dock' && u.docked) {
+          if (r.dockT == null) r.dockT = clock;
+          samplePose(key, um.attack, (clock - r.dockT) / .9 * (um.attack.length - 1), false);
+        } else if (an === 'walk') {
+          r.dockT = null;
+          const carrying = u.carrying && um.sets.carry && !declined('anims', u.kind + '.carry');
+          const set = carrying ? um.sets.carry : um.walk;
+          samplePose(key, set, r.stride * set.length);
+        } else if (an === 'attack' && !declined('anims', u.kind + '.attack')) {
+          if (um.sync) enginePose(key, um.sync, um.attack, def.cd - cd, def.cd);
+          else {
+            const duration = um.attackT || def.cd;
+            const remaining = um.attackT ? duration - ((def.cd - cd) % duration) : cd;
+            strikePose(key, u.kind, um.attack, remaining, duration);
+          }
+        } else if (an === 'work') {
+          const job = u.job && state.buildings.get(u.job), js = job && JOB_ANIM[job.type];
+          const set = js ? !declined('anims', u.kind + '.' + js[0]) && ((js[2] && um.sets[js[0] + '@' + js[2]]) || um.sets[js[0]]) : um.work;
+          if (set) samplePose(key, set, (clock / (js ? js[1] : 1.2) + r.phase * .13) * set.length);
+        } else if (um.mount && an === 'idle') {
+          const rest = um.sets.rest || um.attack;
+          samplePose(key, rest, (clock / 4 + r.phase * .13) * rest.length);
+        } else if (an === 'idle' && u.cohesion && (def.shield && u.form === 'shield' || def.brace && u.form === 'pike')) {
+          still(key, um.attack[def.shield ? 0 : u.kind === 'halberdier' ? 3 : 1]);
         }
-        else if (an === 'walk') {
-          if (u.carrying && um.sets.carry && !declined('anims', u.kind + '.carry')) f = cyc(um.sets.carry, 1.0); // hauling goods: arms full
-          else f = cyc(um.walk, (um.mount && um.mount.walkT) || (um.walk.length > 4 ? 0.9 : 0.57)); // (no vertical hop: it lifted the feet off the ground)
+        // A shield faces its assailant. A parrying fighter brings the blade
+        // up and meets the blow before completing the rest of the swing.
+        if (motion.guard && (def.shield || def.brace) && um.attack.length > 1) {
+          key.to = um.attack[u.reaction === 'block' ? 0 : 1]; key.mix = motion.guard;
         }
-        else if (an === 'attack' && declined('anims', u.kind + '.attack')) f = 'idle';
-        else if (an === 'attack' && um.sync) { // siege engines follow their reload: catapult throws as the boulder leaves, ram strikes on the hit
-          const cd = UNITS[u.kind].cd, since = cd - Math.max(0, u.cd || 0), L = um.attack.length;
-          if (um.sync === 'treb') f = trebFrame(um.attack, u.cd == null ? cd : since, cd);
-          else if (um.sync === 'throw') f = since < 0.3 ? um.attack[Math.min(3, Math.floor(since / 0.3 * 4))] : since < 1.5 ? um.attack[4 + Math.min(3, Math.floor((since - 0.3) / 1.2 * 4))] : 'idle';
-          else f = um.attack[Math.min(L - 1, Math.floor(since / cd * L))];
+        const rank = rankOf(u), wv = um.nv > 1 ? (rank ? (rank === 1 ? 2 : 0) : u.id % um.nv) : 0;
+        if (wv) for (const field of ['from', 'to']) {
+          const variant = key[field] + '~' + wv;
+          if (um[variant]) key[field] = variant;
         }
-        else if (an === 'attack') {
-          const duration = um.attackT || def.cd;
-          const remaining = um.attackT ? duration - ((def.cd - cd) % duration) : cd;
-          f = attackFrame(u.kind, um.attack, remaining, duration);
-        }
-        else if (an === 'work') { // each profession has its own motion
-          const job = u.job && state.buildings.get(u.job), js = job && JOB_ANIM[job.type], set = js && !declined('anims', u.kind + '.' + js[0]) && ((js[2] && um.sets[js[0] + '@' + js[2]]) || um.sets[js[0]]);
-          f = set ? cyc(set, js[1]) : js ? 'idle' : cyc(um.work, 1.2);
-        }
-        if (um.mount && an !== 'walk' && an !== 'attack') f = cyc(um.sets.rest || um.attack, 4);
-        const wv = um.nv > 1 ? u.id % um.nv : 0, inst = uPick(um, wv && um[f + '~' + wv] ? f + '~' + wv : f, own, px, py, pz); inst.put(inst.next(), px, py, pz, -u.dir, US, US, US);
-        if (UNITS[u.kind].siege) drawCrew(u, r, px, py, pz, own, an);
+        const f = key.from;
+        const breath = an === 'idle' && !def.siege && !def.mounted ? .006 * Math.sin(clock * 3.1 + r.phase) : 0;
+        drawKey(um, key, own, px, py, pz, r.dir, US, motion.twist, 0, motion.lean, 0, def.big || def.siege ? 0 : rank, breath);
+        if (def.siege) drawCrew(u, r, px, py, pz, own, an);
         r.f = f;
         if (um.rider) { // the rider sits on the saddle and shoots / swings from it
-          const rd = um.rider, rf = an === 'attack' ? attackFrame(u.kind, rd.attack, cd, def.cd) : 'idle', ri = uPick(rd, rd[rf] ? rf : 'idle', own, px, py, pz);
-          const bob = an === 'walk' ? Math.abs(Math.sin(clock * 9 + r.phase)) * 0.03 : 0, sx = um.mount.seatX * US;
-          const snap = (um.snap && um.snap[f]) || 0; // the animal's frame was set down onto its hooves: the saddle moves with it
-          ri.put(ri.next(), px + Math.cos(u.dir) * sx, py + (um.mount.seat + bob + snap) * US, pz + Math.sin(u.dir) * sx, -u.dir, US, US, US);
+          const rd = um.rider, sx = um.mount.seatX * US;
+          if (an === 'attack') strikePose(riderKey, u.kind, rd.attack, cd, def.cd);
+          else still(riderKey);
+          const bob = an === 'walk' ? Math.abs(Math.sin(r.stride * Math.PI * 2)) * .03 : 0;
+          const snap = (um.snap?.[f] || 0) * (1 - key.mix) + (um.snap?.[key.to] || 0) * key.mix;
+          drawKey(rd, riderKey, own, px + Math.cos(r.dir) * sx, py + (um.mount.seat + bob + snap) * US, pz + Math.sin(r.dir) * sx, r.dir, US);
         }
         if (u.howdah && uModel.archer) { // archers in the war elephant's howdah: stand on its floor, turn and loose at their target
-          const am = uModel.archer, c = Math.cos(u.dir), sn = Math.sin(u.dir), snap = (um.snap && um.snap[f]) || 0, k = US * 0.72;
+          const am = uModel.archer, c = Math.cos(r.dir), sn = Math.sin(r.dir), snap = (um.snap && um.snap[f]) || 0, k = US * 0.72;
           const riders = state.mil.howdah?.[u.id]?.riders;
           for (let j = 0; j < Math.min(HOWDAH_SEATS.length, u.howdah); j++) {
             const [ox, oz] = HOWDAH_SEATS[j], wx = px + (c * ox - sn * oz) * US, wz = pz + (sn * ox + c * oz) * US;
             const rider = riders?.[j], shooting = rider && state.time - (rider.shotAt ?? -9) < UNITS.archer.cd;
-            const aim = shooting ? rider.aim : u.dir;
-            const rf = shooting ? attackFrame('archer', am.attack, rider.cd, UNITS.archer.cd) : 'idle', I = uPick(am, am[rf] ? rf : 'idle', own, wx, py, wz);
-            I.put(I.next(), wx, py + (HOWDAH_Y + snap) * US, wz, -aim, k, k, k);
+            const aim = shooting ? rider.aim : r.dir;
+            if (shooting) strikePose(riderKey, 'archer', am.attack, rider.cd - fraction, UNITS.archer.cd);
+            else still(riderKey);
+            drawKey(am, riderKey, own, wx, py + (HOWDAH_Y + snap) * US, wz, aim, k);
           }
         }
       } else {
         const inst = (uInst[u.kind] || uInst.peasant)[own];
         if (an === 'walk') py += Math.abs(Math.sin(clock * 9 + r.phase)) * (BIG[u.kind] ? 0.015 : 0.05);
         else if (an === 'work') sy = 0.9 + 0.1 * Math.abs(Math.sin(clock * 6 + r.phase));
-        inst.put(inst.next(), px, py, pz, -u.dir, US, US * sy, US);
+        inst.put(inst.next(), px, py, pz, -r.dir, US, US * sy, US);
       }
       if (u.carrying) { // goods on the shoulder: a real prop once models are in, a coloured block before
         const ci = carryInst(u.carrying);
-        if (ci) ci.put(ci.next(), px, py + 0.5 * US, pz, -u.dir + Math.PI / 2, US, US, US); // balanced on the head, porter style
-        else { const i = carry.next(), c = _rc[u.carrying] || _rc.wood; carry.put(i, px, py + 0.62 * US, pz, -u.dir, 1, 1, 1); carry.color(i, c.r, c.g, c.b); }
+        if (ci) ci.put(ci.next(), px, py + 0.5 * US, pz, -r.dir + Math.PI / 2, US, US, US); // balanced on the head, porter style
+        else { const i = carry.next(), c = _rc[u.carrying] || _rc.wood; carry.put(i, px, py + 0.62 * US, pz, -r.dir, 1, 1, 1); carry.color(i, c.r, c.g, c.b); }
       }
       if (!BIG[u.kind] || MARK[u.kind]) groundMark(px, r.h, pz, discCol(state, u.owner), MARK[u.kind] || 1);
       const sel = selUnits.has(u.id);
       if (sel) { const i = rings.next(); { const rs = BIG[u.kind] ? 2.6 : 1.25; rings.put(i, px, r.h + 0.04, pz, 0, rs, 1, rs); } if (u.routUntil) rings.color(i, 1, 0.55, 0.05); else if (u.owner === PLAYER) rings.color(i, 0.45, 1, 0.5); else rings.color(i, 1, 0.4, 0.3); }
       if (sel || u.hp < u.maxHp) putBar(r.x, py + (BIG[u.kind] || 0.95), r.y, BIG[u.kind] ? 0.9 : 0.5, Math.max(0, u.hp / u.maxHp), u.owner === PLAYER);
     }
+    drawFallen(state);
     if (uRecs.size !== state.units.size) for (const [id, r] of uRecs) if (r.stamp !== frameNo) uRecs.delete(id);
     for (const b of state.buildings.values()) {
       if (b.hp < b.maxHp || b.id === selBuilding) putBar(b.x + b.w / 2, (b.ark && arkH ? arkH : BUILDING_H[b.type] || 1.2) + 0.35, b.y + b.h / 2, 0.5 + b.w * 0.3, Math.max(0, b.hp / b.maxHp), b.owner === PLAYER);
@@ -1323,7 +1413,7 @@ export function createRenderer(canvas) {
     }
     fireUpdate(cf);
     for (const k in uInst) { uInst[k][0].end(); uInst[k][1].end(); }
-    eachUnitInst(_uEnd);
+    eachUnitInst(_uEnd); poses.end(); headpiece.end(); feathers.end();
     carry.end(); for (const k in carryP) carryP[k].end(); rings.end(); bars.end(); discs.end(); shadowBlobs.end();
   }
 
@@ -1453,7 +1543,8 @@ export function createRenderer(canvas) {
         case 'doused': for (let k = 0; k < 4; k++) FX.steam(e.x + (k % 2 - 0.5), 0.8, e.y + ((k >> 1) - 0.5)); break;
         case 'repair': FX.dust(e.x, 0.3, e.y, 5, 1, 0.6); break;
         case 'demolish': FX.dust(e.x, 0.2, e.y, 10, 2, 1); FX.debris(e.x, 0.3, e.y, 6, 2, [0.6, 0.45, 0.3]); break;
-        case 'death': FX.death(e.x, e.y); break;
+        case 'death': rememberFall(e); FX.death(e.x, e.y); break;
+        case 'surrender': rememberFall(e); break;
         case 'hit': {
           const target = state.units.get(e.target);
           FX.meleeHit(e.x, (target ? unitH(state, target) : duneH(e.x, e.y)) + 0.45, e.y);
@@ -1573,7 +1664,7 @@ export function createRenderer(canvas) {
   let slowT = 0, lowQ = 0, upT = 0, smokeT = 0; const _sm = new THREE.Vector3();
   function reset(state) {
     for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
-    bRecs.clear(); uRecs.clear(); growing.length = 0; vfx.clear(); aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
+    bRecs.clear(); uRecs.clear(); fallen.length = 0; growing.length = 0; vfx.clear(); aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
     selUnits = new Set(); selBuilding = 0; setGhost(null); shapeGround(state);
   }
   // ---------- store view (Stronghold): hovering a granary or stockpile turns it see-through and shows what is inside ----------
@@ -1752,7 +1843,7 @@ export function createRenderer(canvas) {
     if (grovePalm) { grovePalm.end(); groveDates.end(); }
   }
 
-  function frame(state, dt, perfDt) { // dt: animation time (0 when paused), perfDt: real frame time
+  function frame(state, dt, perfDt, fraction = 0) { // dt: animation time (0 when paused), perfDt: real frame time
     if (!gpuReady) return; // the GPU device is still being set up (a few frames at start)
     if (state !== stateSeen) reset(state);
     if (state.team) TEAMS = state.team;
@@ -1768,7 +1859,7 @@ export function createRenderer(canvas) {
     camR.setFromMatrixColumn(camera.matrixWorld, 0); camU.setFromMatrixColumn(camera.matrixWorld, 1);
     applyPendingRatio();
     lodScale = Math.max(0.8, Math.min(2, renderer.domElement.height / 1080));
-    syncUnits(state, perfDt);
+    syncUnits(state, perfDt, Math.min(.0499, fraction));
     for (const n in flora) if (flora[n].lodPick) flora[n].lodPick(camera.position, detailMode === 'max' ? Infinity : PROP_LOD_FAR * lodScale);
     smokeT += dt;
     if (smokeT > 0.25) { smokeT = 0;
@@ -1937,7 +2028,7 @@ export function createRenderer(canvas) {
   resize(); applyCamera();
 
   return {
-    _dbg: { scene, renderer, sun, terrain, vfx, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
+    _dbg: { scene, renderer, sun, terrain, vfx, poses, fallen, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
     ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
     cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, viewCorners, setGhost, marker, thumbnails, unitPortraits, propThumb, whenUnitsReady,
     wantModel, setSelection(units, buildingId) { selUnits = units; selBuilding = buildingId || 0; },

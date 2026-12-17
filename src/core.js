@@ -323,14 +323,14 @@ export function spawnUnit(state, kind, owner, x, y, extra = {}) {
 }
 export function removeUnit(state, id) { state.units.delete(id); }
 // returns true if the unit died (it is removed from state.units)
-export function damageUnit(state, u, amount) {
+export function damageUnit(state, u, amount, source = null) {
   if (!state.units.has(u.id)) return true;
   if (u.ward && u.ward > state.time) amount *= 1 - DERVISH.ward; // steadied by a dervish's whirl
   if (u.lt) amount *= TORCH_DUCK;
   amount *= 1 - rankOf(u) * 0.045;
   recordWound(state, u, amount);
   u.hp -= amount; u.lastHit = state.time;
-  if (u.hp <= 0) { state.units.delete(u.id); emit(state, { type: 'death', id: u.id, kind: u.kind, owner: u.owner, x: u.x, y: u.y, dir: u.dir, tower: u.tw, mounted: !!UNITS[u.kind].mounted }); return true; }
+  if (u.hp <= 0) { state.units.delete(u.id); emit(state, { type: 'death', id: u.id, kind: u.kind, owner: u.owner, x: u.x, y: u.y, dir: u.dir, hitDir: source && Number.isFinite(source.x) ? atan2(source.y - u.y, source.x - u.x) : u.dir, tower: u.tw, mounted: !!UNITS[u.kind].mounted }); return true; }
   return false;
 }
 // Advance a unit along u.path (array of [x,y] world points). Returns true when arrived / no path.

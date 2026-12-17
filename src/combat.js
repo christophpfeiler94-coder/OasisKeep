@@ -25,15 +25,21 @@ export function beginAttack(u, target, charging) {
 // guarding, then play the remaining frames leading into the next strike.
 export function attackFrame(kind, frames, remaining, duration) {
   if (!frames?.length) return 'idle';
+  const phase = attackPhase(kind, frames, remaining, duration);
+  return frames[Math.floor(phase) % frames.length];
+}
+
+export function attackPhase(kind, frames, remaining, duration) {
+  if (!frames?.length || !duration) return 0;
   const action = strikes[kind];
   const elapsed = Math.max(0, duration - remaining);
-  if (!action) return frames[Math.min(frames.length - 1, Math.floor(elapsed / duration * frames.length))];
-  const { contact, windup } = action;
+  if (!action) return elapsed / duration * frames.length;
+  const { windup } = action, contact = action.contact % frames.length;
   const guard = contact === 0 ? Math.floor(frames.length / 2) : frames.length - contact;
   const phase = remaining <= windup
     ? guard + (frames.length - guard) * (1 - remaining / windup)
     : guard * Math.min(1, elapsed / 0.42);
-  return frames[(contact + Math.min(frames.length - 1, Math.floor(phase))) % frames.length];
+  return (contact + Math.min(frames.length, Math.max(0, phase))) % frames.length;
 }
 
 export function strikeOffset(kind, remaining, duration) {

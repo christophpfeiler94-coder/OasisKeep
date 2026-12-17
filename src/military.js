@@ -292,7 +292,7 @@ function hitUnit(state, u, t, dmg, owner) {
   const mult = (onTower(state, t) ? TOWER_DAMAGE_TAKEN : onWall(state, t) ? WALL_DAMAGE_TAKEN : 1) * dmgVs(u ? u.kind : 'keep', t.kind) * researchMult(state, u, t, owner);
   if (t.scanT !== undefined && !t.tu) t.scanT = Math.min(t.scanT, 0.1);
   const hp = t.hp;
-  const killed = damageUnit(state, t, dmg * mult);
+  const killed = damageUnit(state, t, dmg * mult, u);
   if (u && t.kind !== 'peasant' && hp > 0 && foe(state, t.owner, u.owner)) {
     gainExperience(state, u, Math.min(hp, hp - t.hp) * 0.46 + (killed ? 12 : 0));
     if (killed) u.kills = (u.kills || 0) + 1;
@@ -320,7 +320,7 @@ function landProjectiles(state, mil) {
     const t = state.units.get(shot.target);
     if (t && foe(state, shot.owner, t.owner)) {
       const shooter = state.units.get(shot.source);
-      const attacker = shooter?.kind === shot.kind ? shooter : shot.kind ? { kind: shot.kind, owner: shot.owner } : null;
+      const attacker = shooter?.kind === shot.kind ? shooter : shot.kind ? { kind: shot.kind, owner: shot.owner, x: shot.from?.[0], y: shot.from?.[1] } : null;
       const damage = shot.from ? guard(state, t, ...shot.from, true, shot.damage) : shot.damage;
       hitUnit(state, attacker, t, damage, shot.owner);
     }

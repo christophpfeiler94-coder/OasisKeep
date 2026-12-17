@@ -71,10 +71,44 @@ function sword(c) { // along +Y from the grip centre
   parts.push(part(new THREE.ConeGeometry(0.024, 0.06, 4).scale(1, 1, 0.35).translate(0, 0.5, 0), c.steel)); // point
   return parts;
 }
-function shield(c) { // round shield, face along +Y
-  return [part(new THREE.CylinderGeometry(0.13, 0.13, 0.022, 14, 1), c.wood),
-    part(new THREE.CylinderGeometry(0.138, 0.138, 0.012, 14, 1).translate(0, -0.004, 0), c.dark),
-    part(new THREE.SphereGeometry(0.035, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.01, 0), c.steel)];
+function chasedMetal(geo, color) {
+  const g = part(geo, [0.5, 0.5]);
+  const w = new Float32Array(g.attributes.position.count * 4);
+  const c = new THREE.Color(color);
+  for (let i = 0; i < w.length; i += 4) {
+    w[i] = c.r; w[i + 1] = c.g; w[i + 2] = c.b; w[i + 3] = 1;
+  }
+  g.setAttribute('_wcol', new THREE.BufferAttribute(w, 4));
+  return g;
+}
+
+let buckler;
+function shield(c) { // Persian sipar. Domed steel face and raised brass inlay.
+  if (!buckler) {
+    const gold = 0xe7b75d, bronze = 0x976031, steel = 0x354351, blue = 0x16636b;
+    const ring = (radius, thick, y) => new THREE.TorusGeometry(radius, thick, 4, 24).rotateX(-Math.PI / 2).translate(0, y, 0);
+    const pieces = [
+      part(new THREE.CylinderGeometry(.131, .131, .018, 24), c.leather),
+      chasedMetal(new THREE.SphereGeometry(.131, 24, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .2, 1).translate(0, .006, 0), steel),
+      chasedMetal(ring(.13, .007, .005), bronze),
+      chasedMetal(ring(.118, .0035, .017), gold),
+      chasedMetal(ring(.108, .002, .021), gold),
+      chasedMetal(ring(.039, .004, .031), bronze),
+      chasedMetal(new THREE.SphereGeometry(.032, 12, 6).scale(1, .68, 1).translate(0, .03, 0), gold),
+    ];
+    for (let i = 0; i < 8; i++) {
+      const petal = new THREE.OctahedronGeometry(1).scale(.016, .006, .043).rotateX(.1).translate(0, .028, .063).rotateY(i * Math.PI / 4);
+      pieces.push(chasedMetal(petal, i % 2 ? blue : gold));
+      const stud = new THREE.IcosahedronGeometry(.006).translate(0, .023, .094).rotateY((i + .5) * Math.PI / 4);
+      pieces.push(chasedMetal(stud, gold));
+    }
+    for (const p of pieces) withWcol(p);
+    buckler = mergeGeometries(pieces.map(g => g.index ? g.toNonIndexed() : g));
+    // The surrounding character is indexed. Reuse an identity index here so
+    // this small hard-edged ornament remains a single part.
+    buckler.setIndex([...Array(buckler.attributes.position.count).keys()]);
+  }
+  return [buckler.clone()];
 }
 function spear(c) { // shaft along +Y, grip at 0: 0.32 behind, 0.85 ahead
   return [part(new THREE.CylinderGeometry(0.011, 0.011, 1.17, 6, 1).translate(0, 0.265, 0), c.wood),
@@ -112,18 +146,39 @@ function frameWeapons(kind, name, R, L, c, wpn) {
   } else if (kind === 'archer') {
     const g = L.p.clone().lerp(L.f, 0.8).addScaledVector(L.z, 0.015);
     let limbs = L.x.clone().negate(), belly = L.y.clone(); // left thumb axis is mirrored; limbs leave the fist on the thumb side
-    if (!/^attack/.test(name)) { limbs = L.y.clone().negate().addScaledVector(L.x, -0.35); belly = L.x.clone().negate(); } // carried: hangs upright at the side
-    // The nock follows the drawing hand until the release pose (attack5).
-    if (/^attack[234]$/.test(name)) {
-      const nock = grip(R), aim = g.clone().sub(nock).normalize();
-      const side = new THREE.Vector3().crossVectors(limbs, aim);
-      const shaft = new THREE.CylinderGeometry(0.006, 0.006, 0.53, 6).translate(0, 0.265, 0);
-      const tip = new THREE.ConeGeometry(0.016, 0.048, 5).translate(0, 0.554, 0);
-      const vane = new THREE.BoxGeometry(0.004, 0.08, 0.032).translate(0, 0.06, 0);
-      for (const piece of [part(shaft, c.wood), part(tip, c.steel), part(vane, c.leather)]) out.push(place(piece, nock, aim, side));
-    }
+    if (name !== 'nocked' && !/^attack/.test(name)) { limbs = L.y.clone().negate().addScaledVector(L.x, -0.35); belly = L.x.clone().negate(); } // carried: hangs upright at the side
+    const draw = /^attack[234]$/.test(name) || name === 'nocked';
+    const side = new THREE.Vector3().crossVectors(limbs, belly).normalize();
+    const forward = new THREE.Vector3().crossVectors(side, limbs).normalize();
+    const nock = draw ? grip(R) : g.clone().addScaledVector(forward, -0.059);
     const tm = wpn && tripoMesh(wpn, c.wood);
-    for (const p of tm ? [tm] : bow(c)) out.push(place(p, g, limbs, new THREE.Vector3().crossVectors(limbs, belly)));
+    if (tm) {
+      // The model includes an undrawn string. Cut just its thin inner span,
+      // retaining the wrapped tips. Split the new string at the drawing hand.
+      const p = tm.attributes.position, ix = tm.index.array, kept = [];
+      const string = i => p.getZ(i) < -0.051 && Math.abs(p.getY(i)) < 0.26;
+      for (let i = 0; i < ix.length; i += 3) {
+        if (!string(ix[i]) && !string(ix[i + 1]) && !string(ix[i + 2])) kept.push(ix[i], ix[i + 1], ix[i + 2]);
+      }
+      tm.setIndex(kept);
+      out.push(place(tm, g, limbs, side));
+      for (const sign of [-1, 1]) {
+        const tip = g.clone().addScaledVector(limbs, sign * 0.307).addScaledVector(forward, -0.057);
+        const segment = tip.sub(nock), len = segment.length();
+        const line = new THREE.CylinderGeometry(0.0025, 0.0025, len, 4).translate(0, len / 2, 0);
+        out.push(place(part(line, c.leather), nock, segment, side));
+      }
+    } else for (const p of bow(c)) out.push(place(p, g, limbs, side));
+    // Keep vertex correspondence during the draw. Hide the shaft in the
+    // relaxed hand, and use the fully drawn key right up to projectile release.
+    const aim = g.clone().sub(nock).normalize();
+    const shaft = new THREE.CylinderGeometry(0.006, 0.006, 0.53, 6).translate(0, 0.265, 0);
+    const tip = new THREE.ConeGeometry(0.016, 0.048, 5).translate(0, 0.554, 0);
+    const vane = new THREE.BoxGeometry(0.004, 0.08, 0.032).translate(0, 0.06, 0);
+    for (const piece of [part(shaft, c.wood), part(tip, c.steel), part(vane, c.leather)]) {
+      if (!draw) piece.scale(0.0001, 0.0001, 0.0001);
+      out.push(place(piece, nock, aim, side));
+    }
   }
   return out;
 }
@@ -207,8 +262,9 @@ export function addWeapons(kind, raw, hands) {
   for (const name in raw) if (!raw[name].attributes.normal) raw[name].computeVertexNormals();
   if (kind === 'peasant') { addPeasantTools(raw, H, c); return; }
   const variants = WEAPON_VARIANTS[kind] || [null];
+  if (kind === 'archer' && raw.attack5 && H.attack5) raw.nocked = raw.attack5.clone();
   for (const name of Object.keys(raw)) {
-    const h = H[name]; if (!h) continue;
+    const h = H[name === 'nocked' ? 'attack5' : name]; if (!h) continue;
     const body = raw[name];
     variants.forEach((wpn, vi) => {
       const parts = frameWeapons(kind, name, hand(h.R), hand(h.L), c, wpn); if (!parts.length) return;

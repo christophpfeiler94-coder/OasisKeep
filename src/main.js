@@ -251,7 +251,7 @@ async function boot() {
       R.cam.yaw += real * 0.035;
     }
     guard('input', () => app.input.frame(real));
-    guard('render', () => R.frame(s, !pace || s.over ? 0 : real * Math.min(2, pace), real));
+    guard('render', () => R.frame(s, !pace || s.over ? 0 : real * Math.min(2, pace), real, online ? app.net.battle.acc : acc));
     uiT += real; if (uiT > 0.15) { uiT = 0; guard('ui', () => { app.ui.update(); app.menu.updateHUD(); app.audio.frame(s, R.cam, s.over ? 0 : pace); app.lord.tick(s); }); }
     frames++; fpsT += real;
     if (fpsT >= 1) { app.fps = frames / fpsT; app.ui.setFps(`${Math.round(app.fps)} fps · ${+R.pixelRatio.toFixed(3)}× · sim ${(simMs / frames).toFixed(1)} ms${R.lowQuality ? ' · low quality' : ''}`); frames = 0; fpsT = 0; simMs = 0; }

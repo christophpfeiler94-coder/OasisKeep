@@ -1,0 +1,137 @@
+// Neighbouring keys share triangle and UV layouts. Each draw references their
+// existing GPU buffers and adds one vec4 per soldier, even for the 55k-vertex
+// elephant. No copies of the vertex arrays and no per-soldier skeleton updates.
+import * as THREE from 'three';
+import { attribute, positionLocal, normalLocal, vec3, mix, smoothstep, sin, cos, normalize } from 'three/tsl';
+
+class PoseMaterial extends THREE.MeshLambertNodeMaterial {
+  static get type() { return 'OasisPoseMaterial'; }
+  setupPosition(builder) {
+    // Deformation is in bind space. Let the normal Three path apply the
+    // individual world matrices afterwards on both WebGPU and WebGL 2.
+    const phase = attribute('_pose', 'vec4');
+    const p = mix(positionLocal, attribute('_nextPosition', 'vec3'), phase.x).toVar();
+    const n = mix(normalLocal, attribute('_nextNormal', 'vec3'), phase.x).toVar();
+    const chest = smoothstep(.16, .37, p.y);
+    const waist = chest.mul(phase.y);
+    const c = cos(waist), s = sin(waist);
+    const knee = phase.z.mul(smoothstep(.03, .19, p.y));
+    const duck = knee.mul(smoothstep(.14, .3, p.y));
+    const stride = phase.w.mul(smoothstep(.19, .45, p.y));
+    positionLocal.assign(vec3(
+      p.x.mul(c).sub(p.z.mul(s)).add(knee.mul(.095)).sub(duck.mul(.145)).add(stride),
+      p.y.sub(duck.mul(.145)),
+      p.z.mul(c).add(p.x.mul(s))
+    ));
+    normalLocal.assign(normalize(vec3(n.x.mul(c).sub(n.z.mul(s)), n.y, n.z.mul(c).add(n.x.mul(s)))));
+    return super.setupPosition(builder);
+  }
+}
+
+const materials = new WeakMap();
+function posed(base) {
+  let m = materials.get(base);
+  if (!m) {
+    m = new PoseMaterial().copy(base);
+    materials.set(base, m);
+  }
+  return m;
+}
+
+// Never interpolate unrelated topologies, including a job change in the
+// middle of a tool swing. The hand bakes retain their original UV order.
+export function compatible(a, b) {
+  if (!a || !b || !a.attributes.normal || !b.attributes.normal) return false;
+  if (a.attributes.position.count !== b.attributes.position.count) return false;
+  const u = a.attributes.uv, v = b.attributes.uv;
+  if (u === v) return true;
+  if (!u || !v) return false;
+  for (let i = 0; i < u.count; i++) {
+    if (Math.abs(u.getX(i) - v.getX(i)) + Math.abs(u.getY(i) - v.getY(i)) > .0005) return false;
+  }
+  return true;
+}
+
+export function pairedGeometry(a, b, capacity) {
+  const geo = new THREE.BufferGeometry();
+  for (const name in a.attributes) geo.setAttribute(name, a.attributes[name]);
+  geo.setIndex(a.index);
+  geo.setAttribute('_nextPosition', b.attributes.position);
+  geo.setAttribute('_nextNormal', b.attributes.normal);
+  const values = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
+  geo.setAttribute('_pose', values.setUsage(THREE.DynamicDrawUsage));
+  if (!a.boundingSphere) a.computeBoundingSphere();
+  if (!b.boundingSphere) b.computeBoundingSphere();
+  geo.boundingSphere = a.boundingSphere.clone().union(b.boundingSphere);
+  geo.boundingSphere.radius += .2;
+  return geo;
+}
+
+export function createPosePool(scene, Inst) {
+  const active = new Set();
+  function begin() {
+    for (const batch of active) {
+      batch.begin();
+      batch.mesh.visible = false;
+    }
+    active.clear();
+  }
+  function submit(a, b, weight, twist, knee, stride) {
+    if (!b || (a === b && !twist && !knee && !stride)) return [a, a.next()];
+    const map = a.transitions ||= new Map();
+    let batch = map.get(b);
+    if (batch === undefined) {
+      batch = compatible(a.geom, b.geom) ? new Inst(scene, pairedGeometry(a.geom, b.geom, 16), posed(a.mat), 16, { cast: true }) : null;
+      map.set(b, batch);
+    }
+    if (!batch) return [a, a.next()];
+    const i = batch.next();
+    batch.geom.attributes._pose.setXYZW(i, weight, twist || 0, knee || 0, stride || 0);
+    active.add(batch);
+    return [batch, i];
+  }
+  function end() {
+    for (const batch of active) {
+      batch.end();
+      batch.mesh.visible = true;
+      batch.geom.attributes._pose.needsUpdate = true;
+    }
+  }
+  return { begin, submit, end, active };
+}
+
+// Roll and pitch about the feet after the instance's heading. The body and
+// weapon remain rigidly aligned as the legs settle. Model forward is +X.
+export function incline(m, i, pitch, roll = 0) {
+  if (!pitch && !roll) return;
+  const o = 16 * i, c = Math.cos(pitch), s = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
+  for (let k = o; k < o + 3; k++) {
+    const x = m[k], y = m[k + 4], z = m[k + 8];
+    const up = y * c - x * s;
+    m[k] = x * c + y * s;
+    m[k + 4] = up * cr + z * sr;
+    m[k + 8] = z * cr - up * sr;
+  }
+}
+
+// Locate a helmet using the crown of the body, excluding the weapon and
+// anything sticking well out to the side. Cached once per key, never per draw.
+const crowns = new WeakMap();
+export function crown(geometry) {
+  let anchor = crowns.get(geometry);
+  if (anchor) return anchor;
+  const p = geometry.attributes.position, w = geometry.attributes._wcol;
+  let top = 0;
+  for (let i = 0; i < p.count; i++) {
+    if (w && w.getW(i) > .5) continue;
+    if (Math.abs(p.getZ(i)) < .18 && p.getY(i) > top) top = p.getY(i);
+  }
+  let x = 0, z = 0, n = 0;
+  for (let i = 0; i < p.count; i++) {
+    if (p.getY(i) < top - .02 || Math.abs(p.getZ(i)) >= .18 || (w && w.getW(i) > .5)) continue;
+    x += p.getX(i); z += p.getZ(i); n++;
+  }
+  anchor = [x / (n || 1), top, z / (n || 1)];
+  crowns.set(geometry, anchor);
+  return anchor;
+}
