@@ -1,3 +1,4 @@
+import { morale, stamina, rankOf, RANKS } from './tactics.js';
 import { weatherFx } from './fxprefs.js';
 import { canalStatus } from './irrigation.js';
 import { declined } from './config.js';
@@ -6,7 +7,7 @@ import { BUILDINGS, UNITS, RESOURCES, LATE_RESOURCES, PRICES, PLAYER, TERRAIN, M
 // what each troop is good for (the counter triangle in defs.js DAMAGE_VS)
 const UNIT_TIPS = { engineer: 'crews siege engines: a ram or siege tower takes 4, a catapult 2, a trebuchet 3', slave: 'digs irrigation canals near where you post him · right-click an enemy wooden building: he runs there with a torch, sets it on fire and goes on to the next', archer: 'beats swordsmen', spearman: 'beats archers and siege engines', swordsman: 'beats spearmen', hakim: 'heals the most wounded soldiers near him · keep him behind the line', dervish: 'whirls when friends are hurt: heals everyone around him a little and they take 15% less damage for a few seconds · unarmed', halberdier: 'stops riders and war elephants · weak to arrows', horsearcher: 'rides away from blades between shots · beats slow foot soldiers, loses to archers and camel knights', camelknight: 'rides down archers and horse archers · keep it away from halberds', warelephant: 'tramples formations and batters gates · arrows barely scratch it · pikes and halberds bring it down · needs the Ark Citadel', ram: 'breaks gates and walls · crew of 4 engineers', catapult: 'smashes walls from afar, or right-click soldiers to shoot at them · crew of 2 engineers', siegetower: 'foot soldiers climb over the wall it docks on, once its bridge is down (6 s) · crew of 4 engineers', trebuchet: 'out-ranges towers, smashes walls and shoots at soldiers you right-click · crew of 3 engineers' };
 import { storeCap, storeUsed, lordColor, canPlace, rlvl, isHuman } from './core.js';
-import { removeBuilding, setTax, setRations, trade, recruit, setStance, setFormation, stopUnits, disband, mountTrebuchet, unloadHowdahs, setTrebTarget, orderPack, startResearch, cancelResearch, upgradeKeep, repair, repairAll, proclaim, lightPitch, sendCaravan } from './orders.js';
+import { soundHorn, removeBuilding, setTax, setRations, trade, recruit, setStance, setFormation, stopUnits, disband, mountTrebuchet, unloadHowdahs, setTrebTarget, orderPack, startResearch, cancelResearch, upgradeKeep, repair, repairAll, proclaim, lightPitch, sendCaravan } from './orders.js';
 import * as eco from './economy.js';
 import { tradePrice, getPopularityBreakdown } from './economy.js';
 import { getWaveInfo, FORMATIONS, STANCES, RALLY_BUILDINGS, engineersOf, siegeBuilds, HOWDAH } from './military.js';
@@ -567,6 +568,9 @@ export function createUI(app) {
     aggr: '<path d="M4 20 L16 8 M14 6 L18 10 M12 4 L20 12" stroke="currentColor" stroke-width="2" fill="none"/><path d="M5 13 L11 19" stroke="currentColor" stroke-width="2"/>',
     def: '<path d="M12 3 L20 6 V12 Q20 18 12 21 Q4 18 4 12 V6 Z" stroke="currentColor" stroke-width="2" fill="none"/>',
     hold: '<path d="M7 21 V5 M7 5 H18 L15 9 L18 13 H7" stroke="currentColor" stroke-width="2" fill="none"/>',
+    shield: '<path d="M3 5L12 2L21 5V11Q21 17 12 22Q3 17 3 11Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 5V18Q18 14 18 10V7Z" fill="currentColor"/>',
+    pike: '<path d="M4 22L8 9M9 22L13 9M14 22L18 9" stroke="currentColor" stroke-width="2"/><path d="M5 10L10 2L11 10 M10 10L15 2L16 10 M15 10L20 2L21 10" fill="currentColor"/>',
+    horn: '<path d="M3 15Q12 15 18 4L22 14Q16 20 3 18Z M6 18L6 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
     line: '<g fill="currentColor">' + [0, 1, 2, 3, 4].map((i) => `<rect x="${2 + i * 4.2}" y="9" width="3" height="3"/><rect x="${2 + i * 4.2}" y="14" width="3" height="3"/>`).join('') + '</g>',
     deep: '<g fill="currentColor">' + [0, 1, 2, 3, 4].map((i) => `<rect x="8" y="${2 + i * 4.2}" width="3" height="3"/><rect x="13" y="${2 + i * 4.2}" width="3" height="3"/>`).join('') + '</g>',
     square: '<g fill="currentColor">' + [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => `<rect x="${5 + c * 5}" y="${5 + r * 5}" width="3.4" height="3.4"/>`)).join('') + '</g>',
@@ -592,6 +596,8 @@ export function createUI(app) {
     const g1 = el('div', 'cg'); g1.appendChild(el('h5', '', `Army · ${us.length}`)); const r1 = el('div', 'row2'); g1.appendChild(r1);
     const ports = sum.map((g) => { const b = el('button', 'ub', `${thumb('units', g.kind)}<b class="num">× ${g.count}</b><div class="hp"><i></i></div>`); b.title = `${g.label} — click to select only these`;
       b.onclick = () => app.select(ownSoldiers().filter((u) => u.kind === g.kind).map((u) => u.id), 0); r1.appendChild(b); return { kind: g.kind, n: b.querySelector('b'), bar: b.querySelector('i') }; });
+    const readiness = el('div', 'readiness');
+    g1.appendChild(readiness);
     // stances
     const g2 = el('div', 'cg'); g2.appendChild(el('h5', '', 'Stance')); const r2 = el('div', 'row2'); g2.appendChild(r2);
     const stB = Object.entries(STANCES).map(([k, label]) => { const b = el('button', 'ob', `${ic(k)}<span>${label}</span>`); b.title = { aggr: 'Chase enemies far from the post', def: 'Answer threats nearby, then return', hold: 'Never leave the spot — fight what comes into reach' }[k]; b.onclick = () => { setStance(S(), ids(), k); refresh(); }; r2.appendChild(b); return [k, b]; });
@@ -612,16 +618,35 @@ export function createUI(app) {
     const pk = el('button', 'ob', `${ic('unload')}<span>Set up</span>`); pk.title = 'Trebuchet: set it up to throw (it cannot move then) or pack it onto its wagon to travel. Takes 4 seconds; it also happens by itself when you order a move or an attack';
     pk.onclick = () => { const s = S(), tr = ids().map((id) => s.units.get(id)).filter((u) => u && UNITS[u.kind] && UNITS[u.kind].pack); if (!tr.length) return;
       const pack = tr.some((u) => (u.packT > 0 ? !u.packTo : !u.packed)); orderPack(s, tr.map((u) => u.id), pack); toast(pack ? 'Packing up the trebuchet' : 'Setting up the trebuchet', 'info'); refresh(); };
-    r4.append(amv, stop, unl, pk, dis);
+    const horn = el('button', 'ob', `${ic('horn')}<span>Rally</span>`);
+    horn.title = 'Sound the horn. Restore morale and stop a rout. Each soldier can rally once per minute.';
+    horn.onclick = () => {
+      const result = soundHorn(S(), ids());
+      if (result?.ok === false) toast(result.reason);
+      refresh();
+    };
+    r4.append(amv, stop, horn, unl, pk, dis);
     const grp = el('div', 'grp'); g4.appendChild(grp);
     box.append(g1, el('div', 'sep'), g2, el('div', 'sep'), g3, el('div', 'sep'), g4);
     function refresh() {
       const cur = ownSoldiers(); const m = unitSummary(cur);
       for (const p of ports) { const g = m.find((x) => x.kind === p.kind); p.n.textContent = '× ' + (g ? g.count : 0); p.bar.style.width = (g ? (g.hp / g.maxHp) * 100 : 0) + '%'; }
+      const troops = cur.filter(u => !UNITS[u.kind].siege);
+      const n = troops.length, broken = troops.filter(u => u.routUntil).length;
+      const avg = f => Math.round(troops.reduce((v, u) => v + f(u), 0) / Math.max(1, n));
+      const trained = troops.filter(u => rankOf(u) > 0).length;
+      const level = n === 1 ? RANKS[rankOf(troops[0])].title : trained + ' promoted';
+      readiness.textContent = n ? `Morale ${avg(morale)} · Stamina ${avg(stamina)} · ${broken ? broken + ' routing' : level}` : 'Siege crew';
+      readiness.title = n === 1 ? `${Math.floor(troops[0].xp || 0)} XP · ${troops[0].kills || 0} kills. Each promotion improves weapon damage and armour.` : 'Form ranks and rest away from enemies to recover morale and stamina.';
+      readiness.classList.toggle('shaken', !!broken || avg(morale) < 35);
+      horn.classList.toggle('hidden', !n);
+      const wait = n ? Math.ceil(Math.min(...troops.map(u => (u.hornReady || 0) - S().time))) : 0;
+      horn.disabled = wait > 0;
+      horn.querySelector('span').textContent = wait > 0 ? `Rally ${wait}s` : 'Rally';
       const st = cur.length && cur.every((u) => (u.stance || 'def') === (cur[0].stance || 'def')) ? cur[0].stance || 'def' : '';
       for (const [k, b] of stB) b.classList.toggle('on', k === st);
       const fm = cur.length && cur.every((u) => (u.form || 'square') === (cur[0].form || 'square')) ? cur[0].form || 'square' : '';
-      for (const [k, b] of fmB) b.classList.toggle('on', k === fm);
+      for (const [k, b] of fmB) { b.classList.toggle('on', k === fm); b.setAttribute('aria-pressed', String(k === fm)); }
       const gn = app.groupOf ? app.groupOf(cur.map((u) => u.id)) : 0;
       const els = cur.filter((u) => u.kind === 'warelephant'), aboard = els.reduce((n, u) => n + (u.howdah || 0), 0);
       unl.classList.toggle('hidden', !els.length); unl.classList.toggle('off', !aboard);
@@ -788,7 +813,7 @@ export function createUI(app) {
   // ---------- public ----------
   function reset() {
     tab = 'industry'; // a new town starts with woodcutters, not walls
-    lastMsg = null; $('feed').innerHTML = ''; $('toasts').innerHTML = ''; live.length = 0; app.realmOpen = false;
+    app.warnRout = 0; lastMsg = null; $('feed').innerHTML = ''; $('toasts').innerHTML = ''; live.length = 0; app.realmOpen = false;
     for (const k in cache) delete cache[k]; for (const r in resEls) resEls[r].v = null;
     renderTabs(); renderItems(); renderPanel(); showEnd(null); update();
   }
@@ -807,6 +832,11 @@ export function createUI(app) {
   }
   function update() { renderAsk(); updateTop(); updateItems(); pumpMessages(); expire(); if (panelRefresh) panelRefresh(); renderCombat(); renderRecruit(); drawMinimap(); }
   function handleEvents(events) {
+    const broken = events.filter(e => (e.type === 'surrender' || e.type === 'rout') && e.owner === PLAYER);
+    if (broken.length && S().time >= (app.warnRout || 0)) {
+      app.warnRout = S().time + 8;
+      toast(broken.some(e => e.type === 'surrender') ? 'Surrounded troops surrendered' : 'Our line is breaking. Select fleeing soldiers and use Rally.', 'warn');
+    }
     for (let i = 0; i < events.length; i++) { const e = events[i]; if (e.type === 'wave') banner(e.owner && S().lords.length > 2 ? `${lordName(S(), e.owner)} is on the march` : e.number ? `Enemy attack ${e.number} is on the march` : 'The enemy is on the march'); else if (e.type === 'story') banner(e.text); }
   }
   renderTabs(); renderItems();

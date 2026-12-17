@@ -1,3 +1,4 @@
+import { advanceRun, bearingOffset, breakCheck, canCharge, gainExperience, guard, moveSpeed, rankOf, readLine, shockLine, stepReadiness, strikePower } from './tactics.js';
 import { beginAttack } from './combat.js';
 import { atan2, cos, hypot, sin, sq } from './dmath.js';
 import { declined } from './config.js';
@@ -77,24 +78,29 @@ function refreshTower(state, u) {
 const onTower = (state, u) => u.tw && state.buildings.has(u.tw);
 const onWall = (state, u) => u.wl && state.buildings.has(u.wl);
 const onHigh = (state, u) => onTower(state, u) || onWall(state, u);
-function clearOrders(u) { u.board = 0; u.amove = false; u.kin = 0; u.tu = 0; u.ou = 0; u.ob = 0; u.blk = 0; u.alt = 0; u.pk = 0; u.path = null; u.arr = false; u.stuckT = 0; u.repT = 0; u.dirT = 0; }
+function clearOrders(u) { u.marchSpeed = 0; u.board = 0; u.amove = false; u.kin = 0; u.tu = 0; u.ou = 0; u.ob = 0; u.blk = 0; u.alt = 0; u.pk = 0; u.path = null; u.arr = false; u.stuckT = 0; u.repT = 0; u.dirT = 0; }
 function holdHere(u) { clearOrders(u); u.ord = HOLD; u.hx = u.x; u.hy = u.y; }
 
 // ---------- connectivity (per owner, lazily per navVersion) ----------
-function getComp(state, owner) {
-  const m = state.mil, comp = m.comp[owner];
-  if (m.compNav[owner] === state.navVersion) return comp;
-  m.compNav[owner] = state.navVersion; comp.fill(0);
+function getComp(state, owner, climb = true) {
+  const m = state.mil, key = owner + (climb ? 0 : MAX_LORDS);
+  const comp = m.comp[key] ||= new Int16Array(MAP_W * MAP_H);
+  if (m.compNav[key] === state.navVersion) return comp;
+  m.compNav[key] = state.navVersion; comp.fill(0);
   let c = 0; const stack = [];
+  function visit(i, x, y, nx, ny) {
+    if (comp[i] || !walk(state, nx, ny, owner, climb) || (climb && !canClimb(state, x, y, nx, ny, owner))) return;
+    comp[i] = c; stack.push(i);
+  }
   for (let s = 0; s < comp.length; s++) {
-    if (comp[s] || !walk(state, s % MAP_W, (s / MAP_W) | 0, owner)) continue;
+    if (comp[s] || !walk(state, s % MAP_W, (s / MAP_W) | 0, owner, climb)) continue;
     c++; comp[s] = c; stack.push(s);
     while (stack.length) {
       const i = stack.pop(), x = i % MAP_W, y = (i / MAP_W) | 0;
-      if (x > 0 && !comp[i - 1] && walk(state, x - 1, y, owner)) { comp[i - 1] = c; stack.push(i - 1); }
-      if (x < MAP_W - 1 && !comp[i + 1] && walk(state, x + 1, y, owner)) { comp[i + 1] = c; stack.push(i + 1); }
-      if (y > 0 && !comp[i - MAP_W] && walk(state, x, y - 1, owner)) { comp[i - MAP_W] = c; stack.push(i - MAP_W); }
-      if (y < MAP_H - 1 && !comp[i + MAP_W] && walk(state, x, y + 1, owner)) { comp[i + MAP_W] = c; stack.push(i + MAP_W); }
+      if (x > 0) visit(i - 1, x, y, x - 1, y);
+      if (x < MAP_W - 1) visit(i + 1, x, y, x + 1, y);
+      if (y > 0) visit(i - MAP_W, x, y, x, y - 1);
+      if (y < MAP_H - 1) visit(i + MAP_W, x, y, x, y + 1);
     }
   }
   return comp;
@@ -109,8 +115,8 @@ function compNear(comp, x, y) {
   if (y < MAP_H - 1 && comp[i + MAP_W]) return comp[i + MAP_W];
   return 0;
 }
-function canReachTile(state, owner, ux, uy, tx, ty, adjacent) {
-  const comp = getComp(state, owner), c = compNear(comp, Math.floor(ux), Math.floor(uy));
+function canReachTile(state, owner, ux, uy, tx, ty, adjacent, climb = true) {
+  const comp = getComp(state, owner, climb), c = compNear(comp, Math.floor(ux), Math.floor(uy));
   if (!c) return false;
   tx = Math.floor(tx); ty = Math.floor(ty);
   if (!adjacent) return inBounds(tx, ty) && comp[idx(tx, ty)] === c;
@@ -153,7 +159,7 @@ function nearestEnemy(state, u, R, soldiers, melee, leash) {
       if (t.id === u.ign && state.time < u.ignT) continue;
       if (leash && dist(t.x, t.y, u.hx, u.hy) > leash) continue;
       if (melee && soldiers && onHigh(state, t) && !onHigh(state, u)) continue; // a blade on the ground can't reach the wall-walk or a tower top
-      if (melee && d2 > 1.69 && !canReachTile(state, u.owner, u.x, u.y, t.x, t.y, true)) continue; // must be able to walk next to it
+      if (melee && d2 > 1.69 && !canReachTile(state, u.owner, u.x, u.y, t.x, t.y, true, climbs(u))) continue; // must be able to walk next to it
       best = t; bd = d2;
     }
   }
@@ -220,7 +226,7 @@ function keepFoot(state, u, b) {
   let best = null, bd = 1e9;
   for (let y = b.y - 1; y <= b.y + b.h; y++) for (let x = b.x - 1; x <= b.x + b.w; x++) {
     if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) continue;
-    if (!inBounds(x, y) || !walk(state, x, y, u.owner, false) || !canReachTile(state, u.owner, u.x, u.y, x + 0.5, y + 0.5, false)) continue;
+    if (!inBounds(x, y) || !walk(state, x, y, u.owner, false) || !canReachTile(state, u.owner, u.x, u.y, x + 0.5, y + 0.5, false, climbs(u))) continue;
     const d = sq(x + 0.5 - u.x) + sq(y + 0.5 - u.y); if (d < bd) { bd = d; best = [x + 0.5, y + 0.5]; }
   }
   return best;
@@ -236,7 +242,7 @@ function goTo(state, mil, u, dt, gx, gy, key, adjacent, speed) {
   }
   if (!u.path) {
     if (u.direct) { if (stepToward(state, u, gx, gy, speed * dt)) return 0; u.direct = false; }
-    if (!canReachTile(state, u.owner, u.x, u.y, gx, gy, adjacent)) return -1;
+    if (!canReachTile(state, u.owner, u.x, u.y, gx, gy, adjacent, climbs(u))) return -1;
     if (mil.budget <= 0 || state.time < u.repT) return 0;
     mil.budget--; u.repT = state.time + 0.6 + (u.id % 5) * 0.05;
     const p = findPath(state, u.x, u.y, gx, gy, { owner: u.owner, adjacent, climb: climbs(u) });
@@ -285,14 +291,19 @@ function researchMult(state, u, t, owner) {
 function hitUnit(state, u, t, dmg, owner) {
   const mult = (onTower(state, t) ? TOWER_DAMAGE_TAKEN : onWall(state, t) ? WALL_DAMAGE_TAKEN : 1) * dmgVs(u ? u.kind : 'keep', t.kind) * researchMult(state, u, t, owner);
   if (t.scanT !== undefined && !t.tu) t.scanT = Math.min(t.scanT, 0.1);
-  damageUnit(state, t, dmg * mult);
+  const hp = t.hp;
+  const killed = damageUnit(state, t, dmg * mult);
+  if (u && t.kind !== 'peasant' && hp > 0 && foe(state, t.owner, u.owner)) {
+    gainExperience(state, u, Math.min(hp, hp - t.hp) * 0.46 + (killed ? 12 : 0));
+    if (killed) u.kills = (u.kills || 0) + 1;
+  }
 }
 // Arrows against units land on simulation time. Store plain data for saves and
 // lockstep, so a shot survives its archer and never transfers to another unit.
 function looseArrow(state, from, target, owner, kind, damage, source = 0, seat = -1) {
   const flight = Math.max(0.18, dist(from[0], from[1], target.x, target.y) / 16);
   const due = state.time + flight;
-  (state.mil.projectiles ||= []).push({ due, target: target.id, kind, owner, damage });
+  (state.mil.projectiles ||= []).push({ due, target: target.id, kind, owner, damage, source, from });
   emit(state, { type: 'arrow', from, to: [target.x, target.y], target: target.id, owner, source, seat, flight, due });
 }
 
@@ -308,7 +319,10 @@ function landProjectiles(state, mil) {
     }
     const t = state.units.get(shot.target);
     if (t && foe(state, shot.owner, t.owner)) {
-      hitUnit(state, shot.kind ? { kind: shot.kind, owner: shot.owner } : null, t, shot.damage, shot.owner);
+      const shooter = state.units.get(shot.source);
+      const attacker = shooter?.kind === shot.kind ? shooter : shot.kind ? { kind: shot.kind, owner: shot.owner } : null;
+      const damage = shot.from ? guard(state, t, ...shot.from, true, shot.damage) : shot.damage;
+      hitUnit(state, attacker, t, damage, shot.owner);
     }
   }
   mil.projectiles.length = keep;
@@ -327,7 +341,7 @@ function trampleSplash(state, u, t, dmg) {
 function trampleWalk(state, dt) {
   const R2 = TRAMPLE.walkR * TRAMPLE.walkR;
   for (const u of G.list) {
-    if (u.hp <= 0 || !UNITS[u.kind].trample || u.anim !== 'walk') continue;
+    if (u.hp <= 0 || u.routUntil || !UNITS[u.kind].trample || u.anim !== 'walk') continue;
     u.tcd = (u.tcd || 0) - dt; if (u.tcd > 0) continue;
     let hit = false;
     for (const o of G.list) {
@@ -337,7 +351,7 @@ function trampleWalk(state, dt) {
     if (hit) { u.tcd = TRAMPLE.walkCd; emit(state, { type: 'hit', x: u.x, y: u.y }); }
   }
 }
-function unitRange(state, u, def) { const r = unitRange0(state, u, def); return def.ranged && !def.siege && storming(state) ? Math.max(2, r * DESERT.stormRange) : r; } // nobody sees far in a sandstorm
+function unitRange(state, u, def) { const r = unitRange0(state, u, def) + (u.form === 'pike' && u.cohesion && def.brace ? 0.32 : 0); return def.ranged && !def.siege && storming(state) ? Math.max(2, r * DESERT.stormRange) : r; } // nobody sees far in a sandstorm
 function unitRange0(state, u, def) { return def.range + (def.ranged && !def.siege && onHigh(state, u) && monumentOf(state, u.owner, 'kalyan') ? MONUMENTS.kalyan.highRange : 0) + (def.ranged && !def.siege ? RESEARCH.astronomy.per * rlvl(state, u.owner, 'astronomy') : 0) + (def.ranged && !def.siege ? (onTower(state, u) ? (state.buildings.get(u.tw).type === 'watchtower' ? WATCHTOWER_RANGE_BONUS : TOWER_RANGE_BONUS) : onWall(state, u) ? WALL_RANGE_BONUS : 0) : 0); }
 
 function scan(state, mil, u, def) {
@@ -352,7 +366,7 @@ function scan(state, mil, u, def) {
   else if (tw) R = def.range;
   else if (u.ord === ATKB || u.ord === MOVE) R = AGGRO_SIEGE;
   else if (u.garr) { R = AGGRO_GARR; leash = LEASH_GARR; }
-  else if (u.stance === 'hold') { R = def.range + 0.4; leash = 0.6; }      // only what walks into reach
+  else if (u.stance === 'hold' || u.form === 'pike' || u.form === 'shield') { R = unitRange(state, u, def) + 0.05; leash = R + 0.3; }      // only what walks into reach
   else if (u.stance === 'aggr') { R = AGGRO_HOLD * 1.4; leash = LEASH_HOLD * 1.6; }
   else { R = AGGRO_HOLD; leash = LEASH_HOLD; }
   const cur = u.tu ? state.units.get(u.tu) : null;
@@ -366,30 +380,40 @@ function scan(state, mil, u, def) {
 }
 
 // how a blow lands (COMBAT): from where it comes relative to the target's facing, a rider's charge, braced pikes, shields
-const angOff = (t, u) => { if (t.dir == null) return 0; let d = Math.abs(atan2(u.y - t.y, u.x - t.x) - t.dir) % 6.2832; return d > 3.1416 ? 6.2832 - d : d; };
 function battleMult(state, u, def, t) {
-  const td = UNITS[t.kind], run = u.run || 0; u.run = 0;
-  if (td.siege || onTower(state, t) || onWall(state, t) || onTower(state, u)) return 1;
-  const off = angOff(t, u); let k = 1;
-  if (def.ranged) return td.shield && off < COMBAT.flankA ? COMBAT.shield : 1;
-  if (off > COMBAT.rearA) k = COMBAT.rear; else if (off > COMBAT.flankA) k = COMBAT.flank;
-  if (def.mounted && run >= COMBAT.chargeRun) {
-    if (td.brace && t.ord === HOLD && (t.run || 0) < 0.3 && off < COMBAT.flankA) { // the charge breaks on the braced line
-      hitUnit(state, t, u, td.dmg * COMBAT.brace); emit(state, { type: 'brace', x: u.x, y: u.y, owner: t.owner }); return 1;
+  const td = UNITS[t.kind], charging = canCharge(u);
+  u.run = 0;
+  let k = strikePower(u);
+  if (def.ranged || td.siege || onHigh(state, t) || onTower(state, u)) return k;
+  const off = bearingOffset(t, u.x, u.y);
+  if (off > COMBAT.rearA) k *= COMBAT.rear;
+  else if (off > COMBAT.flankA) k *= COMBAT.flank;
+  if (charging) {
+    const braced = td.brace && t.ord === HOLD && !t.routUntil && (t.run || 0) < 0.3 && off < COMBAT.flankA;
+    if (braced) {
+      const row = t.form === 'pike' && t.cohesion;
+      hitUnit(state, t, u, td.dmg * COMBAT.brace * (row ? 1.4 : 1));
+      emit(state, { type: 'brace', x: u.x, y: u.y, owner: t.owner });
+      return k * (row ? 0.46 : 0.8);
     }
-    k *= COMBAT.charge; emit(state, { type: 'charge', x: t.x, y: t.y, owner: u.owner });
+    k *= COMBAT.charge * (u.form === 'wedge' && u.cohesion ? 1.2 : 1);
+    u.fatigue = Math.min(100, (u.fatigue || 0) + 12);
+    t.morale = Math.max(0, (t.morale ?? 85) - 12);
+    emit(state, { type: 'charge', x: t.x, y: t.y, owner: u.owner });
   }
-  return k;
+  return guard(state, t, u.x, u.y, false, k);
 }
 // returns true if the unit spent its tick on the target
 function engageUnit(state, mil, u, def, t, dt) {
   const d = dist(u.x, u.y, t.x, t.y), R = unitRange(state, u, def);
-  if (d <= R) {
+  // A long pike cannot pass through a wall or reach up to the battlements.
+  const level = !!onHigh(state, t) === !!onHigh(state, u);
+  if (d <= R && (def.ranged || (level && lineClear(state, u, u.x, u.y, t.x, t.y)))) {
     if (def.pack && !setUp(state, u, def)) { u.path = null; u.pk = 0; if (d > 1e-4) u.dir = atan2(t.y - u.y, t.x - u.x); return true; } // in reach: set up first
-    u.path = null; u.pk = 0; beginAttack(u, t.id, def.mounted && !def.ranged && u.run >= COMBAT.chargeRun);
+    u.path = null; u.pk = 0; beginAttack(u, t.id, canCharge(u));
     if (d > 1e-4) u.dir = atan2(t.y - u.y, t.x - u.x);
     if (u.cd <= 0) {
-      u.cd = def.cd;
+      u.cd = def.cd; u.swingSide = -(u.swingSide || 1);
       const dmg = def.dmg * battleMult(state, u, def, t);
       if (u.hp <= 0) return true; // broke on braced pikes
       u.didT = state.time;
@@ -406,12 +430,13 @@ function engageUnit(state, mil, u, def, t, dt) {
   if (def.ranged) {
     if (!ordered && (u.ord !== ATKB || onTower(state, u))) { u.tu = 0; return false; } // holding archers never chase
   } else {
-    if (onTower(state, t)) { if (ordered) holdHere(u); u.tu = 0; return false; }
+    if (onHigh(state, t)) { if (ordered) holdHere(u); u.tu = 0; return false; }
     if (!ordered && onTower(state, u)) { u.tu = 0; return false; }
+    if (!ordered && u.ord === HOLD && (u.stance === 'hold' || u.form === 'pike' || u.form === 'shield')) { u.tu = 0; return false; }
     const leash = u.garr ? LEASH_GARR : u.stance === 'hold' ? 0.8 : u.stance === 'aggr' ? LEASH_HOLD * 1.6 : LEASH_HOLD;
     if (!ordered && u.ord === HOLD && dist(t.x, t.y, u.hx, u.hy) > leash + 1) { u.tu = 0; return false; }
   }
-  const r = goTo(state, mil, u, dt, t.x, t.y, 1000000 + t.id, true, def.speed);
+  const r = goTo(state, mil, u, dt, t.x, t.y, 1000000 + t.id, true, moveSpeed(u, def));
   if (r === -1) {
     u.ign = t.id; u.ignT = state.time + 3; u.tu = 0; u.pk = 0;
     if (ordered) holdHere(u);
@@ -458,7 +483,7 @@ function slaveWork(state, mil, u, def, dt) {
   }
   const tx = b.x + 0.5, ty = b.y + 0.5;
   if (dist(u.x, u.y, tx, ty) > 0.55) {
-    const r = goTo(state, mil, u, dt, tx, ty, 5000000 + b.id, false, def.speed);
+    const r = goTo(state, mil, u, dt, tx, ty, 5000000 + b.id, false, moveSpeed(u, def));
     if (r === -1) { u.dg = 0; u.dgT = 3; }
     return true;
   }
@@ -660,7 +685,7 @@ function engageBuilding(state, mil, u, def, dt) {
     if (d > 1e-4) u.dir = atan2(cy - u.y, cx - u.x);
     if (u.cd <= 0) {
       u.cd = def.cd;
-      const hurt = def.bdmg * (target.type === 'keep' ? KEEP_DMG[u.kind] ?? 1 : GATES[target.type] && GATE_DMG[u.kind] !== undefined ? GATE_DMG[u.kind] : isFort(target) && FORT_DMG[u.kind] !== undefined ? FORT_DMG[u.kind] : 1);
+      const hurt = strikePower(u) * def.bdmg * (target.type === 'keep' ? KEEP_DMG[u.kind] ?? 1 : GATES[target.type] && GATE_DMG[u.kind] !== undefined ? GATE_DMG[u.kind] : isFort(target) && FORT_DMG[u.kind] !== undefined ? FORT_DMG[u.kind] : 1);
       if (hurt > 0) {
         u.didT = state.time;
         if (def.ranged) {
@@ -692,14 +717,14 @@ function engageBuilding(state, mil, u, def, dt) {
     return;
   }
   if (!u.arr) {
-    const r = follow(state, u, dt, def.speed);
+    const r = follow(state, u, dt, moveSpeed(u, def));
     if (r === -1) { u.pk = 0; u.repT = state.time + 0.2; }
     else if (r === 1) u.arr = true;
     return;
   }
   // arrived at the end of the route but not in reach (crowded): shuffle closer, or pick something else nearby to hit
   const cx = Math.min(Math.max(u.x, target.x), target.x + target.w), cy = Math.min(Math.max(u.y, target.y), target.y + target.h);
-  stepToward(state, u, cx, cy, def.speed * dt);
+  stepToward(state, u, cx, cy, moveSpeed(u, def) * dt);
   u.stuckT += dt;
   if (u.stuckT > 1.2 && !def.ranged) {
     const other = nearestBuilding(state, u, reach + 1.2, b => b !== target && (BUILDINGS[b.type].passable !== 'all'));
@@ -744,7 +769,7 @@ function bombard(state, mil, u, def, dt) {
   const t = state.units.get(u.ou), S = SIEGE_SHOT[u.kind]; if (!t || t.hp <= 0) { holdHere(u); return; }
   const d = dist(u.x, u.y, t.x, t.y), R = def.range, up = !def.pack || (!u.packed && !(u.packT > 0));
   if (d > R && !(up && def.pack && d <= R + 3)) {
-    if (goTo(state, mil, u, dt, t.x, t.y, 1000000 + t.id, true, def.speed) === -1) holdHere(u);
+    if (goTo(state, mil, u, dt, t.x, t.y, 1000000 + t.id, true, moveSpeed(u, def)) === -1) holdHere(u);
     return;
   }
   u.path = null; u.pk = 0; if (d > 1e-4) u.dir = atan2(t.y - u.y, t.x - u.x);
@@ -776,7 +801,7 @@ function skirmish(state, u, def, dt) {
   if (!u.sk) return false;
   u.path = null; u.pk = 0;
   u.wind -= dt; if (u.wind <= 0) { u.blown = true; u.sk = null; }
-  return u.sk ? stepToward(state, u, u.sk[0], u.sk[1], def.speed * dt) : false;
+  return u.sk ? stepToward(state, u, u.sk[0], u.sk[1], moveSpeed(u, def) * dt) : false;
 }
 function stepUnit0(state, mil, u, dt, def) {
   u.anim = 'idle';
@@ -802,14 +827,14 @@ function stepUnit0(state, mil, u, dt, def) {
       if (kb && kb.owner === u.owner) { // manning the keep: walk to its foot, then up the inner stair onto the roof terrace slot
         if (buildingAt(state, Math.floor(u.x), Math.floor(u.y)) !== kb) {
           if (!u.kx) { const f = keepFoot(state, u, kb); if (!f) { u.kin = 0; holdHere(u); return; } u.kx = f[0]; u.ky = f[1]; }
-          const r = goTo(state, mil, u, dt, u.kx, u.ky, 4000000 + kb.id, false, def.speed);
+          const r = goTo(state, mil, u, dt, u.kx, u.ky, 4000000 + kb.id, false, moveSpeed(u, def));
           if (r === -1) { u.kin = 0; holdHere(u); return; }
           if (r !== 1) return;
         }
         u.x = u.dx; u.y = u.dy; u.kin = 0; u.kx = 0; u.ord = HOLD; u.hx = u.dx; u.hy = u.dy; u.pk = 0; u.path = null; refreshTower(state, u);
         return;
       }
-      const r = goTo(state, mil, u, dt, u.dx, u.dy, 3000000 + idx(Math.floor(u.dx), Math.floor(u.dy)), false, def.speed);
+      const r = goTo(state, mil, u, dt, u.dx, u.dy, 3000000 + idx(Math.floor(u.dx), Math.floor(u.dy)), false, moveSpeed(u, def));
       if (r === 1) { u.ord = HOLD; u.hx = u.dx; u.hy = u.dy; u.pk = 0; u.path = null; refreshTower(state, u); }
       else if (r === -1) holdHere(u);
       return;
@@ -819,7 +844,7 @@ function stepUnit0(state, mil, u, dt, def) {
       if (def.engineer && u.sj && !u.tu && engineerWork(state, mil, u, def, dt)) return; // engineers building an engine at the workshop
       if (u.face != null && !u.tu && dist(u.x, u.y, u.hx, u.hy) <= 0.3) u.dir = u.face;
       if (dist(u.x, u.y, u.hx, u.hy) > 0.3 && !onTower(state, u)) {
-        const r = goTo(state, mil, u, dt, u.hx, u.hy, 4000000 + idx(Math.floor(u.hx), Math.floor(u.hy)), false, def.speed);
+        const r = goTo(state, mil, u, dt, u.hx, u.hy, 4000000 + idx(Math.floor(u.hx), Math.floor(u.hy)), false, moveSpeed(u, def));
         if (r === -1) { u.hx = u.x; u.hy = u.y; u.pk = 0; }
       }
   }
@@ -1129,11 +1154,48 @@ function stepWaves(state, mil, dt) {
   }
 }
 
+// A broken line retreats for a few seconds. Route through the same terrain
+// checks as a move order, then establish a new post. A fresh rally prevents
+// an immediate second rout. The original opponent gets no kill for a surrender.
+function rout(state, mil, u, dt) {
+  const reaction = breakCheck(state, u);
+  if (reaction === 'surrender') {
+    state.units.delete(u.id);
+    u.hp = 0;
+    emit(state, { type: 'surrender', id: u.id, kind: u.kind, x: u.x, y: u.y, dir: u.dir, owner: u.owner });
+    return true;
+  }
+  if (reaction === 'rout') {
+    holdHere(u);
+    u.routUntil = state.time + 5.5 - 0.5 * rankOf(u);
+    u.run = 0; u.strikeTarget = 0; u.face = null;
+    u.fallback = keepFoot(state, u, state.buildings.get(state.keepId[u.owner]) || { ...state.lords[u.owner], w: 3, h: 3 });
+    emit(state, { type: 'rout', id: u.id, x: u.x, y: u.y, owner: u.owner });
+  }
+  if (!u.routUntil) return false;
+  u.anim = 'idle';
+  if (state.time >= u.routUntil) {
+    u.routUntil = 0; u.ralliedUntil = state.time + 10;
+    u.morale = 48 + 5 * rankOf(u); u.fallback = null;
+    holdHere(u); refreshTower(state, u);
+    if (u.wave && !isHuman(state, u.owner)) {
+      u.ob = chooseObjective(state, u);
+      if (u.ob) u.ord = ATKB;
+    }
+  } else if (u.fallback) {
+    const r = goTo(state, mil, u, dt, ...u.fallback, -u.id, false, UNITS[u.kind].speed * 1.16);
+    if (r !== 0) u.fallback = null;
+  }
+  return true;
+}
+
 export function stepMilitary(state, dt) {
   const mil = ensureMil(state);
   mil.budget = PATH_BUDGET;
   landProjectiles(state, mil);
   buildGrid(state);
+  shockLine(state, G.sold, NB);
+  mil.lineTick = ((mil.lineTick || 0) + 1) % 4;
   stepWaves(state, mil, dt);
   keepFire(state, mil, dt);
   minaretWatch(state, mil, dt);
@@ -1145,10 +1207,13 @@ export function stepMilitary(state, dt) {
   const list = G.list;
   for (let i = 0; i < list.length; i++) {
     const u = list[i]; if (!(u.hp > 0 && state.units.has(u.id))) continue;
+    if (!UNITS[u.kind].siege && (u.pressure == null || u.id % 4 === mil.lineTick)) readLine(state, u, G.sold, NB);
+    stepReadiness(state, u, dt);
+    if (rout(state, mil, u, dt)) continue;
     const x0 = u.x, y0 = u.y; stepUnit(state, mil, u, dt);
     if (u.strikeTarget && u.anim !== 'attack') u.strikeTarget = 0;
     // ground covered at a run since the last blow (a charge needs a run-up); standing about lets it fade
-    const d = hypot(u.x - x0, u.y - y0); u.run = d > 0.2 * dt ? (u.run || 0) + d : Math.max(0, (u.run || 0) - dt * 2);
+    advanceRun(u, u.x - x0, u.y - y0, dt);
   }
   heal(state, dt);
   shrineBlessing(state, dt);
@@ -1161,7 +1226,7 @@ export function stepMilitary(state, dt) {
 const medicine = (state, o) => 1 + RESEARCH.medicine.per * rlvl(state, o, 'medicine'); // university: Canon of Medicine
 function heal(state, dt) {
   for (const u of G.list) {
-    const def = UNITS[u.kind]; if (!def.healer || u.hp <= 0) continue;
+    const def = UNITS[u.kind]; if (!def.healer || u.hp <= 0 || u.routUntil) continue;
     u.hcd = (u.hcd || 0) - dt;
     if (u.healT !== undefined && state.time - u.healT < def.cd && u.anim === 'idle') { u.anim = 'attack'; u.cd = def.cd - (state.time - u.healT); }
     if (u.hcd > 0) continue;
@@ -1238,7 +1303,7 @@ function engineerWork(state, mil, u, def, dt) {
   const j = siegeJobs(mil).find((q) => q.id === u.sj), ws = j && state.buildings.get(j.ws);
   if (!ws) { u.sj = 0; u.sjAt = false; return false; }
   const i = Math.max(0, j.crew.indexOf(u.id)), [tx, ty] = crewSpot(ws, i, j.need);
-  if (!u.sjAt && dist(u.x, u.y, tx, ty) > 0.45) { const r = goTo(state, mil, u, dt, tx, ty, 6000000 + j.id * 8 + i, false, def.speed); if (r === -1) u.sjAt = true; return true; }
+  if (!u.sjAt && dist(u.x, u.y, tx, ty) > 0.45) { const r = goTo(state, mil, u, dt, tx, ty, 6000000 + j.id * 8 + i, false, moveSpeed(u, def)); if (r === -1) u.sjAt = true; return true; }
   u.sjAt = true; u.anim = 'work'; u.path = null; u.dir = atan2(ws.y + ws.h / 2 - u.y, ws.x + ws.w / 2 - u.x);
   return true;
 }
@@ -1387,7 +1452,9 @@ export const FORMATIONS = {
   line:   { label: 'Line',   tip: 'Wide line, three ranks deep', sp: 0.95 },
   deep:   { label: 'Column', tip: 'Narrow and deep — for gates and roads', sp: 0.9 },
   square: { label: 'Block',  tip: 'Compact square block', sp: 0.9 },
-  wedge:  { label: 'Wedge',  tip: 'Arrow head that punches into a line', sp: 0.95 },
+  shield: { label: 'Shields', tip: 'Shield wall. Swordsmen in close ranks block frontal attacks and hold their posts.', sp: 0.69 },
+  pike:   { label: 'Pikes', tip: 'Spear line. Stationary spearmen and halberdiers gain reach and break charges in tandem.', sp: 0.78 },
+  wedge:  { label: 'Wedge',  tip: 'Mounted troops lead. Riders charging together deal 20% more impact damage.', sp: 0.95 },
   loose:  { label: 'Loose',  tip: 'Spread out — fewer losses to arrows and boulders', sp: 1.7 },
 };
 function formationSlots(n, form, width) {
@@ -1398,7 +1465,7 @@ function formationSlots(n, form, width) {
     }
     return out;
   }
-  let cols = form === 'line' ? Math.max(1, Math.ceil(n / 3)) : form === 'deep' ? Math.max(1, Math.min(3, Math.ceil(Math.sqrt(n / 4)))) : form === 'loose' ? Math.max(1, Math.ceil(n / 2)) : Math.max(1, Math.ceil(Math.sqrt(n)));
+  let cols = form === 'shield' || form === 'pike' ? Math.ceil(n / 2) : form === 'line' ? Math.max(1, Math.ceil(n / 3)) : form === 'deep' ? Math.max(1, Math.min(3, Math.ceil(Math.sqrt(n / 4)))) : form === 'loose' ? Math.max(1, Math.ceil(n / 2)) : Math.max(1, Math.ceil(Math.sqrt(n)));
   if (width > 0) cols = Math.max(1, Math.min(n, Math.floor(width / sp) + 1));
   const rows = Math.ceil(n / cols);
   for (let r = 0; r < rows; r++) {
@@ -1436,12 +1503,17 @@ export function orderMove(state, unitIds, x, y, opts = {}) {
     }
     units.sort((a, b) => (UNITS[b.kind].ranged ? 1 : 0) - (UNITS[a.kind].ranged ? 1 : 0) || a.id - b.id);
   }
-  const nT = slots.length; // tower / wall slots go to the first (ranged-first) units
+  if (slots.length) {
+    // Horses and engines wait at the foot of the wall, even in a mixed selection.
+    units.sort((a, b) => Number(climbs(b)) - Number(climbs(a)));
+    slots.length = Math.min(slots.length, units.filter(climbs).length);
+  }
+  const nT = slots.length;
   // ground move in formation: lay the slots out around the click and hand melee the front ranks
-  const form = opts.formation || units[0].form || 'square';
+  const form = Object.hasOwn(FORMATIONS, opts.formation) ? opts.formation : units[0].form || 'square';
   if (!nT && units.length > 1 && !opts.single) { moveInFormation(state, units, x, y, form, opts.face, opts.width || 0); return; }
   // ground formation: the nearest distinct free tiles around the click, in the same walkable region
-  const comp = getComp(state, owner);
+  const comp = getComp(state, owner, units.slice(nT).every(climbs));
   let c = 0, bx = tx, by = ty;
   for (let r = 0; r <= 8 && !c; r++) for (let dy = -r; dy <= r && !c; dy++) for (let dx = -r; dx <= r; dx++) {
     const xx = tx + dx, yy = ty + dy;
@@ -1455,7 +1527,7 @@ export function orderMove(state, unitIds, x, y, opts = {}) {
     for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
       const xx = bx + dx, yy = by + dy;
       if (!inBounds(xx, yy) || comp[idx(xx, yy)] !== c) continue;
-      const b = buildingAt(state, xx, yy); if (b && (GARRISON[b.type] || GATES[b.type])) continue;
+      const b = buildingAt(state, xx, yy); if (b && (GARRISON[b.type] || GATES[b.type] || b.type === 'wall')) continue;
       cand.push([xx + 0.5, yy + 0.5, sq(xx + 0.5 - x) + sq(yy + 0.5 - y) + (b ? 4 : 0)]);
     }
     cand.sort((a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
@@ -1477,43 +1549,74 @@ export function orderMove(state, unitIds, x, y, opts = {}) {
     assign(free[bi], rs[i], i); free.splice(bi, 1);
   }
 }
-function moveInFormation(state, units, x, y, form, face, width) {
-  const owner = units[0].owner, comp = getComp(state, owner);
+function planFormation(state, units, x, y, form, face, width) {
+  ensureMil(state);
+  const owner = units[0].owner, comp = getComp(state, owner, units.every(climbs));
   let gx = 0, gy = 0; for (const u of units) { gx += u.x; gy += u.y; } gx /= units.length; gy /= units.length;
   if (face == null || !(face === face)) face = dist(gx, gy, x, y) > 0.5 ? atan2(y - gy, x - gx) : (units[0].face ?? units[0].dir ?? 0);
   const fx = cos(face), fy = sin(face), rx = -fy, ry = fx;
-  // ranks: melee at the front, archers behind, siege engines last
-  const rank = (u) => (UNITS[u.kind].siege ? 2 : UNITS[u.kind].ranged ? 1 : 0);
-  const order = units.slice().sort((a, b) => rank(a) - rank(b) || ((a.x - gx) * rx + (a.y - gy) * ry) - ((b.x - gx) * rx + (b.y - gy) * ry));
+  // Prefer shields and braced pikes in their own ranks, riders at the
+  // point of a wedge. Preserve left-to-right order within each rank.
+  const rank = u => {
+    const def = UNITS[u.kind];
+    if (def.siege) return 4;
+    if (form === 'shield' && def.shield || form === 'pike' && def.brace || form === 'wedge' && def.mounted && !def.ranged) return 0;
+    return def.healer ? 3 : def.ranged ? 2 : 1;
+  };
+  const order = units.slice().sort((a, b) => rank(a) - rank(b) || (a.x - b.x) * rx + (a.y - b.y) * ry || a.id - b.id);
   const loc = formationSlots(order.length, form, width);
-  // slots in the same rank: sort left-to-right so units don't cross each other's paths
-  const used = new Set(), world = loc.map(([r, bk]) => [x + rx * r - fx * bk, y + ry * r - fy * bk, r, bk]);
-  // place each slot on a free walkable tile of the same region (nearest one if blocked)
-  let c0 = 0; { const tx = Math.floor(x), ty = Math.floor(y); if (inBounds(tx, ty)) c0 = comp[idx(tx, ty)]; }
-  if (!c0) for (let r = 1; r <= 6 && !c0; r++) for (let dy = -r; dy <= r && !c0; dy++) for (let dx = -r; dx <= r; dx++) { const xx = Math.floor(x) + dx, yy = Math.floor(y) + dy; if (inBounds(xx, yy) && comp[idx(xx, yy)]) { c0 = comp[idx(xx, yy)]; break; } }
-  const ok = (tx, ty) => inBounds(tx, ty) && comp[idx(tx, ty)] === c0 && !state.map.occ[idx(tx, ty)];
-  for (const w of world) {
-    let tx = Math.floor(w[0]), ty = Math.floor(w[1]);
-    if (!ok(tx, ty)) {
-      let best = null, bd = 1e9;
-      for (let r = 1; r <= 4 && !best; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-        const xx = tx + dx, yy = ty + dy; if (!ok(xx, yy) || used.has(idx(xx, yy))) continue;
-        const d = sq(xx + 0.5 - w[0]) + sq(yy + 0.5 - w[1]); if (d < bd) { bd = d; best = [xx, yy]; }
-      }
-      if (best) { w[0] = best[0] + 0.5; w[1] = best[1] + 0.5; tx = best[0]; ty = best[1]; } else { w[0] = x; w[1] = y; }
+  const size = order.some(u => UNITS[u.kind].big || UNITS[u.kind].siege) ? 1.5 : order.some(u => UNITS[u.kind].mounted) ? 1.12 : 0;
+  const spread = Math.max(1, size / FORMATIONS[form].sp);
+  const reserved = new Map(), world = [];
+  const free = (px, py, region) => {
+    const tx = Math.floor(px), ty = Math.floor(py);
+    if (!region || !inBounds(tx, ty) || comp[idx(tx, ty)] !== region || state.map.occ[idx(tx, ty)]) return false;
+    for (let yy = ty - 1; yy <= ty + 1; yy++) for (let xx = tx - 1; xx <= tx + 1; xx++) {
+      const near = reserved.get(idx(xx, yy));
+      if (near && near.some(([a, b]) => sq(a - px) + sq(b - py) < sq(Math.max(0.61, size - 0.1)))) return false;
     }
-    used.add(idx(Math.floor(w[0]), Math.floor(w[1])));
+    return true;
+  };
+  for (let i = 0; i < order.length; i++) {
+    const u = order[i], [r, back] = loc[i];
+    const px = x + (rx * r - fx * back) * spread, py = y + (ry * r - fy * back) * spread;
+    const region = compNear(comp, Math.floor(u.x), Math.floor(u.y));
+    let best = null, bestD = Infinity;
+    if (free(px, py, region)) best = [px, py];
+    // Clip slots to the map before searching. At a cliff or gate choose
+    // different free spaces on this unit's reachable side of the obstruction.
+    const tx = Math.min(MAP_W - 1, Math.max(0, Math.floor(px))), ty = Math.min(MAP_H - 1, Math.max(0, Math.floor(py)));
+    for (let radius = 0; radius <= 9 && !best; radius++) {
+      for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+        const a = tx + dx + 0.5, b = ty + dy + 0.5;
+        const d = sq(a - px) + sq(b - py);
+        if (d < bestD && free(a, b, region)) { bestD = d; best = [a, b]; }
+      }
+    }
+    best ||= [u.x, u.y];
+    const key = idx(Math.floor(best[0]), Math.floor(best[1]));
+    if (!reserved.has(key)) reserved.set(key, []);
+    reserved.get(key).push(best);
+    world.push(best);
   }
+  return { order, world, face };
+}
+
+function moveInFormation(state, units, x, y, form, facing, width) {
+  const { order, world, face } = planFormation(state, units, x, y, form, facing, width);
+  const slowest = Math.min(...order.filter(u => !UNITS[u.kind].siege).map(u => UNITS[u.kind].speed));
   order.forEach((u, i) => {
-    const w = world[i]; clearOrders(u); u.ord = MOVE; u.dx = w[0]; u.dy = w[1]; u.repT = state.time + (i % 10) * 0.01; u.face = face; u.form = form;
+    const w = world[i]; clearOrders(u); u.ord = MOVE; u.dx = w[0]; u.dy = w[1];
+    u.repT = state.time + (i % 10) * 0.01; u.face = face; u.form = form;
+    if (form === 'shield' || form === 'pike') u.marchSpeed = Math.min(slowest, 2);
   });
 }
-export function previewFormation(state, unitIds, x, y, opts = {}) { // slot positions for the drag preview (no orders given)
-  const units = militaryUnits(state, unitIds); if (!units.length) return [];
-  let gx = 0, gy = 0; for (const u of units) { gx += u.x; gy += u.y; } gx /= units.length; gy /= units.length;
-  let face = opts.face; if (face == null) face = atan2(y - gy, x - gx);
-  const fx = cos(face), fy = sin(face), rx = -fy, ry = fx;
-  return formationSlots(units.length, opts.formation || units[0].form || 'square', opts.width || 0).map(([r, bk]) => [x + rx * r - fx * bk, y + ry * r - fy * bk]);
+export function previewFormation(state, unitIds, x, y, opts = {}) {
+  const units = [...unitIds].map(id => state.units.get(id)).filter(u => u && u.kind !== 'peasant');
+  if (!units.length) return [];
+  const form = Object.hasOwn(FORMATIONS, opts.formation) ? opts.formation : units[0].form || 'square';
+  return planFormation(state, units, x, y, form, opts.face, opts.width || 0).world;
 }
 // attack-move: a move order on which they fight every enemy that comes within reach, then march on
 export function orderAttackMove(state, unitIds, x, y) {
@@ -1524,6 +1627,20 @@ export function orderAttackMove(state, unitIds, x, y) {
 export const STANCES = { aggr: 'Aggressive', def: 'Defensive', hold: 'Hold ground' };
 export function setStance(state, unitIds, stance) { for (const u of militaryUnits(state, unitIds)) u.stance = stance; }
 export function setFormation(state, unitIds, form) { for (const u of militaryUnits(state, unitIds)) u.form = form; }
+// A war horn rallies nearby troops. Per-soldier cooldown keeps reselecting
+// a group from bypassing the cost of a long engagement.
+export function soundHorn(state, ids) {
+  let rallied = 0;
+  for (const u of militaryUnits(state, ids)) {
+    if (u.owner !== PLAYER || UNITS[u.kind].siege || (u.hornReady || 0) > state.time) continue;
+    if (u.routUntil) { u.routUntil = 0; u.fallback = null; holdHere(u); }
+    u.morale = Math.min(100, Math.max(50, (u.morale ?? 85) + 32));
+    u.ralliedUntil = state.time + 8;
+    u.hornReady = state.time + 60;
+    if (!rallied++) emit(state, { type: 'horn', x: u.x, y: u.y, owner: u.owner });
+  }
+  return rallied ? { ok: true, rallied } : { ok: false, reason: 'These soldiers are still recovering from the last rally.' };
+}
 export function stopUnits(state, unitIds) { for (const u of militaryUnits(state, unitIds)) holdHere(u); }
 export function orderAttack(state, unitIds, targetId) {
   ensureMil(state);

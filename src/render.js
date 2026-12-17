@@ -1291,7 +1291,7 @@ export function createRenderer(canvas) {
       }
       if (!BIG[u.kind] || MARK[u.kind]) groundMark(px, r.h, pz, discCol(state, u.owner), MARK[u.kind] || 1);
       const sel = selUnits.has(u.id);
-      if (sel) { const i = rings.next(); { const rs = BIG[u.kind] ? 2.6 : 1.25; rings.put(i, px, r.h + 0.04, pz, 0, rs, 1, rs); } if (u.owner === PLAYER) rings.color(i, 0.45, 1, 0.5); else rings.color(i, 1, 0.4, 0.3); }
+      if (sel) { const i = rings.next(); { const rs = BIG[u.kind] ? 2.6 : 1.25; rings.put(i, px, r.h + 0.04, pz, 0, rs, 1, rs); } if (u.routUntil) rings.color(i, 1, 0.55, 0.05); else if (u.owner === PLAYER) rings.color(i, 0.45, 1, 0.5); else rings.color(i, 1, 0.4, 0.3); }
       if (sel || u.hp < u.maxHp) putBar(r.x, py + (BIG[u.kind] || 0.95), r.y, BIG[u.kind] ? 0.9 : 0.5, Math.max(0, u.hp / u.maxHp), u.owner === PLAYER);
     }
     if (uRecs.size !== state.units.size) for (const [id, r] of uRecs) if (r.stamp !== frameNo) uRecs.delete(id);
@@ -1460,6 +1460,9 @@ export function createRenderer(canvas) {
           break;
         }
         case 'charge': FX.dust(e.x, 0.08, e.y, 5, 1.3, 0.5); FX.sparks(e.x, 0.45, e.y, 4); break; // a rider's charge going home
+        case 'horn': FX.dot(e.x, standH(state, e.x, e.y) + 1, e.y, 0x94ffba, 8); break;
+        case 'promoted': FX.dot(e.x, standH(state, e.x, e.y) + 0.9, e.y, 0xffcd6a, 4); break;
+        case 'block': case 'parry': FX.sparks(e.x, standH(state, e.x, e.y) + 0.55, e.y, 3); break;
         case 'brace': FX.sparks(e.x, 0.5, e.y, 5); FX.debris(e.x, 0.4, e.y, 3, 2, [0.45, 0.32, 0.2]); break; // a charge broken on braced pikes
         case 'deliver': FX.dot(e.x, 0.5, e.y, RES_COLOR[e.res] || 0xffffff, 3); break;
         case 'pack': { const pu = state.units.get(e.id); if (pu) FX.dust(pu.x, 0.2, pu.y, 6, 1.2, 0.8); break; } // the crew at work: dust round the engine

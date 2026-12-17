@@ -1,3 +1,4 @@
+import { recordWound, rankOf } from './tactics.js';
 import { atan2, hypot, sq } from './dmath.js';
 import { declined } from './config.js';
 // Foundation: state creation, map generation, placement, pathfinding, shared helpers.
@@ -326,8 +327,10 @@ export function damageUnit(state, u, amount) {
   if (!state.units.has(u.id)) return true;
   if (u.ward && u.ward > state.time) amount *= 1 - DERVISH.ward; // steadied by a dervish's whirl
   if (u.lt) amount *= TORCH_DUCK;
+  amount *= 1 - rankOf(u) * 0.045;
+  recordWound(state, u, amount);
   u.hp -= amount; u.lastHit = state.time;
-  if (u.hp <= 0) { state.units.delete(u.id); emit(state, { type: 'death', id: u.id, kind: u.kind, owner: u.owner, x: u.x, y: u.y }); return true; }
+  if (u.hp <= 0) { state.units.delete(u.id); emit(state, { type: 'death', id: u.id, kind: u.kind, owner: u.owner, x: u.x, y: u.y, dir: u.dir, tower: u.tw, mounted: !!UNITS[u.kind].mounted }); return true; }
   return false;
 }
 // Advance a unit along u.path (array of [x,y] world points). Returns true when arrived / no path.

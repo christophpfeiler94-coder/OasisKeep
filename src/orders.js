@@ -28,6 +28,7 @@ const RUN = {
   amove(s, l, x, y) { mil.orderAttackMove(s, mine(s, l), num(x), num(y)); },
   attack(s, l, id) { const t = s.units.get(id) || s.buildings.get(id); if (t && core.foe(s, PLAYER, t.owner)) mil.orderAttack(s, mine(s, l), id); },
   board(s, l, id) { const e = s.units.get(id); return e && e.owner === PLAYER ? mil.orderBoard(s, mine(s, l), id) : null; },
+  horn(s, l) { return mil.soundHorn(s, mine(s, l)); },
   stop(s, l) { mil.stopUnits(s, mine(s, l)); },
   stance(s, l, k) { if (has(mil.STANCES, k)) mil.setStance(s, mine(s, l), k); },
   form(s, l, k) { if (has(mil.FORMATIONS, k)) mil.setFormation(s, mine(s, l), k); },
@@ -74,6 +75,7 @@ export const orderMove = (s, ids, x, y, o) => go(['move', pack(ids), r2(x), r2(y
 export const orderAttackMove = (s, ids, x, y) => go(['amove', pack(ids), r2(x), r2(y)], undefined, () => mil.orderAttackMove(s, ids, x, y));
 export const orderAttack = (s, ids, t) => go(['attack', pack(ids), t], { sent: ids.length, cannot: [] }, () => mil.orderAttack(s, ids, t));
 export const orderBoard = (s, ids, t) => go(['board', pack(ids), t], OK, () => mil.orderBoard(s, ids, t));
+export const soundHorn = (s, ids) => go(['horn', pack(ids)], OK, () => mil.soundHorn(s, ids));
 export const stopUnits = (s, ids) => go(['stop', pack(ids)], undefined, () => mil.stopUnits(s, ids));
 export const setStance = (s, ids, k) => go(['stance', pack(ids), k], undefined, () => mil.setStance(s, ids, k));
 export const setFormation = (s, ids, k) => go(['form', pack(ids), k], undefined, () => mil.setFormation(s, ids, k));

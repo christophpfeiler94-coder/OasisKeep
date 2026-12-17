@@ -120,6 +120,12 @@ table.mk tr.mkh td{text-align:center;padding-left:6px;font-size:10.5px;color:var
 #combat .ob.danger{border-color:rgba(239,106,82,.5);color:#ffc9bd}
 #combat .grp{font:600 12px var(--sans);color:var(--dim)}#combat .grp b{color:var(--gold2)}
 #combat .sep{width:1px;background:var(--line)}
+#combat .readiness{font:600 11px var(--sans);color:var(--gold2);line-height:1.4}
+#combat .readiness.shaken{color:#ffb59c}
+#combat .ob:disabled{opacity:.6;cursor:default}
+#combat{max-height:min(50vh,320px);overflow:auto}
+#combat .cg:first-child{min-width:140px}
+#combat .cg:first-child .row2{max-height:150px;overflow:auto}
 @media (max-width:900px){#combat{flex-wrap:wrap;gap:8px}#combat .sep{display:none}}
 /* recruitment bar (Stronghold style): replaces the build menu while your barracks / mercenary post / siege workshop is selected */
 #recruit{position:absolute;left:208px;bottom:0;max-width:calc(100% - 220px);--sd:#d9c08e;--sd-hi:#ecdab0;--sd-lo:#b8965e;--sd-dk:#6c5030;color:#2b1f12}
@@ -550,6 +556,8 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
         <li><b>Catapults</b> and <b>trebuchets</b> also shoot at soldiers: right-click them. Attacked wooden buildings catch <b>fire</b>.</li>
         <li>Each <b>rival lord</b> (up to three, in their own colours) runs a real economy: his peasants fell palms, farm and carry goods to his stockpile, and his soldiers are drafted from them. Kill his workers and burn his workshops to starve his army — but he sends his guards after raiders and pulls a beaten army home.</li>
         <li>Click your soldiers to open the <b>combat bar</b>: stance, formation, stop, disband. Right-<b>drag</b> to set where and how wide the line forms up (Rome-style). Select a barracks and right-click the map to set its <b>rally point</b>.</li>
+        <li><b>Shields</b> puts swordsmen in front to stop volleys. <b>Pikes</b> gives spears and halberds extra reach together. Stand still facing a charge to brace. Send cavalry in a wedge with at least three tiles of straight ground.</li>
+        <li>Rest soldiers away from danger. Wounds and nearby deaths lower morale. Use <b>Rally</b> to stop a rout before surrounded troops surrender. Soldiers earn stronger weapons and armour through combat.</li>
         <li>War elephants carry archers: select archers and <b>right-click</b> one of your elephants — up to 3 climb into the howdah and shoot from it (+1 range, out of reach). <b>Climb down</b> in the combat bar lets them off.</li>
         <li><b>Monument victory:</b> raise one of the four monuments, proclaim it from its panel and hold it for 6 minutes. Every rival will come for it.</li>
       </ul>
