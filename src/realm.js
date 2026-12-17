@@ -233,7 +233,7 @@ function stepDesert(state) {
   } else {
     for (const b of farms) for (const f of b.fields) f.g = Math.min(1, f.g + 0.6);
     for (const b of state.buildings.values()) if (b.fire) b.fire.left = 0;
-    emit(state, { type: 'rain' }); pushMsg(state, 'Rain over the desert! The fields ripen early and every fire is out.', 'good');
+    state.rainUntil = state.time + 24; emit(state, { type: 'rain' }); pushMsg(state, 'Rain over the desert! The fields ripen early and every fire is out.', 'good');
   }
 }
 

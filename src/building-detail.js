@@ -1,3 +1,4 @@
+import { lamplight } from './light-field.js';
 import * as THREE from 'three';
 import { attribute, texture, triplanarTexture, positionGeometry, positionWorld, positionView, materialNormal,
   normalLocal, normalWorld, vec3, float, smoothstep, length, dFdx, dFdy, max, clamp, mix, uniform, dot, cross, normalize } from 'three/tsl';
@@ -84,6 +85,7 @@ export function dressBuilding(mat) {
   mat.normalNode = microNormal(detail.g, .00115);
   mat.roughnessNode = clamp(detail.a.sub(glaze.mul(.44)).sub(rainAmount.mul(.22)), .25,.98);
   mat.metalnessNode = glaze.mul(.105);
+  mat.emissiveNode = lamplight().mul(rgb.mul(.89).add(.11));
   mat.aoNode = shelter.mul(detail.b).mul(foot.mul(.16).oneMinus());
 }
 export function masonryMaterial() {
@@ -95,6 +97,7 @@ export function masonryMaterial() {
   mat.roughnessNode = clamp(ashlar.a.sub(glaze.mul(.48)).sub(rainAmount.mul(.21)).sub(metal.mul(.35)), .26,.98);
   mat.metalnessNode = metal.mul(.59).add(glaze.mul(.13));
   mat.normalNode = microNormal(ashlar.g,.003);
+  mat.emissiveNode = lamplight().mul(paint);
   mat.aoNode = shelter.mul(ashlar.b);
   return mat;
 }

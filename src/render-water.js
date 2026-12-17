@@ -27,7 +27,7 @@ fn oasisWaves(p: vec2<f32>, t: f32, fine: f32) -> vec3<f32> {
   return vec3<f32>(slope, 0.5 + 0.22*sin(a.x) + 0.17*sin(a.z) + 0.11*smallWave.y);
 }
 `);
-const waves = Fn(([p,t,fine],{ renderer }) => (renderer.backend.isWebGPUBackend ? wavesGPU : wavesGL)(p,t,fine));
+export const waves = Fn(([p,t,fine],{ renderer }) => (renderer.backend.isWebGPUBackend ? wavesGPU : wavesGL)(p,t,fine));
 export const lightDirection = uniform(new THREE.Vector3(-30,32,20).normalize());
 
 export function createWater(scene, time) {

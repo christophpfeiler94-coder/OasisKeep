@@ -1,5 +1,5 @@
 // Main menu (Stronghold Crusader-style), campaign map + briefings, pause menu, options and the in-game objective tracker.
-import { weatherFx, setWeatherFx } from './fxprefs.js';
+import { weatherFx, setWeatherFx, LIGHT, lighting, setLighting } from './fxprefs.js';
 import { ACTIONS, keyOf, keyName, nameOf, norm, refuse, bind, unbind, resetKeys, keysChanged } from './keys.js';
 import { CHANNELS } from './audio.js';
 import { LORDS, cleanName, cleanCode } from './net.js';
@@ -378,6 +378,7 @@ export function createMenu(app) {
     $('oReset').textContent = 'Reset progress in both campaigns'; $('oReset').dataset.armed = '';
     const sm = app.R.shadows; $('oShadows').textContent = `Shadows: ${sm}`;
     $('oGrade').textContent = `Colour grade: ${app.R.grade}${app.R.grade === 'on' && app.R.lowQuality ? ' (paused while the game runs in low quality)' : ''}`;
+    $('oLight').textContent = 'Lighting · ' + lighting();
     $('oWeather').textContent = `Weather effects: ${weatherFx() ? 'on' : 'off'}`;
     $('oRes').textContent = `Resolution: ${app.R.resolution}`;
     $('oDetail').textContent = `Detail: ${app.R.detail}`;
@@ -394,6 +395,11 @@ export function createMenu(app) {
     resetProgress(); renderOpts(); $('oNote').textContent = 'Progress in both campaigns erased.';
   };
   $('oUnlock').onclick = () => { setUnlockAll(!unlockAll()); renderOpts(); $('oNote').textContent = unlockAll() ? 'Every battle is open, and every building can be built in every battle.' : 'Battles open one by one again, and each battle has its own buildings.'; };
+  $('oLight').onclick = () => {
+    setLighting(LIGHT[(LIGHT.indexOf(lighting())+1)%LIGHT.length]);
+    renderOpts();
+    $('oNote').textContent = lighting() === 'Cycle' ? 'The sun and moon cross the sky every six minutes at normal speed. Lanterns light up at dusk.' : 'The sky stays at this hour. Your choice only affects your view.';
+  };
   $('oWeather').onclick = () => { setWeatherFx(!weatherFx()); renderOpts(); $('oNote').textContent = weatherFx() ? 'Sandstorms show their dust and wind again.' : 'Sandstorms still happen (bowmen see less, work is slower), but without the dust veil and the wind.'; };
   $('oGrade').onclick = () => { app.R.setGrade(app.R.grade !== 'on'); renderOpts(); $('oNote').textContent = app.R.grade === 'on' ? 'A warm colour grade and a soft vignette pull the scene together.' : 'Plain colours, no vignette: a little faster on slow machines.'; };
   $('oShadows').onclick = () => { const order = ['auto', 'on', 'off'], cur = app.R.shadows; app.R.setShadows(order[(order.indexOf(cur) + 1) % 3]); renderOpts(); $('oNote').textContent = { auto: 'Shadows are on, and switch off by themselves if the game runs slowly.', on: 'Shadows stay on, even if the game runs slowly.', off: 'Shadows are off.' }[app.R.shadows]; };

@@ -1,3 +1,4 @@
+import { plantMaterial } from './render-light.js';
 import { repairAtlas } from './repair-uv.js';
 import { buildingColor, dressBuilding } from './building-detail.js';
 // Loads the Tripo-generated GLB models and prepares them for the renderer.
@@ -241,7 +242,7 @@ function prepareProp(name, gltf) {
   if (mesh.material.alphaTest > 0) mat.alphaTest = mesh.material.alphaTest; // Megascans plants: leaves cut out of a texture (both sides are real faces)
   if (mat.map) { mat.map.colorSpace = THREE.SRGBColorSpace; mat.map.anisotropy = ANISO; }
   const nm = !vc && mesh.material.normalMap; if (nm) { mat.normalMap = nm; mat.normalScale.copy(mesh.material.normalScale); nm.anisotropy = ANISO; }
-  props[name] = { geo, mat };
+  props[name] = { geo, mat: plantMaterial(name,mat,geo,WIND) };
   if (loMesh) props[name].lo = loGeometry(geo, loMesh.geometry.index.array); // a lighter copy shipped in the file, for far off
   if (name === 'ruinpillar') { // the same pillar toppled, half sunk in the sand
     const g = geo.clone(); g.rotateZ(Math.PI / 2); g.computeBoundingBox(); const b = g.boundingBox; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y - (b.max.y - b.min.y) * 0.3, 0); g.computeBoundingSphere(); props.ruinfallen = { geo: g, mat };

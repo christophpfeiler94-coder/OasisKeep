@@ -1,3 +1,4 @@
+import { createLighting } from './render-light.js';
 import { createCivicView } from './render-civic.js';
 import { createSiegeView } from './render-siege.js';
 import { RAMPART, breachStage } from './siege.js';
@@ -199,7 +200,7 @@ export function createRenderer(canvas) {
 
   // light: a warm sun against a slightly cool sky fill, so sunlit faces glow and shaded ones stay readable and a touch blue;
   // the ground bounce is warm sand
-  scene.add(new THREE.HemisphereLight(0xdde6f2, 0xb88a58, 1.2));
+  const skyLight = new THREE.HemisphereLight(0xdde6f2, 0xb88a58, 1.2); scene.add(skyLight);
   const sun = new THREE.DirectionalLight(0xffd8a6, 2.75);
   // shadow map: 4096 where the GPU allows it, and the shadow frustum follows the zoom so close views get sharper shadows
   const SHADOW_HI = 4096; // WebGPU and WebGL 2 both guarantee 8192 px textures
@@ -493,6 +494,7 @@ export function createRenderer(canvas) {
   }
 
   // ---------- buildings ----------
+  const atmosphere = createLighting(scene,sun,skyLight,Inst,ChunkInst);
   const civic = createCivicView(scene, ChunkInst, WIND);
   const bRecs = new Map(); // id -> {mesh, b}
   const walls = new Inst(scene, wallCoreGeometry(), new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: true }), 512, { cast: true, receive: true, color: true });
@@ -1897,6 +1899,7 @@ export function createRenderer(canvas) {
     camR.setFromMatrixColumn(camera.matrixWorld, 0); camU.setFromMatrixColumn(camera.matrixWorld, 1);
     applyPendingRatio();
     lodScale = Math.max(0.8, Math.min(2, renderer.domElement.height / 1080));
+    atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
     syncUnits(state, perfDt, Math.min(.0499, fraction));
     for (const n in flora) if (flora[n].lodPick) flora[n].lodPick(camera.position, detailMode === 'max' ? Infinity : PROP_LOD_FAR * lodScale);
@@ -2023,7 +2026,7 @@ export function createRenderer(canvas) {
     return {
       terrain: [terrain.ground, skirt, terrain.dio, terrain.cliff, water].filter(Boolean),
       nature: instOf(palms, rocks, flora),
-      buildings: [...[...bRecs.values()].map((r) => r.mesh).filter(Boolean), ...civic.meshes, ...instOf(walls, arms, palCore, palArm, wallFloor, mWalls)],
+      buildings: [...[...bRecs.values()].map((r) => r.mesh).filter(Boolean), ...civic.meshes, ...instOf(atmosphere.lamp, atmosphere.glass, atmosphere.halo, walls, arms, palCore, palArm, wallFloor, mWalls)],
       people: instOf(uInst, discs, shadowBlobs, carry, carryP, bars, rings, storeInst),
       effects: [...vfxMesh, fire, ...instOf(arrows, stones)],
     };
@@ -2069,12 +2072,13 @@ export function createRenderer(canvas) {
   resize(); applyCamera();
 
   return {
-    _dbg: { scene, renderer, sun, terrain, vfx, poses, fallen, siegeView, civic, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
+    _dbg: { scene, renderer, sun, terrain, vfx, poses, fallen, siegeView, civic, atmosphere, camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
     ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
     cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, viewCorners, setGhost, marker, thumbnails, unitPortraits, propThumb, whenUnitsReady,
     wantModel, setSelection(units, buildingId) { selUnits = units; selBuilding = buildingId || 0; },
     setHoverStore(id) { hoverStore = id || 0; },
     setPreview(slots, face) { preview = slots && slots.length ? slots : null; previewFace = face || 0; },
+    lightOverride: atmosphere.setOverride,
     get scenery() { return { ruinSites, cliffSites, duneSites }; },
     pan(right, fwd) { cam.x += Math.cos(cam.yaw) * right - Math.sin(cam.yaw) * fwd; cam.y += -Math.sin(cam.yaw) * right - Math.cos(cam.yaw) * fwd; },
     lookAt(x, y) { cam.x = x; cam.y = y; },

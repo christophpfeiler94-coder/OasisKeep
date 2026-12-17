@@ -1,3 +1,4 @@
+import { lamplight, daylight } from './light-field.js';
 import { createWater } from './render-water.js';
 import { createFootprint } from './render-ground.js';
 // Painted ground: tileable textures (ChatGPT terrain sheets W2/W3) blended per tile by a splat map.
@@ -148,6 +149,7 @@ export function createTerrain(scene) {
     return vec4(c, 1.0);
   });
   const mat = new THREE.MeshLambertNodeMaterial({ color: 0xffffff });
+  mat.emissiveNode = lamplight().mul(.68);
   mat.colorNode = groundColor();
   // dunes: real shapes on the flat ground, coloured with the open ground's own sand by world position, so where a dune's
   // foot runs out into the plain there is no edge to see. Their slopes catch the sun through their own normals.
@@ -170,7 +172,7 @@ export function createTerrain(scene) {
   });
   const duneMat = new THREE.MeshLambertNodeMaterial({ color: 0xffffff });
   duneMat.colorNode = sandColor();
-  duneMat.emissiveNode = duneMat.colorNode.rgb.mul(float(1).sub(normalWorld.y)).mul(vec3(1.04, 0.97, 0.88)); // light bounced off the plain onto the steep faces only (the flat foot must match the ground): slip faces stay warm sand
+  duneMat.emissiveNode = duneMat.colorNode.rgb.mul(float(1).sub(normalWorld.y)).mul(vec3(1.04, 0.97, 0.88)).mul(daylight.mul(.85).add(.15)); // light bounced off the plain onto the steep faces only (the flat foot must match the ground): slip faces stay warm sand
 
   const geo = new THREE.PlaneGeometry(MAP_W, MAP_H, MAP_W, MAP_H); geo.rotateX(-Math.PI / 2); geo.translate(MAP_W / 2, 0, MAP_H / 2);
   const ground = new THREE.Mesh(geo, mat); ground.receiveShadow = true; scene.add(ground);
@@ -310,7 +312,7 @@ export function createTerrain(scene) {
           TX[l] = tx; res();
         }, undefined, () => res());
       })));
-    }).then(() => { mat.colorNode = groundColor(); mat.needsUpdate = true; duneMat.colorNode = sandColor(); duneMat.emissiveNode = duneMat.colorNode.rgb.mul(float(1).sub(normalWorld.y)).mul(vec3(1.04, 0.97, 0.88)); duneMat.needsUpdate = true; })
+    }).then(() => { mat.colorNode = groundColor(); mat.needsUpdate = true; duneMat.colorNode = sandColor(); duneMat.emissiveNode = duneMat.colorNode.rgb.mul(float(1).sub(normalWorld.y)).mul(vec3(1.04, 0.97, 0.88)).mul(daylight.mul(.85).add(.15)); duneMat.needsUpdate = true; })
       .catch((e) => console.warn('terrain textures failed', e));
   }
 

@@ -1,7 +1,8 @@
+import { waves } from './render-water.js';
 import { masonryMaterial } from './building-detail.js';
 import { shelterBake } from './occlusion.js';
 import * as THREE from 'three';
-import { cameraPosition, positionWorld, sin, cos, vec3, mix, smoothstep, length } from 'three/tsl';
+import { cameraPosition, positionWorld, vec3, mix, smoothstep, length } from 'three/tsl';
 import { merge, BUILDING_H } from './render-models.js';
 import { BUILDINGS, MAP_W, MAP_H } from './defs.js';
 import { CONDUITS, DEPOTS, tankCapacity } from './water.js';
@@ -19,9 +20,9 @@ function civicWater(clock) {
   // a bend. Three's node compiler emits GLSL ES and WGSL from this material.
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: .23, metalness: .07 });
   const p = positionWorld, d = cameraPosition.sub(p), t = clock.mul(1.7);
-  const a = sin(p.x.mul(11).add(t).add(cos(p.z.mul(14).sub(t))));
-  const b = cos(p.z.mul(23).add(t.mul(1.2)).add(a));
-  const spec = smoothstep(.83, 1, a.mul(b)).mul(smoothstep(3, 23, length(d)).oneMinus());
+  const q = waves(p.xz.mul(2.7),t,smoothstep(3,19,length(d)).oneMinus());
+  const a = q.z.sub(.5).mul(1.8);
+  const spec = smoothstep(.096,.144,q.x.add(q.y.mul(.37))).mul(smoothstep(3,23,length(d)).oneMinus());
   const sky = d.normalize().y.oneMinus().pow(3);
   mat.colorNode = mix(vec3(.017,.30,.34), vec3(.24,.81,.82), a.mul(.12).add(.24).add(sky.mul(.7))).add(spec.mul(.26));
   return mat;
