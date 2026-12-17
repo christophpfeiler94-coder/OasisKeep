@@ -46,3 +46,31 @@ test('every shipping tile includes a preview and surface data, and metadata reco
     assert.ok(meta.size>=256 && meta.size<=4096);
   }
 });
+
+import { periodic } from '../tools/periodic.mjs';
+test('the edge cut uses adjacent source texels across both tile joins and leaves the source intact',()=>{
+  const n=256,src=Buffer.alloc(n*n*3);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++)src.set([x,y,236],(n*y+x)*3);
+  const original=Buffer.from(src);
+  const {data,size}=periodic(src,n);
+  assert.deepEqual(src,original);
+  assert.equal(size,240);
+  for(let i=0;i<size;i++){
+    assert.equal(data[3*i*size]-data[3*(i*size+size-1)],1);
+    assert.equal(data[3*i+1]-data[3*(i+(size-1)*size)+1],1);
+  }
+  assert.equal(data.length,size*size*3);
+  assert.ok(data.every((v,i)=>i%3!==2 || v===236));
+  assert.throws(()=>periodic(Buffer.alloc(10),n));
+});
+test('all eight supplied maps are identified and distinguish native size from composite size',async()=>{
+  for(const name of TERRAIN_LAYERS) {
+    const m=JSON.parse(await readFile(new URL('../assets/materials/'+name+'.json',import.meta.url)));
+    assert.equal(m.name,name);
+    assert.match(m.sha256,/^[a-f0-9]{64}$/);
+    if(m.sourceWidth===1024 && m.source===name+'.jpg') {
+      assert.equal(m.size,m.grain?4096:960);
+      if(m.grain)assert.match(m.grainSHA256,/^[a-f0-9]{64}$/);
+    }
+  }
+});

@@ -2,7 +2,9 @@
 // Accept either the CC0 maps listed below, or the matching lowercase stems
 // from the Work Mode handoff. Never modifies the input directory.
 import sharp from 'sharp';
-import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import { periodic } from './periodic.mjs';
+import { createHash } from 'node:crypto';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 
 const sources={
@@ -19,22 +21,25 @@ const clamp=x=>Math.round(Math.max(0,Math.min(255,x)));
 const sample=(file,n)=>sharp(join(dir,file),{limitInputPixels:8192**2}).rotate()
   .toColourspace('srgb').removeAlpha().resize(n,n).raw().toBuffer();
 
-// A periodic raised-cosine cross-fade in a narrow overlap. The original
-// high-frequency content stays intact across most of the tile. Use only on
-// single albedo inputs, never on a scan with already registered normals.
-function periodic(p,n) {
-  const edge=Math.round(n*.065), size=n-edge, c=Buffer.alloc(size*size*3);
-  const a=i=>i<edge?.5-.5*Math.cos(Math.PI*i/edge):1;
-  for(let y=0;y<size;y++) for(let x=0;x<size;x++) {
-    const u=a(x),v=a(y), i=(y*n+x)*3;
-    const dx=u===1?0:size*3,dy=v===1?0:size*3*n;
-    for(let k=0;k<3;k++) {
-      const t=i+k;
-      c[(y*size+x)*3+k]=clamp(v*(u*p[t]+(1-u)*p[t+dx])+
-        (1-v)*(u*p[t+dy]+(1-u)*p[t+dx+dy]));
-    }
+const grain=process.argv.find(x=>x.startsWith('--grain='))?.slice(8);
+const signature=async file=>createHash('sha256').update(await readFile(file)).digest('hex');
+
+// Preserve the user's dune pattern, palette and pebbles. Only spatial
+// frequencies finer than the source come from the secondary quartz scan.
+async function fineSand(data,size) {
+  const n=4096;
+  const file=sharp(grain,{limitInputPixels:n*n});
+  const m=await file.metadata();
+  if(m.width!==n||m.height!==n)throw Error('The grain source must be native 4096 × 4096.');
+  const grey=await file.clone().greyscale().raw().toBuffer();
+  const blur=await file.clone().greyscale().blur(1.7).raw().toBuffer();
+  const base=await sharp(data,{raw:{width:size,height:size,channels:3}})
+    .resize(n,n,{kernel:'lanczos3'}).raw().toBuffer();
+  for(let i=0;i<grey.length;i++){
+    const high=clamp(128+1.12*(grey[i]-blur[i]))-128;
+    for(let k=0;k<3;k++)base[3*i+k]=clamp(base[3*i+k]+high);
   }
-  return {data:c,size};
+  return base;
 }
 async function bake(file,id,stem,palette,isScan) {
   const source=await sharp(join(dir,file),{limitInputPixels:8192**2}).metadata();
@@ -51,9 +56,13 @@ async function bake(file,id,stem,palette,isScan) {
     const gain=stem==='sand'?1.43:stem==='grass'?1.4:stem==='rock'?.94:1.04;
     for(let i=0;i<data.length;i+=3)for(let k=0;k<3;k++)data[i+k]=clamp((data[i+k]-mean[k])*gain+palette[k]);
   }
+  const composite=stem==='sand' && !isScan && !!grain;
+  const full=composite?4096:size;
   const albedo=sharp(data,{raw:{width:size,height:size,channels:3}});
-  for(const [suffix,side,q] of [['-small',Math.min(size,512),84],['',size,91]]) {
-    await albedo.clone().resize(side,side).webp({quality:q,effort:5,smartSubsample:true}).toFile(join(out,stem+suffix+'.webp'));
+  const hero=composite?sharp(await fineSand(data,size),{raw:{width:full,height:full,channels:3}}):albedo;
+
+  for(const [suffix,side,q] of [['-small',Math.min(size,512),84],['',full,composite?87:93]]) {
+    await (suffix?albedo:hero).clone().resize(side,side).webp({quality:q,effort:5,smartSubsample:true}).toFile(join(out,stem+suffix+'.webp'));
   }
   // Store signed X/Y normal, roughness and cavity in a single RGBA tile.
   // Alpha is losslessly compressed by the WebP encoder.
@@ -67,22 +76,27 @@ async function bake(file,id,stem,palette,isScan) {
     }
   } else {
     // Conservative luminance-derived detail when no measured normals exist.
-    const h=await albedo.clone().resize(m,m).greyscale().raw().toBuffer();
+    const h=await albedo.clone().resize(m,m).greyscale().blur(.62).raw().toBuffer();
     const get=(x,y)=>h[(y+m)%m*m+(x+m)%m];
     for(let y=0;y<m;y++) for(let x=0;x<m;x++) {
       const i=(y*m+x)*4;
       const l=get(x-1,y),r=get(x+1,y),u=get(x,y-1),d=get(x,y+1);
-      const reliefScale=stem==='sand'?.85:1.1;
+      const reliefScale=stem==='sand'?1.25:stem==='grass'?1.15:1.84;
       relief[i]=clamp(128+(l-r)*reliefScale);relief[i+1]=clamp(128+(d-u)*reliefScale);
-      relief[i+2]=stem==='mud'?155:213;
+      relief[i+2]=clamp((stem==='mud'?151:204)+.5*(128-get(x,y)));
       relief[i+3]=Math.max(1,clamp(252+(get(x,y)-(l+r+u+d)/4)*1.5));
     }
   }
   await sharp(relief,{raw:{width:m,height:m,channels:4}}).webp({quality:94,alphaQuality:85,effort:5})
     .toFile(join(out,stem+'-surface.webp'));
-  const credit=isScan?'https://polyhaven.com/a/'+id:'local import';
-  await writeFile(join(out,stem+'.json'),JSON.stringify({name:stem,size,credit})+'\n');
-  console.log(stem,size,credit);
+  const credit=isScan?'https://polyhaven.com/a/'+id:'Oasis Keep supplied material';
+  const info={name:stem,size:full,credit,source:file,sourceWidth:source.width,sha256:await signature(join(dir,file))};
+  if(composite){
+    info.grain='https://polyhaven.com/a/sand_03';
+    info.grainSHA256=await signature(grain);
+  }
+  await writeFile(join(out,stem+'.json'),JSON.stringify(info,null,2)+'\n');
+  console.log(stem,full,credit);
 }
 let count=0;
 for(const [stem,[id,palette]] of Object.entries(sources)) {

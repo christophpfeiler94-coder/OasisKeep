@@ -1,1 +1,8 @@
-{"name":"grass","size":2048,"credit":"https://polyhaven.com/a/grass_ground"}
+{
+  "name": "grass",
+  "size": 960,
+  "credit": "Oasis Keep supplied material",
+  "source": "grass.jpg",
+  "sourceWidth": 1024,
+  "sha256": "6a2b1061aa97749194ebe7ea285a2d6e34b1ee60307f16d92d96d3081de38e9c"
+}

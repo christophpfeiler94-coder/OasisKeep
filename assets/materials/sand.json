@@ -1,1 +1,10 @@
-{"name":"sand","size":4096,"credit":"https://polyhaven.com/a/sand_03"}
+{
+  "name": "sand",
+  "size": 4096,
+  "credit": "Oasis Keep supplied material",
+  "source": "sand.jpg",
+  "sourceWidth": 1024,
+  "sha256": "a25a67bea413268f89f5100b13d90f7a769bf065819d1a3ada15503a0a8c6648",
+  "grain": "https://polyhaven.com/a/sand_03",
+  "grainSHA256": "d908610f9923b69971066fec65fbaca57617602db34dfcaaca7f0099edb8e413"
+}

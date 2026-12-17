@@ -1,1 +1,8 @@
-{"name":"farm","size":2048,"credit":"https://polyhaven.com/a/farm_soil"}
+{
+  "name": "farm",
+  "size": 960,
+  "credit": "Oasis Keep supplied material",
+  "source": "farm.jpg",
+  "sourceWidth": 1024,
+  "sha256": "ad2d677f162c024f7bea881e07874461228ebd599823d38a055e975093f8b777"
+}

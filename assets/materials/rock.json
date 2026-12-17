@@ -1,1 +1,8 @@
-{"name":"rock","size":2048,"credit":"https://polyhaven.com/a/dry_ground_rocks"}
+{
+  "name": "rock",
+  "size": 960,
+  "credit": "Oasis Keep supplied material",
+  "source": "rock.jpg",
+  "sourceWidth": 1024,
+  "sha256": "b33390f65b4b76e17eb2c35982407b70f50b7b0f22b460c366f06d04ec094c7d"
+}

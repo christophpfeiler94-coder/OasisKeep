@@ -1,1 +1,8 @@
-{"name":"wadi","size":2048,"credit":"https://polyhaven.com/a/mud_cracked_dry_riverbed_002"}
+{
+  "name": "wadi",
+  "size": 960,
+  "credit": "Oasis Keep supplied material",
+  "source": "wadi.jpg",
+  "sourceWidth": 1024,
+  "sha256": "cb66fc40aaef32382f7237a0f9c523fc59b701201ff4451f5200b4629befd9fe"
+}
