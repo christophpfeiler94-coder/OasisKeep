@@ -1,3 +1,5 @@
+import { createWater } from './render-water.js';
+import { createFootprint } from './render-ground.js';
 // Painted ground: tileable textures (ChatGPT terrain sheets W2/W3) blended per tile by a splat map.
 // Sand is the base; grass, rock, shoreline mud, water bed, road and wadi are painted over it with
 // noise-broken soft edges so the 64x64 grid never reads as a chessboard.
@@ -85,6 +87,7 @@ export function createTerrain(scene) {
   // The ground's colour, as a TSL node graph (WebGPU / WebGL 2 through three.js WebGPURenderer): the splat maps blend the
   // layer textures, noise breaks their edges, dune swells and close-up grain give relief, the lake bed drifts like water.
   const uTime = uniform(0), uDetail = uniform(1);
+  const water = createWater(scene,uTime), footprint = createFootprint();
   // layer textures: a plain colour until load() has the real ones, then the ground's node graph is built again with them
   // (TSL copies the texture into each read, and a swapped texture isn't reliably re-bound under WebGPU)
   const TX = {}, T = {};
@@ -128,13 +131,14 @@ export function createTerrain(scene) {
         c.assign(mix(c, cd, fd));
       });
     });
-    { // the lake bed texture drifts in two crossing layers with a slow wobble, so the light pattern moves like real water
+    c.assign(footprint.shade(c, suv, n, landW));
+    If(A.a.greaterThan(.025), () => { // the lake bed texture drifts in two crossing layers with a slow wobble, so the light pattern moves like real water
       const q = p.add(vec2(sin(p.y.mul(1.1).add(uTime.mul(0.9))), cos(p.x.mul(0.9).add(uTime.mul(0.7)))).mul(0.12));
       const w1 = T.water.sample(q.div(4.0).add(vec2(uTime.mul(0.035), uTime.mul(0.018)))).rgb;
       const w2 = T.water.sample(q.div(6.3).add(vec2(uTime.mul(-0.024), uTime.mul(0.03))).add(0.37)).rgb;
       const w = mix(w1, w2, 0.45).add(max(w1.sub(0.55), 0.0).mul(max(w2.sub(0.55), 0.0)).mul(2.5)); // bright where the two caustic nets cross
-      c.assign(mix(c, w, edge(A.a, n)));
-    }
+      c.assign(mix(c, water.surface(w,A.a,n), edge(A.a, n)));
+    });
     c.mulAssign(mix(nm.mul(0.2).add(0.9), float(1), float(1).sub(landW))); // large-scale light/dark patches (not on the lake)
     c.assign(mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 0.88)); // tame the saturation a touch
     // world-edge rule: the land runs right up to the border, where it breaks off into the cliffs of the diorama below;
@@ -286,7 +290,7 @@ export function createTerrain(scene) {
       if (dug > 0) put(b.x, b.y, 2, 90 + 165 * dug);
       if (b.wet) { put(b.x, b.y, 3, 255); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) put(b.x + dx, b.y + dy, 2, 115); }
     }
-    splatA.needsUpdate = true;
+    splatA.needsUpdate = true; water.track(a);
   }
 
   function shape(state) { // the ground stays flat: the lake is painted on it (the drifting lake-bed texture), not sunk
@@ -310,5 +314,5 @@ export function createTerrain(scene) {
       .catch((e) => console.warn('terrain textures failed', e));
   }
 
-  return { ground, skirt, dio, cliff, duneMat, paint, paintCanals, shape, load, setTime(t) { uTime.value = t; }, setDetail(on) { uDetail.value = on ? 1 : 0; } };
+  return { water, footprint, ground, skirt, dio, cliff, duneMat, paint, paintCanals, shape, load, setTime(t) { uTime.value = t; }, setDetail(on) { uDetail.value = on ? 1 : 0; } };
 }

@@ -1,8 +1,9 @@
+import { shelterBake } from './occlusion.js';
 // One job per building type. Keep UV seams, lock moving cloth and reject folds.
-// Return only indices so every instance shares the original vertex buffers.
+// Return indices and an ambient lighting mask so every instance shares the original vertex buffers.
 import { MeshoptSimplifier as S } from 'https://cdn.jsdelivr.net/npm/meshoptimizer@1.3.0/meshopt_simplifier.js';
 
-self.onmessage = async ({ data: { type, index, position, uv, sway } }) => {
+self.onmessage = async ({ data: { type, index, position, normal, uv, sway } }) => {
   await S.ready;
   const lock = new Uint8Array(position.length / 3);
   if (sway) for (let i = 0; i < lock.length; i++) lock[i] = sway[i * 4] >= 0;
@@ -11,5 +12,6 @@ self.onmessage = async ({ data: { type, index, position, uv, sway } }) => {
     const [out] = S.simplifyWithAttributes(index, position, 3, uv, 2, [1, 1], lock, target, error, ['PreserveFolds']);
     return out.length < index.length * 0.9 ? out : null;
   });
-  self.postMessage({ type, levels }, levels.filter(Boolean).map(a => a.buffer));
+  const shelter = shelterBake(position, normal, index);
+  self.postMessage({ type, levels, shelter }, [shelter.buffer, ...levels.filter(Boolean).map(a => a.buffer)]);
 };

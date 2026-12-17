@@ -1,5 +1,5 @@
 import { repairAtlas } from './repair-uv.js';
-import { buildingColor } from './building-detail.js';
+import { buildingColor, dressBuilding } from './building-detail.js';
 // Loads the Tripo-generated GLB models and prepares them for the renderer.
 // Every model is normalised (centred, base on y=0) and scaled to its footprint in tiles.
 // The enemy variant swaps the blue banner cloth to red in a copy of the texture.
@@ -261,7 +261,7 @@ export const modelsReady = () => ready;
 export const getModel = (type) => (ready ? models[type] : null);
 
 // Shader hooks, as TSL nodes (WebGPU / WebGL 2): a material's flags (userData.team / weapon / cloth) are turned into its
-// colour and position nodes. The materials are MeshLambertNodeMaterial; a clone carries the flags and gets its own nodes.
+// colour and position nodes. Buildings use physically based materials. A clone carries flags for the second livery.
 function refreshNodes(mat) {
   const f = mat.userData, map = mat.map;
   if (f.team || f.weapon || f.building) {
@@ -329,12 +329,17 @@ function prepare(type, gltf) {
     const pg = toFloat(part.geometry); pg.applyMatrix4(part.matrixWorld);
     const pivot = new THREE.Vector3(...ps.pivot), axis = new THREE.Vector3(...ps.axis).normalize();
     if (spec.yaw) { pg.rotateY(spec.yaw); pivot.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw); axis.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw); }
-    pg.translate(-ctr.x, -bb.min.y, -ctr.z); pg.scale(sx, sy, sz); pivot.set((pivot.x - ctr.x) * sx, (pivot.y - bb.min.y) * sy, (pivot.z - ctr.z) * sz);
+    pg.translate(-ctr.x, -minY, -ctr.z); pg.scale(sx, sy, sz); pivot.set((pivot.x - ctr.x) * sx, (pivot.y - minY) * sy, (pivot.z - ctr.z) * sz);
     pg.translate(-pivot.x, -pivot.y, -pivot.z); pg.computeVertexNormals();
     parts.push({ ...ps, geo: pg, pivot, axis, amp: ps.motion === 'slide' ? (ps.amp || 0) * sx : ps.amp || 0 });
   }
   const src = mesh.material;
-  const base = new THREE.MeshLambertNodeMaterial({ map: src.map || null, color: 0xffffff });
+  // The ambient lighting attribute is shared by the wall kit, tower splits and every LOD.
+  // Reserve it before preparing any draw, then the worker fills it in place.
+  for (const g of [geo, ...parts.map(p => p.geo)]) {
+    g.setAttribute('_shelter', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1));
+  }
+  const base = new THREE.MeshStandardNodeMaterial({ map: src.map || null, color: 0xffffff });
   if (base.map) {
     base.map.colorSpace = THREE.SRGBColorSpace;
     base.map.anisotropy = ANISO;
@@ -342,6 +347,7 @@ function prepare(type, gltf) {
     refreshNodes(base);
   }
   withNormals(base, src);
+  if (base.map) dressBuilding(base);
   const enemy = base.clone(); if (base.map) teamSwap(enemy);
   if (geo.getAttribute('_sway')) { clothShader(base); clothShader(enemy); for (const p of parts) if (!p.geo.getAttribute('_sway')) p.geo.setAttribute('_sway', geo.getAttribute('_sway')); }
   const height = geo.boundingBox.max.y;
@@ -367,8 +373,13 @@ function queueBuildingLods(type, model) {
     if (!worker) {
       worker = new Worker(new URL('./building-worker.js', import.meta.url), { type: 'module' });
       worker.onerror = failed;
-      worker.onmessage = ({ data: { type, levels } }) => {
+      worker.onmessage = ({ data: { type, levels, shelter } }) => {
         const md = models[type];
+        if (shelter) {
+          const attr = md.geo.attributes._shelter;
+          for (let i=0;i<attr.count;i++) attr.array[i] = shelter[i] / 255;
+          attr.needsUpdate = true;
+        }
         const mid = levels[0] ? loGeometry(md.geo, levels[0]) : md.geo;
         const far = levels[1] && levels[1].length < mid.index.count ? loGeometry(md.geo, levels[1]) : mid;
         md.lods = [md.geo, mid, far];
@@ -377,7 +388,7 @@ function queueBuildingLods(type, model) {
     }
     const { index, attributes: a } = model.geo;
     pending++;
-    worker.postMessage({ type, index: index.array, position: a.position.array, uv: a.uv.array, sway: a._sway?.array });
+    worker.postMessage({ type, index: index.array, position: a.position.array, normal: a.normal.array, uv: a.uv.array, sway: a._sway?.array });
   } catch (err) { failed(err); }
 }
 

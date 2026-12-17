@@ -1,3 +1,4 @@
+import { createCivicView } from './render-civic.js';
 import { createSiegeView } from './render-siege.js';
 import { RAMPART, breachStage } from './siege.js';
 import { combatMotion, enginePose, fallPose, samplePose, still, strikePose, turnTowards } from './motion.js';
@@ -25,7 +26,7 @@ import { createVFX } from './render-vfx.js';
 const SKY = 0xeed9b4; // the haze colour too: a pale, warm dust the distance fades into
 const RES_COLOR = { wood: 0x8a5a2b, stone: 0xb8b0a2, wheat: 0xe0b83a, flour: 0xf1ead8, bread: 0xc98a4a, dates: 0x8a2f2a, gold: 0xe6b422, bows: 0x5e3b1a, spears: 0x70747c };
 const CONNECTS = { wall: 1, palisade: 1, gatehouse: 1, greatgate: 1, tower: 1, watchtower: 1, bastion: 1, keep: 1 };
-const LINEAR = { wall: 1, palisade: 1, canal: 1 }; // walls: rebuildWalls; canals: syncCanals — not one mesh per building
+const LINEAR = { wall: 1, palisade: 1, canal: 1, road: 1, aqueduct: 1, reservoir: 1 }; // walls: rebuildWalls; canals: syncCanals — not one mesh per building
 // workplace -> [peasant animation set, seconds per loop, tool in hand (unit-weapons.js bakes <set>@<tool> frames)]
 const JOB_ANIM = {
   woodcutter: ['chop', 1.1, 'axe'], quarry: ['smash', 1.3, 'sledge'], ironmine: ['dig', 2.4, 'shovel'],
@@ -179,12 +180,12 @@ export function createRenderer(canvas) {
   scene.background = new THREE.Color(SKY);
   scene.fog = new THREE.Fog(SKY, 55, 150); // near/far follow the zoom (applyCamera): a soft haze on the far side of every view
 
-  const camera = new THREE.PerspectiveCamera(36, 1, 0.5, 175); // far plane just past the fog's end (150): nothing beyond it can be seen anyway
+  const camera = new THREE.PerspectiveCamera(36, 1, 0.12, 175); // far plane just past the fog's end (150): nothing beyond it can be seen anyway
   const cam = { x: 14, y: 50, yaw: 0.6, pitch: 0.93, dist: 30 };
   function applyCamera() {
     // world-edge rule: the camera stops a little inside the border (more when zoomed out), so the edge of the map can be
     // reached and built on but the view never drifts out over the void beyond it
-    cam.dist = Math.max(9, Math.min(80, cam.dist));
+    cam.dist = Math.max(3, Math.min(80, cam.dist));
     const inset = Math.min(MAP_W / 2, MAP_H / 2, cam.dist * 0.15);
     cam.x = Math.max(inset, Math.min(MAP_W - inset, cam.x)); cam.y = Math.max(inset, Math.min(MAP_H - inset, cam.y));
     const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
@@ -492,6 +493,7 @@ export function createRenderer(canvas) {
   }
 
   // ---------- buildings ----------
+  const civic = createCivicView(scene, ChunkInst, WIND);
   const bRecs = new Map(); // id -> {mesh, b}
   const walls = new Inst(scene, wallCoreGeometry(), new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: true }), 512, { cast: true, receive: true, color: true });
   const arms = new Inst(scene, wallArmGeometry(), walls.mat, 1024, { cast: true, receive: true, color: true });
@@ -858,7 +860,7 @@ export function createRenderer(canvas) {
     if (bRecs.size !== state.buildings.size) {
       for (const [id, rec] of bRecs) if (!state.buildings.has(id)) { if (rec.mesh) scene.remove(rec.mesh); bRecs.delete(id); dirty = true; }
     }
-    if (dirty) rebuildWalls(state);
+    if (dirty) { rebuildWalls(state); terrain.footprint.paint(bRecs); }
   }
 
   // ---------- moving building parts (windmill sails, quarry wheel, bell, boat, cart, hanging sacks) ----------
@@ -1189,6 +1191,7 @@ export function createRenderer(canvas) {
     const tx = x | 0, ty = y | 0; if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return 0;
     const id = state.map.occ[ty * MAP_W + tx]; if (!id) return bridgeHAt(x, y);
     const b = state.buildings.get(id); if (!b) return 0;
+    if (b.type === 'road') return .026;
     if (b.type === 'tower') return towerTop;
     if (b.type === 'watchtower') return watchTop;
     if (b.type === 'bastion') return bastionTop;
@@ -1204,7 +1207,7 @@ export function createRenderer(canvas) {
   function unitH(state, u) { const h = unitH0(state, u); return h > 0.001 ? h : duneH(u.x, u.y); } // on the ground: over any dune
   function unitH0(state, u) { // military marks garrisoned units with u.tw = tower id
     if (u.tw) { const b = state.buildings.get(u.tw); if (b) return b.type === 'watchtower' ? watchTop : b.type === 'bastion' ? bastionTop : b.type === 'keep' ? (b.ark ? arkTop : keepTop) : towerTop; }
-    if (u.kind === 'peasant') { if (u.floorH) return u.floorH; const b = state.buildings.get(state.map.occ[(u.y | 0) * MAP_W + (u.x | 0)]); return b && !(b.type === 'canal' && b.bridge) ? 0 : bridgeHAt(u.x, u.y); } // a workshop floor or jetty, or a bridge and its ramps
+    if (u.kind === 'peasant') { if (u.floorH) return u.floorH; const b = state.buildings.get(state.map.occ[(u.y | 0) * MAP_W + (u.x | 0)]); return b?.type === 'road' ? .026 : b && !(b.type === 'canal' && b.bridge) ? 0 : bridgeHAt(u.x, u.y); } // a workshop floor or jetty, or a bridge and its ramps
     return UNITS[u.kind] && UNITS[u.kind].siege ? 0 : standH(state, u.x, u.y);
   }
   // ---------- campfire ----------
@@ -1894,6 +1897,7 @@ export function createRenderer(canvas) {
     camR.setFromMatrixColumn(camera.matrixWorld, 0); camU.setFromMatrixColumn(camera.matrixWorld, 1);
     applyPendingRatio();
     lodScale = Math.max(0.8, Math.min(2, renderer.domElement.height / 1080));
+    civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
     syncUnits(state, perfDt, Math.min(.0499, fraction));
     for (const n in flora) if (flora[n].lodPick) flora[n].lodPick(camera.position, detailMode === 'max' ? Infinity : PROP_LOD_FAR * lodScale);
     smokeT += dt;
@@ -1944,6 +1948,8 @@ export function createRenderer(canvas) {
     sun.shadow.needsUpdate = renderer.shadowMap.enabled && (!!bench || perfDt > 1 / 45 || (frameNo & 1) === 0);
     updateBuildingLods();
     const r0 = performance.now(); gpuBegin(resMode === 'auto' && (frameNo & 3) === 0);
+    terrain.water.paint(renderer,camera,terrain,clock,lowQ || cam.dist > 40 || !terrain.ground.visible ? 0 :
+      detailMode === 'max' ? 1024 : cam.dist < 22 ? 512 : 0,state.navVersion);
     drawScene();
     gpuEnd(); stats.renderMs = performance.now() - r0;
     stats.calls = renderer.info.render.drawCalls; stats.tris = renderer.info.render.triangles;
@@ -2017,7 +2023,7 @@ export function createRenderer(canvas) {
     return {
       terrain: [terrain.ground, skirt, terrain.dio, terrain.cliff, water].filter(Boolean),
       nature: instOf(palms, rocks, flora),
-      buildings: [...[...bRecs.values()].map((r) => r.mesh).filter(Boolean), ...instOf(walls, arms, palCore, palArm, wallFloor, mWalls)],
+      buildings: [...[...bRecs.values()].map((r) => r.mesh).filter(Boolean), ...civic.meshes, ...instOf(walls, arms, palCore, palArm, wallFloor, mWalls)],
       people: instOf(uInst, discs, shadowBlobs, carry, carryP, bars, rings, storeInst),
       effects: [...vfxMesh, fire, ...instOf(arrows, stones)],
     };
@@ -2063,7 +2069,7 @@ export function createRenderer(canvas) {
   resize(); applyCamera();
 
   return {
-    _dbg: { scene, renderer, sun, terrain, vfx, poses, fallen, siegeView, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
+    _dbg: { scene, renderer, sun, terrain, vfx, poses, fallen, siegeView, civic, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
     ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
     cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, viewCorners, setGhost, marker, thumbnails, unitPortraits, propThumb, whenUnitsReady,
     wantModel, setSelection(units, buildingId) { selUnits = units; selBuilding = buildingId || 0; },
