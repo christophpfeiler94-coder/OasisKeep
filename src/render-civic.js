@@ -1,3 +1,4 @@
+import { construction } from './street-life.js';
 import { waves } from './render-water.js';
 import { masonryMaterial } from './building-detail.js';
 import { shelterBake } from './occlusion.js';
@@ -82,7 +83,7 @@ export function createCivicView(scene, ChunkInst, clock) {
       }
     }
   }
-  function fittings(b, stage) {
+  function fittings(b, stage, work) {
     const x = b.x + b.w / 2, z = b.y + b.h / 2, def = BUILDINGS[b.type];
     const fort = def.cat === 'castle', commerce = def.workers || def.cat === 'industry' || b.type === 'market';
     const yaw = (b.rot || 0) * TURN;
@@ -121,8 +122,8 @@ export function createCivicView(scene, ChunkInst, clock) {
     if (b.type === 'hovel' && b.wealth >= 56) {
       for (const u of [-1,1]) side('gardenPot',u*.61,0,.896,0,.79,1.03,.79);
     }
-    if (b.development) {
-      const layers = Math.ceil(Math.min(3,BUILDING_H[b.type] || 1.4) * (.44 + .55*b.development.work/b.development.seconds));
+    if (b.development || work<1) {
+      const layers = Math.ceil(Math.min(3,BUILDING_H[b.type] || 1.4) * (.44 + .55*(work<1?work:b.development.work/b.development.seconds)));
       for (let i=0;i<b.w;i++) for (let k=0;k<layers;k++) {
         side('stanchion', i-(b.w-1)*.5,k*.99,d*.5+.054);
       }
@@ -139,7 +140,8 @@ export function createCivicView(scene, ChunkInst, clock) {
         put('reservoir',x,0,z);
         if (b.stored > 0) put('water',x,.49+.237*b.stored/tankCapacity(b),z,0,1.49,1,1.49);
       }
-      if (b.w >= 2 && (stageOf(b) > 1 || b.development || b.wealth >= 56)) fittings(b, stageOf(b));
+      const progress=construction(b,s.time);
+      if (b.w >= 2 && (stageOf(b) > 1 || b.development || b.wealth >= 56 || progress<1)) fittings(b, stageOf(b),progress);
     }
     for (const set of pools.values()) set.end();
     previous = s; nav = s.navVersion;
@@ -149,7 +151,7 @@ export function createCivicView(scene, ChunkInst, clock) {
     for (const rec of records.values()) {
       const b = rec.b;
       if (b.w === 1 && b.type !== 'aqueduct') continue;
-      const signature = (b.type === 'aqueduct' && b.pressure > 0 ? 1 : 0) + (b.wealth >= 56 ? 2 : 0)
+      const signature = Math.floor(construction(b,s.time)*4)*32768 + (b.type === 'aqueduct' && b.pressure > 0 ? 1 : 0) + (b.wealth >= 56 ? 2 : 0)
         + 4*stageOf(b) + (b.development ? 16*(1+Math.floor(b.development.work/b.development.seconds*4)) : 0)
         + (b.type === 'reservoir' ? Math.ceil((b.stored||0)*2) * 128 : 0);
       if (rec.civic !== signature) { rec.civic = signature; dirty = true; }

@@ -1,3 +1,5 @@
+import { livingCity } from './render-life.js';
+import { assembly } from './render-build.js';
 import { createLighting } from './render-light.js';
 import { createCivicView } from './render-civic.js';
 import { createSiegeView } from './render-siege.js';
@@ -501,7 +503,6 @@ export function createRenderer(canvas) {
   const arms = new Inst(scene, wallArmGeometry(), walls.mat, 1024, { cast: true, receive: true, color: true });
   const palMat = new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: true });
   const palCore = new Inst(scene, palisadeCoreGeometry(), palMat, 256, { cast: true, receive: true }), palArm = new Inst(scene, palisadeArmGeometry(), palMat, 512, { cast: true, receive: true });
-  const growing = [];
   const _wc = [new THREE.Color(WALL_TINT[0]), new THREE.Color(WALL_TINT[1])];
   let mapVersionSeen = -1, stateSeen = null;
   const DIRS = [[1, 0, 0], [0, 1, -Math.PI / 2], [-1, 0, Math.PI], [0, -1, Math.PI / 2]]; // dx, dy(sim), yaw
@@ -848,7 +849,6 @@ export function createRenderer(canvas) {
         mesh = md && TOWERS[b.type] ? new THREE.Mesh(towerSplit(md.geo, b.type), [md.mat[MI(b.owner)], md.mat[MI(b.owner)]])
           : md ? new THREE.Mesh(md.geo, md.mat[MI(b.owner)]) : new THREE.Mesh(buildingGeometry(b.type, MI(b.owner)), vcMat);
         mesh.position.set(b.x + b.w / 2, 0, b.y + b.h / 2); mesh.rotation.y = (b.rot || 0) * Math.PI / 2; mesh.castShadow = true; mesh.receiveShadow = true;
-        if (state.time > 0.2 && !(old && old.mk === mk)) { mesh.scale.y = 0.05; growing.push(mesh); } // new buildings rise; a model swapped in for its gray box does not
         scene.add(mesh);
       }
       const parts = [];
@@ -1317,10 +1317,11 @@ export function createRenderer(canvas) {
     }
     fallen.length = count;
   }
-  function syncUnits(state, dt, fraction) {
+  function syncUnits(state, dt, fraction, animationTime) {
     for (const k in uInst) { uInst[k][0].begin(); uInst[k][1].begin(); }
     eachUnitInst(_uBegin); poses.begin(); headpiece.begin(); feathers.begin();
     carry.begin(); for (const k in carryP) carryP[k].begin(); rings.begin(); bars.begin(); discs.begin(); shadowBlobs.begin(); frameNo++;
+    life.begin(state,animationTime,clock,camera,bRecs,atmosphere.hour.day,lowQ,lodScale);
     const a = Math.min(1, dt * 14);
     for (const u of state.units.values()) {
       let r = uRecs.get(u.id);
@@ -1408,7 +1409,8 @@ export function createRenderer(canvas) {
         else if (an === 'work') sy = 0.9 + 0.1 * Math.abs(Math.sin(clock * 6 + r.phase));
         inst.put(inst.next(), px, py, pz, -r.dir, US, US * sy, US);
       }
-      if (u.carrying) { // goods on the shoulder: a real prop once models are in, a coloured block before
+      if (an==='work' && u.job && state.buildings.get(u.job)?.type==='blacksmith') life.smith(px,py,pz,r.dir,r);
+      if (u.carrying && !(u.carrying==='bread' && life.bread(px,py,pz,r.dir,US,r.stride))) { // goods on the shoulder: a real prop once models are in, a coloured block before
         const ci = carryInst(u.carrying);
         if (ci) ci.put(ci.next(), px, py + 0.5 * US, pz, -r.dir + Math.PI / 2, US, US, US); // balanced on the head, porter style
         else { const i = carry.next(), c = _rc[u.carrying] || _rc.wood; carry.put(i, px, py + 0.62 * US, pz, -r.dir, 1, 1, 1); carry.color(i, c.r, c.g, c.b); }
@@ -1446,7 +1448,7 @@ export function createRenderer(canvas) {
         }
       }
     }
-    fireUpdate(cf);
+    fireUpdate(cf); life.end();
     for (const k in uInst) { uInst[k][0].end(); uInst[k][1].end(); }
     eachUnitInst(_uEnd); poses.end(); headpiece.end(); feathers.end();
     carry.end(); for (const k in carryP) carryP[k].end(); rings.end(); bars.end(); discs.end(); shadowBlobs.end();
@@ -1490,6 +1492,7 @@ export function createRenderer(canvas) {
 
   // ---------- effects (sprite particles, see render-vfx.js) ----------
   const vfx = createVFX(scene, camera), FX = vfx.fx;
+  const life = livingCity(scene,Inst,(s,x,z)=>standH(s,x,z)||duneH(x,z),FX,drawKey,uModel);
   const siegeView = createSiegeView(scene, Inst, FX, duneH, wallShape);
   // legacy helper: a small dust/colour burst (kept for any caller not yet on a named effect)
   function puff(x, y, z, n, hex, spread, up, life, size) { FX.dust(x, y, z, Math.max(1, Math.round(n / 3)), spread * 0.6, size * 3.5, [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]); }
@@ -1596,7 +1599,7 @@ export function createRenderer(canvas) {
         case 'brace': FX.sparks(e.x, 0.5, e.y, 5); FX.debris(e.x, 0.4, e.y, 3, 2, [0.45, 0.32, 0.2]); break; // a charge broken on braced pikes
         case 'deliver': FX.dot(e.x, 0.5, e.y, RES_COLOR[e.res] || 0xffffff, 3); break;
         case 'pack': { const pu = state.units.get(e.id); if (pu) FX.dust(pu.x, 0.2, pu.y, 6, 1.2, 0.8); break; } // the crew at work: dust round the engine
-        case 'caravan': for (let k = 0; k < 6; k++) FX.dot(e.x + (k % 3 - 1) * 0.9, 1.4 + (k >> 1) * 0.35, e.y + ((k + 1) % 3 - 1) * 0.9, 0xf0cf7a, 4); break; // gold for the caravan's goods
+        case 'caravan': life.caravan(e.owner ?? PLAYER); for (let k = 0; k < 6; k++) FX.dot(e.x + (k % 3 - 1) * 0.9, 1.4 + (k >> 1) * 0.35, e.y + ((k + 1) % 3 - 1) * 0.9, 0xf0cf7a, 4); break; // gold for the caravan's goods
         case 'heal': FX.healMote(e.at[0], standH(state, e.at[0], e.at[1]), e.at[1]); if (e.from) FX.tend(e.from[0], standH(state, e.from[0], e.from[1]), e.from[1]); break; // a healer's care
         case 'whirl': FX.whirl(e.x, standH(state, e.x, e.y), e.y, e.r); break; // the dervish's whirl rolling out
         case 'arrow': case 'boulder': {
@@ -1703,7 +1706,7 @@ export function createRenderer(canvas) {
   let slowT = 0, lowQ = 0, upT = 0, smokeT = 0; const _sm = new THREE.Vector3();
   function reset(state) {
     for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
-    bRecs.clear(); uRecs.clear(); fallen.length = 0; siegeView.clear(); growing.length = 0; vfx.clear(); aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
+    bRecs.clear(); uRecs.clear(); fallen.length = 0; siegeView.clear(); life.clear(); vfx.clear(); aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
     selUnits = new Set(); selBuilding = 0; setGhost(null); shapeGround(state);
   }
   // ---------- store view (Stronghold): hovering a granary or stockpile turns it see-through and shows what is inside ----------
@@ -1894,14 +1897,13 @@ export function createRenderer(canvas) {
     syncTrebuchets(state);
     syncCanals(state, dt);
     animateParts(state, dt);
-    for (let i = growing.length - 1; i >= 0; i--) { const m = growing[i]; m.scale.y = Math.min(1, m.scale.y + perfDt * 3.2); if (m.scale.y >= 1) growing.splice(i, 1); }
     applyCamera();
     camR.setFromMatrixColumn(camera.matrixWorld, 0); camU.setFromMatrixColumn(camera.matrixWorld, 1);
     applyPendingRatio();
     lodScale = Math.max(0.8, Math.min(2, renderer.domElement.height / 1080));
     atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
-    syncUnits(state, perfDt, Math.min(.0499, fraction));
+    syncUnits(state, perfDt, Math.min(.0499, fraction), dt);
     for (const n in flora) if (flora[n].lodPick) flora[n].lodPick(camera.position, detailMode === 'max' ? Infinity : PROP_LOD_FAR * lodScale);
     smokeT += dt;
     if (smokeT > 0.25) { smokeT = 0;
@@ -1950,6 +1952,7 @@ export function createRenderer(canvas) {
     // frame when it is slow or being measured. Between redraws the old map and its matrix stay consistent with each other.
     sun.shadow.needsUpdate = renderer.shadowMap.enabled && (!!bench || perfDt > 1 / 45 || (frameNo & 1) === 0);
     updateBuildingLods();
+    for (const rec of bRecs.values()) assembly(rec,state.time);
     const r0 = performance.now(); gpuBegin(resMode === 'auto' && (frameNo & 3) === 0);
     terrain.water.paint(renderer,camera,terrain,clock,lowQ || cam.dist > 40 || !terrain.ground.visible ? 0 :
       detailMode === 'max' ? 1024 : cam.dist < 22 ? 512 : 0,state.navVersion);
@@ -2072,7 +2075,7 @@ export function createRenderer(canvas) {
   resize(); applyCamera();
 
   return {
-    _dbg: { scene, renderer, sun, terrain, vfx, poses, fallen, siegeView, civic, atmosphere, camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
+    _dbg: { scene, renderer, sun, terrain, vfx, poses, fallen, siegeView, civic, life, atmosphere, camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
     ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
     cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, viewCorners, setGhost, marker, thumbnails, unitPortraits, propThumb, whenUnitsReady,
     wantModel, setSelection(units, buildingId) { selUnits = units; selBuilding = buildingId || 0; },

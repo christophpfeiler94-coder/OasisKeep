@@ -245,6 +245,7 @@ export function placeBuilding(state, type, x, y, owner = PLAYER, opts = {}) {
   let rot = chk.rot !== undefined ? chk.rot : (opts.rot | 0) & 3; // shore buildings turn to face the water
   if (def.needs === 'wallSide') for (const [dx, dy, r] of [[1, 0, 0], [0, -1, 1], [-1, 0, 2], [0, 1, 3]]) { const nb = buildingAt(state, x + dx, y + dy); if (nb && (RAMPART[nb.type] || GATES[nb.type])) { rot = r; break; } } // steps rise toward the wall
   const b = { id: state.nextId++, type, x, y, w: def.w, h: def.h, hp: def.hp, maxHp: def.hp, owner, worker: null, rot };
+  if (state.time>.2 && def.w>=2 && def.h>=2 && type!=='reservoir') b.raisedAt=state.time;
   if (type === 'canal') b.dug = opts.dug ?? 0; // a staked-out trench until slaves dig it (irrigation.js)
   for (let ty = y; ty < y + def.h; ty++) for (let tx = x; tx < x + def.w; tx++) {
     const i = idx(tx, ty); state.map.occ[i] = b.id;

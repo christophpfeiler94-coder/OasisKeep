@@ -1,0 +1,210 @@
+// Ambient actors are local to the view. Their paths respect the same map,
+// gates and walkable roads as porters, but they never occupy a soldier slot,
+// change household counts or consume the simulation's random stream.
+import { PLAYER, MAP_W } from './defs.js';
+import { findPath, isWalkable, isHuman, purseOf, tileHash, foe } from './core.js';
+
+const SERVICES = new Set(['market','bathhouse','garden','chapel','chaikhana','cathedral','university','madrasa','well','bazaar','shahizinda','kalyan']);
+const STOPS = new Set(['stockpile','granary','stables','mercpost','greatgate','gatehouse','keep']);
+const MARKETS = new Set(['market','bazaar']);
+const YARDS = new Set(['hovel','datefarm','wheatfarm','goatfarm','granary','garden']);
+const east=[[1,0],[0,1],[-1,0],[0,-1]];
+const range = (x,y,b)=>Math.hypot(x-b.x-b.w*.5,y-b.y-b.h*.5);
+const near = (a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const mix = (a,b,v)=>a+(b-a)*v;
+const clamp = x=>Math.max(0,Math.min(x,1));
+const smooth = x=>x*x*(3-2*x);
+export function construction(b,time) {
+  return b.raisedAt==null ? 1 : clamp((time-b.raisedAt)/(2.8+.63*(b.w+b.h)));
+}
+export function frontage(s,b) {
+  // Start close to the entrance. Favour a street if there is one alongside.
+  let score=Infinity, point=null;
+  for (let j=-1;j<=b.h;j++) for (let i=-1;i<=b.w;i++) {
+    if (i!==-1 && i!==b.w && j!==-1 && j!==b.h) continue;
+    const x=b.x+i+.5,y=b.y+j+.5;
+    if (!isWalkable(s,x,y,b.owner)) continue;
+    const access=s.buildings.get(s.map.occ[Math.floor(x)+MAP_W*Math.floor(y)]);
+    const side=[j===b.h,i===b.w,j===-1,i===-1][b.rot||0];
+    const d=range(x,y,b)-(side ? .65 : 0)-(access?.road?1.8:0);
+    if (d<score) { score=d; point={x,y}; }
+  }
+  return point;
+}
+
+export function streetRoute(s,from,to) {
+  const a=frontage(s,from), b=frontage(s,to);
+  if (!a || !b || from.owner!==to.owner) return;
+  const path=findPath(s,a.x,a.y,b.x,b.y,{owner:from.owner,porter:true});
+  if (!path?.length || path.length>56) return;
+  let length=0;
+  const points=[{...a,d:0}];
+  for (const [x,y] of path) {
+    const prev=points.at(-1);
+    length+=Math.hypot(x-prev.x,y-prev.y);
+    points.push({x,y,d:length});
+  }
+  return {points,length,owner:from.owner,from:from.id,to:to.id};
+}
+
+// Travel by distance, smoothing headings through corners. Two lanes of
+// pedestrians pass to their right. A caravan follows a common centreline.
+export function along(route,d,forward=true,offset=0) {
+  const {points,length}=route;
+  d=Math.max(0,Math.min(length,d));
+  let i=1;
+  while (i<points.length-1 && points[i].d<d) i++;
+  const a=points[i-1], b=points[i], f=(d-a.d)/(b.d-a.d);
+  const x=mix(a.x,b.x,f), y=mix(a.y,b.y,f);
+  const ahead=points[i+1], back=points[i-2];
+  let dx=b.x-a.x,dy=b.y-a.y;
+  if (f>.55 && ahead) {
+    const t=.5*smooth((f-.55)/.45);
+    dx=mix(dx,ahead.x-b.x,t); dy=mix(dy,ahead.y-b.y,t);
+  } else if (f<.45 && back) {
+    const t=.5*smooth(1-f/.45);
+    dx=mix(dx,a.x-back.x,t); dy=mix(dy,a.y-back.y,t);
+  }
+  const dir=Math.atan2(dy,dx)+(forward?0:Math.PI);
+  return {x:x-offset*Math.sin(dir),y:y+offset*Math.cos(dir),dir};
+}
+export function traveller(route,t,speed,wait,offset=0) {
+  const move=route.length/speed, half=move+wait;
+  const cur=(t%(2*half)+2*half)%(2*half), out=cur<half;
+  const time=cur%half, travel=Math.min(time,move)*speed;
+  const point=along(route,out?travel:route.length-travel,out,offset);
+  const turn=smooth(clamp((time-move-wait+.8)/.8));
+  point.dir+=turn*Math.PI;
+  point.walk=time<move;
+  point.stride=travel+(out?0:route.length);
+  return point;
+}
+export function trafficCount(s,owner) {
+  const p=isHuman(s,owner)?purseOf(s,owner)?.pop:s.ais?.[owner];
+  return Math.min(20,Math.floor(((p?.workers||0)+(p?.idle||0))/2));
+}
+
+export function playSpace(s,b) {
+  const a=frontage(s,b);
+  if (!a) return;
+  for (const [dx,dy] of east) {
+    if (isWalkable(s,a.x+dx,a.y+dy,b.owner) && isWalkable(s,a.x+2*dx,a.y+2*dy,b.owner)) {
+      return {...a,dx,dy,owner:b.owner,site:b.id};
+    }
+  }
+}
+
+function neighbourhood(s,o) {
+  const n={homes:[],stops:[],social:[],markets:[],yards:[],owner:o,keep:s.buildings.get(s.keepId[o])};
+  if (!n.keep) return n;
+  for (const b of s.buildings.values()) {
+    if (b.owner!==o || b.fire) continue;
+    if (b.type==='hovel') n.homes.push(b);
+    if (STOPS.has(b.type)) n.stops.push(b);
+    if (MARKETS.has(b.type)) n.markets.push(b);
+    if (SERVICES.has(b.type)) n.social.push(b);
+    if (YARDS.has(b.type)) n.yards.push(b);
+  }
+  n.homes.push(n.keep);
+  if (!n.social.length) n.social=n.stops.filter(b=>b!==n.keep);
+  return n;
+}
+
+export function cityWalks() {
+  let world, nav, refreshAt=0, plans=[], time=0;
+  const routes=new Map(), caravanTime=new Map();
+  function clear() { routes.clear(); caravanTime.clear(); plans=[]; world=null; nav=-1; time=0; refreshAt=0; }
+  function refresh(s) {
+    nav=s.navVersion; refreshAt=time+2.5;
+    plans=s.lords.map(l=>neighbourhood(s,l.owner));
+    for (const n of plans) {
+      if (!n.keep) continue;
+      n.count=trafficCount(s,n.owner);
+      n.play=n.count>=3 ? n.yards.filter(b=>b.type==='garden' || b.type==='hovel').map(b=>playSpace(s,b)).find(Boolean) : null;
+      n.hens=n.yards.filter(b=>b.id!==n.play?.site).slice(0,3).map(b=>frontage(s,b)).filter(Boolean);
+      n.danger=false;
+      for (const u of s.units.values()) if (u.kind!=='peasant' && foe(s,n.owner,u.owner) && range(u.x,u.y,n.keep)<16) { n.danger=true; break; }
+    }
+    for (const [k,r] of routes) {
+      if (!r || !s.buildings.has(r.from) || !s.buildings.has(r.to) ||
+          r.points.some(p=>!isWalkable(s,p.x,p.y,r.owner))) routes.delete(k);
+    }
+  }
+  function frame(s,dt,day,budget,draw) {
+    if (world!==s) { clear(); world=s; }
+    time+=dt;
+    if (time>=refreshAt || nav!==s.navVersion) refresh(s);
+    // Stagger the path work across frames when loading a large city.
+    function route(a,b) {
+      const key=a.id+'/'+b.id;
+      if (!routes.has(key) && budget>0) { budget--; routes.set(key,streetRoute(s,a,b) || null); }
+      return routes.get(key);
+    }
+    const showDay=day>.32 && !(s.storm>s.time);
+    for (const n of plans) {
+      if (!n.keep || n.danger) continue;
+      const o=n.owner;
+      if (n.markets.length && n.stops.length) {
+        const market=n.markets[0];
+        let depot=null,d=0;
+        for (const b of n.stops) {
+          const dist=near(b,market);
+          if (dist>d && dist<44) { d=dist; depot=b; }
+        }
+        const path=depot && route(depot,market);
+        const arrived=caravanTime.get(o)??-40;
+        if (path && path.length>2 && (showDay || time-arrived<25)) {
+          const speed=.83, period=path.length/speed+4;
+          const t=time+period*.58;
+          const extra=s.pacts?.some(p=>(p.kind==='trade'||p.kind==='water') && (p.from===o||p.to===o));
+          const size=Math.min(Math.floor(path.length/1.35),1+Number(n.count>=6)+Number(extra || time-arrived<25));
+          // The guide turns at each end. Followers turn in place without
+          // crossing or piling up while the merchant is unloading.
+          const span=size*1.35, run=Math.max(.4,path.length-span), leg=run/speed;
+          const part=(t%(2*(leg+4)))/(leg+4), out=part<1;
+          const tm=(part%1)*(leg+4), move=Math.min(tm,leg)*speed, wait=Math.max(0,tm-leg);
+          for (let i=0;i<=size;i++) {
+            const pos=along(path,(out?move:run-move)+i*1.35,out,0);
+            pos.dir+=smooth(clamp((wait-2)*.8))*Math.PI;
+            pos.walk=tm<leg; pos.stride=move;
+            if (i===size) draw.person(o,pos,'merchant',i);
+            else draw.camel(o,pos,i);
+          }
+        }
+      }
+      if (!n.social.length && !n.yards.length) continue;
+      const count=n.social.length ? Math.floor(n.count*(showDay?1:.26)) : 0;
+      for (let i=0;i<count;i++) {
+        const a=n.homes[i%n.homes.length], b=n.social[(i+o+Math.floor(i/n.homes.length))%n.social.length];
+        if (a===b || near(a,b)>35) continue;
+        const path=route(a,b);
+        if (!path || path.length<1.6) continue;
+        const phase=tileHash(a.id,i+1), speed=.84+.39*phase;
+        const pos=traveller(path,time+phase*39,speed,2.4+3*phase,.12);
+        draw.person(o,pos,'walker',i);
+      }
+      if (showDay) {
+        if (n.play) draw.play(n.play,time+n.play.site);
+        for (let i=0;i<n.hens.length;i++) draw.hen(n.hens[i],time+i*5.7);
+        draw.birds(n.yards[0]||n.keep,time+o*12);
+      }
+    }
+  }
+  return { frame, clear, caravan(owner=PLAYER){caravanTime.set(owner,time);}, get routes(){return routes;} };
+}
+
+// Inverse kinematics for a pacing dromedary. Both legs on the same side
+// swing together. The foot stays planted during stance while the torso moves.
+// Fore knees bend forward and the hind hocks bend back.
+export function camelLeg(phase,back,moving,height=.41) {
+  const f=(phase+(back ? .065 : 0))%1;
+  const stance=f<.6, swing=(f-.6)/.4;
+  const x=moving ? stance ? .138-.46*f : -.138*Math.cos(Math.PI*swing) : back?-.026:.012;
+  const lift=moving && !stance ? .072*Math.sin(Math.PI*swing) : 0;
+  const y=height-lift-.024, a=.224,b=.196;
+  const d=Math.min(a+b-.00001,Math.hypot(x,y));
+  const tilt=Math.atan2(x,y), arc=Math.acos(Math.max(-1,Math.min(1,(a*a+d*d-b*b)/(2*a*d))));
+  const hip=tilt+(back?-arc:arc), kneeX=Math.sin(hip)*a, kneeY=height-Math.cos(hip)*a;
+  const shin=Math.atan2(x-kneeX,kneeY-lift-.024);
+  return {x,lift,hip,kneeX,kneeY,shin};
+}
