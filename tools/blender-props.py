@@ -383,10 +383,11 @@ def shore():
         export('lotus'+('Far' if lod else ''))
 
 
-begin()
-lamp()
-baker()
-camel()
-birds()
-shore()
-OUT.write_text('// Generated from tools/blender-props.py\nexport default '+json.dumps(PARTS,separators=(',',':'))+';\n')
+if __name__ == '__main__':
+    begin()
+    lamp()
+    baker()
+    camel()
+    birds()
+    shore()
+    OUT.write_text('// Generated from tools/blender-props.py\nexport default '+json.dumps(PARTS,separators=(',',':'))+';\n')

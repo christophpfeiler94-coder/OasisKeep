@@ -5,13 +5,14 @@ import { createPost } from './render-post.js';
 import { livingCity } from './render-life.js';
 import { assembly } from './render-build.js';
 import { createLighting } from './render-light.js';
+import { vegetation } from './foliage.js';
 import { createCivicView } from './render-civic.js';
 import { createSiegeView } from './render-siege.js';
 import { RAMPART, breachStage } from './siege.js';
 import { combatMotion, enginePose, fallPose, samplePose, still, strikePose, turnTowards } from './motion.js';
 import { createPosePool, crown, incline } from './render-poses.js';
 import { rankOf } from './tactics.js';
-import { buildingLevel, sharpRatio, AO_MODES, PROFILES, RESOLUTIONS, fixedRatio, reflectionSize, profileMatch, cascadePixels } from './render-quality.js';
+import { buildingLevel, plantLevel, sharpRatio, AO_MODES, PROFILES, RESOLUTIONS, fixedRatio, reflectionSize, profileMatch, cascadePixels } from './render-quality.js';
 import { declined } from './config.js';
 // Three.js view of the sim state. Render agent. Sim (x,y) -> three (x, 0, y).
 import * as THREE from 'three';
@@ -151,11 +152,18 @@ class ChunkInst {
   get count() { return this.n; }
   // level of detail per cell: cells whose nearest point is further than `far` from the eye draw the light geometry
   setLod(lo, far = null) { this.lo = lo; this.far = far; }
-  lodPick(eye, far) {
+  lodPick(eye, far, pixels=1080) {
     if (!this.lo) return; if (this.far != null && far !== Infinity) far = this.far;
     for (const m of this.cells.values()) {
       if (!m.count) continue;
-      const bs = m.boundingSphere, d = bs ? bs.center.distanceTo(eye) - bs.radius : 0, g = d > far ? this.lo : this.geom;
+      const bs = m.boundingSphere, d = bs ? bs.center.distanceTo(eye) - bs.radius : 0;
+      let g=d>far?this.lo:this.geom;
+      if(this.mid && bs && far!==Infinity){
+        const height=this.geom.boundingBox.max.y;
+        const size=pixels*height/(.65*Math.max(1,d+bs.radius*.51));
+        const level=plantLevel(size,m.geometry===this.geom?0:m.geometry===this.mid?1:2);
+        g=level===0?this.geom:level===1?this.mid:this.lo;
+      }
       if (m.geometry !== g) m.geometry = g;
     }
   }
@@ -624,7 +632,9 @@ export function createRenderer(canvas) {
       mapVersionSeen = -1; // repaint flora with the new props
       // thin-leaved plants lose some frond width when simplified, so they switch only far off, where they are a few pixels
       const FOLIAGE = { palm: 1, palm2: 1, palmcluster: 1, shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, deadtree: 1, scrubpatch: 1, deadpalm: 1 };
-      buildPropLods().then(() => { for (const n in flora) { const pr = getProp(n); if (pr && pr.lo && flora[n].setLod) flora[n].setLod(pr.lo, FOLIAGE[n] ? 55 : null); } })
+      buildPropLods().then(() => { for (const n in flora) { const pr = getProp(n); if (pr && pr.lo && flora[n].setLod) {
+        flora[n].mid=pr.mid;flora[n].setLod(pr.lo, FOLIAGE[n] ? 55 : null);
+      } } })
         .catch((e) => console.warn('prop LOD unavailable', e));
     }
     for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
@@ -1323,6 +1333,7 @@ export function createRenderer(canvas) {
     fallen.length = count;
   }
   function syncUnits(state, dt, fraction, animationTime) {
+    vegetation.begin(cam,animationTime,lowQ||profile==='Low');
     for (const k in uInst) { uInst[k][0].begin(); uInst[k][1].begin(); }
     eachUnitInst(_uBegin); poses.begin(); headpiece.begin(); feathers.begin();
     carry.begin(); for (const k in carryP) carryP[k].begin(); rings.begin(); bars.begin(); discs.begin(); shadowBlobs.begin(); frameNo++;
@@ -1344,6 +1355,7 @@ export function createRenderer(canvas) {
       let px = r.x, pz = r.y, py = r.h, sy = 1;
       if (u.tw) { const wb = state.buildings.get(u.tw); if (wb && (wb.type === 'watchtower' || wb.type === 'bastion' || wb.type === 'keep')) { const cx = wb.x + wb.w / 2, cz = wb.y + wb.h / 2, k = wb.type === 'bastion' ? 0.68 : wb.type === 'keep' ? (wb.ark ? 0.7 : 0.55) : 0.5; px = cx + (px - cx) * k; pz = cz + (pz - cz) * k; } } // the balcony is narrower than the 2x2 plot
       const an = u.anim, cd = Math.max(0, (u.cd || 0) - fraction);
+      if(an==='walk' && animationTime>0 && !u.tw)vegetation.disturb(px,pz,r.dir,def.mounted||def.siege);
       if (an==='walk' && py<.08 && r.wakeStride!==Math.floor(r.stride*2)) {
         r.wakeStride=Math.floor(r.stride*2);
         terrain.water.splash(px,pz,def.mounted?.045:.023);
@@ -1461,6 +1473,7 @@ export function createRenderer(canvas) {
     for (const k in uInst) { uInst[k][0].end(); uInst[k][1].end(); }
     eachUnitInst(_uEnd); poses.end(); headpiece.end(); feathers.end();
     carry.end(); for (const k in carryP) carryP[k].end(); rings.end(); bars.end(); discs.end(); shadowBlobs.end();
+    vegetation.end();
   }
 
   // selected building outline
@@ -1702,6 +1715,7 @@ export function createRenderer(canvas) {
   let slowT = 0, lowQ = 0, upT = 0, smokeT = 0; const _sm = new THREE.Vector3();
   applyBudget();
   function reset(state) {
+    vegetation.clear();
     for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
     bRecs.clear(); uRecs.clear(); fallen.length = 0; siegeView.clear(); life.clear(); vfx.clear(); aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
     selUnits = new Set(); selBuilding = 0; setGhost(null); shapeGround(state);
@@ -1903,7 +1917,8 @@ export function createRenderer(canvas) {
     atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ,profile,sun);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
     syncUnits(state, perfDt, Math.min(.0499, fraction), dt);
-    for (const n in flora) if (flora[n].lodPick) flora[n].lodPick(camera.position, detailMode === 'max' ? Infinity : PROP_LOD_FAR * lodScale);
+    for (const n in flora) if (flora[n].lodPick) flora[n].lodPick(camera.position,
+      detailMode === 'max' ? Infinity : PROP_LOD_FAR * lodScale,projectedHeight*quality.lod);
     smokeT += dt;
     if (smokeT > 0.25) { smokeT = 0;
       for (const rec of bRecs.values()) { // chimney smoke / bath steam while the building is working

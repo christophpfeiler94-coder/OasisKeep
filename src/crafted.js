@@ -4,7 +4,12 @@ import models from '../assets/models/crafted.js';
 const cache = new Map(), decode = base64 => Uint8Array.from(atob(base64), c => c.charCodeAt(0));
 export function crafted(name) {
   if (cache.has(name)) return cache.get(name);
-  const [colours, points, indices] = models[name];
+  const geo=colourMesh(models[name]);
+  cache.set(name,geo);
+  return geo;
+}
+
+export function colourMesh([colours,points,indices]) {
   const palette = colours.map(hex=>new THREE.Color('#'+hex));
   const data = new DataView(decode(points).buffer), count = data.byteLength / 7;
   const pos = new Float32Array(count*3), col = new Float32Array(count*3);
@@ -17,6 +22,5 @@ export function crafted(name) {
   geo.setAttribute('color',new THREE.BufferAttribute(col,3));
   geo.setIndex(new THREE.BufferAttribute(new Uint16Array(decode(indices).buffer),1));
   geo.computeVertexNormals(); geo.computeBoundingBox(); geo.computeBoundingSphere();
-  cache.set(name,geo);
   return geo;
 }

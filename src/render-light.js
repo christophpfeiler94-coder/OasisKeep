@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Fn, positionGeometry, positionLocal, vec3, sin, cos, smoothstep } from 'three/tsl';
+import { Fn, positionGeometry, positionLocal, materialColor, vec3, vec4, sin, cos, smoothstep } from 'three/tsl';
+import { backlight, pushBlades } from './foliage.js';
 import { LIGHT, lighting, skyAt, weatherFx, moisture } from './fxprefs.js';
 import { dayLightColour, lampColour, createHorizon } from './render-sky.js';
 import { daylight, lanternPower, paintLights, windForce, cityProbes, irradiancePower } from './light-field.js';
@@ -17,15 +18,24 @@ const lit = new Set(['market','hovel','keep','barracks','chapel','chaikhana','ba
 const greens = new Set(['palm','palm2','palmcluster','shrub','shrub2','reeds','cattails','grass','drygrass','grassstrip','scrubpatch','teafield']);
 export function plantMaterial(name, source, geo, tick) {
   if (!greens.has(name)) return source;
-  const mat = new THREE.MeshLambertNodeMaterial({
-    map:source.map, vertexColors:source.vertexColors, color:source.color, alphaTest:source.alphaTest, side:source.side,
+  const small=!name.startsWith('palm');
+  const grass=['grass','grassstrip','drygrass'].includes(name);
+  const mat = new THREE.MeshStandardNodeMaterial({
+    map:source.map, vertexColors:source.vertexColors, color:source.color, alphaTest:source.alphaTest,
+    alphaToCoverage:source.alphaTest>0,side:source.alphaTest>0?THREE.DoubleSide:source.side,
     normalMap:source.normalMap, normalScale:source.normalScale,
   });
   // Sunlit blades should sit in the same value range as the grass underneath.
-  if (['grass','grassstrip','drygrass'].includes(name)) mat.color.multiply(new THREE.Color(.56,.59,.53));
+  if(source.map && grass)mat.color.multiply(new THREE.Color(.39,.46,.39));
+  else mat.color.multiply(new THREE.Color(.94,1.04,.89));
   if (!geo.boundingBox) geo.computeBoundingBox();
   const top = Math.max(.02,geo.boundingBox.max.y);
   const amplitude = Math.min(.09,.044*top);
+  const height=smoothstep(.03*top,.91*top,positionGeometry.y);
+  const shade=height.mul(small?.46:.19).add(small?.59:.81).mul(rainAmount.mul(.14).oneMinus());
+  mat.colorNode=materialColor.mul(vec4(vec3(shade),1));
+  mat.roughnessNode=height.mul(-.1).add(.84).sub(rainAmount.mul(.25));
+  mat.emissiveNode=backlight(height);
   mat.positionNode = Fn(() => {
     // At this stage positionLocal includes the instance matrix. Bend each
     // crown in world space with the same gusts, keeping the roots planted.
@@ -34,6 +44,7 @@ export function plantMaterial(name, source, geo, tick) {
     const bend = sin(gust).mul(.64).add(cos(gust.mul(1.77).add(tick.mul(1.85))).mul(.27)).add(.19);
     const flutter = sin(p.z.mul(7).add(p.x.mul(4)).sub(tick.mul(4.3))).mul(.146);
     p.addAssign(vec3(bend,flutter.mul(.25),bend.mul(.46).add(flutter)).mul(w.mul(w).mul(amplitude).mul(windForce)));
+    if(small)p.addAssign(pushBlades(p,w.mul(positionGeometry.y).mul(grass?1:.45)));
     return p;
   })();
   return mat;

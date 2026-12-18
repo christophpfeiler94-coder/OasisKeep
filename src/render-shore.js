@@ -3,6 +3,7 @@ import { Fn, positionWorld, positionLocal, positionGeometry, normalWorldGeometry
   sin, cos, dot, mix, smoothstep, clamp, normalize, cameraViewMatrix, vec4 } from 'three/tsl';
 import { windForce } from './light-field.js';
 import { crafted } from './crafted.js';
+import { backlight, pushBlades } from './foliage.js';
 import { waves } from './render-water.js';
 
 // Sample the supplied scree in three projections. No stretched triangles on
@@ -29,12 +30,14 @@ function reedMaterial(time) {
   const mat=new THREE.MeshStandardNodeMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.65});
   const rise=smoothstep(.02,.53,positionWorld.y);
   mat.colorNode=mix(vec3(.34,.45,.25),vec3(1.14,1.15,.84),rise);
+  mat.emissiveNode=backlight(rise);
   mat.positionNode=Fn(()=>{
     const p=positionLocal.toVar(),h=positionGeometry.y.max(0);
     const wave=sin(p.x.mul(1.2).add(p.z.mul(2.4)).sub(time.mul(2.7)));
     const flutter=cos(p.z.mul(8.7).sub(time.mul(4.3))).mul(.029);
     const bend=h.mul(h).mul(wave.mul(.13).add(.051).add(flutter)).mul(windForce);
     p.addAssign(vec3(bend,bend.mul(-.22),bend.mul(.46)));
+    p.addAssign(pushBlades(p,h.mul(h).mul(.53)));
     return p;
   })();
   return mat;

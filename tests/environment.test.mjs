@@ -139,3 +139,61 @@ test('parallax height packing wraps the source and isolates its assigned channel
   assert.equal(data[6*n*4+3],data[(n-6)*n*4+3]);
   assert.ok(data.every((c,i)=>i%4===3||c===(i%4===2?128:0)));
 });
+
+import { brushField } from '../src/brush.js';
+
+test('grass displacement stays put through a pan, freezes on pause and decays with time',()=>{
+  const a=brushField(64,4),b=brushField(64,4);
+  const at=(f,x,z)=>f.pixels[((z-f.z+8)*4*64+(x-f.x+8)*4)*4+2];
+  for(const f of [a,b]){
+    f.frame(30,40,.016);
+    f.step(30,40,.74,.54);assert.ok(f.encode());
+    const press=at(f,30,40);
+    assert.ok(press>136);
+    f.frame(33,37,0);f.encode();
+    assert.equal(at(f,30,40),press);
+    f.frame(33,37,0);assert.equal(f.encode(),false);
+  }
+  a.frame(33,37,.5);
+  for(let i=0;i<30;i++)b.frame(33,37,1/60);
+  a.encode();b.encode();
+  assert.ok(Math.abs(at(a,30,40)-at(b,30,40))<=1);
+  assert.ok(at(a,30,40)<90);
+  a.frame(33,37,3);b.frame(96,96,.1);
+  for(const f of [a,b]){
+    f.encode();
+    assert.ok(f.pixels.every((x,i)=>x===(i%4<2?128:0)));
+    f.step(1,1,0,1);assert.equal(f.encode(),false);
+  }
+});
+
+import orchard from '../assets/models/orchard.js';
+import { plantLevel } from '../src/render-quality.js';
+
+test('Blender plants have intact colour, indices and a consistent silhouette at three levels',()=>{
+  const keys=['palm','palm2','palmcluster','shrub','shrub2','scrubpatch','grass','grassstrip','drygrass'];
+  assert.equal(Object.keys(orchard).length,keys.length*3);
+  for(const name of keys){
+    let high=0,last=Infinity;
+    for(const level of ['','Mid','Far']){
+      const [palette,v,f]=orchard[name+level];
+      const points=Buffer.from(v,'base64'),faces=Buffer.from(f,'base64');
+      assert.ok(palette.every(c=>/^[a-f0-9]{6}$/i.test(c)));
+      assert.ok(faces.length%6===0&&points.length%7===0);
+      assert.ok(faces.length<last && faces.length>0);
+      last=faces.length;
+      let top=0,bottom=0;
+      for(let j=0;j<points.length;j+=7) {
+        assert.ok(points[j+6]<palette.length);
+        const y=points.readInt16LE(j+2);
+        top=Math.max(top,y);bottom=Math.min(bottom,y);
+      }
+      if(!level)high=top;
+      assert.ok(top>high*.62 && top<high*1.25 && bottom<=0,name+level);
+      for(let j=0;j<faces.length;j+=2)assert.ok(faces.readUInt16LE(j)<points.length/7);
+    }
+  }
+  assert.equal(plantLevel(110,0),0);assert.equal(plantLevel(110,1),1);
+  assert.equal(plantLevel(30,1),1);assert.equal(plantLevel(30,2),2);
+  assert.equal(plantLevel(15,0),2);assert.equal(plantLevel(144,2),0);
+});

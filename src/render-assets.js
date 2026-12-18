@@ -1,4 +1,5 @@
 import { plantMaterial } from './render-light.js';
+import { colourMesh } from './crafted.js';
 import { repairAtlas } from './repair-uv.js';
 import { buildingColor, dressBuilding } from './building-detail.js';
 // Loads the Tripo-generated GLB models and prepares them for the renderer.
@@ -175,26 +176,14 @@ const units = {}; // kind -> { frames: {name: geo}, mat:[player, enemy] }
 export const getUnitModel = (kind) => (ready ? units[kind] || null : null);
 
 // Nature props (trees, rocks, shrubs): sized by height (or width for rocks), base on y=0, centred.
-// The palms, grove, grasses, reeds, dead tree and skeleton are Tripo community models Chris picked (Dec 2026), their colour
-// baked into the vertices and decimated (nat2/vc_prop.mjs) so hundreds can stand on the map.
+// The living orchard comes from Blender, with hand-built distance meshes.
+// The remaining props here use the original game's GLB loading path.
 const PROP_SPECS = {
   ironore:     { file: 'ironore',     width: 1.4 },  // iron ore deposit: rust-red hematite outcrop (ChatGPT concept -> Tripo H3.1)
   teafield:    { file: 'teafield',    width: 1.0 },  // one tile of a tea garden: two clipped hedge rows on tilled soil (ChatGPT concept -> Tripo H3.1)
-  // palms: 'Tropical Palm Trees Pack' by ProngeR (Fab, Standard License), cut from 230,000 to about 4,000 triangles with a
-  // lighter copy (node 'lo') for far off. palm2 = the same tree mirrored, taller and leaning; the grove = three of them
-  palm:        { file: 'fabpalm',     height: 1.85 },
-  palm2:       { file: 'fabpalm',     height: 2.05, mirror: true, lean: 0.07 },
-  palmcluster: { file: 'fabgrove',    height: 2.15 },
   rock:        { file: 'rock',        width: 1.15 }, // the quarry stone (kept as it was)
-  // desert scenery: Quixel Megascans scans from Fab (Standard License), leaves cut out of their textures
-  shrub:       { file: 'fshrub',      height: 0.4 },  // Rhazya, green
-  shrub2:      { file: 'fshrub2',     height: 0.34 }, // Rhazya, dry and golden
-  scrubpatch:  { file: 'fsaltbush',   width: 1.3 },   // River Saltbush, a low silver-green patch
-  grass:       { file: 'fgrass',      height: 0.55 }, // three Marram grass tufts (Megascans)
-  grassstrip:  { file: 'fgrassstrip', height: 0.42 }, // a wider Marram tuft
   deadtree:    { file: 'fdeadtree',   height: 1.5 },  // Dead Tree (Megascans)
   skeleton:    { file: 'fskull',      width: 0.32 },  // bleached cow skull, half in the sand (Megascans)
-  drygrass:    { file: 'fdrygrass',   height: 0.3 },  // golden grass tufts on the open sand (Megascans)
   naphthapot:  { file: 'naphthapot',  height: 0.4 },  // what catapults and trebuchets throw once Naphtha Pots is researched (ChatGPT concept -> Tripo)
   // Quixel Megascans from Fab (Standard License, use inside the game only; see the credits in the help panel), recoloured
   // toward our sand with the shading baked in. Scenery only: none of it blocks anything.
@@ -215,6 +204,17 @@ const PROP_SPECS = {
   bridge:      { file: 'bridge',      width: 1.7 },   // sandstone footbridge over a canal (ChatGPT concept -> Tripo H3.5), deck along X
 };
 const props = {}; // name -> { geo, mat }
+export function preparePlants(parts){
+  for(const name of Object.keys(parts)){
+    if(!parts[name+'Far'])continue;
+    const geo=colourMesh(parts[name]);
+    const mid=colourMesh(parts[name+'Mid']),lo=colourMesh(parts[name+'Far']);
+    const source={map:null,color:new THREE.Color(1,1,1),vertexColors:true,side:THREE.DoubleSide,
+      alphaTest:0,normalMap:null,normalScale:new THREE.Vector2(1,1)};
+    props[name]={geo,mid,lo,mat:plantMaterial(name,source,geo,WIND)};
+    LOD_STATS['prop:'+name]=[geo.index.count/3,lo.index.count/3];
+  }
+}
 // arch: a sandstone arch landmark over rock outcrops · scrubpatch: dry grass and saltbush on the sand · deadpalm: a fallen
 // palm and its stump · shorerocks: boulders standing in the oasis shallows
 export const NATURE_SIZES = {}; // the Meshy arch, scrub patch, fallen palm and shore rocks gave way to Megascans scans (PROP_SPECS); nature.js still holds the siege fallbacks
@@ -881,6 +881,8 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
   };
   const jobs = Object.keys(SPECS).filter((t) => FIRST_WAVE.has(t)).map((type) => parseModule(loader, baseUrl + SPECS[type].file + '.js', (g) => prepare(type, g), type))
     .concat([...FIRST_UNITS].map(unitJob))
+    .concat(import(baseUrl+'orchard.js').then(m=>preparePlants(m.default))
+      .catch(e=>console.warn('Using simple trees in place of the orchard',e)))
     .concat(Object.keys(PROP_SPECS).map((n) => parseModule(loader, baseUrl + PROP_SPECS[n].file + '.js', (g) => prepareProp(n, g), n)))
     .concat(Object.keys(CARRY_GLB).map((n) => parseModule(loader, baseUrl + CARRY_GLB[n].file + '.js', (g) => { carryGlb[n] = g; }, CARRY_GLB[n].file)));
   const unitsIn = () => { // the second wave: every other unit, and what is put together from them

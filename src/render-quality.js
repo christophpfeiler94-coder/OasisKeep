@@ -81,3 +81,9 @@ export function splits(zoom,layers){
   const far=Math.min(160,front*2.35+26);
   return layers===2?[front,far]:[front,mid,far];
 }
+
+export function plantLevel(height,previous=0) {
+  if(height>(previous===0?94:126))return 0;
+  if(height>(previous===2?39:28))return 1;
+  return 2;
+}
