@@ -53,7 +53,7 @@ export const PROFILES={
   Medium:   {resolution:'1440p', shadows:'auto',shadowSize:2048,ao:'Off',      grade:true, lod:.86, mirror:384, reflectTo:16,particles:.70, description:'Up to 1440p. Local reflections and 2K sun shadows.'},
   High:     {resolution:'native',shadows:'on',  shadowSize:4096,ao:'Auto',     grade:true, lod:1.04,mirror:640, reflectTo:24,particles:1,   description:'Native resolution. Contact shadows and higher detail nearby.'},
   Ultra:    {resolution:'sharp', shadows:'on',  shadowSize:4096,ao:'High',     grade:true, lod:1.22,mirror:1024,reflectTo:32,particles:1,   description:'Up to 4K. Two shadow cascades, high GTAO and detailed reflections.'},
-  Cinematic:{resolution:'sharp', shadows:'on',  shadowSize:4096,ao:'Cinematic',grade:true, lod:1.46,mirror:1536,reflectTo:40,particles:1,   description:'Up to 4K. Full textures, fine reflections and three shadow cascades. Demanding.'},
+  Cinematic:{resolution:'sharp', shadows:'on',  shadowSize:4096,ao:'Cinematic',grade:true, lod:1.46,mirror:1536,reflectTo:40,particles:1,   description:'Full textures, three shadow cascades, screen traces and bloom. Demanding at 4K.'},
 };
 export const RESOLUTIONS=['auto','native','1080p','1440p','sharp'];
 export function fixedRatio(width,height,density,mode) {
@@ -86,4 +86,19 @@ export function plantLevel(height,previous=0) {
   if(height>(previous===0?94:126))return 0;
   if(height>(previous===2?39:28))return 1;
   return 2;
+}
+
+export const AA_METHODS=['Auto','MSAA','SMAA','FXAA','TAA','FSR 1','TAAU','Off'];
+export const LIGHT_PASSES=['Auto','Off','SSGI','SSR','Both'];
+export function effects(profile,aa,light,still=false,low=false){
+  if(!LIGHT_PASSES.includes(light))light='Auto';
+  if(!AA_METHODS.includes(aa))aa='Auto';
+  if(light==='Auto')light=profile==='Cinematic'&&!low?'Both':'Off';
+  if(aa==='Auto')aa=light==='Off'?'MSAA':'SMAA';
+  // A single photo has no motion history. Render every pixel at its output
+  // resolution, even when the interactive view uses an upscaler.
+  if(still&&['TAA','TAAU','FSR 1'].includes(aa))aa='MSAA';
+  return {aa,light,bounce:light==='Both'||light==='SSGI',mirror:light==='Both'||light==='SSR',
+    temporal:aa==='TAA'||aa==='TAAU',scale:['FSR 1','TAAU'].includes(aa)?.75:1,
+    samples:aa==='MSAA'?4:0};
 }

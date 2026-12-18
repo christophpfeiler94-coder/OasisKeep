@@ -12,7 +12,7 @@ import { RAMPART, breachStage } from './siege.js';
 import { combatMotion, enginePose, fallPose, samplePose, still, strikePose, turnTowards } from './motion.js';
 import { createPosePool, crown, incline } from './render-poses.js';
 import { rankOf } from './tactics.js';
-import { buildingLevel, plantLevel, sharpRatio, AO_MODES, PROFILES, RESOLUTIONS, fixedRatio, reflectionSize, profileMatch, cascadePixels } from './render-quality.js';
+import { buildingLevel, plantLevel, sharpRatio, AO_MODES, AA_METHODS, LIGHT_PASSES, PROFILES, RESOLUTIONS, fixedRatio, reflectionSize, profileMatch, cascadePixels } from './render-quality.js';
 import { declined } from './config.js';
 // Three.js view of the sim state. Render agent. Sim (x,y) -> three (x, 0, y).
 import * as THREE from 'three';
@@ -247,13 +247,16 @@ export function createRenderer(canvas,forceWebGL=false) {
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
   scene.add(sun, sun.target);
   const post=createPost(renderer,scene,camera);
-  let gradeOn=true, aoMode='Auto';
+  let gradeOn=true, aoMode='Auto',aa='Auto',lightPass='Auto';
   try {
     gradeOn=localStorage.getItem('oasiskeep.grade')!=='off';
     const mode=localStorage.getItem('oasiskeep.ao');
     if (AO_MODES.includes(mode)) aoMode=mode;
+    const storedAA=localStorage.getItem('oasiskeep.aa'),storedLight=localStorage.getItem('oasiskeep.traces');
+    if(AA_METHODS.includes(storedAA))aa=storedAA;
+    if(LIGHT_PASSES.includes(storedLight))lightPass=storedLight;
   } catch {}
-  function drawScene() { post.draw(aoMode,gradeOn && !lowQ,lowQ,cam.dist,profile,eye?.optics); }
+  function drawScene() { post.draw(aoMode,gradeOn && !lowQ,lowQ,cam.dist,profile,eye?.optics,aa,lightPass); }
   // detail: 'auto' (units and scenery far from the eye use their light versions, 4096 px shadow map) or 'max' (always the
   // full models, and an 8192 px shadow map where the GPU allows it: 4x the shadow texels). Chosen in Options, kept here.
   let detailMode = 'auto'; try { if (localStorage.getItem('oasiskeep.detail') === 'max') detailMode = 'max'; } catch (e) { /* storage blocked */ }
@@ -2116,7 +2119,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     get resolution() { return resMode; }, get pixelRatio() { return pixelRatio; },
     get profile() { return profile; },
     get customProfile() {
-      return !profileMatch(quality,{resolution:resMode,shadows:shadowMode,ao:aoMode,grade:gradeOn,detail:detailMode});
+      return aa!=='Auto'||lightPass!=='Auto'||!profileMatch(quality,{resolution:resMode,shadows:shadowMode,ao:aoMode,grade:gradeOn,detail:detailMode});
     },
     setProfile(name) {
       if(!Object.hasOwn(PROFILES,name))return;
@@ -2129,6 +2132,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       this.setResolution(quality.resolution);
       this.setGrade(quality.grade);
       this.setAO(quality.ao);
+      this.setEffects('Auto','Auto');
     },
     get detail() { return detailMode; },
     setDetail(mode) { detailMode = mode === 'max' ? 'max' : 'auto'; try { localStorage.setItem('oasiskeep.detail', detailMode); } catch (e) { /* storage blocked */ } applyDetail(); applyBudget(); },
@@ -2140,6 +2144,14 @@ export function createRenderer(canvas,forceWebGL=false) {
     },
     get shadows() { return shadowMode; },
     get ao() { return aoMode; },
+    get aa(){return aa;},get lightPass(){return lightPass;},
+    setEffects(filter,light){
+      if(!AA_METHODS.includes(filter)||!LIGHT_PASSES.includes(light))return;
+      aa=filter;lightPass=light;post.retry();
+      try{
+        localStorage.setItem('oasiskeep.aa',filter);localStorage.setItem('oasiskeep.traces',light);
+      }catch{}
+    },
     setAO(mode) {
       if (!AO_MODES.includes(mode)) return;
       aoMode=mode; post.retry();

@@ -8,7 +8,8 @@ import { photoLens } from './render-lens.js';
 import { optics } from './optics.js';
 import { Fn, uniform, pass, vec2, vec3, vec4, float, dot, mix, abs, clamp, max,
   pow, min, smoothstep, saturation, screenUV, perspectiveDepthToViewZ } from 'three/tsl';
-import { aoSettings } from './render-quality.js';
+import { aoSettings, effects } from './render-quality.js';
+import { screenEffects } from './render-screen.js';
 
 const grade = Fn(([c]) => {
   const wb=c.rgb.mul(vec3(1.035,1,.94)).toVar();
@@ -26,19 +27,20 @@ const grade = Fn(([c]) => {
 });
 
 export function createPost(renderer,scene,camera) {
-  let pipeline, beauty, gtao, lens, glow, current='', failed=false;
+  let pipeline, beauty, gtao, lens, glow, screen, current='', failed=false;
   const texel=uniform(new THREE.Vector2()), strength=uniform(.5);
   function release() {
-    pipeline?.dispose(); beauty?.dispose(); gtao?.dispose(); glow?.dispose(); lens?.dispose();
+    pipeline?.dispose(); screen?.dispose(); beauty?.dispose(); gtao?.dispose(); glow?.dispose(); lens?.dispose();
+    screen=null;
     pipeline=null; beauty=null; gtao=null; lens=null; glow=null; current='';
   }
-  function setup(id,graded,settings,photographic,blooming) {
+  function setup(id,graded,settings,photographic,blooming,effect) {
     release();
     pipeline=new THREE.RenderPipeline(renderer);
-    beauty=pass(scene,camera);
-    const source=beauty.getTextureNode('output');
-    const depth=beauty.getTextureNode('depth');
-    let contact=c=>c;
+    beauty=pass(scene,camera,{samples:effect.samples});
+    screen=screenEffects(beauty,camera,effect);
+    const {source,depth}=screen;
+    let contact=screen.illuminate;
     if (settings) {
       gtao=ao(depth,null,camera);
       gtao.samples.value=settings.samples;
@@ -60,7 +62,8 @@ export function createPost(renderer,scene,camera) {
         // Keep sunlit roof lines and the highlights on the lake bright.
         const highlights=smoothstep(.55,1.1,dot(colour.rgb,vec3(.21,.72,.07)));
         const amount=strength.mul(highlights.mul(.76).oneMinus());
-        return vec4(colour.rgb.mul(mix(float(1),value.div(total),amount)),colour.a);
+        const lit=vec4(colour.rgb.mul(mix(float(1),value.div(total),amount)),colour.a);
+        return screen.illuminate(lit,coord);
       });
     }
     if(blooming) {
@@ -75,17 +78,21 @@ export function createPost(renderer,scene,camera) {
       if(glow)output=output.add(glow);
       pipeline.outputNode=graded?grade(output):output;
     }
+    pipeline.outputNode=screen.finish(pipeline.outputNode);
     current=id;
   }
-  function draw(mode,graded,low,distance,profile='Auto',picture=null) {
+  function draw(mode,graded,low,distance,profile='Auto',picture=null,aa='Auto',light='Auto') {
     const {width,height}=renderer.domElement;
     const settings=aoSettings(mode,width*height,low);
     const photographic=picture&&Object.keys(optics).some(k=>picture[k]!==optics[k]);
     const blooming=photographic?(picture.glow>0 || picture.flare>0):graded&&profile==='Cinematic';
-    const id=(graded?'grade':'plain')+'-'+(settings?.samples||0)+(photographic?'-lens':'')+(blooming?'-bloom':'');
-    if (!failed && (graded || settings || photographic)) {
+    const e=effects(profile,aa,light,!!picture,low);
+    const extra=(e.aa==='MSAA'?'':'-'+e.aa)+(e.light==='Off'?'':'-'+e.light);
+    const id=(graded?'grade':'plain')+'-'+(settings?.samples||0)+(photographic?'-lens':'')+(blooming?'-bloom':'')+extra;
+    if (!failed && (graded || settings || photographic || extra)) {
       try {
-        if (current!==id) setup(id,graded,settings,photographic,blooming);
+        if (current!==id) setup(id,graded,settings,photographic,blooming,e);
+        screen.size(width*height);
         if(lens)lens.frame(picture,width,height);
         if(glow)glow.strength.value=photographic?.76*picture.glow+.17*picture.flare:.137;
         if (settings) {

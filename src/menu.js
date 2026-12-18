@@ -1,5 +1,5 @@
 import { graphicsChoice, graphicsLabel } from './graphics-api.js';
-import { AO_MODES, PROFILES, RESOLUTIONS } from './render-quality.js';
+import { AO_MODES, AA_METHODS, LIGHT_PASSES, PROFILES, RESOLUTIONS } from './render-quality.js';
 // Main menu (Stronghold Crusader-style), campaign map + briefings, pause menu, options and the in-game objective tracker.
 import { weatherFx, setWeatherFx, LIGHT, lighting, setLighting } from './fxprefs.js';
 import { ACTIONS, keyOf, keyName, nameOf, norm, refuse, bind, unbind, resetKeys, keysChanged } from './keys.js';
@@ -389,6 +389,7 @@ export function createMenu(app) {
     $('oShadows').title = sizes.length ? 'Shadow maps at '+sizes.join(' + ')+' px' : 'Shadow maps disabled';
     $('oGrade').textContent = `Colour grade: ${app.R.grade}${app.R.grade === 'on' && app.R.lowQuality ? ' (paused while the game runs in low quality)' : ''}`;
     $('oAO').textContent = 'Contact shadows · GTAO · ' + app.R.ao;
+    $('oAA').value=app.R.aa;$('oTraces').value=app.R.lightPass;
     $('oLight').textContent = 'Lighting · ' + lighting();
     $('oWeather').textContent = `Weather effects: ${weatherFx() ? 'on' : 'off'}`;
     $('oRes').textContent = `Resolution: ${app.R.resolution}`;
@@ -411,6 +412,33 @@ export function createMenu(app) {
     b.dataset.profile=name; b.textContent=name; b.title=settings.description;
     b.onclick=()=>{ app.R.setProfile(name); renderOpts(); };
     $('graphicsPresets').append(b);
+  }
+  for(const [id,modes] of [['oAA',AA_METHODS],['oTraces',LIGHT_PASSES]]){
+    const ctl=$(id);
+    for(const value of modes){
+      const option=document.createElement('option');
+      option.value=value;option.textContent=value==='Both'?'SSGI + SSR':value;ctl.append(option);
+    }
+    ctl.onchange=()=>{
+      app.R.setEffects($('oAA').value,$('oTraces').value);renderOpts();
+      const aa={
+        Auto:'Uses MSAA for the main view and SMAA with screen traces.',
+        MSAA:'Four samples per pixel on geometry edges. Preserves texture detail.',
+        SMAA:'Smooths detected edges at the output resolution.',
+        FXAA:'Softens edges with a fast filter. Can soften fine textures.',
+        TAA:'Combines recent frames using motion vectors to reduce shimmer. Fast movement may leave trails.',
+        'FSR 1':'Renders at 75% per side and upscales with edge reconstruction and contrast sharpening.',
+        TAAU:'Renders at 75% per side and combines recent frames to reconstruct detail.',
+        Off:'Disables edge smoothing in the scene pass.'
+      };
+      $('oNote').textContent=id==='oAA'?aa[ctl.value]:{
+        Auto:'Cinematic traces light and reflections in the visible scene.',
+        Off:'Uses sky lighting, local probes when available, and separate lake reflections.',
+        SSR:'Traces reflections on glazed, polished and wet surfaces. Offscreen objects can disappear.',
+        SSGI:'Adds nearby colour bounce from visible surfaces to the world lighting.',
+        Both:'Traces both indirect light and glossy reflections. Demanding on large displays.'
+      }[ctl.value];
+    };
   }
   $('oAO').onclick = () => {
     app.R.setAO(AO_MODES[(AO_MODES.indexOf(app.R.ao)+1)%AO_MODES.length]); renderOpts();

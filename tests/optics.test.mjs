@@ -45,3 +45,21 @@ test('automatic graphics selection avoids a software WebGPU swapchain and respec
   assert.equal(await webGLFirst(soft,'webgpu'),false);
   assert.equal(await webGLFirst(fast,'webgl'),true);
 });
+
+import { AA_METHODS, LIGHT_PASSES, effects } from '../src/render-quality.js';
+
+test('screen budgets preserve native stills and choose one reconstruction method at a time',()=>{
+  for(const light of LIGHT_PASSES)for(const mode of AA_METHODS){
+    const game=effects('Ultra',mode,light),picture=effects('Ultra',mode,light,true);
+    assert.ok(!picture.temporal);
+    assert.equal(picture.scale,1);
+    assert.equal(game.scale,['FSR 1','TAAU'].includes(mode)?.75:1);
+    assert.equal(game.samples,game.aa==='MSAA'?4:0);
+    assert.equal(game.temporal,['TAA','TAAU'].includes(mode));
+    assert.equal(game.bounce,['SSGI','Both'].includes(light));
+    assert.equal(game.mirror,['SSR','Both'].includes(light));
+  }
+  assert.equal(effects('Cinematic','Auto','Auto').light,'Both');
+  assert.equal(effects('Low','broken','broken').light,'Off');
+  assert.equal(effects('High','Auto','Auto').aa,'MSAA');
+});
