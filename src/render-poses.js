@@ -2,7 +2,7 @@
 // existing GPU buffers and adds one vec4 per soldier, even for the 55k-vertex
 // elephant. No copies of the vertex arrays and no per-soldier skeleton updates.
 import * as THREE from 'three';
-import { attribute, positionLocal, normalLocal, vec3, mix, smoothstep, sin, cos, normalize } from 'three/tsl';
+import { attribute, positionLocal, normalLocal, vec2, vec3, mix, smoothstep, sin, cos, normalize } from 'three/tsl';
 
 class PoseMaterial extends THREE.MeshLambertNodeMaterial {
   static get type() { return 'OasisPoseMaterial'; }
@@ -15,15 +15,27 @@ class PoseMaterial extends THREE.MeshLambertNodeMaterial {
     const chest = smoothstep(.16, .37, p.y);
     const waist = chest.mul(phase.y);
     const c = cos(waist), s = sin(waist);
-    const knee = phase.z.mul(smoothstep(.03, .19, p.y));
+    // Standing keys carry their local floor plane in phase.z. Resolve
+    // the ankle height before the upper-body twist. A shortening shin
+    // and thigh bend at the knee, leaving the hips and hands stable.
+    const code = phase.z.negate().sub(1).max(0).toVar();
+    const high = code.div(2048).floor().toVar();
+    const grade = vec2(high, code.sub(high.mul(2048))).sub(1024).div(1024)
+      .mul(code.greaterThan(0).select(1,0)).toVar();
+    const dh = p.xz.dot(grade).clamp(-.13,.13).toVar();
+    const hip = smoothstep(.032,.306,p.y);
+    const flex = dh.max(0).mul(dh.negate().add(.56)).sqrt().mul(.36)
+      .mul(smoothstep(.047,.16,p.y)).mul(smoothstep(.16,.29,p.y).oneMinus());
+    const knee = phase.z.max(0).mul(smoothstep(.03, .19, p.y));
     const duck = knee.mul(smoothstep(.14, .3, p.y));
     const stride = phase.w.mul(smoothstep(.19, .45, p.y));
     positionLocal.assign(vec3(
-      p.x.mul(c).sub(p.z.mul(s)).add(knee.mul(.095)).sub(duck.mul(.145)).add(stride),
-      p.y.sub(duck.mul(.145)),
+      p.x.mul(c).sub(p.z.mul(s)).add(knee.mul(.095)).sub(duck.mul(.145)).add(stride).add(flex),
+      p.y.sub(duck.mul(.145)).add(dh.mul(hip.oneMinus())),
       p.z.mul(c).add(p.x.mul(s))
     ));
-    normalLocal.assign(normalize(vec3(n.x.mul(c).sub(n.z.mul(s)), n.y, n.z.mul(c).add(n.x.mul(s)))));
+    const foot = grade.mul(n.y).mul(hip.oneMinus());
+    normalLocal.assign(normalize(vec3(n.x.mul(c).sub(n.z.mul(s)).sub(foot.x), n.y, n.z.mul(c).add(n.x.mul(s)).sub(foot.y))));
     return super.setupPosition(builder);
   }
 }

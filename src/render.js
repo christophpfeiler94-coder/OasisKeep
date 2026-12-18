@@ -1,3 +1,4 @@
+import { groundFrame, footCode, wheelAngles, duneHeight, seatAt } from './grounding.js';
 import { crests, standards } from './regalia.js';
 import { houseOf } from './civilizations.js';
 import { focusOf } from './flight.js';
@@ -360,10 +361,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   ];
   let sceneryFor = null, ruinSites = [], cliffSites = [], duneSites = []; const onDune = new Set(); // tiles under a standing dune: no grass or scrub poking through
   const DHR = 4, duneHF = new Float32Array(MAP_W * DHR * MAP_H * DHR); // the dunes' height, 4 samples a tile: units walk over them (drawing only)
-  const duneH = (x, y) => {
-    const gx=(x*DHR)|0, gy=(y*DHR)|0;
-    return gx>=0 && gy>=0 && gx<MAP_W*DHR && gy<MAP_H*DHR ? duneHF[gy*MAP_W*DHR+gx]||terrain.gradeAt(x,y) : 0;
-  };
+  const duneH = (x,y) => Math.max(duneHeight(duneHF,MAP_W,MAP_H,x,y,DHR),terrain.gradeAt(x,y));
   // Dunes, sculpted here: a sand ridge across the wind with a long gentle windward slope, a sharp crest and a short steep
   // slip face on the lee; a crescent's horns trail downwind. The rim runs out to nothing, so the foot meets the ground.
   // [half length, half breadth, height, horn bend] in tiles; the footprint test in planScenery uses the first two
@@ -1083,10 +1081,10 @@ export function createRenderer(canvas,forceWebGL=false) {
   const discs = new Inst(scene, flatDisc(0.26), new THREE.MeshBasicMaterial({ map: radial([[0, 0], [0.5, 0.06], [0.74, 0.55], [0.86, 0.32], [1, 0]]), transparent: true, opacity: 0.8, depthWrite: false, fog: false,
     polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 256, { color: true, order: 3 });
   function followGrade(inst,i,x,h,z,k) {
-    if(!stateSeen?.map.rise || Math.abs(terrain.gradeAt(x,z)-h)>.16)return;
+    if((!stateSeen?.map.rise && h<.001) || Math.abs(duneH(x,z)-h)>.16)return;
     const r=.22*k;
-    inst.M[i*16+1]=(terrain.gradeAt(x+r,z)-terrain.gradeAt(x-r,z))/.44;
-    inst.M[i*16+9]=(terrain.gradeAt(x,z+r)-terrain.gradeAt(x,z-r))/.44;
+    inst.M[i*16+1]=(duneH(x+r,z)-duneH(x-r,z))/.44;
+    inst.M[i*16+9]=(duneH(x,z+r)-duneH(x,z-r))/.44;
   }
   const groundMark = (x, h, z, c, k = 1) => { // contact shadow + team halo, a few mm above whatever the unit stands on
     const j=shadowBlobs.next();
@@ -1151,7 +1149,8 @@ export function createRenderer(canvas,forceWebGL=false) {
     g.computeBoundingBox(); const b = g.boundingBox;
     return (crewDims[kind] = { front: b.max.x, back: b.min.x, W: Math.max(Math.abs(b.min.z), Math.abs(b.max.z)) });
   }
-  function drawCrew(u, r, px, py, pz, own, an) {
+  const floor={},crewFloor={},seat={};
+  function drawCrew(u, r, px, py, pz, own, an, graded) {
     const em = uModel.engineer, n = u.crew ?? SIEGE_CREW[u.kind] ?? 0; if (!em || !n) return;
     const d = engineDims(u.kind), def = UNITS[u.kind];
     const mode = an === 'walk' || (an === 'attack' && u.kind === 'ram') ? 'push' : an === 'attack' && def.ranged ? 'work' : 'wait';
@@ -1166,7 +1165,10 @@ export function createRenderer(canvas,forceWebGL=false) {
       if (mode === 'push') samplePose(crewKey, push, (an === 'walk' ? r.stride + i * .3 : clock + ph) * push.length);
       else if (mode === 'work') samplePose(crewKey, em.work, (clock / 1.2 + ph) * em.work.length);
       else still(crewKey);
-      drawKey(em, crewKey, own, px + (c * lx - sn * lz) * US, py, pz + (sn * lx + c * lz) * US, r.dir + rel, US);
+      const x=px+(c*lx-sn*lz)*US,z=pz+(sn*lx+c*lz)*US,dir=r.dir+rel;
+      if(graded)groundFrame(crewFloor,duneH,x,z,dir);
+      drawKey(em, crewKey, own, x, graded?crewFloor.height:py, z, dir, US,0,0,0,0,0,0,null,
+        graded?footCode(crewFloor.along,crewFloor.across):0);
     }
   }
   // over a bridge (Tripo model, 1.7 tiles long): its deck stands 0.245 over the canal tile, its ramps run down onto the
@@ -1280,10 +1282,10 @@ export function createRenderer(canvas,forceWebGL=false) {
   const feathers = new Inst(scene, new THREE.SphereGeometry(1, 8, 6), new THREE.MeshLambertMaterial(), 32, { color: true });
   const regalia=crests(scene,Inst),banners=standards(scene);
   const helmet=new THREE.Matrix4(),ornament=new THREE.Matrix4(),ornamentOffset=new THREE.Matrix4(),plume=new THREE.Vector3();
-  function drawKey(um, k, own, x, h, z, dir, scale, twist = 0, knee = 0, lean = 0, roll = 0, level = 0, sway = 0, regiment = null) {
+  function drawKey(um, k, own, x, h, z, dir, scale, twist = 0, knee = 0, lean = 0, roll = 0, level = 0, sway = 0, regiment = null, plant = 0) {
     const a = uPick(um, um[k.from] ? k.from : 'idle', own, x, h, z);
     const b = k.mix > 0 && um[k.to] ? uPick(um, k.to, own, x, h, z) : a;
-    const [instance, i] = poses.submit(a, b, k.mix, twist, knee, sway);
+    const [instance, i] = poses.submit(a, b, k.mix, twist, plant || knee, sway);
     instance.put(i, x, h, z, -dir, scale, scale, scale);
     incline(instance.M, i, lean, roll);
     if(regiment && detailMode!=='max' && cam.dist>24*lodScale)regiment=null;
@@ -1357,7 +1359,9 @@ export function createRenderer(canvas,forceWebGL=false) {
       const gait = def.siege ? .9 : def.mounted ? 1.68 : 1.12;
       r.stride = ((r.stride ?? r.phase / 6.283) + distance / gait) % 1;
       if (dx * dx + dy * dy > 9) { r.x = u.x; r.y = u.y; } else { r.x += dx * a; r.y += dy * a; }
-      r.h += (unitH(state, u) - r.h) * Math.min(1, dt * 8); r.stamp = frameNo;
+      const support=unitH0(state,u);
+      const targetH=support>.001?support:duneH(r.x,r.y);
+      r.h += (targetH - r.h) * Math.min(1, dt * 8); r.stamp = frameNo;
       const packedLook = UNITS[u.kind].pack && (u.packT > 0 ? u.packTo === false : !!u.packed); // unpacking still shows the wagon, packing still the engine
       const own = state.team && state.team[u.owner] === state.team[PLAYER] ? 0 : 1, um = (packedLook && uModel[u.kind + '@packed']) || (u.lt && uModel[u.kind + '@torch']) || uModel[u.kind];
       let px = r.x, pz = r.y, py = r.h, sy = 1;
@@ -1370,6 +1374,19 @@ export function createRenderer(canvas,forceWebGL=false) {
       }
       combatMotion(motion, u, def, state.time + fraction, cd);
       px += Math.cos(r.dir) * motion.forward; pz += Math.sin(r.dir) * motion.forward;
+      const near=detailMode==='max' || cam.dist<26*lodScale;
+      const vehicle=def.mounted||def.siege;
+      const graded=!u.tw && !u.wl && !u.floorH && support<=.001 &&
+        (state.map.rise || targetH>0) && Math.abs(r.h-targetH)<.22;
+      let pitch=0,roll=0,plant=0;
+      if(graded)py=r.h=duneH(px,pz);
+      if(near && graded){
+        groundFrame(floor,duneH,px,pz,r.dir,def.siege?.58:def.mounted?.37:.18);
+        if(vehicle){
+          wheelAngles(floor,floor.along,floor.across);
+          pitch=floor.pitch;roll=floor.roll;
+        }else plant=footCode(floor.along,floor.across,motion.lean);
+      }else if(near && !vehicle && motion.lean)plant=footCode(0,0,motion.lean);
       if (um) {
         still(key);
         if (um.sync === 'dock' && u.docked) {
@@ -1409,9 +1426,9 @@ export function createRenderer(canvas,forceWebGL=false) {
         }
         const f = key.from;
         const breath = an === 'idle' && !def.siege && !def.mounted ? .006 * Math.sin(clock * 3.1 + r.phase) : 0;
-        drawKey(um, key, own, px, py, pz, r.dir, US, motion.twist, 0, motion.lean, 0, def.big || def.siege ? 0 : rank, breath,u.regiment);
+        drawKey(um, key, own, px, py, pz, r.dir, US, motion.twist, 0, motion.lean+pitch, roll, def.big || def.siege ? 0 : rank, breath,u.regiment,plant);
         r.regiment=u.regiment;
-        if (def.siege) drawCrew(u, r, px, py, pz, own, an);
+        if (def.siege) drawCrew(u, r, px, py, pz, own, an,near && graded);
         r.f = f;
         if (um.rider) { // the rider sits on the saddle and shoots / swings from it
           const rd = um.rider, sx = um.mount.seatX * US;
@@ -1419,18 +1436,20 @@ export function createRenderer(canvas,forceWebGL=false) {
           else still(riderKey);
           const bob = an === 'walk' ? Math.abs(Math.sin(r.stride * Math.PI * 2)) * .03 : 0;
           const snap = (um.snap?.[f] || 0) * (1 - key.mix) + (um.snap?.[key.to] || 0) * key.mix;
-          drawKey(rd, riderKey, own, px + Math.cos(r.dir) * sx, py + (um.mount.seat + bob + snap) * US, pz + Math.sin(r.dir) * sx, r.dir, US);
+          seatAt(seat,sx,(um.mount.seat+bob+snap)*US,0,px,py,pz,r.dir,pitch,roll);
+          drawKey(rd,riderKey,own,seat.x,seat.y,seat.z,r.dir,US,0,0,pitch*.45,roll*.45);
         }
         if (u.howdah && uModel.archer) { // archers in the war elephant's howdah: stand on its floor, turn and loose at their target
-          const am = uModel.archer, c = Math.cos(r.dir), sn = Math.sin(r.dir), snap = (um.snap && um.snap[f]) || 0, k = US * 0.72;
+          const am = uModel.archer, snap = (um.snap && um.snap[f]) || 0, k = US * 0.72;
           const riders = state.mil.howdah?.[u.id]?.riders;
           for (let j = 0; j < Math.min(HOWDAH_SEATS.length, u.howdah); j++) {
-            const [ox, oz] = HOWDAH_SEATS[j], wx = px + (c * ox - sn * oz) * US, wz = pz + (sn * ox + c * oz) * US;
+            const [ox, oz] = HOWDAH_SEATS[j];
+            seatAt(seat,ox*US,(HOWDAH_Y+snap)*US,oz*US,px,py,pz,r.dir,pitch,roll);
             const rider = riders?.[j], shooting = rider && state.time - (rider.shotAt ?? -9) < UNITS.archer.cd;
             const aim = shooting ? rider.aim : r.dir;
             if (shooting) strikePose(riderKey, 'archer', am.attack, rider.cd - fraction, UNITS.archer.cd);
             else still(riderKey);
-            drawKey(am, riderKey, own, wx, py + (HOWDAH_Y + snap) * US, wz, aim, k);
+            drawKey(am,riderKey,own,seat.x,seat.y,seat.z,aim,k);
           }
         }
       } else {
