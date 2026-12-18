@@ -131,3 +131,31 @@ export function createRipples(size=192, density=12) {
   return { centre, advance, splash, clear, pixels, side, size, get x(){return cx;},get z(){return cz;},
     get height(){return height;},get active(){return life>0;} };
 }
+
+// Map a prevailing current onto the local coastline. A central difference
+// alone is zero at the centre of a one-tile canal, so sample its cross
+// section as well. A closed pond is still and a canal follows its axis.
+// Returns two signed components in tiles per second at each wet tile.
+export function currents(distances,w,h) {
+  const values=new Float32Array(2*w*h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const n=y*w+x,d=distances[n];
+    if(d<=0)continue;
+    const west=x?distances[n-1]:d,east=x+1<w?distances[n+1]:d;
+    const north=y?distances[n-w]:d,south=y+1<h?distances[n+w]:d;
+    const dx=east-west,dy=south-north;
+    const len=Math.hypot(dx,dy),depth=Math.min(1,d*.4);
+    let u=.045+.017*depth,v=.023;
+    if(len>1e-5){
+      const cross=(u*dx+v*dy)/(len*len)*(1-depth*.55);
+      u-=dx*cross;v-=dy*cross;
+    }
+    const blockedX=west<=0 && east<=0,blockedY=north<=0 && south<=0;
+    if(blockedX)u=0;
+    if(blockedY)v=0;
+    if(blockedX && !blockedY)v=.108;
+    if(blockedY && !blockedX)u=.108;
+    values[2*n]=u;values[2*n+1]=v;
+  }
+  return values;
+}

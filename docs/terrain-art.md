@@ -53,3 +53,7 @@ Terrain and physical water use Three.js nodes compiled for WebGL 2 and WebGPU. T
 
 The results are a real-time approximation. Bank depth comes from the distance to dry cells. The surface does not simulate full three-dimensional fluids or provide underwater cameras. The scene mirror scales back at distance. In low quality it falls back to sky lighting. GTAO is screen-space ambient occlusion, so it only sees the geometry visible to the camera.
 
+
+A worker builds 64 slices of a small Phillips wave spectrum with a two-dimensional inverse FFT. The GPU interpolates the slices of a repeating 1 MiB volume and adds long Gerstner orbits, rain impulses and a finer normal layer. The spectrum is tuned for sheltered water. It damps near the banks, where a current map deflects surface detail along the channel. The view-footprint and normal variance soften distant highlights.
+
+To rebuild the diffuse sky probes after changing the panoramas, run `node tools/bake-sky.mjs ../textures` with the original 4K HDR files. The generated spherical harmonics live in `assets/materials/sky-sh.js`.

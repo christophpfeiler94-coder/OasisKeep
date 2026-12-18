@@ -3,12 +3,13 @@
 // space to avoid distant glitter. Both backends use the same wave spectrum.
 import * as THREE from 'three';
 import { Fn, glslFn, wgslFn, uniform, positionWorld, positionGeometry, cameraPosition, cameraViewMatrix,
-  screenUV, texture, vec2, vec3, vec4, float, mix, clamp, smoothstep, length, normalize,
+  screenUV, texture, texture3D, attribute, vec2, vec3, vec4, float, mix, clamp, smoothstep, length, normalize,
   dot, sin, exp, refract, reflect, dFdx, dFdy, max, min, mat2 } from 'three/tsl';
 import { MAP_W, MAP_H } from './defs.js';
 import { daylight, windForce, lamplight } from './light-field.js';
 import { rainAmount } from './building-detail.js';
-import { createRipples, bankDistances } from './water-physics.js';
+import { createRipples, bankDistances, currents, distanceAt } from './water-physics.js';
+import { SIZE, FRAMES, SIDE, PERIOD, spectrum } from './water-spectrum.js';
 import { waveField } from './wave-field.js';
 
 const wavesGL = glslFn(`
@@ -38,7 +39,9 @@ export const lightDirection = uniform(new THREE.Vector3(-30,32,20).normalize());
 const level=.016;
 const world=vec2(MAP_W,MAP_H);
 function surfaceGeometry(distances) {
-  const pos=[], index=[], n=4;
+  const pos=[], index=[], flow=[], n=4;
+  const map=currents(distances,MAP_W,MAP_H);
+  const u=map.filter((_,i)=>!(i&1)),v=map.filter((_,i)=>i&1);
   // Include a shore margin so the swash can move a little beyond a tile.
   // Emit geometry only around actual water, never across the whole desert.
   for(let y=0;y<MAP_H;y++) for(let x=0;x<MAP_W;x++) {
@@ -46,6 +49,7 @@ function surfaceGeometry(distances) {
     const start=pos.length/3;
     for(let j=0;j<=n;j++) for(let i=0;i<=n;i++) {
       pos.push(x+i/n,level,y+j/n);
+      flow.push(distanceAt(u,MAP_W,MAP_H,x+i/n,y+j/n),distanceAt(v,MAP_W,MAP_H,x+i/n,y+j/n));
       if(i<n && j<n) {
         const a=start+j*(n+1)+i,b=a+n+1;
         index.push(a,b,a+1,b,b+1,a+1);
@@ -54,6 +58,7 @@ function surfaceGeometry(distances) {
   }
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('current',new THREE.Float32BufferAttribute(flow,2));
   geo.setIndex(index);
   if(pos.length){geo.computeVertexNormals();geo.computeBoundingSphere();geo.boundingSphere.radius+=.05;}
   return geo;
@@ -77,30 +82,60 @@ export const waterNormal=slope=>normalize(vec3(slope.x,1,slope.y));
 export const viewNormal=N=>normalize(cameraViewMatrix.mul(vec4(N,0)).xyz);
 export const dielectric=(N,V)=>clamp(dot(N,V),0,1).oneMinus().pow(5).mul(.97963).add(.02037);
 
+function gravityWaves() {
+  const zero=new Uint8Array(SIZE*SIZE*FRAMES*4).fill(128);
+  const tex=new THREE.Data3DTexture(zero,SIZE,SIZE,FRAMES);
+  tex.magFilter=tex.minFilter=THREE.LinearFilter;
+  tex.wrapS=tex.wrapT=tex.wrapR=THREE.RepeatWrapping;
+  tex.needsUpdate=true;
+  // Keep the first render responsive. Restricted webviews may disallow
+  // workers, in which case the same calculation runs just once on load.
+  const supply=pixels=>{tex.image.data=pixels;tex.needsUpdate=true;};
+  try{
+    const worker=new Worker(new URL('./spectrum-worker.js',import.meta.url),{type:'module'});
+    worker.onmessage=e=>supply(e.data);
+    worker.onerror=e=>{e.preventDefault();worker.terminate();supply(spectrum());};
+  }catch{supply(spectrum());}
+  return texture3D(tex);
+}
+
 function createSurface(time,banks,bed,sand,reflection,target,patch,impulses,contacts) {
   const mat=liquid();
   mat.transparent=true;mat.depthWrite=false;mat.alphaTest=.002;
   const normalMap=texture(data(waveField(),256,true));
+  const volume=gravityWaves();
+  const fft=p=>volume.sample(vec3(p.mul(1/SIDE),time.mul(1/PERIOD))).level(0).sub(128/255);
   const contact=texture(impulses);
   const localUV=p=>p.sub(patch.xy).mul(patch.z).add(.5);
   const coast=uv=>banks.sample(uv).a.sub(.5).mul(8);
   const wind=windForce.sub(1).mul(.43).add(1);
   mat.positionNode=Fn(()=>{
     const xz=positionGeometry.xz;
-    const h=waves(xz,time,float(0)).z.sub(.5).mul(.025);
+    const long=waves(xz,time,float(0));
+    const h=long.z.sub(.5).mul(.025);
     const depth=coast(xz.div(world));
+    const reach=smoothstep(-.02,.52,depth);
+    const shelter=smoothstep(.15,1.8,depth);
+    // Gerstner orbits. The horizontal cosine is in quadrature with the
+    // vertical sine in oasisWaves. Taper both at the tiled shoreline.
+    const drift=long.xy.mul(-.135).mul(wind).mul(reach);
     const push=contact.sample(localUV(xz)).level(0).b.sub(128/255).mul(.09);
-    const dy=clamp(h.mul(wind).add(push),-.012,.028).mul(smoothstep(-.02,.52,depth));
-    return positionGeometry.add(vec3(0,dy,0));
+    const dy=clamp(h.add(fft(xz).b.mul(.032).mul(shelter)).mul(wind).add(push),-.012,.028).mul(reach);
+    return positionGeometry.add(vec3(drift.x,dy,drift.y));
   })();
   const p=positionWorld.xz, V=normalize(cameraPosition.sub(positionWorld));
   const footprint=max(length(dFdx(p)),length(dFdy(p)));
   const fine=smoothstep(.011,.096,footprint).oneMinus();
   const wave=waves(p,time,fine);
   const rot=mat2(.8,-.6,.6,.8);
-  const fieldUV=p.add(wave.xy.mul(.14));
-  const a=normalMap.sample(fieldUV.mul(.48).sub(time.mul(vec2(.081,.031))));
-  const b=normalMap.sample(rot.mul(fieldUV).mul(.81).add(time.mul(vec2(.028,-.074))));
+  const swell=fft(p),stream=attribute('current','vec2');
+  // Overlapping advection phases remove stretch in bends and hide resets.
+  const phase=time.mul(.28).fract(),cross=phase.add(.5).fract();
+  const warped=p.add(wave.xy.mul(.14));
+  const currentUV=warped.mul(.48).sub(time.mul(vec2(.036,.012)));
+  const a=mix(normalMap.sample(currentUV.sub(stream.mul(phase).mul(1.7))),
+    normalMap.sample(currentUV.sub(stream.mul(cross).mul(1.7))),phase.mul(2).sub(1).abs());
+  const b=normalMap.sample(rot.mul(warped).mul(.81).add(time.mul(vec2(.028,-.074))));
   const width=coast(p.div(world));
   const shoreBreak=normalMap.sample(p.mul(.075)).g.sub(.5).mul(.36)
     .add(normalMap.sample(p.mul(.015)).r.sub(.5).mul(.95));
@@ -109,7 +144,8 @@ function createSurface(time,banks,bed,sand,reflection,target,patch,impulses,cont
   const swash=wet.add(runup);
   const micro=a.rg.sub(.5).add(rot.mul(b.rg.sub(.5)).mul(.72));
   const impacts=contact.sample(localUV(p));
-  const slope=wave.xy.add(micro.mul(.195).mul(fine)).mul(wind)
+  const spectral=smoothstep(.15,1.8,width).mul(smoothstep(.06,.3,footprint).oneMinus());
+  const slope=wave.xy.add(micro.mul(.163).mul(fine)).add(swell.rg.mul(.18).mul(spectral)).mul(wind)
     .mul(smoothstep(0,.37,swash).mul(.51).add(.49))
     .add(impacts.rg.sub(128/255).mul(.92));
   const N=waterNormal(slope),f=dielectric(N,V);
@@ -129,7 +165,8 @@ function createSurface(time,banks,bed,sand,reflection,target,patch,impulses,cont
   const lightUV=bedPos.add(lightDirection.xz.mul(depth.mul(.55))).add(wave.xy.mul(.41));
   const causticA=normalMap.sample(lightUV.mul(.345).add(time.mul(vec2(.041,.019)))).b;
   const causticB=normalMap.sample(rot.mul(lightUV).mul(.29).sub(time.mul(vec2(.028,.021)))).b;
-  const focal=causticA.add(causticB).sub(.57).mul(1.17).mul(daylight).mul(rainAmount.mul(.85).oneMinus());
+  const focal=causticA.add(causticB).sub(.57).sub(swell.a.mul(spectral).mul(.48))
+    .mul(1.17).mul(daylight).mul(rainAmount.mul(.85).oneMinus());
   const lit=bottom.mul(vec3(.94,1.05,1.10)).mul(focal.mul(smoothstep(.01,.17,depth)).add(1));
   const water=mix(vec3(.008,.113,.154),vec3(.039,.285,.255),exp(depth.mul(-1.3)));
   const contactShade=texture(contacts,p.div(world)).r;
@@ -139,7 +176,9 @@ function createSurface(time,banks,bed,sand,reflection,target,patch,impulses,cont
   const foam=smoothstep(.003,.052,swash.abs()).oneMinus().mul(.42).add(fringe).mul(smoothstep(-.16,.41,scattered));
   mat.colorNode=mix(body,vec3(.76,.84,.74),foam).mul(f.oneMinus());
   mat.normalNode=viewNormal(N);
-  mat.roughnessNode=clamp(float(.138).add(fine.oneMinus().mul(.135))
+  const dx=dFdx(N),dy=dFdy(N);
+  const variance=min(.12,dot(dx,dx).add(dot(dy,dy)).mul(.38));
+  mat.roughnessNode=clamp(float(.132).add(variance).add(fine.oneMinus().mul(.135))
     .add(rainAmount.mul(.086)).add(foam.mul(.25)),.11,.53);
   // A mirrored camera supplies real scene radiance. Rotate the distortion
   // into camera space, and blend to a sky probe at the screen boundary.
