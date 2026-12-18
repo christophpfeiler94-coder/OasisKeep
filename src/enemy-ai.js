@@ -1,3 +1,4 @@
+import { houseOf } from './civilizations.js';
 import { observe, patrol, report, planAttack } from './scouting.js';
 import { steward } from './steward.js';
 import { stamina, morale } from './tactics.js';
@@ -222,7 +223,7 @@ function buildLate(state, ai) {
       if (upgradeKeep(state, ai.owner).ok) { spend(ai.res, i.cost); pushMsg(state, `${lordName(state, ai.owner)} raises his keep into an Ark Citadel. War elephants may follow.`, 'warn'); }
       return;
     }
-    const type = item === 'monument' ? (ai.monument || monumentFor(ai.owner)) : item;
+    const type = item === 'monument' ? (ai.monument || houseOf(state,ai.owner).site || monumentFor(ai.owner)) : item;
     if (item === 'monument' ? hasMonument(state, ai) : count(state, ai, type) >= want) continue;
     if (declined('buildings', type)) continue;
     const at = siteFor(state, ai, type);
@@ -330,6 +331,8 @@ function recruitOne(state, ai, D) {
     if (hasArk(state, ai.owner) && !declined('units', 'warelephant') && els < 1 + (ai.attacks >> 1) && els < 4 && affordable(res, { gold: UNITS.warelephant.cost.gold + 80, iron: UNITS.warelephant.cost.iron })) options.push(['warelephant', 0.6]);
   }
   if (options.length) {
+    const favoured=houseOf(state,ai.owner).kind;
+    for(const option of options)if(option[0]===favoured)option[1]*=1.65;
     let tot = 0; for (const o of options) tot += o[1];
     let pick = rand(state) * tot, kind = options[0][0];
     for (const [k, w] of options) { if ((pick -= w) <= 0) { kind = k; break; } }

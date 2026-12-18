@@ -1,3 +1,4 @@
+import { readySite } from './civilizations.js';
 import { census, commerceRate, finishMarketMonth, localProduction, recordTrade, season, spoil, stepDevelopment, taxes } from './town.js';
 import { updateWater, waterFor, housing } from './water.js';
 // Economy: workers, production chains, food / tax / popularity, immigration, trade, advisor.
@@ -657,6 +658,7 @@ function factors(state, n, plan) {
   else if (wells || water?.reserves) list.push({ label: 'Fresh water', value: !water || water.domestic >= .95 ? ECO.waterPop : 1 });
   if (baths) { const paid = Math.min(baths, Math.floor((state.res.gold || 0) / BUILDINGS.bathhouse.upkeep)); list.push({ label: paid < baths ? 'Bathhouses (unpaid)' : 'Bathhouses', value: Math.min(ECO.bathMax, paid * ECO.bathPop) }); }
   if (state.joy) list.push({ label: state.joy > 0 ? 'Gardens' : 'Dungeons (fear)', value: state.joy * FEAR.pop });
+  if(readySite(state,PLAYER,'mausoleum'))list.push({label:'Samanid Mausoleum',value:4});
   const tea = teaService(state, n, false);
   if (tea.houses) list.push({ label: tea.served ? `Tea (${Math.round(tea.cover * 100)}% served)` : 'Tea (none to serve)', value: tea.value });
   let stables = false; for (const b of state.buildings.values()) if (b.owner === PLAYER && b.type === 'stables') { stables = true; break; }

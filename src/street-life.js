@@ -15,6 +15,7 @@ const mix = (a,b,v)=>a+(b-a)*v;
 const clamp = x=>Math.max(0,Math.min(x,1));
 const smooth = x=>x*x*(3-2*x);
 export function construction(b,time) {
+  if(b.works!=null)return b.works;
   return b.raisedAt==null ? 1 : clamp((time-b.raisedAt)/(2.8+.63*(b.w+b.h)));
 }
 export function frontage(s,b) {

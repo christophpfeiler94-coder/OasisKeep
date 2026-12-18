@@ -1,3 +1,4 @@
+import { HOUSES } from './civilizations.js';
 // Pure (DOM-free) helpers for the UI. Render agent. Safe to import from node tests.
 import { BUILDINGS, UNITS, PLAYER, TERRAIN, MAP_W, MAP_H } from './defs.js';
 import { canPlace, mountTower } from './core.js';
@@ -132,7 +133,7 @@ export function planDrag(state, type, tiles) {
 
 export function unitSummary(units) { // [{kind,label,count,hp,maxHp}]
   const m = new Map();
-  for (const u of units) { let e = m.get(u.kind); if (!e) m.set(u.kind, e = { kind: u.kind, label: (UNITS[u.kind] || {}).label || u.kind, count: 0, hp: 0, maxHp: 0 }); e.count++; e.hp += Math.max(0, u.hp); e.maxHp += u.maxHp; }
+  for (const u of units) { let e = m.get(u.kind); if (!e) m.set(u.kind, e = { kind: u.kind, label: HOUSES[u.regiment]?.troop || (UNITS[u.kind] || {}).label || u.kind, count: 0, hp: 0, maxHp: 0 }); e.count++; e.hp += Math.max(0, u.hp); e.maxHp += u.maxHp; }
   return [...m.values()];
 }
 export function requirementText(def) {

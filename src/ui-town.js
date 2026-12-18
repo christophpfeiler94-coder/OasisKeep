@@ -1,3 +1,4 @@
+import { sitePhase } from './civilizations.js';
 // Town records are projections of the fixed-step simulation. An open panel
 // must never change a price, run a census or change multiplayer state.
 import { BUILDINGS, PLAYER, WEAPONS, STORES, MONTH_SECONDS } from './defs.js';
@@ -168,6 +169,15 @@ export function townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON })
       const d = BUILDINGS[cur.type], job = cur.development;
       const n = stageOf(cur), w = waterFor(s);
       let html = '';
+      button.hidden=cur.works<1;
+      if(cur.works<1){
+        const {stage,seconds}=sitePhase(cur);
+        html+=row(stage,pct(cur.works))+row('Dedication',seconds?seconds+' seconds':'Repair first');
+        html+=row('Road',cur.road?'+25%':'No link')+row('Water',cur.pressure>=50?'+15%':'Needs 50% pressure');
+        cache(box,html);return;
+      }
+      if(cur.type==='sultanhan')html+=row('Caravan toll', (cur.road?6:3)+' gold in '+Math.ceil(10-(cur.toll||0))+'s');
+      if(cur.works===1)html+=row('Monument','Dedicated');
       if (canDevelop(cur)) html += row(LEVELS[n - 1] + ' · ' + n + '/3', cur.road ? 'Road linked' : 'No road');
       if (cur.type === 'road') html += row('Depot connection', cur.road ? 'Linked' : 'Missing');
       if (WATER_NEED[cur.type] || housing(cur) || CONDUITS.has(cur.type)) {

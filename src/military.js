@@ -1,3 +1,4 @@
+import { readySite } from './civilizations.js';
 import { sap, stepSiege, tendEngine, consumeRound } from './siege.js';
 import { advanceRun, bearingOffset, breakCheck, canCharge, gainExperience, guard, moveSpeed, rankOf, readLine, shockLine, stepReadiness, strikePower } from './tactics.js';
 import { beginAttack } from './combat.js';
@@ -359,7 +360,15 @@ function trampleWalk(state, dt) {
     if (hit) { u.tcd = TRAMPLE.walkCd; emit(state, { type: 'hit', x: u.x, y: u.y }); }
   }
 }
-export function unitRange(state, u, def) { const r = unitRange0(state, u, def) + (u.form === 'pike' && u.cohesion && def.brace ? 0.32 : 0); return def.ranged && !def.siege && storming(state) ? Math.max(2, r * DESERT.stormRange) : r; } // nobody sees far in a sandstorm
+export function unitRange(state, u, def) {
+  let r=unitRange0(state,u,def);
+  if(u.form==='pike' && u.cohesion && def.brace)r+=.32;
+  if(u.kind==='archer'){
+    if(u.regiment==='timurid' && u.aimTime>=1)r+=.75;
+    if(readySite(state,u.owner,'ulughbeg'))r+=.5;
+  }
+  return def.ranged && !def.siege && storming(state) ? Math.max(2,r*DESERT.stormRange) : r;
+}
 function unitRange0(state, u, def) { return def.range + (def.ranged && !def.siege && onHigh(state, u) && monumentOf(state, u.owner, 'kalyan') ? MONUMENTS.kalyan.highRange : 0) + (def.ranged && !def.siege ? RESEARCH.astronomy.per * rlvl(state, u.owner, 'astronomy') : 0) + (def.ranged && !def.siege ? (onTower(state, u) ? (state.buildings.get(u.tw).type === 'watchtower' ? WATCHTOWER_RANGE_BONUS : TOWER_RANGE_BONUS) : onWall(state, u) ? WALL_RANGE_BONUS : 0) : 0); }
 
 function scan(state, mil, u, def) {

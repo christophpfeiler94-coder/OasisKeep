@@ -32,6 +32,7 @@ export function localProduction(state, b) {
 export const LEVELS = ['Foundation', 'Established', 'Prosperous'];
 export function developmentInfo(state, b, owner = PLAYER) {
   if (!canDevelop(b) || b.owner !== owner) return { ok: false, reason: 'Choose a building in your town.' };
+  if(b.works<1)return {ok:false,reason:'Finish the monument first.'};
   const n = stageOf(b);
   if (n === 3 || b.type === 'keep' && n === 2) return { ok: false, complete: true, reason: b.type === 'keep' ? 'The next step is the Ark Citadel.' : 'Fully developed.' };
   const def = BUILDINGS[b.type], size = n * (b.w + b.h);

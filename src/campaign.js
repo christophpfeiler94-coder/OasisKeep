@@ -266,7 +266,7 @@ export const campaignOf = (m) => CAMPAIGNS.find((c) => c.missions.includes(m)) |
 export const missionById = (id) => { for (const c of CAMPAIGNS) { const m = c.missions.find((k) => k.id === id); if (m) return m; } return null; };
 // buildings a battle has that the one before it had not (the briefing lists them)
 export function newBuildings(m) {
-  const ms = campaignOf(m).missions, i = ms.indexOf(m), all = Object.keys(BUILDINGS).filter((t) => BUILDINGS[t].cat && t !== 'keep' && t !== 'palisade');
+  const ms = campaignOf(m).missions, i = ms.indexOf(m), all = Object.keys(BUILDINGS).filter((t) => BUILDINGS[t].cat && !BUILDINGS[t].house && t !== 'keep' && t !== 'palisade');
   if (i < 1) return []; const prev = ms[i - 1].allow || all; return (m.allow || all).filter((t, k, a) => a.indexOf(t) === k && !prev.includes(t));
 }
 export const missionIndex = (id) => { const m = missionById(id); return m ? campaignOf(m).missions.indexOf(m) : -1; };

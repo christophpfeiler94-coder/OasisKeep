@@ -1,3 +1,5 @@
+import { siteRate } from './civilizations.js';
+import { isHuman, purseOf } from './core.js';
 import { armistice, breakArmistices } from './diplomacy.js';
 // The life of the realm beyond food and war: fire, repairs, the monument victory, the rival lords' letters, the desert's
 // weather, the mood of the streets (gardens and dungeons) and the caravans on the Silk Road.
@@ -140,6 +142,7 @@ export function wonderInfo(state, owner = PLAYER) {
   if (!state.opts || !state.opts.wonder) out.reason = 'Not in this battle';
   else if (w) out.reason = 'Proclaimed';
   else if (!m) out.reason = 'Build a monument first';
+  else if (m.works<1) out.reason = 'Finish construction before proclaiming';
   else if (owner === PLAYER && (state.pop.total || 0) < WONDER.people) out.reason = `Needs ${WONDER.people} people in your city`;
   else { const res = owner === PLAYER ? state.res : state.ais[owner].res; if (Object.keys(WONDER.cost).some((r) => (res[r] || 0) < WONDER.cost[r])) out.reason = 'Not enough resources'; else out.ok = true; }
   return out;
@@ -270,11 +273,38 @@ function stepCaravans(state) {
   }
 }
 
+// A worksite is vulnerable before dedication. Once paid for, the guilds
+// finish it without another order. Effects and victory require a live site.
+export function stepLandmarks(state,dt){
+  for(const lord of state.lords){
+    if(!lord.site || lord.fallen)continue;
+    const b=state.buildings.get(lord.site);
+    if(!b || b.owner!==lord.owner)continue;
+    if(b.works<1){
+      b.works=Math.min(1,b.works+dt*siteRate(b));
+      if(b.works===1){
+        const label=BUILDINGS[b.type].label;
+        pushMsg(state,`${b.owner===PLAYER?'Your city':lordName(state,b.owner)} completed ${label}.`,b.owner===PLAYER?'good':'info');
+        emit(state,{type:'build',id:b.id,x:b.x+b.w/2,y:b.y+b.h/2});
+      }
+    }else if(b.type==='sultanhan'){
+      b.toll=(b.toll||0)+dt;
+      if(b.toll>=10){
+        const purse=isHuman(state,b.owner)?purseOf(state,b.owner):state.ais[b.owner];
+        const count=Math.floor(b.toll/10);
+        b.toll-=10*count;
+        if(purse)purse.res.gold+=count*(b.road?6:3);
+      }
+    }
+  }
+}
+
 // ---------- step: four times a second ----------
 const TICK = 0.25;
 export function stepRealm(state, dt) {
   state.realmT = (state.realmT || 0) + dt; if (state.realmT < TICK) return;
   const t = state.realmT; state.realmT = 0;
+  stepLandmarks(state,t);
   stepFires(state, t); stepPitch(state, t); stepRepairs(state, t); stepWonders(state, t); for (const o of humansOf(state)) asHuman(state, o, () => stepCaravans(state));
   state.slowT = (state.slowT || 0) + t; if (state.slowT < 1) return; state.slowT = 0;
   for (const o of humansOf(state)) asHuman(state, o, () => countFear(state)); stepDesert(state); stepLetters(state);

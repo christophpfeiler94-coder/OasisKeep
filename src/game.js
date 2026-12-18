@@ -12,7 +12,7 @@ import { stepRealm } from './realm.js';
 // opts: { map, teams } — map id from maps.js; teams per owner (default: every rival allied against you)
 export function newGame(seed, difficulty = DEFAULT_DIFFICULTY, opts = {}) {
   const diffs = Array.isArray(difficulty) ? difficulty : [difficulty];
-  const s = createGame(seed, { map: opts.map, chart: opts.chart, lords: opts.humans ? opts.humans.length + diffs.length : diffs.length + 1, teams: opts.teams, humans: opts.humans, me: opts.me });
+  const s = createGame(seed, { map: opts.map, chart: opts.chart, houses:opts.houses, lords: opts.humans ? opts.humans.length + diffs.length : diffs.length + 1, teams: opts.teams, humans: opts.humans, me: opts.me });
   s.diff = diffs[0]; s.lordNames = opts.names || null;
   s.opts = opts.rules ? { ...opts.rules } : null; // skirmish rules: { wonder: monument victory, desert: storms, locusts, rain }
   initEconomy(s); initAI(s, diffs, opts.policies); initMilitary(s); if (s.humans) takeSeat(s); return s;

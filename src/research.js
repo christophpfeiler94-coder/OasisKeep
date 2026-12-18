@@ -1,3 +1,4 @@
+import { readySite } from './civilizations.js';
 import { societyOf, stageOf } from './town.js';
 // Observatory research (Warcraft 3 style) and the Ark Citadel keep upgrade.
 // state.research[owner][key] = level reached; an observatory researching carries b.res = { k, t, T, cost }.
@@ -17,7 +18,11 @@ export const RESEARCH_SITES = { observatory: 1, university: 1 };
 export const UNIVERSITY_SPEED = 1.25;
 // the Great Madrasa's masters: every study faster and cheaper, and tier III without the Ark (MONUMENTS.madrasa)
 export const hasMadrasa = (state, o) => { for (const b of state.buildings.values()) if (b.owner === o && b.type === 'madrasa') return true; return false; };
-export const researchSpeed = (state, o) => { let k = 1; for (const b of state.buildings.values()) if (b.owner === o && b.type === 'university') { k = UNIVERSITY_SPEED; break; } return k * (hasMadrasa(state, o) ? MONUMENTS.madrasa.speed : 1); };
+export const researchSpeed = (state, o) => {
+  let k=1;
+  for (const b of state.buildings.values())if(b.owner===o&&b.type==='university'){k=UNIVERSITY_SPEED;break;}
+  return k*(hasMadrasa(state,o)?MONUMENTS.madrasa.speed:readySite(state,o,'ulughbeg')?1.25:1);
+};
 export const studySpeed = (state, b) => researchSpeed(state, b.owner) * (1 + .10 * (stageOf(b) - 1) + .002 * (societyOf(state, b.owner)?.education || 0));
 function busyWith(state, o, key) { for (const b of state.buildings.values()) if (b.owner === o && b.res && b.res.k === key) return b; return null; }
 

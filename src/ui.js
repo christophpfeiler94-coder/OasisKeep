@@ -1,3 +1,4 @@
+import { HOUSES, houseOf, regimentOf } from './civilizations.js';
 import { INFRASTRUCTURE, STUDIES } from '../assets/icons/civic.js';
 import { createMap } from './ui-map.js';
 import { terrainColors as MCOL, oreColor as ORE_COL } from './atlas.js';
@@ -192,7 +193,8 @@ export function createUI(app) {
     demolish: '<path d="M13.6 2.8l7.6 7.6-2.1 2.1-2.4-2.4-9.3 9.3a1.6 1.6 0 0 1-2.3-2.3l9.3-9.3-2.9-2.9z"/><path d="M2.8 12.4l4-4 1.5 1.5-4 4z"/>',
   };
   const sym = (k) => `<svg class="sym" viewBox="0 0 24 24" aria-hidden="true">${SYM[k] || SYM.castle}</svg>`;
-  const curItems = () => { const c = catOf(tab), g = groupOf(c); return g ? g.items : c.items; };
+  const curItems = () => { const c = catOf(tab), g = groupOf(c); const home=houseOf(S(),PLAYER);
+    return (g?g.items:c.items).filter(k=>!BUILDINGS[k].house || home.site===k); };
   const pic = (type) => { const u = thumbs.buildings && thumbs.buildings[type]; return u ? `<img alt="" src="${u}">` : thumb('buildings', type); };
   function renderTabs() {
     const t = $('tabs'); t.innerHTML = '';
@@ -777,7 +779,8 @@ export function createUI(app) {
     const stab = src === 'stables', cath = src === 'cathedral';
     const kinds = Object.keys(UNITS).filter((k) => { const d = UNITS[k]; if (declined('units', k)) return false; return siege ? !!SIEGE_COST[k] : !d.siege && (merc ? !!MERC_COST[k] : !!d.stables === stab && !!d.cathedral === cath && costEntries(d.cost).length > 0); });
     const goods = []; for (const k of kinds) for (const r in costOf(k)) if (r !== 'gold' && !goods.includes(r)) goods.push(r);
-    const nameOf = (k) => (merc && k !== 'slave' ? 'Mercenary ' + UNITS[k].label.toLowerCase() : UNITS[k].label);
+    const nameOf = k=>regimentOf(S(),PLAYER,k)?.troop ||
+      (merc && k !== 'slave' ? 'Mercenary ' + UNITS[k].label.toLowerCase() : UNITS[k].label);
     const ico = (r, z) => (ICON[r] ? svg(ICON[r].replace(/^<svg[^>]*>|<\/svg>$/g, ''), z) : '');
     const wall = el('div', 'wall'); box.appendChild(wall);
     const rh = el('div', 'rh', `<span class="t">${home.title}</span><span class="info"></span><span class="chip pe">${ICON.pop}<span></span></span><span class="chip go">${ICON.gold}<span></span></span><span class="chip flag"><span class="fl">${svg('<path d="M4 15V2" stroke="#fff" stroke-width="1.8"/><path d="M4.5 2.5h8l-2.2 2.5 2.2 2.5h-8z" fill="#fff"/>', 10)}</span><span></span></span>`);
@@ -824,10 +827,13 @@ export function createUI(app) {
       if (msg && s.time - msgT > 4) msg = '';
       let h;
       if (hov) {
-        const d = UNITS[hov], c = costOf(hov);
+        const special=regimentOf(s,PLAYER,hov);
+        const d={...UNITS[hov]}, c = costOf(hov);
+        d.hp+=special?.bonusHealth||0;
+        if(special?.kind==='horsearcher')d.speed=+(d.speed*1.12).toFixed(2);
         const crew = siege ? SIEGE_CREW[hov] || 0 : 0;
         const chips = costEntries(c).map(([r, v]) => `<span class="cost${(res[r] || 0) < v ? ' no' : ''}">${ico(r, 13)}${v}</span>`).join('') + (crew ? `<span class="cost${engs < crew ? ' no' : ''}">${ico('pop', 13)}${crew} engineers</span>` : `<span class="cost${idle < 1 ? ' no' : ''}">${ico('pop', 13)}1</span>`);
-        const pay = '', tip = UNIT_TIPS[hov] ? ` · ${UNIT_TIPS[hov]}` : '';
+        const pay = '', tip = special?' · '+special.summary:UNIT_TIPS[hov] ? ` · ${UNIT_TIPS[hov]}` : '';
         const st = siege && d.siege ? `<span class="st">HP <i>${d.hp}</i> · ${d.dock ? 'docks on walls' : 'vs walls <i>' + d.bdmg + '</i>'} · ${d.ranged ? 'range <i>' + d.range + '</i>' : 'melee'}${pay}${tip}</span>` : `<span class="st">HP <i>${d.hp}</i> · damage <i>${d.dmg}</i> · ${d.ranged ? 'range <i>' + d.range + '</i>' : 'melee'} · speed <i>${d.speed}</i>${pay}${tip}</span>`;
         h = `<b>${nameOf(hov)}</b>${chips}${st}${msg ? `<span>${msg}</span>` : ''}`;
       } else h = msg || (siege ? ((jobs) => jobs.length ? `Building: ${jobs.map((j) => UNITS[j.kind].label + (j.crew.length < j.need ? ` (waiting for ${j.need - j.crew.length} engineer${j.need - j.crew.length > 1 ? 's' : ''})` : j.t > 0 ? ` ${Math.round(Math.min(1, j.t / 7) * 100)}%` : ' (crew on the way)')).join(' · ')}` : engs ? `${engs} engineer${engs === 1 ? '' : 's'} ready to crew an engine.` : 'Train engineers first — every engine needs a crew.')(siegeBuilds(s, b.id)) : idle < 1 ? 'No idle peasants — recruits come from your idle population.' : 'Click a soldier to recruit him · Shift+click for five.');
@@ -864,20 +870,35 @@ export function createUI(app) {
     box.innerHTML = Object.entries(MAPS).map(([id, m]) => `<button class="mapc${id === sk.map ? ' on' : ''}" data-m="${id}" aria-pressed="${id === sk.map}"><b>${m.name}</b><small>Up to ${m.rivals} rival${m.rivals > 1 ? 's' : ''}</small></button>`).join('');
     for (const b of box.children) b.onclick = () => { app.setSkirmish({ map: b.dataset.m }); renderDiff(); };
     const M = MAPS[sk.map]; $('mapNote').textContent = M.blurb;
+    const dynasty=(seat=0)=>{
+      const options=Object.entries(HOUSES).map(([id,tr])=>`<option value="${id}" ${sk.houses[seat]===id?'selected':''}>${tr.name}</option>`);
+      return `<select data-house="${seat}" aria-label="${seat?'Dynasty for rival '+seat:'Your dynasty'}">${options.join('')}</select>`;
+    };
+    const home=houseOf(S(),PLAYER);
+    const badge=home.site||'keep';
+    $('dynasty').innerHTML=`<div class="seal">${pic(badge)}</div><div class="dynastyHead"><b>${home.title}</b>${dynasty()}</div>
+      <small>${home.summary} ${home.benefit||''}</small>`;
+    $('dynasty').style.setProperty('--seal',home.colour);
     const rv = $('rivalPick');
     const traits = i => {
       const t=traitOf({owner:i+1, policy:sk.policies[i]});
       const options=Object.entries(TRAITS).map(([id,tr])=>`<option value="${id}" ${t===tr?'selected':''}>${tr.title}</option>`);
       return `<select data-trait="${i}" aria-label="Strategy for rival ${i+1}">${options.join('')}</select><small>${t.blurb}</small>`;
     };
-    rv.innerHTML = sk.rivals.map((d, i) => `<div class="rival"><i class="ldot" style="background:${LORD_COLORS[i + 1]}"></i><span class="nm">${lordName(S(), i + 1)}${traits(i)}</span><span class="seg">${DIFF_IDS.map((id) => `<button data-i="${i}" data-d="${id}" class="${id === d ? 'on' : ''}" aria-pressed="${id === d}" title="${DIFFICULTIES[id].blurb}">${DIFFICULTIES[id].label}</button>`).join('')}</span>${i ? `<button class="x" data-rm="${i}" aria-label="Remove this rival">✕</button>` : '<span class="x"></span>'}</div>`).join('')
+    rv.innerHTML = sk.rivals.map((d, i) => `<div class="rival"><i class="ldot" style="background:${LORD_COLORS[i + 1]}"></i><span class="nm">${lordName(S(), i + 1)}${dynasty(i+1)}${traits(i)}</span><span class="seg">${DIFF_IDS.map((id) => `<button data-i="${i}" data-d="${id}" class="${id === d ? 'on' : ''}" aria-pressed="${id === d}" title="${DIFFICULTIES[id].blurb}">${DIFFICULTIES[id].label}</button>`).join('')}</span>${i ? `<button class="x" data-rm="${i}" aria-label="Remove this rival">✕</button>` : '<span class="x"></span>'}</div>`).join('')
       + (sk.rivals.length < M.rivals ? `<button class="addr" id="addRival">+ Add a rival lord</button>` : '');
+    for(const input of $('diffRow').querySelectorAll('[data-house]'))input.onchange=()=>{
+      const houses=sk.houses.slice(),i=+input.dataset.house;
+      houses[i]=input.value;
+      app.setSkirmish({houses});renderDiff();
+      $('diffRow').querySelector(`[data-house="${i}"]`).focus({preventScroll:true});
+    };
     for (const b of rv.querySelectorAll('[data-trait]')) b.onchange=()=>{
       const policies=sk.policies.slice(); policies[+b.dataset.trait]=+b.value;
       app.setSkirmish({policies}); renderDiff();
     };
     for (const b of rv.querySelectorAll('.seg button')) b.onclick = () => { const r = sk.rivals.slice(); r[+b.dataset.i] = b.dataset.d; if (+b.dataset.i === 0) app.diff = b.dataset.d; app.setSkirmish({ rivals: r }); renderDiff(); };
-    for (const b of rv.querySelectorAll('[data-rm]')) b.onclick = () => { const r = sk.rivals.slice(); r.splice(+b.dataset.rm, 1); const policies=sk.policies.slice(); policies.splice(+b.dataset.rm,1); app.setSkirmish({ rivals:r, policies }); renderDiff(); };
+    for (const b of rv.querySelectorAll('[data-rm]')) b.onclick = () => { const r = sk.rivals.slice(); r.splice(+b.dataset.rm, 1); const policies=sk.policies.slice(); policies.splice(+b.dataset.rm,1); const houses=sk.houses.slice(); houses.splice(+b.dataset.rm+1,1); app.setSkirmish({rivals:r,policies,houses}); renderDiff(); };
     const add = $('addRival'); if (add) add.onclick = () => { app.setSkirmish({ rivals: sk.rivals.concat(sk.rivals[sk.rivals.length - 1]) }); renderDiff(); };
     const ffa = $('ffaBox'); ffa.checked = !!sk.ffa; ffa.disabled = sk.rivals.length < 2; $('ffaRow').classList.toggle('dim', sk.rivals.length < 2);
     ffa.onchange = () => { app.setSkirmish({ ffa: ffa.checked }); renderDiff(); };

@@ -1,3 +1,4 @@
+import { readySite } from './civilizations.js';
 // Fixed-step combat rules. Nothing here depends on a render frame, the local
 // seat, a worker finishing, or the choice of graphics settings.
 import { UNITS, COMBAT } from './defs.js';
@@ -34,7 +35,8 @@ export function strikePower(u) {
 export function moveSpeed(u, def) {
   const fitness = 1 - 0.0045 * Math.max(0, 55 - stamina(u));
   const traction = def.mounted ? 0.66 + Math.min(0.52, (u.run || 0) * 0.17) : 1;
-  const speed = u.marchSpeed && u.ord === 1 && !u.tu ? Math.min(def.speed, u.marchSpeed) : def.speed;
+  const pace=def.speed*(u.regiment==='seljuk'?1.12:1);
+  const speed = u.marchSpeed && u.ord === 1 && !u.tu ? Math.min(pace, u.marchSpeed) : pace;
   return speed * fitness * traction;
 }
 
@@ -64,6 +66,7 @@ export function guard(state, t, x, y, ranged, power) {
     }
   }
   if (action) {
+    if(t.regiment==='samanid')factor*=.85;
     t.guardUntil = state.time + (wall ? 1.65 : 2.45) - rankOf(t) * 0.14;
     t.reaction = action; t.reactionAt = state.time;
     t.fatigue = clamp((t.fatigue || 0) + 4);
@@ -117,14 +120,15 @@ export function stepReadiness(state, u, dt) {
   if (def.siege || u.kind === 'peasant') return;
   const fighting = u.anim === 'attack' && !def.healer, moving = u.anim === 'walk';
   const recent = state.time - (u.lastHit ?? -99) < 4;
-  const fatigue = fighting ? 3.3 : moving ? (def.mounted ? 1.25 : 0.85) : -7.5;
+  if(u.regiment==='timurid')u.aimTime=moving?0:Math.min(1,(u.aimTime||0)+dt);
+  const fatigue = fighting ? 3.3 : moving ? (def.mounted ? 1.25*(u.regiment==='seljuk'?.75:1) : 0.85) : -7.5;
   const training = 1 - .12 * (state.research?.[u.owner]?.drill || 0);
   const water = state.water?.[u.owner]?.domestic ?? 1;
   const drain = fatigue > 0 ? training * (1 + .26 * (1 - water)) : .65 + .35 * water;
   u.fatigue = clamp((u.fatigue || 0) + fatigue * dt * drain);
   const isolated = (u.pressure || 0) >= 3;
   let regen = !recent && !fighting ? 3.2 : isolated ? -2.6 : -0.28;
-  if (u.cohesion) regen += 0.85;
+  if (u.cohesion) regen += readySite(state,u.owner,'mausoleum')?1.85:.85;
   if (u.inspired) regen += 2.4;
   if (stamina(u) < 15) regen -= 1.3;
   u.morale = clamp(morale(u) + regen * dt);

@@ -1,3 +1,4 @@
+import { houseId, houseOf, regimentOf } from './civilizations.js';
 import { recordWound, rankOf } from './tactics.js';
 import { atan2, hypot, sq } from './dmath.js';
 import { declined } from './config.js';
@@ -70,7 +71,7 @@ export function createGame(seed = 1234, opts = {}) {
     buildings: new Map(), units: new Map(), nextId: 1,
     messages: [],   // {t, text, kind:'info'|'warn'|'bad'|'good'}
     events: [],     // transient, drained by renderer each frame
-    lords: M.slots.slice(0, n).map(([x, y], o) => ({ owner: o, x, y })), // keep corner of each lord; owner 0 is the player
+    lords: M.slots.slice(0, n).map(([x, y], o) => ({ owner: o, x, y, house:houseId(opts.houses?.[o]) })),
     team: opts.teams ? opts.teams.slice(0, n) : Array.from({ length: n }, (_, o) => (o ? 1 : 0)),
     keepId: [],     // building id of each owner's keep
     eco: {}, mil: {}, // private scratch space for economy.js / military.js
@@ -142,6 +143,8 @@ export function mountTower(state, x, y, owner) {
 }
 export function canPlace(state, type, x, y, owner = PLAYER) {
   const def = BUILDINGS[type]; if (!def) return { ok: false, reason: 'Unknown building' };
+  if(def.house && owner>=0 && houseOf(state,owner).site!==type)
+    return {ok:false,reason:'This monument belongs to another dynasty'};
   if (def.needs === 'onTower') { // mounted on top of an own tower: any tile of the tower will do
     if (owner === PLAYER && declined('buildings', type)) return { ok: false, reason: 'Switched off in the wiki' };
     if (owner === PLAYER && state.allow && !state.allow.has(type)) return { ok: false, reason: 'Not yet available in this battle' };
@@ -247,6 +250,10 @@ export function placeBuilding(state, type, x, y, owner = PLAYER, opts = {}) {
   let rot = chk.rot !== undefined ? chk.rot : (opts.rot | 0) & 3; // shore buildings turn to face the water
   if (def.needs === 'wallSide') for (const [dx, dy, r] of [[1, 0, 0], [0, -1, 1], [-1, 0, 2], [0, 1, 3]]) { const nb = buildingAt(state, x + dx, y + dy); if (nb && (RAMPART[nb.type] || GATES[nb.type])) { rot = r; break; } } // steps rise toward the wall
   const b = { id: state.nextId++, type, x, y, w: def.w, h: def.h, hp: def.hp, maxHp: def.hp, owner, worker: null, rot };
+  if(def.house){
+    state.lords[owner].site=b.id;
+    b.works=0;b.raisedAt=state.time;
+  }
   if (state.time>.2 && def.w>=2 && def.h>=2 && type!=='reservoir') b.raisedAt=state.time;
   if (type === 'canal') b.dug = opts.dug ?? 0; // a staked-out trench until slaves dig it (irrigation.js)
   for (let ty = y; ty < y + def.h; ty++) for (let tx = x; tx < x + def.w; tx++) {
@@ -297,6 +304,7 @@ export function removeBuilding(state, id, destroyed = false) {
   const lose = stockpileLoss(state, b);
   for (let ty = b.y; ty < b.y + b.h; ty++) for (let tx = b.x; tx < b.x + b.w; tx++) state.map.occ[idx(tx, ty)] = 0;
   state.buildings.delete(id); state.navVersion++;
+  if(state.lords[b.owner]?.site===id)delete state.lords[b.owner].site;
   if (b.type === 'wall' || DOOR[b.type] || b.type === 'watchtower') {
     // When the parapet gives way, defenders land in the breach and lose
     // their cover immediately. Dismantling it in peacetime is safe.
@@ -332,7 +340,10 @@ export function buildingsOf(state, owner, type) { const out = []; for (const b o
 // ---------- units ----------
 export function spawnUnit(state, kind, owner, x, y, extra = {}) {
   const def = UNITS[kind];
-  const u = { id: state.nextId++, kind, owner, x, y, hp: def.hp, maxHp: def.hp, path: null, pathI: 0, dir: 0, anim: 'idle', carrying: null, ...extra };
+  const regiment=regimentOf(state,owner,kind);
+  const health=def.hp+(regiment?.bonusHealth||0);
+  const u = { id: state.nextId++, kind, owner, x, y, hp: health, maxHp: health, path: null, pathI: 0, dir: 0, anim: 'idle', carrying: null, ...extra };
+  if(regiment)u.regiment=state.lords[owner].house;
   state.units.set(u.id, u); return u;
 }
 export function removeUnit(state, id) { state.units.delete(id); }
