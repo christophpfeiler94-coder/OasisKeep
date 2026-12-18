@@ -3,6 +3,9 @@
 // The five-tap upsampler rejects pixels across discontinuities in view depth.
 import * as THREE from 'three';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { photoLens } from './render-lens.js';
+import { optics } from './optics.js';
 import { Fn, uniform, pass, vec2, vec3, vec4, float, dot, mix, abs, clamp, max,
   pow, min, smoothstep, saturation, screenUV, perspectiveDepthToViewZ } from 'three/tsl';
 import { aoSettings } from './render-quality.js';
@@ -23,19 +26,20 @@ const grade = Fn(([c]) => {
 });
 
 export function createPost(renderer,scene,camera) {
-  let pipeline, beauty, gtao, current='', failed=false;
+  let pipeline, beauty, gtao, lens, glow, current='', failed=false;
   const texel=uniform(new THREE.Vector2()), strength=uniform(.5);
   function release() {
-    pipeline?.dispose(); beauty?.dispose(); gtao?.dispose();
-    pipeline=null; beauty=null; gtao=null; current='';
+    pipeline?.dispose(); beauty?.dispose(); gtao?.dispose(); glow?.dispose(); lens?.dispose();
+    pipeline=null; beauty=null; gtao=null; lens=null; glow=null; current='';
   }
-  function setup(id,graded,settings) {
+  function setup(id,graded,settings,photographic,blooming) {
     release();
     pipeline=new THREE.RenderPipeline(renderer);
     beauty=pass(scene,camera);
-    let output=beauty.getTextureNode('output');
+    const source=beauty.getTextureNode('output');
+    const depth=beauty.getTextureNode('depth');
+    let contact=c=>c;
     if (settings) {
-      const depth=beauty.getTextureNode('depth');
       gtao=ao(depth,null,camera);
       gtao.samples.value=settings.samples;
       gtao.thickness.value=.64;
@@ -45,11 +49,11 @@ export function createPost(renderer,scene,camera) {
       gtao.useTemporalFiltering=false;
       const occlusion=gtao.getTextureNode();
       const depthAt=uv=>perspectiveDepthToViewZ(depth.sample(uv).r,camera.near,camera.far);
-      const contact=Fn(([colour])=>{
-        const z=depthAt(screenUV).toVar();
-        const value=occlusion.sample(screenUV).r.mul(2).toVar(), total=float(2).toVar();
+      contact=Fn(([colour,coord])=>{
+        const z=depthAt(coord).toVar();
+        const value=occlusion.sample(coord).r.mul(2).toVar(), total=float(2).toVar();
         for (const [x,y] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-          const uv=screenUV.add(texel.mul(vec2(x,y)));
+          const uv=coord.add(texel.mul(vec2(x,y)));
           const k=smoothstep(.015,.16,abs(z.sub(depthAt(uv)))).oneMinus().toVar();
           value.addAssign(occlusion.sample(uv).r.mul(k)); total.addAssign(k);
         }
@@ -58,18 +62,32 @@ export function createPost(renderer,scene,camera) {
         const amount=strength.mul(highlights.mul(.76).oneMinus());
         return vec4(colour.rgb.mul(mix(float(1),value.div(total),amount)),colour.a);
       });
-      output=contact(output);
     }
-    pipeline.outputNode=graded?grade(output):output;
+    if(blooming) {
+      glow=bloom(source,.188,.31,.85);
+      glow.setResolutionScale(.32);
+    }
+    if(photographic){
+      lens=photoLens(camera,source,depth,contact,grade,glow);
+      pipeline.outputNode=lens.result;
+    }else{
+      let output=contact(source,screenUV);
+      if(glow)output=output.add(glow);
+      pipeline.outputNode=graded?grade(output):output;
+    }
     current=id;
   }
-  function draw(mode,graded,low,distance) {
+  function draw(mode,graded,low,distance,profile='Auto',picture=null) {
     const {width,height}=renderer.domElement;
     const settings=aoSettings(mode,width*height,low);
-    const id=(graded?'grade':'plain')+'-'+(settings?.samples||0);
-    if (!failed && (graded || settings)) {
+    const photographic=picture&&Object.keys(optics).some(k=>picture[k]!==optics[k]);
+    const blooming=photographic?(picture.glow>0 || picture.flare>0):graded&&profile==='Cinematic';
+    const id=(graded?'grade':'plain')+'-'+(settings?.samples||0)+(photographic?'-lens':'')+(blooming?'-bloom':'');
+    if (!failed && (graded || settings || photographic)) {
       try {
-        if (current!==id) setup(id,graded,settings);
+        if (current!==id) setup(id,graded,settings,photographic,blooming);
+        if(lens)lens.frame(picture,width,height);
+        if(glow)glow.strength.value=photographic?.76*picture.glow+.17*picture.flare:.137;
         if (settings) {
           const scale=gtao.resolutionScale=settings.resolution;
           texel.value.set(1/(width*scale),1/(height*scale));

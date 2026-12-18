@@ -573,8 +573,15 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
 <div id="tip" class="pnl hidden"></div>
 <div id="selbox" class="hidden"></div>
 <div id="lord" class="hidden"><button class="face" id="lordFace" aria-label="Hear the lord speak"><span class="disc"><video id="lordVid" playsinline preload="auto"></video></span><img class="frame" id="lordFrame" alt=""><span class="hint">Hear the lord</span></button><p class="sub" id="lordSub" aria-live="polite"></p></div>
+<div id="photoGuides" class="hidden" aria-hidden="true"></div>
 <section id="photoTools" role="region" aria-label="Photo controls" class="pnl hidden">
-  <header><h2>Photo mode</h2><span id="photoPlay"></span><button id="closePhoto" aria-label="Exit photo mode" title="Return to game (Esc)">×</button></header>
+  <header><h2>Photo mode</h2><span id="photoPlay"></span>
+    <select id="lensStyles" aria-label="Photographic style"></select>
+    <button id="openLens" aria-expanded="false" aria-controls="lensPanel">Adjust</button>
+    <button id="showGrid" aria-pressed="false" title="Show framing guides">Grid</button>
+    <button id="closePhoto" aria-label="Exit photo mode" title="Return to game (Esc)">×</button>
+  </header>
+  <div id="lensPanel" hidden><div id="lensTabs"><span id="lensReadout" aria-live="polite"></span></div></div>
   <div class="photoControls">
     <label>Light<select id="photoLight"><option value="">As in game</option><option>Daylight</option><option>Sunset</option><option>Moonlight</option></select></label>
     <label>Lens <output id="fovOut" for="photoFov">36°</output><input type="range" min="18" max="74" value="36" id="photoFov"></label>
@@ -805,6 +812,7 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
         </fieldset>
         <button class="menubtn" id="oShadows" title="Auto: on, but switched off by itself if the game runs slowly">Shadows: auto</button>
         <button class="menubtn" id="oAO">Contact shadows · GTAO · Auto</button>
+        <button class="menubtn" id="oDriver">Renderer · Auto</button>
         <button class="menubtn" id="oGrade" title="A warm, gentle colour grade over the picture. Off: the plain image (a little faster)">Colour grade: on</button>
         <button class="menubtn" id="oLight" title="Follow the sun, or hold the sky at a fixed hour">Lighting · Cycle</button>
         <button class="menubtn" id="oWeather" title="The sandstorm's dust veil, whirling dust and wind. Off: storms still happen, just without the show">Weather effects: on</button>

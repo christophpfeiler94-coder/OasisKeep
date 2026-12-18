@@ -1,10 +1,12 @@
 import { orbitEye, moveEye, turnEye } from './flight.js';
 import { norm, keyName, isKey } from './keys.js';
+import { lensPanel } from './ui-lens.js';
 
 const $=id=>document.getElementById(id);
 export function photoMode(app,canvas) {
   const R=app.R, tools=$('photoTools'), picture=$('photoSize'), save=$('photoSave');
   const lens=$('photoFov'), info=$('photoInfo'), light=$('photoLight'), keys=new Set();
+  const controls=lensPanel();
   let original=null,eye=null,drag=null,busy=false;
   function fit() {
     document.body.classList.toggle('photoWide',!!eye && picture.value!=='screen');
@@ -19,7 +21,7 @@ export function photoMode(app,canvas) {
     keys.clear(); drag=null;
     document.body.classList.add('photographing');
     tools.classList.remove('hidden');
-    lens.value=eye.fov; light.value=''; $('fovOut').textContent=eye.fov+'°';
+    lens.value=eye.fov; light.value='';controls.open(eye);
     $('photoPlay').textContent=app.net.playing?'Live online':'Paused';
     const movement=['up','left','down','right'].map(keyName).join('');
     info.textContent=movement+' or arrows to move · R / C to rise or descend · Drag to turn · Wheel to fly · H to hide · Esc to leave';
@@ -29,14 +31,14 @@ export function photoMode(app,canvas) {
     if(!eye)return;
     eye=null;drag=null;keys.clear();
     document.body.classList.remove('photographing','photoWide');
-    tools.classList.add('hidden');
+    tools.classList.add('hidden');controls.guides();
     Object.assign(R.cam,original.cam); R.lightOverride(null); R.setEye(null);
     app.ui.atlas.toggle(original.expanded);app.ui.atlas.draw(true);
     app.input.release(); canvas.focus();
   }
   function toggle() {
     if(!eye)return;
-    tools.classList.toggle('hidden');canvas.focus();
+    tools.classList.toggle('hidden');controls.guides();canvas.focus();
   }
   async function take() {
     if(!eye || busy)return;
@@ -63,7 +65,7 @@ export function photoMode(app,canvas) {
   $('photoBtn').onclick=open; $('closePhoto').onclick=close;
   save.onclick=take; $('photoHide').onclick=toggle;
   light.onchange=()=>{R.lightOverride(light.value);canvas.focus();};
-  lens.oninput=()=>{if(eye)eye.fov=Number(lens.value);$('fovOut').textContent=lens.value+'°';};
+  lens.oninput=()=>{if(eye)eye.fov=Number(lens.value);controls.show();};
   picture.onchange=()=>{fit();canvas.focus();};
   canvas.addEventListener('pointerdown',e=>{
     if(!eye || busy)return;

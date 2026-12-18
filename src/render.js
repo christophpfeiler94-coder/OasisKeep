@@ -176,13 +176,12 @@ const MI = (o) => (TEAMS[o] === TEAMS[PLAYER] ? 0 : 1);
 const DISC = [[0.2, 0.42, 0.95], [0.95, 0.22, 0.15], [0.98, 0.66, 0.12], [0.62, 0.32, 0.92]];
 const _dc = new Map();
 function discCol(state, o) { const hex = state.colors && state.colors[o]; if (!hex) return DISC[o] || DISC[1]; let c = _dc.get(hex); if (!c) { const n = parseInt(hex.slice(1), 16); c = [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; _dc.set(hex, c); } return c; }
-export function createRenderer(canvas) {
-  // WebGPU where the browser has it, WebGL 2 otherwise (three.js WebGPURenderer falls back by itself). 'oasiskeep.gpu' = 'webgl'
-  // in this browser's storage forces the fallback (Options), should a driver misbehave.
-  let forceWebGL = false; try { forceWebGL = localStorage.getItem('oasiskeep.gpu') === 'webgl'; } catch (e) { /* storage blocked */ }
+export function createRenderer(canvas,forceWebGL=false) {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance', forceWebGL });
-  let gpuReady = false; const gpuInit = renderer.init().then(() => { gpuReady = true; }, (e) => console.error('[Oasis Keep] graphics init', e));
-  renderer.onDeviceLost = (info) => console.error('[Oasis Keep] GPU device lost', info && info.api, info && info.message, info && info.reason);
+  let gpuReady = false; const gpuInit = renderer.init().then(() => { gpuReady = true; });
+  const deviceLost=new Promise(resolve=>{
+    renderer.onDeviceLost=info=>{gpuReady=false;resolve(info);};
+  });
   const backendName = () => (renderer.backend && renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2');
   // Auto adapts to frame time, Sharp supersamples up to UHD, Native follows the display.
   let profile='Auto';
@@ -254,7 +253,7 @@ export function createRenderer(canvas) {
     const mode=localStorage.getItem('oasiskeep.ao');
     if (AO_MODES.includes(mode)) aoMode=mode;
   } catch {}
-  function drawScene() { post.draw(aoMode,gradeOn && !lowQ,lowQ,cam.dist); }
+  function drawScene() { post.draw(aoMode,gradeOn && !lowQ,lowQ,cam.dist,profile,eye?.optics); }
   // detail: 'auto' (units and scenery far from the eye use their light versions, 4096 px shadow map) or 'max' (always the
   // full models, and an 8192 px shadow map where the GPU allows it: 4x the shadow texels). Chosen in Options, kept here.
   let detailMode = 'auto'; try { if (localStorage.getItem('oasiskeep.detail') === 'max') detailMode = 'max'; } catch (e) { /* storage blocked */ }
@@ -2093,7 +2092,7 @@ export function createRenderer(canvas) {
 
   return {
     _dbg: { scene, renderer, post, get sun(){return sun;}, get cascades(){return cascades;}, terrain, vfx, poses, fallen, siegeView, civic, life, atmosphere, camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
-    ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
+    deviceLost, ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
     setOverlay:createOverlay(scene),
     setEye(value) {
       eye=value;

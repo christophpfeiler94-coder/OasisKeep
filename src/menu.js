@@ -1,3 +1,4 @@
+import { graphicsChoice, graphicsLabel } from './graphics-api.js';
 import { AO_MODES, PROFILES, RESOLUTIONS } from './render-quality.js';
 // Main menu (Stronghold Crusader-style), campaign map + briefings, pause menu, options and the in-game objective tracker.
 import { weatherFx, setWeatherFx, LIGHT, lighting, setLighting } from './fxprefs.js';
@@ -383,6 +384,7 @@ export function createMenu(app) {
     $('presetHelp').textContent=app.R.customProfile?
       'Custom settings based on '+app.R.profile+'. Select a preset to restore its defaults.':PROFILES[app.R.profile].description;
     const sizes=app.R.cascadeSizes;
+    $('oDriver').textContent='Renderer · '+graphicsLabel(graphicsChoice())+' · Using '+app.R.backend;
     $('oShadows').textContent = `Shadows · ${app.R.shadows}`+(sizes.length>1?` · ${sizes.length} cascades`:'');
     $('oShadows').title = sizes.length ? 'Shadow maps at '+sizes.join(' + ')+' px' : 'Shadow maps disabled';
     $('oGrade').textContent = `Colour grade: ${app.R.grade}${app.R.grade === 'on' && app.R.lowQuality ? ' (paused while the game runs in low quality)' : ''}`;
@@ -437,6 +439,14 @@ export function createMenu(app) {
     app.R.setDetail(app.R.detail === 'max' ? 'auto' : 'max'); renderOpts();
     $('oNote').textContent = (app.R.detail === 'max' ? 'Full detail at all distances. For strong graphics cards.'
       : 'Detailed models up close and lighter ones at a distance.')+' '+$('oShadows').title+'.';
+  };
+  $('oDriver').onclick=()=>{
+    const drivers=['auto','webgl','webgpu'];
+    const next=drivers[(drivers.indexOf(graphicsChoice())+1)%drivers.length];
+    try{
+      localStorage.setItem('oasiskeep.gpu',next);renderOpts();
+      $('oNote').textContent=graphicsLabel(next)+' takes effect when the game is next opened. Auto prefers hardware WebGPU and uses WebGL 2 on software adapters.';
+    }catch{$('oNote').textContent='Preferences cannot be stored in this browser.';}
   };
   // graphics benchmark: about 25 seconds, the menu steps aside so the scene is measured on its own
   $('oBenchBtn').onclick = async () => {

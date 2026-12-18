@@ -8,6 +8,7 @@ import { orderMove as sendMove } from './orders.js';
 import { newGame, step } from './game.js';
 import { recruit, orderMove, orderAttack } from './military.js';
 import { createRenderer } from './render.js';
+import { graphicsChoice, webGLFirst, graphicsRecovery } from './graphics-api.js';
 import { createUI } from './ui.js';
 import { attachInput } from './ui-input.js';
 import { createAudio } from './audio.js';
@@ -29,8 +30,10 @@ function fatal(msg) {
 
 async function boot() {
   let R;
-  try { R = createRenderer(canvas); } catch (e) { fatal('Oasis Keep needs WebGPU or WebGL 2, neither of which this browser offers.'); throw e; }
-  await R.ready; // the GPU device (WebGPU, or WebGL 2 as the fallback) must exist before the first frame
+  try {
+    R = createRenderer(canvas,await webGLFirst(navigator.gpu,graphicsChoice()));
+    await R.ready;
+  } catch (e) { fatal('Oasis Keep could not start graphics. Check that WebGPU or WebGL 2 is enabled.'); throw e; }
   const firstSeed = 1234;
   let savedDiff = DEFAULT_DIFFICULTY; try { const d = localStorage.getItem('oasiskeep.diff'); if (DIFFICULTIES[d]) savedDiff = d; } catch (e) { /* storage blocked */ }
   // skirmish setup: map, one difficulty per rival lord, and whether the rivals stand together or fight each other too
@@ -194,6 +197,7 @@ async function boot() {
   };
   gate.addEventListener('pointerdown', enter); addEventListener('keydown', enter, { once: true });
   const menuBtn = document.getElementById('menuBtn'); if (menuBtn) menuBtn.onclick = () => app.openPause();
+  await graphicsRecovery(app);
 
   // automation / play-testing hook. API functions accept the state as an optional first argument.
   const noState = (fn) => (...a) => fn(app.state, ...(a[0] === app.state ? a.slice(1) : a));

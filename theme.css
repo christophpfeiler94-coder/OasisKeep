@@ -57,6 +57,25 @@ body.photoWide #view{width:min(100vw,177.7777778vh);height:min(56.25vw,100vh);le
 .photoControls{align-items:flex-end;flex-wrap:wrap;gap:8px}
 .photoControls label{flex:1;min-width:120px;color:#d9c8a9;font-size:12px}
 .photoControls select,.photoControls input{display:block;width:100%;margin:3px 0 0;height:31px;accent-color:var(--enamel)}
+#photoGuides{position:fixed;inset:0;pointer-events:none;z-index:74;color:#fff7}
+body.photoWide #photoGuides{width:min(100vw,177.7777778vh);height:min(56.25vw,100vh);margin:auto}
+#photoGuides:after{content:"";position:absolute;inset:0 33.333%;border-inline:1px solid}
+#photoGuides:before{content:"";position:absolute;inset:33.333% 0;border-block:1px solid}
+#photoTools{max-height:92vh;overflow-y:auto}
+#photoTools header{gap:7px;flex-wrap:wrap}
+#photoTools #lensStyles{margin-left:auto}
+#photoTools #closePhoto{margin-left:3px}
+#photoTools :is([aria-pressed=true],[aria-expanded=true]){background:#27675c;border-color:#94bfab;color:#fff8df}
+#photoTools #lensPanel{padding:9px 0;margin:9px 0;border-block:1px solid #d6b77c40}
+#lensTabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#lensReadout{color:var(--enamel);margin-left:auto;font:12px var(--sans)}
+.lensGroup:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(141px,1fr));gap:7px 12px;margin:9px 0 1px}
+.lensGroup label{min-width:0;font:12px var(--sans);color:#e2d4b8}
+.lensGroup select,.lensGroup input{margin:4px 0 0;width:100%;height:28px;display:block;accent-color:var(--enamel)}
+.lensGroup output{float:right;color:#c9ebe1;font-variant-numeric:tabular-nums}
+.lensGroup select:disabled{opacity:.55}
+#fovOut{color:var(--enamel);white-space:nowrap}
+@media(max-width:520px){#photoTools{padding:8px}#photoPlay{display:none}#photoTools h2{font-size:15px}#photoTools :is(button,select){padding-inline:6px;font-size:12px}.lensGroup:not([hidden]){grid-template-columns:1fr 1fr}.photoControls label{min-width:100px}}
 #fovOut{float:right;color:var(--enamel)}
 @media(max-height:470px){#photoTools{padding:6px 10px}#photoInfo{font-size:11px}#photoTools header{margin-bottom:0}}
 
@@ -225,3 +244,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
   #workshop .palette{gap:8px}
   #workshop footer{position:sticky;bottom:-12px;background:#10221f;padding-block:8px}
 }
+.graphicsRecovery{color:var(--ink);background:#142929;padding:24px;width:min(410px,90vw);border:1px solid var(--gold2);border-radius:8px;line-height:1.55}
+.graphicsRecovery::backdrop{background:#050a0ae8}
+.graphicsRecovery h2{color:var(--gold2);font:600 23px var(--serif);margin:0}
+.graphicsRecovery .menubtn{width:100%}
