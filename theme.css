@@ -35,3 +35,27 @@
 #graphicsPresets button:hover{border-color:var(--gold2)}
 #graphicsPresets button[aria-pressed=true]{color:#ccffec;border-color:var(--enamel);background:#235451;box-shadow:inset 0 0 0 2px #0f2929}
 #presetHelp{margin:8px 0 0;font:13px/1.35 var(--sans);color:var(--ink);text-align:left}
+
+#photoBtn{display:grid;place-items:center;min-height:25px;padding:3px 6px;border-radius:5px;border:1px solid var(--line);background:#fff1b817;color:var(--ink)}
+#photoBtn:hover{border-color:var(--gold2)}
+body.photographing{background:#070c0d}
+body.photographing #hud,body.photographing #lord,body.photographing #tip,body.photographing #selbox,body.photographing #storm{display:none!important}
+body.photographing #view{touch-action:none;cursor:grab!important}
+body.photographing #view:active{cursor:grabbing!important}
+body.photoWide #view{width:min(100vw,177.7777778vh);height:min(56.25vw,100vh);left:50%;top:50%;transform:translate(-50%,-50%)}
+#photoTools{position:fixed;z-index:75;bottom:2.5%;left:50%;transform:translateX(-50%);width:min(695px,96vw);padding:10px 15px 11px;background:linear-gradient(140deg,#152625f0,#0e1818f0);border-color:#d6b77c;box-shadow:inset 0 0 0 3px #1117,0 6px 24px #0006}
+#photoTools header,.photoControls{display:flex;align-items:center;gap:12px}
+#photoTools header{margin-bottom:6px}
+#photoTools h2{margin:0;color:var(--gold2);font:600 19px var(--serif)}
+#photoPlay{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--enamel)}
+#photoTools select,#photoTools button{border:1px solid var(--line);border-radius:5px;height:31px;background:#1a3030;color:var(--ink);font:600 13px var(--sans);padding:3px 10px}
+#photoTools #closePhoto{margin-left:auto;border:0;background:transparent;font-size:21px;height:25px;line-height:1}
+#photoTools #photoSave{background:#e8c67b;color:#222013;min-width:94px}
+#photoTools button:hover{border-color:var(--gold2);filter:brightness(1.2)}
+#photoTools button:disabled{opacity:.7;cursor:wait}
+#photoInfo{margin:9px 0 0;font:12px/1.35 var(--sans);color:#e1d6be;text-align:center}
+.photoControls{align-items:flex-end;flex-wrap:wrap;gap:8px}
+.photoControls label{flex:1;min-width:120px;color:#d9c8a9;font-size:12px}
+.photoControls select,.photoControls input{display:block;width:100%;margin:3px 0 0;height:31px;accent-color:var(--enamel)}
+#fovOut{float:right;color:var(--enamel)}
+@media(max-height:470px){#photoTools{padding:6px 10px}#photoInfo{font-size:11px}#photoTools header{margin-bottom:0}}

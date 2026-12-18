@@ -1,3 +1,4 @@
+import { photoMode } from './ui-photo.js';
 // Bootstrap + game loop. Render agent.
 import { isKey, norm, paintKeys, fillKeys } from './keys.js';
 import { PLAYER, MAP_W, MAP_H } from './defs.js';
@@ -52,7 +53,7 @@ async function boot() {
       app.sel.units = next; app.sel.building = app.sel.units.size ? 0 : buildingId || 0;
       R.setSelection(app.sel.units, app.sel.building); if (app.ui) app.ui.selectionChanged();
     },
-    overlayOpen() { return !app.started || app.helpOpen || app.ended || !!app.screen; },
+    overlayOpen() { return app.photo?.active || !app.started || app.helpOpen || app.ended || !!app.screen; },
     dismissOverlay(k) {
       if (app.screen) { app.menu.escape(k); return; }
       if (app.ended) return;
@@ -143,6 +144,7 @@ async function boot() {
     },
   };
   function resetView() { // after app.state is replaced: renderer, camera, selection and HUD start over
+    app.photo?.close();
     app.mode = { kind: 'select' }; app.sel = { units: new Set(), building: 0 }; app.groups = {};
     R.reset(app.state); R.setSelection(app.sel.units, 0);
     const P0 = app.state.lords[PLAYER]; Object.assign(R.cam, { yaw: 0.6, pitch: 0.93, dist: 30 }); R.lookAt(P0.x + 4, P0.y + 1); cinema = false;
@@ -165,6 +167,7 @@ async function boot() {
   app.net = createNet(app);
   app.ui = createUI(app);
   app.input = attachInput(app, canvas);
+  app.photo = photoMode(app,canvas);
   const muteBtn = document.getElementById('muteBtn');
   const mmSound = document.getElementById('mmSound');
   const syncMute = () => {
@@ -247,13 +250,13 @@ async function boot() {
       // prune dead selection
       if (app.sel.units.size) { let ch = false; for (const id of app.sel.units) if (!s.units.has(id)) { app.sel.units.delete(id); ch = true; } if (ch) app.ui.selectionChanged(); }
       else if (app.sel.building && !s.buildings.has(app.sel.building)) app.select(null, 0);
-      if (s.over && !app.ended) { app.ended = true; app.setMode({ kind: 'select' }); app.ui.update(); if (s.mission) app.menu.missionEnd(s.over); else app.ui.showEnd(s.over); }
+      if (s.over && !app.ended) { app.photo.close(); app.ended = true; app.setMode({ kind: 'select' }); app.ui.update(); if (s.mission) app.menu.missionEnd(s.over); else app.ui.showEnd(s.over); }
     });
     if ((app.screen === 'menu' || app.screen === 'camp' || app.screen === 'opts') && !(app.started && !app.ended)) { // menu backdrop: a slow circle over the oasis
       if (!cinema) { cinema = true; Object.assign(R.cam, { pitch: 0.6, dist: 60 }); R.lookAt(MAP_W / 2, MAP_H / 2 + 1); }
       R.cam.yaw += real * 0.035;
     }
-    guard('input', () => app.input.frame(real));
+    guard('input', () => app.photo.active ? app.photo.frame(real) : app.input.frame(real));
     guard('render', () => R.frame(s, !pace || s.over ? 0 : real * Math.min(2, pace), real, online ? app.net.battle.acc : acc));
     uiT += real; if (uiT > 0.15) { uiT = 0; guard('ui', () => { app.ui.update(); app.menu.updateHUD(); app.audio.frame(s, R.cam, s.over ? 0 : pace); app.lord.tick(s); }); }
     frames++; fpsT += real;

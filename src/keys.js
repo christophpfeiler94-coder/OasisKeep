@@ -6,6 +6,7 @@ const LS = 'oasiskeep.keys';
 export const ACTIONS = [
   ['up', 'Move up', 'w', 'Camera'], ['down', 'Move down', 's', 'Camera'], ['left', 'Move left', 'a', 'Camera'], ['right', 'Move right', 'd', 'Camera'],
   ['rotL', 'Rotate left', 'q', 'Camera'], ['rotR', 'Rotate right', 'e', 'Camera'],
+  ['photo', 'Photo mode', 'p', 'Camera'],
   ['map', 'Expand tactical map', 'v', 'Camera'], ['layer', 'Next tactical layer', 'o', 'Camera'],
   ['amove', 'Attack-move', 'g', 'Soldiers'], ['stop', 'Stop', 't', 'Soldiers'], ['hold', 'Hold ground', 'h', 'Soldiers'], ['army', 'Select all soldiers', 'z', 'Soldiers'],
   ['turn', 'Turn the building', 'e', 'Building'], ['demolish', 'Demolish tool', 'x', 'Building'], ['tab', 'Next build tab', 'Tab', 'Building'],

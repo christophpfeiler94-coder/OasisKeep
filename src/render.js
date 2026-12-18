@@ -1,3 +1,5 @@
+import { focusOf } from './flight.js';
+import { photographer } from './render-photo.js';
 import { createOverlay } from './render-map.js';
 import { createPost } from './render-post.js';
 import { livingCity } from './render-life.js';
@@ -195,15 +197,24 @@ export function createRenderer(canvas) {
 
   const camera = new THREE.PerspectiveCamera(36, 1, 0.12, 175); // far plane just past the fog's end (150): nothing beyond it can be seen anyway
   const cam = { x: 14, y: 50, yaw: 0.6, pitch: 0.93, dist: 30 };
+  let eye=null;
   function applyCamera() {
-    // world-edge rule: the camera stops a little inside the border (more when zoomed out), so the edge of the map can be
-    // reached and built on but the view never drifts out over the void beyond it
-    cam.dist = Math.max(3, Math.min(80, cam.dist));
-    const inset = Math.min(MAP_W / 2, MAP_H / 2, cam.dist * 0.15);
-    cam.x = Math.max(inset, Math.min(MAP_W - inset, cam.x)); cam.y = Math.max(inset, Math.min(MAP_H - inset, cam.y));
-    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
-    camera.position.set(cam.x + cam.dist * cp * Math.sin(cam.yaw), cam.dist * sp, cam.y + cam.dist * cp * Math.cos(cam.yaw));
-    camera.lookAt(cam.x, 0, cam.y); camera.updateMatrixWorld();
+    if(eye) {
+      Object.assign(cam,focusOf(eye));
+      camera.position.set(eye.x,eye.h,eye.y);
+      camera.rotation.set(-eye.pitch,eye.yaw,0,'YXZ');
+    } else {
+      // A small inset keeps the strategic view on the playable map.
+      cam.dist = Math.max(3, Math.min(80, cam.dist));
+      const inset = Math.min(MAP_W / 2, MAP_H / 2, cam.dist * 0.15);
+      cam.x = Math.max(inset, Math.min(MAP_W - inset, cam.x)); cam.y = Math.max(inset, Math.min(MAP_H - inset, cam.y));
+      const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+      camera.position.set(cam.x + cam.dist * cp * Math.sin(cam.yaw), cam.dist * sp, cam.y + cam.dist * cp * Math.cos(cam.yaw));
+      camera.lookAt(cam.x, 0, cam.y);
+    }
+    const fov=eye?.fov||36;
+    if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
+    camera.updateMatrixWorld();
     // a lower afternoon sun (about 40 degrees up): longer shadows give the buildings and dunes depth
     sun.position.set(cam.x - 30, 32, cam.y + 20); sun.target.position.set(cam.x, 0, cam.y); sun.target.updateMatrixWorld();
     scene.fog.near = cam.dist * 0.9 + 18; scene.fog.far = Math.min(170, cam.dist * 2.6 + 60);
@@ -255,7 +266,8 @@ export function createRenderer(canvas) {
   const basicI = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
 
   // ---------- terrain ----------
-  const terrain = createTerrain(scene); terrain.load();
+  const terrain = createTerrain(scene);
+  const photo=photographer(renderer,camera,terrain,terrain.load());
   const paintTerrain = (state) => terrain.paint(state), shapeGround = (state) => terrain.shape(state);
   const water = terrain.water.mesh;
   const palms = new ChunkInst(scene, palmGeometry(), vcMat, 512, { cast: true });
@@ -1898,7 +1910,11 @@ export function createRenderer(canvas) {
     if (grovePalm) { grovePalm.end(); groveDates.end(); }
   }
 
-  function frame(state, dt, perfDt, fraction = 0) { // dt: animation time (0 when paused), perfDt: real frame time
+  function frame(state,dt,perfDt,fraction=0){
+    if(eye && photo.pending)photo.draw(()=>renderFrame(state,dt,perfDt,fraction,true),vw,vh,pixelRatio);
+    else renderFrame(state,dt,perfDt,fraction,false);
+  }
+  function renderFrame(state, dt, perfDt, fraction, takingPhoto) { // dt: animation time (0 when paused), perfDt: real frame time
     if (!gpuReady) return; // the GPU device is still being set up (a few frames at start)
     if (state !== stateSeen) reset(state);
     if (state.team) TEAMS = state.team;
@@ -1912,9 +1928,10 @@ export function createRenderer(canvas) {
     animateParts(state, dt);
     applyCamera();
     camR.setFromMatrixColumn(camera.matrixWorld, 0); camU.setFromMatrixColumn(camera.matrixWorld, 1);
-    applyPendingRatio();
-    lodScale = Math.max(0.8, Math.min(2, renderer.domElement.height / 1080))*quality.lod;
-    terrain.stream(state,cam,renderer.domElement.height*quality.lod,lowQ || (profile==='Low' && detailMode!=='max'),
+    if(!takingPhoto)applyPendingRatio();
+    const projectedHeight=renderer.domElement.height*(eye?Math.tan(Math.PI/10)/Math.tan(camera.fov*Math.PI/360):1);
+    lodScale = Math.max(0.8, Math.min(2.7, projectedHeight / 1080))*quality.lod;
+    if(!takingPhoto)terrain.stream(state,cam,projectedHeight*quality.lod,lowQ || (profile==='Low' && detailMode!=='max'),
       detailMode==='max' || profile==='Cinematic',performance.now()/1000);
     atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
@@ -1946,7 +1963,7 @@ export function createRenderer(canvas) {
         FX.smoke(x, y, z, true, 0.8 + b.w * 0.15); if (b.hp < b.maxHp * 0.25) { FX.fire(x, y - 0.1, z); FX.fire(x + 0.15, y - 0.15, z - 0.1); }
       } }
     vfx.step(dt, scene.fog); stepArrows(state, dt); stepMarkers(perfDt);
-    const sb = selBuilding && state.buildings.get(selBuilding);
+    const sb = !eye && selBuilding && state.buildings.get(selBuilding);
     if (sb) { selBox.visible = true; frameBuilding(sb); selMat.color.setHex(sb.owner === PLAYER ? 0xffe27a : 0xff7a5a); } else selBox.visible = false;
     if (sb && sb.rally) { // rally flag + dashed line from the building
       rallyFlag.visible = rallyLine.visible = true; rallyFlag.position.set(sb.rally[0], 0, sb.rally[1]);
@@ -1959,21 +1976,23 @@ export function createRenderer(canvas) {
       prevArrow.visible = true; prevArrow.position.set(cx + Math.cos(previewFace) * 0.9, 0.08, cy + Math.sin(previewFace) * 0.9); prevArrow.rotation.y = -previewFace - Math.PI / 2;
     } else prevArrow.visible = false;
     prevRings.end();
+    discs.mesh.visible=rings.mesh.visible=bars.mesh.visible=markers.mesh.visible=!eye;
     canalWaterTime.value = clock; if (terrain.setTime) terrain.setTime(clock);
     storeView(state);
     fieldsView(state);
     stats.syncMs = performance.now() - t0;
     // shadow map: redrawn every other frame while the game runs fast (units' shadows trail by at most one frame), every
     // frame when it is slow or being measured. Between redraws the old map and its matrix stay consistent with each other.
-    sun.shadow.needsUpdate = renderer.shadowMap.enabled && (!!bench || perfDt > 1 / 45 || (frameNo & 1) === 0);
+    sun.shadow.needsUpdate = renderer.shadowMap.enabled && (takingPhoto || !!bench || perfDt > 1 / 45 || (frameNo & 1) === 0);
     updateBuildingLods();
     for (const rec of bRecs.values()) assembly(rec,state.time);
-    const r0 = performance.now(); gpuBegin(resMode === 'auto' && (frameNo & 3) === 0);
+    const r0 = performance.now(); gpuBegin(!takingPhoto && resMode === 'auto' && (frameNo & 3) === 0);
     terrain.water.paint(renderer,camera,terrain,clock,
       reflectionSize(quality,cam.dist,lowQ || !terrain.ground.visible,detailMode==='max'),state.navVersion);
     drawScene();
     gpuEnd(); stats.renderMs = performance.now() - r0;
     stats.calls = renderer.info.render.drawCalls; stats.tris = renderer.info.render.triangles;
+    if(takingPhoto)return;
     if (bench) benchFrame(perfDt);
     dynRes(perfDt);
     // last resort: shadows off if the game still crawls (under 25 fps for 4 s) with the resolution already at its floor.
@@ -2093,6 +2112,12 @@ export function createRenderer(canvas) {
     _dbg: { scene, renderer, post, sun, terrain, vfx, poses, fallen, siegeView, civic, life, atmosphere, camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
     ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
     setOverlay:createOverlay(scene),
+    setEye(value) {
+      eye=value;
+      if(!eye)photo.cancel();
+      resize();applyCamera();
+    },
+    capture:photo.capture,
     cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, viewCorners, setGhost, marker, thumbnails, unitPortraits, propThumb, whenUnitsReady,
     wantModel, setSelection(units, buildingId) { selUnits = units; selBuilding = buildingId || 0; },
     setHoverStore(id) { hoverStore = id || 0; },

@@ -532,6 +532,9 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
     <div class="stat" id="month"></div>
     <div class="stat" id="wave" title="The rival lord's army"></div>
     <div id="speed"></div>
+    <button id="photoBtn" data-ktitle="Photo mode ({photo})" aria-label="Photo mode">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" width="17" height="17" aria-hidden="true"><path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/></svg>
+    </button>
     <button id="muteBtn" title="Sound on/off (M)" aria-label="Sound on or off">🔊</button>
     <button id="helpBtn" data-ktitle="How to play ({help})" title="How to play">?</button>
     <button id="menuBtn" title="Game menu (Esc)" aria-label="Game menu">☰</button>
@@ -566,6 +569,17 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
 <div id="tip" class="pnl hidden"></div>
 <div id="selbox" class="hidden"></div>
 <div id="lord" class="hidden"><button class="face" id="lordFace" aria-label="Hear the lord speak"><span class="disc"><video id="lordVid" playsinline preload="auto"></video></span><img class="frame" id="lordFrame" alt=""><span class="hint">Hear the lord</span></button><p class="sub" id="lordSub" aria-live="polite"></p></div>
+<section id="photoTools" role="region" aria-label="Photo controls" class="pnl hidden">
+  <header><h2>Photo mode</h2><span id="photoPlay"></span><button id="closePhoto" aria-label="Exit photo mode" title="Return to game (Esc)">×</button></header>
+  <div class="photoControls">
+    <label>Light<select id="photoLight"><option value="">As in game</option><option>Daylight</option><option>Sunset</option><option>Moonlight</option></select></label>
+    <label>Lens <output id="fovOut" for="photoFov">36°</output><input type="range" min="18" max="74" value="36" id="photoFov"></label>
+    <label>Picture<select id="photoSize"><option value="screen">Screen</option><option value="hd">1920 × 1080</option><option value="qhd">2560 × 1440</option><option value="uhd">3840 × 2160</option></select></label>
+    <button id="photoSave">Save PNG</button>
+    <button id="photoHide" title="Show or hide controls (H)">Hide</button>
+  </div>
+  <p id="photoInfo" aria-live="polite"></p>
+</section>
 <div id="benchPill" class="hidden" aria-live="polite"></div>
 <div id="gate" role="button" aria-label="Click to begin"><div class="t"><h1>OASIS KEEP</h1><p>A Desert Stronghold</p><span>Click anywhere to begin</span><br><button id="gateQuiet" type="button">Begin without sound</button></div></div>
 
@@ -611,6 +625,8 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
           <div><kbd data-key="rotL">Q</kbd> <kbd data-key="rotR">E</kbd></div><span>Rotate camera</span>
           <div><kbd data-key="turn">E</kbd></div><span>While placing a building: turn it 90°</span>
           <div>Mouse wheel</div><span>Zoom</span>
+          <div><kbd data-key="map">V</kbd> · <kbd data-key="layer">O</kbd></div><span>Expand the map · cycle water, irrigation, roads, housing and military influence. Hold Shift to go back one layer.</span>
+          <div><kbd data-key="photo">P</kbd></div><span>Photo mode. Drag to turn, use R and C to rise and descend, H to hide controls, Enter to save a PNG, Esc to return. Online matches continue.</span>
           <div>Left-click</div><span>Select a building or unit · place a building</span>
           <div>Left-drag</div><span>Box-select soldiers · draw walls (drag at a slant for a 45° wall)</span>
           <div>Right-click</div><span>Move / attack with selected soldiers · cancel a tool · set a barracks' rally point</span>

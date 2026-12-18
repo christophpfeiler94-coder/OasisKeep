@@ -153,6 +153,7 @@ export function attachInput(app, canvas) {
   }
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('mousedown', (e) => {
+    if(app.photo?.active)return;
     canvas.focus(); mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = true; app.ui.hideTip();
     if (e.button === 0) {
       left = { x: e.clientX, y: e.clientY, moved: false, tile: null };
@@ -167,6 +168,7 @@ export function attachInput(app, canvas) {
     e.preventDefault();
   });
   window.addEventListener('mousemove', (e) => {
+    if(app.photo?.active)return;
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = e.target === canvas; mouse.inWin = true;
     if (fdrag) { if (!fdrag.moved && Math.hypot(e.clientX - fdrag.sx, e.clientY - fdrag.sy) > 8) fdrag.moved = true; if (fdrag.moved) updateFormationDrag(e.clientX, e.clientY); }
     if (pan) {
@@ -195,6 +197,7 @@ export function attachInput(app, canvas) {
     R.setHoverStore(b ? b.id : 0); app.ui.storeTip(b && STORES[b.type] ? b : null, e.clientX, e.clientY); // towers: see-through roof, no tooltip
   }
   window.addEventListener('mouseup', (e) => {
+    if(app.photo?.active)return;
     if (e.button === 0 && left) {
       const l = left; left = null; selbox.classList.add('hidden');
       const m = app.mode;
@@ -215,7 +218,7 @@ export function attachInput(app, canvas) {
     if (pan && e.button === pan.button) { const p = pan; pan = null; if (!p.moved && p.button === 2) rightClick(e); }
   });
   canvas.addEventListener('mouseleave', () => { mouse.inside = false; if (!left) refreshGhost(false); });
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); R.cam.dist *= Math.exp(Math.sign(e.deltaY) * 0.12); }, { passive: false });
+  canvas.addEventListener('wheel', (e) => { if(app.photo?.active)return; e.preventDefault(); R.cam.dist *= Math.exp(Math.sign(e.deltaY) * 0.12); }, { passive: false });
   window.addEventListener('blur', () => { keys.clear(); left = null; pan = null; fdrag = null; R.setPreview(null); selbox.classList.add('hidden'); mouse.inWin = false; });
   document.addEventListener('mouseleave', () => { mouse.inWin = false; });
   document.addEventListener('mouseout', (e) => { if (!e.relatedTarget) mouse.inWin = false; });
@@ -266,6 +269,7 @@ export function attachInput(app, canvas) {
   }
   app.toggleFullscreen = toggleFullscreen;
   window.addEventListener('keydown', (e) => {
+    if(app.photo?.active)return;
     if (!app.overlayOpen() && groupKey(e)) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = norm(e), is = (id) => isKey(k, id);
@@ -282,6 +286,7 @@ export function attachInput(app, canvas) {
       setStance(S(), cmd, 'hold'); stopUnits(S(), cmd); app.audio.ack('move'); app.ui.toast('Hold ground: they will not leave their spot', 'info'); app.ui.selectionChanged(); return;
     }
     keys.set(e.code || k, k); if (e.repeat) return;
+    if (is('photo')) { app.photo.open(); return; }
     if (is('map') || (k==='Escape' && app.ui.atlas.expanded)) { app.ui.atlas.toggle(); return; }
     if (is('layer')) { app.ui.atlas.cycle(e.shiftKey?-1:1); return; }
     if (k === 'Escape') { if (app.mode.kind !== 'select') app.setMode({ kind: 'select' }); else if (app.sel.units.size || app.sel.building || app.realmOpen) { app.realmOpen = false; app.select(null, 0); } else app.openPause(); } // nothing to cancel: game menu
@@ -313,6 +318,11 @@ export function attachInput(app, canvas) {
       if (held('rotL') && !turning('rotL')) R.cam.yaw += dt * 1.6; if (held('rotR') && !turning('rotR')) R.cam.yaw -= dt * 1.6;
       ghostT += dt; if (ghostT > 0.25) { ghostT = 0; if (app.mode.kind === 'build') refreshGhost(true); }
       canvas.style.cursor = app.mode.kind === 'build' ? 'copy' : app.mode.kind === 'demolish' ? 'not-allowed' : pan && pan.moved ? 'grabbing' : 'default';
+    },
+    release() {
+      left=null;pan=null;fdrag=null;keys.clear();mouse.inWin=false;mouse.inside=false;
+      R.setHoverStore(0);R.setPreview(null);R.setGhost(null);
+      ghostKey='';ghost=null;selbox.classList.add('hidden');
     },
     modeChanged() { left = null; ghostKey = ''; if (app.mode.kind !== 'build') { ghost = null; R.setGhost(null); } else refreshGhost(true); },
   };
