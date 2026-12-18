@@ -6,7 +6,7 @@ import { newGame } from '../src/game.js';
 import { recordBattle, HZ } from '../src/journal.js';
 import { exportReplay, playback } from '../src/replay.js';
 import { tick, checksum } from '../src/battle.js';
-import { encode, decode } from '../src/save.js';
+import { saveFile, importSave } from '../src/save.js';
 import { canPlace } from '../src/core.js';
 import * as op from '../src/orders.js';
 import assert from 'node:assert/strict';
@@ -20,7 +20,6 @@ async function run(id,create,origin){
   let s=recordBattle(create(),origin);
   const own=s.lords[0],target=s.lords.at(-1),end=seconds*HZ;
   const checkpoint=Math.min(end-1,Math.floor(end*.53));
-  let saved;
   for(let i=0;i<end&&!s.over;i++){
     if(i===2)op.setLevy(s,'growers',0);
     if(i===4){
@@ -37,8 +36,8 @@ async function run(id,create,origin){
     if(s.ask)op.answer(s,s.time%2>.5);
     tick(s);if(i%5===4)s.events.length=0;
     if(i===checkpoint){
-      saved=JSON.stringify(encode(s));
-      s=decode(JSON.parse(saved));s.events=[];
+      const saved=await saveFile(s);
+      s=(await importSave(saved)).state;
     }
     assert.ok(!s.simErrors?.length,String(s.simErrors));
   }

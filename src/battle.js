@@ -10,8 +10,9 @@ export function checksum(s){
   function put(n){h=Math.imul(h^(n|0),16777619);}
   function label(x){if(typeof x==='string')for(let i=0;i<x.length;i++)put(x.charCodeAt(i));}
   for(const u of s.units.values()){
-    label(u.kind);label(u.ord);label(u.form);label(u.stance);
-    put(u.owner);put(u.target);put(u.dx*1e4);put(u.dy*1e4);put(u.morale*1e3);put(u.xp);
+    label(u.kind);put(u.ord);label(u.form);label(u.stance);
+    put(u.owner);put(u.tu);put(u.ou);put(u.ob);put(u.board);put(u.amove);
+    put(u.dx*1e4);put(u.dy*1e4);put(u.morale*1e3);put(u.xp);
   }
   for(const b of s.buildings.values()){
     label(b.type);put(b.x);put(b.y);put(b.stage);put(b.pressure);put(b.works*1e5);put(b.stored*1e3);

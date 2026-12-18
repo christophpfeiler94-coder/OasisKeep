@@ -1751,6 +1751,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     vegetation.clear();
     for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
     bRecs.clear(); uRecs.clear(); fallen.length = 0; siegeView.clear(); life.clear(); vfx.clear(); aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
+    canalSeen='';canalPaintT=0;
     selUnits = new Set(); selBuilding = 0; setGhost(null); shapeGround(state);
   }
   // ---------- store view (Stronghold): hovering a granary or stockpile turns it see-through and shows what is inside ----------

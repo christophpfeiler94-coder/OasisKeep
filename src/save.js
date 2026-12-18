@@ -1,5 +1,6 @@
 // Saved games: the whole game state, written to the browser (IndexedDB, or localStorage where that is all there is).
 import { readZip } from './zip.js';
+import { MAP_W, MAP_H, BUILDINGS, UNITS } from './defs.js';
 // The state is plain data (objects, arrays, Maps, Sets and typed arrays), so it is encoded generically: an object
 // met twice (state.ai is also state.ais[1]) is written once and referenced, typed arrays go as base64, and the whole
 // thing is gzipped. Slots: 'auto' (written by the game every few minutes and when the tab is hidden) and three of the
@@ -10,6 +11,9 @@ export const SLOT_LABEL = { auto: 'Autosave', slot1: 'Slot 1', slot2: 'Slot 2', 
 const DB = 'oasiskeep', STORE = 'saves', LS = 'oasiskeep.save.';
 const TYPED = { Uint8Array, Int8Array, Uint16Array, Int16Array, Uint32Array, Int32Array, Float32Array, Float64Array, Uint8ClampedArray };
 const SKIP = new Set(['events']);   // per-frame events for the renderer and audio: never worth keeping
+const FILE_LIMIT=16*1024*1024,EXPANDED_LIMIT=64*1024*1024;
+function invalid(){throw Error('This game save is damaged or incomplete.');}
+function tooBig(){throw Error('This file exceeds the game save size limit.');}
 
 // ---------- encoding ----------
 const isObj = (v) => v !== null && typeof v === 'object';
@@ -52,23 +56,56 @@ export function encode(root) {
 
 export function decode(data) {
   const ids = [];
-  function dec(v) {
-    if (Array.isArray(v)) return v.map(dec);
+  function remember(v,out){
+    if(Object.hasOwn(v,'$i')){
+      if(v.$i!==ids.length)invalid();
+      ids.push(out);
+    }
+    return out;
+  }
+  function dec(v,depth=0) {
+    if(depth>128)invalid();
+    const child=x=>dec(x,depth+1);
+    if (Array.isArray(v)) return v.map(child);
     if (!isObj(v)) return v;
-    if ('$r' in v) return ids[v.$r];
+    if ('$r' in v) {
+      if(!Number.isInteger(v.$r)||v.$r<0||v.$r>=ids.length)invalid();
+      return ids[v.$r];
+    }
     if ('$u' in v) return undefined;
-    if ('$n' in v) return Number(v.$n);
-    let out;
-    if ('$t' in v) { const C = TYPED[v.$t] || Uint8Array, u8 = unb64(v.d); out = new C(u8.buffer, 0, u8.byteLength / (C.BYTES_PER_ELEMENT || 1)); }
-    else if ('$m' in v) { out = new Map(); if ('$i' in v) ids[v.$i] = out; for (const [k, x] of v.$m) out.set(dec(k), dec(x)); return out; }
-    else if ('$s' in v) { out = new Set(); if ('$i' in v) ids[v.$i] = out; for (const x of v.$s) out.add(dec(x)); return out; }
-    else if ('$a' in v) { out = []; if ('$i' in v) ids[v.$i] = out; for (const x of v.$a) out.push(dec(x)); return out; }
-    else {
-      const src = '$o' in v ? v.$o : v; out = {}; if ('$i' in v) ids[v.$i] = out;
-      for (const k of Object.keys(src)) { if (src === v && k === '$i') continue; const x = dec(src[k]); if (x !== undefined) out[k] = x; }
+    if ('$n' in v) {
+      if(!['Infinity','-Infinity','NaN'].includes(v.$n))invalid();
+      return Number(v.$n);
+    }
+    if ('$t' in v) {
+      if(typeof v.$t!=='string'||!Object.hasOwn(TYPED,v.$t)||typeof v.d!=='string')invalid();
+      const C=TYPED[v.$t],u8=unb64(v.d);
+      if(u8.byteLength%C.BYTES_PER_ELEMENT)invalid();
+      return remember(v,new C(u8.buffer));
+    }
+    if ('$m' in v) {
+      if(!Array.isArray(v.$m))invalid();
+      const out=remember(v,new Map());
+      for(const row of v.$m){
+        if(!Array.isArray(row)||row.length!==2)invalid();
+        out.set(child(row[0]),child(row[1]));
+      }
       return out;
     }
-    if ('$i' in v) ids[v.$i] = out;
+    if ('$s' in v||'$a' in v) {
+      const set='$s' in v,list=set?v.$s:v.$a;
+      if(!Array.isArray(list))invalid();
+      const out=remember(v,set?new Set():[]);
+      for(const x of list)set?out.add(child(x)):out.push(child(x));
+      return out;
+    }
+    const src='$o' in v?v.$o:v,out=remember(v,{});
+    if(!isObj(src)||Array.isArray(src))invalid();
+    for (const k of Object.keys(src)){
+      if(src===v&&k==='$i')continue;
+      if(k==='__proto__'||k==='constructor'||k==='prototype')invalid();
+      const x=child(src[k]);if(x!==undefined)out[k]=x;
+    }
     return out;
   }
   return dec(data);
@@ -81,9 +118,19 @@ async function gzip(text) {
   return new Uint8Array(await new Response(s).arrayBuffer());
 }
 async function gunzip(u8) {
+  if(u8.length>FILE_LIMIT)tooBig();
   if (u8[0] !== 0x1f || u8[1] !== 0x8b) return new TextDecoder().decode(u8);   // stored plain (no CompressionStream)
-  const s = new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return await new Response(s).text();
+  const reader=new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+  const decoder=new TextDecoder(),chunks=[];
+  let total=0;
+  for(;;){
+    const {value,done}=await reader.read();
+    if(done)break;
+    if((total+=value.length)>EXPANDED_LIMIT){await reader.cancel();tooBig();}
+    chunks.push(decoder.decode(value,{stream:true}));
+  }
+  chunks.push(decoder.decode());
+  return chunks.join('');
 }
 
 // ---------- storage: IndexedDB, else localStorage ----------
@@ -121,12 +168,18 @@ async function del(key) {
 
 // ---------- API ----------
 // meta: what the load screen shows and what main.js needs to rebuild around the state (mission, skirmish, camera)
-export async function saveGame(slot, state, meta) {
+async function snapshot(slot,state,meta){
+  const {time,month}=state;
   const text = JSON.stringify({ v: SAVE_VERSION, s: encode(state) });
+  if(text.length>EXPANDED_LIMIT)tooBig();
   const data = await gzip(text);
-  const m = { ...meta, v: SAVE_VERSION, slot, at: Date.now(), bytes: data.byteLength, time: state.time, month: state.month };
-  await put(slot, { meta: m, data });
-  return m;
+  if(data.length>FILE_LIMIT)tooBig();
+  return {meta:{...meta,v:SAVE_VERSION,slot,at:Date.now(),bytes:data.byteLength,time,month},data};
+}
+export async function saveGame(slot, state, meta) {
+  const rec=await snapshot(slot,state,meta);
+  await put(slot,rec);
+  return rec.meta;
 }
 export async function loadGame(slot) {
   const rec = await get(slot); if (!rec) return null;
@@ -136,12 +189,30 @@ async function unpack(data, meta) {
   const o = JSON.parse(await gunzip(data instanceof Uint8Array ? data : new Uint8Array(data)));
   if (!o || !o.s) throw new Error('Not an Oasis Keep save');
   if (o.v > SAVE_VERSION) throw new Error('This save comes from a newer version of the game');
-  const state = decode(o.s);
+  const state=decode(o.s);
+  if(!state||!Number.isFinite(state.time)||state.time<0||!state.res||!state.pop||
+    !Array.isArray(state.lords)||state.lords.length<2||state.lords.length>4||
+    !(state.units instanceof Map)||!(state.buildings instanceof Map)||
+    state.map?.w!==MAP_W||state.map?.h!==MAP_H)invalid();
+  for(const key of ['terrain','trees','ore','occ']){
+    const array=state.map[key];
+    if(!(array instanceof (key==='occ'?Int32Array:Uint8Array))||array.length!==MAP_W*MAP_H)invalid();
+  }
+  for(const [items,catalog,key] of [[state.units,UNITS,'kind'],[state.buildings,BUILDINGS,'type']]){
+    for(const [id,item] of items){
+      if(item?.id!==id||!Number.isInteger(id)||!Number.isFinite(item.x)||!Number.isFinite(item.y)||
+        typeof item[key]!=='string'||!Object.hasOwn(catalog,item[key]))invalid();
+    }
+  }
   state.events = [];
-  // caches keyed by these counters (terrain paint, routes, canals) must not mistake this state for the one before it
-  const bump = 1e6 + ((Math.random() * 1e6) | 0);
-  state.mapVersion = (state.mapVersion || 0) + bump; state.navVersion = (state.navVersion || 0) + bump; state.irrVersion = (state.irrVersion || 0) + bump;
-  return { state, meta: meta || o.meta || {} };
+  // Preserve navVersion. A synthetic change here makes troops retry blocked
+  // routes, changing outcomes after a load. Renderer.reset invalidates caches.
+  const info={...(meta||o.meta||{})};
+  if(info.cam)info.cam=Object.fromEntries(['x','y','yaw','pitch','dist']
+    .filter(k=>Number.isFinite(info.cam[k])&&Math.abs(info.cam[k])<1e6).map(k=>[k,info.cam[k]]));
+  if(info.groups)info.groups=Object.fromEntries(Object.entries(info.groups)
+    .filter(([k,a])=>/^[0-9]$/.test(k)&&Array.isArray(a)&&a.every(Number.isSafeInteger)));
+  return {state,meta:info};
 }
 export async function listSaves() {
   const out = [];
@@ -153,13 +224,21 @@ export async function latestSave() { const all = await listSaves(); all.sort((a,
 
 // ---------- files ----------
 const MAGIC = 'OASISKEEP1\n';
-export async function exportSave(slot) {
-  const rec = await get(slot); if (!rec) return null;
+function asFile(rec){
   const head = new TextEncoder().encode(MAGIC + JSON.stringify(rec.meta) + '\n');
+  if(head.length+rec.data.length>FILE_LIMIT)tooBig();
   return new Blob([head, rec.data], { type: 'application/octet-stream' });
 }
+export async function exportSave(slot) {
+  const rec=await get(slot);return rec?asFile(rec):null;
+}
+export async function saveFile(state,meta={}){
+  return asFile(await snapshot('file',state,meta));
+}
 export async function importSave(file) {
+  if(file.size>FILE_LIMIT)tooBig();
   let u8 = new Uint8Array(await file.arrayBuffer());
+  if(u8.length>FILE_LIMIT)tooBig();
   if (u8[0] === 0x50 && u8[1] === 0x4b) { const e = readZip(u8).find((f) => f.name.endsWith('.oksave')); if (!e) throw new Error('No Oasis Keep save in this zip'); u8 = e.data; } // downloaded saves come zipped
   const magic = new TextEncoder().encode(MAGIC);
   if (!magic.every((c, i) => u8[i] === c)) throw new Error('Not an Oasis Keep save file');
