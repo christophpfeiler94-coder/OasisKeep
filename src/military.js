@@ -359,7 +359,7 @@ function trampleWalk(state, dt) {
     if (hit) { u.tcd = TRAMPLE.walkCd; emit(state, { type: 'hit', x: u.x, y: u.y }); }
   }
 }
-function unitRange(state, u, def) { const r = unitRange0(state, u, def) + (u.form === 'pike' && u.cohesion && def.brace ? 0.32 : 0); return def.ranged && !def.siege && storming(state) ? Math.max(2, r * DESERT.stormRange) : r; } // nobody sees far in a sandstorm
+export function unitRange(state, u, def) { const r = unitRange0(state, u, def) + (u.form === 'pike' && u.cohesion && def.brace ? 0.32 : 0); return def.ranged && !def.siege && storming(state) ? Math.max(2, r * DESERT.stormRange) : r; } // nobody sees far in a sandstorm
 function unitRange0(state, u, def) { return def.range + (def.ranged && !def.siege && onHigh(state, u) && monumentOf(state, u.owner, 'kalyan') ? MONUMENTS.kalyan.highRange : 0) + (def.ranged && !def.siege ? RESEARCH.astronomy.per * rlvl(state, u.owner, 'astronomy') : 0) + (def.ranged && !def.siege ? (onTower(state, u) ? (state.buildings.get(u.tw).type === 'watchtower' ? WATCHTOWER_RANGE_BONUS : TOWER_RANGE_BONUS) : onWall(state, u) ? WALL_RANGE_BONUS : 0) : 0); }
 
 function scan(state, mil, u, def) {
@@ -933,13 +933,16 @@ function separate(state, dt) {
   }
 }
 
+export function keepRange(state,k) {
+  return (k.ark ? ARK_FIRE : KEEP_FIRE).range + RESEARCH.astronomy.per * rlvl(state,k.owner,'astronomy') + 1.5;
+}
 function keepFire(state, mil, dt) {
   for (const L of state.lords) {
     const o = L.owner;
     mil.keepCd[o] -= dt; if (mil.keepCd[o] > 0) continue;
     const k = state.buildings.get(state.keepId[o]); if (!k) continue;
     const F = k.ark ? ARK_FIRE : KEEP_FIRE; // the Ark citadel: a bigger garrison on a higher mound
-    const cx = k.x + k.w / 2, cy = k.y + k.h / 2, R = F.range + RESEARCH.astronomy.per * rlvl(state, o, 'astronomy') + 1.5;
+    const cx = k.x + k.w / 2, cy = k.y + k.h / 2, R = keepRange(state,k);
     let best = null, bd = R * R;
     const bx0 = Math.max(0, (cx - R) >> 2), bx1 = Math.min(NB - 1, (cx + R) >> 2), by0 = Math.max(0, (cy - R) >> 2), by1 = Math.min(NB - 1, (cy + R) >> 2);
     for (const fo of G.foes[o]) for (let by = by0; by <= by1; by++) for (let bx = bx0; bx <= bx1; bx++) for (const t of G.sold[fo][bx + by * NB]) {

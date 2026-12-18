@@ -1,3 +1,5 @@
+import { createMap } from './ui-map.js';
+import { terrainColors as MCOL, oreColor as ORE_COL } from './atlas.js';
 import { embassy } from './ui-diplomacy.js';
 import { townPanels, branches, trend } from './ui-town.js';
 import { season } from './town.js';
@@ -836,31 +838,7 @@ export function createUI(app) {
   }
   function selectionChanged() { if (app.sel.units.size || app.sel.building) app.realmOpen = false; renderPanel(); renderCombat(); renderRecruit(); }
 
-  // ---------- minimap ----------
-  const mm = $('minimap'), mctx = mm.getContext('2d'), mbase = document.createElement('canvas'); mbase.width = MAP_W; mbase.height = MAP_H;
-  const mbctx = mbase.getContext('2d'); let mmVer = -1, mmState = null;
-  const ORE_COL = '#8a4a2c'; // iron ore deposits
-  const MCOL = ['#dcbb80', '#7f9a4a', '#3f9fb4', '#8f8576', '#4f8a35'], UNIT_DARK = ['#0b3fa0', '#7a0c04', '#8a5300', '#4a1c80'];
-  function drawMinimap() {
-    const s = S(), k = mm.width / MAP_W;
-    if (s.mapVersion !== mmVer || s !== mmState) {
-      mmVer = s.mapVersion; mmState = s; const t = s.map.terrain;
-      const ore = s.map.ore;
-      for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) { mbctx.fillStyle = ore && ore[y * MAP_W + x] ? ORE_COL : MCOL[t[y * MAP_W + x]] || MCOL[0]; mbctx.fillRect(x, y, 1, 1); }
-    }
-    mctx.imageSmoothingEnabled = false; mctx.drawImage(mbase, 0, 0, mm.width, mm.height);
-    for (const b of s.buildings.values()) { const wl = b.type === 'wall' || b.type === 'palisade'; mctx.globalAlpha = wl ? 0.55 : 1; mctx.fillStyle = lordColor(s, b.owner); mctx.fillRect(b.x * k, b.y * k, b.w * k, b.h * k); }
-    mctx.globalAlpha = 1;
-    for (const u of s.units.values()) { mctx.fillStyle = u.owner === PLAYER ? (u.kind === 'peasant' ? '#e8f0ff' : '#0b3fa0') : u.kind === 'peasant' ? '#f3e2d0' : lordColor(s, u.owner); mctx.fillRect(u.x * k - 1, u.y * k - 1, u.kind === 'peasant' ? 2 : 3, u.kind === 'peasant' ? 2 : 3); }
-    const c = app.R.viewCorners(); mctx.strokeStyle = '#fff'; mctx.lineWidth = 1.2; mctx.beginPath();
-    c.forEach((pt, i) => (i ? mctx.lineTo(pt.x * k, pt.y * k) : mctx.moveTo(pt.x * k, pt.y * k))); mctx.closePath(); mctx.stroke();
-  }
-  let mmDown = false;
-  const mmGo = (e) => { const r = mm.getBoundingClientRect(); app.R.lookAt(((e.clientX - r.left) / r.width) * MAP_W, ((e.clientY - r.top) / r.height) * MAP_H); };
-  mm.addEventListener('mousedown', (e) => { if (e.button === 0) { mmDown = true; mmGo(e); } e.preventDefault(); });
-  window.addEventListener('mousemove', (e) => { if (mmDown) mmGo(e); });
-  window.addEventListener('mouseup', () => { mmDown = false; });
-  mm.addEventListener('contextmenu', (e) => e.preventDefault());
+  const atlas=createMap(app);
 
   // ---------- overlays ----------
   $('startBtn').onclick = () => app.start();
@@ -923,6 +901,7 @@ export function createUI(app) {
 
   // ---------- public ----------
   function reset() {
+    atlas.reset();
     tab = 'industry'; // a new town starts with woodcutters, not walls
     app.warnRout = 0; lastMsg = null; $('feed').innerHTML = ''; $('toasts').innerHTML = ''; live.length = 0; app.realmOpen = false;
     for (const k in cache) delete cache[k]; for (const r in resEls) resEls[r].v = null;
@@ -941,7 +920,7 @@ export function createUI(app) {
     }
     box.querySelector('.num').textContent = fmtTime(a.until - S().time);
   }
-  function update() { renderAsk(); court.update(); updateTop(); updateItems(); pumpMessages(); expire(); if (panelRefresh) panelRefresh(); renderCombat(); renderRecruit(); drawMinimap(); }
+  function update() { renderAsk(); court.update(); updateTop(); updateItems(); pumpMessages(); expire(); if (panelRefresh) panelRefresh(); renderCombat(); renderRecruit(); atlas.draw(); }
   function handleEvents(events) {
     const broken = events.filter(e => (e.type === 'surrender' || e.type === 'rout') && e.owner === PLAYER);
     if (broken.length && S().time >= (app.warnRout || 0)) {
@@ -951,5 +930,5 @@ export function createUI(app) {
     for (let i = 0; i < events.length; i++) { const e = events[i]; if (e.type === 'wave') banner(e.owner && S().lords.length > 2 ? `${lordName(S(), e.owner)} is on the march` : e.number ? `Enemy attack ${e.number} is on the march` : 'The enemy is on the march'); else if (e.type === 'story') banner(e.text); }
   }
   renderTabs(); renderItems();
-  return { update, reset, toast, banner, handleEvents, selectionChanged, buildHotkey, selectTab, cycleTab, modeChanged: () => { syncMode(true); renderCombat(); renderRecruit(); }, setHint, showStart, showEnd, hideTip, storeTip, setFps(t) { $('fps').textContent = t; } };
+  return { atlas, update, reset, toast, banner, handleEvents, selectionChanged, buildHotkey, selectTab, cycleTab, modeChanged: () => { syncMode(true); renderCombat(); renderRecruit(); }, setHint, showStart, showEnd, hideTip, storeTip, setFps(t) { $('fps').textContent = t; } };
 }

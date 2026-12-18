@@ -513,6 +513,7 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
 #start .actions{position:sticky;bottom:-20px;margin:12px -28px -20px;padding:12px 28px 18px;background:linear-gradient(rgba(29,21,12,0),#1d150c 30%)}
 #start.setup #helpBox{display:none}#helpBox ol,#helpBox ul{margin:0;padding-left:20px}#helpBox li{margin:5px 0;line-height:1.45}
 </style>
+<link href="theme.css" rel="stylesheet">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js", "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js", "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/" } }
 </script>
@@ -542,7 +543,21 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
   <div id="ask" class="pnl hidden" role="status"></div>
   <div id="panel" class="pnl hidden"></div>
   <div id="hint" class="hidden"></div>
-  <div id="minimapWrap" class="pnl"><canvas id="minimap" width="180" height="180"></canvas></div>
+  <div id="minimapWrap" class="pnl" role="region" aria-label="Tactical map">
+    <div id="mapBar">
+      <button id="mapCycle" data-ktitle="Change map layer ({layer})" aria-label="Change map layer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 8l10-6 10 6-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
+        <span id="mapName">Landscape</span>
+      </button>
+      <button id="mapExpand" data-ktitle="Expand or close map ({map})" aria-label="Expand or close map" aria-controls="mapTabs minimap" aria-expanded="false">
+        <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/><path d="M4 4l16 16M20 4L4 20"/></svg>
+      </button>
+    </div>
+    <div id="mapTabs" role="group" aria-label="Map layers"></div>
+    <canvas id="minimap" width="270" height="270" aria-label="Drag to move the camera"></canvas>
+    <div id="mapLegend"></div>
+    <div id="mapReadout"></div>
+  </div>
   <div id="build"><div id="parch"><div id="subs" class="hidden"></div><div id="items"></div><div id="binfo"></div></div><div id="tabs"></div></div>
   <div id="combat" class="pnl hidden" aria-label="Army orders"></div>
   <div id="recruit" class="hidden" aria-label="Recruit troops"></div>

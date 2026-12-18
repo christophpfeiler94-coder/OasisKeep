@@ -1,0 +1,29 @@
+/* A shared language for map, city and battle controls. */
+:root{--enamel:#78e1d3;--enamel-dk:#163938;--atlas:180px;--hud-scale:1}
+#minimapWrap{line-height:1.3;z-index:3;isolation:isolate;width:calc(var(--atlas) + 12px);background:#162524;border-color:#ccab66}
+#minimap{width:var(--atlas);height:var(--atlas);display:block;touch-action:none;image-rendering:auto;outline:1px solid #e8ca85a8}
+#mapBar{display:flex;align-items:center;margin:-3px -2px 3px;gap:2px}
+#mapBar button,#mapTabs button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:26px;border:1px solid transparent;border-radius:4px;background:transparent;color:var(--ink);font:600 12px var(--sans)}
+#mapBar button:hover,#mapTabs button:hover,#mapTabs button[aria-pressed=true]{border-color:#72d9c97d;background:#27504c;color:#b5fff6}
+#mapBar #mapCycle{flex:1;justify-content:flex-start}
+#mapBar svg{width:17px;height:17px;color:var(--enamel)}
+#mapExpand svg path:last-child,.expanded #mapExpand svg path:first-child{display:none}
+.expanded #mapExpand svg path:last-child{display:inline}
+#mapTabs,#mapReadout,#mapLegend:empty{display:none}
+#mapLegend{display:flex;flex-direction:column;gap:3px;padding:7px 4px 1px;font:500 11px/1.35 var(--sans)}
+#mapLegend span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+#mapLegend span:before{content:'';background:var(--swatch);width:10px;height:10px;border:1px solid #fff4;box-sizing:border-box;transform:rotate(45deg) scale(.8)}
+#minimapWrap.expanded{--atlas:min(710px,calc(92vw / var(--hud-scale)),calc(92vh / var(--hud-scale) - 164px));position:absolute;left:50%;top:50%;bottom:auto;transform:translate(-50%,-50%);z-index:25;padding:10px;width:calc(var(--atlas) + 22px);box-shadow:0 12px 45px #0009,inset 0 0 0 3px #162524,inset 0 0 0 4px #b6a1665e}
+.expanded #mapTabs{display:flex;gap:2px;flex-wrap:wrap;margin-bottom:8px}
+.expanded #mapTabs button{flex:1;padding:2px 6px}
+.expanded #mapLegend{flex-flow:row wrap;column-gap:12px;justify-content:center}
+.expanded #mapReadout{display:block;color:#ecd3a2;text-align:center;padding:6px 2px 3px;font-size:12px}
+.expanded #mapBar #mapCycle{font:600 17px var(--serif);color:var(--gold2)}
+@media(max-height:500px){
+  #minimapWrap.expanded{--atlas:min(49vw,calc(96vh - 60px));width:calc(var(--atlas) + 208px);display:grid;grid-template-columns:var(--atlas) 178px;grid-template-rows:auto 1fr auto auto;gap:2px 8px}
+  .expanded #mapBar{grid-column:span 2}
+  .expanded #minimap{grid-row:2/5;grid-column:1}
+  .expanded #mapTabs{align-content:start;margin-bottom:0}
+  .expanded #mapTabs button{flex:1 0 45%}
+  .expanded #mapLegend{justify-content:start;padding:4px}
+}

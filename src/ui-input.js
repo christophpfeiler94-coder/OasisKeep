@@ -282,6 +282,8 @@ export function attachInput(app, canvas) {
       setStance(S(), cmd, 'hold'); stopUnits(S(), cmd); app.audio.ack('move'); app.ui.toast('Hold ground: they will not leave their spot', 'info'); app.ui.selectionChanged(); return;
     }
     keys.set(e.code || k, k); if (e.repeat) return;
+    if (is('map') || (k==='Escape' && app.ui.atlas.expanded)) { app.ui.atlas.toggle(); return; }
+    if (is('layer')) { app.ui.atlas.cycle(e.shiftKey?-1:1); return; }
     if (k === 'Escape') { if (app.mode.kind !== 'select') app.setMode({ kind: 'select' }); else if (app.sel.units.size || app.sel.building || app.realmOpen) { app.realmOpen = false; app.select(null, 0); } else app.openPause(); } // nothing to cancel: game menu
     else if (is('pause')) app.setSpeed(app.speed ? 0 : app.lastSpeed || 1);
     else if (is('speed1')) app.setSpeed(1); else if (is('speed2')) app.setSpeed(2); else if (is('speed4')) app.setSpeed(4);
@@ -301,7 +303,7 @@ export function attachInput(app, canvas) {
       if (held('left') || arrow('Left')) r -= 1; if (held('right') || arrow('Right')) r += 1;
       if (held('up') || arrow('Up')) f += 1; if (held('down') || arrow('Down')) f -= 1;
       // edge scrolling: push the mouse against the window edge
-      if (mouse.inWin && !left && !pan && !fdrag && document.hasFocus() && !app.overlayOpen()) {
+      if (mouse.inWin && !app.ui.atlas.expanded && !left && !pan && !fdrag && document.hasFocus() && !app.overlayOpen()) {
         const E = 14, W = innerWidth, H = innerHeight;
         if (mouse.x <= E) r -= 1; else if (mouse.x >= W - 1 - E) r += 1;
         if (mouse.y <= E) f += 1; else if (mouse.y >= H - 1 - E) f -= 1;
