@@ -163,3 +163,65 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .shallow #recruit .niche{width:72px}
 .shallow #recruit .rh .st{display:none}
 @media (prefers-reduced-motion:reduce){#hud *{animation:none!important;transition:none!important}}
+
+/* Skirmish cartography. The painter remains usable with a small viewport. */
+.seedRow,#workshop .landRow,#workshop footer,#workshop header{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.seedRow .ghostbtn{padding:7px 10px;font-size:13px}
+#editLand{border-color:#5ac0ac;background:#1a3b36;color:#b5eee4}
+.seedRow input,#workshop input:not([type=checkbox],[type=range]),#workshop select{
+  border:1px solid #e8c5854a;border-radius:4px;padding:7px 9px;color:var(--ink);background:#101f20;font:14px var(--sans);min-width:0}
+.seedRow{font:13px var(--sans);color:var(--dim)}
+.seedRow input{width:128px;margin-left:4px}
+#mapPick .mapc{overflow-wrap:anywhere;min-width:0}
+#workshop{box-sizing:border-box;width:min(1070px,97vw);max-width:97vw;max-height:97dvh;margin:auto;overflow:auto;
+  padding:18px 22px 16px;color:var(--ink);background:linear-gradient(140deg,#1d3530f7,#0e1b19f2),var(--pattern),#142823;
+  border:1px solid #c79957;box-shadow:0 12px 50px #100a07cc,inset 0 0 0 3px #16201d,inset 0 0 0 4px #b7894a54;
+  border-radius:12px;font:14px/1.35 var(--sans);overscroll-behavior:contain}
+#workshop::backdrop{background:#0d1414ea}
+#workshop [data-cmd=tip]{min-height:34px}
+#workshop header{justify-content:space-between;margin-bottom:12px}
+#workshop .kicker,#workshop legend{font:600 11px/1.35 var(--sans);letter-spacing:.14em;color:var(--enamel);text-transform:uppercase}
+#workshop h2{color:var(--gold2);font:500 28px/1.2 var(--serif);margin:2px 0}
+#workshop button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;color:#ffe8bc;
+  background:linear-gradient(#2c423b,#132723);border:1px solid #c9a26668;border-radius:6px;cursor:pointer;padding:7px 11px;font:500 13px var(--sans)}
+#workshop button:hover:not(:disabled),#workshop button[aria-pressed=true]{border-color:#8fe5d6;color:#f6fff9;background:linear-gradient(#367267,#184640)}
+#workshop button:disabled{opacity:.42;cursor:default}
+#workshop :focus-visible{outline:2px solid #9deedf;outline-offset:2px}
+#workshop .landSpace{display:grid;grid-template-columns:minmax(0,1fr) clamp(315px,33vw,370px);align-items:start;gap:22px}
+#workshop .plot{width:min(100%,max(470px,calc(94dvh - 166px)));align-self:center;justify-self:center}
+#workshop canvas{display:block;width:100%;height:auto;aspect-ratio:1;cursor:crosshair;touch-action:none;
+  box-shadow:0 0 0 1px #ffe4a6,0 0 0 4px #0e1513,0 3px 16px #0006;border-radius:3px}
+#workshop .plot .landRow{color:var(--dim);margin-top:9px;font-size:12px;justify-content:space-between}
+#workshop .palette{display:grid;gap:11px;min-width:0}
+#workshop fieldset,#workshop .stack{display:grid;gap:7px;min-width:0;margin:0;padding:0;border:none}
+#workshop fieldset{border-top:1px solid #d5b57145;padding-top:7px}
+#workshop legend{padding:0 8px 0 0}
+#workshop small{display:block;color:#d4cbad;font:12px/1.4 var(--sans)}
+#workshop .landRow select,#workshop .landRow input:not([type=checkbox]){flex:1 1 98px;min-width:0;accent-color:var(--enamel)}
+#workshop .landRow select:first-child{flex-grow:3}
+#workshop .swatches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#workshop .swatches button{justify-content:flex-start;padding:5px 8px}
+#workshop .swatches i,#workshop .swatches b{width:15px;height:15px;display:grid;place-items:center;line-height:1;font-size:15px;color:var(--enamel)}
+#workshop .swatches i{border-radius:3px;border:1px solid #fce4b757}
+#workshop [data-cmd=seats] button{box-shadow:inset 0 -3px var(--flag,transparent);min-width:36px}
+#workshop [role=status]{min-height:34px;color:#f6ce8f;padding:8px 11px;background:#0a181787;border:1px solid #dbb87436;border-radius:5px;font-size:13px}
+#workshop [role=status].problem{color:#ffa988}
+#workshop [role=status].ok{color:#a7e8d8}
+#workshop footer{margin-top:12px}
+#workshop .landGo{margin-left:auto;background:linear-gradient(#ffdf95,#ca9348);border-color:#ffdf95;color:#2a1d10;font-weight:700}
+@media(min-width:781px) and (max-height:810px){
+  #workshop{width:min(946px,97vw);padding-block:12px}
+  #workshop header,#workshop h2{margin-block:0 6px}
+  #workshop h2{font-size:23px}
+  #workshop .palette{gap:7px}
+  #workshop button{min-height:30px;padding:5px 9px}
+  #workshop fieldset{gap:5px;padding-top:4px}
+  #workshop footer{margin-top:8px}
+}
+@media(max-width:780px){
+  #workshop{padding:12px}
+  #workshop .landSpace{display:block}
+  #workshop .plot{width:min(100%,62dvh);margin:0 auto 10px}
+  #workshop .palette{gap:8px}
+  #workshop footer{position:sticky;bottom:-12px;background:#10221f;padding-block:8px}
+}

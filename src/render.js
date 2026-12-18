@@ -26,6 +26,7 @@ import {
   BUILDING_H, TOWER_TOP, WALL_TINT, TEAM,
 } from './render-models.js';
 import { loadModels, getModel, getUnitModel, getProp, getCarry, getCampfire, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { hitSurface } from './elevation.js';
 import { createShore } from './render-shore.js';
 import { createTerrain } from './render-terrain.js';
 import { weatherFx } from './fxprefs.js';
@@ -323,7 +324,10 @@ export function createRenderer(canvas) {
   ];
   let sceneryFor = null, ruinSites = [], cliffSites = [], duneSites = []; const onDune = new Set(); // tiles under a standing dune: no grass or scrub poking through
   const DHR = 4, duneHF = new Float32Array(MAP_W * DHR * MAP_H * DHR); // the dunes' height, 4 samples a tile: units walk over them (drawing only)
-  const duneH = (x, y) => { const gx = (x * DHR) | 0, gy = (y * DHR) | 0; return gx >= 0 && gy >= 0 && gx < MAP_W * DHR && gy < MAP_H * DHR ? duneHF[gy * MAP_W * DHR + gx] : 0; };
+  const duneH = (x, y) => {
+    const gx=(x*DHR)|0, gy=(y*DHR)|0;
+    return gx>=0 && gy>=0 && gx<MAP_W*DHR && gy<MAP_H*DHR ? duneHF[gy*MAP_W*DHR+gx]||terrain.gradeAt(x,y) : 0;
+  };
   // Dunes, sculpted here: a sand ridge across the wind with a long gentle windward slope, a sharp crest and a short steep
   // slip face on the lee; a crescent's horns trail downwind. The rim runs out to nothing, so the foot meets the ground.
   // [half length, half breadth, height, horn bend] in tiles; the footprint test in planScenery uses the first two
@@ -352,7 +356,7 @@ export function createRenderer(canvas) {
     for (let cy = 0; cy * C < MAP_H; cy++) for (let cx = 0; cx * C < MAP_W; cx++) for (let k = 0; k < 7; k++) {
       const x = cx * C + Math.floor(hash(cx * 7 + k * 31 + 3, cy * 11 + 5) * C), y = cy * C + Math.floor(hash(cy * 13 + k * 17 + 9, cx * 5 + 2) * C);
       let ok = (state.lords || []).every((l) => Math.hypot(l.x - x, l.y - y) > 12);
-      for (let dy = -3; ok && dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (at(x + dx, y + dy) !== TERRAIN.SAND) { ok = false; break; }
+      for (let dy = -3; ok && dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (at(x + dx, y + dy) !== TERRAIN.SAND || state.map.rise?.[(y+dy)*MAP_W+x+dx]) { ok = false; break; }
       if (!ok || ruinSites.some((r) => Math.hypot(r.x - x, r.y - y) < 12)) continue;
       const h = hash(x + 5, y + 8); ruinSites.push({ x: x + 0.5, y: y + 0.5, kind: Math.floor(h * 2.999), yaw: hash(y + 2, x + 6) * 6.283 }); break;
     }
@@ -380,7 +384,7 @@ export function createRenderer(canvas) {
       const tiles = []; let ok = true;
       for (let dy = -5; ok && dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) {
         const u = (dx * c - dy * s) / (hl * sc + 0.9), v = (dx * s + dy * c) / (hb * sc + 0.9); if (u * u + v * v > 1) continue; // the footprint plus a tile of sand round it
-        const q = at(x + dx, y + dy); if (q !== TERRAIN.SAND || ore && ore[(y + dy) * MAP_W + x + dx]) { ok = false; break; }
+        const q = at(x + dx, y + dy); if (q !== TERRAIN.SAND || state.map.rise?.[(y+dy)*MAP_W+x+dx] || ore && ore[(y + dy) * MAP_W + x + dx]) { ok = false; break; }
         if ((dx * c - dy * s) ** 2 / (hl * sc) ** 2 + (dx * s + dy * c) ** 2 / (hb * sc) ** 2 <= 1) tiles.push((y + dy) * MAP_W + x + dx);
       }
       if (!ok || !tiles.length) continue;
@@ -448,7 +452,7 @@ export function createRenderer(canvas) {
     const fert = (x, y) => { for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const q = t[(y + dy) * MAP_W + (x + dx)]; if (q === TERRAIN.FERTILE || q === TERRAIN.WATER) return true; } return false; };
     for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
       const i = y * MAP_W + x, h1 = hash(x, y), h2 = hash(y + 91, x + 17), h3 = hash(x * 3 + 7, y * 5 + 1);
-      if (onDune.has(i)) continue;
+      if (onDune.has(i) || state.map.rise?.[i]) continue;
       if (t[i] === TERRAIN.PALM) {
         const grow = 0.6 + 0.4 * Math.min(1, tr[i] / 24);
         if (flora) {
@@ -1040,9 +1044,17 @@ export function createRenderer(canvas) {
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 256, { order: 2 });
   const discs = new Inst(scene, flatDisc(0.26), new THREE.MeshBasicMaterial({ map: radial([[0, 0], [0.5, 0.06], [0.74, 0.55], [0.86, 0.32], [1, 0]]), transparent: true, opacity: 0.8, depthWrite: false, fog: false,
     polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 256, { color: true, order: 3 });
+  function followGrade(inst,i,x,h,z,k) {
+    if(!stateSeen?.map.rise || Math.abs(terrain.gradeAt(x,z)-h)>.16)return;
+    const r=.22*k;
+    inst.M[i*16+1]=(terrain.gradeAt(x+r,z)-terrain.gradeAt(x-r,z))/.44;
+    inst.M[i*16+9]=(terrain.gradeAt(x,z+r)-terrain.gradeAt(x,z-r))/.44;
+  }
   const groundMark = (x, h, z, c, k = 1) => { // contact shadow + team halo, a few mm above whatever the unit stands on
-    shadowBlobs.put(shadowBlobs.next(), x, h + 0.004, z, 0, k, 1, k);
+    const j=shadowBlobs.next();
+    shadowBlobs.put(j, x, h + 0.004, z, 0, k, 1, k);
     const i = discs.next(); discs.put(i, x, h + 0.006, z, 0, k, 1, k); discs.color(i, c[0], c[1], c[2]);
+    followGrade(shadowBlobs,j,x,h,z,k);followGrade(discs,i,x,h,z,k);
   };
   let selUnits = new Set(), selBuilding = 0, frameNo = 0, clock = 0;
   // formation drag preview: gold slot rings + a facing arrow
@@ -1392,7 +1404,7 @@ export function createRenderer(canvas) {
       }
       if (!BIG[u.kind] || MARK[u.kind]) groundMark(px, r.h, pz, discCol(state, u.owner), MARK[u.kind] || 1);
       const sel = selUnits.has(u.id);
-      if (sel) { const i = rings.next(); { const rs = BIG[u.kind] ? 2.6 : 1.25; rings.put(i, px, r.h + 0.04, pz, 0, rs, 1, rs); } if (u.routUntil) rings.color(i, 1, 0.55, 0.05); else if (u.owner === PLAYER) rings.color(i, 0.45, 1, 0.5); else rings.color(i, 1, 0.4, 0.3); }
+      if (sel) { const i = rings.next(); { const rs = BIG[u.kind] ? 2.6 : 1.25; rings.put(i, px, r.h + 0.04, pz, 0, rs, 1, rs);followGrade(rings,i,px,r.h,pz,rs); } if (u.routUntil) rings.color(i, 1, 0.55, 0.05); else if (u.owner === PLAYER) rings.color(i, 0.45, 1, 0.5); else rings.color(i, 1, 0.4, 0.3); }
       if (sel || u.hp < u.maxHp) putBar(r.x, py + (BIG[u.kind] || 0.95), r.y, BIG[u.kind] ? 0.9 : 0.5, Math.max(0, u.hp / u.maxHp), u.owner === PLAYER);
     }
     drawFallen(state);
@@ -1618,7 +1630,8 @@ export function createRenderer(canvas) {
   function setRay(cx, cy) { const r = canvas.getBoundingClientRect(); ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); return ray.ray; }
   function pickGround(cx, cy) {
     const r = setRay(cx, cy); if (r.direction.y >= -1e-4) return null;
-    const t = -r.origin.y / r.direction.y; return { x: r.origin.x + r.direction.x * t, y: r.origin.z + r.direction.z * t };
+    const t=stateSeen?.map.rise?hitSurface(r.origin,r.direction,terrain.gradeAt):-r.origin.y/r.direction.y;
+    return { x:r.origin.x+r.direction.x*t, y:r.origin.z+r.direction.z*t };
   }
   function pickBuilding(state, cx, cy) {
     const r = setRay(cx, cy); if (r.direction.y >= -1e-4) return null;
@@ -1849,6 +1862,7 @@ export function createRenderer(canvas) {
     if (state !== stateSeen) reset(state);
     if (state.team) TEAMS = state.team;
     const t0 = performance.now(); clock += dt;
+    terrain.grade(state);
     if (state.mapVersion !== mapVersionSeen) { mapVersionSeen = state.mapVersion; paintTerrain(state); rebuildFlora(state); }
     else if (flora && state.buildings.size !== floraBuildings) rebuildFlora(state); // shrubs clear out of new buildings
     syncBuildings(state);

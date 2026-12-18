@@ -3,7 +3,8 @@ import { atan2, hypot, sq } from './dmath.js';
 import { declined } from './config.js';
 // Foundation: state creation, map generation, placement, pathfinding, shared helpers.
 import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, START_RES, STORES, LORD_COLORS, WEAPONS, GATES, setPlayer, TREB_MOUNTS, RESEARCH, ARK_KEEP, DERVISH, TORCH_DUCK } from './defs.js';
-import { genMapInto, mapDef, DEFAULT_MAP } from './maps.js';
+import { genMapInto, battleMap } from './maps.js';
+import { installChart } from './cartography.js';
 
 export function rand(state) { // seeded, deterministic
   let t = (state.seed += 0x6D2B79F5);
@@ -57,10 +58,10 @@ export const inBounds = (x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H;
 // opts.humans: owners played by people in an online battle · opts.me: the one at this screen
 export function createGame(seed = 1234, opts = {}) {
   if (opts.humans) setPlayer(opts.humans[0]); else setPlayer(0);
-  const M = mapDef(opts.map), n = Math.max(2, Math.min(M.slots.length, opts.lords || 2));
+  const M = battleMap(opts,seed), n = Math.max(2, Math.min(M.slots.length, opts.lords || 2));
   const state = {
     seed, time: 0, month: 0, over: null,          // over: null | 'win' | 'lose'
-    mapId: opts.map && mapDef(opts.map) === M ? opts.map : DEFAULT_MAP,
+    mapId: M.id, mapName: M.d?.name,
     map: { w: MAP_W, h: MAP_H, terrain: new Uint8Array(MAP_W * MAP_H), trees: new Uint8Array(MAP_W * MAP_H), ore: new Uint8Array(MAP_W * MAP_H), occ: new Int32Array(MAP_W * MAP_H) },
     mapVersion: 1,   // bump when terrain changes (renderer redraws ground/palms)
     navVersion: 1,   // bump when walkability changes (units may re-path)
@@ -74,7 +75,8 @@ export function createGame(seed = 1234, opts = {}) {
     keepId: [],     // building id of each owner's keep
     eco: {}, mil: {}, // private scratch space for economy.js / military.js
   };
-  genMapInto(state, state.mapId, n);
+  if(M.d)installChart(M.d,state.map);
+  else genMapInto(state, state.mapId, n);
   for (const L of state.lords) state.keepId[L.owner] = placeBuilding(state, 'keep', L.x, L.y, L.owner, { free: true }).id;
   if (opts.humans) { state.humans = opts.humans.slice(); state.me = opts.me; state.quiet = false; state.fires = []; state.purse = {}; for (const o of state.humans) if (o !== PLAYER) state.purse[o] = { res: { ...state.res }, pop: { ...state.pop }, eco: {}, joy: 0, month: 0 }; }
   for (const o of humansOf(state)) asHuman(state, o, () => {

@@ -1,4 +1,6 @@
 import { createMaterials } from './terrain-stream.js';
+import { heightGrid, elevation } from './elevation.js';
+import { normalWorldGeometry } from 'three/tsl';
 import { TERRAIN_LAYERS } from './render-quality.js';
 import { rainAmount } from './building-detail.js';
 import { lamplight, daylight } from './light-field.js';
@@ -151,7 +153,7 @@ export function createTerrain(scene) {
   const mat=new THREE.MeshStandardNodeMaterial({roughness:.89});
   mat.emissiveNode=lamplight().mul(.68);
   mat.colorNode=groundColor();
-  mat.normalNode=normalize(cameraViewMatrix.mul(vec4(slope.x,1,slope.y,0)).xyz);
+  mat.normalNode=normalize(cameraViewMatrix.mul(vec4(normalWorldGeometry.add(vec3(slope.x,0,slope.y)),0)).xyz);
   mat.roughnessNode=mix(surface.b.mul(.48).add(.49),float(.33),damp.max(rainAmount.mul(.79)));
   mat.aoNode=surface.a.mul(.65).add(.35);
 
@@ -290,9 +292,19 @@ export function createTerrain(scene) {
     splatA.needsUpdate = true; water.track(a);
   }
 
-  function shape(state) { // Navigation remains at the plane of the bank.
-    water.reset();fieldKey='';
-    const pos = geo.attributes.position; for (let i = 0; i < pos.count; i++) pos.setY(i, 0); pos.needsUpdate = true;
+  let grid=null,gradeVersion=-1;
+  const gradeAt=(x,z)=>elevation(grid,x,z);
+  function grade(state){
+    if(gradeVersion===state.navVersion || (!grid && !state.map.rise))return;
+    gradeVersion=state.navVersion;
+    grid=heightGrid(state.map);
+    const pos=geo.attributes.position;
+    for(let i=0;i<pos.count;i++)pos.setY(i,grid?grid[i]:0);
+    pos.needsUpdate=true;
+    geo.computeVertexNormals();geo.computeBoundingSphere();
+  }
+  function shape(state) {
+    water.reset();fieldKey='';gradeVersion=-1;grade(state);
   }
 
 
@@ -312,5 +324,5 @@ export function createTerrain(scene) {
     }
     materials.stream(cam,height,low,ultra,splatA.image.data,splatB.image.data,now);
   }
-  return { water, materials, soilMat, stream, footprint, ground, skirt, dio, cliff, duneMat, paint, paintCanals, shape, load, setTime(t){uTime.value=t;},setDetail(on){uDetail.value=on?1:0;} };
+  return { water, materials, soilMat, stream, footprint, ground, skirt, dio, cliff, duneMat, paint, paintCanals, shape, grade, gradeAt, load, setTime(t){uTime.value=t;},setDetail(on){uDetail.value=on?1:0;} };
 }

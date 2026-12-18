@@ -656,8 +656,10 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
     </div>
     <div id="diffRow">
       <div class="sk-grid">
-        <div><h4>Map</h4><div id="mapPick" role="group" aria-label="Map"></div><p id="mapNote"></p></div>
-        <canvas id="mapPrev" width="192" height="192" aria-label="Map preview"></canvas>
+        <div><h4>Map</h4><div id="mapPick" role="group" aria-label="Map"></div><p id="mapNote"></p>
+        <div class="seedRow"><label>Seed <input type="number" id="landSeed" min="0" max="4294967295" step="1" required></label>
+        <button id="applySeed" class="ghostbtn">Apply</button><button id="editLand" class="ghostbtn">Map workshop</button></div></div>
+        <canvas id="mapPrev" width="384" height="384" aria-label="Map preview"></canvas>
       </div>
       <h4>Rival lords</h4><div id="rivalPick"></div>
       <label id="ffaRow"><input type="checkbox" id="ffaBox"> Every lord for himself: the rivals fight each other too</label>

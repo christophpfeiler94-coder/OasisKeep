@@ -21,7 +21,8 @@ import { tradePrice, getPopularityBreakdown } from './economy.js';
 import { getWaveInfo, FORMATIONS, STANCES, RALLY_BUILDINGS, engineersOf, siegeBuilds, HOWDAH } from './military.js';
 import { researchInfo, arkInfo, hasArk, roman, studySpeed } from './research.js';
 import { getAIInfo, DIFFICULTIES, lordName } from './enemy-ai.js';
-import { MAPS } from './maps.js';
+import { skirmishMaps } from './maps.js';
+import { workshop } from './ui-workshop.js';
 import { repairInfo, damaged, wonderInfo, WONDER, answer, ROUTES, CARAVAN_MAX, routeGold } from './realm.js';
 import { traitOf, TRAITS } from './enemy-ai.js';
 import {
@@ -845,8 +846,21 @@ export function createUI(app) {
   $('againSameBtn').onclick = () => app.restart(app.seed);
   // skirmish setup (only before the game has begun: the lords are set up with the map)
   const DIFF_IDS = Object.values(DIFFICULTIES).filter((d) => !d.campaign).map((d) => d.id);
+  $('applySeed').onclick=()=>{
+    if(!$('landSeed').reportValidity())return;
+    app.restart($('landSeed').valueAsNumber,true);drawPreview();
+    $('startNote').textContent='Seed applied.';
+  };
+  $('landSeed').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();$('applySeed').click();}};
+  $('editLand').onclick=()=>workshop(app,chart=>{
+    const sk=app.skirmish;
+    const rivals=chart.slots.slice(1).map((_,i)=>sk.rivals[i]||sk.rivals.at(-1));
+    app.setSkirmish({map:'workshop',chart,rivals},chart.seed);
+    renderDiff();$('startNote').textContent='Your map is ready.';
+  });
   function renderDiff() {
     const sk = app.skirmish, box = $('mapPick'); if (!box) return;
+    const MAPS=skirmishMaps(sk.chart);
     box.innerHTML = Object.entries(MAPS).map(([id, m]) => `<button class="mapc${id === sk.map ? ' on' : ''}" data-m="${id}" aria-pressed="${id === sk.map}"><b>${m.name}</b><small>Up to ${m.rivals} rival${m.rivals > 1 ? 's' : ''}</small></button>`).join('');
     for (const b of box.children) b.onclick = () => { app.setSkirmish({ map: b.dataset.m }); renderDiff(); };
     const M = MAPS[sk.map]; $('mapNote').textContent = M.blurb;
@@ -872,8 +886,10 @@ export function createUI(app) {
   }
   function drawPreview() { // the chosen map from above, with each lord's keep
     const c = $('mapPrev'); if (!c) return; const g = c.getContext('2d'), s = S(), t = s.map.terrain, k = c.width / MAP_W;
+    $('landSeed').value=app.seed;
+    if(s.mapId==='frontier')$('mapNote').textContent=s.mapName+' · Change the seed for another landscape.';
     for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) { g.fillStyle = s.map.ore && s.map.ore[y * MAP_W + x] ? ORE_COL : MCOL[t[y * MAP_W + x]] || MCOL[0]; g.fillRect(x * k, y * k, k + 0.5, k + 0.5); }
-    for (const L of s.lords) { g.fillStyle = lordColor(s, L.owner); g.strokeStyle = '#1a1208'; g.lineWidth = 1.5; g.beginPath(); g.arc((L.x + 1.5) * k, (L.y + 1.5) * k, 5, 0, 6.283); g.fill(); g.stroke(); }
+    for (const L of s.lords) { g.fillStyle = lordColor(s, L.owner); g.strokeStyle = '#1a1208'; g.lineWidth = k; g.beginPath(); g.arc((L.x + 1.5) * k, (L.y + 1.5) * k, 3.2*k, 0, 6.283); g.fill(); g.stroke(); }
   }
   // How to Play in tabs
   for (const b of document.querySelectorAll('#helpTabs button')) b.onclick = () => { for (const o of document.querySelectorAll('#helpTabs button')) { const on = o === b; o.classList.toggle('on', on); o.setAttribute('aria-selected', String(on)); $('help-' + o.dataset.t).classList.toggle('hidden', !on); } };
