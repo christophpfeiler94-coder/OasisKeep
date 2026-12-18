@@ -2068,7 +2068,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if(group==='nature')return instOf(palms,rocks,flora);
     if(group==='buildings')return [...bRecs.values()].map(r=>r.mesh).concat(civic.meshes,
       instOf(atmosphere.lamp,atmosphere.glass,atmosphere.halo,walls,arms,palCore,palArm,wallFloor,
-        mWalls,storeInst,canalI,fieldSoil,fieldYard,fieldTop,fieldWheat,teaSoil,teaBush));
+        mWalls,storeInst,canalI,fieldSoil,fieldYard,fieldTop,fieldWheat,teaSoil,teaBush,teaProp,grovePalm,groveDates));
     if(group==='people'){
       const units=instOf(uInst,discs,shadowBlobs,carry,carryP,bars,rings,markers,headpiece,feathers);
       eachUnitInst(I=>{if(I.n)units.push(I.mesh);});

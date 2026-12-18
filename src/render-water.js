@@ -191,7 +191,23 @@ function createSurface(time,banks,bed,sand,reflection,target,patch,impulses,cont
   const reflected=mix(sky,mirror,reflection.mul(smoothstep(.002,.042,room)));
   mat.emissiveNode=reflected.mul(f).add(lamplight().mul(.25));
   mat.opacityNode=smoothstep(-.078,.075,swash);
-  return mat;
+  // Keep the same displaced silhouette and impact field even on Low. One
+  // advected normal and one bed sample replace the full optical paths.
+  const lean=new THREE.MeshLambertNodeMaterial({transparent:true,depthWrite:false,alphaTest:.002});
+  const q=normalMap.sample(p.mul(.48).sub(time.mul(vec2(.037,.014))));
+  const wobble=q.rg.sub(.5).mul(.17).mul(fine).add(impacts.rg.sub(128/255).mul(.82));
+  const sn=waterNormal(wobble);
+  const edge=width.add(q.b.sub(.49).mul(.067));
+  const shallow=exp(edge.max(0).mul(-1.07));
+  const mineral=bed.sample(p.add(wobble.mul(.52)).mul(.82)).rgb.mul(vec3(.74,1.08,1.12));
+  const tint=mix(vec3(.012,.139,.174),mineral,shallow);
+  const glint=dielectric(sn,V);
+  lean.positionNode=mat.positionNode;
+  lean.normalNode=viewNormal(sn);
+  lean.colorNode=tint.mul(contactShade.mul(.63).oneMinus()).mul(glint.oneMinus());
+  lean.emissiveNode=vec3(.44,.62,.78).mul(glint).mul(daylight.mul(.91).add(.09));
+  lean.opacityNode=smoothstep(-.08,.085,edge);
+  return {mat,lean};
 }
 
 export function createWater(scene,time,banks,bed,sand) {
@@ -216,8 +232,9 @@ export function createWater(scene,time,banks,bed,sand) {
         stains[k]=Math.max(stains[k],weight*255*Math.max(0,1-d));
       }
   }
-  const mat=createSurface(time,banks,bed,sand,reflection,target,patch,impulses,contacts);
+  const {mat,lean}=createSurface(time,banks,bed,sand,reflection,target,patch,impulses,contacts);
   const mesh=new THREE.Mesh(new THREE.BufferGeometry(),mat);
+  function setDetail(on){mesh.material=on?mat:lean;}
   mesh.name='Oasis and canals';mesh.receiveShadow=true;mesh.visible=false;
   mesh.userData.noMirror=true;mesh.renderOrder=1;scene.add(mesh);
   const point=new THREE.Vector3(), tiles=[];
@@ -306,5 +323,5 @@ export function createWater(scene,time,banks,bed,sand) {
     ripples.advance(0);impulses.needsUpdate=true;
   }
   reset();
-  return {mesh,paint,track,target,reset,ripples,beginContacts,contact,endContacts,splash:ripples.splash,get captures(){return captures;}};
+  return {mesh,paint,track,target,reset,ripples,setDetail,beginContacts,contact,endContacts,splash:ripples.splash,get captures(){return captures;}};
 }

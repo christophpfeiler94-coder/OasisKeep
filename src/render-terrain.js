@@ -204,6 +204,23 @@ export function createTerrain(scene) {
     rainAmount.mul(.08).add(.132),pool);
   mat.aoNode=surface.a.mul(.65).add(.35).mul(sky);
 
+  // Low uses a separate shader. Setting relief strength to zero on the
+  // full material still fetches three colour and three surface samples
+  // per patch, and leaves the view-dependent puddle graph in the program.
+  // Keep the banks, footprints, moving light and every painted material.
+  const plain=new THREE.MeshLambertNodeMaterial();
+  plain.colorNode=Fn(()=>{
+    const grain=n1.mul(.18).add(nm.mul(.18)).add(.82);
+    const drift=n2.sub(.5).mul(.028);
+    const tap=key=>T[key].sample(p.div(uvScale[key]).add(drift)).rgb;
+    const c=tap('sand').mul(ridge.r.mul(.19).add(.92)).toVar();
+    for(const [key,e] of coats)c.assign(mix(c,tap(key),e));
+    const mud=mix(c.mul(.64),T.water.sample(p.mul(.82)).rgb.mul(.79),smoothstep(-.21,.06,B.a.sub(.5).mul(8)));
+    c.assign(mix(c,mud,damp));
+    return vec4(footprint.shade(c,suv,n,landW).mul(grain).mul(groundWetness.mul(.25).oneMinus()),1);
+  })();
+  plain.emissiveNode=lamplight().mul(.68);
+
   // The foot of a dune meets exactly the same world-space sand pattern.
   const duneMat=new THREE.MeshStandardNodeMaterial({roughness:.9});
   duneMat.colorNode=sandColour.mul(nm.mul(.24).add(.88)).mul(rainAmount.mul(.18).oneMinus());
@@ -372,5 +389,10 @@ export function createTerrain(scene) {
     materials.stream(cam,height,low,ultra,splatA,splatB,now);
   }
   return { water, materials, soilMat, stream, footprint, ground, skirt, dio, cliff, duneMat, paint, paintCanals, shape, grade, gradeAt, load,
-    setTime(t){uTime.value=t;},setDetail(on,parallax=on){uDetail.value=on?1:0;uRelief.value=on&&parallax?1:0;} };
+    setTime(t){uTime.value=t;},setDetail(on,parallax=on){
+      ground.material=on?mat:plain;
+      water.setDetail(on);
+      materials.setDetail(on);
+      uDetail.value=on?1:0;uRelief.value=on&&parallax?1:0;
+    } };
 }

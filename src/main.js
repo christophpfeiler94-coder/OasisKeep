@@ -234,7 +234,10 @@ async function boot() {
   }
   function loop(now) {
     requestAnimationFrame(loop);
-    const real = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
+    const elapsed = Math.max(0, (now - last) / 1000);
+    // Bound simulation catch-up independently from the presented frame
+    // counter. Otherwise the HUD shows a minimum of 10 FPS on slow devices.
+    const real = Math.min(0.1, elapsed); last = now;
     const s = app.state;
     const online = app.net.playing, pace = online ? app.net.speed : app.overlayOpen() ? 0 : app.speed; // an online battle does not stop for a menu
     if (online) { const t0 = performance.now(); guard('online', () => app.net.frame(real)); simMs += performance.now() - t0; if (app.state !== s) return; }
@@ -261,7 +264,7 @@ async function boot() {
     guard('input', () => app.photo.active ? app.photo.frame(real) : app.input.frame(real));
     guard('render', () => R.frame(s, !pace || s.over ? 0 : real * Math.min(2, pace), real, online ? app.net.battle.acc : acc));
     uiT += real; if (uiT > 0.15) { uiT = 0; guard('ui', () => { app.ui.update(); app.menu.updateHUD(); app.audio.frame(s, R.cam, s.over ? 0 : pace); app.lord.tick(s); }); }
-    frames++; fpsT += real;
+    frames++; fpsT += elapsed;
     if (fpsT >= 1) { app.fps = frames / fpsT; app.ui.setFps(`${Math.round(app.fps)} fps · ${+R.pixelRatio.toFixed(3)}× · sim ${(simMs / frames).toFixed(1)} ms${R.lowQuality ? ' · low quality' : ''}`); frames = 0; fpsT = 0; simMs = 0; }
   }
   requestAnimationFrame(loop);

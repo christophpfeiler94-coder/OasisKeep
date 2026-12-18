@@ -50,6 +50,14 @@ export function createMaterials() {
     // Maintain one binding per semantic layer even if two neutral tiles match.
     textures[name].mergeable=false;
   }
+  let detail=true;
+  function setDetail(on){
+    detail=on;
+    for(const tx of Object.values(previews)){
+      const taps=on?16:2;
+      if(tx.anisotropy!==taps){tx.anisotropy=taps;tx.needsUpdate=true;}
+    }
+  }
   async function loadSmall(name) {
     try {
       return albedo(await loader.loadAsync(filepath(name,'-small')));
@@ -71,6 +79,7 @@ export function createMaterials() {
     maps.fill(128,SIDE*SIDE*4*layers);
     await Promise.all(TERRAIN_LAYERS.map(async (name,i)=>{
       const tx=previews[name]=await loadSmall(name);
+      if(!detail)tx.anisotropy=2;
       const old=textures[name].value;textures[name].value=tx;old.dispose();
       const start=i*SIDE*SIDE*4;
       if(!tx.isDataTexture) {
@@ -137,7 +146,7 @@ export function createMaterials() {
     return surface.sample(uv).depth(i.shiftRight(int(2)).add(int(layers)))
       .grad(dx,dy).element(i.bitAnd(int(3)));
   }
-  return {textures,load,props,height,stream,prefetch,
+  return {textures,load,props,height,stream,prefetch,setDetail,
     get ready(){return loaded;},
     get stats(){return {budget,active:[...full.keys()],queued:[...pending.keys()],missing:[...misses]};}};
 }
