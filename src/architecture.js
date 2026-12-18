@@ -161,7 +161,11 @@ export function reservoir(lo = false) {
     round(white, 0, .77, 0, .073, .064, 8, .164), round(tile, 0, .834, 0, .17, .021),
     round(gold, 0, .855, 0, .054, .052, 8, .022));
   if (!lo) {
-    for (let n = 0; n < 4; n++) p.push(round(white, 0, .539 + n * .062, 0, .083, .013));
+    for (let n = 0; n < 4; n++) {
+      p.push(round(white, 0, .539 + n * .062, 0, .083, .013));
+      p.push(...turn([block(gold,.116,.844,0,.097,.012,.044),
+        block(gold,.116,.854,.021,.097,.019,.008),block(gold,.116,.854,-.021,.097,.019,.008)],0,0,n*pi/2));
+    }
     for (let i = 0; i < 8; i++) {
       const a = i * pi / 4;
       p.push(block(blue, .45 * Math.cos(a), .478, .45 * Math.sin(a), .31, .004, .31, [0, -a + pi / 4, 0]));

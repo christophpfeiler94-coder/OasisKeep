@@ -286,9 +286,107 @@ def birds():
     rod('f1b347',(0,0,-.009),(0,0,.009),.069,12)
     export('ball')
 
+def shore():
+    """Rounded fractured rocks, cattail stands and small floating lilies."""
+    import random
+    rng=random.Random(741852)
+    tau=2*PI
+    def stone(tint,x,y,h,sx,sy,sz,a,detail,seed):
+        # Exposed planes and eroded corners, gently tilted bedding.
+        obj=ball(tint,(x,y,h),(sx,sy,sz),(.12*math.sin(seed),.18*math.cos(seed),a),detail)
+        for vert in obj.data.vertices:
+            u,v,z=vert.co
+            bend=.12*math.sin(2.5*v+seed)+.06*math.sin(3*u+v-1.6*seed)
+            def shoulder(t):return math.copysign(abs(t)**.77,t)
+            xx=shoulder(u)*(1+bend*.6)+z*.06
+            yy=shoulder(v)*(1-bend*.41)-u*.055
+            zz=min(shoulder(z)+bend*.82,.83+u*.14-v*.095)
+            zz=min(zz,.94-xx*.33-yy*.22)
+            vert.co=(xx,yy,zz)
+    palette=['a39173','b39c82','908578','b0a18a','a89987','86817d','927960']
+    for group in range(3):
+        cluster=[(0,0,.026,.29,.238,.255),( .25,-.145,.009,.145,.12,.115),(-.24,.105,.0,.177,.105,.096)]
+        if group==1:cluster=[(-.058,.01,.006,.32,.195,.162),(.14,.155,.028,.162,.13,.159),(-.232,-.14,.005,.14,.12,.072)]
+        if group==2:cluster=[(.03,.094,.0,.22,.21,.181),(.069,-.186,.0,.216,.16,.132),(-.201,.008,.0,.134,.112,.099)]
+        for lod in [False,True]:
+            for i,(x,y,h,sx,sy,sz) in enumerate(cluster):
+                stone(palette[(i+2*group)%7],x,y,h,sx,sy,sz,.17+.5*group+i*1.1,1 if lod else (3 if i==0 else 2),group*53+i)
+            if not lod:
+                for i in range(9):
+                    a=tau*i/9+(.33*rng.random())
+                    r=.255+.16*rng.random()
+                    b=.027+.047*rng.random()
+                    stone(rng.choice(palette),math.cos(a)*r,math.sin(a)*r,0,b,b*.68,b*rng.uniform(.51,.91),a*4,1,a)
+            export('bank'+str(group)+('Far' if lod else ''))
+    for stand in range(2):
+        for lod in [False,True]:
+            # Folded, tapering leaves with an almost vertical spine and an
+            # outward-bending tip. Stagger crowns instead of flat billboards.
+            rng.seed(109+stand)
+            for i in range(19 if lod else 53):
+                angle=i*2.39996323+rng.random()*.61
+                u,v=math.cos(angle),math.sin(angle)
+                r=.018+rng.random()**.7*.125
+                x,y=u*r,v*r
+                h=rng.uniform(.37,.79)*(1-.9*r)*(.82 if stand else 1.0)
+                spread=.67*r+.07+rng.random()*.11
+                width=(.016 if lod else .011)*rng.uniform(.74,1.35)
+                tint=rng.choice(['64753b','728640','525d28','929d50','829544','647332','abb064','8c8a47'])
+                if i%10==0:tint='b19650'
+                verts=[];faces=[]
+                steps=3 if lod else 6
+                for j in range(steps+1):
+                    t=j/steps
+                    bow=t*t*(.5+t*.5)*spread
+                    twist=angle+.73*t
+                    w=width*(.96-t**3*.93)
+                    xx=x+u*bow+.011*math.sin(t*5+angle)
+                    yy=y+v*bow
+                    z=-.04+h*(t-(.15+r)*t**4)
+                    across=2 if lod else 3
+                    for k in range(across):
+                        sign=2*k/(across-1)-1
+                        off=.005 if abs(sign)<.3 else 0
+                        verts.append((xx-sign*math.sin(twist)*w+off*u,yy+sign*math.cos(twist)*w+off*v,z))
+                    if j:
+                        for k in range(across-1):
+                            start=(j-1)*across+k
+                            faces.append((start,start+1,start+1+across,start+across))
+                mesh('Sedge',verts,faces,tint)
+            for i in range(3 if stand else 5):
+                a=tau*i/5
+                x,y=math.cos(a)*.09,math.sin(a)*.09
+                end=(x*1.26,y*1.26,.46+.15*math.sin(a*2+1)+.14*(1-stand))
+                rod('8d8839',(x,y,-.035),end,.005,4,.004)
+                rod('6c431e',end,(end[0]+x*.07,end[1]+y*.07,end[2]+.08),.012,5,.008)
+                if not lod:rod('d4ac64',end,(end[0]+x*.09,end[1]+y*.09,end[2]+.107),.003,4,.001)
+            export('sedge'+str(stand)+('Far' if lod else ''))
+    for lod in [False,True]:
+        rng.seed(413)
+        for i in range(7):
+            a=i*2.4
+            x,y=math.cos(a)*(.07+.018*i),math.sin(a)*(.07+.018*i)
+            r=.055+rng.random()*.044
+            v=[(x,y,.0)]
+            k=8 if lod else 16
+            for j in range(k+1):
+                b=a+.14+(tau-.28)*j/k
+                v.append((x+r*math.cos(b),y+.9*r*math.sin(b),.005+.004*math.sin(b*4)))
+            mesh('Floating pad',v,[(0,j+1,j+2) for j in range(k)],['3c642d','60782b','537331'][i%3])
+        if not lod:
+            for i in range(13):
+                a=tau*i/13
+                u,v=math.cos(a),math.sin(a)
+                petal=[(0,0,.008),(.025*u-.01*v,.025*v+.01*u,.024),(.046*u,.046*v,.04+.02*(i%2)),(.025*u+.01*v,.025*v-.01*u,.024)]
+                mesh('Lotus petal',petal,[(0,1,2),(0,2,3)],'fff1e0' if i%2 else 'edb8aa')
+            ball('db9d34',(0,0,.026),(.017,.017,.024))
+        export('lotus'+('Far' if lod else ''))
+
+
 begin()
 lamp()
 baker()
 camel()
 birds()
+shore()
 OUT.write_text('// Generated from tools/blender-props.py\nexport default '+json.dumps(PARTS,separators=(',',':'))+';\n')

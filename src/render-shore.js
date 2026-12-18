@@ -1,0 +1,59 @@
+import * as THREE from 'three';
+import { Fn, positionWorld, positionLocal, positionGeometry, normalWorldGeometry, vec3, abs,
+  sin, cos, dot, mix, smoothstep, clamp, normalize, cameraViewMatrix, vec4 } from 'three/tsl';
+import { windForce } from './light-field.js';
+import { crafted } from './crafted.js';
+import { waves } from './render-water.js';
+
+// Sample the supplied scree in three projections. No stretched triangles on
+// vertical faces. The damp margin follows the water's oscillating surface.
+function stoneMaterial(textures,time) {
+  const mat=new THREE.MeshStandardNodeMaterial({vertexColors:true});
+  const p=positionWorld;
+  const w=abs(normalWorldGeometry).pow(4);
+  const a=w.div(w.x.add(w.y).add(w.z));
+  const strata=p.mul(.46);
+  const grain=textures.rock.sample(strata.zy).rgb.mul(a.x)
+    .add(textures.rock.sample(strata.xz).rgb.mul(a.y)).add(textures.rock.sample(strata.xy).rgb.mul(a.z));
+  const mineral=dot(grain,vec3(.27,.63,.1));
+  const wet=smoothstep(.02,.102,p.y.sub(waves(p.xz,time,0).z.mul(.033)).add(mineral.mul(.037))).oneMinus();
+  const scratch=sin(p.y.mul(103).add(p.x.mul(11)).add(sin(p.z.mul(21))).add(mineral.mul(4)));
+  const brightness=clamp(mineral.mul(1.3).add(.6).add(scratch.mul(.058)),.51,1.51);
+  mat.colorNode=mix(vec3(1),vec3(.39,.46,.47),wet).mul(brightness);
+  mat.roughnessNode=clamp(wet.mul(-.53).add(.84).add(mineral.sub(.36).mul(.23)),.22,.96);
+  const grainSlope=grain.rg.sub(vec3(.43,.303,0).xy).mul(.115);
+  mat.normalNode=normalize(cameraViewMatrix.mul(vec4(normalWorldGeometry.add(vec3(grainSlope.x,0,grainSlope.y)),0)).xyz);
+  return mat;
+}
+function reedMaterial(time) {
+  const mat=new THREE.MeshStandardNodeMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.65});
+  const rise=smoothstep(.02,.53,positionWorld.y);
+  mat.colorNode=mix(vec3(.34,.45,.25),vec3(1.14,1.15,.84),rise);
+  mat.positionNode=Fn(()=>{
+    const p=positionLocal.toVar(),h=positionGeometry.y.max(0);
+    const wave=sin(p.x.mul(1.2).add(p.z.mul(2.4)).sub(time.mul(2.7)));
+    const flutter=cos(p.z.mul(8.7).sub(time.mul(4.3))).mul(.029);
+    const bend=h.mul(h).mul(wave.mul(.13).add(.051).add(flutter)).mul(windForce);
+    p.addAssign(vec3(bend,bend.mul(-.22),bend.mul(.46)));
+    return p;
+  })();
+  return mat;
+}
+function lotusMaterial(time) {
+  const mat=new THREE.MeshStandardNodeMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.38});
+  mat.positionNode=Fn(()=>{
+    const p=positionLocal.toVar(),h=waves(p.xz,time,0).z.sub(.5).mul(.026);
+    p.y.addAssign(h);
+    return p;
+  })();
+  return mat;
+}
+export function createShore(scene,ChunkInst,textures,time,flora) {
+  const stone=stoneMaterial(textures,time),reed=reedMaterial(time),lotus=lotusMaterial(time);
+  for(const name of ['bank0','bank1','bank2','sedge0','sedge1','lotus']){
+    const rock=name.startsWith('bank');
+    const material=rock?stone:name==='lotus'?lotus:reed;
+    const mesh=flora[name]=new ChunkInst(scene,crafted(name),material,64,{cast:rock,receive:true});
+    mesh.setLod(crafted(name+'Far'),rock?19:25);
+  }
+}

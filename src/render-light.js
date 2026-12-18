@@ -18,6 +18,8 @@ export function plantMaterial(name, source, geo, tick) {
     map:source.map, vertexColors:source.vertexColors, color:source.color, alphaTest:source.alphaTest, side:source.side,
     normalMap:source.normalMap, normalScale:source.normalScale,
   });
+  // Sunlit blades should sit in the same value range as the grass underneath.
+  if (['grass','grassstrip','drygrass'].includes(name)) mat.color.multiply(new THREE.Color(.56,.59,.53));
   if (!geo.boundingBox) geo.computeBoundingBox();
   const top = Math.max(.02,geo.boundingBox.max.y);
   const amplitude = Math.min(.09,.044*top);

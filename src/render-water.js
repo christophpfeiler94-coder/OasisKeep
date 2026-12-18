@@ -77,7 +77,7 @@ export const waterNormal=slope=>normalize(vec3(slope.x,1,slope.y));
 export const viewNormal=N=>normalize(cameraViewMatrix.mul(vec4(N,0)).xyz);
 export const dielectric=(N,V)=>clamp(dot(N,V),0,1).oneMinus().pow(5).mul(.97963).add(.02037);
 
-function createSurface(time,banks,bed,sand,reflection,target,patch,impulses) {
+function createSurface(time,banks,bed,sand,reflection,target,patch,impulses,contacts) {
   const mat=liquid();
   mat.transparent=true;mat.depthWrite=false;mat.alphaTest=.002;
   const normalMap=texture(data(waveField(),256,true));
@@ -132,9 +132,11 @@ function createSurface(time,banks,bed,sand,reflection,target,patch,impulses) {
   const focal=causticA.add(causticB).sub(.57).mul(1.17).mul(daylight).mul(rainAmount.mul(.85).oneMinus());
   const lit=bottom.mul(vec3(.94,1.05,1.10)).mul(focal.mul(smoothstep(.01,.17,depth)).add(1));
   const water=mix(vec3(.008,.113,.154),vec3(.039,.285,.255),exp(depth.mul(-1.3)));
-  const body=mix(water,lit,through);
+  const contactShade=texture(contacts,p.div(world)).r;
+  const body=mix(water,lit,through).mul(contactShade.mul(.63).oneMinus());
   const scattered=impacts.a.mul(.68).add(a.a.sub(.5)).add(b.a.sub(.5));
-  const foam=smoothstep(.003,.052,swash.abs()).oneMinus().mul(smoothstep(-.16,.41,scattered)).mul(.42);
+  const fringe=contactShade.mul(contactShade.oneMinus()).mul(.87);
+  const foam=smoothstep(.003,.052,swash.abs()).oneMinus().mul(.42).add(fringe).mul(smoothstep(-.16,.41,scattered));
   mat.colorNode=mix(body,vec3(.76,.84,.74),foam).mul(f.oneMinus());
   mat.normalNode=viewNormal(N);
   mat.roughnessNode=clamp(float(.138).add(fine.oneMinus().mul(.135))
@@ -160,7 +162,22 @@ export function createWater(scene,time,banks,bed,sand) {
   const reflection=uniform(0);
   const ripples=createRipples(), impulses=data(ripples.pixels,ripples.size);
   const patch=uniform(new THREE.Vector3(0,0,1/ripples.side));
-  const mat=createSurface(time,banks,bed,sand,reflection,target,patch,impulses);
+  const sampleRate=8,width=MAP_W*sampleRate,rows=MAP_H*sampleRate;
+  const stains=new Uint8Array(width*rows);
+  const contacts=new THREE.DataTexture(stains,width,rows,THREE.RedFormat);
+  contacts.minFilter=contacts.magFilter=THREE.LinearFilter;contacts.needsUpdate=true;
+  const beginContacts=()=>stains.fill(0);
+  const endContacts=()=>{contacts.needsUpdate=true;};
+  function contact(x,y,radius,weight) {
+    const u=x*sampleRate-.5,v=y*sampleRate-.5,r=radius*sampleRate+1;
+    for(let j=Math.max(0,Math.floor(v-r));j<=Math.min(rows-1,v+r);j++)
+      for(let i=Math.max(0,Math.floor(u-r));i<=Math.min(width-1,u+r);i++){
+        const d=((i-u)**2+(j-v)**2)/(r*r);
+        const k=j*width+i;
+        stains[k]=Math.max(stains[k],weight*255*Math.max(0,1-d));
+      }
+  }
+  const mat=createSurface(time,banks,bed,sand,reflection,target,patch,impulses,contacts);
   const mesh=new THREE.Mesh(new THREE.BufferGeometry(),mat);
   mesh.name='Oasis and canals';mesh.receiveShadow=true;mesh.visible=false;
   mesh.userData.noMirror=true;mesh.renderOrder=1;scene.add(mesh);
@@ -196,6 +213,20 @@ export function createWater(scene,time,banks,bed,sand) {
     patch.value.set(ripples.x,ripples.z,1/ripples.side);
     if(ripples.advance(dt,near?rainAmount.value:0)) impulses.needsUpdate=true;
   }
+  // Oblique near plane in the reflected camera, as in Three's ReflectorNode.
+  // Suppress underwater rock faces and the submerged ends of reed stems.
+  const plane=new THREE.Plane(),clip=new THREE.Vector4(),q=new THREE.Vector4();
+  function clipToSurface(renderer) {
+    plane.setComponents(0,1,0,-level).applyMatrix4(view.matrixWorldInverse);
+    clip.set(plane.normal.x,plane.normal.y,plane.normal.z,plane.constant);
+    const m=view.projectionMatrix.elements;
+    q.set((Math.sign(clip.x)+m[8])/m[0],(Math.sign(clip.y)+m[9])/m[5],-1,(1+m[10])/m[14]);
+    const d=clip.dot(q);
+    if(Math.abs(d)<1e-6)return;
+    clip.multiplyScalar(1/d);
+    m[2]=clip.x;m[6]=clip.y;m[10]=clip.z+(renderer.coordinateSystem===THREE.WebGPUCoordinateSystem?0:1);m[14]=clip.w;
+    view.projectionMatrixInverse.copy(view.projectionMatrix).invert();
+  }
   const clipped = new THREE.Frustum(), vp = new THREE.Matrix4();
   let stamp = -1, prev = '', seen, init = false, failed = false, captures = 0;
   function paint(renderer, camera, terrain, now, pixels, revision) {
@@ -217,6 +248,7 @@ export function createWater(scene,time,banks,bed,sand) {
     view.copy(camera,false);view.position.y=2*level-camera.position.y;
     camera.getWorldDirection(point);point.y*=-1;
     view.up.set(0,-1,0);view.lookAt(point.add(view.position));view.updateMatrixWorld();
+    clipToSurface(renderer);
     const hidden=[],old=renderer.getRenderTarget();
     for(const obj of scene.children) if(obj.visible && (obj===terrain.ground || obj===terrain.skirt ||
       obj===terrain.dio || obj===terrain.cliff || obj.material?.depthTest===false || obj.userData.noMirror)){
@@ -235,5 +267,5 @@ export function createWater(scene,time,banks,bed,sand) {
     ripples.advance(0);impulses.needsUpdate=true;
   }
   reset();
-  return {mesh,paint,track,target,reset,ripples,splash:ripples.splash,get captures(){return captures;}};
+  return {mesh,paint,track,target,reset,ripples,beginContacts,contact,endContacts,splash:ripples.splash,get captures(){return captures;}};
 }

@@ -1,10 +1,8 @@
-import { daylight } from './light-field.js';
+import { fountainMaterial, fountainGeometry, civicWater } from './render-fountain.js';
 import { construction } from './street-life.js';
-import { waves, liquid, dielectric, waterNormal, viewNormal } from './render-water.js';
 import { masonryMaterial } from './building-detail.js';
 import { shelterBake } from './occlusion.js';
 import * as THREE from 'three';
-import { cameraPosition, positionWorld, vec3, mix, smoothstep, length } from 'three/tsl';
 import { merge, BUILDING_H } from './render-models.js';
 import { BUILDINGS, MAP_W, MAP_H } from './defs.js';
 import { CONDUITS, DEPOTS, tankCapacity } from './water.js';
@@ -17,25 +15,9 @@ const DIRECTIONS = [[1,0,0], [0,-1,TURN], [-1,0,2*TURN], [0,1,-TURN]];
 const at = (s, x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? s.buildings.get(s.map.occ[y * MAP_W + x]) : null;
 const make = { paving, kerb, pier, span, chute, stopEnd, reservoir, frontage, gardenPot, shadeCanopy, finial, stanchion,
   balustrade: lo => frontage(lo,true), pavilion: lo => shadeCanopy(lo,true), turret: lo => finial(lo,true) };
-function civicWater(clock) {
-  // The channels share a world-space phase, so the water doesn't restart at
-  // a bend. Three's node compiler emits GLSL ES and WGSL from this material.
-  const mat = liquid();
-  const p = positionWorld, d = cameraPosition.sub(p), t = clock.mul(1.7);
-  const q = waves(p.xz.mul(2.7),t,smoothstep(3,19,length(d)).oneMinus());
-  const N=waterNormal(q.xy.mul(.73)),V=d.normalize();
-  mat.normalNode=viewNormal(N);
-  const f=dielectric(N,V);
-  const tile=mix(vec3(.018,.21,.23),vec3(.15,.43,.39),q.z.mul(.47).add(.19));
-  const gleam=mix(vec3(.13,.41,.62),vec3(.89,.82,.62),V.y.oneMinus());
-  mat.colorNode=tile.mul(f.oneMinus());
-  mat.emissiveNode=gleam.mul(f).mul(daylight.mul(.91).add(.09));
-  return mat;
-}
-
 export function createCivicView(scene, ChunkInst, clock) {
   const pools = new Map(), surfaces = masonryMaterial();
-  const water = civicWater(clock);
+  const water = civicWater(clock,false), waters={water,basin:civicWater(clock,true),jet:fountainMaterial(clock)};
   function surface(parts) {
     const geo = merge(parts), a = geo.attributes;
     const mask = shelterBake(a.position.array, a.normal.array, Uint32Array.from({ length:a.position.count }, (_,i)=>i));
@@ -44,9 +26,9 @@ export function createCivicView(scene, ChunkInst, clock) {
   }
   function pool(key) {
     if (pools.has(key)) return pools.get(key);
-    const wet = key === 'water';
-    const geo = wet ? new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2) : surface(make[key](false));
-    const set = new ChunkInst(scene, geo, wet ? water : surfaces, 32, {
+    const wet = !!waters[key];
+    const geo = key==='jet'?fountainGeometry():wet ? new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2) : surface(make[key](false));
+    const set = new ChunkInst(scene, geo, wet ? waters[key] : surfaces, 32, {
       cast: !wet && key !== 'paving' && key !== 'kerb', receive: true,
     });
     if (!wet) set.setLod(surface(make[key](true)));
@@ -142,7 +124,13 @@ export function createCivicView(scene, ChunkInst, clock) {
       else if (b.type === 'reservoir') {
         const x = b.x + 1, z = b.y + 1;
         put('reservoir',x,0,z);
-        if (b.stored > 0) put('water',x,.49+.237*b.stored/tankCapacity(b),z,0,1.49,1,1.49);
+        if (b.stored > 0) {
+          const y=.49+.237*Math.min(1,b.stored/tankCapacity(b)), h=.862-y;
+          const horizontal=Math.sqrt(h/.23);
+          put('basin',x,y,z,0,1.49,1,1.49);
+          for(const [dx,dz,yaw] of DIRECTIONS)
+            put('jet',x+dx*.158,y,z+dz*.158,yaw,horizontal,h,1);
+        }
       }
       const progress=construction(b,s.time);
       if (b.w >= 2 && (stageOf(b) > 1 || b.development || b.wealth >= 56 || progress<1)) fittings(b, stageOf(b),progress);

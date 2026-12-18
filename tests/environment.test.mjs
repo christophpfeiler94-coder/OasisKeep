@@ -74,3 +74,19 @@ test('all eight supplied maps are identified and distinguish native size from co
     }
   }
 });
+
+import models from '../assets/models/crafted.js';
+test('every riverbank prop has two valid meshes and fewer triangles at distance',()=>{
+  function audit(name) {
+    const [palette,p,i]=models[name];
+    const vertices=Buffer.from(p,'base64'),indices=Buffer.from(i,'base64');
+    assert.ok(vertices.length>0 && vertices.length%7===0,name);
+    assert.ok(indices.length>0 && indices.length%6===0,name);
+    assert.ok(palette.every(hex=>/^[0-9a-f]{6}$/.test(hex)),name);
+    for(let n=6;n<vertices.length;n+=7) assert.ok(vertices[n]<palette.length,name);
+    for(let n=0;n<indices.length;n+=2) assert.ok(indices.readUInt16LE(n)<vertices.length/7,name);
+    return indices.length/6;
+  }
+  for(const name of ['bank0','bank1','bank2','sedge0','sedge1','lotus'])
+    assert.ok(audit(name)>audit(name+'Far'),name);
+});

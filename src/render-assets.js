@@ -192,11 +192,8 @@ const PROP_SPECS = {
   scrubpatch:  { file: 'fsaltbush',   width: 1.3 },   // River Saltbush, a low silver-green patch
   grass:       { file: 'fgrass',      height: 0.55 }, // three Marram grass tufts (Megascans)
   grassstrip:  { file: 'fgrassstrip', height: 0.42 }, // a wider Marram tuft
-  reeds:       { file: 'freeds',      height: 1.0 } , // a clump of Giant Reed (Megascans)
-  cattails:    { file: 'fcattails',   height: 0.7 },  // a smaller Giant Reed stand
   deadtree:    { file: 'fdeadtree',   height: 1.5 },  // Dead Tree (Megascans)
   skeleton:    { file: 'fskull',      width: 0.32 },  // bleached cow skull, half in the sand (Megascans)
-  shorerocks:  { file: 'fshorerock',  width: 1.0 },   // the desert rock without its ground patch, half under water
   drygrass:    { file: 'fdrygrass',   height: 0.3 },  // golden grass tufts on the open sand (Megascans)
   naphthapot:  { file: 'naphthapot',  height: 0.4 },  // what catapults and trebuchets throw once Naphtha Pots is researched (ChatGPT concept -> Tripo)
   // Quixel Megascans from Fab (Standard License, use inside the game only; see the credits in the help panel), recoloured

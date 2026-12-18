@@ -23,6 +23,7 @@ import {
   BUILDING_H, TOWER_TOP, WALL_TINT, TEAM,
 } from './render-models.js';
 import { loadModels, getModel, getUnitModel, getProp, getCarry, getCampfire, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { createShore } from './render-shore.js';
 import { createTerrain } from './render-terrain.js';
 import { weatherFx } from './fxprefs.js';
 import { createVFX } from './render-vfx.js';
@@ -414,6 +415,7 @@ export function createRenderer(canvas) {
   let floraBuildings = -1;
   function rebuildFlora(state) {
     const t = state.map.terrain, tr = state.map.trees, occ = state.map.occ;
+    terrain.water.beginContacts();
     palms.begin(); rocks.begin(); if (flora) for (const k in flora) flora[k].begin();
     const at = (x, y) => (x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? t[y * MAP_W + x] : -1);
     const palmsNear = (x, y) => { let n = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (at(x + dx, y + dy) === TERRAIN.PALM) n++; return n; };
@@ -452,9 +454,21 @@ export function createRenderer(canvas) {
       } else if (flora && (t[i] === TERRAIN.FERTILE || t[i] === TERRAIN.SAND && wetNear(x, y)) && !occ[i] && h3 > 0.68 && !declined('props', 'grass')) { // grass tufts on the oasis ground and along the water
         const strip = flora.grassstrip && h1 < 0.35, I = strip ? flora.grassstrip : flora.grass;
         if (I) { const s = strip ? 0.75 + h2 * 0.35 : 0.8 + h2 * 0.55; I.put(I.next(), x + 0.2 + h2 * 0.6, 0, y + 0.2 + h1 * 0.6, h1 * 6.283, s, s * (strip ? 0.65 : 0.85 + h3 * 0.3), s); }
-      } else if (flora && t[i] === TERRAIN.WATER && !occ[i] && h3 >= 0.16 && h3 < 0.62 && shore(x, y) && !declined('props', 'reeds')) { // reeds and cattails in the shallows
-        const I = flora.cattails && h1 < 0.35 ? flora.cattails : flora.reeds;
-        if (I) { const s = 0.75 + h2 * 0.5; I.put(I.next(), x + 0.25 + h2 * 0.5, -0.12, y + 0.25 + h1 * 0.5, h2 * 6.283, s, s * (0.9 + h1 * 0.3), s); }
+      } else if (flora && t[i]===TERRAIN.WATER && !occ[i] && shore(x,y)) {
+        const px=x+.28+h2*.44, pz=y+.28+h1*.44, yaw=h2*6.283;
+        if (h3<.21 && !declined('props','shorerocks')) {
+          const I=flora['bank'+Math.min(2,Math.floor(h1*3))],s=.84+h2*.55;
+          I.put(I.next(),px,0,pz,yaw,s,s*(.74+.46*h1),s);
+          terrain.water.contact(px,pz,s*.36,1);
+        } else if (h3<.63 && !declined('props','reeds')) {
+          const I=flora[h1<.52?'sedge0':'sedge1'],s=.69+.54*h2;
+          I.put(I.next(),px,0,pz,yaw,s,s*(.85+.28*h1),s);
+          terrain.water.contact(px,pz,s*.23,.57);
+        } else if (h3>.92 && !declined('props','reeds')) {
+          const I=flora.lotus,s=.78+.38*h2;
+          I.put(I.next(),px,.027,pz,yaw,s,s,s);
+          terrain.water.contact(px,pz,s*.24,.34);
+        }
       } else if (flora && t[i] === TERRAIN.SAND && !occ[i] && h3 > 0.9 && h3 < 0.906 && !wetNear(x, y) && palmsNear(x, y) === 0 && freeAround(x, y)) { // now and then a dead tree or old bones on the open sand
         desertRelic(x + 0.5, y + 0.5, h1, h2);
       } else if (flora && t[i] === TERRAIN.SAND && !occ[i] && h3 > 0.955 && !declined('props', 'shrub')) { // decorative desert scrub
@@ -468,11 +482,10 @@ export function createRenderer(canvas) {
         const a = h2 * 6.283, k = 0.85 + h1 * 0.3, S = flora.palmstump, L = flora.palmlog;
         if (S) S.put(S.next(), x + 0.4, -0.02, y + 0.4, a, k, k * 1.7, k);
         L.put(L.next(), x + 0.4 + Math.cos(a) * 0.2 - Math.sin(a) * 0.4, 0, y + 0.4 - Math.sin(a) * 0.2 - Math.cos(a) * 0.4, a, 1, 0.55, 0.55);
-      } else if (flora && flora.shorerocks && t[i] === TERRAIN.WATER && !occ[i] && h3 < 0.16 && shore(x, y)) { // boulders standing in the shallows
-        const s = 0.7 + h1 * 0.45, I = flora.shorerocks; I.put(I.next(), x + 0.5, -0.16, y + 0.5, h2 * 6.283, s, s * (0.85 + h2 * 0.3), s);
       }
     }
     // world-edge rule: no scenery is placed past the edge of the world any more (outerScenery is kept but not called)
+    terrain.water.endContacts();
     palms.end(); rocks.end(); if (flora) for (const k in flora) flora[k].end();
     floraBuildings = state.buildings.size;
   }
@@ -551,12 +564,13 @@ export function createRenderer(canvas) {
     if (np) { const g = np.geo.clone(); g.translate(0, -0.2, 0); pots = new Inst(scene, g, np.mat, 32, { cast: true }); }
     if (getProp('palm')) { // nature props: any that loaded (a missing kind falls back in rebuildFlora)
       flora = {};
-      const caps = { palm: 700, palm2: 600, palmcluster: 400, rock: 1400, shrub: 900, shrub2: 900, drygrass: 700, grass: 900, grassstrip: 500, reeds: 500, cattails: 400, deadtree: 64, skeleton: 32 }; // capacity covers the world plus the scenery around it
-      const flat = { shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, reeds: 1, cattails: 1, skeleton: 1 }; // too low to cast a shadow worth its cost
-      for (const n in caps) { const pr = getProp(n); if (pr) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, caps[n], { cast: !flat[n], receive: n === 'rock' || n === 'skeleton' }); }
+      createShore(scene,ChunkInst,terrain.materials.textures,WIND,flora);
+      const caps = { palm: 700, palm2: 600, palmcluster: 400, rock: 1400, shrub: 900, shrub2: 900, drygrass: 700, grass: 900, grassstrip: 500, deadtree: 64, skeleton: 32 }; // capacity covers the world plus the scenery around it
+      const flat = { shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, skeleton: 1 }; // too low to cast a shadow worth its cost
+      for (const n in caps) { const pr = getProp(n); if (pr) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, caps[n], { cast: !flat[n], receive: true }); }
       const ore = getProp('orenode'); if (ore) flora.orenode = new ChunkInst(scene, ore.geo, ore.mat, 256, { cast: true, receive: true }); // iron ore deposits (state.map.ore)
-      for (const n of ['arch', 'scrubpatch', 'deadpalm', 'shorerocks']) { // Meshy nature props (see render-assets NATURE_SIZES)
-        const pr = getProp(n); if (pr && !declined('props', n)) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, n === 'arch' ? 32 : 400, { cast: n !== 'scrubpatch', receive: n === 'arch' || n === 'shorerocks' });
+      for (const n of ['arch', 'scrubpatch', 'deadpalm']) { // Meshy nature props (see render-assets NATURE_SIZES)
+        const pr = getProp(n); if (pr && !declined('props', n)) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, n === 'arch' ? 32 : 400, { cast: n !== 'scrubpatch', receive: n === 'arch' });
       }
       for (const n of ['ruinarch', 'ruinpillar', 'ruinfallen', 'ruinstairs', 'ruinwall', 'cliff', 'cliff2', 'bzpot', 'bzrug', 'bzbasket', 'bzcrate', 'bzsack', 'bzlamp', 'palmstump', 'palmlog']) {
         const pr = getProp(n); if (pr) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, n.startsWith('palm') ? 256 : 64, { cast: n !== 'bzrug', receive: true });
@@ -564,7 +578,7 @@ export function createRenderer(canvas) {
       if (terrain.duneMat && !declined('props', 'dune')) Object.keys(DUNE).forEach((n) => { flora[n] = new ChunkInst(scene, duneGeometry(DUNE[n], DUNE_SEED[n]), terrain.duneMat, 200, { cast: false, receive: true }); });
       mapVersionSeen = -1; // repaint flora with the new props
       // thin-leaved plants lose some frond width when simplified, so they switch only far off, where they are a few pixels
-      const FOLIAGE = { palm: 1, palm2: 1, palmcluster: 1, shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, reeds: 1, cattails: 1, deadtree: 1, scrubpatch: 1, deadpalm: 1 };
+      const FOLIAGE = { palm: 1, palm2: 1, palmcluster: 1, shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, deadtree: 1, scrubpatch: 1, deadpalm: 1 };
       buildPropLods().then(() => { for (const n in flora) { const pr = getProp(n); if (pr && pr.lo && flora[n].setLod) flora[n].setLod(pr.lo, FOLIAGE[n] ? 55 : null); } })
         .catch((e) => console.warn('prop LOD unavailable', e));
     }
