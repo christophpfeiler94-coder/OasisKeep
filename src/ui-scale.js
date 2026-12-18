@@ -31,7 +31,7 @@ export function interfaceScale(){
   if(typeof ResizeObserver!=='undefined'){
     const bars=['recruit','build','combat'].map($);
     const resize=new ResizeObserver(()=>{
-      const top=$('top').offsetHeight;
+      const top=$('top')?.offsetHeight;
       if(top)root.style.setProperty('--top',top+'px');
       const dock=Math.max(...bars.map(b=>b.offsetHeight));
       if(dock)root.style.setProperty('--dock',dock+'px');

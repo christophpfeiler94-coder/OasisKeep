@@ -3,7 +3,7 @@ import { heightGrid, elevation } from './elevation.js';
 import { normalWorldGeometry } from 'three/tsl';
 import { TERRAIN_LAYERS } from './render-quality.js';
 import { rainAmount } from './building-detail.js';
-import { lamplight, daylight } from './light-field.js';
+import { lamplight, daylight, localLight } from './light-field.js';
 import { createWater } from './render-water.js';
 import { createFootprint } from './render-ground.js';
 // Tileable terrain materials blended by two control maps, one texel per tile.
@@ -151,11 +151,12 @@ export function createTerrain(scene) {
   const blend=coats.reduce((k,[,e])=>k.mul(e.mul(e.oneMinus()).mul(2).oneMinus()),float(1));
   const slope=mapN.mul(blend).add(swells.add(engraving).add(crest).mul(sandW)).mul(uDetail);
   const mat=new THREE.MeshStandardNodeMaterial({roughness:.89});
-  mat.emissiveNode=lamplight().mul(.68);
+  const {sky,bounce}=localLight();
+  mat.emissiveNode=lamplight().mul(.68).add(bounce.mul(vec3(.31,.22,.13)));
   mat.colorNode=groundColor();
   mat.normalNode=normalize(cameraViewMatrix.mul(vec4(normalWorldGeometry.add(vec3(slope.x,0,slope.y)),0)).xyz);
   mat.roughnessNode=mix(surface.b.mul(.48).add(.49),float(.33),damp.max(rainAmount.mul(.79)));
-  mat.aoNode=surface.a.mul(.65).add(.35);
+  mat.aoNode=surface.a.mul(.65).add(.35).mul(sky);
 
   // The foot of a dune meets exactly the same world-space sand pattern.
   const duneMat=new THREE.MeshStandardNodeMaterial({roughness:.9});

@@ -1,30 +1,113 @@
 import * as THREE from 'three';
-import { texture, positionWorld, vec2, vec3, uniform, smoothstep } from 'three/tsl';
+import { texture, positionWorld, normalWorldGeometry, vec2, vec3, uniform, smoothstep, mix, clamp, float, dot } from 'three/tsl';
 import { MAP_W, MAP_H } from './defs.js';
+import { PROBE_BASE, PROBE_STEP, surfaces } from './irradiance.js';
 
-// A shared irradiance map, so hundreds of street lights cost one lookup.
-// The campfire and two nearest sources also cast real per-pixel point light.
-const scale = 4, w = MAP_W*scale, h = MAP_H*scale;
-const pixels = new Uint8Array(w*h), torch = new THREE.DataTexture(pixels,w,h,THREE.RedFormat);
-torch.magFilter = THREE.LinearFilter; torch.minFilter = THREE.LinearFilter; torch.needsUpdate = true;
-export const lanternPower = uniform(0);
-export const windForce = uniform(1);
-export const daylight = uniform(1);
+// Keep one texture binding even on fully layered WebGL 2 terrain. The upper
+// block holds the four-texel-per-tile lightmap, followed by two rows of four
+// slices for local irradiance / sky access and bent normals / occluder depth.
+const scale=4,w=MAP_W*scale,h=MAP_H*scale,ht=h+2*MAP_H;
+const pixels=new Uint8Array(w*ht*4);
+const field=new THREE.DataTexture(pixels,w,ht,THREE.RGBAFormat);
+field.magFilter=field.minFilter=THREE.LinearFilter;
+field.needsUpdate=true;
+const map=texture(field);
+export const lanternPower=uniform(0);
+export const windForce=uniform(1);
+export const daylight=uniform(1);
+export const irradiancePower=uniform(0);
+const bounceTint=uniform(new THREE.Color(1,1,1));
+const res=vec2(w,ht);
+const cell=vec2(MAP_W,MAP_H);
+export const topUV=p=>clamp(p.mul(scale),vec2(.5),vec2(w-.5,h-.5)).div(res);
 export function lamplight() {
-  const map = texture(torch,positionWorld.xz.div(vec2(MAP_W,MAP_H))).r;
-  const amplitude = map.mul(lanternPower).mul(smoothstep(.72,2.1,positionWorld.y).oneMinus());
+  const lamps=map.sample(topUV(positionWorld.xz)).r;
+  const amplitude=lamps.mul(lanternPower).mul(smoothstep(.72,2.1,positionWorld.y).oneMinus());
   return vec3(.34,.107,.023).mul(amplitude);
 }
+export function localLight(){
+  // Move the lookup towards the facing hemisphere so a shaded wall never
+  // samples the bright roof or the next street through a thin wall.
+  const n=normalWorldGeometry;
+  const p=clamp(positionWorld.xz.add(n.xz.mul(.51)),vec2(.505),cell.sub(.505));
+  const l=clamp(positionWorld.y.add(n.y.mul(.16)).sub(PROBE_BASE).div(PROBE_STEP),0,3);
+  const a=l.floor().min(2),u=p.add(vec2(a.mul(MAP_W),h));
+  const v=u.add(vec2(MAP_W,0)),t=l.sub(a);
+  const sample=offset=>mix(map.sample(u.add(offset).div(res)),map.sample(v.add(offset).div(res)),t);
+  const local=sample(vec2(0)),bent=sample(vec2(0,MAP_H));
+  const tilt=dot(bent.rg.mul(2).sub(1),n.xz);
+  const access=clamp(local.a.add(tilt.mul(.34)),0,1);
+  const sky=mix(float(1),access,irradiancePower.mul(.65));
+  const ground=clamp(n.y.mul(-.53).add(.77),.18,1);
+  const bounce=local.rgb.mul(bounceTint).mul(ground).mul(irradiancePower);
+  return {sky,bounce};
+}
 export function paintLights(spots) {
-  pixels.fill(0);
+  for(let i=0;i<4*w*h;i+=4)pixels[i]=0;
   for (const {x,z,weight=1} of spots) {
     const u=x*scale-.5,v=z*scale-.5;
     for (let j=Math.max(0,Math.floor(v)-7);j<=Math.min(h-1,v+7);j++) for (let i=Math.max(0,Math.floor(u)-7);i<=Math.min(w-1,u+7);i++) {
       const d=(i-u)**2+(j-v)**2;
       if (d>=49) continue;
-      const at=j*w+i;
+      const at=(j*w+i)*4;
       pixels[at]=Math.min(255,pixels[at]+Math.round(weight*221*(1-d/49)**2/(1+d*.175)));
     }
   }
-  torch.needsUpdate=true;
+  field.needsUpdate=true;
+}
+
+function pack(source,row){
+  for(let y=0;y<MAP_H;y++)for(let l=0;l<4;l++){
+    const i=4*(l*MAP_H+y)*MAP_W;
+    pixels.set(source.subarray(i,i+4*MAP_W),4*((row+y)*w+l*MAP_W));
+  }
+}
+export function uploadProbes(data){
+  pack(data.field,h);
+  if(data.bent)pack(data.bent,h+MAP_H);
+  field.needsUpdate=true;
+}
+
+export function cityProbes(){
+  let worker=null,busy=false,failed=false,revision=0,applied=-1,previous=null;
+  let loaded=-1,lastGeo='',sunKey='',scheduled=0,updates=0;
+  function disable(){
+    failed=true;worker?.terminate();worker=null;busy=false;
+    irradiancePower.value=0;
+    console.warn('[Oasis Keep] Local light probes unavailable. Using the sky probe and baked occlusion.');
+  }
+  function frame(s,heights,sun,low,quality){
+    const high=quality==='Cinematic'||quality==='Ultra';
+    if(low||failed||quality==='Low'||quality==='Medium'){
+      irradiancePower.value=0;return;
+    }
+    const now=performance.now();
+    const geometry=[s.navVersion,s.mapVersion,s.burning||0].join('/');
+    if(previous!==s||geometry!==lastGeo){
+      if(previous!==s){applied=-1;scheduled=0;}
+      else scheduled=Math.min(scheduled||now+150,now+150);
+      previous=s;lastGeo=geometry;revision++;
+    }
+    const light=sun.direction;
+    const key=[Math.round(light.x*24),Math.round(light.y*24),Math.round(light.z*24),high].join();
+    bounceTint.value.copy(sun.color).multiplyScalar(sun.intensity*.173);
+    irradiancePower.value=applied<0?0:1;
+    if(busy||now<scheduled||applied===revision && key===sunKey)return;
+    try{
+      if(!worker){
+        worker=new Worker(new URL('./irradiance-worker.js',import.meta.url),{type:'module'});
+        worker.onerror=disable;
+        worker.onmessage=({data})=>{
+          busy=false;
+          if(data.revision!==revision)return;
+          uploadProbes(data);applied=revision;updates++;
+        };
+      }
+      const source=loaded!==revision?surfaces(s,heights):null;
+      loaded=revision;sunKey=key;scheduled=0;busy=true;
+      worker.postMessage({revision,source,light:light.toArray(),bounces:high?3:2},
+        source?[source.z.buffer,source.t.buffer,source.glow.buffer]:[]);
+    }catch{disable();}
+  }
+  return {frame,get stats(){return {revision,applied,busy,failed,updates};}};
 }

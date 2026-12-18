@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { Fn, positionGeometry, positionLocal, vec3, sin, cos, smoothstep } from 'three/tsl';
 import { LIGHT, lighting, skyAt, weatherFx } from './fxprefs.js';
 import { dayLightColour, lampColour, createHorizon } from './render-sky.js';
-import { daylight, lanternPower, paintLights, windForce } from './light-field.js';
+import { daylight, lanternPower, paintLights, windForce, cityProbes, irradiancePower } from './light-field.js';
+import { lightProbe, temperature } from './sky-probe.js';
+import { BUILDING_H } from './render-models.js';
 import { dustAmount, rainAmount } from './building-detail.js';
 import { lightDirection } from './render-water.js';
 import { crafted } from './crafted.js';
@@ -46,6 +48,8 @@ function glowMaterial() {
 }
 export function createLighting(scene, sun, sky, Inst, ChunkInst) {
   const horizon = createHorizon(scene);
+  const globe = new THREE.LightProbe(), probes=cityProbes();
+  scene.add(globe);
   const postMat = new THREE.MeshStandardMaterial({vertexColors:true,metalness:.27,roughness:.65,flatShading:true});
   const lamp = new ChunkInst(scene,crafted('lantern'),postMat,128,{cast:true,receive:true});
   lamp.setLod(crafted('lanternFar'));
@@ -56,7 +60,7 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
   const droplets = new Inst(scene,new THREE.BoxGeometry(.006,.161,.006).rotateZ(-.18),
     new THREE.MeshBasicMaterial({ color:0xb1cfe3, opacity:.56, transparent:true, depthWrite:false }),256);
   const lights = [0,1].map(() => {
-    const light=new THREE.PointLight(0xff9a41,0,2.7,1.77);
+    const light=new THREE.PointLight(new THREE.Color(...temperature(2420)),0,2.7,2);
     scene.add(light); return light;
   });
   let points=[], lastState, nav, hour, previous='', angleOverride = null;
@@ -82,7 +86,7 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
     }
     lamp.end(); glass.end(); paintLights(points); lastState=s; nav=s.navVersion;
   }
-  function frame(s,cam,camera,t,range,low) {
+  function frame(s,cam,camera,t,range,low,quality='Auto') {
     if (s !== lastState || nav !== s.navVersion) refresh(s);
     hour = skyAt(s.time, angleOverride || lighting());
     const storm=weatherFx() && s.storm>s.time ? 1 : 0;
@@ -93,11 +97,15 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
     const haze=1-.37*wet-.31*storm;
     sun.intensity=(1.34+day*1.41-.56*warm)*haze;
     sun.color.copy(dayLightColour(hour));
-    sky.intensity=1.09+day*.21;
+    lightProbe(hour,globe.sh.coefficients);
+    globe.intensity=.33+.43*day;
+    sky.intensity=.94-.14*day;
     sky.color.setHex(0x9ab8ea).lerp(new THREE.Color(0xdde6f2),day);
     sky.groundColor.setHex(0x45496e).lerp(new THREE.Color(0xb88a58),day);
     const l=lightDirection.value.set(Math.sin(azimuth),height,Math.cos(azimuth)).normalize();
     sun.position.copy(l).multiplyScalar(49).add(sun.target.position);
+    probes.frame(s,BUILDING_H,{color:sun.color,intensity:sun.intensity,direction:l},low,quality);
+    sky.intensity-=.055*day*irradiancePower.value;
     horizon.frame(hour,l,t,wet,storm);
     scene.fog.near*=haze; scene.fog.far*=haze;
     lamp.lodPick(camera.position,range);
@@ -135,6 +143,6 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
     const key=[angleOverride || lighting(),storm,wet>0].join();
     if (key !== previous) { previous=key; sun.shadow.needsUpdate=true; }
   }
-  return { frame, lamp, glass, halo, lights, get hour() { return hour; },
+  return { frame, lamp, glass, halo, lights, globe, probes, get hour() { return hour; },
     setOverride(value) { angleOverride=LIGHT.includes(value)?value:null; } };
 }
