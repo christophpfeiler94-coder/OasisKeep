@@ -198,9 +198,9 @@ export function createWater(scene,time,banks,bed,sand) {
         if(found) tiles.push(new THREE.Sphere(new THREE.Vector3(x+2,0,y+2),3.1));
       }
     }
-    const raster=banks.value.image.data;
+    const raster=banks.raster;
     for(let i=0;i<active.length;i++)raster[4*i+3]=Math.round(255*(.5+distances[i]/8));
-    banks.value.needsUpdate=true;
+    banks.upload();
     mesh.visible=tiles.length>0;
   }
   function simulate(camera,now,near) {

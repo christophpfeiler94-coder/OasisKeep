@@ -11,7 +11,7 @@ import { RAMPART, breachStage } from './siege.js';
 import { combatMotion, enginePose, fallPose, samplePose, still, strikePose, turnTowards } from './motion.js';
 import { createPosePool, crown, incline } from './render-poses.js';
 import { rankOf } from './tactics.js';
-import { buildingLevel, sharpRatio, AO_MODES, PROFILES, RESOLUTIONS, fixedRatio, reflectionSize, profileMatch } from './render-quality.js';
+import { buildingLevel, sharpRatio, AO_MODES, PROFILES, RESOLUTIONS, fixedRatio, reflectionSize, profileMatch, cascadePixels } from './render-quality.js';
 import { declined } from './config.js';
 // Three.js view of the sim state. Render agent. Sim (x,y) -> three (x, 0, y).
 import * as THREE from 'three';
@@ -28,6 +28,7 @@ import {
 import { loadModels, getModel, getUnitModel, getProp, getCarry, getCampfire, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
+import { SunCascades } from './cascades.js';
 import { createShore } from './render-shore.js';
 import { createTerrain } from './render-terrain.js';
 import { weatherFx } from './fxprefs.js';
@@ -226,11 +227,11 @@ export function createRenderer(canvas) {
   // light: a warm sun against a slightly cool sky fill, so sunlit faces glow and shaded ones stay readable and a touch blue;
   // the ground bounce is warm sand
   const skyLight = new THREE.HemisphereLight(0xdde6f2, 0xb88a58, 1.2); scene.add(skyLight);
-  const sun = new SolarLight(0xffd8a6, 2.75);
+  let sun = new SolarLight(0xffd8a6, 2.75), cascades=null;
   // shadow map: 4096 where the GPU allows it, and the shadow frustum follows the zoom so close views get sharper shadows
   const SHADOW_HI = 4096; // WebGPU and WebGL 2 both guarantee 8192 px textures
   sun.castShadow = true; sun.shadow.mapSize.set(SHADOW_HI, SHADOW_HI); sun.shadow.autoUpdate = false;
-  const sc = sun.shadow.camera; sc.left = -36; sc.right = 36; sc.top = 36; sc.bottom = -36; sc.near = 1; sc.far = 140;
+  let sc = sun.shadow.camera; sc.left = -36; sc.right = 36; sc.top = 36; sc.bottom = -36; sc.near = 1; sc.far = 140;
   let shadowHalf = 36;
   function fitShadow() { // half-size of the sun's view in tiles: covers what the camera sees, no more
     const h = Math.round(Math.max(12, Math.min(40, cam.dist * 0.95 + 6))); // close zooms: a tighter box, crisper shadows
@@ -251,6 +252,26 @@ export function createRenderer(canvas) {
   let detailMode = 'auto'; try { if (localStorage.getItem('oasiskeep.detail') === 'max') detailMode = 'max'; } catch (e) { /* storage blocked */ }
   const SHADOW_MAX = 8192;
   function applyDetail() {
+    const sizes=detailMode==='max'?[]:cascadePixels(profile);
+    if((cascades?.sizes.length||0)!==sizes.length){
+      // Lights own the compiled shadow node. Switch lights only at a change
+      // of cascade count, keeping the live target and direction.
+      const old=sun;
+      scene.remove(old);
+      cascades?.release();
+      old.dispose();
+      sun=new SolarLight(old.color,old.intensity);
+      sun.position.copy(old.position);sun.target=old.target;
+      sun.castShadow=old.castShadow;
+      sun.shadow.autoUpdate=false;
+      sun.shadow.bias=-.0006;sun.shadow.normalBias=.04;
+      sc=sun.shadow.camera;sc.near=1;sc.far=140;
+      shadowHalf=-1;fitShadow();
+      scene.add(sun);
+      cascades=sizes.length?new SunCascades(sun,camera,sizes):null;
+      // Three treats even null as a custom shadow expression.
+      if(cascades)sun.shadow.shadowNode=cascades;
+    }
     const sz = detailMode === 'max' ? SHADOW_MAX : quality.shadowSize;
     if (sun.shadow.mapSize.x === sz) return;
     // Three's ShadowNode owns its render target and resizes it on update.
@@ -1878,7 +1899,7 @@ export function createRenderer(canvas) {
     lodScale = Math.max(0.8, Math.min(2.7, projectedHeight / 1080))*quality.lod;
     if(!takingPhoto)terrain.stream(state,cam,projectedHeight*quality.lod,lowQ || (profile==='Low' && detailMode!=='max'),
       detailMode==='max' || profile==='Cinematic',performance.now()/1000);
-    atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ,profile);
+    atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ,profile,sun);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
     syncUnits(state, perfDt, Math.min(.0499, fraction), dt);
     for (const n in flora) if (flora[n].lodPick) flora[n].lodPick(camera.position, detailMode === 'max' ? Infinity : PROP_LOD_FAR * lodScale);
@@ -1929,6 +1950,7 @@ export function createRenderer(canvas) {
     // shadow map: redrawn every other frame while the game runs fast (units' shadows trail by at most one frame), every
     // frame when it is slow or being measured. Between redraws the old map and its matrix stay consistent with each other.
     sun.shadow.needsUpdate = renderer.shadowMap.enabled && (takingPhoto || !!bench || perfDt > 1 / 45 || (frameNo & 1) === 0);
+    if(cascades && sun.castShadow)cascades.frame(cam.dist,sun.shadow.needsUpdate);
     updateBuildingLods();
     for (const rec of bRecs.values()) assembly(rec,state.time);
     const r0 = performance.now(); gpuBegin(!takingPhoto && resMode === 'auto' && (frameNo & 3) === 0);
@@ -2054,7 +2076,7 @@ export function createRenderer(canvas) {
   resize(); applyCamera();
 
   return {
-    _dbg: { scene, renderer, post, sun, terrain, vfx, poses, fallen, siegeView, civic, life, atmosphere, camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
+    _dbg: { scene, renderer, post, get sun(){return sun;}, get cascades(){return cascades;}, terrain, vfx, poses, fallen, siegeView, civic, life, atmosphere, camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
     ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
     setOverlay:createOverlay(scene),
     setEye(value) {
@@ -2096,6 +2118,7 @@ export function createRenderer(canvas) {
     get detail() { return detailMode; },
     setDetail(mode) { detailMode = mode === 'max' ? 'max' : 'auto'; try { localStorage.setItem('oasiskeep.detail', detailMode); } catch (e) { /* storage blocked */ } applyDetail(); applyBudget(); },
     get shadowSize() { return sun.shadow.mapSize.x; },
+    get cascadeSizes() { return sun.castShadow?cascades?.sizes||[sun.shadow.mapSize.x]:[]; },
     setResolution(mode) {
       resMode = RESOLUTIONS.includes(mode) ? mode : 'auto'; try { localStorage.setItem('oasiskeep.resmode', resMode); } catch (e) { /* storage blocked */ }
       slowT = 0; upT = 0; Object.assign(dyn, { hold: 0, ceilT: 0, probe: null, lastUp: -99, time: 0 }); setRatio(fullRatio()); // applied before the next frame is drawn

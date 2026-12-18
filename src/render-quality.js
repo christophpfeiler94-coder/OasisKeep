@@ -52,8 +52,8 @@ export const PROFILES={
   Low:      {resolution:'1080p', shadows:'off', shadowSize:1024,ao:'Off',      grade:false,lod:.68, mirror:0,   reflectTo:0, particles:.45, description:'Up to 1080p. Light models, compact textures and sky reflections.'},
   Medium:   {resolution:'1440p', shadows:'auto',shadowSize:2048,ao:'Off',      grade:true, lod:.86, mirror:384, reflectTo:16,particles:.70, description:'Up to 1440p. Local reflections and 2K sun shadows.'},
   High:     {resolution:'native',shadows:'on',  shadowSize:4096,ao:'Auto',     grade:true, lod:1.04,mirror:640, reflectTo:24,particles:1,   description:'Native resolution. Contact shadows and higher detail nearby.'},
-  Ultra:    {resolution:'sharp', shadows:'on',  shadowSize:4096,ao:'High',     grade:true, lod:1.22,mirror:1024,reflectTo:32,particles:1,   description:'Up to 4K. High contact shadows, reflections and textures.'},
-  Cinematic:{resolution:'sharp', shadows:'on',  shadowSize:8192,ao:'Cinematic',grade:true, lod:1.46,mirror:1536,reflectTo:40,particles:1,   description:'Up to 4K. Full textures, fine reflections, 8K sun shadows. Demanding.'},
+  Ultra:    {resolution:'sharp', shadows:'on',  shadowSize:4096,ao:'High',     grade:true, lod:1.22,mirror:1024,reflectTo:32,particles:1,   description:'Up to 4K. Two shadow cascades, high GTAO and detailed reflections.'},
+  Cinematic:{resolution:'sharp', shadows:'on',  shadowSize:4096,ao:'Cinematic',grade:true, lod:1.46,mirror:1536,reflectTo:40,particles:1,   description:'Up to 4K. Full textures, fine reflections and three shadow cascades. Demanding.'},
 };
 export const RESOLUTIONS=['auto','native','1080p','1440p','sharp'];
 export function fixedRatio(width,height,density,mode) {
@@ -69,4 +69,15 @@ export function reflectionSize(profile,dist,low,max) {
 }
 export function profileMatch(profile,settings) {
   return ['resolution','shadows','ao','grade'].every(key=>settings[key]===profile[key]) && settings.detail==='auto';
+}
+
+// Keep the highest sampling density around the point of interest, even
+// when changing the lens. Dropping far-map resolution saves depth memory.
+export const cascadePixels=profile=>profile==='Cinematic'?[4096,4096,2048]:
+  profile==='Ultra'?[4096,2048]:[];
+export function splits(zoom,layers){
+  const front=Math.max(9,Math.min(80,zoom)*1.25);
+  const mid=Math.min(110,front*1.7+6);
+  const far=Math.min(160,front*2.35+26);
+  return layers===2?[front,far]:[front,mid,far];
 }

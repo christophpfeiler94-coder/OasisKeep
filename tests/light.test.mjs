@@ -25,3 +25,20 @@ test('Blender prop data has valid indices and palette entries, with a far lamp b
     if (k==='lanternFar') assert.ok(i.length<600);
   }
 });
+
+import { cascadePixels, splits, PROFILES } from '../src/render-quality.js';
+
+test('distant cascades use fewer texels while all zoom levels cover the target',()=>{
+  for(const name of Object.keys(PROFILES)){
+    const sizes=cascadePixels(name);
+    if(!['Ultra','Cinematic'].includes(name)){assert.deepEqual(sizes,[]);continue;}
+    assert.equal(sizes.length,name==='Ultra'?2:3);
+    assert.ok(sizes.at(-1)<sizes[0]);
+    for(let zoom=2;zoom<=80;zoom+=.5){
+      const depths=splits(zoom,sizes.length);
+      assert.equal(depths.length,sizes.length);
+      assert.ok(depths[0]>zoom && depths.at(-1)<175);
+      assert.ok(depths.every((v,i)=>!i||v>depths[i-1]));
+    }
+  }
+});

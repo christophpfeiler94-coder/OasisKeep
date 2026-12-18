@@ -382,7 +382,9 @@ export function createMenu(app) {
     }
     $('presetHelp').textContent=app.R.customProfile?
       'Custom settings based on '+app.R.profile+'. Select a preset to restore its defaults.':PROFILES[app.R.profile].description;
-    const sm = app.R.shadows; $('oShadows').textContent = `Shadows: ${sm}`;
+    const sizes=app.R.cascadeSizes;
+    $('oShadows').textContent = `Shadows · ${app.R.shadows}`+(sizes.length>1?` · ${sizes.length} cascades`:'');
+    $('oShadows').title = sizes.length ? 'Shadow maps at '+sizes.join(' + ')+' px' : 'Shadow maps disabled';
     $('oGrade').textContent = `Colour grade: ${app.R.grade}${app.R.grade === 'on' && app.R.lowQuality ? ' (paused while the game runs in low quality)' : ''}`;
     $('oAO').textContent = 'Contact shadows · GTAO · ' + app.R.ao;
     $('oLight').textContent = 'Lighting · ' + lighting();
@@ -433,8 +435,8 @@ export function createMenu(app) {
   };
   $('oDetail').onclick = () => {
     app.R.setDetail(app.R.detail === 'max' ? 'auto' : 'max'); renderOpts();
-    $('oNote').textContent = app.R.detail === 'max' ? `Max: every building, soldier, tree and rock at full detail at any distance, shadows at ${app.R.shadowSize} px. For strong graphics cards.`
-      : `Auto: full detail up close; far away, buildings, soldiers and scenery use lighter models. Shadows at ${app.R.shadowSize} px.`;
+    $('oNote').textContent = (app.R.detail === 'max' ? 'Full detail at all distances. For strong graphics cards.'
+      : 'Detailed models up close and lighter ones at a distance.')+' '+$('oShadows').title+'.';
   };
   // graphics benchmark: about 25 seconds, the menu steps aside so the scene is measured on its own
   $('oBenchBtn').onclick = async () => {

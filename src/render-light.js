@@ -87,7 +87,8 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
     }
     lamp.end(); glass.end(); paintLights(points); lastState=s; nav=s.navVersion;
   }
-  function frame(s,cam,camera,t,range,low,quality='Auto') {
+  function frame(s,cam,camera,t,range,low,quality='Auto',activeSun=sun) {
+    sun=activeSun;
     if (s !== lastState || nav !== s.navVersion) refresh(s);
     hour = skyAt(s.time, angleOverride || lighting());
     const storm=weatherFx() && s.storm>s.time ? 1 : 0;

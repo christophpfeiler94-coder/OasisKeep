@@ -81,22 +81,45 @@ function bezierDist(px, py, a, c, b) {
   return best;
 }
 
+// Three independent relief fields share an array binding. Repeat 128px
+// sources twice and halve their UVs so the footprint and every mip match.
+// The two free bindings fit an additional pair of shadow cascades.
+function reliefBank(){
+  const N=256,bank=new Uint8Array(N*N*4*3);
+  const sources=[noiseTexture(),detailTexture(),duneTexture()];
+  for(let i=0;i<3;i++){
+    const {width:n,data}=sources[i].image;
+    for(let y=0;y<N;y++)for(let x=0;x<N;x+=n){
+      const start=(y%n)*n*4;
+      bank.set(data.subarray(start,start+n*4),4*((i*N+y)*N+x));
+    }
+    sources[i].dispose();
+  }
+  const tx=new THREE.DataArrayTexture(bank,N,N,3);
+  tx.wrapS=tx.wrapT=THREE.RepeatWrapping;
+  tx.magFilter=THREE.LinearFilter;tx.minFilter=THREE.LinearMipmapLinearFilter;
+  tx.anisotropy=4;tx.generateMipmaps=true;tx.needsUpdate=true;
+  const sampler=texture(tx);
+  return sources.map((a,i)=>({sample:uv=>sampler.sample(uv.mul(a.image.width/N)).depth(int(i))}));
+}
 export function createTerrain(scene) {
-  const splatA = new THREE.DataTexture(new Uint8Array(MAP_W * MAP_H * 4), MAP_W, MAP_H); // grass rock mud water
-  const splatB = new THREE.DataTexture(new Uint8Array(MAP_W * MAP_H * 4), MAP_W, MAP_H); // road wadi farm signed shore distance
-  for (const t of [splatA, splatB]) { t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; }
+  const stride=MAP_W*MAP_H*4, raster=new Uint8Array(2*stride);
+  const splatA=raster.subarray(0,stride); // grass, rock, mud, water
+  const splatB=raster.subarray(stride); // road, wadi, farm, signed bank distance
+  const splats=new THREE.DataArrayTexture(raster,MAP_W,MAP_H,2);
+  splats.magFilter=splats.minFilter=THREE.LinearFilter;splats.needsUpdate=true;
   // The ground's colour, as a TSL node graph (WebGPU / WebGL 2 through three.js WebGPURenderer): the splat maps blend the
   // layer textures, noise breaks their edges, dune swells and close-up grain give relief, the lake has a separate refracting surface.
   const uTime = uniform(0), uDetail = uniform(1);
   const footprint = createFootprint();
   const materials=createMaterials(), T=materials.textures;
-  const noiseTex=noiseTexture();
-  const tSplatA=texture(splatA),tSplatB=texture(splatB),tNoise=texture(noiseTex);
-  const tDetail=texture(detailTexture()),tDune=texture(duneTexture());
-  const water=createWater(scene,uTime,tSplatB,T.water,T.sand);
+  const control=texture(splats);
+  const banks={raster:splatB,sample:uv=>control.sample(uv).depth(int(1)),upload:()=>{splats.needsUpdate=true;}};
+  const [tNoise,tDetail,tDune]=reliefBank();
+  const water=createWater(scene,uTime,banks,T.water,T.sand);
   const W=float(MAP_W), H=float(MAP_H);
   const p=positionWorld.xz, suv=p.div(vec2(W,H));
-  const A=tSplatA.sample(suv), B=tSplatB.sample(suv);
+  const A=control.sample(suv).depth(int(0)), B=banks.sample(suv);
   const n1=tNoise.sample(p.mul(.093)).r,n2=tNoise.sample(p.mul(.392)).g;
   const n=mix(n1,n2,.29),nm=tNoise.sample(p.mul(.009)).b;
   const damp=smoothstep(-.46,.01,B.a.sub(.5).mul(8).add(n.sub(.5).mul(.17)));
@@ -250,7 +273,7 @@ export function createTerrain(scene) {
   }
 
   function paint(state) {
-    const t = state.map.terrain, a = splatA.image.data, b = splatB.image.data;
+    const t = state.map.terrain, a = splatA, b = splatB;
     const at = (x, y) => (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H ? TERRAIN.SAND : t[y * MAP_W + x]);
     const M = mapDef(state.mapId), roads = M.roads || [], wadis = M.wadis || [];
     for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
@@ -273,7 +296,7 @@ export function createTerrain(scene) {
       b[i] = rd * 255; b[i + 1] = wd * 255; b[i + 2] = 0; b[i + 3] = 255;
     }
     baseA = new Uint8Array(a); // the canals are painted over a copy of this (paintCanals)
-    splatA.needsUpdate = true; splatB.needsUpdate = true;
+    splats.needsUpdate=true;
     paintCanals(state);
   }
   // irrigation canals in the ground's own textures: a dug trench is shoreline mud (deeper as it is dug), a watered canal
@@ -282,7 +305,7 @@ export function createTerrain(scene) {
   let baseA = null;
   function paintCanals(state) {
     if (!baseA) return;
-    const a = splatA.image.data; a.set(baseA);
+    const a = splatA; a.set(baseA);
     const put = (x, y, ch, v) => { if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return; const i = (y * MAP_W + x) * 4 + ch; a[i] = Math.max(a[i], v); };
     for (const b of state.buildings.values()) {
       if (b.type !== 'canal') continue;
@@ -290,7 +313,7 @@ export function createTerrain(scene) {
       if (dug > 0) put(b.x, b.y, 2, 90 + 165 * dug);
       if (b.wet) { put(b.x, b.y, 3, 255); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) put(b.x + dx, b.y + dy, 2, 115); }
     }
-    splatA.needsUpdate = true; water.track(a);
+    splats.needsUpdate=true; water.track(a);
   }
 
   let grid=null,gradeVersion=-1;
@@ -318,12 +341,12 @@ export function createTerrain(scene) {
     const key=state.navVersion+'-'+state.mapVersion;
     if(fieldKey!==key) {
       fieldKey=key;
-      const b=splatB.image.data;
+      const b=splatB;
       for(let j=2;j<b.length;j+=4)b[j]=0;
       for(const field of state.buildings.values())if(field.fields)
         for(const t of field.fields)b[4*(t.y*MAP_W+t.x)+2]=255;
     }
-    materials.stream(cam,height,low,ultra,splatA.image.data,splatB.image.data,now);
+    materials.stream(cam,height,low,ultra,splatA,splatB,now);
   }
   return { water, materials, soilMat, stream, footprint, ground, skirt, dio, cliff, duneMat, paint, paintCanals, shape, grade, gradeAt, load, setTime(t){uTime.value=t;},setDetail(on){uDetail.value=on?1:0;} };
 }
