@@ -235,3 +235,5 @@ export function stanchion(lo = false) {
   if (!lo) for (const y of [.5,1.01]) for (let i=0;i<3;i++) p.push(round(0xf4c777,0,y+.016*i,0,.035,.012,6));
   return p;
 }
+
+export { block,round,face,turn,diamond };

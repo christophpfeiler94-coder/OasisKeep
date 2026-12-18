@@ -1,4 +1,4 @@
-import { lamplight, localLight } from './light-field.js';
+import { lamplight, localLight, daylight } from './light-field.js';
 import * as THREE from 'three';
 import { attribute, texture, triplanarTexture, positionGeometry, positionWorld, positionView, materialNormal,
   normalLocal, normalWorld, vec3, float, smoothstep, length, dFdx, dFdy, max, clamp, mix, uniform, dot, cross, normalize } from 'three/tsl';
@@ -91,7 +91,7 @@ export function dressBuilding(mat) {
   mat.emissiveNode = lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(rgb).mul(shelter));
   mat.aoNode = sky.mul(shelter).mul(detail.b).mul(foot.mul(.16).oneMinus());
 }
-export function masonryMaterial() {
+export function masonryMaterial(baked=false) {
   const mat = new THREE.MeshStandardNodeMaterial();
   const color = attribute('color','vec3'), glaze = ceramic(color);
   const metal = smoothstep(.24,.47,color.r.sub(color.g)).mul(smoothstep(.2,.36,color.g.sub(color.b)));
@@ -102,6 +102,10 @@ export function masonryMaterial() {
   mat.normalNode = microNormal(ashlar.g,.003);
   const {sky,bounce}=localLight();
   mat.emissiveNode = lamplight().add(bounce.mul(shelter)).mul(paint);
+  if(baked){
+    const bounced=attribute('_bounce','vec3').mul(paint).mul(daylight.mul(.85).add(.15)).mul(sky);
+    mat.emissiveNode=mat.emissiveNode.add(bounced);
+  }
   mat.aoNode = sky.mul(shelter).mul(ashlar.b);
   return mat;
 }

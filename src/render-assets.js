@@ -1,7 +1,9 @@
+import { LANDMARKS } from './civilizations.js';
+import { stoneLayers } from './landmarks.js';
 import { plantMaterial } from './render-light.js';
 import { colourMesh } from './crafted.js';
 import { repairAtlas } from './repair-uv.js';
-import { buildingColor, dressBuilding } from './building-detail.js';
+import { buildingColor, dressBuilding, masonryMaterial } from './building-detail.js';
 // Loads the Tripo-generated GLB models and prepares them for the renderer.
 // Every model is normalised (centred, base on y=0) and scaled to its footprint in tiles.
 // The enemy variant swaps the blue banner cloth to red in a copy of the texture.
@@ -256,7 +258,16 @@ function withNormals(m, src, k = 1) {
 }
 let ready = false;
 export const modelsReady = () => ready;
-export const getModel = (type) => (ready ? models[type] : null);
+const sites=new Map();
+export function loadLandmark(type) {
+  if(!Object.hasOwn(LANDMARKS,type))return;
+  if(!sites.has(type))sites.set(type,stoneLayers(type,fromBase64).then(lods=>{
+    const geo=lods[0],mat=masonryMaterial(true),height=geo.boundingBox.max.y;
+    return models[type]={geo,lods,mat:[mat,mat],height,parts:[],extent:Math.max(height,LANDMARKS[type].w)};
+  }).catch(e=>{console.warn('Landmark unavailable',type,e);return null;}));
+  return sites.get(type);
+}
+export const getModel=type=>(ready||sites.has(type))?models[type]:null;
 
 // Shader hooks, as TSL nodes (WebGPU / WebGL 2): a material's flags (userData.team / weapon / cloth) are turned into its
 // colour and position nodes. Buildings use physically based materials. A clone carries flags for the second livery.
@@ -855,7 +866,9 @@ const FIRST_WAVE = new Set(['keep', 'tower', 'wall', 'gatehouse', 'stockpile', '
 const FIRST_UNITS = new Set(['peasant', 'archer', 'spearman']);
 const SOON = ['woodcutter', 'hovel', 'quarry', 'datefarm', 'wheatfarm', 'goatfarm', 'well', 'barracks', 'armoury']; // what a new town builds first
 const queue = [];
-export function wantModel(type) { const i = queue.indexOf(type); if (i > 0) { queue.splice(i, 1); queue.unshift(type); } }
+export function wantModel(type) {
+  if(Object.hasOwn(LANDMARKS,type))return loadLandmark(type);
+  const i = queue.indexOf(type); if (i > 0) { queue.splice(i, 1); queue.unshift(type); } }
 // Colour maps ship as KTX2 (Basis ETC1S), transcoded on the fly to what the GPU reads natively (BC7 on desktops, ASTC on
 // Apple and phones): a quarter of the memory of the old WebP textures. The Basis transcoder travels inside the artifact
 // (assets/basis.js): its sandbox lets a page import scripts from the CDN but not fetch() files there, which KTX2Loader does.

@@ -7,6 +7,7 @@ export const TEAM = [0x2f6fd0, 0xc23a2e];
 export const TEAM_DARK = [0x1f4a94, 0x8a241c];
 // visual heights (tile units) used for picking, hp bars and garrison placement
 export const BUILDING_H = {
+  mausoleum:4.19,sultanhan:3.08,ulughbeg:4.29,
   keep: 3.3, wall: 1.4, tower: 2.3, watchtower: 4.2, bastion: 2.5, gatehouse: 1.8, greatgate: 1.8, armoury: 1.7, stockpile: 0.6, woodcutter: 1.1, quarry: 1.2, granary: 1.6,
   datefarm: 0.6, wheatfarm: 0.5, teafarm: 0.6, chaikhana: 1.6, mill: 1.9, bakery: 1.3, hovel: 1.1, chapel: 1.9, market: 1.1, barracks: 1.5,
   fletcher: 1.2, spearmaker: 1.2, palisade: 1.1, killingpit: 0.2, ironmine: 1.3, saltpan: 0.6, goatfarm: 0.7, fishinghut: 1.2,
@@ -81,6 +82,14 @@ function shed(parts, wallC, roofC, x, z, team) { // lean-to workshop
 }
 
 const builders = {
+  // Immediate plot-sized previews while the baked masonry streams in.
+  mausoleum:()=>[box(C.mud,3.8,.16,3.8,0,0,0),box(C.sandD,3.34,2.38,3.34,0,.16,0),
+    cyl(C.mud,1.42,1.62,.29,0,2.54,0,12),dome(C.orange,1.37,0,2.83,0)],
+  sultanhan:()=>[box(C.sand,6.94,.13,6.94,0,0,0),box(C.mud,6.72,1.72,2.5,0,.13,-2.14),
+    ...[-1,1].flatMap(s=>[box(C.sandD,1.14,1.34,4.27,s*2.83,.13,1.13),box(C.mud,3,1.34,.4,s*1.72,.13,3.13)]),
+    box(C.sand,2.1,2.57,.58,0,.13,3.02),box(C.mud,1.1,1.84,1.1,0,.13,.98),dome(C.teal,.47,0,1.97,.98)],
+  ulughbeg:()=>[cyl(C.sand,2.92,2.96,.21,0,0,0,16),cyl(C.teal,2.77,2.77,2.42,0,.21,0,24),
+    box(C.wood,.61,1.59,.18,0,2.63,-1.7),box(C.gold,.61,.16,3.3,0,3.29,-.23,[.41,0,0])],
   road: () => paving(), aqueduct: aqueductPreview, reservoir: () => reservoir(),
   keep(t, td, st, stD) {
     const p = [box(st, 2.7, 1.5, 2.7, 0, 0, 0), box(stD, 2.8, 0.12, 2.8, 0, 1.5, 0)];

@@ -1,3 +1,4 @@
+import { houseOf } from './civilizations.js';
 import { focusOf } from './flight.js';
 import { photographer } from './render-photo.js';
 import { createOverlay } from './render-map.js';
@@ -1718,6 +1719,10 @@ export function createRenderer(canvas,forceWebGL=false) {
   let slowT = 0, lowQ = 0, upT = 0, smokeT = 0; const _sm = new THREE.Vector3();
   applyBudget();
   function reset(state) {
+    for(const lord of state.lords){
+      const site=houseOf(state,lord.owner).site;
+      if(site)wantModel(site);
+    }
     vegetation.clear();
     for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
     bRecs.clear(); uRecs.clear(); fallen.length = 0; siegeView.clear(); life.clear(); vfx.clear(); aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
