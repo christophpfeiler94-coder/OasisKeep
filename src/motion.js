@@ -31,6 +31,7 @@ export function still(out, key = 'idle') {
 export function strikePose(out, kind, frames, remaining, duration) {
   samplePose(out, frames, attackPhase(kind, frames, remaining, duration));
   if (kind === 'archer' && out.to === 'attack5' && out.from === 'attack4') out.to = 'nocked';
+  if (kind === 'horsearcher' && out.to === 'attack3' && out.from === 'attack2') out.to = 'nocked';
   return out;
 }
 

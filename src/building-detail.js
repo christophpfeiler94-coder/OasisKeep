@@ -58,7 +58,7 @@ const foot = smoothstep(.015,.39,positionWorld.y).oneMinus();
 
 // Gradients are taken on the projected surface, avoiding any dependence on
 // chart tangents. Use the glTF normal underneath the microrelief.
-function microNormal(height, strength) {
+export function microNormal(height, strength) {
   const N = materialNormal, dx = dFdx(positionView), dy = dFdy(positionView);
   const u = cross(dy, N), v = cross(N, dx);
   const det = dot(dx,u);

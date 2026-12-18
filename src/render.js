@@ -1,3 +1,4 @@
+import { armour } from './armour.js';
 import { groundFrame, footCode, wheelAngles, duneHeight, seatAt } from './grounding.js';
 import { crests, standards } from './regalia.js';
 import { houseOf } from './civilizations.js';
@@ -574,7 +575,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const setupUnits = () => { // Tripo characters: one instanced mesh per pose frame and owner, for every kind that has arrived
     for (const kind in UNITS) {
       const um = getUnitModel(kind); if (!um || uModel[kind]) continue;
-      const fr = { sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], um.mat[o], 64, { cast: true }));
+      const fr = { sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], armour(um.mat[o]), 64, { cast: true, receive: true }));
       uModel[kind] = fr;
       const rm = um.mount && getUnitModel(kind + '@rider'); // mounted kinds: the soldier riding it, drawn on the saddle
       if (rm) { const rr = { attack: rm.attack, n: Object.keys(rm.frames) }; for (const f in rm.frames) rr[f] = [0, 1].map((o) => new Inst(scene, rm.frames[f], rm.mat[o], 64, { cast: true })); fr.mount = um.mount; uModel[kind + '@rider'] = rr; fr.rider = rr; }

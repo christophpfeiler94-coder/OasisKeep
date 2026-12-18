@@ -4,8 +4,8 @@
 import * as THREE from 'three';
 import { attribute, positionLocal, normalLocal, vec2, vec3, mix, smoothstep, sin, cos, normalize } from 'three/tsl';
 
-class PoseMaterial extends THREE.MeshLambertNodeMaterial {
-  static get type() { return 'OasisPoseMaterial'; }
+const deform = (Material,type) => class extends Material {
+  static get type() { return type; }
   setupPosition(builder) {
     // Deformation is in bind space. Let the normal Three path apply the
     // individual world matrices afterwards on both WebGPU and WebGL 2.
@@ -38,13 +38,15 @@ class PoseMaterial extends THREE.MeshLambertNodeMaterial {
     normalLocal.assign(normalize(vec3(n.x.mul(c).sub(n.z.mul(s)).sub(foot.x), n.y, n.z.mul(c).add(n.x.mul(s)).sub(foot.y))));
     return super.setupPosition(builder);
   }
-}
+};
+const PoseMaterial=deform(THREE.MeshLambertNodeMaterial,'OasisPoseMaterial');
+const Armoured=deform(THREE.MeshStandardNodeMaterial,'OasisArmouredPose');
 
 const materials = new WeakMap();
 function posed(base) {
   let m = materials.get(base);
   if (!m) {
-    m = new PoseMaterial().copy(base);
+    m = (base.isMeshStandardNodeMaterial ? new Armoured() : new PoseMaterial()).copy(base);
     materials.set(base, m);
   }
   return m;
@@ -93,7 +95,7 @@ export function createPosePool(scene, Inst) {
     const map = a.transitions ||= new Map();
     let batch = map.get(b);
     if (batch === undefined) {
-      batch = compatible(a.geom, b.geom) ? new Inst(scene, pairedGeometry(a.geom, b.geom, 16), posed(a.mat), 16, { cast: true }) : null;
+      batch = compatible(a.geom, b.geom) ? new Inst(scene, pairedGeometry(a.geom, b.geom, 16), posed(a.mat), 16, { cast: true, receive: !!a.mesh?.receiveShadow }) : null;
       map.set(b, batch);
     }
     if (!batch) return [a, a.next()];

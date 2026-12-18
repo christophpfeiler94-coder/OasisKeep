@@ -1,3 +1,4 @@
+import { rigRider } from './rider-rig.js';
 import { LANDMARKS } from './civilizations.js';
 import { stoneLayers } from './landmarks.js';
 import { plantMaterial } from './render-light.js';
@@ -490,9 +491,6 @@ const MOUNT_RIGS = {
     box: [[-0.3333, 0, -0.8585], [0.3333, 1.7, 0.8585]], neck: ['Bone_043', 'Bone_042'], tail: ['Bone_012', 'Bone_011'], rider: ['Bone_027', 'Bone_026'],
     walk: { LH: 0, LF: 0.25, RH: 0.5, RF: 0.75, amp: 0.24, flex: 0.6 },   // four-beat walk
     run: { LH: 0, RH: 0.12, LF: 0.5, RF: 0.62, amp: 0.46, flex: 1.0, bob: 0.035 }, // gallop
-    // bow in the left hand beside the neck; on the attack the rider turns a little left and raises it to aim
-    weapon: { bone: 'Bone_025', scale: 1.25, at: [0.16, 1.17, 0.17], up: [0.08, 1, 0.12], side: [1, 0, 0],
-      attack: [[0, 0, 0, 0], [0.5, 0.05, 0.06, 0.25], [1, 0.1, 0.1, 0.45], [1, 0.1, 0.1, 0.45], [0.6, 0.06, 0.06, 0.3], [0.2, 0.02, 0.02, 0.1]] },
   },
   camel: {
     legs: { LF: ['Bone_032', 'Bone_031', 'Bone_030', 'Bone_029'], RF: ['Bone_027', 'Bone_026', 'Bone_025', 'Bone_024'],
@@ -500,9 +498,6 @@ const MOUNT_RIGS = {
     box: [[-0.2619, 0, -0.7337], [0.2619, 1.7, 0.7337]], neck: ['Bone_035', 'Bone_034', 'Bone_033'], tail: ['Bone_010', 'Bone_009'], rider: [],
     walk: { LF: 0, LH: 0.04, RF: 0.5, RH: 0.54, amp: 0.26, flex: 0.55 },  // camels pace: both legs of one side together
     run: { LF: 0, LH: 0.06, RF: 0.5, RH: 0.56, amp: 0.4, flex: 0.85, bob: 0.03 },
-    // sword raised in the right hand; on the attack it winds back over the shoulder and cuts down past the camel's neck
-    weapon: { at: [-0.105, 1.215, 0.085], up: [-0.12, 1, 0.3], side: [1, 0, 0],
-      attack: [[0, 0, 0, -0.5], [0, 0, 0, -1.15], [0, 0, 0, -0.4], [0, 0, 0, 0.9], [0, 0, 0, 1.55], [0, 0, 0, 0.7]] },
   },
 };
 // the war elephant (rigged in Blender, named bones): column legs whose front wrists fold back and hind knees bend; a
@@ -540,54 +535,36 @@ function prepareMount(kind, gltf) {
   };
   const nod = (a) => turn(rig.neck[0], AX.x, a), swish = (a) => { turn(rig.tail[0], AX.y, a); turn(rig.tail[1], AX.y, a * 0.6); };
   const curl = (a, side = 0) => { for (const b of rig.trunk || []) { turn(b, AX.x, a); turn(b, AX.y, side); } }; // - lifts the trunk forward and up
-  // the weapon: Tripo mesh placed at the hand in the bind pose, then carried by a bone (or by whatever the hand is skinned to)
-  const W = rig.weapon || { attack: [] }, wsrc = rig.weapon ? weaponMesh(spec.weapon) : null, src = sk.geometry, n = src.attributes.position.count;
-  // the skinned mesh comes out in meshopt's quantized space (centred, scaled to +-1 on its longest side): map the
-  // Meshy-space hand position (rig.box = the source model's bounds) into it
-  const v = new THREE.Vector3(), qb = new THREE.Box3();
-  for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); qb.expandByPoint(v.applyMatrix4(sk.matrixWorld)); }
-  const [rmin, rmax] = rig.box || [[0, 0, 0], [1, 1, 1]], qs = (qb.max.z - qb.min.z) / (rmax[2] - rmin[2]);
-  const hand = new THREE.Vector3(...(W.at || [0, 0, 0])).sub(new THREE.Vector3(...rmin)).multiplyScalar(qs).add(qb.min); let wBone = W.bone && bones[W.bone];
-  if (!wBone && rig.weapon) { // the joint that moves the vertex nearest the hand
-    let best = 1e9, bi = 0; const si = src.attributes.skinIndex, sw = src.attributes.skinWeight;
-    for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); v.applyMatrix4(sk.matrixWorld); const d = v.distanceToSquared(hand); if (d < best) { best = d; bi = i; } }
-    let wmax = -1; for (let k = 0; k < 4; k++) if (sw.getComponent(bi, k) > wmax) { wmax = sw.getComponent(bi, k); wBone = sk.skeleton.bones[si.getComponent(bi, k)]; }
-  }
-  const m = wsrc ? wsrc.attributes.position.count : 0, wBind = wBone ? wBone.matrixWorld.clone().invert() : null; // the bone in the bind pose
-  const weaponPose = (a) => { // a = [raise 0..1, lift up, push forward, tilt] -> geometry in bind-pose world space
-    if (!wsrc) return null;
-    const ws = qs * (W.scale || 1), g = wsrc.clone().scale(ws, ws, ws), up = new THREE.Vector3(...W.up).normalize(), at = hand.clone().add(new THREE.Vector3(0, a[1] * qs, a[2] * qs));
-    if (spec.weapon === 'bow') up.applyAxisAngle(AX.z, -a[3]).applyAxisAngle(AX.x, a[0] * 0.35); // aim: canted and tipped forward
-    else up.applyAxisAngle(AX.x, a[3]); // sword: + swings the point forward and down
-    return place(g, at, up, new THREE.Vector3(...W.side));
-  };
-  // shared across frames: uv, weapon colour, triangles (body then weapon); each frame has its own positions and normals
-  const N = n + m, uv = new Float32Array(N * 2), wcol = new Float32Array(N * 4);
-  const su = src.attributes.uv; for (let i = 0; i < n; i++) { uv[i * 2] = su.getX(i); uv[i * 2 + 1] = su.getY(i); } // (may be quantized)
-  if (wsrc) { uv.set(wsrc.attributes.uv.array, n * 2); wcol.set(wsrc.attributes._wcol.array, n * 4); }
-  const bi = src.index.array, wi = wsrc ? wsrc.index.array : [], idx = new Uint32Array(bi.length + wi.length); idx.set(bi); for (let k = 0; k < wi.length; k++) idx[bi.length + k] = wi[k] + n;
-  const uvA = new THREE.BufferAttribute(uv, 2), wcA = new THREE.BufferAttribute(wcol, 4), ixA = new THREE.BufferAttribute(idx, 1);
-  const M = new THREE.Matrix4();
-  const bake = (fn, wa, dy = 0) => {
+  // The horse and camel use a separate two-bone arm rig in scaled model
+  // space. The elephant has no rider mesh. All retain the mount's own UVs.
+  const src=sk.geometry,n=src.attributes.position.count,v=new THREE.Vector3();
+  const su=src.attributes.uv,uv=new Float32Array(n*2);
+  for(let i=0;i<n;i++){uv[i*2]=su.getX(i);uv[i*2+1]=su.getY(i);}
+  const uvA=new THREE.BufferAttribute(uv,2),wcA=new THREE.BufferAttribute(new Float32Array(n*4),4);
+  const bake = (fn,dy=0) => {
     for (const b of sk.skeleton.bones) b.quaternion.copy(q0[b.name]);
     if (fn) fn();
     scene.updateMatrixWorld(true); sk.skeleton.update();
-    const pos = new Float32Array(N * 3);
+    const pos = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); v.applyMatrix4(sk.matrixWorld); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y + dy; pos[i * 3 + 2] = v.z; }
-    const wg = weaponPose(wa || [0, 0, 0, 0]);
-    if (wg) { // rigid on the bone: its motion since the bind pose
-      M.copy(wBone.matrixWorld).multiply(wBind);
-      const wp = wg.attributes.position; for (let i = 0; i < m; i++) { v.fromBufferAttribute(wp, i).applyMatrix4(M); pos[(n + i) * 3] = v.x; pos[(n + i) * 3 + 1] = v.y + dy; pos[(n + i) * 3 + 2] = v.z; }
-    }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', uvA); g.setAttribute('_wcol', wcA); g.setIndex(ixA); g.computeVertexNormals();
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+    g.setAttribute('uv',uvA);g.setAttribute('_wcol',wcA);
+    g.setIndex(src.index);
+    if(!spec.weapon)g.computeVertexNormals();
     return g;
   };
   const raw = { idle: bake(null) };
   for (let i = 0; i < 8; i++) { const t = i / 8, s = 2 * Math.PI * t; // run cycle (what the sim shows while moving)
-    raw['walk' + i] = bake(() => { legs(rig.run, t); nod((rig.trunk ? 0.04 : 0.1) * Math.sin(s)); swish(0.18 * Math.sin(s)); curl(0.06 * Math.sin(s + 1), 0.05 * Math.sin(s)); for (const r of rig.rider) turn(r, AX.x, 0.04 * Math.sin(s)); }, null, rig.run.bob * Math.max(0, Math.sin(s)));
+    raw['walk' + i] = bake(() => { legs(rig.run, t); nod((rig.trunk ? 0.04 : 0.1) * Math.sin(s)); swish(0.18 * Math.sin(s)); curl(0.06 * Math.sin(s + 1), 0.05 * Math.sin(s)); for (const r of rig.rider) turn(r, AX.x, 0.04 * Math.sin(s)); }, rig.run.bob * Math.max(0, Math.sin(s)));
   }
   for (let i = 0; i < 4; i++) { const s = 2 * Math.PI * i / 4; raw['rest' + i] = bake(() => { nod(0.05 * Math.sin(s)); swish(0.28 * Math.sin(s + 1)); curl(-0.12 * Math.max(0, Math.sin(s + 0.5)), 0.08 * Math.sin(s)); }); }
-  W.attack.forEach((a, i) => { raw['attack' + i] = bake(() => { for (const r of rig.rider) turn(r, AX.y, a[0] * 0.14); nod(0.03 * a[0]); }, a); });
+  if(spec.weapon)[0,.5,1,1,.6,.2].forEach((amount,i)=>{
+    raw['attack'+i]=bake(()=>{
+      for(const r of rig.rider)turn(r,AX.y,amount*.14);
+      nod(.03*amount);
+    });
+  });
   (rig.strike || []).forEach(([rear, tr, hd], i) => { raw['attack' + i] = bake(() => { // rear up on the hind legs, front feet off the ground, trunk raised; then slam down
     turn(rig.body, AX.x, -0.16 * rear); for (const L of ['LH', 'RH']) turn(rig.legs[L][0], AX.x, 0.16 * rear);
     for (const L of ['LF', 'RF']) { turn(rig.legs[L][0], AX.x, -0.3 * rear); turn(rig.legs[L][2], AX.x, 0.9 * rear); }
@@ -598,6 +575,7 @@ function prepareMount(kind, gltf) {
   const idle = raw.idle; idle.computeBoundingBox(); const b2 = idle.boundingBox.clone(), ctr = b2.getCenter(new THREE.Vector3()), k = spec.length / (b2.max.x - b2.min.x);
   const frames = {};
   for (const f in raw) { const g = raw[f]; g.translate(-ctr.x, -b2.min.y, -ctr.z); g.scale(k, k, k); g.computeBoundingSphere(); frames[f] = g; }
+  if(spec.weapon)rigRider(kind,frames);
   const group = (pre) => Object.keys(frames).filter((nm) => new RegExp('^' + pre + '\\d+$').test(nm)).sort((a, b) => parseInt(a.slice(pre.length)) - parseInt(b.slice(pre.length)));
   const mat = sk.material, base = new THREE.MeshLambertNodeMaterial({ map: mat.map || null, color: new THREE.Color(1.3, 1.26, 1.2) });
   if (base.map) { base.map.colorSpace = THREE.SRGBColorSpace; base.map.anisotropy = ANISO; }
