@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { positionWorld, cameraPosition, normalize, vec2, vec3, uniform, mix, smoothstep, dot, max,
+import { aerial, cloudDeck } from './atmosphere.js';
+import { positionGeometry, normalize, vec2, vec3, uniform, mix, smoothstep, dot, max,
   texture, clamp, atan, asin, exp2, min } from 'three/tsl';
 const daylight = new THREE.Color(0xffdfbe), evening = new THREE.Color(0xff9148), moon = new THREE.Color(0x87baff);
 const noon = new THREE.Color(0xedd8b5), dusk = new THREE.Color(0xe69362), dark = new THREE.Color(0x35496b);
@@ -23,7 +24,9 @@ export function createHorizon(scene) {
   const high=uniform(new THREE.Color()),low=uniform(new THREE.Color()),tint=uniform(new THREE.Color());
   const light=uniform(new THREE.Vector3()),time=uniform(0);
   const sunUV=uniform(new THREE.Vector2()),daylightMix=uniform(1),visibility=uniform(1);
-  const D=normalize(positionWorld.sub(cameraPosition)),facing=max(0,dot(D,light));
+  // The Three background sphere is drawn with translation removed (w=0).
+  // Its unit-sphere vertices already describe directions, even in a mirror.
+  const D=normalize(positionGeometry),facing=max(0,dot(D,light));
   const az=atan(D.x,D.z).mul(.5/Math.PI);
   const v=asin(clamp(D.y,0,.999999)).mul(2/Math.PI);
   const altitude=min(v.div(sunUV.y),1).mul(.421).add(max(v.sub(sunUV.y),0).div(sunUV.y.oneMinus()).mul(.579));
@@ -34,9 +37,11 @@ export function createHorizon(scene) {
   const background=mix(low,high,smoothstep(.012,.77,D.y));
   const celestial=mix(heavens,sky,daylightMix);
   const loaded=mix(stars.available,clouds.available,daylightMix);
-  scene.backgroundNode=mix(background,celestial,visibilityAtV.mul(loaded))
+  const radiance=mix(background,celestial,visibilityAtV.mul(loaded))
     .add(tint.mul(facing.pow(19).mul(.15).add(facing.pow(400).mul(.42))
       .add(smoothstep(.99947,.9996,facing).mul(1.9))));
+  scene.backgroundNode=cloudDeck(radiance,D);
+  scene.fogNode=aerial();
   const twilight=new THREE.Color(0x674969),blue=new THREE.Color(0x66abd4),night=new THREE.Color(0x122044);
   const grey=new THREE.Color(0x6a7981),dust=new THREE.Color(0xd0995b);
   function frame(hour,l,t,wet,storm) {

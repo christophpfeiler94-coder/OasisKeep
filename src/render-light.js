@@ -5,6 +5,7 @@ import { dayLightColour, lampColour, createHorizon } from './render-sky.js';
 import { daylight, lanternPower, paintLights, windForce, cityProbes, irradiancePower } from './light-field.js';
 import { lightProbe, temperature } from './sky-probe.js';
 import { BUILDING_H } from './render-models.js';
+import { updateAir } from './atmosphere.js';
 import { dustAmount, rainAmount } from './building-detail.js';
 import { lightDirection } from './render-water.js';
 import { crafted } from './crafted.js';
@@ -108,6 +109,7 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
     sky.intensity-=.055*day*irradiancePower.value;
     horizon.frame(hour,l,t,wet,storm);
     scene.fog.near*=haze; scene.fog.far*=haze;
+    updateAir(scene,hour,sun,l,t,wet,storm,low?'Low':quality,weatherFx());
     lamp.lodPick(camera.position,range);
     const power=lamps*(.96 + .025*Math.sin(t*5.1)+.018*Math.cos(t*9.3));
     lanternPower.value=power;

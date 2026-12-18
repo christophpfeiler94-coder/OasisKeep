@@ -27,6 +27,7 @@ import {
 } from './render-models.js';
 import { loadModels, getModel, getUnitModel, getProp, getCarry, getCampfire, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
+import { SolarLight } from './atmosphere.js';
 import { createShore } from './render-shore.js';
 import { createTerrain } from './render-terrain.js';
 import { weatherFx } from './fxprefs.js';
@@ -225,7 +226,7 @@ export function createRenderer(canvas) {
   // light: a warm sun against a slightly cool sky fill, so sunlit faces glow and shaded ones stay readable and a touch blue;
   // the ground bounce is warm sand
   const skyLight = new THREE.HemisphereLight(0xdde6f2, 0xb88a58, 1.2); scene.add(skyLight);
-  const sun = new THREE.DirectionalLight(0xffd8a6, 2.75);
+  const sun = new SolarLight(0xffd8a6, 2.75);
   // shadow map: 4096 where the GPU allows it, and the shadow frustum follows the zoom so close views get sharper shadows
   const SHADOW_HI = 4096; // WebGPU and WebGL 2 both guarantee 8192 px textures
   sun.castShadow = true; sun.shadow.mapSize.set(SHADOW_HI, SHADOW_HI); sun.shadow.autoUpdate = false;

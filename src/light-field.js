@@ -2,12 +2,15 @@ import * as THREE from 'three';
 import { texture, positionWorld, normalWorldGeometry, vec2, vec3, uniform, smoothstep, mix, clamp, float, dot } from 'three/tsl';
 import { MAP_W, MAP_H } from './defs.js';
 import { PROBE_BASE, PROBE_STEP, surfaces } from './irradiance.js';
+import { cloudNoise } from './clouds.js';
 
 // Keep one texture binding even on fully layered WebGL 2 terrain. The upper
 // block holds the four-texel-per-tile lightmap, followed by two rows of four
 // slices for local irradiance / sky access and bent normals / occluder depth.
 const scale=4,w=MAP_W*scale,h=MAP_H*scale,ht=h+2*MAP_H;
 const pixels=new Uint8Array(w*ht*4);
+const cloud=cloudNoise(w);
+for(let i=0;i<cloud.length;i++)pixels[i*4+1]=cloud[i];
 const field=new THREE.DataTexture(pixels,w,ht,THREE.RGBAFormat);
 field.magFilter=field.minFilter=THREE.LinearFilter;
 field.needsUpdate=true;
@@ -20,6 +23,7 @@ const bounceTint=uniform(new THREE.Color(1,1,1));
 const res=vec2(w,ht);
 const cell=vec2(MAP_W,MAP_H);
 export const topUV=p=>clamp(p.mul(scale),vec2(.5),vec2(w-.5,h-.5)).div(res);
+export const cloudField=p=>map.sample(p.fract().mul(vec2(w-1,h-1)).add(.5).div(res)).level(0).g;
 export function lamplight() {
   const lamps=map.sample(topUV(positionWorld.xz)).r;
   const amplitude=lamps.mul(lanternPower).mul(smoothstep(.72,2.1,positionWorld.y).oneMinus());

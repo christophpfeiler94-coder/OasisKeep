@@ -39,3 +39,19 @@ test('irradiance shares bounce colour and keeps occlusion independent of sun dir
   assert.ok(extra[4*(25*W+25)+1]>extra[4*(25*W+25)],'green bounce over irrigated ground');
   assert.ok(a[base+3+3*4*W*H]>a[base+3],'roof level sees more sky');
 });
+
+import { cloudNoise,hazeSettings } from '../src/clouds.js';
+test('cloud cover is repeatable, tileable and responds to weather and the frame budget',()=>{
+  const n=512,a=cloudNoise(n),b=cloudNoise(n);
+  assert.deepEqual(a,b);
+  let edge=0,inner=0;
+  for(let i=0;i<n;i++){
+    edge+=Math.abs(a[i*n]-a[i*n+n-1])+Math.abs(a[i]-a[i+n*(n-1)]);
+    inner+=Math.abs(a[i*n+15]-a[i*n+16])+Math.abs(a[i+n*33]-a[i+n*34]);
+  }
+  assert.ok(edge<1.6*inner);
+  const desert=hazeSettings(1,0,0,0,true,true),rain=hazeSettings(1,0,1,0,true,true);
+  assert.ok(rain.density>desert.density && rain.strength>desert.strength && rain.coverage<desert.coverage);
+  assert.equal(hazeSettings(1,0,0,0,false,true).clouds,0);
+  assert.equal(hazeSettings(1,1,0,1,true,false).strength,0);
+});
