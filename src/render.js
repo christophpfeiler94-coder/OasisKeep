@@ -524,7 +524,6 @@ export function createRenderer(canvas) {
   const DIRS = [[1, 0, 0], [0, 1, -Math.PI / 2], [-1, 0, Math.PI], [0, -1, Math.PI / 2]]; // dx, dy(sim), yaw
   // Tripo models (loaded async). Until they arrive (or if they fail) the gray-box shapes are used.
   let mWalls = null, towerTop = TOWER_TOP, watchTop = 3.1, bastionTop = 1.5, keepTop = 1.6, arkTop = 2.2, arkH = 0; // watchtower: balcony floor; bastion: roof deck (both set from the model)
-  let unitsReady = false; const unitsReadyCbs = []; // UI waits on this to swap gray-box unit thumbnails for real portraits
   const buildingModelsIn = () => { // heights and roof platforms of whichever building models have arrived
     for (const t in BUILDINGS) { const m = getModel(t); if (m) BUILDING_H[t] = m.height; }
     const tw = getModel('tower'); if (tw) towerTop = tw.platform;
@@ -551,7 +550,6 @@ export function createRenderer(canvas) {
       const tm = getUnitModel('slave@torch'); // a slave running with a torch
       if (tm) { const fr = { sync: null, nv: 1, walk: tm.walk, attack: tm.attack, work: tm.work, sets: {}, mount: null, snap: tm.snap || null, n: Object.keys(tm.frames) }; for (const f in tm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, tm.frames[f], tm.mat[o], 32, { cast: true })); uModel['slave@torch'] = fr; }
     }
-    unitsReady = true; for (const cb of unitsReadyCbs.splice(0)) { try { cb(); } catch (e) { console.warn('units-ready callback', e); } }
     buildUnitLods().then(() => { // light bodies for units away from the camera (render-assets buildUnitLods)
       for (const k in uModel) {
         const um = getUnitModel(k); if (!um || !um.lo) continue;
@@ -917,39 +915,6 @@ export function createRenderer(canvas) {
       }
     }
   }
-  // ---------- unit portraits (the textured Tripo soldiers, full body, 3:4) — for the recruitment bar & army panels ----------
-  function unitPortraits(w = 150, h = 200) {
-    const out = {};
-    try {
-      const ts = new THREE.Scene(); ts.add(new THREE.HemisphereLight(0xfff4dc, 0x8a6a40, 1.25));
-      const dl = new THREE.DirectionalLight(0xffffff, 1.9); dl.position.set(4, 6, 3); ts.add(dl);
-      const fl = new THREE.DirectionalLight(0xffe2b0, 0.6); fl.position.set(-3, 2, -4); ts.add(fl);
-      const fov = 24, tc = new THREE.PerspectiveCamera(fov, w / h, 0.02, 50), mesh = new THREE.Mesh(); ts.add(mesh);
-      const prevRatio = renderer.getPixelRatio(), prevSize = renderer.getSize(new THREE.Vector2());
-      renderer.setPixelRatio(1); renderer.setSize(w, h, false); renderer.setClearColor(0x000000, 0);
-      const t = Math.tan((fov / 2) * Math.PI / 180), dir = new THREE.Vector3(1, 0.16, 0.5).normalize(); // units face +X: look from front-right, a touch above
-      for (const k in UNITS) {
-        const um = getUnitModel(k); if (!um || (UNITS[k].siege && k !== 'siegetower' && k !== 'trebuchet') || k === 'peasant' || !um.frames.idle) continue;
-        const geo = um.frames.idle, pos = geo.attributes.position, n = pos.count;
-        // frame the body, not the weapon: a spear or pike would otherwise shrink the man to a speck. Slice the mesh into
-        // height bands and take the top as the highest band that is wider than a thin shaft; tall weapons get cut by the arch.
-        geo.computeBoundingBox(); const bb = geo.boundingBox, B = 48, lo = bb.min.y, span = (bb.max.y - lo) || 1;
-        const bx0 = new Float32Array(B).fill(1e9), bx1 = new Float32Array(B).fill(-1e9), bz0 = new Float32Array(B).fill(1e9), bz1 = new Float32Array(B).fill(-1e9);
-        for (let i = 0; i < n; i++) { const b = Math.min(B - 1, ((pos.getY(i) - lo) / span * B) | 0), x = pos.getX(i), z = pos.getZ(i); if (x < bx0[b]) bx0[b] = x; if (x > bx1[b]) bx1[b] = x; if (z < bz0[b]) bz0[b] = z; if (z > bz1[b]) bz1[b] = z; }
-        const wid = (b) => (bx1[b] < bx0[b] ? 0 : Math.min(bx1[b] - bx0[b], bz1[b] - bz0[b])); /* thinner axis: a slanted shaft is long one way, thin the other */ let maxW = 0; for (let b = 0; b < B; b++) maxW = Math.max(maxW, wid(b));
-        let top = B - 1; while (top > B / 3 && wid(top) < maxW * 0.16) top--;
-        const y0 = lo, y1 = lo + ((top + 1) / B) * span;
-        let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let b = 0; b <= top; b++) if (bx1[b] >= bx0[b]) { x0 = Math.min(x0, bx0[b]); x1 = Math.max(x1, bx1[b]); z0 = Math.min(z0, bz0[b]); z1 = Math.max(z1, bz1[b]); }
-        const c = new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), sz = new THREE.Vector3(x1 - x0, y1 - y0, z1 - z0);
-        const d = Math.max((sz.y * 0.5 * 1.08) / t, (Math.max(sz.x, sz.z) * 0.5 * 1.08) / (t * (w / h)));
-        mesh.geometry = geo; mesh.material = um.mat[0];
-        tc.position.copy(c).addScaledVector(dir, d); tc.lookAt(c); renderer.render(ts, tc);
-        out[k] = canvas.toDataURL('image/png');
-      }
-      renderer.setPixelRatio(prevRatio); renderer.setSize(prevSize.x, prevSize.y, false); renderer.render(scene, camera); /* refill the canvas the resize cleared: no blank frame */
-    } catch (e) { console.warn('unit portraits unavailable', e); }
-    return out;
-  }
   // tower trebuchets: the Meshy trebuchet stands on the tower platform, turned toward its last target; after a throw it
   // rocks back on its frame for a moment
   let trebs = null;
@@ -1050,21 +1015,6 @@ export function createRenderer(canvas) {
     }
     for (const f in trebs) { trebs[f][0].end(); trebs[f][1].end(); }
   }
-  // a rendered thumbnail of a prop (build menu icon for the tower trebuchet)
-  function propThumb(name, size = 96) {
-    const p = getProp(name); if (!p) return null;
-    try {
-      const ts = new THREE.Scene(); ts.add(new THREE.HemisphereLight(0xfff4dc, 0xb48a58, 1.5));
-      const dl = new THREE.DirectionalLight(0xffffff, 2.2); dl.position.set(-3, 6, 4); ts.add(dl);
-      const tc = new THREE.PerspectiveCamera(30, 1, 0.1, 100), mesh = new THREE.Mesh(p.geo, p.mat); ts.add(mesh);
-      const prevRatio = renderer.getPixelRatio(), prevSize = renderer.getSize(new THREE.Vector2());
-      renderer.setPixelRatio(1); renderer.setSize(size, size, false); renderer.setClearColor(0x000000, 0);
-      p.geo.computeBoundingBox(); const bb = p.geo.boundingBox, c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3()), r = Math.max(sz.x, sz.y, sz.z) * 0.5 + 0.05;
-      const d = r / Math.tan((15 * Math.PI) / 180) * 1.05; tc.position.set(c.x + d * 0.62, c.y + d * 0.5, c.z + d * 0.6); tc.lookAt(c); renderer.render(ts, tc);
-      const url = canvas.toDataURL('image/png'); renderer.setPixelRatio(prevRatio); renderer.setSize(prevSize.x, prevSize.y, false); renderer.render(scene, camera); /* refill the canvas the resize cleared: no blank frame */ return url;
-    } catch (e) { return null; }
-  }
-  function whenUnitsReady(cb) { if (unitsReady) setTimeout(cb, 0); else unitsReadyCbs.push(cb); }
   // ---------- units ----------
   const uInst = {}; // kind -> [player Inst, enemy Inst]
   for (const kind in UNITS) uInst[kind] = [0, 1].map((o) => new Inst(scene, unitGeometry(kind, o), vcMat, UNITS[kind].siege ? 16 : 128, { cast: true }));
@@ -1712,26 +1662,6 @@ export function createRenderer(canvas) {
     return out;
   }
 
-  // ---------- thumbnails (data URLs of the actual models) ----------
-  function thumbnails(size = 96) {
-    const out = { buildings: {}, units: {} };
-    try {
-      const ts = new THREE.Scene(); ts.add(new THREE.HemisphereLight(0xfff4dc, 0xb48a58, 1.5));
-      const dl = new THREE.DirectionalLight(0xffffff, 2.2); dl.position.set(-3, 6, 4); ts.add(dl);
-      const tc = new THREE.PerspectiveCamera(30, 1, 0.1, 100), mesh = new THREE.Mesh(buildingGeometry('hovel', 0), vcMat); ts.add(mesh);
-      const prevRatio = renderer.getPixelRatio(), prevSize = renderer.getSize(new THREE.Vector2());
-      renderer.setPixelRatio(1); renderer.setSize(size, size, false); renderer.setClearColor(0x000000, 0);
-      const shoot = (geo) => {
-        mesh.geometry = geo; const bb = geo.boundingBox, c = bb.getCenter(new THREE.Vector3()), s = bb.getSize(new THREE.Vector3()), r = Math.max(s.x, s.y, s.z) * 0.5 + 0.1;
-        const d = r / Math.tan((15 * Math.PI) / 180) * 1.15; tc.position.set(c.x + d * 0.55, c.y + d * 0.55, c.z + d * 0.62); tc.lookAt(c); renderer.render(ts, tc); return canvas.toDataURL('image/png');
-      };
-      for (const t in BUILDINGS) out.buildings[t] = shoot(t === 'wall' ? wallCoreGeometry() : t === 'palisade' ? palisadeCoreGeometry() : buildingGeometry(t, PLAYER));
-      for (const k in UNITS) out.units[k] = shoot(unitGeometry(k, PLAYER));
-      renderer.setPixelRatio(prevRatio); renderer.setSize(prevSize.x, prevSize.y, false); renderer.render(scene, camera); /* refill the canvas the resize cleared: no blank frame */
-    } catch (e) { /* thumbnails are optional */ }
-    return out;
-  }
-
   // ---------- frame ----------
   let slowT = 0, lowQ = 0, upT = 0, smokeT = 0; const _sm = new THREE.Vector3();
   applyBudget();
@@ -2118,7 +2048,7 @@ export function createRenderer(canvas) {
       resize();applyCamera();
     },
     capture:photo.capture,
-    cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, viewCorners, setGhost, marker, thumbnails, unitPortraits, propThumb, whenUnitsReady,
+    cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, viewCorners, setGhost, marker,
     wantModel, setSelection(units, buildingId) { selUnits = units; selBuilding = buildingId || 0; },
     setHoverStore(id) { hoverStore = id || 0; },
     setPreview(slots, face) { preview = slots && slots.length ? slots : null; previewFace = face || 0; },

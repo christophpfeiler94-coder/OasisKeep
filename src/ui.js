@@ -1,3 +1,4 @@
+import { INFRASTRUCTURE, STUDIES } from '../assets/icons/civic.js';
 import { createMap } from './ui-map.js';
 import { terrainColors as MCOL, oreColor as ORE_COL } from './atlas.js';
 import { embassy } from './ui-diplomacy.js';
@@ -30,7 +31,7 @@ import {
 import { fillKeys } from './keys.js';
 import ICONS from '../assets/icons/buildings.js';
 import RESEARCH_ART from '../assets/icons/research.js'; // painted pictures of the studies
-import UNIT_ART from '../assets/icons/units.js'; // painted soldier & siege portraits
+import UNIT_ART from '../assets/icons/army.js';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
@@ -68,13 +69,10 @@ const signed = (v) => `<span class="num ${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}">$
 
 export function createUI(app) {
   const S = () => app.state;
-  const thumbs = app.R.thumbnails();
-  Object.assign(thumbs.buildings, ICONS); // painted concept-art icons win over the rendered 3D thumbnails
-  for (const k of ['ram', 'catapult']) if (ICONS[k] && thumbs.units) thumbs.units[k] = ICONS[k]; // siege engines too
-  if (thumbs.units) Object.assign(thumbs.units, UNIT_ART); // painted concept-art portraits of the troops win over everything
-  const thumb = (kind, id) => { const u = thumbs[kind][id]; return u ? `<img alt="" src="${u}">` : ''; };
-  // once the textured Tripo soldiers have loaded, use them instead of the gray-box stand-ins (painted portraits in UNIT_ART still win)
-  if (app.R.whenUnitsReady) app.R.whenUnitsReady(() => { Object.assign(thumbs.units, app.R.unitPortraits(), UNIT_ART); if (!ICONS.trebuchet && app.R.propThumb) { const tt = app.R.propThumb('trebuchet'); if (tt) thumbs.buildings.trebuchet = tt; } recKey = ''; combatKey = ''; if (app.sel && (app.sel.building || app.sel.units.size)) renderPanel(); });
+  // Every icon is available on the first frame. Do not resize or read
+  // back the player's drawing buffer to make thumbnails during a battle.
+  const thumbs = {buildings:{...ICONS,...INFRASTRUCTURE,trebuchet:UNIT_ART.trebuchet},units:UNIT_ART};
+  const thumb = (kind, id) => { const url=thumbs[kind][id]; return url ? `<img alt="" src="${url}">` : ''; };
 
   // ---------- toasts / feed / banner ----------
   const live = []; // {el, until}
@@ -241,7 +239,7 @@ export function createUI(app) {
   // keyboard: 1-9 pick the n-th building of the open tab (same as clicking it); Shift+1-9 or Tab / Shift+Tab switch tabs
   function buildHotkey(n) {
     const type = curItems()[n - 1], e = type && itemEls.get(type);
-    if (!e) return false; e.b.click(); return true;
+    if (!e) return false; e.b.scrollIntoView({block:'nearest',inline:'nearest'}); e.b.click(); return true;
   }
   function selectTab(n) { // Shift+1..9: open the n-th category
     const c = menu[n - 1]; if (!c) return false; if (c.id !== tab) { tab = c.id; renderTabs(); renderItems(); } return true;
@@ -446,7 +444,7 @@ export function createUI(app) {
   }
   // research, Warcraft 3 style: one study at a time per site, each line levelled up one step after another; the observatory
   // studies for the army, the university for the town
-  const studyArt = k => RESEARCH_ART[k] || RESEARCH_ART[RESEARCH[k]?.requires] || RESEARCH_ART.masonry;
+  const studyArt = k => STUDIES[k] || RESEARCH_ART[k] || RESEARCH_ART[RESEARCH[k]?.requires] || RESEARCH_ART.masonry;
   function researchSection(p, b) {
     p.appendChild(el('h4', '', 'Research'));
     const cur = el('div', 'rescur'); p.appendChild(cur);
@@ -904,7 +902,7 @@ export function createUI(app) {
     atlas.reset();
     tab = 'industry'; // a new town starts with woodcutters, not walls
     app.warnRout = 0; lastMsg = null; $('feed').innerHTML = ''; $('toasts').innerHTML = ''; live.length = 0; app.realmOpen = false;
-    for (const k in cache) delete cache[k]; for (const r in resEls) resEls[r].v = null;
+    for (const k in cache) delete cache[k]; for (const e of Object.values(resEls)) { e.v=null; e.seen=false; if(e.late)e.chip.style.display='none'; }
     renderTabs(); renderItems(); renderPanel(); showEnd(null); update();
   }
   // a rival lord's letter (realm.js): pay or refuse

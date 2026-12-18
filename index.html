@@ -561,7 +561,11 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
     <div id="mapLegend"></div>
     <div id="mapReadout"></div>
   </div>
-  <div id="build"><div id="parch"><div id="subs" class="hidden"></div><div id="items"></div><div id="binfo"></div></div><div id="tabs"></div></div>
+  <div id="build"><div id="parch"><div id="subs" class="hidden"></div>
+    <button id="prevItems" class="turn hidden" aria-label="Previous buildings" aria-controls="items">‹</button>
+    <div id="items"></div>
+    <button id="nextItems" class="turn hidden" aria-label="More buildings" aria-controls="items">›</button>
+    <div id="binfo"></div></div><div id="tabs"></div></div>
   <div id="combat" class="pnl hidden" aria-label="Army orders"></div>
   <div id="recruit" class="hidden" aria-label="Recruit troops"></div>
   <div id="fps"></div>
@@ -791,6 +795,7 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
         <button class="menubtn" id="oKeyReset">Reset keys</button>
       </div>
       <div id="opt-gfx" class="pbtns hidden" role="tabpanel">
+        <label id="scaleRow" for="hudScale">Interface size <select id="hudScale"></select><output id="hudMeasure" for="hudScale"></output></label>
         <fieldset id="profileBox">
           <legend>Graphics preset</legend>
           <div id="graphicsPresets" role="group" aria-label="Graphics preset"></div>

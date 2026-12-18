@@ -1,3 +1,4 @@
+import { interfaceScale } from './ui-scale.js';
 import { photoMode } from './ui-photo.js';
 // Bootstrap + game loop. Render agent.
 import { isKey, norm, paintKeys, fillKeys } from './keys.js';
@@ -28,7 +29,7 @@ function fatal(msg) {
 async function boot() {
   let R;
   try { R = createRenderer(canvas); } catch (e) { fatal('Oasis Keep needs WebGPU or WebGL 2, neither of which this browser offers.'); throw e; }
-  await R.ready; // the GPU device (WebGPU, or WebGL 2 as the fallback) must exist before thumbnails and the first frame
+  await R.ready; // the GPU device (WebGPU, or WebGL 2 as the fallback) must exist before the first frame
   const firstSeed = 1234;
   let savedDiff = DEFAULT_DIFFICULTY; try { const d = localStorage.getItem('oasiskeep.diff'); if (DIFFICULTIES[d]) savedDiff = d; } catch (e) { /* storage blocked */ }
   // skirmish setup: map, one difficulty per rival lord, and whether the rivals stand together or fight each other too
@@ -165,6 +166,7 @@ async function boot() {
   };
   let acc = 0;
   app.net = createNet(app);
+  interfaceScale();
   app.ui = createUI(app);
   app.input = attachInput(app, canvas);
   app.photo = photoMode(app,canvas);
