@@ -112,3 +112,30 @@ test('quality presets cap cost at lower tiers while keeping explicit overrides',
     assert.equal(reflectionSize(profile,5,true,true),0);
   }
 });
+
+import { moisture } from '../src/fxprefs.js';
+import { heightLayer } from '../src/height-layer.js';
+
+test('recent rain soaks and then dries without advancing the simulation or depending on frame order',()=>{
+  assert.equal(moisture(0,0),0);
+  assert.equal(moisture(0,24),0);
+  assert.equal(moisture(6,24),1);
+  assert.equal(moisture(24,24),1);
+  assert.equal(moisture(38,24),.5);
+  assert.equal(moisture(52,24),0);
+  assert.equal(moisture(7,24,false),0);
+  assert.equal(moisture(6,undefined),0);
+});
+
+test('parallax height packing wraps the source and isolates its assigned channel',()=>{
+  const n=32,pix=new Uint8Array(4*n*n).fill(81),data=new Uint8Array(pix.length);
+  heightLayer(pix,n,data,2,4);
+  assert.ok(data.every((a,i)=>a===(i%4===2?128:0)));
+  pix.set([255,255,255,255],0);
+  heightLayer(pix,n,data,3,4);
+  assert.ok(data[3]>128);
+  assert.ok(data[6*4+3]<128);
+  assert.equal(data[6*4+3],data[(n-6)*4+3]);
+  assert.equal(data[6*n*4+3],data[(n-6)*n*4+3]);
+  assert.ok(data.every((c,i)=>i%4===3||c===(i%4===2?128:0)));
+});

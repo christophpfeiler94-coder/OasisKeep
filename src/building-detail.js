@@ -48,6 +48,7 @@ const grain = mineralTile();
 export const surfaceQuality = uniform(1);
 export const dustAmount = uniform(.14);
 export const rainAmount = uniform(0);
+export const groundWetness = uniform(0);
 const p = positionGeometry, footprint = max(length(dFdx(p)), length(dFdy(p)));
 const close = float(1).sub(smoothstep(.004, .022, footprint)).mul(surfaceQuality);
 const detail = triplanarTexture(texture(grain), null, null, .94, p, normalLocal.abs().pow(4));
@@ -73,7 +74,8 @@ function tint(col, layer, fade) {
   const shade = foot.mul(.20).add(shelter.oneMinus().mul(.19));
   const dust = foot.mul(dustAmount).mul(layer.r.add(.33));
   const base = col.mul(shade.oneMinus()).mul(layer.r.sub(.5).mul(fade).add(1));
-  return mix(base,vec3(.39,.227,.107),dust.mul(.46)).mul(rainAmount.mul(.15).oneMinus());
+  const soaked=rainAmount.max(foot.mul(groundWetness));
+  return mix(base,vec3(.39,.227,.107),dust.mul(.46)).mul(soaked.mul(.15).oneMinus());
 }
 export function buildingColor(map) {
   const color = texture(map).bias(float(-.35)).rgb;

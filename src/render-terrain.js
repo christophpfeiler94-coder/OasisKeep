@@ -1,8 +1,9 @@
 import { createMaterials } from './terrain-stream.js';
+import { terrainPattern } from './terrain-relief.js';
 import { heightGrid, elevation } from './elevation.js';
 import { normalWorldGeometry } from 'three/tsl';
 import { TERRAIN_LAYERS } from './render-quality.js';
-import { rainAmount } from './building-detail.js';
+import { rainAmount, groundWetness } from './building-detail.js';
 import { lamplight, daylight, localLight } from './light-field.js';
 import { createWater } from './render-water.js';
 import { createFootprint } from './render-ground.js';
@@ -110,7 +111,7 @@ export function createTerrain(scene) {
   splats.magFilter=splats.minFilter=THREE.LinearFilter;splats.needsUpdate=true;
   // The ground's colour, as a TSL node graph (WebGPU / WebGL 2 through three.js WebGPURenderer): the splat maps blend the
   // layer textures, noise breaks their edges, dune swells and close-up grain give relief, the lake has a separate refracting surface.
-  const uTime = uniform(0), uDetail = uniform(1);
+  const uTime = uniform(0), uDetail = uniform(1),uRelief=uniform(1);
   const footprint = createFootprint();
   const materials=createMaterials(), T=materials.textures;
   const control=texture(splats);
@@ -135,23 +136,48 @@ export function createTerrain(scene) {
   const fine=smoothstep(.016,.073,max(length(dFdx(p)),length(dFdy(p)))).oneMinus().mul(uDetail);
   const windward=smoothstep(.25,.78,ridge.r).mul(fine);
   const ripple=sin(ripplePhase).mul(.73).add(sin(ripplePhase.mul(2)).mul(.27)).mul(windward);
-  const mixed=(key)=>{
-    const uv=p.div(uvScale[key]);
-    const base=T[key].sample(uv).rgb;
-    const overlay=T[key].sample(mat2(.8,-.6,.6,.8).mul(uv).mul(.53).add(.39)).rgb;
-    return mix(base,overlay,nm.mul(.25).add(.08));
-  };
-  const desert=mixed('sand').mul(vec3(1.025,1,.97));
+  const pattern=terrainPattern(p);
+  const layer=Fn(()=>{
+    const id=float(0).toVar(),scale=float(uvScale.sand).toVar();
+    for(const [key,e] of coats)If(e.greaterThan(.5),()=>{
+      id.assign(float(TERRAIN_LAYERS.indexOf(key)));scale.assign(uvScale[key]);
+    });
+    return vec2(id,scale);
+  })();
+  const blend=coats.reduce((k,[,e])=>k.mul(e.mul(e.oneMinus()).mul(2).oneMinus()),float(1));
+  const relief=pattern.relief(materials,layer.x,layer.y,uRelief.mul(fine).mul(blend));
+  const mixed=(key,shift)=>pattern.paint(uv=>T[key].sample(uv),uvScale[key],shift).rgb;
+  const desert=mixed('sand',relief).mul(vec3(1.025,1,.97));
   const detail=tDetail.sample(p.mul(.41));
   const sandColour=desert.mul(ridge.r.mul(.19).add(.915)).mul(ripple.mul(.059).add(1))
     .mul(detail.r.sub(.5).mul(.215).sub(detail.a.mul(.17)).mul(fine).add(1));
+  // Collect water first in shallow, compacted hollows. Sloping ground
+  // drains, unpaved dunes absorb more and the river already has its surface.
+  const pan=mix(n1,n2,.29).mul(.65).add(nm.mul(.18)).add(detail.r.mul(.17));
+  const pooling=groundWetness.mul(.46).add(.17).add(A.b.max(B.r).mul(.12))
+    .sub(ridge.r.mul(sandW).mul(.26)).sub(pan);
+  const pool=smoothstep(.04,.165,pooling).mul(smoothstep(.978,.999,normalWorldGeometry.y))
+    .mul(landW).mul(damp.oneMinus()).mul(groundWetness);
+  const rings=Fn(()=>{
+    const tip=vec2(0).toVar();
+    If(rainAmount.mul(pool).mul(fine).greaterThan(.02),()=>{
+      const tile=p.mul(3.41);
+      const key=dot(tile.floor(),vec2(.27461,.82659));
+      const age=uTime.mul(1.94).add(key).fract();
+      const v=tile.fract().sub(.5).add(vec2(sin(key.mul(16)),cos(key.mul(12))).mul(.114));
+      const d=length(v),r=d.sub(age.mul(.34)),width=smoothstep(0,.068,r.abs()).oneMinus();
+      const pulse=sin(r.mul(180)).mul(width).mul(age.oneMinus()).mul(rainAmount).mul(.072);
+      tip.assign(v.div(d.max(.018)).mul(pulse));
+    });
+    return tip;
+  })();
   const groundColor=Fn(()=>{
     const c=sandColour.toVar();
-    for(const [key,e] of coats)c.assign(mix(c,mixed(key),e));
+    for(const [key,e] of coats)If(e.greaterThan(.001),()=>{c.assign(mix(c,mixed(key,relief),e));});
     c.assign(footprint.shade(c,suv,n,landW));
     const gravel=T.water.sample(p.mul(.82)).rgb;
     c.assign(mix(c,mix(c.mul(.64),gravel.mul(.79),smoothstep(-.21,.06,B.a.sub(.5).mul(8))),damp));
-    const shade=nm.mul(.24).add(.88).mul(rainAmount.mul(.18).oneMinus());
+    const shade=nm.mul(.24).add(.88).mul(groundWetness.mul(.22).oneMinus()).mul(pool.mul(.44).oneMinus());
     c.mulAssign(mix(float(1),shade,landW));
     const inset=p.x.min(W.sub(p.x)).min(p.y.min(H.sub(p.y)));
     return vec4(c.mul(mix(.62,1,smoothstep(0,.6,inset))),1);
@@ -160,25 +186,22 @@ export function createTerrain(scene) {
   // One array binding contains tangent XY, perceptual roughness and AO.
   // Choose the dominant layer, fading the normal slope at blend boundaries.
   // This keeps the shadowed shader within WebGL 2's 16-sampler minimum.
-  const surface=Fn(()=>{
-    const id=int(0).toVar(),scale=float(uvScale.sand).toVar();
-    for(const [key,e] of coats)If(e.greaterThan(.5),()=>{
-      id.assign(int(TERRAIN_LAYERS.indexOf(key)));scale.assign(uvScale[key]);
-    });
-    return materials.props(id,p.div(scale));
-  })();
+  const surface=pattern.paint(uv=>materials.props(int(layer.x),uv),layer.y,relief);
   const mapN=surface.rg.sub(128/255).mul(.94);
   const swells=ridge.gb.sub(.5).mul(vec2(-.21,-.37));
   const engraving=detail.gb.sub(.5).mul(fine).mul(-.14);
   const crest=cos(ripplePhase).mul(windward).mul(vec2(-.033,-.055));
-  const blend=coats.reduce((k,[,e])=>k.mul(e.mul(e.oneMinus()).mul(2).oneMinus()),float(1));
-  const slope=mapN.mul(blend).add(swells.add(engraving).add(crest).mul(sandW)).mul(uDetail);
+  const slope=mix(mapN.mul(blend).add(swells.add(engraving).add(crest).mul(sandW)).mul(uDetail),rings,pool);
   const mat=new THREE.MeshStandardNodeMaterial({roughness:.89});
   const {sky,bounce}=localLight();
-  mat.emissiveNode=lamplight().mul(.68).add(bounce.mul(vec3(.31,.22,.13)));
+  const facing=normalize(cameraPosition.sub(positionWorld)).y.clamp(0,1).oneMinus();
+  const reflection=mix(vec3(.26,.39,.61),vec3(.75,.74,.67),facing)
+    .mul(daylight.mul(.91).add(.09)).mul(pool).mul(sky).mul(facing.pow(5).mul(.98).add(.02));
+  mat.emissiveNode=lamplight().mul(.68).add(bounce.mul(vec3(.31,.22,.13))).add(reflection);
   mat.colorNode=groundColor();
   mat.normalNode=normalize(cameraViewMatrix.mul(vec4(normalWorldGeometry.add(vec3(slope.x,0,slope.y)),0)).xyz);
-  mat.roughnessNode=mix(surface.b.mul(.48).add(.49),float(.33),damp.max(rainAmount.mul(.79)));
+  mat.roughnessNode=mix(mix(surface.b.mul(.48).add(.49),float(.33),damp.max(groundWetness.mul(.79))),
+    rainAmount.mul(.08).add(.132),pool);
   mat.aoNode=surface.a.mul(.65).add(.35).mul(sky);
 
   // The foot of a dune meets exactly the same world-space sand pattern.
@@ -187,10 +210,10 @@ export function createTerrain(scene) {
   duneMat.emissiveNode=duneMat.colorNode.rgb.mul(float(1).sub(normalWorld.y)).mul(vec3(1.04,.97,.88))
     .mul(daylight.mul(.85).add(.15));
   const soilMat=new THREE.MeshStandardNodeMaterial();
-  const soil=materials.props('farm',p.div(uvScale.farm));
+  const soil=pattern.paint(uv=>materials.props('farm',uv),uvScale.farm);
   const furrow=p.y.mul(Math.PI*16).add(detail.r.mul(.9));
   const coarse=soil.rg.sub(.5).mul(.88);
-  soilMat.colorNode=mixed('farm').mul(sin(furrow).mul(.13).mul(fine).add(1));
+  soilMat.colorNode=mixed('farm').mul(sin(furrow).mul(.13).mul(fine).add(1)).mul(groundWetness.mul(.26).oneMinus());
   soilMat.normalNode=normalize(cameraViewMatrix.mul(vec4(coarse.x,1,coarse.y.sub(cos(furrow).mul(.19).mul(fine)),0)).xyz);
   soilMat.roughnessNode=soil.b.mul(.6).add(.22);
   soilMat.aoNode=soil.a;
@@ -348,5 +371,6 @@ export function createTerrain(scene) {
     }
     materials.stream(cam,height,low,ultra,splatA,splatB,now);
   }
-  return { water, materials, soilMat, stream, footprint, ground, skirt, dio, cliff, duneMat, paint, paintCanals, shape, grade, gradeAt, load, setTime(t){uTime.value=t;},setDetail(on){uDetail.value=on?1:0;} };
+  return { water, materials, soilMat, stream, footprint, ground, skirt, dio, cliff, duneMat, paint, paintCanals, shape, grade, gradeAt, load,
+    setTime(t){uTime.value=t;},setDetail(on,parallax=on){uDetail.value=on?1:0;uRelief.value=on&&parallax?1:0;} };
 }

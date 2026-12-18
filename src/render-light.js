@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { Fn, positionGeometry, positionLocal, vec3, sin, cos, smoothstep } from 'three/tsl';
-import { LIGHT, lighting, skyAt, weatherFx } from './fxprefs.js';
+import { LIGHT, lighting, skyAt, weatherFx, moisture } from './fxprefs.js';
 import { dayLightColour, lampColour, createHorizon } from './render-sky.js';
 import { daylight, lanternPower, paintLights, windForce, cityProbes, irradiancePower } from './light-field.js';
 import { lightProbe, temperature } from './sky-probe.js';
 import { BUILDING_H } from './render-models.js';
 import { updateAir } from './atmosphere.js';
-import { dustAmount, rainAmount } from './building-detail.js';
+import { dustAmount, rainAmount, groundWetness } from './building-detail.js';
 import { lightDirection } from './render-water.js';
 import { crafted } from './crafted.js';
 import { tileHash } from './core.js';
@@ -94,6 +94,7 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
     const storm=weatherFx() && s.storm>s.time ? 1 : 0;
     const wet=weatherFx() && s.rainUntil>s.time ? Math.min(1,(s.rainUntil-s.time)/5) : 0;
     rainAmount.value=wet; dustAmount.value=.16+.55*storm; windForce.value=1+1.55*storm+wet*.6;
+    groundWetness.value=moisture(s.time,s.rainUntil,weatherFx());
     const {day, warm, lamps, azimuth, height} = hour;
     daylight.value=day;
     const haze=1-.37*wet-.31*storm;

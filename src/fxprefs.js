@@ -28,3 +28,11 @@ export function skyAt(time, mode=sky) {
   return { phase, day, warm, lamps:1-ease(-.04,.24,elevation),
     azimuth:-.98-.92*Math.sin(a), height:.35+.55*ease(-.02,.92,elevation)+.38*(1-day) };
 }
+
+// A shower lasts 24 simulation seconds. Shallow depressions keep their water
+// for a little while after the drops stop, including when a save is loaded.
+export function moisture(time,rainUntil,enabled=true) {
+  if(!enabled || !(rainUntil>0))return 0;
+  const left=rainUntil-time;
+  return ease(0,6,24-left)*ease(-28,0,left);
+}

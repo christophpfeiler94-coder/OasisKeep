@@ -1503,7 +1503,8 @@ export function createRenderer(canvas) {
   const vfx = createVFX(scene, camera), FX = vfx.fx;
   function applyBudget() {
     vfx.setBudget(lowQ?Math.min(.5,quality.particles):quality.particles);
-    terrain.setDetail(!lowQ && (profile!=='Low' || detailMode==='max'));
+    terrain.setDetail(!lowQ && (profile!=='Low' || detailMode==='max'),
+      profile==='Ultra'||profile==='Cinematic'||detailMode==='max');
   }
   const life = livingCity(scene,Inst,(s,x,z)=>standH(s,x,z)||duneH(x,z),FX,drawKey,uModel);
   const siegeView = createSiegeView(scene, Inst, FX, duneH, wallShape);

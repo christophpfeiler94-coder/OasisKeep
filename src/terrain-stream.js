@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { texture, int } from 'three/tsl';
 import { MAP_W, MAP_H } from './defs.js';
 import { textureBudget, textureRequests, TERRAIN_LAYERS } from './render-quality.js';
+import { heightLayer } from './height-layer.js';
 
 const fallback={sand:[204,160,107],grass:[111,131,62],rock:[168,122,80],mud:[126,92,62],
   water:[156,139,112],road:[189,142,90],wadi:[184,135,88],farm:[119,77,43]};
 const filepath=(name,suffix)=>new URL('../assets/materials/'+name+suffix+'.webp',import.meta.url).href;
 const SIDE=512;
+const layers=TERRAIN_LAYERS.length,depth=layers+Math.ceil(layers/4);
 function albedo(tx) {
   tx.wrapS=tx.wrapT=THREE.RepeatWrapping;
   tx.colorSpace=THREE.SRGBColorSpace;
@@ -20,7 +22,7 @@ function starter(rgb) {
   return albedo(new THREE.DataTexture(new Uint8Array([...rgb,255]),1,1));
 }
 function surfaceTexture(pixels,n) {
-  const tx=new THREE.DataArrayTexture(pixels,n,n,TERRAIN_LAYERS.length);
+  const tx=new THREE.DataArrayTexture(pixels,n,n,depth);
   tx.wrapS=tx.wrapT=THREE.RepeatWrapping;
   tx.magFilter=THREE.LinearFilter;tx.minFilter=THREE.LinearMipmapLinearFilter;
   tx.anisotropy=8;tx.generateMipmaps=true;tx.needsUpdate=true;
@@ -38,7 +40,8 @@ function readSurface(img,canvas) {
 
 export function createMaterials() {
   const loader=new THREE.TextureLoader(), textures={}, previews={}, full=new Map();
-  const surface=texture(surfaceTexture(Uint8Array.from(TERRAIN_LAYERS.flatMap(()=>[128,128,214,255])),1));
+  const surface=texture(surfaceTexture(Uint8Array.from([
+    ...TERRAIN_LAYERS.flatMap(()=>[128,128,214,255]),...new Array((depth-layers)*4).fill(128)]),1));
   const pending=new Map(), misses=new Set();
   const canvas=document.createElement('canvas');canvas.width=canvas.height=SIDE;
   let loaded=false, last=-Infinity, epoch=0, wanted=[], budget=0, root='../assets/terrain/';
@@ -64,11 +67,16 @@ export function createMaterials() {
   }
   async function load(baseUrl) {
     root=baseUrl;
-    const maps=new Uint8Array(SIDE*SIDE*4*TERRAIN_LAYERS.length);
+    const maps=new Uint8Array(SIDE*SIDE*4*depth);
+    maps.fill(128,SIDE*SIDE*4*layers);
     await Promise.all(TERRAIN_LAYERS.map(async (name,i)=>{
       const tx=previews[name]=await loadSmall(name);
       const old=textures[name].value;textures[name].value=tx;old.dispose();
       const start=i*SIDE*SIDE*4;
+      if(!tx.isDataTexture) {
+        const tail=(layers+(i>>2))*SIDE*SIDE*4+(i&3);
+        heightLayer(readSurface(tx.image,canvas),SIDE,maps,tail,4);
+      }
       try{
         const tmp=await loader.loadAsync(filepath(name,'-surface'));
         maps.set(readSurface(tmp.image,canvas),start);tmp.dispose();
@@ -124,7 +132,12 @@ export function createMaterials() {
   function props(layer,uv) {
     return surface.sample(uv).depth(typeof layer==='string'?int(TERRAIN_LAYERS.indexOf(layer)):layer);
   }
-  return {textures,load,props,stream,prefetch,
+  function height(layer,uv,dx,dy) {
+    const i=int(layer);
+    return surface.sample(uv).depth(i.shiftRight(int(2)).add(int(layers)))
+      .grad(dx,dy).element(i.bitAnd(int(3)));
+  }
+  return {textures,load,props,height,stream,prefetch,
     get ready(){return loaded;},
     get stats(){return {budget,active:[...full.keys()],queued:[...pending.keys()],missing:[...misses]};}};
 }
