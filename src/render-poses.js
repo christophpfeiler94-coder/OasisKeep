@@ -113,25 +113,3 @@ export function incline(m, i, pitch, roll = 0) {
     m[k + 8] = z * cr - up * sr;
   }
 }
-
-// Locate a helmet using the crown of the body, excluding the weapon and
-// anything sticking well out to the side. Cached once per key, never per draw.
-const crowns = new WeakMap();
-export function crown(geometry) {
-  let anchor = crowns.get(geometry);
-  if (anchor) return anchor;
-  const p = geometry.attributes.position, w = geometry.attributes._wcol;
-  let top = 0;
-  for (let i = 0; i < p.count; i++) {
-    if (w && w.getW(i) > .5) continue;
-    if (Math.abs(p.getZ(i)) < .18 && p.getY(i) > top) top = p.getY(i);
-  }
-  let x = 0, z = 0, n = 0;
-  for (let i = 0; i < p.count; i++) {
-    if (p.getY(i) < top - .02 || Math.abs(p.getZ(i)) >= .18 || (w && w.getW(i) > .5)) continue;
-    x += p.getX(i); z += p.getZ(i); n++;
-  }
-  anchor = [x / (n || 1), top, z / (n || 1)];
-  crowns.set(geometry, anchor);
-  return anchor;
-}

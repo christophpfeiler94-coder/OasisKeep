@@ -1,3 +1,5 @@
+import { dynasticPier } from './regalia.js';
+import { houseId } from './civilizations.js';
 import { fountainMaterial, fountainGeometry, civicWater } from './render-fountain.js';
 import { construction } from './street-life.js';
 import { masonryMaterial } from './building-detail.js';
@@ -14,6 +16,7 @@ const TURN = Math.PI / 2;
 const DIRECTIONS = [[1,0,0], [0,-1,TURN], [-1,0,2*TURN], [0,1,-TURN]];
 const at = (s, x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? s.buildings.get(s.map.occ[y * MAP_W + x]) : null;
 const make = { paving, kerb, pier, span, chute, stopEnd, reservoir, frontage, gardenPot, shadeCanopy, finial, stanchion,
+  samanid:lo=>dynasticPier('samanid',lo),seljuk:lo=>dynasticPier('seljuk',lo),timurid:lo=>dynasticPier('timurid',lo),
   balustrade: lo => frontage(lo,true), pavilion: lo => shadeCanopy(lo,true), turret: lo => finial(lo,true) };
 export function createCivicView(scene, ChunkInst, clock) {
   const pools = new Map(), surfaces = masonryMaterial();
@@ -69,13 +72,20 @@ export function createCivicView(scene, ChunkInst, clock) {
       }
     }
   }
-  function fittings(b, stage, work) {
+  function fittings(b, stage, work,house) {
     const x = b.x + b.w / 2, z = b.y + b.h / 2, def = BUILDINGS[b.type];
     const fort = def.cat === 'castle', commerce = def.workers || def.cat === 'industry' || b.type === 'market';
     const yaw = (b.rot || 0) * TURN;
     const co = Math.cos(yaw), si = Math.sin(yaw);
     const w = b.w - .14, d = b.h - .14;
     const side = (name,u,y,v,dir=0,sx=1,sy=1,sz=1) => put(name,x+u*co+v*si,y,z+v*co-u*si,yaw+dir,sx,sy,sz);
+    const decorated=house!=='oasis' && work>=1 &&
+      ['keep','stables','barracks','market','university','observatory','hovel','mercpost'].includes(b.type);
+    if(decorated){
+      const size=b.type==='keep'?1.05:b.type==='hovel'?.64:.84;
+      const inset=b.type==='keep' && !b.ark?.22:.092;
+      for(const u of [-1,1])side(house,u*(w/2-inset),0,d/2-inset*.48,0,size,size*(1+(stage-1)*.116),size);
+    }
     if (stage > 1) {
       for (let k=0;k<4;k++) {
         const a = k * TURN, len = k % 2 ? d : w;
@@ -92,7 +102,7 @@ export function createCivicView(scene, ChunkInst, clock) {
       }
       for (const u of [-1,1]) {
         const piece = fort ? 'turret' : commerce ? 'gardenPot' : 'finial';
-        side(piece, u*(w/2-.066),0,d/2-.068);
+        if(!decorated)side(piece, u*(w/2-.066),0,d/2-.068);
         if (stage === 3) {
           side(fort ? 'turret' : 'finial', u*(w/2-.066),0,-d/2+.065,0,1,1.25,1);
           if (!fort && b.type !== 'reservoir') side('gardenPot',u*(w/2-.062),0,d/2-.382);
@@ -133,7 +143,9 @@ export function createCivicView(scene, ChunkInst, clock) {
         }
       }
       const progress=construction(b,s.time);
-      if (b.w >= 2 && (stageOf(b) > 1 || b.development || b.wealth >= 56 || progress<1)) fittings(b, stageOf(b),progress);
+      const house=houseId(s.lords?.[b.owner]?.house);
+      if (b.w >= 2 && (house!=='oasis' || stageOf(b) > 1 || b.development || b.wealth >= 56 || progress<1))
+        fittings(b,stageOf(b),progress,house);
     }
     for (const set of pools.values()) set.end();
     previous = s; nav = s.navVersion;

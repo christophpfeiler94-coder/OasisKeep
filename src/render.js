@@ -1,3 +1,4 @@
+import { crests, standards } from './regalia.js';
 import { houseOf } from './civilizations.js';
 import { focusOf } from './flight.js';
 import { photographer } from './render-photo.js';
@@ -11,7 +12,8 @@ import { createCivicView } from './render-civic.js';
 import { createSiegeView } from './render-siege.js';
 import { RAMPART, breachStage } from './siege.js';
 import { combatMotion, enginePose, fallPose, samplePose, still, strikePose, turnTowards } from './motion.js';
-import { createPosePool, crown, incline } from './render-poses.js';
+import { crown, headMatrix } from './sockets.js';
+import { createPosePool, incline } from './render-poses.js';
 import { rankOf } from './tactics.js';
 import { buildingLevel, plantLevel, sharpRatio, AO_MODES, AA_METHODS, LIGHT_PASSES, PROFILES, RESOLUTIONS, fixedRatio, reflectionSize, profileMatch, cascadePixels } from './render-quality.js';
 import { declined } from './config.js';
@@ -1276,28 +1278,30 @@ export function createRenderer(canvas,forceWebGL=false) {
   const fallen = [], fall = {}, fallenKey = {};
   const headpiece = new Inst(scene, new THREE.SphereGeometry(.027, 10, 5), new THREE.MeshLambertMaterial({ color: 0xf1ba48 }), 32);
   const feathers = new Inst(scene, new THREE.SphereGeometry(1, 8, 6), new THREE.MeshLambertMaterial(), 32, { color: true });
-  function drawKey(um, k, own, x, h, z, dir, scale, twist = 0, knee = 0, lean = 0, roll = 0, level = 0, sway = 0) {
+  const regalia=crests(scene,Inst),banners=standards(scene);
+  const helmet=new THREE.Matrix4(),ornament=new THREE.Matrix4(),ornamentOffset=new THREE.Matrix4(),plume=new THREE.Vector3();
+  function drawKey(um, k, own, x, h, z, dir, scale, twist = 0, knee = 0, lean = 0, roll = 0, level = 0, sway = 0, regiment = null) {
     const a = uPick(um, um[k.from] ? k.from : 'idle', own, x, h, z);
     const b = k.mix > 0 && um[k.to] ? uPick(um, k.to, own, x, h, z) : a;
     const [instance, i] = poses.submit(a, b, k.mix, twist, knee, sway);
     instance.put(i, x, h, z, -dir, scale, scale, scale);
     incline(instance.M, i, lean, roll);
-    if (!level) return;
-    const ca = crown(a.geom), cb = crown(b.geom);
-    const ax = ca[0] + (cb[0] - ca[0]) * k.mix;
-    const ay = ca[1] + (cb[1] - ca[1]) * k.mix;
-    const az = ca[2] + (cb[2] - ca[2]) * k.mix;
-    const fx = ax * Math.cos(twist) - az * Math.sin(twist) + sway;
-    const fz = az * Math.cos(twist) + ax * Math.sin(twist);
-    const M = instance.M, o = 16 * i;
-    const hx = x + M[o] * fx + M[o + 4] * ay + M[o + 8] * fz;
-    const hy = h + M[o + 1] * fx + M[o + 5] * ay + M[o + 9] * fz;
-    const hz = z + M[o + 2] * fx + M[o + 6] * ay + M[o + 10] * fz;
-    headpiece.put(headpiece.next(), hx, hy - .007, hz, -dir, scale, .7 * scale, scale);
+    if(regiment && detailMode!=='max' && cam.dist>24*lodScale)regiment=null;
+    if (!level && !regiment) return;
+    const ref=um.idle[own].geom, deform=instance!==a;
+    const ca=crown(um[k.from]?.[own].geom||ref,ref);
+    const cb=deform && k.mix && um[k.to] ? crown(um[k.to][own].geom,ref) : ca;
+    headMatrix(helmet,instance.M,i,ca,cb,deform?k.mix:0,deform?twist:0,deform?knee:0,deform?sway:0);
+    if(regiment)regalia.put(regiment,helmet);
+    if(!level)return;
+    const cap=headpiece.next();
+    ornament.copy(helmet).multiply(ornamentOffset.makeTranslation(0,regiment?.011:-.007,0));
+    ornament.scale(plume.set(1,.7,1)).toArray(headpiece.M,16*cap);
     if (level >= 2) {
       const len = level === 3 ? .084 : .055, j = feathers.next();
-      feathers.put(j, hx - Math.cos(dir) * len * .6, hy + len, hz - Math.sin(dir) * len * .6, -dir, .023, len * 1.3, .021);
-      incline(feathers.M, j, .54 + .08 * Math.sin(clock * 5 + hx));
+      ornament.copy(helmet).multiply(ornamentOffset.makeTranslation(-len*.6,len+(regiment?.012:0),0));
+      ornament.multiply(ornamentOffset.makeRotationZ(.54+.08*Math.sin(clock*5+x)));
+      ornament.scale(plume.set(.023/scale,len*1.3/scale,.021/scale)).toArray(feathers.M,16*j);
       if (level === 3) feathers.color(j, 1, .72, .24);
       else if (own) feathers.color(j, .88, .11, .03);
       else feathers.color(j, .02, .61, .68);
@@ -1309,7 +1313,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     const rec = uRecs.get(e.id);
     if (fallen.length >= 72) fallen.shift();
     fallen.push({ x: rec?.x ?? e.x, y: rec?.y ?? e.y, height: rec?.h, kind: e.kind,
-      dir: rec?.dir ?? e.dir ?? 0, owner: e.owner, at: clock, mounted: !!def.mounted,
+      dir: rec?.dir ?? e.dir ?? 0, owner: e.owner, at: clock, mounted: !!def.mounted, regiment:rec?.regiment,
       pose: rec?.f || 'idle', hit: e.hitDir ?? e.dir ?? 0, spin: (e.id & 1 ? 1 : -1), surrender: e.type === 'surrender' });
   }
   function drawFallen(state) {
@@ -1331,7 +1335,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const roll = f.mounted ? f.spin : -side + .1 * f.spin;
       const pitch = f.mounted ? 0 : back * fall.angle;
       drawKey(um, fallenKey, own, f.x, h - (1 - fade) * .5, f.y, f.dir, US, 0,
-        f.mounted ? 0 : fall.knee, pitch, fall.angle * roll);
+        f.mounted ? 0 : fall.knee, pitch, fall.angle * roll,0,0,f.regiment);
       shadowBlobs.put(shadowBlobs.next(), f.x, ground + .005, f.y, -f.dir, 1.9 * fade, 1, fade);
     }
     fallen.length = count;
@@ -1339,7 +1343,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   function syncUnits(state, dt, fraction, animationTime) {
     vegetation.begin(cam,animationTime,lowQ||profile==='Low');
     for (const k in uInst) { uInst[k][0].begin(); uInst[k][1].begin(); }
-    eachUnitInst(_uBegin); poses.begin(); headpiece.begin(); feathers.begin();
+    eachUnitInst(_uBegin); poses.begin(); headpiece.begin(); feathers.begin();regalia.begin();
     carry.begin(); for (const k in carryP) carryP[k].begin(); rings.begin(); bars.begin(); discs.begin(); shadowBlobs.begin(); frameNo++;
     life.begin(state,animationTime,clock,camera,bRecs,atmosphere.hour.day,lowQ,lodScale);
     const a = Math.min(1, dt * 14);
@@ -1405,7 +1409,8 @@ export function createRenderer(canvas,forceWebGL=false) {
         }
         const f = key.from;
         const breath = an === 'idle' && !def.siege && !def.mounted ? .006 * Math.sin(clock * 3.1 + r.phase) : 0;
-        drawKey(um, key, own, px, py, pz, r.dir, US, motion.twist, 0, motion.lean, 0, def.big || def.siege ? 0 : rank, breath);
+        drawKey(um, key, own, px, py, pz, r.dir, US, motion.twist, 0, motion.lean, 0, def.big || def.siege ? 0 : rank, breath,u.regiment);
+        r.regiment=u.regiment;
         if (def.siege) drawCrew(u, r, px, py, pz, own, an);
         r.f = f;
         if (um.rider) { // the rider sits on the saddle and shoots / swings from it
@@ -1475,7 +1480,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     fireUpdate(cf); life.end();
     for (const k in uInst) { uInst[k][0].end(); uInst[k][1].end(); }
-    eachUnitInst(_uEnd); poses.end(); headpiece.end(); feathers.end();
+    eachUnitInst(_uEnd); poses.end(); headpiece.end(); feathers.end();regalia.end();
     carry.end(); for (const k in carryP) carryP[k].end(); rings.end(); bars.end(); discs.end(); shadowBlobs.end();
     vegetation.end();
   }
@@ -1923,6 +1928,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if(!takingPhoto)terrain.stream(state,cam,projectedHeight*quality.lod,lowQ || (profile==='Low' && detailMode!=='max'),
       detailMode==='max' || profile==='Cinematic',performance.now()/1000);
     atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ,profile,sun);
+    banners.frame(state,dt,cam,lowQ||profile==='Low',keepTop,arkTop);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
     syncUnits(state, perfDt, Math.min(.0499, fraction), dt);
     for (const n in flora) if (flora[n].lodPick) flora[n].lodPick(camera.position,
@@ -2071,14 +2077,14 @@ export function createRenderer(canvas,forceWebGL=false) {
   function parts(group) {
     if(group==='terrain')return [terrain.ground,terrain.skirt,terrain.dio,terrain.cliff,water];
     if(group==='nature')return instOf(palms,rocks,flora);
-    if(group==='buildings')return [...bRecs.values()].map(r=>r.mesh).concat(civic.meshes,
+    if(group==='buildings')return [...bRecs.values()].map(r=>r.mesh).concat(civic.meshes,banners.meshes,
       instOf(atmosphere.lamp,atmosphere.glass,atmosphere.halo,walls,arms,palCore,palArm,wallFloor,
         mWalls,storeInst,canalI,fieldSoil,fieldYard,fieldTop,fieldWheat,teaSoil,teaBush,teaProp,grovePalm,groveDates));
     if(group==='people'){
       const units=instOf(uInst,discs,shadowBlobs,carry,carryP,bars,rings,markers,headpiece,feathers);
       eachUnitInst(I=>{if(I.n)units.push(I.mesh);});
       for(const I of poses.active)units.push(I.mesh);
-      return units.concat(life.meshes);
+      return units.concat(life.meshes,regalia.meshes);
     }
     return [...scene.children.filter(c=>c.userData.vfx),fire,...instOf(arrows,stones,pots),...siegeView.meshes];
   }
@@ -2121,7 +2127,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   resize(); applyCamera();
 
   return {
-    _dbg: { scene, renderer, post, get sun(){return sun;}, get cascades(){return cascades;}, terrain, vfx, poses, fallen, siegeView, civic, life, atmosphere, camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
+    _dbg: { scene, renderer, post, get sun(){return sun;}, get cascades(){return cascades;}, terrain, vfx, poses, fallen, siegeView, civic, life, atmosphere, regalia,banners,camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
     deviceLost, ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
     setOverlay:createOverlay(scene),
     setEye(value) {
