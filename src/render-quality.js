@@ -44,3 +44,29 @@ export function textureRequests(budget,cam,a,b,w,h,previous=[]) {
   const order=TERRAIN_LAYERS.slice(1).filter(k=>score[k]>0).sort((a,b)=>score[b]-score[a]);
   return ['sand',...order.slice(0,budget-4)];
 }
+
+// Quality profiles tune GPU work independently of simulation and picking.
+// All but the explicit Max detail override keep screen-space model LODs.
+export const PROFILES={
+  Auto:     {resolution:'auto',  shadows:'auto',shadowSize:4096,ao:'Auto',     grade:true, lod:1,   mirror:512, reflectTo:22,particles:1,   description:'Adjusts resolution as the battle grows.'},
+  Low:      {resolution:'1080p', shadows:'off', shadowSize:1024,ao:'Off',      grade:false,lod:.68, mirror:0,   reflectTo:0, particles:.45, description:'Up to 1080p. Light models, compact textures and sky reflections.'},
+  Medium:   {resolution:'1440p', shadows:'auto',shadowSize:2048,ao:'Off',      grade:true, lod:.86, mirror:384, reflectTo:16,particles:.70, description:'Up to 1440p. Local reflections and 2K sun shadows.'},
+  High:     {resolution:'native',shadows:'on',  shadowSize:4096,ao:'Auto',     grade:true, lod:1.04,mirror:640, reflectTo:24,particles:1,   description:'Native resolution. Contact shadows and higher detail nearby.'},
+  Ultra:    {resolution:'sharp', shadows:'on',  shadowSize:4096,ao:'High',     grade:true, lod:1.22,mirror:1024,reflectTo:32,particles:1,   description:'Up to 4K. High contact shadows, reflections and textures.'},
+  Cinematic:{resolution:'sharp', shadows:'on',  shadowSize:8192,ao:'Cinematic',grade:true, lod:1.46,mirror:1536,reflectTo:40,particles:1,   description:'Up to 4K. Full textures, fine reflections, 8K sun shadows. Demanding.'},
+};
+export const RESOLUTIONS=['auto','native','1080p','1440p','sharp'];
+export function fixedRatio(width,height,density,mode) {
+  if(mode==='sharp')return sharpRatio(width,height,density);
+  if(mode==='native')return density;
+  const pixels=mode==='1080p'?1920*1080:2560*1440;
+  return Math.min(density,Math.sqrt(pixels/Math.max(1,width*height)));
+}
+export function reflectionSize(profile,dist,low,max) {
+  if (low || dist>40)return 0;
+  if (max)return Math.max(1024,profile.mirror);
+  return dist<profile.reflectTo?profile.mirror:0;
+}
+export function profileMatch(profile,settings) {
+  return ['resolution','shadows','ao','grade'].every(key=>settings[key]===profile[key]) && settings.detail==='auto';
+}

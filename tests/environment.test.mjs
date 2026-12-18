@@ -90,3 +90,25 @@ test('every riverbank prop has two valid meshes and fewer triangles at distance'
   for(const name of ['bank0','bank1','bank2','sedge0','sedge1','lotus'])
     assert.ok(audit(name)>audit(name+'Far'),name);
 });
+
+import { PROFILES, fixedRatio, reflectionSize, profileMatch } from '../src/render-quality.js';
+test('quality presets cap cost at lower tiers while keeping explicit overrides',()=>{
+  const sizes=[[3840,2160,1],[1440,900,2],[2560,1080,1.25],[1280,720,1]];
+  for(const [w,h,dpr] of sizes) {
+    const low=fixedRatio(w,h,dpr,PROFILES.Low.resolution);
+    const mid=fixedRatio(w,h,dpr,PROFILES.Medium.resolution);
+    const hi=fixedRatio(w,h,dpr,PROFILES.High.resolution);
+    const ultra=fixedRatio(w,h,dpr,PROFILES.Ultra.resolution);
+    assert.ok(w*h*low*low<=1920*1080+.1);
+    assert.ok(w*h*mid*mid<=2560*1440+.1);
+    assert.ok(low<=mid && mid<=hi && hi<=ultra);
+    assert.ok(ultra<=3);
+  }
+  for(const profile of Object.values(PROFILES)) {
+    assert.equal(profileMatch(profile,{...profile,detail:'auto'}),true);
+    assert.equal(profileMatch(profile,{...profile,detail:'max'}),false);
+    assert.equal(reflectionSize(profile,3,false,false),profile.mirror);
+    assert.equal(reflectionSize(profile,50,false,true),0);
+    assert.equal(reflectionSize(profile,5,true,true),0);
+  }
+});

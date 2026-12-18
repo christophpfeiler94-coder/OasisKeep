@@ -27,3 +27,11 @@
   .expanded #mapTabs button{flex:1 0 45%}
   .expanded #mapLegend{justify-content:start;padding:4px}
 }
+
+#profileBox{min-width:0;margin:0 0 6px;padding:8px 10px 10px;border:1px solid var(--line);border-radius:8px;background:#1021239c}
+#profileBox legend{padding:0 8px;font:600 16px var(--serif);color:var(--gold2);text-align:left}
+#graphicsPresets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#graphicsPresets button{font:600 13px var(--sans);padding:7px 4px;color:#eddfbd;background:#172b2b;border:1px solid #d5c29359;border-radius:4px}
+#graphicsPresets button:hover{border-color:var(--gold2)}
+#graphicsPresets button[aria-pressed=true]{color:#ccffec;border-color:var(--enamel);background:#235451;box-shadow:inset 0 0 0 2px #0f2929}
+#presetHelp{margin:8px 0 0;font:13px/1.35 var(--sans);color:var(--ink);text-align:left}

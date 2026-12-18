@@ -1,4 +1,4 @@
-import { AO_MODES } from './render-quality.js';
+import { AO_MODES, PROFILES, RESOLUTIONS } from './render-quality.js';
 // Main menu (Stronghold Crusader-style), campaign map + briefings, pause menu, options and the in-game objective tracker.
 import { weatherFx, setWeatherFx, LIGHT, lighting, setLighting } from './fxprefs.js';
 import { ACTIONS, keyOf, keyName, nameOf, norm, refuse, bind, unbind, resetKeys, keysChanged } from './keys.js';
@@ -377,6 +377,11 @@ export function createMenu(app) {
     $('oUnlock').textContent = `Unlock everything: ${unlockAll() ? 'on' : 'off'}`; $('oUnlock').setAttribute('aria-pressed', String(unlockAll()));
     $('oUnlock').title = 'Opens every campaign battle and every building in every battle';
     $('oReset').textContent = 'Reset progress in both campaigns'; $('oReset').dataset.armed = '';
+    for(const button of $('graphicsPresets').children) {
+      button.setAttribute('aria-pressed',String(button.dataset.profile===app.R.profile));
+    }
+    $('presetHelp').textContent=app.R.customProfile?
+      'Custom settings based on '+app.R.profile+'. Select a preset to restore its defaults.':PROFILES[app.R.profile].description;
     const sm = app.R.shadows; $('oShadows').textContent = `Shadows: ${sm}`;
     $('oGrade').textContent = `Colour grade: ${app.R.grade}${app.R.grade === 'on' && app.R.lowQuality ? ' (paused while the game runs in low quality)' : ''}`;
     $('oAO').textContent = 'Contact shadows · GTAO · ' + app.R.ao;
@@ -397,6 +402,12 @@ export function createMenu(app) {
     resetProgress(); renderOpts(); $('oNote').textContent = 'Progress in both campaigns erased.';
   };
   $('oUnlock').onclick = () => { setUnlockAll(!unlockAll()); renderOpts(); $('oNote').textContent = unlockAll() ? 'Every battle is open, and every building can be built in every battle.' : 'Battles open one by one again, and each battle has its own buildings.'; };
+  for(const [name,settings] of Object.entries(PROFILES)) {
+    const b=document.createElement('button');
+    b.dataset.profile=name; b.textContent=name; b.title=settings.description;
+    b.onclick=()=>{ app.R.setProfile(name); renderOpts(); };
+    $('graphicsPresets').append(b);
+  }
   $('oAO').onclick = () => {
     app.R.setAO(AO_MODES[(AO_MODES.indexOf(app.R.ao)+1)%AO_MODES.length]); renderOpts();
     $('oNote').textContent='GTAO darkens small crevices and areas where objects meet. Higher settings sample more of the scene.';
@@ -410,9 +421,15 @@ export function createMenu(app) {
   $('oGrade').onclick = () => { app.R.setGrade(app.R.grade !== 'on'); renderOpts(); $('oNote').textContent = app.R.grade === 'on' ? 'A warm colour grade and a soft vignette pull the scene together.' : 'Plain colours, no vignette: a little faster on slow machines.'; };
   $('oShadows').onclick = () => { const order = ['auto', 'on', 'off'], cur = app.R.shadows; app.R.setShadows(order[(order.indexOf(cur) + 1) % 3]); renderOpts(); $('oNote').textContent = { auto: 'Shadows are on, and switch off by themselves if the game runs slowly.', on: 'Shadows stay on, even if the game runs slowly.', off: 'Shadows are off.' }[app.R.shadows]; };
   $('oRes').onclick = () => {
-    const order = ['auto', 'sharp', 'native'], cur = app.R.resolution; app.R.setResolution(order[(order.indexOf(cur) + 1) % 3]); renderOpts();
-    $('oNote').textContent = { auto: 'Auto: as sharp as your graphics card keeps up with. Rises to 2.5× (retina) or 2× supersampling (normal screens) when there is headroom, eases down in small steps when frames run late.',
-      sharp: `Sharp: supersampling up to 4K (3× maximum). May slow down the game.`, native: `Native: always drawn at your screen's own pixel density.` }[app.R.resolution];
+    const n=(RESOLUTIONS.indexOf(app.R.resolution)+1)%RESOLUTIONS.length;
+    app.R.setResolution(RESOLUTIONS[n]);renderOpts();
+    $('oNote').textContent={
+      auto:'Resolution adapts to frame time, with up to 2.5× supersampling on high-density screens.',
+      native:'Uses the display’s pixel density up to 2×.',
+      '1080p':'Limits rendering to the pixel count of a 1920 × 1080 display.',
+      '1440p':'Limits rendering to the pixel count of a 2560 × 1440 display.',
+      sharp:'Supersamples up to UHD at most 3×. Native resolution takes priority on larger displays.',
+    }[app.R.resolution];
   };
   $('oDetail').onclick = () => {
     app.R.setDetail(app.R.detail === 'max' ? 'auto' : 'max'); renderOpts();

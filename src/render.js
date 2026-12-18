@@ -9,7 +9,7 @@ import { RAMPART, breachStage } from './siege.js';
 import { combatMotion, enginePose, fallPose, samplePose, still, strikePose, turnTowards } from './motion.js';
 import { createPosePool, crown, incline } from './render-poses.js';
 import { rankOf } from './tactics.js';
-import { buildingLevel, sharpRatio, AO_MODES } from './render-quality.js';
+import { buildingLevel, sharpRatio, AO_MODES, PROFILES, RESOLUTIONS, fixedRatio, reflectionSize, profileMatch } from './render-quality.js';
 import { declined } from './config.js';
 // Three.js view of the sim state. Render agent. Sim (x,y) -> three (x, 0, y).
 import * as THREE from 'three';
@@ -172,12 +172,19 @@ export function createRenderer(canvas) {
   renderer.onDeviceLost = (info) => console.error('[Oasis Keep] GPU device lost', info && info.api, info && info.message, info && info.reason);
   const backendName = () => (renderer.backend && renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2');
   // Auto adapts to frame time, Sharp supersamples up to UHD, Native follows the display.
-  let resMode = 'auto'; try { const v = localStorage.getItem('oasiskeep.resmode'); if (v === 'sharp' || v === 'native') resMode = v; } catch (e) { /* storage blocked */ }
+  let profile='Auto';
+  try {
+    const saved=localStorage.getItem('oasiskeep.profile');
+    if(Object.hasOwn(PROFILES,saved))profile=saved;
+  } catch {}
+  let quality=PROFILES[profile];
+  let resMode = 'auto'; try { const v = localStorage.getItem('oasiskeep.resmode'); if (RESOLUTIONS.includes(v)) resMode = v; } catch (e) { /* storage blocked */ }
   const DPR = () => Math.min(2, window.devicePixelRatio || 1);
   const sharp = () => sharpRatio(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, DPR());
   const RES_STEP = 0.125, resHi = () => Math.min(sharp(), Math.max(2, DPR() + 0.5)), resLo = () => Math.max(1, DPR() * 0.6);
   // 'auto' starts a step above the screen's density (1.5x on a 1x monitor) and climbs from there if the GPU has room
-  const fullRatio = () => (resMode === 'sharp' ? sharp() : resMode === 'native' ? DPR() : Math.min(resHi(), Math.max(DPR(), 1.5)));
+  const fullRatio = () => resMode==='auto' ? Math.min(resHi(),Math.max(DPR(),1.5)) :
+    fixedRatio(canvas.clientWidth||window.innerWidth,canvas.clientHeight||window.innerHeight,DPR(),resMode);
   let pixelRatio = fullRatio();
   renderer.setPixelRatio(pixelRatio);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -231,9 +238,10 @@ export function createRenderer(canvas) {
   let detailMode = 'auto'; try { if (localStorage.getItem('oasiskeep.detail') === 'max') detailMode = 'max'; } catch (e) { /* storage blocked */ }
   const SHADOW_MAX = 8192;
   function applyDetail() {
-    const sz = detailMode === 'max' ? SHADOW_MAX : SHADOW_HI;
+    const sz = detailMode === 'max' ? SHADOW_MAX : quality.shadowSize;
     if (sun.shadow.mapSize.x === sz) return;
-    sun.shadow.mapSize.set(sz, sz); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    // Three's ShadowNode owns its render target and resizes it on update.
+    sun.shadow.mapSize.set(sz, sz);
     sun.shadow.needsUpdate = true;
   }
   applyDetail();
@@ -809,7 +817,7 @@ export function createRenderer(canvas) {
       if (!md?.lods) continue;
       const pos = rec.mesh.position;
       const depth = -(view[2] * pos.x + view[6] * md.height * 0.5 + view[10] * pos.z + view[14]);
-      const level = detailMode === 'max' ? 0 : buildingLevel(md.extent * focal / Math.max(0.1, depth), rec.level);
+      const level = detailMode === 'max' ? 0 : buildingLevel(md.extent * focal * quality.lod / Math.max(0.1, depth), rec.level);
       if (level === rec.level && rec.lodDamage === rec.damage) continue;
       rec.lodDamage = rec.damage;
       rec.level = level;
@@ -1497,6 +1505,10 @@ export function createRenderer(canvas) {
 
   // ---------- effects (sprite particles, see render-vfx.js) ----------
   const vfx = createVFX(scene, camera), FX = vfx.fx;
+  function applyBudget() {
+    vfx.setBudget(lowQ?Math.min(.5,quality.particles):quality.particles);
+    terrain.setDetail(!lowQ && (profile!=='Low' || detailMode==='max'));
+  }
   const life = livingCity(scene,Inst,(s,x,z)=>standH(s,x,z)||duneH(x,z),FX,drawKey,uModel);
   const siegeView = createSiegeView(scene, Inst, FX, duneH, wallShape);
   // legacy helper: a small dust/colour burst (kept for any caller not yet on a named effect)
@@ -1710,6 +1722,7 @@ export function createRenderer(canvas) {
 
   // ---------- frame ----------
   let slowT = 0, lowQ = 0, upT = 0, smokeT = 0; const _sm = new THREE.Vector3();
+  applyBudget();
   function reset(state) {
     for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
     bRecs.clear(); uRecs.clear(); fallen.length = 0; siegeView.clear(); life.clear(); vfx.clear(); aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
@@ -1900,8 +1913,9 @@ export function createRenderer(canvas) {
     applyCamera();
     camR.setFromMatrixColumn(camera.matrixWorld, 0); camU.setFromMatrixColumn(camera.matrixWorld, 1);
     applyPendingRatio();
-    lodScale = Math.max(0.8, Math.min(2, renderer.domElement.height / 1080));
-    terrain.stream(state,cam,renderer.domElement.height,lowQ,detailMode==='max',performance.now()/1000);
+    lodScale = Math.max(0.8, Math.min(2, renderer.domElement.height / 1080))*quality.lod;
+    terrain.stream(state,cam,renderer.domElement.height*quality.lod,lowQ || (profile==='Low' && detailMode!=='max'),
+      detailMode==='max' || profile==='Cinematic',performance.now()/1000);
     atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
     syncUnits(state, perfDt, Math.min(.0499, fraction), dt);
@@ -1955,8 +1969,8 @@ export function createRenderer(canvas) {
     updateBuildingLods();
     for (const rec of bRecs.values()) assembly(rec,state.time);
     const r0 = performance.now(); gpuBegin(resMode === 'auto' && (frameNo & 3) === 0);
-    terrain.water.paint(renderer,camera,terrain,clock,lowQ || cam.dist > 40 || !terrain.ground.visible ? 0 :
-      detailMode === 'max' ? 1024 : cam.dist < 22 ? 512 : 0,state.navVersion);
+    terrain.water.paint(renderer,camera,terrain,clock,
+      reflectionSize(quality,cam.dist,lowQ || !terrain.ground.visible,detailMode==='max'),state.navVersion);
     drawScene();
     gpuEnd(); stats.renderMs = performance.now() - r0;
     stats.calls = renderer.info.render.drawCalls; stats.tris = renderer.info.render.triangles;
@@ -1967,7 +1981,7 @@ export function createRenderer(canvas) {
     upT += perfDt;
     if (shadowMode === 'auto' && !bench && upT > 8 && perfDt < 0.25 && !lowQ) {
       slowT = perfDt > 0.04 ? slowT + perfDt : Math.max(0, slowT - perfDt * 0.5);
-      if (slowT > 4 && (resMode !== 'auto' || pixelRatio <= resLo() + 1e-3)) { lowQ = 1; slowT = 0; renderer.shadowMap.enabled = false; sun.castShadow = false; vfx.setBudget(0.5); terrain.setDetail(false); }
+      if (slowT > 4 && (resMode !== 'auto' || pixelRatio <= resLo() + 1e-3)) { lowQ = 1; slowT = 0; renderer.shadowMap.enabled = false; sun.castShadow = false; applyBudget(); }
     }
   }
   // ---------- dynamic resolution ('auto') ----------
@@ -2093,11 +2107,27 @@ export function createRenderer(canvas) {
     },
     stats, get lowQuality() { return !!lowQ && shadowMode === 'auto'; },
     get resolution() { return resMode; }, get pixelRatio() { return pixelRatio; },
+    get profile() { return profile; },
+    get customProfile() {
+      return !profileMatch(quality,{resolution:resMode,shadows:shadowMode,ao:aoMode,grade:gradeOn,detail:detailMode});
+    },
+    setProfile(name) {
+      if(!Object.hasOwn(PROFILES,name))return;
+      profile=name;
+      quality=PROFILES[name];
+      try { localStorage.setItem('oasiskeep.profile',profile); } catch {}
+      lowQ=0;
+      this.setDetail('auto');
+      this.setShadows(quality.shadows);
+      this.setResolution(quality.resolution);
+      this.setGrade(quality.grade);
+      this.setAO(quality.ao);
+    },
     get detail() { return detailMode; },
-    setDetail(mode) { detailMode = mode === 'max' ? 'max' : 'auto'; try { localStorage.setItem('oasiskeep.detail', detailMode); } catch (e) { /* storage blocked */ } applyDetail(); },
+    setDetail(mode) { detailMode = mode === 'max' ? 'max' : 'auto'; try { localStorage.setItem('oasiskeep.detail', detailMode); } catch (e) { /* storage blocked */ } applyDetail(); applyBudget(); },
     get shadowSize() { return sun.shadow.mapSize.x; },
-    setResolution(mode) { // 'auto' | 'sharp' | 'native'
-      resMode = mode === 'sharp' || mode === 'native' ? mode : 'auto'; try { localStorage.setItem('oasiskeep.resmode', resMode); } catch (e) { /* storage blocked */ }
+    setResolution(mode) {
+      resMode = RESOLUTIONS.includes(mode) ? mode : 'auto'; try { localStorage.setItem('oasiskeep.resmode', resMode); } catch (e) { /* storage blocked */ }
       slowT = 0; upT = 0; Object.assign(dyn, { hold: 0, ceilT: 0, probe: null, lastUp: -99, time: 0 }); setRatio(fullRatio()); // applied before the next frame is drawn
     },
     get shadows() { return shadowMode; },
@@ -2111,7 +2141,7 @@ export function createRenderer(canvas) {
     setGrade(on) { gradeOn = !!on; try { localStorage.setItem('oasiskeep.grade', on ? 'on' : 'off'); } catch (e) { /* storage blocked */ } },
     setShadows(mode) {
       shadowMode = mode; try { localStorage.setItem('oasiskeep.shadows', mode); } catch (e) { /* storage blocked */ }
-      if (mode !== 'off' && lowQ) { lowQ = 0; slowT = 0; upT = 0; vfx.setBudget(1); terrain.setDetail(true); }
+      if (mode !== 'off' && lowQ) { lowQ = 0; slowT = 0; upT = 0; applyBudget(); }
       applyShadows(mode === 'on' || (mode === 'auto' && !lowQ));
     },
     // run the graphics benchmark: onStep(i, n, name) per step, resolves with { rows, info }
