@@ -482,8 +482,15 @@ export function createMenu(app) {
     const r = await app.R.benchmark((i, n, name) => { pill.textContent = `Measuring graphics ${i + 1}/${n} · ${name}`; });
     document.body.classList.remove('benching'); pill.classList.add('hidden');
     const f = (v, d = 1) => (v == null || isNaN(v) ? '–' : v.toFixed(d)), base = r.rows[0];
-    $('oBench').innerHTML = `<table><tr><th>Step</th><th>FPS</th><th>Frame ms</th><th>CPU ms</th><th>GPU ms</th><th>Draw calls</th><th>Triangles</th></tr>${r.rows.map((x) => `<tr><td>${x.name}</td><td>${f(x.fps, 0)}</td><td>${f(x.frameMs)}</td><td>${f(x.cpuMs, 2)}</td><td>${f(x.gpuMs, 2)}</td><td>${x.calls}</td><td>${(x.tris / 1000).toFixed(0)}k</td></tr>`).join('')}</table>
-      <small>${r.info.gpu} · ${r.info.size} px (×${r.info.pixelRatio})${r.info.gpuTimer ? '' : ' · this browser does not report GPU time'} · shadows cost ${f(base.frameMs - r.rows[1].frameMs)} ms per frame</small>`;
+    $('oBench').innerHTML = `<table><tr><th>Step</th><th>FPS</th><th>Frame ms</th><th>P95 ms</th><th>CPU ms</th><th>GPU ms</th><th>Draw calls</th><th>Triangles</th></tr>${r.rows.map((x) => `<tr><td>${x.name}</td><td>${f(x.fps, 0)}</td><td>${f(x.frameMs)}</td><td>${f(x.p95)}</td><td>${f(x.cpuMs, 2)}</td><td>${f(x.gpuMs, 2)}</td><td>${x.calls}</td><td>${(x.tris / 1000).toFixed(0)}k</td></tr>`).join('')}</table>
+      <small>${r.info.gpu} · ${r.info.size} px (×${f(r.info.pixelRatio,2)})${r.info.gpuTimer ? '' : ' · this browser does not report GPU time'} · ${f(base.missed*100,0)}% of frames above the 60 FPS budget · ${base.samples} frames in the full scene</small>
+      <button id="saveBench" type="button">Export measurements</button>`;
+    $('saveBench').onclick=()=>{
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}));
+      link.download='oasis-keep-benchmark.json';link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    };
     $('oBench').classList.remove('hidden');
     try { console.log('OASIS_BENCH ' + JSON.stringify(r)); } catch (e) { /* ignore */ }
   };

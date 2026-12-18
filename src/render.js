@@ -31,6 +31,7 @@ import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
 import { SunCascades } from './cascades.js';
 import { createShore } from './render-shore.js';
+import { gpuMeter, distribution } from './frame-metrics.js';
 import { createTerrain } from './render-terrain.js';
 import { weatherFx } from './fxprefs.js';
 import { createVFX } from './render-vfx.js';
@@ -1115,7 +1116,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   // trebuchet beam frames (render-assets TREB): fire 0-3 as the boulder leaves, settle 4-5, rest, then wind back 6-9 and wait cocked
   const trebFrame = (seq, since, cd) => since < 0 ? 'idle' : since < 0.32 ? seq[Math.min(3, Math.floor(since / 0.32 * 4))] : since < 0.9 ? seq[4 + Math.min(1, Math.floor((since - 0.32) / 0.58 * 2))]
     : since < cd * 0.35 ? 'idle' : seq[6 + Math.min(3, Math.floor((since - cd * 0.35) / (cd * 0.45) * 4))];
-  const stats = { syncMs: 0, calls: 0, tris: 0 };
+  const stats = { syncMs: 0, calls: 0, tris: 0, gpuMs: null };
   const camR = new THREE.Vector3(), camU = new THREE.Vector3();
 
   function putBar(x, y, z, w, frac, own) {
@@ -1964,18 +1965,28 @@ export function createRenderer(canvas,forceWebGL=false) {
     canalWaterTime.value = clock; if (terrain.setTime) terrain.setTime(clock);
     storeView(state);
     fieldsView(state);
-    stats.syncMs = performance.now() - t0;
     // shadow map: redrawn every other frame while the game runs fast (units' shadows trail by at most one frame), every
     // frame when it is slow or being measured. Between redraws the old map and its matrix stay consistent with each other.
     sun.shadow.needsUpdate = renderer.shadowMap.enabled && (takingPhoto || !!bench || perfDt > 1 / 45 || (frameNo & 1) === 0);
     if(cascades && sun.castShadow)cascades.frame(cam.dist,sun.shadow.needsUpdate);
     updateBuildingLods();
     for (const rec of bRecs.values()) assembly(rec,state.time);
+    stats.syncMs = performance.now() - t0;
     const r0 = performance.now(); gpuBegin(!takingPhoto && resMode === 'auto' && (frameNo & 3) === 0);
-    terrain.water.paint(renderer,camera,terrain,clock,
-      reflectionSize(quality,cam.dist,lowQ || !terrain.ground.visible,detailMode==='max'),state.navVersion);
-    drawScene();
-    gpuEnd(); stats.renderMs = performance.now() - r0;
+    // Poses and LODs can change which meshes are live on every frame.
+    // Hide them after synchronization, then restore exactly those meshes.
+    const hide=bench && STEPS[bench.i].hide;
+    const hidden=hide?parts(hide).filter(o=>o?.visible):null;
+    if(hidden)for(const o of hidden)o.visible=false;
+    try {
+      terrain.water.paint(renderer,camera,terrain,clock,
+        reflectionSize(quality,cam.dist,lowQ || !terrain.ground.visible,detailMode==='max'),state.navVersion);
+      drawScene();
+    } finally {
+      if(hidden)for(const o of hidden)o.visible=true;
+      gpuEnd();
+    }
+    stats.renderMs = performance.now() - r0;
     stats.calls = renderer.info.render.drawCalls; stats.tris = renderer.info.render.triangles;
     if(takingPhoto)return;
     if (bench) benchFrame(perfDt);
@@ -2030,28 +2041,41 @@ export function createRenderer(canvas,forceWebGL=false) {
   // ---------- graphics benchmark (Options → Measure graphics) ----------
   // GPU time per frame from the timer-query extension where the browser offers it, CPU time of the render call,
   // draw calls and triangles; each step hides one part of the scene to see what it costs.
-  const gl = null, tq = null; // GPU timer queries were WebGL-only; under WebGPURenderer the frame time drives the dynamic resolution
-  let gq = null; const gpuPending = []; let gpuMs = [];
-  // GPU time: every frame while benchmarking, every 4th frame for the dynamic resolution
-  function gpuBegin(sample) { if (!tq || !gl || !(bench || sample) || gq || gpuPending.length > 4) return; gq = gl.createQuery(); gl.beginQuery(tq.TIME_ELAPSED_EXT, gq); }
+  const meter=gpuMeter(renderer);
+  let measurements;
+  function gpuBegin(sample) {
+    renderer.info.reset();
+    meter.begin(bench?bench.t>=bench.settle:sample);
+  }
   function gpuEnd() {
-    if (!gl) return;
-    if (gq) { gl.endQuery(tq.TIME_ELAPSED_EXT); gpuPending.push(gq); gq = null; }
-    while (gpuPending.length && gl.getQueryParameter(gpuPending[0], gl.QUERY_RESULT_AVAILABLE)) {
-      const q = gpuPending.shift(); if (!gl.getParameter(tq.GPU_DISJOINT_EXT)) { const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; (bench ? gpuMs : dyn.gpu).push(ms); } gl.deleteQuery(q);
-    }
+    // Capture the destination of this query before advancing to the next
+    // benchmark step. A late reply must not contaminate the next sample.
+    const dest=bench?measurements:null;
+    meter.end(ms=>{
+      stats.gpuMs=ms;
+      if(dest){
+        const n=++dest.gpuSamples;
+        dest.gpuMs=((dest.gpuMs||0)*(n-1)+ms)/n;
+      }else{
+        dyn.gpu.push(ms);
+        if(dyn.gpu.length>60)dyn.gpu.shift();
+      }
+    });
   }
   const instOf = (...xs) => xs.flatMap((x) => (!x ? [] : x instanceof Inst ? [x.mesh] : x instanceof ChunkInst ? x.meshes : Array.isArray(x) ? x.flatMap((y) => instOf(y)) : typeof x === 'object' && !x.isObject3D ? Object.values(x).flatMap((y) => instOf(y)) : [x]));
-  function parts() {
-    const skirt = terrain.skirt;
-    const vfxMesh = scene.children.filter((c) => c.userData.vfx);
-    return {
-      terrain: [terrain.ground, skirt, terrain.dio, terrain.cliff, water].filter(Boolean),
-      nature: instOf(palms, rocks, flora),
-      buildings: [...[...bRecs.values()].map((r) => r.mesh).filter(Boolean), ...civic.meshes, ...instOf(atmosphere.lamp, atmosphere.glass, atmosphere.halo, walls, arms, palCore, palArm, wallFloor, mWalls)],
-      people: instOf(uInst, discs, shadowBlobs, carry, carryP, bars, rings, storeInst),
-      effects: [...vfxMesh, fire, ...instOf(arrows, stones)],
-    };
+  function parts(group) {
+    if(group==='terrain')return [terrain.ground,terrain.skirt,terrain.dio,terrain.cliff,water];
+    if(group==='nature')return instOf(palms,rocks,flora);
+    if(group==='buildings')return [...bRecs.values()].map(r=>r.mesh).concat(civic.meshes,
+      instOf(atmosphere.lamp,atmosphere.glass,atmosphere.halo,walls,arms,palCore,palArm,wallFloor,
+        mWalls,storeInst,canalI,fieldSoil,fieldYard,fieldTop,fieldWheat,teaSoil,teaBush));
+    if(group==='people'){
+      const units=instOf(uInst,discs,shadowBlobs,carry,carryP,bars,rings,markers,headpiece,feathers);
+      eachUnitInst(I=>{if(I.n)units.push(I.mesh);});
+      for(const I of poses.active)units.push(I.mesh);
+      return units.concat(life.meshes);
+    }
+    return [...scene.children.filter(c=>c.userData.vfx),fire,...instOf(arrows,stones,pots),...siegeView.meshes];
   }
   const STEPS = [
     { name: 'Everything, shadows on', shadows: true },
@@ -2066,9 +2090,8 @@ export function createRenderer(canvas,forceWebGL=false) {
   function benchStep() {
     const st = STEPS[bench.i], prev = STEPS[bench.i - 1]; applyShadows(st.shadows);
     bench.settle = !prev || prev.shadows !== st.shadows ? 2.0 : 0.6; // switching shadows rebuilds the materials' pipelines: let that finish
-    for (const o of bench.hidden) o.visible = true; bench.hidden = [];
-    if (st.hide) for (const o of parts()[st.hide]) if (o.visible) { o.visible = false; bench.hidden.push(o); }
-    bench.t0 = performance.now(); bench.last = bench.t0; bench.t = 0; bench.dts = []; bench.cpu = []; bench.calls = 0; bench.tris = 0; gpuMs = [];
+    bench.t0 = performance.now(); bench.last = bench.t0; bench.t = 0; bench.dts = []; bench.cpu = []; bench.calls = 0; bench.tris = 0;
+    measurements={gpuSamples:0,gpuMs:null};
     if (bench.onStep) bench.onStep(bench.i, STEPS.length, st.name);
   }
   function benchFrame() { // wall-clock time, so a throttled (hidden) tab still finishes
@@ -2077,13 +2100,12 @@ export function createRenderer(canvas,forceWebGL=false) {
     bench.dts.push(dt * 1000); bench.cpu.push(stats.renderMs + (stats.syncMs || 0)); bench.calls = Math.max(bench.calls, stats.calls); bench.tris = Math.max(bench.tris, stats.tris);
     if (bench.t < bench.settle + 3) return;
     const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN), st = STEPS[bench.i], ms = avg(bench.dts);
-    bench.rows.push({ name: st.name, fps: 1000 / ms, frameMs: ms, cpuMs: avg(bench.cpu), gpuMs: gpuMs.length ? avg(gpuMs) : null, calls: bench.calls, tris: bench.tris });
+    bench.rows.push(Object.assign(measurements,{ name:st.name, samples:bench.dts.length, ...distribution(bench.dts),
+      fps:1000/ms, frameMs:ms, cpuMs:avg(bench.cpu), calls:bench.calls, tris:bench.tris }));
     if (++bench.i < STEPS.length) return benchStep();
-    for (const o of bench.hidden) o.visible = true;
     applyShadows(shadowMode === 'off' ? false : shadowMode === 'on' ? true : !lowQ);
-    const dbg = null;
-    const info = { gpu: backendName(), size: `${renderer.domElement.width}×${renderer.domElement.height}`, pixelRatio, gpuTimer: !!tq };
-    const done = bench.done, rows = bench.rows; bench = null; done({ rows, info });
+    const info = { gpu: backendName(), size: `${renderer.domElement.width}×${renderer.domElement.height}`, pixelRatio, profile, aa, lightPass, gpuTimer:bench.rows.some(row=>row.gpuMs!==null) };
+    const done = bench.done, rows = bench.rows.map(row=>({...row})); bench = null; done({ rows, info });
   }
   function resize() {
     vw = canvas.clientWidth || window.innerWidth; vh = canvas.clientHeight || window.innerHeight;
@@ -2165,6 +2187,6 @@ export function createRenderer(canvas,forceWebGL=false) {
       applyShadows(mode === 'on' || (mode === 'auto' && !lowQ));
     },
     // run the graphics benchmark: onStep(i, n, name) per step, resolves with { rows, info }
-    benchmark(onStep) { return new Promise((done) => { bench = { i: 0, rows: [], hidden: [], done, onStep }; benchStep(); }); }, get vfxCount() { return vfx.count; }, vfx,
+    benchmark(onStep) { return new Promise((done) => { bench = { i: 0, rows: [], done, onStep }; benchStep(); }); }, get vfxCount() { return vfx.count; }, vfx,
   };
 }

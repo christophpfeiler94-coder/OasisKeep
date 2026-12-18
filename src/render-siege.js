@@ -167,5 +167,6 @@ export function createSiegeView(scene, Inst, fx, ground, wallShape) {
     for (const f of falling) scene.remove(f.shell);
     falling.length = 0; debris.length = 0; burning = 0;
   }
-  return { frame, destroyed, breakApart, clear, debris };
+  return { frame, destroyed, breakApart, clear, debris,
+    get meshes(){return [...falling.map(f=>f.shell),...batches.map(b=>b.mesh)];} };
 }
