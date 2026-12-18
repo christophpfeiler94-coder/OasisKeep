@@ -1,3 +1,5 @@
+import { validOrder } from './commands.js';
+import { logOrder, readOnly } from './journal.js';
 import * as diplomacy from './diplomacy.js';
 import * as town from './town.js';
 // Orders: everything a player can do to the battle. The UI calls these instead of the simulation.
@@ -27,13 +29,13 @@ const RUN = {
   },
   raze(s, id) { const b = house(s, id); if (b && b.type !== 'keep') core.removeBuilding(s, id); },
   unbridge(s, id) { const b = house(s, id); if (b) core.removeBridge(s, b); },
-  move(s, l, x, y, o) { const p = o && typeof o === 'object' ? o : {}, q = {}; if (has(mil.FORMATIONS, p.formation)) q.formation = p.formation; if (Number.isFinite(p.face)) q.face = p.face; if (Number.isFinite(p.width)) q.width = Math.min(60, p.width); mil.orderMove(s, mine(s, l), num(x), num(y), q); },
+  move(s, l, x, y, o) { const p = o && typeof o === 'object' ? o : {}, q = {}; if (has(mil.FORMATIONS, p.formation)) q.formation = p.formation; if (Number.isFinite(p.face)) q.face = p.face; if (Number.isFinite(p.width)) q.width = Math.min(180, p.width); if(p.single)q.single=true; mil.orderMove(s, mine(s, l), num(x), num(y), q); },
   amove(s, l, x, y) { mil.orderAttackMove(s, mine(s, l), num(x), num(y)); },
   attack(s, l, id) { const t = s.units.get(id) || s.buildings.get(id); if (t && core.foe(s, PLAYER, t.owner)) mil.orderAttack(s, mine(s, l), id); },
   board(s, l, id) { const e = s.units.get(id); return e && e.owner === PLAYER ? mil.orderBoard(s, mine(s, l), id) : null; },
   sap(s, l, mode) { return siege.setSapper(s, mine(s, l), mode); },
   defend(s, id, action) { return siege.defensiveOrder(s, house(s, id), action); },
-  supply(s, ids) { if (Array.isArray(ids)) return siege.supplySelected(s, ids.slice(0, 200)); },
+  supply(s, ids) { if (Array.isArray(ids)) return siege.supplySelected(s, ids.slice(0, 2048)); },
   horn(s, l) { return mil.soundHorn(s, mine(s, l)); },
   stop(s, l) { mil.stopUnits(s, mine(s, l)); },
   stance(s, l, k) { if (has(mil.STANCES, k)) mil.setStance(s, mine(s, l), k); },
@@ -47,6 +49,7 @@ const RUN = {
   recruit(s, kind, src, id) { return has(UNITS, kind) ? mil.recruit(s, kind, src, id | 0) : null; },
   envoy(s, to, kind) { return diplomacy.sendEnvoy(s,to,kind); },
   reply(s, id, yes) { return diplomacy.respond(s,id,yes); },
+  answer(s, yes) { return s.humans?null:realm.answer(s,yes); },
   levy(s, group, n) { return town.setLevy(s, group, n); },
   develop(s, id) { return town.develop(s, house(s, id)); },
   merchant(s, turn) { return town.merchantDeal(s, turn); },
@@ -63,56 +66,68 @@ const RUN = {
 };
 // who: the player's seat. Returns what the order answered ({ ok: false, reason }), or null
 export function runOrder(state, who, o) {
-  if (!Array.isArray(o) || !has(RUN, o[0]) || !core.alive(state, who)) return null;
+  if (!validOrder(o) || !has(RUN,o[0]) || !core.isHuman(state,who)) return {ok:false,reason:'Invalid order.'};
+  if(!core.alive(state,who))return null;
+  logOrder(state,who,o);
   try { return core.asHuman(state, who, () => RUN[o[0]](state, ...o.slice(1))) || null; } catch (e) { console.error('order', o, e); return null; }
 }
 
 // ---------- what the UI calls ----------
-const r2 = (v) => Math.round(v * 100) / 100;
-const pack = (ids) => { const a = [...ids].sort((x, y) => x - y); let p = 0; return a.map((id) => { const d = id - p; p = id; return d; }); };
+const r2 = (v) => link ? Math.round(v * 100) / 100 : v;
+const pack = (ids) => { const a = [...ids]; let p = 0; return a.map((id) => { const d = id - p; p = id; return d; }); };
 const OK = { ok: true };
-const go = (order, guess, direct) => { if (!link) return direct(); flush(); link(order); return guess; };
+const go = (s,order,guess,direct) => {
+  if(readOnly(s))return {ok:false,reason:'Watching a replay.',sent:0,cannot:[],ids:[]};
+  if(!link){logOrder(s,PLAYER,order);return direct();}
+  flush();link(order);return guess;
+};
 let batch = null; // walls come tile by tile: one order for the whole drag
 const flush = () => { if (!batch) return; const b = batch; batch = null; if (link) link(['place', b.type, b.tiles, b.rot]); };
 export function placeBuilding(s, type, x, y, owner, opts = {}) {
-  if (!link) return core.placeBuilding(s, type, x, y, owner, opts);
+  if(readOnly(s))return null;
+  if (!link){
+    const b=core.placeBuilding(s,type,x,y,owner,opts);
+    if(b)logOrder(s,owner,['place',type,[x,y],opts.rot|0]);
+    return b;
+  }
   if (batch && (batch.type !== type || batch.tiles.length > 400)) flush();
   if (!batch) { batch = { type, tiles: [], rot: opts.rot | 0 }; queueMicrotask(flush); }
   batch.tiles.push(x, y); return OK;
 }
-export const removeBuilding = (s, id) => go(['raze', id], OK, () => core.removeBuilding(s, id));
-export const removeBridge = (s, b) => go(['unbridge', b.id], OK, () => core.removeBridge(s, b));
-export const orderMove = (s, ids, x, y, o) => go(['move', pack(ids), r2(x), r2(y), ...(o ? [{ ...o, face: o.face == null ? undefined : r2(o.face), width: o.width == null ? undefined : r2(o.width) }] : [])], undefined, () => mil.orderMove(s, ids, x, y, o));
-export const orderAttackMove = (s, ids, x, y) => go(['amove', pack(ids), r2(x), r2(y)], undefined, () => mil.orderAttackMove(s, ids, x, y));
-export const orderAttack = (s, ids, t) => go(['attack', pack(ids), t], { sent: ids.length, cannot: [] }, () => mil.orderAttack(s, ids, t));
-export const orderBoard = (s, ids, t) => go(['board', pack(ids), t], OK, () => mil.orderBoard(s, ids, t));
-export const setSapper = (s, ids, mode) => go(['sap', pack(ids), mode], OK, () => siege.setSapper(s, ids, mode));
-export const defend = (s, id, action) => go(['defend', id, action], OK, () => siege.defensiveOrder(s, house(s, id), action));
-export const supply = (s, ids) => go(['supply', ids], OK, () => siege.supplySelected(s, ids));
-export const soundHorn = (s, ids) => go(['horn', pack(ids)], OK, () => mil.soundHorn(s, ids));
-export const stopUnits = (s, ids) => go(['stop', pack(ids)], undefined, () => mil.stopUnits(s, ids));
-export const setStance = (s, ids, k) => go(['stance', pack(ids), k], undefined, () => mil.setStance(s, ids, k));
-export const setFormation = (s, ids, k) => go(['form', pack(ids), k], undefined, () => mil.setFormation(s, ids, k));
-export const disband = (s, ids) => { const us = ids.map((id) => s.units.get(id)).filter(Boolean), eng = us.filter((u) => UNITS[u.kind].siege); return go(['disband', pack(ids)], { n: us.length - eng.length, crew: eng.reduce((a, u) => a + (u.crew || 0), 0) }, () => mil.disband(s, ids)); };
-export const unloadHowdahs = (s, ids) => { let n = 0; for (const id of ids) n += mil.howdahRiders(s, id); return go(['unload', pack(ids)], n, () => { for (const id of ids) mil.unloadHowdah(s, id); return n; }); };
-export const orderPack = (s, ids, on) => go(['pack', pack(ids), on ? 1 : 0], ids.length, () => mil.orderPack(s, ids, on));
-export const setRally = (s, id, x, y) => go(x == null ? ['rally', id, null] : ['rally', id, r2(x), r2(y)], true, () => mil.setRally(s, id, x, y));
-export const setTrebTarget = (s, b, t) => go(['aim', b.id, t], OK, () => mil.setTrebTarget(s, b, t));
-export const mountTrebuchet = (s, b, o) => go(['treb', b.id], OK, () => mil.mountTrebuchet(s, b, o));
-export const recruit = (s, kind, src, id) => go(['recruit', kind, src || 0, id || 0], OK, () => mil.recruit(s, kind, src, id));
-export const sendEnvoy = (s, to, kind) => go(['envoy',to,kind],OK,()=>diplomacy.sendEnvoy(s,to,kind));
-export const respond = (s, id, yes) => go(['reply',id,yes],OK,()=>diplomacy.respond(s,id,yes));
-export const setLevy = (s, group, n) => go(['levy', group, n], OK, () => town.setLevy(s, group, n));
-export const develop = (s, id) => go(['develop', id], OK, () => town.develop(s, house(s, id)));
-export const acceptMerchant = (s, turn) => go(['merchant', turn], OK, () => town.merchantDeal(s, turn));
-export const setTax = (s, n) => go(['tax', n], undefined, () => eco.setTax(s, n));
-export const setRations = (s, n) => go(['rations', n], undefined, () => eco.setRations(s, n));
-export const trade = (s, r, n) => go(['trade', r, n], OK, () => eco.trade(s, r, n));
-export const startResearch = (s, b, k, o) => { if (link) { const i = res.researchInfo(s, b, k, o); if (!i.ok) return { ok: false, reason: i.reason }; } return go(['study', b.id, k], OK, () => res.startResearch(s, b, k, o)); };
-export const cancelResearch = (s, b) => go(['unstudy', b.id], true, () => res.cancelResearch(s, b));
-export const upgradeKeep = (s, o) => { if (link) { const i = res.arkInfo(s, o); if (!i.ok) return i; } return go(['ark'], OK, () => res.upgradeKeep(s, o)); };
-export const repair = (s, b) => go(['repair', b.id], OK, () => realm.repair(s, b));
-export const repairAll = (s) => go(['repairAll'], { n: link ? realm.damaged(s).length : 0, left: 0 }, () => realm.repairAll(s));
-export const proclaim = (s) => { if (link) { const i = realm.wonderInfo(s); if (!i.ok) return i; } return go(['proclaim'], OK, () => realm.proclaim(s)); };
-export const lightPitch = (s, b) => go(['pitch', b.id], true, () => realm.lightPitch(s, b));
-export const sendCaravan = (s, r, n, to) => go(['caravan', r, n, to], OK, () => realm.sendCaravan(s, r, n, to));
+export const removeBuilding = (s, id) => go(s,['raze', id], OK, () => core.removeBuilding(s, id));
+export const removeBridge = (s, b) => go(s,['unbridge', b.id], OK, () => core.removeBridge(s, b));
+export const orderMove = (s, ids, x, y, o) => go(s,['move', pack(ids), r2(x), r2(y), ...(o ? [{ ...o, face: o.face == null ? undefined : r2(o.face), width: o.width == null ? undefined : r2(o.width) }] : [])], undefined, () => mil.orderMove(s, ids, x, y, o));
+export const orderAttackMove = (s, ids, x, y) => go(s,['amove', pack(ids), r2(x), r2(y)], undefined, () => mil.orderAttackMove(s, ids, x, y));
+export const orderAttack = (s, ids, t) => go(s,['attack', pack(ids), t], { sent: ids.length, cannot: [] }, () => mil.orderAttack(s, ids, t));
+export const orderBoard = (s, ids, t) => go(s,['board', pack(ids), t], OK, () => mil.orderBoard(s, ids, t));
+export const setSapper = (s, ids, mode) => go(s,['sap', pack(ids), mode], OK, () => siege.setSapper(s, ids, mode));
+export const defend = (s, id, action) => go(s,['defend', id, action], OK, () => siege.defensiveOrder(s, house(s, id), action));
+export const supply = (s, ids) => go(s,['supply', ids], OK, () => siege.supplySelected(s, ids));
+export const soundHorn = (s, ids) => go(s,['horn', pack(ids)], OK, () => mil.soundHorn(s, ids));
+export const stopUnits = (s, ids) => go(s,['stop', pack(ids)], undefined, () => mil.stopUnits(s, ids));
+export const setStance = (s, ids, k) => go(s,['stance', pack(ids), k], undefined, () => mil.setStance(s, ids, k));
+export const setFormation = (s, ids, k) => go(s,['form', pack(ids), k], undefined, () => mil.setFormation(s, ids, k));
+export const disband = (s, ids) => { const us = ids.map((id) => s.units.get(id)).filter(Boolean), eng = us.filter((u) => UNITS[u.kind].siege); return go(s,['disband', pack(ids)], { n: us.length - eng.length, crew: eng.reduce((a, u) => a + (u.crew || 0), 0) }, () => mil.disband(s, ids)); };
+export const unloadHowdahs = (s, ids) => { let n = 0; for (const id of ids) n += mil.howdahRiders(s, id); return go(s,['unload', pack(ids)], n, () => { for (const id of ids) mil.unloadHowdah(s, id); return n; }); };
+export const orderPack = (s, ids, on) => go(s,['pack', pack(ids), on ? 1 : 0], ids.length, () => mil.orderPack(s, ids, on));
+export const setRally = (s, id, x, y) => go(s,x == null ? ['rally', id, null] : ['rally', id, r2(x), r2(y)], true, () => mil.setRally(s, id, x, y));
+export const setTrebTarget = (s, b, t) => go(s,['aim', b.id, t], OK, () => mil.setTrebTarget(s, b, t));
+export const mountTrebuchet = (s, b, o) => go(s,['treb', b.id], OK, () => mil.mountTrebuchet(s, b, o));
+export const recruit = (s, kind, src, id) => go(s,['recruit', kind, src || 0, id || 0], OK, () => mil.recruit(s, kind, src, id));
+export const sendEnvoy = (s, to, kind) => go(s,['envoy',to,kind],OK,()=>diplomacy.sendEnvoy(s,to,kind));
+export const respond = (s, id, yes) => go(s,['reply',id,yes],OK,()=>diplomacy.respond(s,id,yes));
+export const answer = (s,yes) => go(s,['answer',yes],OK,()=>realm.answer(s,yes));
+export const setLevy = (s, group, n) => go(s,['levy', group, n], OK, () => town.setLevy(s, group, n));
+export const develop = (s, id) => go(s,['develop', id], OK, () => town.develop(s, house(s, id)));
+export const acceptMerchant = (s, turn) => go(s,['merchant', turn], OK, () => town.merchantDeal(s, turn));
+export const setTax = (s, n) => go(s,['tax', n], undefined, () => eco.setTax(s, n));
+export const setRations = (s, n) => go(s,['rations', n], undefined, () => eco.setRations(s, n));
+export const trade = (s, r, n) => go(s,['trade', r, n], OK, () => eco.trade(s, r, n));
+export const startResearch = (s, b, k, o) => { if (link) { const i = res.researchInfo(s, b, k, o); if (!i.ok) return { ok: false, reason: i.reason }; } return go(s,['study', b.id, k], OK, () => res.startResearch(s, b, k, o)); };
+export const cancelResearch = (s, b) => go(s,['unstudy', b.id], true, () => res.cancelResearch(s, b));
+export const upgradeKeep = (s, o) => { if (link) { const i = res.arkInfo(s, o); if (!i.ok) return i; } return go(s,['ark'], OK, () => res.upgradeKeep(s, o)); };
+export const repair = (s, b) => go(s,['repair', b.id], OK, () => realm.repair(s, b));
+export const repairAll = (s) => go(s,['repairAll'], { n: link ? realm.damaged(s).length : 0, left: 0 }, () => realm.repairAll(s));
+export const proclaim = (s) => { if (link) { const i = realm.wonderInfo(s); if (!i.ok) return i; } return go(s,['proclaim'], OK, () => realm.proclaim(s)); };
+export const lightPitch = (s, b) => go(s,['pitch', b.id], true, () => realm.lightPitch(s, b));
+export const sendCaravan = (s, r, n, to) => go(s,['caravan', r, n, to], OK, () => realm.sendCaravan(s, r, n, to));

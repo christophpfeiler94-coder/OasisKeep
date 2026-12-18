@@ -109,7 +109,17 @@ export function pushMsg(state, text, kind = 'info', who = null) { if (state.quie
   state.messages.push(who ? { t: state.time, text, kind, who } : { t: state.time, text, kind }); // who: a rival lord's own words ({ name, owner })
   if (state.messages.length > 60) state.messages.shift(); }
 const MINE = { month: 1, advise: 1, caravan: 1, story: 1, research: 1, letter: 1 }; // news for one player only
-export function emit(state, ev) { if (state.quiet && MINE[ev.type]) return; if (state.events.length < 400) state.events.push(ev); }
+export function emit(state, ev) {
+  // Campaign goals are simulation state. Count them even if a crowded
+  // battle fills the renderer's per-frame queue or a replay skips frames.
+  const ms=state.mission;
+  if(ms && ev.owner!==0 && state.team[ev.owner]!==state.team[0]){
+    if(ev.type==='destroyed' && ev.btype!=='wall' && ev.btype!=='keep' && ev.btype!=='pitch')ms.razed++;
+    if(ev.type==='death' && ev.kind!=='peasant')ms.kills++;
+  }
+  if(state.quiet && MINE[ev.type])return;
+  if(state.events.length<400)state.events.push(ev);
+}
 export function canAfford(state, cost) { for (const k in cost) if ((state.res[k] || 0) < cost[k]) return false; return true; }
 export function pay(state, cost) { if (!canAfford(state, cost)) return false; for (const k in cost) state.res[k] -= cost[k]; return true; }
 

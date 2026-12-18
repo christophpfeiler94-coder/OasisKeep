@@ -269,3 +269,41 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
   #rivalPick .rival{flex-wrap:wrap}
   #rivalPick .nm{flex-basis:60%}
 }
+
+/* Read-only battle transport. Keep the tactical map and the free camera. */
+.replayPair{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:7px}
+.replayPair .menubtn{font-size:14px;text-align:center;padding:9px}
+.watching :is(#panel,#build,#recruit,#combat,#hint,#ask,#envoyBtn,#helpBtn,#speed,#menuBtn,#lord,#court){display:none!important}
+.watching #moodBtn{pointer-events:none}
+#replayBar{position:absolute;bottom:var(--gutter);left:var(--start);right:var(--gutter);margin-inline:auto;max-width:660px;
+  padding:10px 14px;box-shadow:0 6px 26px #0007,inset 0 0 0 3px #162323,inset 0 0 0 4px #b69a623b;
+  background:linear-gradient(125deg,#203f3dfc,#0d181afc),var(--pattern);font:500 13px var(--sans);color:var(--ink);z-index:5}
+#replayBar header,.replayStrip,.replayTransport{display:flex;align-items:center;gap:8px}
+#replayKind{font:600 16px var(--serif,Georgia,serif);color:var(--gold2)}
+#replayState{color:#99ded4;font-size:12px}
+#replayState.error{color:#ffa483}
+#replayExit{margin-left:auto}
+.replayStrip{margin:6px 0 9px;font-variant-numeric:tabular-nums;color:#f6dfa9}
+#replayTime{min-width:60px;flex:1;accent-color:var(--enamel);cursor:pointer}
+#replayBar :is(button,select){border-radius:4px;padding:6px 10px;background:#233b3a;color:var(--ink);border:1px solid var(--line);font:600 13px var(--sans);cursor:pointer}
+#replayBar :is(button,select):hover{background:#345656;border-color:var(--enamel)}
+#replayBar button:disabled{opacity:.5;cursor:default}
+#replayBar #replayToggle{background:#8c602e;color:#fff4d5;min-width:72px;border-color:#dcac5c}
+#replayBar #replayPhoto{margin-left:auto}
+.replayTransport{flex-wrap:wrap}
+@media (max-width:820px){
+  #replayBar{left:var(--gutter);padding:9px}
+  .watching #minimapWrap:not(.expanded){bottom:146px}
+  .replayTransport{gap:4px}
+  #replayBar :is(button,select){padding-inline:7px}
+  #replayBar #replayPhoto{display:none}
+}
+@media (max-width:500px){
+  #replayBar header{display:grid;grid-template-columns:auto auto;gap:3px}
+  #replayState{grid-column:span 2}
+  #replayExit{grid-row:1;grid-column:2}
+  #replayBar :is(button,select){padding:6px;font-size:12px}
+  #replayBar #replayToggle{min-width:55px}
+  .watching #minimapWrap:not(.expanded){bottom:178px}
+}
+@media (max-height:450px){.watching #minimapWrap:not(.expanded){display:none}}

@@ -222,6 +222,7 @@ export function createMenu(app) {
     const b = e.currentTarget; if (!app.state.over && !b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Click again: your lands are lost'; return; } app.quitOnline();
   };
   function renderPause() {
+    app.replay.availability();
     const on = app.net.playing, pq = $('pQuit'); delete pq.dataset.armed; pq.textContent = on ? 'Leave the battle' : 'Quit to main menu';
     for (const id of ['pSave', 'pLoad', 'pRestart']) $(id).classList.toggle('hidden', on);
     if (on) { $('pTitle').textContent = 'Multiplayer'; $('pSub').textContent = 'The battle goes on while this menu is open'; return; }
@@ -243,6 +244,7 @@ export function createMenu(app) {
   }
   async function renderSaves() {
     const saving = saveMode === 'save';
+    $('svReplay').classList.toggle('hidden',saving);
     $('svTitle').textContent = saving ? 'Save game' : 'Load game';
     $('svSub').textContent = saving ? 'Pick a slot. The autosave is written by the game every two minutes.' : 'Saved battles in this browser. Download one to keep it safe or move it to another computer.';
     $('svImport').classList.toggle('hidden', saving); $('svNote').textContent = '';

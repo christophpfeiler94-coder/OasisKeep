@@ -2,16 +2,16 @@
 // Nothing is stored anywhere: a lobby exists while people have it open.
 import { createLockstep, TURN } from './lockstep.js';
 import { runOrder, setLink } from './orders.js';
-import { newGame, step, fingerprint } from './game.js';
+import { step, fingerprint } from './game.js';
 import { alive, removeBuilding, pushMsg } from './core.js';
 import { setPlayer, BUILDINGS, UNITS, RESEARCH, START_RES } from './defs.js';
-import { MAPS } from './maps.js';
-import { DIFFICULTIES } from './enemy-ai.js';
+import { cleanName, match, slots, lobbyRules as sane } from './matches.js';
+import { tick } from './battle.js';
+import { logOrder, recordBattle } from './journal.js';
+export { LORDS, cleanName } from './matches.js';
 import * as M1 from './military.js'; import * as M2 from './economy.js'; import * as M3 from './realm.js'; import * as M4 from './core.js'; import * as M5 from './enemy-ai.js'; import * as M6 from './orders.js';
 
-const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ', STEP = 0.05, TICKS = TURN / 50;
-export const LORDS = ['easy', 'normal', 'hard'];
-export const cleanName = (s) => String(s || '').replace(/[<>&"'`\u0000-\u001f​-‏‪-‮⁦-⁩]/g, '').trim().slice(0, 16) || 'Lord';
+const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ', TICKS = TURN / 50;
 export const cleanCode = (s) => String(s || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
 // players must run the same version of the game: a fingerprint of its rules and code
 const VERSION = (() => { let h = 5381; const add = (s) => { for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) | 0; }; add(JSON.stringify([BUILDINGS, UNITS, RESEARCH, START_RES])); for (const m of [M1, M2, M3, M4, M5, M6]) for (const k of Object.keys(m).sort()) if (typeof m[k] === 'function') add(m[k].toString()); add(step.toString()); return (h >>> 0).toString(36); })();
@@ -50,11 +50,6 @@ export function createNet(app) {
 
   // ---------- lobby ----------
   const fresh = () => ({ map: 'twin-oases', mode: 'ffa', lords: [], speed: 1, wonder: true, desert: true });
-  const slots = (map) => (MAPS[map] ? MAPS[map].rivals + 1 : 2);
-  function sane(c) { // a host's settings as they arrive: only what the game knows
-    if (!c || !MAPS[c.map]) return null;
-    return { map: c.map, mode: c.mode === 'coop' ? 'coop' : 'ffa', lords: (Array.isArray(c.lords) ? c.lords : []).filter((d) => LORDS.includes(d)).slice(0, 3), speed: c.speed === 2 ? 2 : 1, wonder: c.wonder !== false, desert: c.desert !== false };
-  }
   async function enter(c, asHost, nick) {
     leave(); self.error = ''; self.busy = true; name = cleanName(nick); code = c; host = asHost; since = Date.now(); ui();
     const my = since;
@@ -97,12 +92,15 @@ export function createNet(app) {
 
   // ---------- the battle ----------
   function begin(go, c, meId) {
-    const ids = go.order.slice(0, 4), n = ids.length, seat = ids.indexOf(meId), humans = ids.map((_, i) => i), lords = c.lords.slice(0, slots(c.map) - n), total = n + lords.length;
-    const teams = Array.from({ length: total }, (_, o) => (c.mode === 'coop' && lords.length ? (o < n ? 0 : 1) : o)), names = ids.map((_, i) => cleanName(go.names && go.names[i]));
-    for (let i = 0; i < n; i++) while (names.indexOf(names[i]) < i) names[i] = cleanName(names[i].slice(0, 14)) + (i + 1); // two of the same name
+    const ids=go.order.slice(0,4),seat=ids.indexOf(meId);
+    if(!Number.isInteger(go.seed)||seat<0||ids.length<2||new Set(ids).size!==ids.length||
+      ids.length>slots(c.map))return leave('Invalid lobby configuration.');
+    const origin={mode:'online',seed:go.seed>>>0,rules:c,me:seat,
+      names:ids.map((_,i)=>cleanName(go.names?.[i])),houses:go.houses};
+    const {names,humans,coop,create}=match(origin);
     clearInterval(timer);
-    const s = newGame(go.seed >>> 0, lords, { map: c.map, humans, me: seat, teams, names: names.concat(lords.map(() => null)), rules: { wonder: c.wonder, desert: c.desert } });
-    G = { ids, seat, names, speed: c.speed, paused: false, acc: 0, sub: 0, stallT: 0, over: false, gone: new Set(), map: c.map, coop: c.mode === 'coop' && lords.length > 0 };
+    const s=recordBattle(create(),origin);
+    G = { ids, seat, names, speed: c.speed, paused: false, acc: 0, sub: 0, stallT: 0, over: false, gone: new Set(), map: c.map, coop };
     G.ls = createLockstep({ seat, seats: humans, now: () => performance.now(), put: (g) => ch.put({ g }), run, hash: () => fingerprint(s),
       onDesync: (k, t) => { G.dead = t < 0 ? 'The others have gone on without you: your connection was away too long.' : 'The two games no longer match, so this battle cannot go on. Please tell Claude about it.'; } });
     setLink((o) => { if (G && !G.over) G.ls.push(o); });
@@ -114,7 +112,7 @@ export function createNet(app) {
       if (!Array.isArray(o)) continue;
       if (o[0] === 'pause') { G.paused = !!o[1]; pushMsg(s, `${k === G.seat ? 'You' : G.names[k]} ${G.paused ? 'paused the battle.' : 'let the battle go on.'}`, 'info'); app.ui.update(); continue; }
       if (o[0] === 'speed') { if (k === G.seat || !G.gone.has(k)) { G.speed = o[1] === 2 ? 2 : 1; G.paused = false; app.ui.update(); } continue; }
-      if (o[0] === 'bye') { G.gone.add(k); if (alive(s, k)) { if (k !== G.seat) pushMsg(s, `${G.names[k]} has left the battle.`, 'warn'); removeBuilding(s, s.keepId[k], true); } continue; }
+      if (o[0] === 'bye') { logOrder(s,k,['bye']); G.gone.add(k); if (alive(s, k)) { if (k !== G.seat) pushMsg(s, `${G.names[k]} has left the battle.`, 'warn'); removeBuilding(s, s.keepId[k], true); } continue; }
       const r = runOrder(s, k, o); if (k === G.seat && r && r.ok === false && r.reason) app.ui.toast(r.reason);
     }
   }
@@ -126,7 +124,7 @@ export function createNet(app) {
     const t0 = performance.now();
     while (G.acc >= 0.05 && performance.now() - t0 < 45) {
       if (G.sub === 0) { if (!ls.ready()) { G.acc = Math.min(G.acc, 0.05); break; } ls.exec(); G.stallT = 0; }
-      if (!G.paused) for (let i = 0; i < G.speed; i++) step(app.state, STEP);
+      if (!G.paused) for (let i = 0; i < G.speed; i++) tick(app.state);
       G.acc -= 0.05; if (++G.sub >= TICKS) { G.sub = 0; ls.next(); }
     }
     G.over = !!app.state.over;

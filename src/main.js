@@ -3,10 +3,12 @@ import { photoMode } from './ui-photo.js';
 // Bootstrap + game loop. Render agent.
 import { isKey, norm, paintKeys, fillKeys } from './keys.js';
 import { PLAYER, MAP_W, MAP_H } from './defs.js';
-import { canPlace, placeBuilding } from './core.js';
-import { orderMove as sendMove } from './orders.js';
-import { newGame, step } from './game.js';
-import { recruit, orderMove, orderAttack } from './military.js';
+import { canPlace } from './core.js';
+import { placeBuilding, recruit, orderMove, orderAttack } from './orders.js';
+import { newGame } from './game.js';
+import { recordBattle, STEP } from './journal.js';
+import { tick } from './battle.js';
+import { replayControls } from './ui-replay.js';
 import { createRenderer } from './render.js';
 import { graphicsChoice, webGLFirst, graphicsRecovery } from './graphics-api.js';
 import { createUI } from './ui.js';
@@ -16,12 +18,12 @@ import { createLord } from './lord.js';
 import { DIFFICULTIES, DEFAULT_DIFFICULTY } from './enemy-ai.js';
 import { skirmishMaps } from './maps.js';
 import { setupOf, gameOptions } from './skirmish.js';
-import { createMissionGame, missionById, missionIndex, tickMission, registerAI, battleName, fullBattleName, applyNames, selectCampaign, campaignOf } from './campaign.js';
+import { createMissionGame, missionById, missionIndex, unlockAll, registerAI, battleName, fullBattleName, applyNames, selectCampaign, campaignOf } from './campaign.js';
 import { saveGame, loadGame, importSave } from './save.js';
 import { createMenu } from './menu.js';
 import { createNet } from './net.js';
 
-const STEP = 0.05, MAX_STEPS = 12;
+const MAX_STEPS = 12;
 const canvas = document.getElementById('view');
 
 function fatal(msg) {
@@ -39,13 +41,14 @@ async function boot() {
   // skirmish setup: map, one difficulty per rival lord, and whether the rivals stand together or fight each other too
   let sk=setupOf(null,savedDiff);
   try {sk=setupOf(JSON.parse(localStorage.getItem('oasiskeep.skirmish')),savedDiff);}catch{/* invalid or unavailable local storage */}
-  const skGame=seed=>newGame(seed,sk.rivals,gameOptions(sk));
+  const skGame=seed=>recordBattle(newGame(seed,sk.rivals,gameOptions(sk)),{mode:'skirmish',seed,setup:sk});
   const app = {
-    diff: savedDiff, skirmish: sk, state: newGame(firstSeed, savedDiff, { rules: { wonder: true, desert: true } }), seed: firstSeed, R, ui: null, input: null, audio: createAudio(),
+    diff: savedDiff, skirmish: sk, state: skGame(firstSeed), seed: firstSeed, R, ui: null, input: null, audio: createAudio(),
     speed: 1, lastSpeed: 1, started: false, helpOpen: false, helpFrom: null, realmOpen: false, ended: false, screen: null, mission: null, menu: null,
     mode: { kind: 'select' }, sel: { units: new Set(), building: 0 },
     setSpeed(n) { if (app.net.playing) { app.net.setSpeed(+n); return; } n = [0, 1, 2, 4].includes(+n) ? +n : 1; if (n) app.lastSpeed = n; app.speed = n; app.ui && app.ui.update(); },
     setMode(m) {
+      if(app.replay?.active && m.kind!=='select')return;
       if (m.kind === 'build') app.select(null, 0, true);
       app.mode = m; app.input.modeChanged(); app.ui.modeChanged();
     },
@@ -79,7 +82,7 @@ async function boot() {
       app.helpOpen = false; app.ui.showStart(false);
       if (app.helpFrom === 'menu') app.menu.show('menu'); else if (app.helpFrom === 'pause') app.menu.show('pause'); else app.resume();
     },
-    openPause() { if (!app.started || app.ended || app.screen) return; app.menu.show('pause'); },
+    openPause() { if(app.replay?.active){app.replay.close();return;} if (!app.started || app.ended || app.screen) return; app.menu.show('pause'); },
     // ---------- online battles (net.js) ----------
     startOnline(state) {
       applyNames(null); app.mission = null; app.ended = false; acc = 0; app.audio.reset(); app.lord.reset();
@@ -92,7 +95,7 @@ async function boot() {
     startMission(id) {
       const m = missionById(id); if (!m) return;
       app.mission = { id }; app.ended = false; acc = 0; app.audio.reset(); app.lord.reset();
-      app.state = createMissionGame(m); resetView(); app.started = false; app.start(); app.setSpeed(1);
+      app.state = recordBattle(createMissionGame(m),{mode:'campaign',id,all:unlockAll()}); resetView(); app.started = false; app.start(); app.setSpeed(1);
       app.ui.banner(battleName(id));
     },
     retry() { if (app.mission) app.startMission(app.mission.id); else app.restart(app.seed); },
@@ -107,7 +110,7 @@ async function boot() {
       app.restart(seed, true);
     },
     // ---------- saved games (save.js) ----------
-    canSave() { return !app.net.playing && app.started && !app.ended && !app.state.over; },
+    canSave() { return !app.replay?.active && !app.net.playing && app.started && !app.ended && !app.state.over; },
     saveTitle() {
       const m = app.mission && missionById(app.mission.id);
       if (m) return fullBattleName(m.id);
@@ -161,7 +164,7 @@ async function boot() {
   app.reform = (form) => { // re-dress the selected soldiers in a new formation where they stand
     const ids = []; for (const id of app.sel.units) { const u = app.state.units.get(id); if (u && u.owner === PLAYER && u.kind !== 'peasant') ids.push(u); }
     if (ids.length < 2) return; let gx = 0, gy = 0; for (const u of ids) { gx += u.dx ?? u.x; gy += u.dy ?? u.y; } gx /= ids.length; gy /= ids.length;
-    sendMove(app.state, ids.map((u) => u.id), gx, gy, { formation: form, face: ids[0].face ?? ids[0].dir });
+    orderMove(app.state, ids.map((u) => u.id), gx, gy, { formation: form, face: ids[0].face ?? ids[0].dir });
   };
   let acc = 0;
   app.net = createNet(app);
@@ -186,6 +189,7 @@ async function boot() {
   R.lookAt(app.state.lords[PLAYER].x + 4, app.state.lords[PLAYER].y + 1);
   app.ui.reset(); app.ui.showStart(false);
   app.lord = createLord(app);
+  app.replay=replayControls(app,canvas,()=>{acc=0;resetView();});
   app.menu = createMenu(app); app.menu.show('menu');
   // browsers only allow sound after a click: a title card waits for it, then the lord's welcome plays in the menu
   const gate = document.getElementById('gate');
@@ -217,7 +221,7 @@ async function boot() {
       select: (ids, buildingId) => app.select(ids, buildingId),
       setMode: (m) => app.setMode(typeof m === 'string' ? (m === 'select' || m === 'demolish' ? { kind: m } : { kind: 'build', type: m }) : m),
       lookAt: (x, y) => R.lookAt(x, y),
-      step: (n = 1) => { for (let i = 0; i < n; i++) step(app.state, STEP); },
+      step: (n = 1) => { for (let i = 0; i < n; i++) app.replay.active?app.replay.advance():tick(app.state); },
     },
   };
 
@@ -229,7 +233,7 @@ async function boot() {
     try { fn(); } catch (e) {
       const key = tag + ': ' + (e && e.message);
       if (seenErr.has(key)) return; seenErr.add(key); console.error('[Oasis Keep] ' + tag, e);
-      try { app.ui.toast(`Something went wrong (${key.slice(0, 120)}). The game carries on - please tell Claude this line.`, 'bad', 15000); } catch (e2) { /* the toast itself failed */ }
+      try { app.ui.toast(`Something went wrong (${key.slice(0, 120)}). The game carries on. Please include this message in a bug report.`, 'bad', 15000); } catch (e2) { /* the toast itself failed */ }
     }
   }
   function loop(now) {
@@ -240,29 +244,31 @@ async function boot() {
     const real = Math.min(0.1, elapsed); last = now;
     const s = app.state;
     const online = app.net.playing, pace = online ? app.net.speed : app.overlayOpen() ? 0 : app.speed; // an online battle does not stop for a menu
-    if (online) { const t0 = performance.now(); guard('online', () => app.net.frame(real)); simMs += performance.now() - t0; if (app.state !== s) return; }
+    if(app.replay.active){
+      guard('playback',()=>app.replay.frame(real));
+      if(s!==app.state||app.replay.seeking)return;
+    }else if (online) { const t0 = performance.now(); guard('online', () => app.net.frame(real)); simMs += performance.now() - t0; if (app.state !== s) return; }
     else if (!app.overlayOpen() && app.speed > 0 && !s.over) {
       acc += real * app.speed; let n = 0; const t0 = performance.now();
-      guard('sim', () => { while (acc >= STEP && n < MAX_STEPS) { step(s, STEP); acc -= STEP; n++; if (s.over || performance.now() - t0 > 40) break; } });
+      guard('sim', () => { while (acc >= STEP && n < MAX_STEPS) { tick(s); acc -= STEP; n++; if (s.over || performance.now() - t0 > 40) break; } });
       if (acc > STEP * 2) acc = 0; // could not keep up: drop the backlog rather than spiral
       if (acc >= STEP && n === 0) acc = 0; // a step that throws must not pile up a backlog
       simMs += performance.now() - t0;
     }
-    if (s.simErrors && s.simErrors.length > (s.simErrShown || 0)) { const k = s.simErrors[s.simErrors.length - 1]; s.simErrShown = s.simErrors.length; guard('ui', () => app.ui.toast(`Something went wrong (${k.slice(0, 120)}). The game carries on - please tell Claude this line.`, 'bad', 15000)); }
-    if (s.mission) guard('mission', () => tickMission(s)); // before the frame's events are drained: it counts the buildings you burn
+    if (s.simErrors && s.simErrors.length > (s.simErrShown || 0)) { const k = s.simErrors[s.simErrors.length - 1]; s.simErrShown = s.simErrors.length; guard('ui', () => app.ui.toast(`Something went wrong (${k.slice(0, 120)}). The game carries on. Please include this message in a bug report.`, 'bad', 15000)); }
     if (s.events.length) { guard('fx', () => R.handleEvents(s)); guard('ui events', () => app.ui.handleEvents(s.events)); guard('audio events', () => app.audio.handleEvents(s, s.events)); s.events.length = 0; }
     guard('select', () => {
       // prune dead selection
       if (app.sel.units.size) { let ch = false; for (const id of app.sel.units) if (!s.units.has(id)) { app.sel.units.delete(id); ch = true; } if (ch) app.ui.selectionChanged(); }
       else if (app.sel.building && !s.buildings.has(app.sel.building)) app.select(null, 0);
-      if (s.over && !app.ended) { app.photo.close(); app.ended = true; app.setMode({ kind: 'select' }); app.ui.update(); if (s.mission) app.menu.missionEnd(s.over); else app.ui.showEnd(s.over); }
+      if (s.over && !app.ended && !app.replay.active) { app.photo.close(); app.ended = true; app.setMode({ kind: 'select' }); app.ui.update(); app.replay.availability(); if (s.mission) app.menu.missionEnd(s.over); else app.ui.showEnd(s.over); }
     });
     if ((app.screen === 'menu' || app.screen === 'camp' || app.screen === 'opts') && !(app.started && !app.ended)) { // menu backdrop: a slow circle over the oasis
       if (!cinema) { cinema = true; Object.assign(R.cam, { pitch: 0.6, dist: 60 }); R.lookAt(MAP_W / 2, MAP_H / 2 + 1); }
       R.cam.yaw += real * 0.035;
     }
     guard('input', () => app.photo.active ? app.photo.frame(real) : app.input.frame(real));
-    guard('render', () => R.frame(s, !pace || s.over ? 0 : real * Math.min(2, pace), real, online ? app.net.battle.acc : acc));
+    guard('render', () => R.frame(s, !pace || s.over ? 0 : real * Math.min(2, pace), real, app.replay.active ? app.replay.fraction : online ? app.net.battle.acc : acc));
     uiT += real; if (uiT > 0.15) { uiT = 0; guard('ui', () => { app.ui.update(); app.menu.updateHUD(); app.audio.frame(s, R.cam, s.over ? 0 : pace); app.lord.tick(s); }); }
     frames++; fpsT += elapsed;
     if (fpsT >= 1) { app.fps = frames / fpsT; app.ui.setFps(`${Math.round(app.fps)} fps · ${+R.pixelRatio.toFixed(3)}× · sim ${(simMs / frames).toFixed(1)} ms${R.lowQuality ? ' · low quality' : ''}`); frames = 0; fpsT = 0; simMs = 0; }

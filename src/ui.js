@@ -6,7 +6,7 @@ import { embassy } from './ui-diplomacy.js';
 import { townPanels, branches, trend } from './ui-town.js';
 import { season } from './town.js';
 import { SAPPER, DEFENCES, RAMPART, defensiveSite, breachStage, ammunition } from './siege.js';
-import { defend, setSapper, supply } from './orders.js';
+import { defend, setSapper, supply, answer } from './orders.js';
 import { morale, stamina, rankOf, RANKS } from './tactics.js';
 import { weatherFx } from './fxprefs.js';
 import { canalStatus } from './irrigation.js';
@@ -24,7 +24,7 @@ import { researchInfo, arkInfo, hasArk, roman, studySpeed } from './research.js'
 import { getAIInfo, DIFFICULTIES, lordName } from './enemy-ai.js';
 import { skirmishMaps } from './maps.js';
 import { workshop } from './ui-workshop.js';
-import { repairInfo, damaged, wonderInfo, WONDER, answer, ROUTES, CARAVAN_MAX, routeGold } from './realm.js';
+import { repairInfo, damaged, wonderInfo, WONDER, ROUTES, CARAVAN_MAX, routeGold } from './realm.js';
 import { traitOf, TRAITS } from './enemy-ai.js';
 import {
   buildMenu, menuPlace, costEntries, affordable, missing, fmtTime, countWorkers, mood, canDemolish, unitSummary, requirementText,

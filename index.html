@@ -568,6 +568,27 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
     <button id="nextItems" class="turn hidden" aria-label="More buildings" aria-controls="items">›</button>
     <div id="binfo"></div></div><div id="tabs"></div></div>
   <div id="combat" class="pnl hidden" aria-label="Army orders"></div>
+  <section id="replayBar" class="pnl hidden" aria-label="Battle replay">
+    <header>
+      <strong id="replayKind">Replay</strong>
+      <span id="replayState" role="status"></span>
+      <button id="replayExit" title="Return to the previous screen (Esc)">Exit replay</button>
+    </header>
+    <div class="replayStrip">
+      <output id="replayNow" for="replayTime">00:00</output>
+      <input id="replayTime" type="range" min="0" max="0" value="0" step="1" aria-label="Seek through the battle">
+      <span id="replayLength"></span>
+    </div>
+    <div class="replayTransport">
+      <button id="replayHome" title="Return to the beginning" aria-label="Restart replay">|◀</button>
+      <button id="replayBack" title="Back ten seconds">−10s</button>
+      <button id="replayToggle">Pause</button>
+      <button id="replayForward" title="Forward ten seconds">+10s</button>
+      <button id="replayNext">Next order</button>
+      <select id="replayRate" aria-label="Replay speed"><option value=".25">¼×</option><option value=".5">½×</option><option selected value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
+      <button id="replayPhoto" title="Pause for photo mode">Photo</button>
+    </div>
+  </section>
   <div id="recruit" class="hidden" aria-label="Recruit troops"></div>
   <div id="fps"></div>
 </div>
@@ -695,6 +716,8 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
       <button class="big hidden" id="endNext">Next battle</button>
       <button class="big hidden" id="endRetry">Retry battle</button>
       <button class="ghostbtn hidden" id="endCamp">Campaign map</button>
+      <button class="ghostbtn" id="endWatch">Watch replay</button>
+      <button class="ghostbtn" id="endRecord">Export replay</button>
       <button class="ghostbtn" id="endMenu">Main menu</button>
     </div>
   </div>
@@ -736,6 +759,10 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
       <button class="menubtn primary" id="pResume">Resume</button>
       <button class="menubtn" id="pSave">Save game</button>
       <button class="menubtn" id="pLoad">Load game</button>
+      <div class="replayPair" id="pReplay">
+        <button class="menubtn" id="pWatch">Watch replay</button>
+        <button class="menubtn" id="pRecord">Export replay</button>
+      </div>
       <button class="menubtn" id="pHelp">How to play</button>
       <button class="menubtn" id="pOpts">Options</button>
       <button class="menubtn" id="pRestart">Restart</button>
@@ -750,6 +777,8 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
     <div id="svList" class="svlist"></div>
     <div class="pbtns">
       <button class="menubtn" id="svImport">Load from a file…</button>
+      <button class="menubtn" id="svReplay">Watch a replay file…</button>
+      <input type="file" id="svReplayFile" accept=".okreplay,.json,application/json" hidden>
       <input type="file" id="svFile" accept=".zip,.oksave" hidden>
       <span class="note" id="svNote"></span>
       <button class="menubtn primary" id="svBack">Back</button>

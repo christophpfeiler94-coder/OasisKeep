@@ -155,6 +155,10 @@ export function attachInput(app, canvas) {
   canvas.addEventListener('mousedown', (e) => {
     if(app.photo?.active)return;
     canvas.focus(); mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = true; app.ui.hideTip();
+    if(app.replay?.active){
+      pan={x:e.clientX,y:e.clientY,moved:false,button:e.button};
+      e.preventDefault();return;
+    }
     if (e.button === 0) {
       left = { x: e.clientX, y: e.clientY, moved: false, tile: null };
       const m = app.mode;
@@ -215,7 +219,7 @@ export function attachInput(app, canvas) {
       if (!f.moved || !f.width) rightClick(e);
       else { const ids = soldiers(), mx = (f.a.x + f.b.x) / 2, my = (f.a.y + f.b.y) / 2; orderMove(S(), ids, mx, my, { face: f.face, width: f.width }); R.marker(mx, my, 0); app.audio.ack('move'); }
     }
-    if (pan && e.button === pan.button) { const p = pan; pan = null; if (!p.moved && p.button === 2) rightClick(e); }
+    if (pan && e.button === pan.button) { const p = pan; pan = null; if (!app.replay?.active && !p.moved && p.button === 2) rightClick(e); }
   });
   canvas.addEventListener('mouseleave', () => { mouse.inside = false; if (!left) refreshGhost(false); });
   canvas.addEventListener('wheel', (e) => { if(app.photo?.active)return; e.preventDefault(); R.cam.dist *= Math.exp(Math.sign(e.deltaY) * 0.12); }, { passive: false });
@@ -270,11 +274,15 @@ export function attachInput(app, canvas) {
   app.toggleFullscreen = toggleFullscreen;
   window.addEventListener('keydown', (e) => {
     if(app.photo?.active)return;
-    if (!app.overlayOpen() && groupKey(e)) return;
+    if (!app.replay?.active && !app.overlayOpen() && groupKey(e)) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = norm(e), is = (id) => isKey(k, id);
     if (k === 'F1' || k === 'F2' || k === 'F3') e.preventDefault();
     if (is('full') && !e.repeat && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement && document.activeElement.tagName)) { toggleFullscreen(); return; }
+    if(app.replay?.active){
+      if(!e.target?.closest?.('#replayBar'))keys.set(e.code||k,k);
+      app.replay.keyboard(e,is,k);return;
+    }
     if (app.overlayOpen()) { if (k === 'Escape' || k === 'Enter' || is('help')) app.dismissOverlay(k === 'Escape' || k === 'Enter' ? k : 'h'); return; }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Tab'].includes(k) || anyKey(k)) e.preventDefault(); // only in the game: menus keep Tab, Space and the arrows
     // soldiers selected: attack-move, stop, hold ground (keys.js; the defaults are G, T and H)
