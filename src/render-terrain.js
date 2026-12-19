@@ -2,6 +2,7 @@ import { createMaterials } from './terrain-stream.js';
 import { terrainPattern } from './terrain-relief.js';
 import { heightGrid, elevation } from './elevation.js';
 import { normalWorldGeometry } from 'three/tsl';
+import { snowTint, drift as snowDrift } from './render-snow.js';
 import { TERRAIN_LAYERS } from './render-quality.js';
 import { rainAmount, groundWetness } from './building-detail.js';
 import { lamplight, daylight, localLight } from './light-field.js';
@@ -149,6 +150,7 @@ export function createTerrain(scene) {
   const mixed=(key,shift)=>pattern.paint(uv=>T[key].sample(uv),uvScale[key],shift).rgb;
   const desert=mixed('sand',relief).mul(vec3(1.025,1,.97));
   const detail=tDetail.sample(p.mul(.41));
+  const powder=snowDrift(n,ridge.r,detail.r,B.r.max(B.b.mul(.49)),damp.max(landW.oneMinus()));
   const sandColour=desert.mul(ridge.r.mul(.19).add(.915)).mul(ripple.mul(.059).add(1))
     .mul(detail.r.sub(.5).mul(.215).sub(detail.a.mul(.17)).mul(fine).add(1));
   // Collect water first in shallow, compacted hollows. Sloping ground
@@ -174,6 +176,7 @@ export function createTerrain(scene) {
   const groundColor=Fn(()=>{
     const c=sandColour.toVar();
     for(const [key,e] of coats)If(e.greaterThan(.001),()=>{c.assign(mix(c,mixed(key,relief),e));});
+    c.assign(snowTint(c,powder,detail.r));
     c.assign(footprint.shade(c,suv,n,landW));
     const gravel=T.water.sample(p.mul(.82)).rgb;
     c.assign(mix(c,mix(c.mul(.64),gravel.mul(.79),smoothstep(-.21,.06,B.a.sub(.5).mul(8))),damp));
@@ -199,7 +202,8 @@ export function createTerrain(scene) {
     .mul(daylight.mul(.91).add(.09)).mul(pool).mul(sky).mul(facing.pow(5).mul(.98).add(.02));
   mat.emissiveNode=lamplight().mul(.68).add(bounce.mul(vec3(.31,.22,.13))).add(reflection);
   mat.colorNode=groundColor();
-  mat.normalNode=normalize(cameraViewMatrix.mul(vec4(normalWorldGeometry.add(vec3(slope.x,0,slope.y)),0)).xyz);
+  const covered=slope.mul(powder.mul(.6).oneMinus());
+  mat.normalNode=normalize(cameraViewMatrix.mul(vec4(normalWorldGeometry.add(vec3(covered.x,0,covered.y)),0)).xyz);
   mat.roughnessNode=mix(mix(surface.b.mul(.48).add(.49),float(.33),damp.max(groundWetness.mul(.79))),
     rainAmount.mul(.08).add(.132),pool);
   mat.aoNode=surface.a.mul(.65).add(.35).mul(sky);
@@ -217,20 +221,21 @@ export function createTerrain(scene) {
     for(const [key,e] of coats)c.assign(mix(c,tap(key),e));
     const mud=mix(c.mul(.64),T.water.sample(p.mul(.82)).rgb.mul(.79),smoothstep(-.21,.06,B.a.sub(.5).mul(8)));
     c.assign(mix(c,mud,damp));
-    return vec4(footprint.shade(c,suv,n,landW).mul(grain).mul(groundWetness.mul(.25).oneMinus()),1);
+    const frost=snowDrift(n,ridge.r,n2,B.r,damp.max(landW.oneMinus()));
+    return vec4(footprint.shade(snowTint(c,frost,n2),suv,n,landW).mul(grain).mul(groundWetness.mul(.25).oneMinus()),1);
   })();
   plain.emissiveNode=lamplight().mul(.68);
 
   // The foot of a dune meets exactly the same world-space sand pattern.
   const duneMat=new THREE.MeshStandardNodeMaterial({roughness:.9});
-  duneMat.colorNode=sandColour.mul(nm.mul(.24).add(.88)).mul(rainAmount.mul(.18).oneMinus());
+  duneMat.colorNode=snowTint(sandColour,powder,detail.r).mul(nm.mul(.24).add(.88)).mul(rainAmount.mul(.18).oneMinus());
   duneMat.emissiveNode=duneMat.colorNode.rgb.mul(float(1).sub(normalWorld.y)).mul(vec3(1.04,.97,.88))
     .mul(daylight.mul(.85).add(.15));
   const soilMat=new THREE.MeshStandardNodeMaterial();
   const soil=pattern.paint(uv=>materials.props('farm',uv),uvScale.farm);
   const furrow=p.y.mul(Math.PI*16).add(detail.r.mul(.9));
   const coarse=soil.rg.sub(.5).mul(.88);
-  soilMat.colorNode=mixed('farm').mul(sin(furrow).mul(.13).mul(fine).add(1)).mul(groundWetness.mul(.26).oneMinus());
+  soilMat.colorNode=snowTint(mixed('farm'),powder.mul(.78),detail.r).mul(sin(furrow).mul(.13).mul(fine).add(1)).mul(groundWetness.mul(.26).oneMinus());
   soilMat.normalNode=normalize(cameraViewMatrix.mul(vec4(coarse.x,1,coarse.y.sub(cos(furrow).mul(.19).mul(fine)),0)).xyz);
   soilMat.roughnessNode=soil.b.mul(.6).add(.22);
   soilMat.aoNode=soil.a;

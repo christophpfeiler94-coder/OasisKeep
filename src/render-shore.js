@@ -5,11 +5,13 @@ import { windForce } from './light-field.js';
 import { crafted } from './crafted.js';
 import { backlight, pushBlades } from './foliage.js';
 import { waves } from './render-water.js';
+import { attribute } from 'three/tsl';
+import { snowTint, roofSnow } from './render-snow.js';
 
 // Sample the supplied scree in three projections. No stretched triangles on
 // vertical faces. The damp margin follows the water's oscillating surface.
 function stoneMaterial(textures,time) {
-  const mat=new THREE.MeshStandardNodeMaterial({vertexColors:true});
+  const mat=new THREE.MeshStandardNodeMaterial();
   const p=positionWorld;
   const w=abs(normalWorldGeometry).pow(4);
   const a=w.div(w.x.add(w.y).add(w.z));
@@ -20,16 +22,19 @@ function stoneMaterial(textures,time) {
   const wet=smoothstep(.02,.102,p.y.sub(waves(p.xz,time,0).z.mul(.033)).add(mineral.mul(.037))).oneMinus();
   const scratch=sin(p.y.mul(103).add(p.x.mul(11)).add(sin(p.z.mul(21))).add(mineral.mul(4)));
   const brightness=clamp(mineral.mul(1.3).add(.6).add(scratch.mul(.058)),.51,1.51);
-  mat.colorNode=mix(vec3(1),vec3(.39,.46,.47),wet).mul(brightness);
+  const rock=mix(vec3(1),vec3(.39,.46,.47),wet).mul(brightness).mul(attribute('color','vec3'));
+  const settled=roofSnow(mineral,smoothstep(.04,.28,p.y)).mul(wet.oneMinus());
+  mat.colorNode=snowTint(rock,settled,mineral);
   mat.roughnessNode=clamp(wet.mul(-.53).add(.84).add(mineral.sub(.36).mul(.23)),.22,.96);
   const grainSlope=grain.rg.sub(vec3(.43,.303,0).xy).mul(.115);
   mat.normalNode=normalize(cameraViewMatrix.mul(vec4(normalWorldGeometry.add(vec3(grainSlope.x,0,grainSlope.y)),0)).xyz);
   return mat;
 }
 function reedMaterial(time) {
-  const mat=new THREE.MeshStandardNodeMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.65});
+  const mat=new THREE.MeshStandardNodeMaterial({side:THREE.DoubleSide,roughness:.65});
   const rise=smoothstep(.02,.53,positionWorld.y);
-  mat.colorNode=mix(vec3(.34,.45,.25),vec3(1.14,1.15,.84),rise);
+  const leaves=mix(vec3(.34,.45,.25),vec3(1.14,1.15,.84),rise).mul(attribute('color','vec3'));
+  mat.colorNode=snowTint(leaves,roofSnow(rise,rise).mul(.57),rise);
   mat.emissiveNode=backlight(rise);
   mat.positionNode=Fn(()=>{
     const p=positionLocal.toVar(),h=positionGeometry.y.max(0);

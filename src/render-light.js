@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Fn, positionGeometry, positionLocal, materialColor, vec3, vec4, sin, cos, smoothstep } from 'three/tsl';
+import { Fn, positionGeometry, positionLocal, materialColor, attribute, vec3, vec4, sin, cos, smoothstep } from 'three/tsl';
 import { backlight, pushBlades } from './foliage.js';
 import { LIGHT, lighting, skyAt, weatherFx, moisture } from './fxprefs.js';
 import { dayLightColour, lampColour, createHorizon } from './render-sky.js';
@@ -12,16 +12,29 @@ import { lightDirection } from './render-water.js';
 import { crafted } from './crafted.js';
 import { tileHash } from './core.js';
 import { BUILDINGS } from './defs.js';
+import { precipitation } from './render-precipitation.js';
+import { snowAt } from './snow.js';
+import { settledSnow, roofSnow, snowTint } from './render-snow.js';
 
 const lit = new Set(['market','hovel','keep','barracks','chapel','chaikhana','bathhouse','garden','university',
   'observatory','cathedral','bazaar','kalyan','shahizinda','madrasa','mercpost','stables','reservoir','barracks']);
 const greens = new Set(['palm','palm2','palmcluster','shrub','shrub2','reeds','cattails','grass','drygrass','grassstrip','scrubpatch','teafield']);
+const exposed=new Set(['rock','cliff','cliff2','ruinarch','ruinpillar','ruinstairs','ruinwall','bridge','palmlog']);
 export function plantMaterial(name, source, geo, tick) {
+  if(exposed.has(name)){
+    const mat=new THREE.MeshLambertNodeMaterial({map:source.map,color:source.color,side:source.side,
+      alphaTest:source.alphaTest,normalMap:source.normalMap});
+    const paint=source.vertexColors?materialColor.rgb.mul(attribute('color','vec3')):materialColor.rgb;
+    const exposedFace=smoothstep(.03,.25,positionGeometry.y);
+    const grain=sin(positionGeometry.x.mul(7).add(positionGeometry.z.mul(11))).mul(.17).add(.5);
+    mat.colorNode=vec4(snowTint(paint,roofSnow(grain,exposedFace),grain),materialColor.a);
+    return mat;
+  }
   if (!greens.has(name)) return source;
   const small=!name.startsWith('palm');
   const grass=['grass','grassstrip','drygrass'].includes(name);
   const mat = new THREE.MeshStandardNodeMaterial({
-    map:source.map, vertexColors:source.vertexColors, color:source.color, alphaTest:source.alphaTest,
+    map:source.map, color:source.color, alphaTest:source.alphaTest,
     alphaToCoverage:source.alphaTest>0,side:source.alphaTest>0?THREE.DoubleSide:source.side,
     normalMap:source.normalMap, normalScale:source.normalScale,
   });
@@ -33,7 +46,10 @@ export function plantMaterial(name, source, geo, tick) {
   const amplitude = Math.min(.09,.044*top);
   const height=smoothstep(.03*top,.91*top,positionGeometry.y);
   const shade=height.mul(small?.46:.19).add(small?.59:.81).mul(rainAmount.mul(.14).oneMinus());
-  mat.colorNode=materialColor.mul(vec4(vec3(shade),1));
+  const frost=roofSnow(height,height).mul(grass?.57:.61);
+  const paint=source.vertexColors&&geo.getAttribute('color')?
+    materialColor.rgb.mul(attribute('color','vec3')):materialColor.rgb;
+  mat.colorNode=vec4(snowTint(paint.mul(shade),frost,height),materialColor.a);
   mat.roughnessNode=height.mul(-.1).add(.84).sub(rainAmount.mul(.25));
   mat.emissiveNode=backlight(height);
   mat.positionNode = Fn(() => {
@@ -69,8 +85,7 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
   const glass = new ChunkInst(scene,crafted('lanternGlass'),glassMat,128);
   const halo = new Inst(scene,new THREE.PlaneGeometry(1,1),glowMaterial(),64);
   halo.mesh.userData.noMirror=true;
-  const droplets = new Inst(scene,new THREE.BoxGeometry(.006,.161,.006).rotateZ(-.18),
-    new THREE.MeshBasicMaterial({ color:0xb1cfe3, opacity:.56, transparent:true, depthWrite:false }),256);
+  const fall=precipitation(scene,BUILDING_H);
   const lights = [0,1].map(() => {
     const light=new THREE.PointLight(new THREE.Color(...temperature(2420)),0,2.7,2);
     scene.add(light); return light;
@@ -104,11 +119,13 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
     hour = skyAt(s.time, angleOverride || lighting());
     const storm=weatherFx() && s.storm>s.time ? 1 : 0;
     const wet=weatherFx() && s.rainUntil>s.time ? Math.min(1,(s.rainUntil-s.time)/5) : 0;
-    rainAmount.value=wet; dustAmount.value=.16+.55*storm; windForce.value=1+1.55*storm+wet*.6;
+    const snow=snowAt(s,weatherFx()),overcast=Math.max(wet,snow.sky*.8);
+    settledSnow.value=snow.depth;
+    rainAmount.value=wet; dustAmount.value=(.16+.55*storm)*(1-snow.depth); windForce.value=1+1.55*storm+overcast*.6;
     groundWetness.value=moisture(s.time,s.rainUntil,weatherFx());
     const {day, warm, lamps, azimuth, height} = hour;
     daylight.value=day;
-    const haze=1-.37*wet-.31*storm;
+    const haze=1-.37*overcast-.31*storm;
     sun.intensity=(1.34+day*1.41-.56*warm)*haze;
     sun.color.copy(dayLightColour(hour));
     lightProbe(hour,globe.sh.coefficients);
@@ -116,13 +133,14 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
     sky.intensity=.94-.14*day;
     sky.color.setHex(0x9ab8ea).lerp(new THREE.Color(0xdde6f2),day);
     sky.groundColor.setHex(0x45496e).lerp(new THREE.Color(0xb88a58),day);
+    if(snow.depth>0)sky.groundColor.lerp(new THREE.Color(0xa6c6d9),snow.depth*(.4+.46*day));
     const l=lightDirection.value.set(Math.sin(azimuth),height,Math.cos(azimuth)).normalize();
     sun.position.copy(l).multiplyScalar(49).add(sun.target.position);
     probes.frame(s,BUILDING_H,{color:sun.color,intensity:sun.intensity,direction:l},low,quality);
     sky.intensity-=.055*day*irradiancePower.value;
-    horizon.frame(hour,l,t,wet,storm);
+    horizon.frame(hour,l,t,overcast,storm);
     scene.fog.near*=haze; scene.fog.far*=haze;
-    updateAir(scene,hour,sun,l,t,wet,storm,low?'Low':quality,weatherFx());
+    updateAir(scene,hour,sun,l,t,overcast,storm,low?'Low':quality,weatherFx());
     lamp.lodPick(camera.position,range);
     const power=lamps*(.96 + .025*Math.sin(t*5.1)+.018*Math.cos(t*9.3));
     lanternPower.value=power;
@@ -146,16 +164,8 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
         light.intensity=power*(.77+.09*Math.cos(8*t+pt.phase))*Math.min(1,(24-cam.dist)/6);
       } else light.intensity=0;
     }
-    droplets.begin();
-    if (wet>0 && !low) {
-      const r=Math.min(cam.dist*1.16,22);
-      for (let i=0;i<220*wet;i++) {
-        const seed=tileHash(i,97), h=8-(8*seed+t*(8+seed*3))%8;
-        droplets.put(droplets.next(),cam.x+(tileHash(5,i)-.5)*r-h*.18,h,cam.y+(tileHash(i,75)-.5)*r,0,1,1,1);
-      }
-    }
-    droplets.end();
-    const key=[angleOverride || lighting(),storm,wet>0].join();
+    fall.frame(s,cam,t,wet,snow.sky,day,low?'Low':quality);
+    const key=[angleOverride || lighting(),storm,overcast>0].join();
     if (key !== previous) { previous=key; sun.shadow.needsUpdate=true; }
   }
   return { frame, lamp, glass, halo, lights, globe, probes, get hour() { return hour; },
