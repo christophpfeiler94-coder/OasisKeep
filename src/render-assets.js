@@ -1,3 +1,4 @@
+import { simplifyIndex } from './lod-index.js';
 import { loadGrove } from './render-grove.js';
 import { createObservatory, fitObservatory, fitTimurid } from './observatory.js';
 import { fitCanopy } from './textiles.js';
@@ -500,6 +501,13 @@ function bakeRig(spec, rigParts) {
   if (parts.some((p) => p.role === 'wheel')) for (let k = 0; k < 8; k++) out['walk' + k] = pose(rest, gap * k / 8);
   const sync = spec.rig.sync, seq = sync === 'throw' ? THROW : sync === 'dock' ? DOCK : sync === 'treb' ? TREB : SWING;
   if (sync !== 'roll') seq.forEach((a, k) => { out['attack' + k] = pose(a, 0); });
+  // Every rigid pose was assembled in the same part order. Share
+  // topology and UVs, so wheels and hinges never change their cuts as
+  // a weapon moves and the simplifier runs only once per engine.
+  for(const g of Object.values(out)){
+    g.setIndex(out.idle.index);
+    if(out.idle.attributes.uv)g.setAttribute('uv',out.idle.attributes.uv);
+  }
   return out;
 }
 
@@ -982,29 +990,9 @@ let simplifierP = null;
 // meshoptimizer's simplifier (MIT), from the same CDN as three.js
 const SIMPLIFIER_URL = 'https://cdn.jsdelivr.net/npm/meshoptimizer@1.3.0/meshopt_simplifier.js';
 const simplifier = () => (simplifierP ||= import(SIMPLIFIER_URL).then(async (m) => { await m.MeshoptSimplifier.ready; return m.MeshoptSimplifier; }));
-const posArray = (g) => { const a = g.getAttribute('position'), n = a.count, out = new Float32Array(n * 3); for (let i = 0; i < n; i++) { out[i * 3] = a.getX(i); out[i * 3 + 1] = a.getY(i); out[i * 3 + 2] = a.getZ(i); } return out; };
 export const LOD_STATS = {};
 let workT = 0; // yield to the game only after ~8 ms of simplifying, not after every model (a yield costs a frame)
 const breathe = () => (performance.now() - workT < 8 ? null : new Promise((r) => setTimeout(r, 0)).then(() => { workT = performance.now(); }));
-// index buffer of a simplified copy of g (same vertices), or null when it would not save enough
-function simplifyIndex(S, g, ratio, err, minTris) {
-  const src = new Uint32Array(g.index.array), tris = src.length / 3;
-  if (tris < minTris * 1.6) return null;
-  const target = Math.max(minTris, Math.round(tris * ratio)) * 3, pos = posArray(g);
-  // Tripo bodies carry UV seams on most vertices and vertex-coloured props colour seams: the safe mode won't cross a seam,
-  // so if it gets nowhere, Permissive may, with the UVs / colours weighted so it doesn't collapse where that would smear
-  // them (the same recipe as glbcheck/tripo_opt.mjs UVW=2)
-  let [out] = S.simplify(src, pos, 3, target, err, []);
-  if (out.length > src.length * 0.6) {
-    const uv = g.getAttribute('uv'), col = g.getAttribute('color'), a = uv || col;
-    if (a) {
-      const k = uv ? 2 : 3, n = a.count, at = new Float32Array(n * k);
-      for (let i = 0; i < n; i++) { at[i * k] = a.getX(i); at[i * k + 1] = a.getY(i); if (k === 3) at[i * k + 2] = a.getZ(i); }
-      [out] = S.simplifyWithAttributes(src, pos, 3, at, k, uv ? [2, 2] : [1, 1, 1], null, target, err * 1.6, ['Permissive']);
-    }
-  }
-  return out.length < src.length * 0.75 ? out : null;
-}
 function loGeometry(g, idx) { // shares every vertex attribute with g; only the triangle list is shorter
   const lg = new THREE.BufferGeometry();
   for (const a in g.attributes) lg.setAttribute(a, g.attributes[a]);
