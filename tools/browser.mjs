@@ -1,12 +1,13 @@
 import { chromium } from 'playwright-core';
 import { existsSync } from 'node:fs';
-export function browser(){
+export function browser({webgpu=false}={}){
   const executablePath=process.env.CHROME||['/usr/bin/chromium','/usr/bin/google-chrome',
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'].find(p=>existsSync(p));
   if(!executablePath)throw Error('Set CHROME to your Chrome or Chromium executable.');
   return chromium.launch({executablePath,headless:true,
-    args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-background-timer-throttling']});
+    args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-background-timer-throttling',
+      ...(webgpu?['--enable-unsafe-webgpu']:[])]});
 }
 export async function testPage(ctx,url,{fast=true,tabs=false,viewport={width:1100,height:780}}={}){
   const page=await ctx.newPage(),errors=[];
