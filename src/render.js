@@ -4,6 +4,7 @@ import { hearth } from './hearth.js';
 import { trackField } from './light-field.js';
 import { meadow } from './meadow.js';
 import { impactRig, hitStop } from './feedback.js';
+import { loadSurfaces } from './render-surfaces.js';
 import { armour } from './armour.js';
 import { groundFrame, footCode, wheelAngles, duneHeight, seatAt } from './grounding.js';
 import { crests, standards } from './regalia.js';
@@ -2011,6 +2012,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     lodScale = Math.max(0.8, Math.min(2.7, projectedHeight / 1080))*quality.lod;
     if(!takingPhoto)terrain.stream(state,cam,projectedHeight*quality.lod,lowQ || (profile==='Low' && detailMode!=='max'),
       detailMode==='max' || profile==='Cinematic',performance.now()/1000);
+    if(detailMode==='max'||(!lowQ&&profile!=='Low'&&cam.dist<25*lodScale))loadSurfaces(true);
     updateBuildingLods();
     for (const rec of bRecs.values()) assembly(rec,state.time);
     const burning=plumes.frame(state,camera,clock,lowQ?'Low':profile,projectedHeight);

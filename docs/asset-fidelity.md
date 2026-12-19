@@ -1,0 +1,49 @@
+# Model inspection and material sources
+
+Run `npm ci`, set `CHROME` to a Chromium executable if needed, then run
+`npm run audit:models -- artifacts/models --views=front,back,play,walk,attack`.
+The tool starts a local server, prepares the shipping models through the
+game loader and writes a WebP turntable and an `audit.json` report. The
+local diagnostic page alone exposes the full registry. Other options include
+
+- `--only=buildings,archer,bridge` to select groups or specific entries
+- `--size=1536` for larger captures and `--views=detail,roof,square,far` for alternate angles
+- `--metrics` to check draw buffers without a gallery
+- `--resume` to keep previously written views from the same revision
+- `--gpu` to require WebGPU and read the multisampled target offscreen
+
+The report measures the mesh after UV repair, fitting and posing. For each
+mapped triangle it computes the two directional texel densities from the
+surface-to-texture Jacobian. `flat` is the area with collapsed UVs.
+`stretched` is the remaining area with a density ratio above 8 to 1.
+`sparse` uses the smaller directional density against a quarter of the
+model median. These percentages refer to mapped area, including hidden
+faces. Explicit paint, projected materials and procedural shaders can
+still carry detail without a conventional albedo UV. Deliberately narrow
+leaf charts and engraved trim can trigger the ratio test. Check the images
+before deciding which surfaces to change. The neutral inspection lighting
+does not reproduce a city’s sun, terrain, neighbouring shadows or weather.
+
+## Shared surface library
+
+`node tools/bake-workshop.mjs [cache]` rebuilds the preview and full
+material array from the 36 hash-pinned files in `tools/workshop-sources.json`.
+Downloads are only needed to rebuild from an empty cache. The game uses
+local textures, with one repeating mip chain per finish. A texel records
+relative luminance with cavity shading, two tangent normal components and
+roughness. Each channel is encoded in its own greyscale panel to preserve
+detail through WebP compression. Separate colour, surface and geometric
+scales let the original painted atlases keep their local colours.
+
+The [Poly Haven](https://polyhaven.com/license) source materials are CC0.
+
+| Material | Artist |
+| --- | --- |
+| [Sandstone Blocks 04](https://polyhaven.com/a/sandstone_blocks_04), [White Sandstone Bricks](https://polyhaven.com/a/white_sandstone_bricks), [Rough Wood](https://polyhaven.com/a/rough_wood), [Reed Roof 04](https://polyhaven.com/a/reed_roof_04), [Brown Leather](https://polyhaven.com/a/brown_leather) | Rob Tuytel |
+| [Old Sandstone 02](https://polyhaven.com/a/old_sandstone_02), [Oak Wood Planks](https://polyhaven.com/a/oak_wood_planks) | Dimitrios Savva |
+| [Clay Block Wall](https://polyhaven.com/a/clay_block_wall) | Amal Kumar |
+| [Palm Tree Bark](https://polyhaven.com/a/palm_tree_bark) | Dimitrios Savva and Rico Cilliers |
+| [Rough Linen](https://polyhaven.com/a/rough_linen), [Quatrefoil Jacquard Fabric](https://polyhaven.com/a/quatrefoil_jacquard_fabric), [Cotton Jersey](https://polyhaven.com/a/cotton_jersey) | colormass and Rico Cilliers |
+
+End grain, intertwined wicker, hammered metal and geometric faience are
+original procedural designs built by the same tool.

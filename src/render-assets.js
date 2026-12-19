@@ -1,3 +1,4 @@
+import { loadSurfaces } from './render-surfaces.js';
 import { simplifyIndex } from './lod-index.js';
 import { loadGrove } from './render-grove.js';
 import { createObservatory, fitObservatory, fitTimurid } from './observatory.js';
@@ -295,7 +296,7 @@ function refreshNodes(mat) {
   const f = mat.userData, map = mat.map;
   if (f.team || f.weapon || f.building) {
     mat.colorNode = Fn(() => {
-      const tx = map ? texture(map) : vec4(1.0), rgb = (f.building ? buildingColor(map) : tx.rgb).toVar();
+      const tx = map ? texture(map) : vec4(1.0), rgb = (f.building ? buildingColor(map,f) : tx.rgb).toVar();
       if (f.team) { // rival colours: blue faction cloth turns red, tested on the texel in sRGB (0..255) as the old canvas pass did
         const s = pow(clamp(rgb, 0.0, 1.0), vec3(1.0 / 2.2)).mul(255.0);
         If(s.b.greaterThan(s.r.add(18.0)).and(s.b.greaterThan(s.g.add(8.0))), () => { rgb.assign(pow(vec3(min(255.0, s.b.mul(1.15)), s.g.mul(0.55), s.r.mul(0.6)).div(255.0), vec3(2.2))); });
@@ -372,7 +373,8 @@ async function prepare(type, gltf) {
   if (base.map) {
     base.map.colorSpace = THREE.SRGBColorSpace;
     base.map.anisotropy = ANISO;
-    base.userData.building = true;
+    base.userData.building = type;
+    base.userData.cloth = !!geo.attributes._sway;
     refreshNodes(base);
   }
   withNormals(base, src);
@@ -894,7 +896,7 @@ export async function finishBuildings(records){
   const sites=[];
   for(const type of kinds)sites.push(wantModel(type));
   await Promise.all([...sites,stream.idle()]);
-  const detail=[];
+  const detail=[loadSurfaces(true)];
   if(props.palm?.refine)detail.push(props.palm.refine());
   for(const type of kinds)for(const sp of models[type]?.parts||[]){
     if(sp.ready)detail.push(sp.ready);
@@ -934,7 +936,7 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
   };
   const jobs = Object.keys(SPECS).filter((t) => FIRST_WAVE.has(t)).map((type) => parseModule(loader, baseUrl + SPECS[type].file + '.js', (g) => prepare(type, g), type))
     .concat([...FIRST_UNITS].map(unitJob))
-    .concat(loadPlants(baseUrl))
+    .concat(loadPlants(baseUrl),loadSurfaces())
     .concat(Object.keys(PROP_SPECS).map((n) => parseModule(loader, baseUrl + PROP_SPECS[n].file + '.js', (g) => prepareProp(n, g), n)))
     .concat(Object.keys(CARRY_GLB).map((n) => parseModule(loader, baseUrl + CARRY_GLB[n].file + '.js', (g) => { carryGlb[n] = g; }, CARRY_GLB[n].file)));
   const unitsIn = () => { // the second wave: every other unit, and what is put together from them
