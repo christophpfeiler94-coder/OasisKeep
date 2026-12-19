@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Fn, positionGeometry, positionLocal, materialColor, attribute, vec3, vec4, sin, cos, smoothstep } from 'three/tsl';
-import { backlight, pushBlades } from './foliage.js';
+import { backlight, pushBlades, bladeNormal } from './foliage.js';
 import { LIGHT, lighting, skyAt, weatherFx, moisture, risingHeat } from './fxprefs.js';
 import { hotAir } from './render-exposure.js';
 import { seasonIndex } from './town.js';
@@ -53,7 +53,8 @@ export function plantMaterial(name, source, geo, tick) {
     materialColor.rgb.mul(attribute('color','vec3')):materialColor.rgb;
   mat.colorNode=vec4(snowTint(paint.mul(shade),frost,height),materialColor.a);
   mat.roughnessNode=height.mul(-.1).add(.84).sub(rainAmount.mul(.25));
-  mat.emissiveNode=backlight(height);
+  if(grass&&!source.normalMap)mat.normalNode=bladeNormal(name==='clover'?.81:.47);
+  mat.emissiveNode=backlight(height,grass);
   mat.positionNode = Fn(() => {
     // At this stage positionLocal includes the instance matrix. Bend each
     // crown in world space with the same gusts, keeping the roots planted.

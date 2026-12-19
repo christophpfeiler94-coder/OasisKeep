@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { texture, uniform, vec3, normalize, cameraPosition, positionWorld, normalWorldGeometry, dot,
-  diffuseColor, smoothstep, mix } from 'three/tsl';
+  diffuseColor, smoothstep, mix, faceDirection, normalView, cameraViewMatrix, vec4 } from 'three/tsl';
 import { brushField } from './brush.js';
 import { lightDirection } from './render-water.js';
 import { daylight } from './light-field.js';
@@ -34,13 +34,22 @@ export function pushBlades(p,h) {
   return vec3(shift.x,a.b.mul(-.65),shift.y).mul(h);
 }
 
+// A field of fine folded blades reflects some sky from both sides. Tilt
+// upright normals toward that common canopy while retaining edge detail.
+// normalView in the normal subgraph already faces the camera on both sides.
+export function bladeNormal(strength){
+  const sky=cameraViewMatrix.mul(vec4(0,1,0,0)).xyz;
+  const edge=normalWorldGeometry.y.abs().oneMinus();
+  return normalize(normalView.add(sky.mul(edge.mul(strength))));
+}
+
 // Back-lit blades silhouette against the sky. Thicker stems transmit less
 // light than their tips. Use the already tinted, mapped and cut-out albedo.
-export function backlight(thickness) {
+export function backlight(thickness,thin=false) {
   const V=normalize(cameraPosition.sub(positionWorld));
-  const away=dot(normalWorldGeometry,lightDirection).negate().max(0);
+  const away=dot(normalWorldGeometry,lightDirection).mul(faceDirection).negate().max(0);
   const forward=dot(V,lightDirection).negate().max(0);
-  const transmission=away.mul(forward.pow(3).mul(.57).add(.105));
+  const transmission=away.mul(forward.pow(3).mul(.57).add(thin?.26:.105)).add(thin?.072:0);
   return diffuseColor.rgb.mul(vec3(.92,1,.48)).mul(daylight).mul(rainAmount.mul(.42).oneMinus())
     .mul(transmission).mul(mix(.13,1,smoothstep(.04,.77,thickness)));
 }
