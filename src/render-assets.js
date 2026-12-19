@@ -1037,9 +1037,8 @@ export async function buildPropLods() {
 const carry = {};
 // downloaded low-poly goods (poly.pizza): wood = 7 logs from "Wood Pile" by K H (Kash), CC-BY 3.0;
 // stone = "Bricks" by Quaternius, CC0; iron/gold = "Gold Ingots" by Quaternius, CC0. Tints: [hex per material or null].
-// campfire = "Bonfire" by Quaternius, CC0 (stone ring and logs; flames, embers and light stay procedural in render.js).
 const CARRY_GLB = { wood: { file: 'carry-wood', size: 0.34, tint: null }, stone: { file: 'carry-stone', size: 0.26, tint: 0x9e8a68, flat: true },
-  iron: { file: 'carry-iron', size: 0.22, tint: 0x6f7378 }, campfire: { file: 'campfire', size: 0.78, tint: null, bright: 1.9 } };
+  iron: { file: 'carry-iron', size: 0.22, tint: 0x6f7378 } };
 const carryGlb = {};
 function glbProp(n, tint) { // one vertex-coloured geometry from a downloaded GLB (material colours baked in)
   const g = carryGlb[n]; if (!g) return null; g.scene.updateMatrixWorld(true);
@@ -1048,15 +1047,13 @@ function glbProp(n, tint) { // one vertex-coloured geometry from a downloaded GL
     if (!o.isMesh) return;
     const q = toFloat(o.geometry); q.applyMatrix4(o.matrixWorld); q.deleteAttribute('uv');
     if (!q.getAttribute('normal')) q.computeVertexNormals();
-    c.copy(o.material.color || new THREE.Color(1, 1, 1)); if (CARRY_GLB[n].bright) c.multiplyScalar(CARRY_GLB[n].bright); if (tint != null) { const t = new THREE.Color(tint); c.setRGB(t.r * (0.7 + c.r * 0.6), t.g * (0.7 + c.g * 0.6), t.b * (0.7 + c.b * 0.6)); }
+    c.copy(o.material.color || new THREE.Color(1, 1, 1)); if (tint != null) { const t = new THREE.Color(tint); c.setRGB(t.r * (0.7 + c.r * 0.6), t.g * (0.7 + c.g * 0.6), t.b * (0.7 + c.b * 0.6)); }
     const n2 = q.attributes.position.count, col = new Float32Array(n2 * 3); for (let i = 0; i < n2; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
     q.setAttribute('color', new THREE.BufferAttribute(col, 3)); if (!q.index) q.setIndex([...Array(n2).keys()]); parts.push(q);
   });
   let m = parts.length ? mergeGeometries(parts, false) : null; if (m && CARRY_GLB[n].flat) m = m.toNonIndexed(); // flat-shaded blocks
   return m ? sizeProp(m, CARRY_GLB[n].size) : null;
 }
-let campfireProp = null;
-export const getCampfire = () => { if (!campfireProp && carryGlb.campfire) { const g = glbProp('campfire', null); if (g) campfireProp = { geo: g, mat: new THREE.MeshLambertMaterial({ vertexColors: true }) }; } return campfireProp; };
 export const getCarry = (res) => carry[res] || carry.crate || null;
 function cutTris(geo, runs) { // copy the listed triangles of an indexed geometry into a compact new one
   const idx = geo.index.array, map = new Map(), keep = [], ni = [];

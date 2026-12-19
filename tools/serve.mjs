@@ -14,7 +14,8 @@ const root=fileURLToPath(new URL('../',import.meta.url));
 const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
   '.js':'text/javascript; charset=utf-8','.json':'application/json','.webm':'video/webm',
   '.webp':'image/webp','.jpg':'image/jpeg','.svg':'image/svg+xml','.wasm':'application/wasm',
-  '.woff2':'font/woff2','.png':'image/png','.ogg':'audio/ogg','.glb':'model/gltf-binary'};
+  '.woff2':'font/woff2','.png':'image/png','.ogg':'audio/ogg','.glb':'model/gltf-binary',
+  '.bin':'application/octet-stream'};
 const special=new Set(['index.html','src/render-assets.js','src/building-worker.js']);
 export function localImports(text){
   return text.replaceAll('https://cdn.jsdelivr.net/npm/three@0.187.0/','/vendor/three/')

@@ -1,3 +1,4 @@
+import { hearth } from './hearth.js';
 import { trackField } from './light-field.js';
 import { meadow } from './meadow.js';
 import { impactRig, hitStop } from './feedback.js';
@@ -33,7 +34,7 @@ import {
   buildingGeometry, unitGeometry, palmGeometry, rockGeometry, wallCoreGeometry, wallArmGeometry, palisadeCoreGeometry, palisadeArmGeometry,
   BUILDING_H, TOWER_TOP, WALL_TINT, TEAM,
 } from './render-models.js';
-import { loadModels, finishBuildings, getModel, getUnitModel, getProp, getCarry, getCampfire, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { loadModels, finishBuildings, getModel, getUnitModel, getProp, getCarry, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
 import { SunCascades } from './cascades.js';
@@ -42,6 +43,7 @@ import { gpuMeter, distribution } from './frame-metrics.js';
 import { createTerrain } from './render-terrain.js';
 import { weatherFx } from './fxprefs.js';
 import { createVFX } from './render-vfx.js';
+import { createFire } from './render-fire.js';
 
 const SKY = 0xeed9b4; // the haze colour too: a pale, warm dust the distance fades into
 const RES_COLOR = { wood: 0x8a5a2b, stone: 0xb8b0a2, wheat: 0xe0b83a, flour: 0xf1ead8, bread: 0xc98a4a, dates: 0x8a2f2a, gold: 0xe6b422, bows: 0x5e3b1a, spears: 0x70747c };
@@ -619,11 +621,6 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     buildingModelsIn();
     setupUnits();
-    const cfm = getCampfire();
-    if (cfm) { // downloaded stone ring + logs replace the primitive stand-ins; flames, embers and light stay
-      for (const o of fire.children.filter((c) => c.userData.proc)) fire.remove(o);
-      const m = new THREE.Mesh(cfm.geo, cfm.mat); m.castShadow = true; m.receiveShadow = true; fire.add(m);
-    }
     const rk = getProp('rock');
     if (rk) { // catapult boulders: our Tripo desert rock, shrunk to a 0.28-tile stone
       const g = rk.geo.clone(); g.computeBoundingBox(); const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
@@ -1119,8 +1116,10 @@ export function createRenderer(canvas,forceWebGL=false) {
   const groundMark = (x, h, z, c, k = 1) => { // contact shadow + team halo, a few mm above whatever the unit stands on
     const j=shadowBlobs.next();
     shadowBlobs.put(j, x, h + 0.004, z, 0, k, 1, k);
+    followGrade(shadowBlobs,j,x,h,z,k);
+    if(!c)return;
     const i = discs.next(); discs.put(i, x, h + 0.006, z, 0, k, 1, k); discs.color(i, c[0], c[1], c[2]);
-    followGrade(shadowBlobs,j,x,h,z,k);followGrade(discs,i,x,h,z,k);
+    followGrade(discs,i,x,h,z,k);
   };
   let selUnits = new Set(), selBuilding = 0, frameNo = 0, clock = 0;
   // formation drag preview: gold slot rings + a facing arrow
@@ -1267,20 +1266,8 @@ export function createRenderer(canvas,forceWebGL=false) {
   }
   // ---------- campfire ----------
   const fire = new THREE.Group(); fire.visible = false; scene.add(fire);
-  {
-    const stoneMat = new THREE.MeshLambertMaterial({ color: 0x9a8b76, flatShading: true });
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2, st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.075 + (i % 3) * 0.012, 0), stoneMat);
-      st.position.set(Math.cos(a) * 0.3, 0.04, Math.sin(a) * 0.3); st.rotation.set(i, i * 2, 0); st.castShadow = true; st.userData.proc = true; fire.add(st);
-    }
-    const logMat = new THREE.MeshLambertMaterial({ color: 0x5a3a1e });
-    for (let i = 0; i < 3; i++) {
-      const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.46, 6), logMat);
-      lg.rotation.set(Math.PI / 2 - 0.35, (i / 3) * Math.PI, 0); lg.position.y = 0.09; lg.userData.proc = true; fire.add(lg);
-    }
-    const ember = new THREE.Mesh(new THREE.CircleGeometry(0.2, 12), new THREE.MeshBasicMaterial({ color: 0xff5a14, fog: false }));
-    ember.rotation.x = -Math.PI / 2; ember.position.y = 0.02; fire.add(ember);
-  }
+  const plumes=createFire(scene,duneH,bRecs);
+  const pit=hearth();fire.add(pit.mesh);
   const flameMat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   const flames = [[0xff7a1a, 0.9, 0.17, 0.42], [0xffb030, 0.85, 0.12, 0.34], [0xffe28a, 0.8, 0.07, 0.24]].map(([c, o, r, h]) => {
     const f = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7, 1, true), flameMat(c, o)); f.position.y = 0.08 + h / 2; fire.add(f); return f;
@@ -1288,13 +1275,15 @@ export function createRenderer(canvas,forceWebGL=false) {
   const fireLight = new THREE.PointLight(0xff8a36, 2.2, 4.5, 1.6); fireLight.position.y = 0.55; fire.add(fireLight);
   function fireUpdate(cf) {
     if (!cf) { fire.visible = false; return; }
-    fire.visible = true; fire.position.set(cf.x + 0.5, 0, cf.y + 0.5);
+    fire.visible = true; fire.position.set(cf.x + 0.5, duneH(cf.x+.5,cf.y+.5), cf.y + 0.5);
+    pit.level(!lowQ&&profile!=='Low'&&camera.position.distanceToSquared(fire.position)<(11*lodScale)**2);
     flames.forEach((f, i) => {
+      f.visible=!plumes.active.has('camp');
       const k = 1 + 0.18 * Math.sin(clock * (11 + i * 3.1) + i) + 0.1 * Math.sin(clock * (23 + i * 5.3));
       f.scale.set(1 - 0.08 * Math.sin(clock * 9 + i), k, 1 - 0.08 * Math.cos(clock * 8 + i)); f.position.y = 0.08 + f.geometry.parameters.height * k / 2;
       f.rotation.y = clock * (0.8 + i * 0.5);
     });
-    fireLight.intensity = 2.0 + 0.5 * Math.sin(clock * 13) + 0.3 * Math.sin(clock * 29);
+    fireLight.intensity = 1.17 + .21 * Math.sin(clock * 13) + .13 * Math.sin(clock * 29);
   }
 
   // a unit further than lodNear from the eye is drawn with its light body (same pose, about a fifth of the triangles)
@@ -1528,8 +1517,9 @@ export function createRenderer(canvas,forceWebGL=false) {
       const px = cf.x + 0.5 + Math.cos(a) * rr, pz = cf.y + 0.5 + Math.sin(a) * rr, dir = Math.atan2(-Math.sin(a), -Math.cos(a));
       const um = uModel.peasant, warm = Math.sin(clock * 0.7 + i * 1.7) > 0.85; // now and then someone warms their hands
       const inst = um ? uPick(um, warm ? um.work[0] : 'idle', 0, px, 0, pz) : uInst.peasant[0];
-      inst.put(inst.next(), px, 0, pz, -dir, US, US, US);
-      groundMark(px, 0, pz, [0.2, 0.42, 0.95]);
+      const height=duneH(px,pz);
+      inst.put(inst.next(), px, height, pz, -dir, US, US, US);
+      groundMark(px,height,pz,null);
     }
     { // a mounted trebuchet's two engineers stand on the tower top either side of it, working it after each throw
       const em = uModel.engineer;
@@ -1987,7 +1977,6 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (state.mapVersion !== mapVersionSeen) { mapVersionSeen = state.mapVersion; paintTerrain(state); rebuildFlora(state); }
     else if (flora && state.buildings.size !== floraBuildings) rebuildFlora(state); // shrubs clear out of new buildings
     syncBuildings(state);
-    siegeView.frame(state, dt);
     syncTrebuchets(state);
     syncCanals(state, dt);
     animateParts(state, dt);
@@ -1998,7 +1987,11 @@ export function createRenderer(canvas,forceWebGL=false) {
     lodScale = Math.max(0.8, Math.min(2.7, projectedHeight / 1080))*quality.lod;
     if(!takingPhoto)terrain.stream(state,cam,projectedHeight*quality.lod,lowQ || (profile==='Low' && detailMode!=='max'),
       detailMode==='max' || profile==='Cinematic',performance.now()/1000);
-    atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ,profile,sun);
+    updateBuildingLods();
+    for (const rec of bRecs.values()) assembly(rec,state.time);
+    const burning=plumes.frame(state,camera,clock,lowQ?'Low':profile,projectedHeight);
+    siegeView.frame(state,dt,plumes.active);
+    atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ,profile,sun,burning);
     banners.frame(state,dt,cam,lowQ||profile==='Low',keepTop,arkTop);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
     syncUnits(state, perfDt, Math.min(.0499, fraction), dt);
@@ -2019,15 +2012,22 @@ export function createRenderer(canvas,forceWebGL=false) {
         }
       }
       for (const b of state.buildings.values()) { // buildings on fire, and burning pitch (realm.js)
+        if(plumes.active.has(b.id)){
+          if(b.fire&&Math.random()<.54){
+            const height=BUILDING_H[b.type]||1;
+            FX.smoke(b.x+b.w*.5,height+.75,b.y+b.h*.5,true,1+b.w*.34);
+          }
+          continue;
+        }
         if (b.lit && b.lit <= state.time) { FX.fire(b.x + 0.2 + Math.random() * 0.6, 0.25, b.y + 0.2 + Math.random() * 0.6); FX.fire(b.x + 0.2 + Math.random() * 0.6, 0.35, b.y + 0.2 + Math.random() * 0.6); if (Math.random() < 0.3) FX.smoke(b.x + 0.5, 0.8, b.y + 0.5, true, 0.8); }
         if (!b.fire) continue;
         const H = BUILDING_H[b.type] || 1; for (let k = 0; k < 1 + b.w; k++) FX.fire(b.x + 0.2 + Math.random() * (b.w - 0.4), H * (0.35 + Math.random() * 0.5), b.y + 0.2 + Math.random() * (b.h - 0.4));
         FX.smoke(b.x + b.w * (0.3 + Math.random() * 0.4), H, b.y + b.h * (0.3 + Math.random() * 0.4), true, 1 + b.w * 0.2);
       }
       for (const u of state.units.values()) if (u.lt) { const r = uRecs.get(u.id); if (r) { const [x, y, z] = torchPos(u, r.f, r.x, r.h, r.y); FX.torch(x, y, z); } }
-      if (state.aflame > state.time) for (const u of state.units.values()) if (u.burn > state.time) FX.fire(u.x, 0.4, u.y);
+      if (state.aflame > state.time) for (const u of state.units.values()) if (u.burn > state.time) FX.fire(u.x, unitH(state,u)+.4, u.y);
       if (state.storm > state.time && weatherFx()) for (let k = 0; k < 14; k++) FX.dust(cam.x + (Math.random() - 0.5) * cam.dist * 1.3, 0.4 + Math.random() * 2, cam.y + (Math.random() - 0.5) * cam.dist * 1.3, 1, 3, 3); // a sandstorm sweeping through the view
-      for (const b of state.buildings.values()) if (b.hp < b.maxHp * 0.5 && Math.random() < 0.6) { // damaged: smoke, and fire once badly hurt
+      for (const b of state.buildings.values()) if (!plumes.active.has(b.id) && b.hp < b.maxHp * 0.5 && Math.random() < 0.6) { // damaged: smoke, and fire once badly hurt
         const x = b.x + 0.2 + Math.random() * (b.w - 0.4), y = (BUILDING_H[b.type] || 1) * (0.5 + Math.random() * 0.3), z = b.y + 0.2 + Math.random() * (b.h - 0.4);
         FX.smoke(x, y, z, true, 0.8 + b.w * 0.15); if (b.hp < b.maxHp * 0.25) { FX.fire(x, y - 0.1, z); FX.fire(x + 0.15, y - 0.15, z - 0.1); }
       } }
@@ -2053,8 +2053,6 @@ export function createRenderer(canvas,forceWebGL=false) {
     // frame when it is slow or being measured. Between redraws the old map and its matrix stay consistent with each other.
     sun.shadow.needsUpdate = renderer.shadowMap.enabled && (takingPhoto || !!bench || perfDt > 1 / 45 || (frameNo & 1) === 0);
     if(cascades && sun.castShadow)cascades.frame(cam.dist,sun.shadow.needsUpdate);
-    updateBuildingLods();
-    for (const rec of bRecs.values()) assembly(rec,state.time);
     stats.syncMs = performance.now() - t0;
     const r0 = performance.now(); gpuBegin(!takingPhoto && resMode === 'auto' && (frameNo & 3) === 0);
     // Poses and LODs can change which meshes are live on every frame.
@@ -2200,7 +2198,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   resize(); applyCamera();
 
   return {
-    _dbg: { scene, renderer, post, get sun(){return sun;}, get cascades(){return cascades;}, terrain, vfx, poses, fallen, siegeView, civic, life, atmosphere, regalia,banners,camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
+    _dbg: { scene, renderer, post, get sun(){return sun;}, get cascades(){return cascades;}, terrain, vfx, plumes, poses, fallen, siegeView, civic, life, atmosphere, regalia,banners,camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
     deviceLost, ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
     setOverlay:createOverlay(scene),
     setSound(value){audio=value;},

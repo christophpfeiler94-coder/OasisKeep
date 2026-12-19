@@ -117,7 +117,7 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
     }
     lamp.end(); glass.end(); paintLights(points); lastState=s; nav=s.navVersion;
   }
-  function frame(s,cam,camera,t,range,low,quality='Auto',activeSun=sun) {
+  function frame(s,cam,camera,t,range,low,quality='Auto',activeSun=sun,burning=[]) {
     sun=activeSun;
     if (s !== lastState || nav !== s.navVersion) refresh(s);
     hour = skyAt(s.time, angleOverride || lighting());
@@ -163,11 +163,25 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
       for (let k=0;k<12;k++) halo.M[16*j+k]=m[k]*size;
     }
     halo.end();
+    // Let fire borrow the nearest local lights, including in daylight.
+    // Keeping the light count fixed avoids recompiling all lit materials.
+    for (const pt of burning) {
+      if(pt.id==='camp')continue;
+      const d=((pt.x-cam.x)**2+(pt.z-cam.y)**2)/(4*pt.width*pt.width);
+      if(d<d1){b=a;d2=d1;a=pt;d1=d;}
+      else if(d<d2){b=pt;d2=d;}
+    }
     for (let i=0;i<lights.length;i++) {
       const light=lights[i], pt=i?b:a;
       if (pt && cam.dist<24 && !low) {
-        light.position.set(pt.x,pt.y,pt.z);
-        light.intensity=power*(.77+.09*Math.cos(8*t+pt.phase))*Math.min(1,(24-cam.dist)/6);
+        const flame=!!pt.width;
+        const intensity=flame?pt.amount*pt.width*(2.5+.43*Math.cos(12.1*t+pt.seed)+.26*Math.sin(29*t)):
+          power*(.77+.09*Math.cos(8*t+pt.phase));
+        if(flame)light.color.setHex(0xff7624);
+        else light.color.setRGB(...temperature(2420));
+        light.distance=flame?pt.width*2.7:2.7;
+        light.position.set(pt.x,pt.y+(flame?pt.width*.43:0),pt.z);
+        light.intensity=intensity*Math.min(1,(24-cam.dist)/6);
       } else light.intensity=0;
     }
     fall.frame(s,cam,t,wet,snow.sky,day,low?'Low':quality);

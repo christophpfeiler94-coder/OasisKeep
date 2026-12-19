@@ -111,7 +111,7 @@ export function createSiegeView(scene, Inst, fx, ground, wallShape) {
       ladders.put(ladders.next(), x, 0, z, yaw, 1, (.13 + .87 * progress) * (b.type === 'palisade' ? .76 : 1), 1);
     }
   }
-  function frame(state, dt) {
+  function frame(state, dt, plumes) {
     for (const batch of batches) batch.begin();
     for (const b of state.buildings.values()) {
       if (b.sap || b.ladder) site(b);
@@ -121,7 +121,7 @@ export function createSiegeView(scene, Inst, fx, ground, wallShape) {
     for (const pool of state.mil.oil || []) {
       const t = Math.min(1, pool.end - state.time);
       pools.put(pools.next(), pool.x, ground(pool.x, pool.y) + .014, pool.y, 0, t * 1.24, 1, t * 1.08);
-      if (burning <= 0) for (let k = 0; k < 5; k++) {
+      if (burning <= 0&&!plumes?.has(pool)) for (let k = 0; k < 5; k++) {
         const a = k * 1.26 + state.time;
         fx.fire(pool.x + .7 * Math.cos(a), .15, pool.y + .7 * Math.sin(a));
       }
