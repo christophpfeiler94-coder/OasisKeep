@@ -15,6 +15,7 @@ import { grantSoldiers, enemySpawn, marchArmy, lordMil } from './military.js';
 import { DIFFICULTIES, lordName, prebuild } from './enemy-ai.js';
 import { newGame } from './game.js';
 import { PERSIA } from './campaign-persia.js';
+import { archive, better, career, combine, possibleStars, scores } from './honours.js';
 
 const ECON = ['wall', 'tower', 'watchtower', 'gatehouse', 'stairs', 'stockpile', 'woodcutter', 'quarry', 'granary', 'datefarm', 'hovel', 'chapel', 'well', 'market'];
 const BREAD = ['wheatfarm', 'mill', 'bakery', 'teafarm', 'chaikhana'];
@@ -266,7 +267,7 @@ export const campaignOf = (m) => CAMPAIGNS.find((c) => c.missions.includes(m)) |
 export const missionById = (id) => { for (const c of CAMPAIGNS) { const m = c.missions.find((k) => k.id === id); if (m) return m; } return null; };
 // buildings a battle has that the one before it had not (the briefing lists them)
 export function newBuildings(m) {
-  const ms = campaignOf(m).missions, i = ms.indexOf(m), all = Object.keys(BUILDINGS).filter((t) => BUILDINGS[t].cat && t !== 'keep' && t !== 'palisade');
+  const ms = campaignOf(m).missions, i = ms.indexOf(m), all = Object.keys(BUILDINGS).filter((t) => BUILDINGS[t].cat && !BUILDINGS[t].house && t !== 'keep' && t !== 'palisade');
   if (i < 1) return []; const prev = ms[i - 1].allow || all; return (m.allow || all).filter((t, k, a) => a.indexOf(t) === k && !prev.includes(t));
 }
 export const missionIndex = (id) => { const m = missionById(id); return m ? campaignOf(m).missions.indexOf(m) : -1; };
@@ -286,18 +287,55 @@ export const labelIn = (m, t) => (m && m.names && m.names[t]) || LABELS[t] || t;
 
 // ---------- progress (local to this browser, one record per campaign) ----------
 const key = (c) => 'oasiskeep.campaign.' + c.id + '.v2';
-const load = (c) => { try { return { done: {}, ...JSON.parse(localStorage.getItem(key(c)) || '{}') }; } catch (e) { return { done: {} }; } };
-function saveProgress(c, p) { try { localStorage.setItem(key(c), JSON.stringify(p)); } catch (e) { /* storage blocked: progress lasts this visit */ } }
+function load(c){
+  try{
+    const saved=JSON.parse(localStorage.getItem(key(c))||'{}');
+    return {done:scores(c,saved?.done),unlockAll:saved?.unlockAll===true,standard:saved?.standard};
+  }catch{return {done:{}};}
+}
+function saveProgress(c,p){
+  try{localStorage.setItem(key(c),JSON.stringify(p));return true;}catch{return false;}
+}
 const MEM = Object.fromEntries(CAMPAIGNS.map((c) => [c.id, load(c)]));
 export function loadProgress() { return MEM[CAMPAIGN.id]; }
 export const progress = (c = CAMPAIGN) => MEM[c.id];
+export const campaignRecord=()=>career(CAMPAIGNS,MEM);
+export const standardId=()=>MEM[BLUE.id].standard||null;
+if(!campaignRecord().unlocked.includes(standardId()))MEM[BLUE.id].standard=null;
+export function chooseStandard(id){
+  if(id!==null&&!campaignRecord().unlocked.includes(id))throw Error('Earn this standard in a campaign first.');
+  MEM[BLUE.id].standard=id;
+  return saveProgress(BLUE,MEM[BLUE.id]);
+}
+export const exportRecord=()=>archive(CAMPAIGNS,MEM,standardId());
+export function importRecord(text){
+  const {merged,wins,improved,standard}=combine(text,CAMPAIGNS,MEM,standardId());
+  MEM[BLUE.id].standard=standard;
+  let saved=true;
+  for(const c of CAMPAIGNS){
+    const p=MEM[c.id];p.done=merged[c.id].done;
+    if(!saveProgress(c,p))saved=false;
+  }
+  return {wins,improved,saved};
+}
 // stars: 1 for winning, +1 for each bonus objective finished (best run kept)
 export function markDone(id, secs, stars = 1) {
-  const m = missionById(id); if (!m) return; const c = campaignOf(m), mem = MEM[c.id], prev = mem.done[id];
-  mem.done[id] = { t: prev && prev.t < secs ? prev.t : Math.round(secs), stars: Math.max(stars, (prev && prev.stars) || 1) };
-  saveProgress(c, mem);
+  const m=missionById(id);
+  if(!m||!Number.isFinite(secs)||secs<0||secs>31536000||!Number.isInteger(stars)||stars<1||stars>possibleStars(m))return;
+  const c=campaignOf(m),mem=MEM[c.id],previous=campaignRecord().unlocked;
+  mem.done[id]=better(mem.done[id],{t:Math.round(secs),stars});
+  const saved=saveProgress(c,mem);
+  return {saved,earned:campaignRecord().unlocked.filter(h=>!previous.includes(h))};
 }
-export function resetProgress() { for (const c of CAMPAIGNS) { MEM[c.id] = { done: {}, unlockAll: MEM[BLUE.id].unlockAll }; saveProgress(c, MEM[c.id]); } }
+export function resetProgress(){
+  const unlockAll=MEM[BLUE.id].unlockAll;
+  let saved=true;
+  for(const c of CAMPAIGNS){
+    MEM[c.id]={done:{},unlockAll};
+    if(!saveProgress(c,MEM[c.id]))saved=false;
+  }
+  return saved;
+}
 // Options: open every battle, and every building in every battle (kept with the Blue Banner's record)
 export const unlockAll = () => !!MEM[BLUE.id].unlockAll;
 export function setUnlockAll(on) { MEM[BLUE.id].unlockAll = !!on; saveProgress(BLUE, MEM[BLUE.id]); }
@@ -306,7 +344,7 @@ export function unlocked(id) {
   if (unlockAll()) return true; for (let k = 0; k < i; k++) if (!done[c.missions[k].id]) return false; return true;
 }
 export function nextMission(c = CAMPAIGN) { return c.missions.find((m) => !MEM[c.id].done[m.id]) || null; }
-export const maxStars = (m) => 1 + bonusObjectives(m).length;
+export const maxStars=possibleStars;
 
 // ---------- objectives ----------
 const name = (type, m) => labelIn(m, type);
@@ -379,8 +417,9 @@ function siteNear(s, type) {
   }
   return null;
 }
-export function createMissionGame(m) {
-  selectCampaign(campaignOf(m).id); applyNames(m);
+export function createMissionGame(m,{replay=false,all=unlockAll()}={}) {
+  if(!replay)selectCampaign(campaignOf(m).id);
+  applyNames(m);
   const diffs = m.lords.map((_, i) => registerAI(m, i));
   const teams = [0, ...m.lords.map((L) => (L.ally ? 0 : 1))];
   const names = [null, ...m.lords.map((L) => L.name)];
@@ -390,7 +429,7 @@ export function createMissionGame(m) {
   const st = m.start || {};
   s.res = { ...START_RES, ...Object.fromEntries(Object.keys(START_RES).map((k) => [k, 0])), ...st.res };
   if (st.idle) s.pop.idle = st.idle;
-  s.allow = m.allow && !unlockAll() ? new Set(m.allow) : null;
+  s.allow = m.allow && !all ? new Set(m.allow) : null;
   for (const type of st.build || []) { const p = siteNear(s, type); if (p) placeBuilding(s, type, p[0], p[1], PLAYER, { free: true }); }
   if (st.soldiers) { let i = 0; for (const kind in st.soldiers) grantSoldiers(s, kind, st.soldiers[kind], s.campfire.x + 3 + (i++) * 2, s.campfire.y - 1); }
   s.mission = { id: m.id, phase: 0, done: {}, failed: {}, razed: 0, kills: 0, tip: 0, fired: {}, announced: false, say: [], stars: 1 };
@@ -449,14 +488,10 @@ function reward(s, o) {
 
 // ---------- per frame ----------
 const FIGHT = new Set(['month', 'kills', 'raze', 'soldiers']);
-// Called once per rendered frame, before the frame's events are drained. Returns objectives completed this frame.
+// Check once per simulation tick, independent of display refresh rate.
 export function tickMission(s) {
   const ms = s.mission; if (!ms) return [];
   const m = missionById(ms.id); if (!m) return [];
-  for (const e of s.events) {
-    if (e.type === 'destroyed' && e.owner !== PLAYER && s.team[e.owner] !== s.team[PLAYER] && e.btype !== 'wall' && e.btype !== 'keep' && e.btype !== 'pitch') ms.razed++;
-    if (e.type === 'death' && e.owner !== PLAYER && e.kind !== 'peasant' && s.team[e.owner] !== s.team[PLAYER]) ms.kills++;
-  }
   if (!ms.announced) { ms.announced = true; pushMsg(s, `${m.title}: ${visibleObjectives(s, m).filter((o) => !o.bonus).map((o) => objectiveText(o, m)).join(' · ')}`, 'info'); }
   while (m.tips && ms.tip < m.tips.length && s.time >= m.tips[ms.tip][0]) pushMsg(s, m.tips[ms.tip++][1], 'info');
   if (s.over) return [];

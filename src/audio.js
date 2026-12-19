@@ -1,6 +1,7 @@
 // Sound: advisor voice lines, soldier acknowledgements and (when present) music.
 // Everything is lazy: nothing decodes until the first user gesture unlocks audio.
-import { weatherFx } from './fxprefs.js';
+import { weatherFx, skyAt } from './fxprefs.js';
+import { MIXES, soundPath, surface, surroundings, localPoint, doppler, approach } from './acoustics.js';
 import { PLAYER, ENEMY, UNITS } from './defs.js';
 import { createSfx } from './sfx.js';
 
@@ -8,6 +9,8 @@ const LS = 'oasiskeep.audio';
 const prefs = (() => { try { return { voice: 0.9, music: 0.45, sfx: 0.6, muted: false, ...JSON.parse(localStorage.getItem(LS) || '{}') }; } catch (e) { return { voice: 0.9, music: 0.45, sfx: 0.6, muted: false }; } })();
 // the sound effects and voices in groups, each with its own volume (prefs.mix) and switch (prefs.off) in Options > Sound
 export const CHANNELS = {
+  steps:['Footsteps','Boots and hooves on sand, grass, snow, mud, wood and stone','sfx','step'],
+  landscape:['Oasis','Moving water, palm leaves, birds and crickets','sfx','bird'],
   work: ['Workers', 'Chopping, mining, anvils, saws, goats, goods dropped off', 'sfx', 'chop'],
   build: ['Building', 'Placing, repairing and demolishing', 'sfx', 'place'],
   battle: ['Battle', 'Swords, bows, siege engines, falling walls', 'sfx', 'clash'],
@@ -19,6 +22,8 @@ export const CHANNELS = {
   lord: ['Lords\' video scenes', 'Off: no scenes, the advisor speaks instead', 'voice', null],
 };
 const CH = { chop: 'work', pick: 'work', anvil: 'work', saw: 'work', scythe: 'work', goat: 'work', drop: 'work', place: 'build', tear: 'build', fire: 'nature', whoosh: 'nature', hiss: 'nature', swarm: 'nature', rain: 'nature', coin: 'notice', horn: 'notice', letter: 'notice', chime: 'notice', click: 'click' }; // everything else: battle
+Object.assign(CH,{step:'steps',hoof:'steps',bird:'landscape',cricket:'landscape'});
+if(!MIXES.includes(prefs.spatial))prefs.spatial=MIXES[0];
 for (const k of ['mix', 'off']) if (!prefs[k] || typeof prefs[k] !== 'object') prefs[k] = {};
 const level = (c) => (prefs.off[c] ? 0 : prefs.mix[c] ?? 1);
 const savePrefs = () => { try { localStorage.setItem(LS, JSON.stringify(prefs)); } catch (e) {} };
@@ -62,8 +67,10 @@ export function createAudio() {
   function applyVol() {
     if (!ctx) return;
     voiceGain.gain.value = prefs.muted ? 0 : prefs.voice; advGain.gain.value = level('advisor'); ackGain.gain.value = level('soldiers');
-    musicGain.gain.value = prefs.muted ? 0 : prefs.music * (ducked ? 0.3 : 1);
-    if (sfxGain) sfxGain.gain.value = prefs.muted ? 0 : prefs.sfx * (ducked ? 0.45 : 1);
+    // Keep alerts intelligible in a busy melee, then fade the town back in.
+    const ramp=prefs.muted?.006:ducked||speaking?.043:.18;
+    musicGain.gain.setTargetAtTime(prefs.muted ? 0 : prefs.music*(ducked?.3:speaking?.52:1),ctx.currentTime,ramp);
+    if(sfxGain)sfxGain.gain.setTargetAtTime(prefs.muted ? 0 : prefs.sfx*(ducked?.45:speaking?.68:1),ctx.currentTime,ramp);
   }
   async function buffer(key) {
     if (buffers.has(key)) return buffers.get(key);
@@ -81,7 +88,8 @@ export function createAudio() {
     if (speaking || held || !ctx || !clips || prefs.muted) return;
     const t = now(); while (queue.length && t - queue[0].t > queue[0].age) queue.shift();
     const it = queue.shift(); if (!it) return;
-    speaking = true; playClip(it.key, advGain, () => { speaking = false; setTimeout(pump, 250); });
+    speaking=true;applyVol();
+    playClip(it.key,advGain,()=>{speaking=false;applyVol();setTimeout(pump,250);});
   }
   function advisor(what, urgent) {
     const a = ADVISOR[what]; if (!a) return;
@@ -127,12 +135,40 @@ export function createAudio() {
     return n;
   }
   // ---- sound effects: louder the nearer the camera looks at the spot, panned left or right of it ----
-  let cam = null; // { x, y, dist, yaw } from the renderer
-  function at(name, x, y, k = 1) {
-    if (!sfx || prefs.muted || !cam) return;
+  let cam=null,world=null,room=0,birdTime=0,nextBed=0,nextStep=0,nextFly=0;
+  function at(name, x, y, k = 1, h=.44) {
+    if (!sfx || prefs.muted || !cam || !world) return;
     k *= level(CH[name] || 'battle'); if (!k) return;
-    const dx = x - cam.x, dy = y - cam.y, d = Math.hypot(dx, dy), R = 10 + cam.dist * 0.75; if (d > R) return;
-    sfx.play(name, k * (1 - d / R) ** 1.3 * Math.min(1, 26 / (cam.dist + 4)), (dx * Math.cos(cam.yaw) - dy * Math.sin(cam.yaw)) / R);
+    const path=soundPath(world,cam,x,y,h,prefs.spatial,room);
+    if(path)sfx.play(name,k*path.gain,path.pan,path);
+  }
+  // Called on the rendered stride boundary. No timer guessing a walk rate
+  // and no new events or random numbers in the deterministic simulation.
+  function footstep(s,x,h,y,hoof){
+    if(!sfx||!cam||cam.dist>31||prefs.muted||!level('steps')||ctx.currentTime<nextStep)return;
+    const radius=hoof?9:6.5;
+    if((x-cam.x)**2+(y-cam.y)**2>radius*radius)return;
+    const path=soundPath(s,cam,x,y,h+.09,prefs.spatial,room,.78);
+    if(!path)return;
+    path.ground=surface(s,x,y,weatherFx());path.hoof=hoof;
+    const fade=Math.min(1,(31-cam.dist)/18);
+    if(sfx.play(hoof?'hoof':'step',path.gain*level('steps')*fade*(hoof?.39:.32),path.pan,path))
+      nextStep=ctx.currentTime+.041;
+  }
+  function flyby(s,x,h,y,vx,vh,vy,heavy){
+    if(!cam||!sfx||prefs.muted||cam.dist>22||ctx.currentTime<nextFly||!level('battle'))return;
+    const range=Math.hypot(x-cam.x,h-.66,y-cam.y);
+    if(range>5.6)return;
+    const path=soundPath(s,cam,x,y,h,prefs.spatial,room);
+    if(!path)return;
+    const duration=heavy?.32:.19;
+    const rate=approach(cam,x,h,y,vx,vh,vy);
+    const tx=x+duration*vx,tz=y+duration*vy,th=h+duration*vh;
+    const after=approach(cam,tx,th,tz,vx,vh,vy);
+    if(rate<0||after>0)return;
+    const to=localPoint(cam,tx,tz,th);
+    path.flight={to,pan:Math.max(-.9,Math.min(.9,to[0]/4)),fromRate:doppler(rate),toRate:doppler(after),duration,heavy};
+    if(sfx.play('flyby',path.gain*level('battle')*(heavy?.58:.35),path.pan,path))nextFly=ctx.currentTime+.18;
   }
   const ui = (name, k = 0.7) => { if (sfx && !prefs.muted) sfx.play(name, k * level(CH[name] || 'battle')); };
   const JOB = { woodcutter: 'chop', quarry: 'pick', ironmine: 'pick', blacksmith: 'anvil', fletcher: 'saw', spearmaker: 'saw', wheatfarm: 'scythe', datefarm: 'scythe', teafarm: 'scythe', goatfarm: 'goat' };
@@ -141,7 +177,7 @@ export function createAudio() {
     switch (e.type) {
       case 'hit': at(Math.random() < 0.6 ? 'clash' : 'thud', e.x, e.y, 0.5); break;
       case 'arrow': at('bow', e.from[0], e.from[1], 0.4); break;
-      case 'boulder': { at('throw', e.from[0], e.from[1], 0.8); const d = Math.hypot(e.to[0] - e.from[0], e.to[1] - e.from[1]); setTimeout(() => at('impact', e.to[0], e.to[1], 0.9), (Math.max(0.6, d / 7) + 0.22) * 1000 / Math.max(1, self.speed || 1)); break; }
+      case 'boulder': at('throw',e.from[0],e.from[1],.8);break;
       case 'death': if (e.kind !== 'peasant' && UNITS[e.kind] && UNITS[e.kind].siege) at('collapse', e.x, e.y, 0.5); else at('death', e.x, e.y, 0.5); break;
       case 'build': if (state.time > 0.5) at('place', e.x, e.y, 0.7); break;
       case 'destroyed': at('collapse', e.x, e.y, 1); break;
@@ -161,7 +197,7 @@ export function createAudio() {
       case 'research': case 'upgrade': if (e.type === 'research' || e.owner === PLAYER) ui('chime', 0.6); break;
       case 'story': ui('chime', 0.5); break;
       case 'locusts': ui('swarm'); break;
-      case 'rain': ui('rain'); break;
+      case 'rain': if(weatherFx())ui('rain'); break;
       case 'month': if (state.eco.lastMonth && state.eco.lastMonth.gold > 0) ui('coin', 0.25); break;
     }
   }
@@ -170,6 +206,20 @@ export function createAudio() {
     if (!sfx || !cam) return;
     sfx.setWind(prefs.muted ? 0 : level('nature') * (state.storm > state.time && weatherFx() ? 0.55 : 0.035));
     const t = now();
+    if(prefs.muted||!prefs.sfx){sfx.field(cam,null);return;}
+    if(t>=nextBed){
+      nextBed=t+.22;
+      const land=surroundings(state,cam),day=skyAt(state.time).day;
+      const nature=level('landscape');
+      room=land.room;
+      const active=cam.dist<58&&prefs.spatial!=='Simple';
+      sfx.field(cam,active?land:null,{street:level('work')*(.22+.78*day),water:nature,leaves:nature});
+      if(active&&nature&&land.leaves[0]>.065&&t>birdTime&&!(weatherFx()&&state.storm>state.time)){
+        birdTime=t+3+Math.random()*7;
+        const [w,left,,forward]=land.leaves;
+        at(day>.47?'bird':'cricket',cam.x-left*4/w,cam.y-forward*4/w,.48*w+.22,day>.47?1.95:.15);
+      }
+    }
     if (t > workT && level('work')) {
       workT = t + 0.25 + Math.random() * 0.35; let pick = null, n = 0;
       if (cam.dist < 60) for (const u of state.units.values()) { if (u.kind !== 'peasant' || u.anim !== 'work' || Math.abs(u.x - cam.x) > 16 || Math.abs(u.y - cam.y) > 16) continue; if (Math.random() < 1 / ++n) pick = u; }
@@ -178,6 +228,7 @@ export function createAudio() {
     if (t > fireT && (state.burning || state.buildings.size)) { fireT = t + 0.5; for (const b of state.buildings.values()) if ((b.fire || (b.lit && b.lit <= state.time)) && Math.abs(b.x - cam.x) < 20 && Math.abs(b.y - cam.y) < 20) { at('fire', b.x, b.y, 0.8); break; } }
   }
   function handleEvents(state, events) {
+    world=state;
     for (const e of events) sounds(state, e);
     for (const e of events) {
       if (e.type === 'build') { const b = state.buildings.get(e.id); if (b && b.owner === PLAYER && state.time > 2 && self.onBuild) self.onBuild(b.type); }
@@ -191,7 +242,8 @@ export function createAudio() {
     }
   }
   function frame(state, camera, speed) { // ~6 times a second from the UI tick; speed 0: paused
-    cam = camera || cam; self.speed = speed; if (speed) ambience(state); else if (sfx) sfx.setWind(0);
+    world=state;cam = camera || cam; self.speed = speed;
+    if (speed) ambience(state); else if (sfx){sfx.setWind(0);sfx.field(cam,null);}
     if (state.over) { if (!last.end) { last.end = 1; advisor(state.over === 'win' ? 'win' : 'lose', true); mood('peace'); } return; }
     last.end = 0;
     const k = state.buildings.get(state.keepId[PLAYER]);
@@ -200,7 +252,10 @@ export function createAudio() {
     if (n > 0) { calmT = 0; if (!threat) { threat = true; advisor('attack', true); mood('battle'); } }
     else if (threat) { calmT += 0.15; if (calmT > 8) { threat = false; advisor('repelled'); mood('peace'); } }
   }
-  function reset() { keepHp = -1; threat = false; calmT = 0; queue.length = 0; for (const k in last) delete last[k]; mood('peace'); }
+  function reset() {
+    world=cam=null;room=nextBed=0;sfx?.field(null,null);
+    keepHp = -1; threat = false; calmT = 0; queue.length = 0; for (const k in last) delete last[k]; mood('peace');
+  }
 
   // a spoken video scene holds the advisor queue and ducks the music
   function hold(on) {
@@ -210,6 +265,22 @@ export function createAudio() {
   const self = {
     onLine: null, onBuild: null, // set by the lord's video scenes (lord.js)
     advisor, ack, hold, ui, handleEvents, frame, reset, unlock,
+    footstep,flyby,impact(x,y,h){at('impact',x,y,.9,h);},
+    get spatial(){return prefs.spatial;},
+    setSpatial(mode){
+      if(!MIXES.includes(mode))return;
+      prefs.spatial=mode;nextBed=0;savePrefs();
+      if(mode==='Simple')sfx?.field(null,null);
+    },
+    testSpatial(){
+      if(!sfx||prefs.muted||!level('steps'))return;
+      for(const sign of [-1,1])setTimeout(()=>{
+        if(prefs.muted||!level('steps'))return;
+        const pan=sign*.76;
+        sfx.play('step',.74*level('steps'),pan,{ground:'stone',mode:prefs.spatial,room:.74,
+          loss:0,cutoff:15600,position:[sign*3,.1,-1.7],pan});
+      },sign<0?15:390);
+    },
     get muted() { return prefs.muted; },
     get volumes() { return { music: prefs.music, voice: prefs.voice, sfx: prefs.sfx }; },
     toggleMute() { prefs.muted = !prefs.muted; savePrefs(); applyVol(); if (prefs.muted) queue.length = 0; return prefs.muted; },
@@ -220,7 +291,7 @@ export function createAudio() {
       if (on !== undefined) { if (on) delete prefs.off[c]; else prefs.off[c] = 1; }
       if (c === 'advisor' && !on) queue.length = 0; savePrefs(); applyVol();
     },
-    resetChannels() { prefs.mix = {}; prefs.off = {}; Object.assign(prefs, { voice: 0.9, music: 0.45, sfx: 0.6 }); savePrefs(); applyVol(); },
+    resetChannels() { prefs.mix = {}; prefs.off = {}; Object.assign(prefs, { voice: 0.9, music: 0.45, sfx: 0.6, spatial:MIXES[0] }); savePrefs(); applyVol(); },
     sample(c) {
       const [, , kind, key] = CHANNELS[c]; if (!key || !ctx || prefs.muted || !level(c)) return;
       if (kind === 'sfx') self.ui(key, 0.7); else if (clips && !speaking && !held) { const t = now(); if (t - lastAck < 1.5) return; lastAck = t; playClip(c === 'advisor' ? 'a-cant-build' : key, c === 'advisor' ? advGain : ackGain); }

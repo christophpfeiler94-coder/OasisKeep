@@ -1,8 +1,11 @@
+import { houseId, houseOf, regimentOf } from './civilizations.js';
+import { recordWound, rankOf } from './tactics.js';
 import { atan2, hypot, sq } from './dmath.js';
 import { declined } from './config.js';
 // Foundation: state creation, map generation, placement, pathfinding, shared helpers.
 import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, START_RES, STORES, LORD_COLORS, WEAPONS, GATES, setPlayer, TREB_MOUNTS, RESEARCH, ARK_KEEP, DERVISH, TORCH_DUCK } from './defs.js';
-import { genMapInto, mapDef, DEFAULT_MAP } from './maps.js';
+import { genMapInto, battleMap } from './maps.js';
+import { installChart } from './cartography.js';
 
 export function rand(state) { // seeded, deterministic
   let t = (state.seed += 0x6D2B79F5);
@@ -36,7 +39,7 @@ export const idx = (x, y) => y * MAP_W + x;
 // storage room: buildings of the type x their capacity, raised by the university's storage studies (RESEARCH[k].store)
 const STORE_RESEARCH = Object.fromEntries(Object.entries(RESEARCH).filter(([, r]) => r.store).map(([k, r]) => [r.store, k]));
 export function storeCap(state, type, owner = PLAYER) {
-  let n = 0; for (const b of state.buildings.values()) if (b.type === type && b.owner === owner) n++;
+  let n = 0; for (const b of state.buildings.values()) if (b.type === type && b.owner === owner) n += 1 + .25 * ((b.stage || 1) - 1);
   const rk = STORE_RESEARCH[type], up = rk ? 1 + RESEARCH[rk].per * rlvl(state, owner, rk) : 1;
   return Math.round(n * (STORES[type] ? STORES[type].cap : 0) * up);
 }
@@ -56,10 +59,10 @@ export const inBounds = (x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H;
 // opts.humans: owners played by people in an online battle · opts.me: the one at this screen
 export function createGame(seed = 1234, opts = {}) {
   if (opts.humans) setPlayer(opts.humans[0]); else setPlayer(0);
-  const M = mapDef(opts.map), n = Math.max(2, Math.min(M.slots.length, opts.lords || 2));
+  const M = battleMap(opts,seed), n = Math.max(2, Math.min(M.slots.length, opts.lords || 2));
   const state = {
     seed, time: 0, month: 0, over: null,          // over: null | 'win' | 'lose'
-    mapId: opts.map && mapDef(opts.map) === M ? opts.map : DEFAULT_MAP,
+    mapId: M.id, mapName: M.d?.name,
     map: { w: MAP_W, h: MAP_H, terrain: new Uint8Array(MAP_W * MAP_H), trees: new Uint8Array(MAP_W * MAP_H), ore: new Uint8Array(MAP_W * MAP_H), occ: new Int32Array(MAP_W * MAP_H) },
     mapVersion: 1,   // bump when terrain changes (renderer redraws ground/palms)
     navVersion: 1,   // bump when walkability changes (units may re-path)
@@ -68,12 +71,13 @@ export function createGame(seed = 1234, opts = {}) {
     buildings: new Map(), units: new Map(), nextId: 1,
     messages: [],   // {t, text, kind:'info'|'warn'|'bad'|'good'}
     events: [],     // transient, drained by renderer each frame
-    lords: M.slots.slice(0, n).map(([x, y], o) => ({ owner: o, x, y })), // keep corner of each lord; owner 0 is the player
+    lords: M.slots.slice(0, n).map(([x, y], o) => ({ owner: o, x, y, house:houseId(opts.houses?.[o]) })),
     team: opts.teams ? opts.teams.slice(0, n) : Array.from({ length: n }, (_, o) => (o ? 1 : 0)),
     keepId: [],     // building id of each owner's keep
     eco: {}, mil: {}, // private scratch space for economy.js / military.js
   };
-  genMapInto(state, state.mapId, n);
+  if(M.d)installChart(M.d,state.map);
+  else genMapInto(state, state.mapId, n);
   for (const L of state.lords) state.keepId[L.owner] = placeBuilding(state, 'keep', L.x, L.y, L.owner, { free: true }).id;
   if (opts.humans) { state.humans = opts.humans.slice(); state.me = opts.me; state.quiet = false; state.fires = []; state.purse = {}; for (const o of state.humans) if (o !== PLAYER) state.purse[o] = { res: { ...state.res }, pop: { ...state.pop }, eco: {}, joy: 0, month: 0 }; }
   for (const o of humansOf(state)) asHuman(state, o, () => {
@@ -92,7 +96,8 @@ export const lordCount = (state) => state.lords.length;
 // online every player sees himself in blue: he and whoever would be blue trade colours
 const hue = (state, o) => (!state || !state.humans || !state.me ? o : o === state.me ? 0 : o === 0 ? state.me : o);
 export const lordColor = (state, o) => (o = hue(state, o), (state && state.colors && state.colors[o]) || LORD_COLORS[o] || '#c23a2e');
-export const foe = (state, a, b) => a !== b && state.team[a] !== state.team[b];
+export const opponent = (state, a, b) => a !== b && state.team[a] !== state.team[b];
+export const foe = (state, a, b) => opponent(state,a,b) && !(state.cease?.[a]?.[b] > state.time);
 export const ally = (state, a, b) => a === b || state.team[a] === state.team[b];
 export const lordAt = (state, o) => state.lords[o];
 // lords still standing (their keep is up) hostile to `o`
@@ -104,7 +109,17 @@ export function pushMsg(state, text, kind = 'info', who = null) { if (state.quie
   state.messages.push(who ? { t: state.time, text, kind, who } : { t: state.time, text, kind }); // who: a rival lord's own words ({ name, owner })
   if (state.messages.length > 60) state.messages.shift(); }
 const MINE = { month: 1, advise: 1, caravan: 1, story: 1, research: 1, letter: 1 }; // news for one player only
-export function emit(state, ev) { if (state.quiet && MINE[ev.type]) return; if (state.events.length < 400) state.events.push(ev); }
+export function emit(state, ev) {
+  // Campaign goals are simulation state. Count them even if a crowded
+  // battle fills the renderer's per-frame queue or a replay skips frames.
+  const ms=state.mission;
+  if(ms && ev.owner!==0 && state.team[ev.owner]!==state.team[0]){
+    if(ev.type==='destroyed' && ev.btype!=='wall' && ev.btype!=='keep' && ev.btype!=='pitch')ms.razed++;
+    if(ev.type==='death' && ev.kind!=='peasant')ms.kills++;
+  }
+  if(state.quiet && MINE[ev.type])return;
+  if(state.events.length<400)state.events.push(ev);
+}
 export function canAfford(state, cost) { for (const k in cost) if ((state.res[k] || 0) < cost[k]) return false; return true; }
 export function pay(state, cost) { if (!canAfford(state, cost)) return false; for (const k in cost) state.res[k] -= cost[k]; return true; }
 
@@ -138,6 +153,8 @@ export function mountTower(state, x, y, owner) {
 }
 export function canPlace(state, type, x, y, owner = PLAYER) {
   const def = BUILDINGS[type]; if (!def) return { ok: false, reason: 'Unknown building' };
+  if(def.house && owner>=0 && houseOf(state,owner).site!==type)
+    return {ok:false,reason:'This monument belongs to another dynasty'};
   if (def.needs === 'onTower') { // mounted on top of an own tower: any tile of the tower will do
     if (owner === PLAYER && declined('buildings', type)) return { ok: false, reason: 'Switched off in the wiki' };
     if (owner === PLAYER && state.allow && !state.allow.has(type)) return { ok: false, reason: 'Not yet available in this battle' };
@@ -243,6 +260,11 @@ export function placeBuilding(state, type, x, y, owner = PLAYER, opts = {}) {
   let rot = chk.rot !== undefined ? chk.rot : (opts.rot | 0) & 3; // shore buildings turn to face the water
   if (def.needs === 'wallSide') for (const [dx, dy, r] of [[1, 0, 0], [0, -1, 1], [-1, 0, 2], [0, 1, 3]]) { const nb = buildingAt(state, x + dx, y + dy); if (nb && (RAMPART[nb.type] || GATES[nb.type])) { rot = r; break; } } // steps rise toward the wall
   const b = { id: state.nextId++, type, x, y, w: def.w, h: def.h, hp: def.hp, maxHp: def.hp, owner, worker: null, rot };
+  if(def.house){
+    state.lords[owner].site=b.id;
+    b.works=0;b.raisedAt=state.time;
+  }
+  if (state.time>.2 && def.w>=2 && def.h>=2 && type!=='reservoir') b.raisedAt=state.time;
   if (type === 'canal') b.dug = opts.dug ?? 0; // a staked-out trench until slaves dig it (irrigation.js)
   for (let ty = y; ty < y + def.h; ty++) for (let tx = x; tx < x + def.w; tx++) {
     const i = idx(tx, ty); state.map.occ[i] = b.id;
@@ -271,10 +293,10 @@ export function removeBridge(state, c) {
 }
 // anyone standing where a solid building goes up steps out to the nearest free open tile (else they would be walled in
 // inside its footprint, unable to path anywhere)
-export function evictUnits(state, b) {
+export function evictUnits(state, b, owner = null) {
   const inside = (u) => u.x >= b.x && u.x < b.x + b.w && u.y >= b.y && u.y < b.y + b.h;
   for (const u of state.units.values()) {
-    if (!inside(u) || u.tw) continue; // up in a tower: not standing on the ground
+    if (!inside(u) || u.tw || (owner !== null && u.owner !== owner)) continue; // up in a tower: not standing on the ground
     const best = freeTileNear(state, u.x, u.y, b); if (!best) continue;
     u.x = best[0]; u.y = best[1]; u.path = null; u.pathI = 0;
     if (u.hx !== undefined && u.hx >= b.x && u.hx < b.x + b.w && u.hy >= b.y && u.hy < b.y + b.h) { u.hx = u.x; u.hy = u.y; }
@@ -283,7 +305,8 @@ export function evictUnits(state, b) {
 // goods the player would lose if stockpile b went: what no longer fits the stockpiles that stay (Stronghold)
 export function stockpileLoss(state, b) {
   if (!b || b.type !== 'stockpile' || b.owner !== PLAYER) return 0;
-  return Math.max(0, storeUsed(state, 'stockpile') - (storeCap(state, 'stockpile') - STORES.stockpile.cap));
+  const cap = STORES.stockpile.cap * (1 + .25 * ((b.stage || 1) - 1)) * (1 + RESEARCH.stores.per * rlvl(state, b.owner, 'stores'));
+  return Math.max(0, storeUsed(state, 'stockpile') - (storeCap(state, 'stockpile') - Math.round(cap)));
 }
 export function removeBuilding(state, id, destroyed = false) {
   const b = state.buildings.get(id); if (!b) return;
@@ -291,6 +314,16 @@ export function removeBuilding(state, id, destroyed = false) {
   const lose = stockpileLoss(state, b);
   for (let ty = b.y; ty < b.y + b.h; ty++) for (let tx = b.x; tx < b.x + b.w; tx++) state.map.occ[idx(tx, ty)] = 0;
   state.buildings.delete(id); state.navVersion++;
+  if(state.lords[b.owner]?.site===id)delete state.lords[b.owner].site;
+  if (b.type === 'wall' || DOOR[b.type] || b.type === 'watchtower') {
+    // When the parapet gives way, defenders land in the breach and lose
+    // their cover immediately. Dismantling it in peacetime is safe.
+    for (const u of state.units.values()) {
+      if (u.tw !== id && u.wl !== id) continue;
+      u.tw = 0; u.wl = 0; u.path = null; u.pk = 0;
+      if (destroyed) damageUnit(state, u, b.type === 'wall' ? 16 : 34);
+    }
+  }
   if (lose > 0) { // the stockpile's share of the goods goes with it, taken evenly from every kind it holds
     const used = storeUsed(state, 'stockpile'), target = Math.max(0, used - lose), keep = target / used, rows = [];
     for (const r of STORES.stockpile.goods) { const n = Math.floor(state.res[r] || 0); rows.push({ r, n, k: Math.floor(n * keep), f: (n * keep) % 1 }); }
@@ -305,6 +338,7 @@ export function removeBuilding(state, id, destroyed = false) {
 export const rlvl = (state, owner, key) => (state.research && state.research[owner] && state.research[owner][key]) || 0;
 export function damageBuilding(state, id, amount) {
   const b = state.buildings.get(id); if (!b) return true;
+  amount*=state.mod?.damage??1;
   amount *= 1 - RESEARCH.masonry.per * rlvl(state, b.owner, 'masonry'); // masonry: tougher stone
   if (b.ark) amount *= ARK_KEEP.taken; // the Ark citadel on its mound
   b.hp -= amount; b.lastHit = state.time;
@@ -317,17 +351,22 @@ export function buildingsOf(state, owner, type) { const out = []; for (const b o
 // ---------- units ----------
 export function spawnUnit(state, kind, owner, x, y, extra = {}) {
   const def = UNITS[kind];
-  const u = { id: state.nextId++, kind, owner, x, y, hp: def.hp, maxHp: def.hp, path: null, pathI: 0, dir: 0, anim: 'idle', carrying: null, ...extra };
+  const regiment=regimentOf(state,owner,kind);
+  const health=Math.round((def.hp+(regiment?.bonusHealth||0))*(state.mod?.health?.[kind]??1));
+  const u = { id: state.nextId++, kind, owner, x, y, hp: health, maxHp: health, path: null, pathI: 0, dir: 0, anim: 'idle', carrying: null, ...extra };
+  if(regiment)u.regiment=state.lords[owner].house;
   state.units.set(u.id, u); return u;
 }
 export function removeUnit(state, id) { state.units.delete(id); }
 // returns true if the unit died (it is removed from state.units)
-export function damageUnit(state, u, amount) {
+export function damageUnit(state, u, amount, source = null) {
   if (!state.units.has(u.id)) return true;
   if (u.ward && u.ward > state.time) amount *= 1 - DERVISH.ward; // steadied by a dervish's whirl
   if (u.lt) amount *= TORCH_DUCK;
+  amount *= 1 - rankOf(u) * 0.045;
+  recordWound(state, u, amount);
   u.hp -= amount; u.lastHit = state.time;
-  if (u.hp <= 0) { state.units.delete(u.id); emit(state, { type: 'death', id: u.id, kind: u.kind, owner: u.owner, x: u.x, y: u.y }); return true; }
+  if (u.hp <= 0) { state.units.delete(u.id); emit(state, { type: 'death', id: u.id, kind: u.kind, owner: u.owner, x: u.x, y: u.y, dir: u.dir, hitDir: source && Number.isFinite(source.x) ? atan2(source.y - u.y, source.x - u.x) : u.dir, tower: u.tw, mounted: !!UNITS[u.kind].mounted }); return true; }
   return false;
 }
 // Advance a unit along u.path (array of [x,y] world points). Returns true when arrived / no path.
@@ -354,7 +393,12 @@ const RAMPART = { wall: 1, tower: 1, bastion: 1 }; // what stairs may lean again
 export function tileLevel(state, x, y, owner) { // 0 ground, 1 link (both), 2 high
   if (!inBounds(x, y)) return 0;
   const id = state.map.occ[idx(x, y)]; if (!id) return 0;
-  const b = state.buildings.get(id); if (!b || b.owner !== owner) return 0;
+  const b = state.buildings.get(id); if (!b) return 0;
+  if (b.owner !== owner) {
+    if (!foe(state,owner,b.owner)) return GATES[b.type] && ally(state,owner,b.owner) ? 1 : 0;
+    if (b.ladder?.owner === owner || (b.dock?.owner === owner && state.units.has(b.dock.id))) return 1;
+    return state.mil.assault?.get(id) & (1 << owner) ? 2 : 0;
+  }
   return HIGH[b.type] ? 2 : LINK[b.type] ? 1 : 0;
 }
 // may a climbing unit step from tile a to tile b? (never straight from the ground onto a wall or back down)
@@ -370,6 +414,11 @@ export function tileCost(state, x, y, owner, breach = false, climb = false) {
   if (id) {
     const b = state.buildings.get(id), p = BUILDINGS[b.type].passable;
     if (b.owner === owner && (HIGH[b.type] || DOOR[b.type])) return climb ? 1 : 0;
+    if (b.owner !== owner && !foe(state,owner,b.owner)) {
+      if (p === 'all' || (GATES[b.type] && ally(state,owner,b.owner))) return 1;
+      return 0;
+    }
+    if (b.ladder?.owner === owner || (state.mil.assault?.get(id) & (1 << owner))) return climb ? 1.65 : breach ? 25 : 0;
     if (b.dock && b.dock.owner === owner && state.units.has(b.dock.id)) return climb ? 1.5 : breach ? 25 : 0; // a docked siege tower: its foot soldiers climb over (no riders, no engines)
     if (b.type === 'canal' && b.dug >= 1 && !b.bridge) return b.owner !== owner && breach ? 25 : 0; // a dug canal is water: round it, over a bridge, or (an attacker) fill it in
     if (p === 'all') return 1;
@@ -386,6 +435,34 @@ export const isWalkable = (state, x, y, owner = PLAYER) => tileCost(state, Math.
 // Returns array of [x+0.5, y+0.5] points excluding the start tile ([] if already there), or null if unreachable.
 const _g = new Float32Array(MAP_W * MAP_H), _from = new Int32Array(MAP_W * MAP_H), _stamp = new Uint32Array(MAP_W * MAP_H), _closed = new Uint32Array(MAP_W * MAP_H);
 let _run = 0;
+// A reusable binary heap per execution thread. Keep f in double precision
+// and break ties exactly as in the original solver so recordings still agree.
+let scores=new Float64Array(1024), cells=new Uint32Array(1024), used=0;
+function push(f,i){
+  if(used===scores.length){
+    const s=new Float64Array(used*2), c=new Uint32Array(used*2);
+    s.set(scores); c.set(cells); scores=s; cells=c;
+  }
+  let k=used++;
+  while(k>0){
+    const p=(k-1)>>1;
+    if(scores[p]<=f)break;
+    scores[k]=scores[p]; cells[k]=cells[p]; k=p;
+  }
+  scores[k]=f; cells[k]=i;
+}
+function pop(){
+  const first=cells[0], f=scores[--used], i=cells[used];
+  let p=0;
+  while(p*2+1<used){
+    let k=p*2+1;
+    if(k+1<used && scores[k+1]<scores[k])k++;
+    if(scores[k]>=f)break;
+    scores[p]=scores[k]; cells[p]=cells[k]; p=k;
+  }
+  scores[p]=f; cells[p]=i;
+  return first;
+}
 export function findPath(state, sx, sy, tx, ty, opts = {}) {
   const owner = opts.owner ?? PLAYER, breach = !!opts.breach, b = opts.building, climb = !!opts.climb;
   sx = Math.floor(sx); sy = Math.floor(sy); tx = Math.floor(tx); ty = Math.floor(ty);
@@ -397,16 +474,18 @@ export function findPath(state, sx, sy, tx, ty, opts = {}) {
     if (b) return !(x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
     return true;
   };
-  const hx = (x, y) => { const dx = Math.max(x0 - x, 0, x - x1), dy = Math.max(y0 - y, 0, y - y1); return Math.max(dx, dy) + 0.414 * Math.min(dx, dy); };
-  _run++;
-  const heap = []; // [f, index]
-  const push = (f, i) => { heap.push([f, i]); let c = heap.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
-  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let p = 0; for (;;) { let l = 2 * p + 1, r = l + 1, m = p; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === p) break; [heap[p], heap[m]] = [heap[m], heap[p]]; p = m; } } return top; };
+  const roads = opts.porter && state.roadOwners?.[owner];
+  const lower = roads ? 1 / 1.35 : 1;
+  const hx = (x, y) => { const dx = Math.max(x0 - x, 0, x - x1), dy = Math.max(y0 - y, 0, y - y1); return lower * (Math.max(dx, dy) + 0.414 * Math.min(dx, dy)); };
+  if(++_run>0xffffffff){ _stamp.fill(0); _closed.fill(0); _run=1; }
+  used=0;
   const si = idx(sx, sy); _g[si] = 0; _from[si] = -1; _stamp[si] = _run; push(hx(sx, sy), si);
-  while (heap.length) {
-    const [, ci] = pop(); if (_closed[ci] === _run) continue; _closed[ci] = _run;
+  while (used) {
+    const ci = pop(); if (_closed[ci] === _run) continue; _closed[ci] = _run;
     const cx = ci % MAP_W, cy = (ci / MAP_W) | 0;
     if (isGoal(cx, cy)) { const out = []; let i = ci; while (i !== si && i !== -1) { out.push([i % MAP_W + 0.5, ((i / MAP_W) | 0) + 0.5]); i = _from[i]; } return out.reverse(); }
+    const pavement = roads && state.buildings.get(state.map.occ[ci]);
+    const travelCost = pavement?.type === 'road' && pavement.road && pavement.owner === owner ? lower : 1;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       if (!dx && !dy) continue;
       const nx = cx + dx, ny = cy + dy, c = tileCost(state, nx, ny, owner, breach, climb); if (!c) continue;
@@ -415,7 +494,7 @@ export function findPath(state, sx, sy, tx, ty, opts = {}) {
       if (!walk45 && dx && dy && (!tileCost(state, cx + dx, cy, owner, breach, climb) || !tileCost(state, cx, cy + dy, owner, breach, climb))) continue;
       if (climb && !walk45 && (!canClimb(state, cx, cy, nx, ny, owner) || (dx && dy && (!canClimb(state, cx, cy, cx + dx, cy, owner) || !canClimb(state, cx, cy, cx, cy + dy, owner))))) continue;
       const ni = idx(nx, ny); if (_closed[ni] === _run) continue;
-      const g = _g[ci] + c * (dx && dy ? 1.414 : 1);
+      const g = _g[ci] + c * travelCost * (dx && dy ? 1.414 : 1);
       if (_stamp[ni] !== _run || g < _g[ni]) { _g[ni] = g; _from[ni] = ci; _stamp[ni] = _run; push(g + hx(nx, ny), ni); }
     }
   }

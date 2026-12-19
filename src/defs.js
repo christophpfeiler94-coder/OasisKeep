@@ -1,4 +1,5 @@
-// Shared data definitions. Owned by the lead; agents: do not edit without need (append-only if you must).
+import { LANDMARKS } from './civilizations.js';
+// Shared data definitions.
 // The maps are drawn on a 64 x 64 core (maps.js); MAP_MARGIN tiles of open desert with groves, oases, scrub and
 // outcrops ring it on every side, so the land you can see at the edge of the core is land you can use and expand into.
 // (The ring was 8 tiles; players ran into the edge when they expanded, so it is 32 now: a 128 x 128 world.)
@@ -39,6 +40,7 @@ export const PRICES = { wood: [10, 5], stone: [14, 7], iron: [30, 15], wheat: [1
 // passable: 'all' = anyone can walk over it, 'owner' = only owner's units, undefined = blocks
 // needs: 'canal' = sand or fertile soil, no palm (irrigation canal); 'onRock' = every tile ROCK (quarry); 'onOre' = every tile an iron ore deposit (iron mine; deposits sit inside the rock fields, see maps.js placeOre); 'fertile' = every tile fertile; 'nearRock' = a ROCK tile within 1 of footprint; 'nearPalm' = PALM within 6; 'nearWater' = WATER within 1
 export const BUILDINGS = {
+  ...LANDMARKS,
   keep:       { label: 'Keep',        cat: 'castle',   w: 3, h: 3, hp: 3000, cost: {}, housing: 8, buildable: false, desc: 'Your lord\'s seat. Lose it and the game is over.' },
   wall:       { label: 'Wall',        cat: 'castle',   w: 1, h: 1, hp: 700,  cost: { stone: 2 }, drag: true, desc: 'Blocks enemy movement. Soldiers can walk on top once stairs lead up.' },
   tower:      { label: 'Tower',       cat: 'castle',   w: 2, h: 2, hp: 1200, cost: { stone: 20 }, overWall: true, passable: 'owner', desc: 'Archers on top gain range and protection. Reach it by stairs or along a wall.' },
@@ -71,6 +73,9 @@ export const BUILDINGS = {
   bridge:     { label: 'Bridge', cat: 'food', w: 1, h: 1, hp: 300, cost: { wood: 10, stone: 4 }, needs: 'onCanal', desc: 'A sandstone footbridge laid over one of your canals. A dug canal cannot be crossed on foot - peasants and soldiers walk round it or over a bridge (enemies use your bridges too, or fill the canal in).' },
   hovel:      { label: 'Hovel',       cat: 'town',     w: 2, h: 2, hp: 200,  cost: { wood: 10 }, housing: 8, desc: 'Houses 8 more people.' },
   chapel:     { label: 'Chapel',      cat: 'town',     w: 2, h: 2, hp: 400,  cost: { stone: 15, gold: 50 }, desc: 'Faith raises popularity.' },
+  road:       { label: 'Paved Road', cat: 'town', w: 1, h: 1, hp: 100, drag: true, passable: 'all', cost: { gold: 1 }, desc: 'Connect workshops and homes to stores, markets or the keep. Porters move 35% faster on a connected road.' },
+  aqueduct:   { label: 'Aqueduct', cat: 'town', w: 1, h: 1, hp: 280, drag: true, passable: 'all', cost: { stone: 2 }, desc: 'Drag stone arches from a well, reservoir, flowing canal or river. Head falls with distance. People can pass beneath the arches.' },
+  reservoir:  { label: 'Cistern', cat: 'town', w: 2, h: 2, hp: 680, cost: { stone: 25, wood: 8, gold: 30 }, desc: 'A raised reservoir. Stores up to 100 measures of surplus water, renews pressure and supplies nearby districts when a line is cut.' },
   well:       { label: 'Well',        cat: 'town',     w: 1, h: 1, hp: 200,  cost: { stone: 8 }, desc: 'Fresh water for 20 people raises popularity, and buckets for the fire: wells put out burning buildings within 10 tiles.' },
   // the mood of the streets (realm.js FEAR): a garden lifts it, a dungeon presses it down
   garden:     { label: 'Garden',      cat: 'town',     w: 2, h: 2, hp: 150,  cost: { wood: 10, gold: 60 }, desc: 'Roses, cypresses and a fountain. +1 popularity a month and your soldiers strike 3% harder, but people work 4% slower. Up to five count; a dungeon cancels one out.' },
@@ -85,10 +90,10 @@ export const BUILDINGS = {
   // monument after the covered bazaars of Bukhara: one per city, better prices at every trade (BAZAAR_TRADE)
   // landmarks from the Silk Road monuments (Tripo, from the ChatGPT concepts), one per city:
   // the Shah-i-Zinda necropolis draws pilgrims (popularity + gold); the Ark of Bukhara is a citadel with its own bowmen (military.js arkFire)
-  shahizinda: { label: 'Shah-i-Zinda', cat: 'monument', w: 6, h: 6, hp: 1800, cost: { stone: 120, wood: 20, gold: 450 }, unique: true, monument: true, desc: 'Faith. The avenue of blue-tiled tombs draws pilgrims from across the desert: newcomers settle in your city twice as fast, the pilgrims leave 8 gold every month, and your soldiers, blessed, heal their wounds once they are out of the fight. +3 popularity. Monument: a lord may raise only one of the four.' },
-  bazaar:     { label: 'Trading Domes', cat: 'monument',   w: 6, h: 6, hp: 1400,  cost: { stone: 40, wood: 20, gold: 300 }, unique: true, monument: true, desc: 'Trade. The grand covered bazaar of Bukhara. Merchants pay more and charge less: buy 20% cheaper and sell for 25% more, no market needed. Every season a caravan buys from your stockpiles and pays in gold for what you hold beyond your needs; it leaves your food alone. Monument: a lord may raise only one of the four.' },
-  kalyan:     { label: 'Kalyan Minaret', cat: 'monument', w: 6, h: 6, hp: 2100, cost: { stone: 110, wood: 20, gold: 320 }, unique: true, monument: true, desc: 'The watch. The great minaret of Bukhara, the tallest tower of the desert: its watchmen shoot at every enemy within 11 tiles, and your archers on towers and walls see one tile further. The call to prayer rings across the city: +4 popularity. Monument: a lord may raise only one of the four.' },
-  madrasa:    { label: 'Great Madrasa', cat: 'monument', w: 8, h: 8, hp: 2700, cost: { stone: 150, wood: 30, gold: 420 }, unique: true, monument: true, desc: 'Learning. The great madrasa of Bukhara (after Mir-i-Arab), crowned with turquoise domes. Its masters teach at your observatory and university: every research is 35% faster and 30% cheaper, and the third tier needs no Ark Citadel. +2 popularity. Monument: a lord may raise only one of the four.' },
+  shahizinda: { label: 'Shah-i-Zinda', cat: 'monument', w: 6, h: 6, hp: 1800, cost: { stone: 120, wood: 20, gold: 450 }, unique: true, monument: true, desc: 'Faith. The avenue of blue-tiled tombs draws pilgrims from across the desert: newcomers settle in your city twice as fast, the pilgrims leave 8 gold every month, and your soldiers, blessed, heal their wounds once they are out of the fight. +3 popularity. Each lord may raise one monument.' },
+  bazaar:     { label: 'Trading Domes', cat: 'monument',   w: 6, h: 6, hp: 1400,  cost: { stone: 40, wood: 20, gold: 300 }, unique: true, monument: true, desc: 'Trade. The grand covered bazaar of Bukhara. Merchants pay more and charge less: buy 20% cheaper and sell for 25% more, no market needed. Every season a caravan buys from your stockpiles and pays in gold for what you hold beyond your needs; it leaves your food alone. Each lord may raise one monument.' },
+  kalyan:     { label: 'Kalyan Minaret', cat: 'monument', w: 6, h: 6, hp: 2100, cost: { stone: 110, wood: 20, gold: 320 }, unique: true, monument: true, desc: 'The watch. The great minaret of Bukhara, the tallest tower of the desert: its watchmen shoot at every enemy within 11 tiles, and your archers on towers and walls see one tile further. The call to prayer rings across the city: +4 popularity. Each lord may raise one monument.' },
+  madrasa:    { label: 'Great Madrasa', cat: 'monument', w: 8, h: 8, hp: 2700, cost: { stone: 150, wood: 30, gold: 420 }, unique: true, monument: true, desc: 'Learning. The great madrasa of Bukhara (after Mir-i-Arab), crowned with turquoise domes. Its masters teach at your observatory and university: every research is 35% faster and 30% cheaper, and the third tier needs no Ark Citadel. +2 popularity. Each lord may raise one monument.' },
   // an upgrade, not a building of its own: bought from the keep's panel, the keep then carries it (b.ark) and is drawn as the
   // Ark of Bukhara (render: SPECS.arkkeep). Unlocks the third tier of research at the observatory (WC3 keep -> castle)
   ark:        { label: 'Ark Citadel', cat: 'castle', w: 3, h: 3, hp: 0, cost: { stone: 160, wood: 40, gold: 400 }, buildable: false, upgrade: 'keep', desc: 'Raise your keep into the Ark of Bukhara, a citadel on its mound two and a half times the size of the keep. Needs a clear 7x7 plot around the keep. +2000 health, its stone shrugs off a third of every blow, a garrison of bowmen shoots at every enemy within 9 tiles, and the observatory can research the third tier of upgrades.' },
@@ -227,6 +232,12 @@ export const RESEARCH = {
     desc: 'Cool, sealed vaults under the granaries: each granary holds 25% more food per level.' },
   racks:     { label: 'Weapon Racks', site: 'university', store: 'armoury', levels: 2, per: 0.5, cost: [{ wood: 40, iron: 10, gold: 100 }, { wood: 80, iron: 20, gold: 200 }], time: [35, 50],
     desc: 'The armouries are fitted with racks and chests: each holds 50% more bows, spears and swords per level.' },
+  hydraulics: { label: 'Hydraulic Engineering', site: 'university', requires: 'masonry', levels: 2, per: .12, cost: [{ stone: 35, gold: 105 }, { stone: 60, iron: 10, gold: 200 }], time: [40, 65],
+    desc: 'Each level increases well and intake capacity by 12% and reduces pressure loss along aqueducts.' },
+  rotation: { label: 'Crop Rotation', site: 'university', requires: 'farming', levels: 2, per: .35, cost: [{ wheat: 12, gold: 85 }, { wheat: 25, gold: 150 }], time: [35, 55],
+    desc: 'Each level recovers 35% of the seasonal harvest penalty. Farms retain peak-season bonuses.' },
+  drill: { label: 'Royal Drill', site: 'observatory', requires: 'armour', levels: 2, per: .12, cost: [{ gold: 100, iron: 4 }, { gold: 170, iron: 10 }], time: [40, 60],
+    desc: 'Close-order drill reduces the fatigue of marching and fighting by 12% per level.' },
   medicine:  { label: 'Canon of Medicine', site: 'university', levels: 2, per: 0.3, cost: [{ wood: 30, gold: 140 }, { wood: 60, gold: 260 }], time: [45, 65],
     desc: 'Ibn Sina\'s Canon is taught to your healers: hakims and dervishes heal 30% more per level.' },
 };

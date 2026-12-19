@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Oasis Keep</title>
+<link rel="icon" type="image/svg+xml" href="assets/icons/keep.svg">
 <link rel="artifact-thumbnail" href="thumb.jpg">
 <meta name="claude:search" content="Oasis Keep is a 3D real-time strategy and castle-building game set in a Silk Road desert. You raise walls, farms and workshops around a keep, feed a town, recruit armies and siege engines, and break rival lords in skirmishes or a seven-battle campaign. Also: castle builder, RTS, stronghold game, desert fortress, city builder.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -35,6 +36,12 @@ button{font:inherit;color:inherit;cursor:pointer}
 .stat small{color:var(--dim);font-size:11px}
 #moodBtn{background:rgba(255,236,190,.07);border:1px solid transparent;border-radius:5px}
 #moodBtn:hover{border-color:var(--line)}
+#envoyBtn{background:#1b665066;border:1px solid #4894826b;color:#8fd8be}
+#envoyBtn.waiting{background:#6f4414;border-color:var(--gold2)}
+#envoyBtn.waiting small{display:block;color:white}
+.inbox:not(:empty){padding:8px;background:#1a736645;border:1px solid #5cc5ac99}
+.inbox button{margin-left:4px}.inbox small{font-variant-numeric:tabular-nums}
+.btn small.reason{color:var(--gold2)}#panel>select{width:100%;margin-top:5px}
 #wave.soon{color:var(--bad);font-weight:600}
 .spacer{flex:1}
 #speed{display:flex;gap:2px}
@@ -67,6 +74,26 @@ button{font:inherit;color:inherit;cursor:pointer}
 #panel p{margin:4px 0;color:var(--dim)}
 #panel .x{position:absolute;right:6px;top:4px;background:none;border:0;color:var(--dim);font-size:16px;padding:2px 6px}
 #panel .x:hover{color:var(--ink)}
+#panel .subpanel{margin:6px 0;padding:5px 0;border-block:1px solid var(--line)}
+.subpanel summary{cursor:pointer;color:var(--gold2);font-weight:bold;padding:2px 0}
+.occupation small,.priceTrend{color:#8ed8cc;font-variant-numeric:tabular-nums}
+.priceTrend{display:block;font-size:10px}
+.traits{margin:6px 0;padding:6px 8px;background:#0002;border-radius:4px}
+.traits div{display:grid;grid-template-columns:5em 1fr 2em;align-items:center;font-size:12px;gap:4px;text-transform:capitalize}
+.traits i{height:4px;background:#0005;border-radius:2px;overflow:hidden}
+.traits b{display:block;background:linear-gradient(90deg,#168887,#8ed8cc);height:100%}
+.traits strong{font-variant-numeric:tabular-nums;text-align:right}
+.siteStatus .row{font-size:12px;color:var(--dim)}.siteStatus b{color:#a7e2d7}
+.btn.wide .g{flex:1;min-width:0}.btn.wide .price{max-width:70px;text-align:right}
+.btn.develop[hidden]{display:none}
+.chain{display:flex;align-items:center;gap:3px;margin:6px 0;color:var(--gold2)}
+.chain .routeStop{flex:1 1 0;min-width:0;display:grid;justify-items:center;align-content:start;background:#0002;border:1px solid var(--line);border-radius:4px;padding:3px 1px;color:var(--ink);font-size:10px}
+.chain .routeStop:hover,.chain .routeStop.here{border-color:var(--gold2)}
+.routeStop img{width:34px;height:34px;object-fit:contain}
+.routeStop span{text-transform:capitalize;overflow-wrap:anywhere;max-width:100%}
+.routeStop b{font-weight:500;color:#90d5c7;font-variant-numeric:tabular-nums}
+.routeStop.missing b{color:var(--warn)}
+
 .tag{font:600 10px var(--sans);letter-spacing:.06em;text-transform:uppercase;padding:1px 6px;border-radius:8px;background:var(--blue);color:#07182e}
 .tag.enemy{background:var(--red);color:#2a0805}
 .hp{height:8px;border-radius:4px;background:rgba(0,0,0,.45);overflow:hidden;margin:4px 0;border:1px solid rgba(255,236,190,.15)}
@@ -106,6 +133,7 @@ table.mk tr.mkh td{text-align:center;padding-left:6px;font-size:10.5px;color:var
   background:linear-gradient(#6e5a40,#4a3a28 55%,#3a2d1f);border:2px solid #9c7c4c;
   box-shadow:inset 0 1px 0 rgba(255,232,180,.35),inset 0 -2px 6px rgba(0,0,0,.45),0 6px 20px rgba(40,20,0,.45)}
 #combat{position:absolute;left:192px;bottom:10px;padding:8px 10px;max-width:calc(100% - 204px);display:flex;gap:14px;align-items:stretch}
+.siege-actions{flex-wrap:wrap;gap:6px;margin-block:6px}.siege-actions button{flex:1;white-space:nowrap}
 #combat .cg{display:flex;flex-direction:column;gap:4px;min-width:0}
 #combat .cg h5{margin:0;font:600 10px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--gold)}
 #combat .row2{display:flex;gap:4px;flex-wrap:wrap}
@@ -120,6 +148,12 @@ table.mk tr.mkh td{text-align:center;padding-left:6px;font-size:10.5px;color:var
 #combat .ob.danger{border-color:rgba(239,106,82,.5);color:#ffc9bd}
 #combat .grp{font:600 12px var(--sans);color:var(--dim)}#combat .grp b{color:var(--gold2)}
 #combat .sep{width:1px;background:var(--line)}
+#combat .readiness{font:600 11px var(--sans);color:var(--gold2);line-height:1.4}
+#combat .readiness.shaken{color:#ffb59c}
+#combat .ob:disabled{opacity:.6;cursor:default}
+#combat{max-height:min(50vh,320px);overflow:auto}
+#combat .cg:first-child{min-width:140px}
+#combat .cg:first-child .row2{max-height:150px;overflow:auto}
 @media (max-width:900px){#combat{flex-wrap:wrap;gap:8px}#combat .sep{display:none}}
 /* recruitment bar (Stronghold style): replaces the build menu while your barracks / mercenary post / siege workshop is selected */
 #recruit{position:absolute;left:208px;bottom:0;max-width:calc(100% - 220px);--sd:#d9c08e;--sd-hi:#ecdab0;--sd-lo:#b8965e;--sd-dk:#6c5030;color:#2b1f12}
@@ -360,30 +394,31 @@ body:has(#panel:not(.hidden)) #lord.at-game{right:296px}
 @media (max-height:760px){.mm-crest{display:none}.mm-title{font-size:42px}.mm-item .medal{width:48px;height:48px}.mm-item .medal img{width:44px;height:44px}.mm-item .medal.art,.mm-item .medal.art img{width:52px;height:52px}.mm-item b{font-size:18px}.mm-banner{padding-top:22px}}
 
 /* campaign map + briefing */
-#camp{background:radial-gradient(ellipse at 40% 50%,rgba(30,20,8,.55),rgba(14,9,4,.88));backdrop-filter:blur(2px)}
+#camp{background:radial-gradient(ellipse at 40% 50%,rgba(30,20,8,.78),rgba(14,9,4,.91))}
 .camp-wrap{height:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(330px,440px);gap:22px;padding:22px 26px;align-items:center;justify-items:center}
-.camp-map{position:relative;width:min(100%,calc(100vh - 44px));aspect-ratio:1;padding:12px;border-radius:6px;
-  background:linear-gradient(#5c3f1c,#3c2810);box-shadow:0 14px 40px rgba(0,0,0,.6),inset 0 0 0 2px #c9a24f,inset 0 0 0 5px #3c2810,inset 0 0 0 6px rgba(240,207,122,.5)}
-#campMap{width:100%;height:100%}
-.chart{width:100%;height:100%;display:block;border-radius:2px;box-shadow:inset 0 0 30px rgba(90,60,20,.6)}
-.camp-head{position:absolute;left:24px;top:22px;z-index:1;padding:6px 14px 7px;background:rgba(241,223,178,.86);border:1px solid #8a6a3e;border-radius:3px;box-shadow:0 2px 6px rgba(60,30,0,.3);pointer-events:none}
-.camp-head span{display:block;font:700 22px var(--serif);color:#3a2610;letter-spacing:.03em}.camp-head small{font:italic 12.5px var(--serif);color:#5d4524}
-.chart .palm{font-size:2.3px;fill:#4f6a2c;text-anchor:middle}
-.chart .lbl{font:italic 2.7px var(--serif);fill:#3f2d16;text-anchor:middle}.chart .lbl.red{fill:#7a2418}
-.chart .road{fill:none;stroke:#6e512c;stroke-width:.7;stroke-dasharray:1.5 1.2;stroke-linecap:round}
-.chart .road.faint{stroke-opacity:.45}.chart .road.won{stroke:#b07e18;stroke-dasharray:none;stroke-width:1}
+.camp-map{display:grid;grid-template-rows:auto 1fr;width:min(100%,calc(100vh - 95px));min-width:0;padding:12px;border-radius:6px;
+  background:linear-gradient(#3f2915,#281913);box-shadow:0 14px 40px rgba(0,0,0,.6),inset 0 0 0 2px #c9a24f,inset 0 0 0 5px #3c2810,inset 0 0 0 6px rgba(240,207,122,.5)}
+#campMap{width:100%;aspect-ratio:1}
+.chart{width:100%;height:auto;display:block;border-radius:2px;box-shadow:inset 0 0 30px rgba(90,60,20,.6)}
+.camp-head{display:flex;align-items:baseline;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;padding:3px 6px 10px}
+.camp-head span{font:700 22px var(--serif);color:var(--gold2);letter-spacing:.03em}
+.camp-head small{font:italic 15px var(--serif);color:var(--ink)}
+.chart .lbl{font:italic 2.7px var(--serif);fill:#3f2d16;text-anchor:middle}
+.chart .road{fill:none;stroke:#85502e;stroke-width:.58;stroke-dasharray:1.35 1.06;stroke-linecap:round}
+.chart .road.won{stroke:#ad5528;stroke-dasharray:none;stroke-width:.68}
 .chart .node{cursor:pointer}.chart .node:focus{outline:none}
-.chart .disc{fill:#2f5aa8;stroke:#f0cf7a;stroke-width:.6}
-.chart .halo{fill:none;stroke:#f0cf7a;stroke-width:.4;opacity:0;transform-box:fill-box;transform-origin:center}
-.chart .node.open .halo{animation:halo 1.8s ease-out infinite}
-.chart .node:focus .halo,.chart .node.sel .halo{opacity:1;animation:none;stroke:#fff8e0}
-.chart .node.won .disc{fill:#c9962e;stroke:#4f340c}
-.chart .node.locked .disc{fill:#8b7a5a;stroke:#5a4a30}.chart .node.locked{opacity:.78}
-.chart .node.sel .disc{stroke:#fffbe8;stroke-width:.9}
-.chart .node:hover .disc{filter:brightness(1.18)}
-.chart .num{font:700 3.3px var(--serif);fill:#fff4d6;text-anchor:middle;pointer-events:none}
-.chart .cap{font:700 2.7px var(--serif);fill:#33230f;text-anchor:middle;paint-order:stroke;stroke:#f1dfb2;stroke-width:.9px;stroke-linejoin:round;pointer-events:none}
-@keyframes halo{0%{transform:scale(.8);opacity:.95}100%{transform:scale(1.3);opacity:0}}
+.chart .disc{fill:#194b76;stroke:#5a3719;stroke-width:.15}
+.chart .halo{fill:none;stroke:#aa531d;stroke-width:.46;opacity:0}
+.chart .node.open .halo{opacity:.85;stroke-dasharray:.32 .79}
+.chart .node.won .disc{fill:#175651}
+.chart .node.locked .disc{fill:#725b43}
+.chart .node.sel .halo,.chart .node:focus-visible .halo{opacity:1;stroke:#a1311b;stroke-width:.5;stroke-dasharray:none}
+.chart .node:focus-visible .halo{stroke:#0b2836;stroke-width:.75}
+.chart .node:hover .disc{filter:brightness(1.3)}
+.chart .num{font:700 3.25px var(--serif);fill:#fff4d6;text-anchor:middle;pointer-events:none}
+.chart .node.won .num{font-size:2.99px}
+.chart .cap{font:700 2.7px var(--serif);fill:#33230f;text-anchor:middle;paint-order:stroke;stroke:#f3ddb0;stroke-width:.77px;stroke-linejoin:round}
+.chart .sel .cap{fill:#862d13}
 .camp-brief{width:100%;max-height:calc(100vh - 44px);overflow:auto}
 .camp-brief .kicker{font:600 11px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--gold)}
 .camp-brief .kicker .won{color:var(--good)}
@@ -395,8 +430,7 @@ body:has(#panel:not(.hidden)) #lord.at-game{right:296px}
 .objlist li::before{content:'◆';position:absolute;left:2px;top:3px;color:var(--gold);font-size:11px}
 .objlist li.more{color:var(--dim);font-style:italic}.objlist li.more::before{content:'…'}
 .objlist.bonus li::before{content:'☆';color:#f0c85a;font-size:13px;top:1px}
-.camp-brief h4 .stars,.chart .stars{color:#c9962e;letter-spacing:.08em}
-.chart .stars{font:700 3px var(--serif);fill:#9a6a12;text-anchor:middle;paint-order:stroke;stroke:#f1dfb2;stroke-width:.7px;pointer-events:none}
+.camp-brief h4 .stars{color:#c9962e;letter-spacing:.08em}
 .lordlist{margin:0;padding:0;list-style:none}.lordlist li{padding:3px 0;line-height:1.35}.lordlist .ldot{margin:0 6px 0 0}
 .lordlist b{font:600 14.5px var(--serif);color:var(--ink)}.lordlist .ally,.lordlist .foe{font:600 10px var(--sans);letter-spacing:.08em;text-transform:uppercase;padding:1px 6px;border-radius:8px;margin-left:4px}
 .lordlist .ally{background:rgba(70,160,100,.25);color:#8fd6a5}.lordlist .foe{background:rgba(200,70,50,.22);color:#f0a090}
@@ -408,12 +442,13 @@ body:has(#panel:not(.hidden)) #lord.at-game{right:296px}
 .camp-brief .history summary{cursor:pointer;font:600 11px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--gold)}
 .camp-brief .history p{margin:6px 0 2px;font-size:13.5px;line-height:1.5;color:var(--ink)}.camp-brief .era{margin-top:4px;font-style:italic}
 .chart .cap.yr{font:italic 600 2.2px var(--serif);fill:#5d4524}.chart .lbl.sea{fill:#2f5662;letter-spacing:.06em}.chart .lbl.reg{fill:#6b4f2c;letter-spacing:.14em;opacity:.8}.chart .lbl.riv{fill:#3f6b78}
-@media (max-width:900px){.camp-wrap{grid-template-columns:1fr;overflow:auto;align-items:start}.camp-map{width:100%}.camp-brief{max-height:none}}
+@media (max-width:900px){.camp-wrap{grid-template-columns:1fr;overflow:auto;align-items:start}.camp-map{width:min(100%,680px)}.camp-brief{max-height:none}}
 
 /* pause / options */
 .menucard{width:min(400px,100%);text-align:center}
 .menucard .pbtns{display:flex;flex-direction:column;gap:8px;margin-top:14px}
-#opts .menucard:has(#opt-gfx:not(.hidden) .bench:not(.hidden)){width:min(720px,100%)}
+#opts .menucard:has(#opt-gfx:not(.hidden) .bench:not(.hidden)){width:min(780px,100%)}
+#oBench{overflow-x:auto;max-width:100%}#saveBench{display:block;font-size:12px;margin:6px auto}
 .bench{text-align:left;font-size:12.5px;color:var(--ink)}.bench table{width:100%;border-collapse:collapse;margin:4px 0}
 .bench th,.bench td{padding:3px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}.bench th:first-child,.bench td:first-child{text-align:left}
 .bench th{font:600 10.5px var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--gold)}.bench small{color:var(--dim)}
@@ -473,12 +508,14 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
 @media (prefers-reduced-motion:reduce){#storm.on{animation:none}}
 #panel select{flex:1;min-width:0;padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:#2e2214;color:var(--ink);font:inherit}
 .msg.lord{border-left-width:5px;font:italic 13.5px/1.4 var(--serif)}
+#rivalPick .nm select{font:600 13px var(--serif);border:1px solid var(--line);border-radius:5px;margin:0 6px;padding:3px 6px;color:var(--gold2);background:#263333;cursor:pointer}
 #rivalPick .nm small{display:block;font:12px/1.3 var(--sans);color:var(--dim)}
 .rulerow{display:flex;gap:8px;align-items:center;margin-top:6px;font-size:13.5px;cursor:pointer}
 #helpTabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}#helpTabs button{padding:6px 14px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--dim);font:600 15px var(--serif)}#helpTabs button.on{background:rgba(217,170,78,.2);color:var(--gold2);border-color:var(--gold2)}
 #start .actions{position:sticky;bottom:-20px;margin:12px -28px -20px;padding:12px 28px 18px;background:linear-gradient(rgba(29,21,12,0),#1d150c 30%)}
 #start.setup #helpBox{display:none}#helpBox ol,#helpBox ul{margin:0;padding-left:20px}#helpBox li{margin:5px 0;line-height:1.45}
 </style>
+<link href="theme.css" rel="stylesheet">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js", "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js", "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/" } }
 </script>
@@ -493,9 +530,13 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
     <div class="sep"></div>
     <div class="stat" id="pop" title="Population: idle + working / housing"></div>
     <button class="stat" id="moodBtn" title="Popularity — click for taxes, rations and the breakdown"></button>
+    <button class="stat" id="envoyBtn" title="Diplomacy and alliances" aria-label="Diplomacy"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="1" y="5" width="22" height="15" rx="2"/><path d="M2 6l10 8L22 6m-20 13 7-7m13 7-7-7"/><circle cx="12" cy="14" r="3" fill="#af4921"/></svg><small>Diplomacy</small></button>
     <div class="stat" id="month"></div>
     <div class="stat" id="wave" title="The rival lord's army"></div>
     <div id="speed"></div>
+    <button id="photoBtn" data-ktitle="Photo mode ({photo})" aria-label="Photo mode">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" width="17" height="17" aria-hidden="true"><path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/></svg>
+    </button>
     <button id="muteBtn" title="Sound on/off (M)" aria-label="Sound on or off">🔊</button>
     <button id="helpBtn" data-ktitle="How to play ({help})" title="How to play">?</button>
     <button id="menuBtn" title="Game menu (Esc)" aria-label="Game menu">☰</button>
@@ -507,15 +548,72 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
   <div id="ask" class="pnl hidden" role="status"></div>
   <div id="panel" class="pnl hidden"></div>
   <div id="hint" class="hidden"></div>
-  <div id="minimapWrap" class="pnl"><canvas id="minimap" width="180" height="180"></canvas></div>
-  <div id="build"><div id="parch"><div id="subs" class="hidden"></div><div id="items"></div><div id="binfo"></div></div><div id="tabs"></div></div>
+  <div id="minimapWrap" class="pnl" role="region" aria-label="Tactical map">
+    <div id="mapBar">
+      <button id="mapCycle" data-ktitle="Change map layer ({layer})" aria-label="Change map layer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 8l10-6 10 6-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
+        <span id="mapName">Landscape</span>
+      </button>
+      <button id="mapExpand" data-ktitle="Expand or close map ({map})" aria-label="Expand or close map" aria-controls="mapTabs minimap" aria-expanded="false">
+        <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/><path d="M4 4l16 16M20 4L4 20"/></svg>
+      </button>
+    </div>
+    <div id="mapTabs" role="group" aria-label="Map layers"></div>
+    <canvas id="minimap" width="270" height="270" aria-label="Drag to move the camera"></canvas>
+    <div id="mapLegend"></div>
+    <div id="mapReadout"></div>
+  </div>
+  <div id="build"><div id="parch"><div id="subs" class="hidden"></div>
+    <button id="prevItems" class="turn hidden" aria-label="Previous buildings" aria-controls="items">‹</button>
+    <div id="items"></div>
+    <button id="nextItems" class="turn hidden" aria-label="More buildings" aria-controls="items">›</button>
+    <div id="binfo"></div></div><div id="tabs"></div></div>
   <div id="combat" class="pnl hidden" aria-label="Army orders"></div>
+  <section id="replayBar" class="pnl hidden" aria-label="Battle replay">
+    <header>
+      <strong id="replayKind">Replay</strong>
+      <span id="replayState" role="status"></span>
+      <button id="replayExit" title="Return to the previous screen (Esc)">Exit replay</button>
+    </header>
+    <div class="replayStrip">
+      <output id="replayNow" for="replayTime">00:00</output>
+      <input id="replayTime" type="range" min="0" max="0" value="0" step="1" aria-label="Seek through the battle">
+      <span id="replayLength"></span>
+    </div>
+    <div class="replayTransport">
+      <button id="replayHome" title="Return to the beginning" aria-label="Restart replay">|◀</button>
+      <button id="replayBack" title="Back ten seconds">−10s</button>
+      <button id="replayToggle">Pause</button>
+      <button id="replayForward" title="Forward ten seconds">+10s</button>
+      <button id="replayNext">Next order</button>
+      <select id="replayRate" aria-label="Replay speed"><option value=".25">¼×</option><option value=".5">½×</option><option selected value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
+      <button id="replayPhoto" title="Pause for photo mode">Photo</button>
+    </div>
+  </section>
   <div id="recruit" class="hidden" aria-label="Recruit troops"></div>
   <div id="fps"></div>
 </div>
 <div id="tip" class="pnl hidden"></div>
 <div id="selbox" class="hidden"></div>
 <div id="lord" class="hidden"><button class="face" id="lordFace" aria-label="Hear the lord speak"><span class="disc"><video id="lordVid" playsinline preload="auto"></video></span><img class="frame" id="lordFrame" alt=""><span class="hint">Hear the lord</span></button><p class="sub" id="lordSub" aria-live="polite"></p></div>
+<div id="photoGuides" class="hidden" aria-hidden="true"></div>
+<section id="photoTools" role="region" aria-label="Photo controls" class="pnl hidden">
+  <header><h2>Photo mode</h2><span id="photoPlay"></span>
+    <select id="lensStyles" aria-label="Photographic style"></select>
+    <button id="openLens" aria-expanded="false" aria-controls="lensPanel">Adjust</button>
+    <button id="showGrid" aria-pressed="false" title="Show framing guides">Grid</button>
+    <button id="closePhoto" aria-label="Exit photo mode" title="Return to game (Esc)">×</button>
+  </header>
+  <div id="lensPanel" hidden><div id="lensTabs"><span id="lensReadout" aria-live="polite"></span></div></div>
+  <div class="photoControls">
+    <label>Light<select id="photoLight"><option value="">As in game</option><option>Daylight</option><option>Sunset</option><option>Moonlight</option></select></label>
+    <label>Lens <output id="fovOut" for="photoFov">36°</output><input type="range" min="18" max="74" value="36" id="photoFov"></label>
+    <label>Picture<select id="photoSize"><option value="screen">Screen</option><option value="hd">1920 × 1080</option><option value="qhd">2560 × 1440</option><option value="uhd">3840 × 2160</option></select></label>
+    <button id="photoSave">Save PNG</button>
+    <button id="photoHide" title="Show or hide controls (H)">Hide</button>
+  </div>
+  <p id="photoInfo" aria-live="polite"></p>
+</section>
 <div id="benchPill" class="hidden" aria-live="polite"></div>
 <div id="gate" role="button" aria-label="Click to begin"><div class="t"><h1>OASIS KEEP</h1><p>A Desert Stronghold</p><span>Click anywhere to begin</span><br><button id="gateQuiet" type="button">Begin without sound</button></div></div>
 
@@ -527,6 +625,7 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
     <div id="helpBox">
       <div id="helpTabs" role="tablist" aria-label="How to play"><button class="on" data-t="basics" role="tab" aria-selected="true">First steps</button><button data-t="town" role="tab" aria-selected="false">Town</button><button data-t="war" role="tab" aria-selected="false">War</button><button data-t="keys" role="tab" aria-selected="false">Controls</button></div>
       <ol id="help-basics">
+        <li class="touchGuide"><b>Touch controls</b> let you drag the map, pinch to zoom and twist to turn. Tap a building site to preview it, then use <b>Place</b>. Move two fingers together to pan while building.</li>
         <li>Your <b>keep</b> (blue banner) starts with a stockpile and a granary. Lose the keep and you lose; break every rival keep and you win.</li>
         <li>Place a <b>Woodcutter</b> near palms (felled palms grow back) and a <b>Quarry</b> on grey rock. Idle peasants take the jobs by themselves.</li>
         <li>Every keep has a patch of <b>green oasis soil</b> close by. Plant <b>Date Groves</b> there, or <b>Wheat Farm → Mill → Bakery</b> for bread. Goat Farms stand anywhere.</li>
@@ -543,6 +642,7 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
         <li><b>Sandstorms</b> blind bowmen, <b>locusts</b> strip the fields, <b>rain</b> ripens them. Keep some food in store.</li>
       </ul>
       <ul id="help-war" class="hidden">
+        <li class="touchGuide">Tap a soldier to select it. Double tap for others of the same kind or use <b>Select</b> and draw a box. Tap a destination to move or a foe to attack. Choose <b>Line</b> and drag to set the front rank. A long press and drag does the same.</li>
         <li>Troops counter each other: <b>spearmen</b> run down archers, <b>archers</b> shoot slow swordsmen, <b>swordsmen</b> cut through spearmen. <b>Halberdiers</b> stop riders and elephants, <b>camel knights</b> ride down archers, <b>horse archers</b> shoot slow foot soldiers and ride away. Walls need rams, catapults or a <b>siege tower</b> to get past — every siege engine needs a crew of <b>engineers</b>, trained at the siege workshop.</li>
         <li>Fight like a general: blows into an enemy's <b>flank</b> land 30% harder, into his <b>back</b> 60%. Riders and elephants that <b>charge</b> in from a run hit nearly twice as hard on their first blow — unless spearmen or halberdiers stand <b>braced</b> (holding ground, facing them): then the charge breaks and the rider takes the pikes. Swordsmen's shields turn a third of the arrows that come at their front.</li>
         <li>Ring the keep with <b>walls</b>, a <b>gatehouse</b> and <b>towers</b>; archers on towers shoot farther. Dig <b>pitch trenches</b> in front of the walls: your bowmen light them when enemies step in.</li>
@@ -550,19 +650,27 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
         <li><b>Catapults</b> and <b>trebuchets</b> also shoot at soldiers: right-click them. Attacked wooden buildings catch <b>fire</b>.</li>
         <li>Each <b>rival lord</b> (up to three, in their own colours) runs a real economy: his peasants fell palms, farm and carry goods to his stockpile, and his soldiers are drafted from them. Kill his workers and burn his workshops to starve his army — but he sends his guards after raiders and pulls a beaten army home.</li>
         <li>Click your soldiers to open the <b>combat bar</b>: stance, formation, stop, disband. Right-<b>drag</b> to set where and how wide the line forms up (Rome-style). Select a barracks and right-click the map to set its <b>rally point</b>.</li>
+        <li><b>Shields</b> puts swordsmen in front to stop volleys. <b>Pikes</b> gives spears and halberds extra reach together. Stand still facing a charge to brace. Send cavalry in a wedge with at least three tiles of straight ground.</li>
+        <li>Rest soldiers away from danger. Wounds and nearby deaths lower morale. Use <b>Rally</b> to stop a rout before surrounded troops surrender. Soldiers earn stronger weapons and armour through combat.</li>
         <li>War elephants carry archers: select archers and <b>right-click</b> one of your elephants — up to 3 climb into the howdah and shoot from it (+1 range, out of reach). <b>Climb down</b> in the combat bar lets them off.</li>
         <li><b>Monument victory:</b> raise one of the four monuments, proclaim it from its panel and hold it for 6 minutes. Every rival will come for it.</li>
       </ul>
       <div id="help-keys" class="hidden">
+        <p class="touchGuide"><b>On a touchscreen</b> you can use the order strip above the dock. Tap <b>Army</b> for all soldiers, <b>Clear</b> to deselect or <b>Hide</b> to make more room. In photo mode drag to turn, pinch to fly, slide two fingers to pan and double tap to toggle controls.</p>
         <div class="keys">
           <div><kbd data-key="up">W</kbd><kbd data-key="left">A</kbd><kbd data-key="down">S</kbd><kbd data-key="right">D</kbd> / arrows</div><span>Pan camera (or middle / right-drag)</span>
           <div><kbd data-key="rotL">Q</kbd> <kbd data-key="rotR">E</kbd></div><span>Rotate camera</span>
           <div><kbd data-key="turn">E</kbd></div><span>While placing a building: turn it 90°</span>
           <div>Mouse wheel</div><span>Zoom</span>
+          <div><kbd data-key="map">V</kbd> · <kbd data-key="layer">O</kbd></div><span>Expand the map · cycle water, irrigation, roads, housing and military influence. Hold Shift to go back one layer.</span>
+          <div><kbd data-key="photo">P</kbd></div><span>Photo mode. Drag to turn, use R and C to rise and descend, H to hide controls, Enter to save a PNG, Esc to return. Online matches continue.</span>
           <div>Left-click</div><span>Select a building or unit · place a building</span>
           <div>Left-drag</div><span>Box-select soldiers · draw walls (drag at a slant for a 45° wall)</span>
           <div>Right-click</div><span>Move / attack with selected soldiers · cancel a tool · set a barracks' rally point</span>
           <div>Right-drag</div><span>Form the selected soldiers up along the line you draw</span>
+          <div><kbd data-key="follow">C</kbd></div><span>Follow selected units. Pan or press again to release the camera.</span>
+          <div><kbd>Shift</kbd> + right-click</div><span>Add a move, attack or right-dragged formation to the route. On touch, use Queue.</span>
+          <div><kbd data-key="unqueue">⌫</kbd></div><span>Clear future orders while finishing the current one</span>
           <div><kbd data-key="amove">G</kbd> then click</div><span>Soldiers selected: attack-move — they march there and fight every enemy on the way</span>
           <div><kbd data-key="stop">T</kbd> · <kbd data-key="hold">H</kbd></div><span>Soldiers selected: stop where they stand · hold ground (never leave the spot; spearmen holding still brace against cavalry)</span>
           <div>Mouse at the edge</div><span>Scroll the map</span>
@@ -577,20 +685,24 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
           <div><kbd data-key="full">F</kbd></div><span>Fullscreen on / off</span>
           <div><kbd data-key="help">H</kbd></div><span>Show this help (with no soldiers selected)</span>
           <div>Options</div><span>Change these keys: Game menu → Options → Keys</span>
-          <div>Credits</div><span>Ruins, cliffs, bushes, grass, reeds, dead trees, skulls, shore rocks, bazaar goods and palm stumps: Quixel Megascans; palms: Tropical Palm Trees Pack by ProngeR (both from Fab). These models belong to this game only: they may not be extracted or used anywhere else</span>
+          <div>Scenery</div><span>Original Blender models for date palms, bushes, grasses, reeds, lotus, shore stones and street life. Ruins, cliffs, dead trees, skulls, bazaar goods and palm stumps include Quixel Megascans from Fab. The original game also includes the Tropical Palm Trees Pack by ProngeR. Fab assets are licensed for use in this game only and may not be extracted or reused.</span>
           <div>Multiplayer</div><span>Main menu → Multiplayer. The battle keeps running while a menu is open; anyone can pause it for everybody</span>
         </div>
       </div>
     </div>
     <div id="diffRow">
       <div class="sk-grid">
-        <div><h4>Map</h4><div id="mapPick" role="group" aria-label="Map"></div><p id="mapNote"></p></div>
-        <canvas id="mapPrev" width="192" height="192" aria-label="Map preview"></canvas>
+        <div><h4>Map</h4><div id="mapPick" role="group" aria-label="Map"></div><p id="mapNote"></p>
+        <div class="seedRow"><label>Seed <input type="number" id="landSeed" min="0" max="4294967295" step="1" required></label>
+        <button id="applySeed" class="ghostbtn">Apply</button><button id="editLand" class="ghostbtn">Map workshop</button></div></div>
+        <canvas id="mapPrev" width="384" height="384" aria-label="Map preview"></canvas>
       </div>
+      <div class="ruleEntry"><span>Battle rules <b id="ruleNote">Standard</b></span><button class="ghostbtn" id="editRules">Rules &amp; mods</button></div>
+      <h4>Your dynasty</h4><div id="dynasty"></div>
       <h4>Rival lords</h4><div id="rivalPick"></div>
       <label id="ffaRow"><input type="checkbox" id="ffaBox"> Every lord for himself: the rivals fight each other too</label>
       <label class="rulerow"><input type="checkbox" id="wonderBox"> Monument victory: proclaim your monument and hold it for 6 minutes to win (rich rivals may try it too)</label>
-      <label class="rulerow"><input type="checkbox" id="desertBox"> Desert events: sandstorms, locusts and rain</label>
+      <label class="rulerow"><input type="checkbox" id="desertBox"> Weather and seasonal events</label>
     </div>
     <div class="actions">
       <button class="big" id="startBtn">Begin</button>
@@ -612,6 +724,8 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
       <button class="big hidden" id="endNext">Next battle</button>
       <button class="big hidden" id="endRetry">Retry battle</button>
       <button class="ghostbtn hidden" id="endCamp">Campaign map</button>
+      <button class="ghostbtn" id="endWatch">Watch replay</button>
+      <button class="ghostbtn" id="endRecord">Export replay</button>
       <button class="ghostbtn" id="endMenu">Main menu</button>
     </div>
   </div>
@@ -653,6 +767,10 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
       <button class="menubtn primary" id="pResume">Resume</button>
       <button class="menubtn" id="pSave">Save game</button>
       <button class="menubtn" id="pLoad">Load game</button>
+      <div class="replayPair" id="pReplay">
+        <button class="menubtn" id="pWatch">Watch replay</button>
+        <button class="menubtn" id="pRecord">Export replay</button>
+      </div>
       <button class="menubtn" id="pHelp">How to play</button>
       <button class="menubtn" id="pOpts">Options</button>
       <button class="menubtn" id="pRestart">Restart</button>
@@ -667,6 +785,8 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
     <div id="svList" class="svlist"></div>
     <div class="pbtns">
       <button class="menubtn" id="svImport">Load from a file…</button>
+      <button class="menubtn" id="svReplay">Watch a replay file…</button>
+      <input type="file" id="svReplayFile" accept=".okreplay,.json,application/json" hidden>
       <input type="file" id="svFile" accept=".zip,.oksave" hidden>
       <span class="note" id="svNote"></span>
       <button class="menubtn primary" id="svBack">Back</button>
@@ -678,7 +798,10 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
   <div class="card menucard mpcard">
     <h2>Multiplayer</h2>
     <div id="mpEntry">
+      <p class="note" id="mpPath"></p>
       <div class="optrow"><label for="mpName">Your name</label><input type="text" id="mpName" maxlength="16" placeholder="Lord" autocomplete="off" spellcheck="false"></div>
+      <div class="optrow"><label for="mpHouse">Dynasty</label><select id="mpHouse"></select></div>
+      <p class="note" id="mpDynasty"></p>
       <button class="menubtn primary" id="mpOpen">Open a lobby</button>
       <div class="or">or join a friend</div>
       <div class="mpjoin"><input type="text" id="mpCode" maxlength="5" placeholder="CODE" aria-label="Lobby code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="menubtn" id="mpJoin">Join</button></div>
@@ -710,6 +833,7 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
     <div class="optbody">
       <div id="opt-sound" role="tabpanel">
         <button class="menubtn" id="oMute">All sound: on</button>
+        <div class="optrow"><label for="oSpace">Spatial sound</label><div class="soundstage"><select id="oSpace"></select><button id="oListen" type="button" title="Play a footstep on the left, then on the right">Test L / R</button></div></div>
         <div class="optrow"><label for="oMusic">Music</label><input type="range" id="oMusic" min="0" max="100"></div>
         <div class="optrow"><label for="oSfx">Sound effects</label><input type="range" id="oSfx" min="0" max="100"></div>
         <div id="chSfx" class="chlist"></div>
@@ -723,15 +847,33 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
         <button class="menubtn" id="oKeyReset">Reset keys</button>
       </div>
       <div id="opt-gfx" class="pbtns hidden" role="tabpanel">
+        <label id="scaleRow" for="hudScale">Interface size <select id="hudScale"></select><output id="hudMeasure" for="hudScale"></output></label>
+        <fieldset id="profileBox">
+          <legend>Graphics preset</legend>
+          <div id="graphicsPresets" role="group" aria-label="Graphics preset"></div>
+          <p id="presetHelp" role="status"></p>
+        </fieldset>
+        <div class="extraGraphics">
+          <label>Anti-aliasing<select id="oAA"></select></label>
+          <label>Screen traces<select id="oTraces"></select></label>
+          <label>Heat shimmer<select id="oMirage"></select></label>
+          <label>Motion blur<select id="oShutter"></select></label>
+        </div>
         <button class="menubtn" id="oShadows" title="Auto: on, but switched off by itself if the game runs slowly">Shadows: auto</button>
+        <button class="menubtn" id="oAO">Contact shadows · GTAO · Auto</button>
+        <button class="menubtn" id="oDriver">Renderer · Auto</button>
         <button class="menubtn" id="oGrade" title="A warm, gentle colour grade over the picture. Off: the plain image (a little faster)">Colour grade: on</button>
-        <button class="menubtn" id="oWeather" title="The sandstorm's dust veil, whirling dust and wind. Off: storms still happen, just without the show">Weather effects: on</button>
-        <button class="menubtn" id="oRes" title="Auto: as sharp as your graphics card keeps up with · Sharp: always at least 2× · Native: your screen's pixel density">Resolution: auto</button>
+        <button class="menubtn" id="oLight" title="Follow the sun, or hold the sky at a fixed hour">Lighting · Cycle</button>
+        <button class="menubtn" id="oWeather" title="Rain, snow, dust and wind. Gameplay rules stay the same.">Weather effects: on</button>
+        <button class="menubtn" id="oRes" title="Auto: as sharp as your graphics card keeps up with · Sharp: supersampling up to 4K · Native: your screen's pixel density">Resolution: auto</button>
         <button class="menubtn" id="oDetail" title="Auto: full models up close, light versions far away · Max: full models everywhere and sharper shadows">Detail: auto</button>
         <button class="menubtn" id="oBenchBtn">Measure graphics</button>
         <div id="oBench" class="bench hidden"></div>
       </div>
       <div id="opt-game" class="pbtns hidden" role="tabpanel">
+        <button class="menubtn" id="oSmooth">Smooth camera</button>
+        <button class="menubtn" id="oImpact">Impact shake</button>
+        <button class="menubtn" id="oHaptic">Vibration</button>
         <button class="menubtn" id="oUnlock" aria-pressed="false">Unlock everything: off</button>
         <button class="menubtn danger" id="oReset">Reset campaign progress</button>
       </div>

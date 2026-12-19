@@ -1,9 +1,12 @@
+import { siteRate } from './civilizations.js';
+import { isHuman, purseOf } from './core.js';
+import { armistice, breakArmistices } from './diplomacy.js';
 // The life of the realm beyond food and war: fire, repairs, the monument victory, the rival lords' letters, the desert's
 // weather, the mood of the streets (gardens and dungeons) and the caravans on the Silk Road.
 // Pure simulation (node-safe, deterministic), stepped by game.js. Skirmish switches: state.opts = { wonder, desert }.
 import { hypot } from './dmath.js';
 import { PLAYER, BUILDINGS, UNITS, PRICES, WEAPONS, MONTH_SECONDS, MAP_W, MAP_H } from './defs.js';
-import { rand, emit, pushMsg, foe, foesOf, damageBuilding, damageUnit, removeBuilding, rlvl, idx, inBounds, storeCap, storeUsed, humansOf, asHuman } from './core.js';
+import { rand, emit, pushMsg, foe, ally, foesOf, damageBuilding, damageUnit, removeBuilding, rlvl, idx, inBounds, storeCap, storeUsed, humansOf, asHuman } from './core.js';
 import { lordName, traitOf } from './enemy-ai.js';
 
 const gap = (a, b) => Math.max(Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w), Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h), 0);
@@ -25,7 +28,7 @@ export function ignite(state, b, by = -1) {
   }
   return true;
 }
-function wellsNear(state, b) { let n = 0; for (const w of state.buildings.values()) if (w.type === 'well' && w.owner === b.owner && gap(w, b) <= FIRE.wellR) n++; return Math.min(3, n); }
+function wellsNear(state, b) { let n = b.pressure >= 60 ? 1 : 0; for (const w of state.buildings.values()) if (w.type === 'well' && w.owner === b.owner && gap(w, b) <= FIRE.wellR) n++; return Math.min(3, n); }
 function stepFires(state, dt) {
   if (!state.burning) return;
   let n = 0;
@@ -139,12 +142,14 @@ export function wonderInfo(state, owner = PLAYER) {
   if (!state.opts || !state.opts.wonder) out.reason = 'Not in this battle';
   else if (w) out.reason = 'Proclaimed';
   else if (!m) out.reason = 'Build a monument first';
+  else if (m.works<1) out.reason = 'Finish construction before proclaiming';
   else if (owner === PLAYER && (state.pop.total || 0) < WONDER.people) out.reason = `Needs ${WONDER.people} people in your city`;
   else { const res = owner === PLAYER ? state.res : state.ais[owner].res; if (Object.keys(WONDER.cost).some((r) => (res[r] || 0) < WONDER.cost[r])) out.reason = 'Not enough resources'; else out.ok = true; }
   return out;
 }
 export function proclaim(state, owner = PLAYER) {
   const i = wonderInfo(state, owner); if (!i.ok) return i;
+  breakArmistices(state,owner);
   const res = owner === PLAYER ? state.res : state.ais[owner].res, m = monumentOf(state, owner); for (const r in WONDER.cost) res[r] -= WONDER.cost[r];
   (state.wonders || (state.wonders = {}))[owner] = { id: m.id, left: WONDER.time, told: WONDER.time };
   for (const ai of state.ais || []) if (ai && !ai.dead && foe(state, ai.owner, owner)) { ai.oldFocus = ai.focus; ai.focus = owner; ai.hold = false; ai.truce = 0; ai.lastAttackT = -1e4; }
@@ -165,7 +170,7 @@ function stepWonders(state, dt) {
     w.left -= dt;
     for (const t of [180, 60, 20]) if (w.left <= t && w.told > t) { w.told = t; pushMsg(state, `${name} monument: ${t >= 60 ? t / 60 + ' minute' + (t > 60 ? 's' : '') : t + ' seconds'} until the war is decided.`, foe(state, PLAYER, o) ? 'bad' : 'good'); }
     if (w.left > 0 || state.over) continue;
-    const won = !foe(state, PLAYER, o); state.over = won ? 'win' : 'lose';
+    const won = ally(state, PLAYER, o); state.over = won ? 'win' : 'lose';
     state.endWhy = won ? 'Your monument still stands, and caravans from every land carry your name. The rival lords lay down their banners.' : `${lordName(state, o)}'s monument still stands. The desert bows to him, and your banner comes down.`;
   }
 }
@@ -211,29 +216,53 @@ export function answer(state, yes) {
   }
   state.ask = null; if (!ai) return { ok: true };
   ai.sayT = -99;
-  if (a.kind === 'tribute') { if (yes) { ai.truce = state.time + LETTER.truce; say(state, ai, 'paid'); } else { ai.lastAttackT -= 80; say(state, ai, 'refused'); } }
+  if (a.kind === 'tribute') { if (yes) { ai.truce = armistice(state, PLAYER, ai.owner, LETTER.truce); (state.pacts ||= []).push({from:PLAYER,to:ai.owner,kind:'tribute',start:state.time,end:ai.truce,next:ai.truce}); say(state, ai, 'paid'); } else { ai.lastAttackT -= 80; say(state, ai, 'refused'); } }
   return { ok: true };
 }
 
 // ---------- the desert: sandstorms, locusts, rain ----------
 export const DESERT = { first: 300, every: 240, storm: 32, stormRange: 0.7, stormWork: 0.7, locusts: 0.65 };
 export const storming = (state) => !!(state.storm && state.storm > state.time);
+export function scheduledWeather(state){
+  const schedule=state.mod?.weather;
+  if(!schedule||!state.opts?.desert)return;
+  const front=schedule[state.nextFront||0];
+  if(front&&state.time+1e-8>=front.at){
+    state.nextFront=(state.nextFront||0)+1;
+    applyWeather(state,front.type);
+  }
+}
 function stepDesert(state) {
-  if (!state.opts || !state.opts.desert) return;
+  if (!state.opts?.desert||state.mod?.weather) return;
   if (state.skyT === undefined) state.skyT = DESERT.first + rand(state) * 180;
   if (state.time < state.skyT) return;
   state.skyT = state.time + DESERT.every + rand(state) * 240;
-  const roll = rand(state), farms = [...state.buildings.values()].filter((b) => b.fields && b.fields.length);
-  if (roll < 0.45 || !farms.length) {
+  const roll=rand(state);
+  const fields=[...state.buildings.values()].some(b=>b.fields?.length);
+  applyWeather(state,roll<.45||!fields?'storm':roll<.75?'locusts':'rain');
+}
+export function applyWeather(state,type){
+  const farms=[...state.buildings.values()].filter(b=>b.fields?.length);
+  if(type!=='locusts'){
+    state.storm=Math.min(state.storm||0,state.time);
+    state.snowUntil=Math.min(state.snowUntil||0,state.time);
+    state.rainUntil=Math.min(state.rainUntil||0,state.time);
+  }
+  if(type==='snow'){
+    state.snowStart=state.time;
+    state.snowUntil=state.time+38;
+    emit(state,{type:'snow'});
+    pushMsg(state,'Snow is falling. Cold air slows spoilage in the granaries.','info');
+  }else if(type==='storm'){
     state.storm = state.time + DESERT.storm; emit(state, { type: 'storm' });
     pushMsg(state, 'A sandstorm rolls in! Bowmen see a third less far and everyone works slower until it passes.', 'warn');
-  } else if (roll < 0.75) {
+  } else if (type==='locusts') {
     let mine = 0; for (const b of farms) for (const f of b.fields) if (rand(state) < DESERT.locusts) { f.g = 0; if (b.owner === PLAYER) mine++; }
     emit(state, { type: 'locusts' }); pushMsg(state, mine ? 'Locusts! The swarm has eaten most of your fields bare. Goats, fish and what lies in the granary are safe.' : 'A swarm of locusts passes over the desert.', mine ? 'bad' : 'warn');
   } else {
     for (const b of farms) for (const f of b.fields) f.g = Math.min(1, f.g + 0.6);
     for (const b of state.buildings.values()) if (b.fire) b.fire.left = 0;
-    emit(state, { type: 'rain' }); pushMsg(state, 'Rain over the desert! The fields ripen early and every fire is out.', 'good');
+    state.rainUntil = state.time + 24; emit(state, { type: 'rain' }); pushMsg(state, 'Rain over the desert! The fields ripen early and every fire is out.', 'good');
   }
 }
 
@@ -268,11 +297,38 @@ function stepCaravans(state) {
   }
 }
 
+// A worksite is vulnerable before dedication. Once paid for, the guilds
+// finish it without another order. Effects and victory require a live site.
+export function stepLandmarks(state,dt){
+  for(const lord of state.lords){
+    if(!lord.site || lord.fallen)continue;
+    const b=state.buildings.get(lord.site);
+    if(!b || b.owner!==lord.owner)continue;
+    if(b.works<1){
+      b.works=Math.min(1,b.works+dt*siteRate(b));
+      if(b.works===1){
+        const label=BUILDINGS[b.type].label;
+        pushMsg(state,`${b.owner===PLAYER?'Your city':lordName(state,b.owner)} completed ${label}.`,b.owner===PLAYER?'good':'info');
+        emit(state,{type:'build',id:b.id,x:b.x+b.w/2,y:b.y+b.h/2});
+      }
+    }else if(b.type==='sultanhan'){
+      b.toll=(b.toll||0)+dt;
+      if(b.toll>=10){
+        const purse=isHuman(state,b.owner)?purseOf(state,b.owner):state.ais[b.owner];
+        const count=Math.floor(b.toll/10);
+        b.toll-=10*count;
+        if(purse)purse.res.gold+=count*(b.road?6:3);
+      }
+    }
+  }
+}
+
 // ---------- step: four times a second ----------
 const TICK = 0.25;
 export function stepRealm(state, dt) {
   state.realmT = (state.realmT || 0) + dt; if (state.realmT < TICK) return;
   const t = state.realmT; state.realmT = 0;
+  stepLandmarks(state,t);
   stepFires(state, t); stepPitch(state, t); stepRepairs(state, t); stepWonders(state, t); for (const o of humansOf(state)) asHuman(state, o, () => stepCaravans(state));
   state.slowT = (state.slowT || 0) + t; if (state.slowT < 1) return; state.slowT = 0;
   for (const o of humansOf(state)) asHuman(state, o, () => countFear(state)); stepDesert(state); stepLetters(state);

@@ -1,0 +1,55 @@
+import * as THREE from 'three';
+import { texture, uniform, vec3, normalize, cameraPosition, positionWorld, normalWorldGeometry, dot,
+  diffuseColor, smoothstep, mix, faceDirection, normalView, cameraViewMatrix, vec4 } from 'three/tsl';
+import { brushField } from './brush.js';
+import { lightDirection } from './render-water.js';
+import { daylight } from './light-field.js';
+import { rainAmount } from './building-detail.js';
+
+const brush=brushField();
+const field=new THREE.DataTexture(brush.pixels,brush.size,brush.size);
+field.magFilter=field.minFilter=THREE.LinearFilter;
+field.needsUpdate=true;
+const base=uniform(new THREE.Vector2()),map=texture(field);
+let active=false;
+export const vegetation={
+  begin(cam,dt,low) {
+    if(low||cam.dist>31){
+      if(active){brush.clear();active=false;}
+      return;
+    }
+    active=true;
+    brush.frame(cam.x,cam.y,dt);
+    base.value.set(brush.x,brush.z);
+  },
+  disturb(x,z,yaw,heavy) {if(active)brush.step(x,z,yaw,heavy?.52:.32);},
+  end(){if(brush.encode())field.needsUpdate=true;},
+  clear(){brush.clear();active=false;}
+};
+
+export function pushBlades(p,h) {
+  const uv=p.xz.sub(base).mul(1/brush.side).add(.5);
+  const a=map.sample(uv).level(0);
+  const shift=a.xy.sub(128/255).mul(1.48);
+  return vec3(shift.x,a.b.mul(-.65),shift.y).mul(h);
+}
+
+// A field of fine folded blades reflects some sky from both sides. Tilt
+// upright normals toward that common canopy while retaining edge detail.
+// normalView in the normal subgraph already faces the camera on both sides.
+export function bladeNormal(strength){
+  const sky=cameraViewMatrix.mul(vec4(0,1,0,0)).xyz;
+  const edge=normalWorldGeometry.y.abs().oneMinus();
+  return normalize(normalView.add(sky.mul(edge.mul(strength))));
+}
+
+// Back-lit blades silhouette against the sky. Thicker stems transmit less
+// light than their tips. Use the already tinted, mapped and cut-out albedo.
+export function backlight(thickness,thin=false) {
+  const V=normalize(cameraPosition.sub(positionWorld));
+  const away=dot(normalWorldGeometry,lightDirection).mul(faceDirection).negate().max(0);
+  const forward=dot(V,lightDirection).negate().max(0);
+  const transmission=away.mul(forward.pow(3).mul(.57).add(thin?.26:.105)).add(thin?.072:0);
+  return diffuseColor.rgb.mul(vec3(.92,1,.48)).mul(daylight).mul(rainAmount.mul(.42).oneMinus())
+    .mul(transmission).mul(mix(.13,1,smoothstep(.04,.77,thickness)));
+}

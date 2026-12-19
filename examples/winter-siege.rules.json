@@ -1,0 +1,35 @@
+{
+  "format": "oasis-keep-rules",
+  "version": 1,
+  "name": "Winter siege",
+  "description": "Snow settles over the valley. Companies of archers and spearmen defend stone ramparts while crops grow slowly.",
+  "season": "winter",
+  "spoilage": 0.5,
+  "damage": 0.7,
+  "supplies": {
+    "wood": 90,
+    "stone": 160,
+    "bread": 55
+  },
+  "army": {
+    "archer": 8,
+    "spearman": 10
+  },
+  "production": {
+    "wheatfarm": 0.8
+  },
+  "weather": [
+    {
+      "at": 0,
+      "type": "snow"
+    },
+    {
+      "at": 70,
+      "type": "snow"
+    },
+    {
+      "at": 165,
+      "type": "snow"
+    }
+  ]
+}

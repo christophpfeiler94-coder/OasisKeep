@@ -1,0 +1,26 @@
+{
+  "format": "oasis-keep-rules",
+  "version": 1,
+  "name": "Riders at dawn",
+  "description": "All lords begin with cavalry and a field healer. Fortifications fall faster. A sandstorm covers the first march.",
+  "season": "summer",
+  "damage": 1.35,
+  "supplies": {
+    "gold": 100
+  },
+  "army": {
+    "hakim": 1,
+    "horsearcher": 6,
+    "camelknight": 4
+  },
+  "health": {
+    "horsearcher": 1.2,
+    "camelknight": 1.2
+  },
+  "weather": [
+    {
+      "at": 9,
+      "type": "storm"
+    }
+  ]
+}

@@ -3,11 +3,13 @@
 // What is sent is one small object per player, always complete (never a difference), so a lost or late message does no harm:
 //   f: my turns before f are final · q: their orders, as far as somebody may still need them · a: how far I have each other
 //   player's turns · D: my delay · h: [turn, fingerprint] · m: what I last had of a missing player · d: players dropped
+import { validPacket } from './wire.js';
 export const TURN = 200, ROOM = 3000; // ms · bytes of orders in one message (the channel carries 4 KiB)
 const CHECK = 25; // turns between fingerprints
 
 export function createLockstep({ seat, seats, put, run, hash, now, onDesync }) {
   const others = seats.filter((k) => k !== seat), inn = {}, gone = {}, q = new Map(), pend = [], sentAt = new Map(), hist = new Map(), miss = {}, drops = [];
+  const announced=new Set();
   for (const k of others) inn[k] = { f: 0, q: new Map(), raw: [], D: 3, a: 0, t: now(), m: {} };
   let turn = 0, front = 0, D = 3, rtt = 250, mark = null, last = '', broken = false, left = false;
   const active = (k, t = turn) => !(gone[k] <= t);
@@ -32,9 +34,9 @@ export function createLockstep({ seat, seats, put, run, hash, now, onDesync }) {
   function exec() {
     const list = [];
     for (const k of seats) {
-      if (gone[k] === turn) list.push([k, ['bye']]);
+      if (gone[k] === turn&&!announced.has(k)) {list.push([k,['bye']]);announced.add(k);}
       if (!active(k)) continue;
-      const o = k === seat ? q.get(turn) || [] : inn[k].q.get(turn) || []; for (const x of o) { list.push([k, x]); if (x && x[0] === 'bye') { gone[k] = turn + 1; left = left || k === seat; break; } }
+      const o = k === seat ? q.get(turn) || [] : inn[k].q.get(turn) || []; for (const x of o) { list.push([k, x]); if (x && x[0] === 'bye') { announced.add(k);gone[k] = turn + 1; left = left || k === seat; break; } }
       if (k !== seat) inn[k].q.delete(turn);
     }
     run(turn, list);
@@ -45,9 +47,9 @@ export function createLockstep({ seat, seats, put, run, hash, now, onDesync }) {
     extend(); publish();
   }
   function compare() { for (const k of others) { const h = inn[k].h; if (active(k) && h && hist.has(h[0]) && hist.get(h[0]) !== h[1] && !broken) { broken = true; onDesync(k, h[0]); } } }
-  function learn(p, list) { for (const e of Array.isArray(list) ? list : []) if (Array.isArray(e) && e[0] >= turn && Array.isArray(e[1]) && !p.q.has(e[0])) p.q.set(e[0], e[1]); }
+  function learn(p, list) { for (const e of list) if (e[0] >= turn && e[0] <= turn+64 && !p.q.has(e[0])) p.q.set(e[0], e[1]); }
   function recv(k, g) {
-    const p = inn[k]; if (!p || !g || !Number.isInteger(g.f) || g.f < p.f && !g.d) return;
+    const p = inn[k]; if (!p || !validPacket(g) || g.f>turn+64 || g.f < p.f && !g.d) return;
     if (gone[k] === undefined) { if (g.f > p.f) { learn(p, g.q); p.f = g.f; p.raw = g.q; p.t = now(); delete miss[k]; } }
     p.D = Math.max(1, Math.min(12, g.D | 0)); p.h = Array.isArray(g.h) ? g.h : p.h; p.m = g.m || {};
     const a = g.a && g.a[seat]; if (a > p.a) { p.a = a; const s = sentAt.get(a); if (s) { const r = Math.min(1500, now() - s); rtt += (r - rtt) * (r < rtt ? 0.3 : 0.15); } }
@@ -56,7 +58,7 @@ export function createLockstep({ seat, seats, put, run, hash, now, onDesync }) {
     compare(); publish();
   }
   function applyDrop([k, f, list]) {
-    if (gone[k] !== undefined || !Number.isInteger(f)) return;
+    if (gone[k] !== undefined || !seats.includes(k) || !Number.isInteger(f) || f>turn+64) return;
     if (k === seat) { left = true; onDesync(k, -1); return; } // the others went on without me
     learn(inn[k], list); inn[k].f = f; gone[k] = Math.max(f, turn); delete miss[k]; drops.push([k, f, list || []]);
   }
@@ -77,6 +79,6 @@ export function createLockstep({ seat, seats, put, run, hash, now, onDesync }) {
       for (const o of present) if (o !== seat && o !== k && active(o)) { const m = inn[o].m && inn[o].m[k]; if (!m) return false; if (m[0] > best[0]) best = m; }
       applyDrop([k, best[0], best[1]]); publish(); return true;
     },
-    bye() { q.set(front, [...pend.splice(0), ['bye']]); front++; publish(); }, // I leave: my last turn
+    bye() { pend.length=0; q.set(front, [['bye']]); front++; publish(); }, // No pending orders after resignation.
   };
 }

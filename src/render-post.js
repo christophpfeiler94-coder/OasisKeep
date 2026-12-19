@@ -1,0 +1,120 @@
+// The same scene colour and depth feed the occlusion and final grade.
+// Reconstructing normals from depth avoids a second draw of the whole city.
+// The five-tap upsampler rejects pixels across discontinuities in view depth.
+import * as THREE from 'three';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { photoLens } from './render-lens.js';
+import { optics } from './optics.js';
+import { Fn, uniform, pass, vec2, vec3, vec4, float, dot, mix, abs, clamp, max,
+  pow, min, smoothstep, saturation, screenUV, perspectiveDepthToViewZ } from 'three/tsl';
+import { aoSettings, effects } from './render-quality.js';
+import { screenEffects } from './render-screen.js';
+import { cameraEffects } from './fxprefs.js';
+import { exposurePass } from './render-exposure.js';
+
+const grade = Fn(([c]) => {
+  const wb=c.rgb.mul(vec3(1.035,1,.94)).toVar();
+  const lum=dot(wb,vec3(.2126,.7152,.0722));
+  const tone=mix(vec3(.95,.98,1.05),vec3(1.035,1,.955),smoothstep(.03,.55,lum));
+  // Compress only the shoulder. This retains differences between very
+  // bright sun glints and lit mortar without shifting middle grey.
+  const scene=max(wb.mul(tone),vec3(0));
+  const over=max(scene.sub(.62),vec3(0));
+  const rolloff=min(scene,vec3(.62)).add(over.mul(.35).div(over.add(.35)));
+  const g=pow(rolloff,vec3(1/2.2)).sub(.5).mul(1.075).add(.5);
+  const col=saturation(pow(clamp(g,0,1),vec3(2.2)),float(.93));
+  const vignette=smoothstep(.42,.9,screenUV.sub(.5).mul(vec2(1.25,1)).length());
+  return vec4(col.mul(mix(float(1),float(.8),vignette)),c.a);
+});
+
+export function createPost(renderer,scene,camera) {
+  let pipeline, beauty, gtao, lens, glow, screen, motion, current='', failed=false;
+  const texel=uniform(new THREE.Vector2()), strength=uniform(.5);
+  function release() {
+    pipeline?.dispose(); screen?.dispose(); beauty?.dispose(); gtao?.dispose(); glow?.dispose(); lens?.dispose();
+    screen=null;motion=null;
+    pipeline=null; beauty=null; gtao=null; lens=null; glow=null; current='';
+  }
+  function setup(id,graded,settings,photographic,blooming,effect) {
+    release();
+    pipeline=new THREE.RenderPipeline(renderer);
+    beauty=pass(scene,camera,{samples:effect.samples});
+    screen=screenEffects(beauty,camera,effect);
+    const {source,depth}=screen;
+    let contact=screen.illuminate;
+    if (settings) {
+      gtao=ao(depth,null,camera);
+      gtao.samples.value=settings.samples;
+      gtao.thickness.value=.64;
+      gtao.radius.value=.52;
+      gtao.distanceFallOff.value=1.15;
+      gtao.scale.value=1.32;
+      gtao.useTemporalFiltering=false;
+      const occlusion=gtao.getTextureNode();
+      const depthAt=uv=>perspectiveDepthToViewZ(depth.sample(uv).r,camera.near,camera.far);
+      contact=Fn(([colour,coord])=>{
+        const z=depthAt(coord).toVar();
+        const value=occlusion.sample(coord).r.mul(2).toVar(), total=float(2).toVar();
+        for (const [x,y] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+          const uv=coord.add(texel.mul(vec2(x,y)));
+          const k=smoothstep(.015,.16,abs(z.sub(depthAt(uv)))).oneMinus().toVar();
+          value.addAssign(occlusion.sample(uv).r.mul(k)); total.addAssign(k);
+        }
+        // Keep sunlit roof lines and the highlights on the lake bright.
+        const highlights=smoothstep(.55,1.1,dot(colour.rgb,vec3(.21,.72,.07)));
+        const amount=strength.mul(highlights.mul(.76).oneMinus());
+        const lit=vec4(colour.rgb.mul(mix(float(1),value.div(total),amount)),colour.a);
+        return screen.illuminate(lit,coord);
+      });
+    }
+    if(blooming) {
+      glow=bloom(source,.188,.31,.85);
+      glow.setResolutionScale(.32);
+    }
+    if(photographic){
+      lens=photoLens(camera,source,depth,contact,grade,glow);
+      pipeline.outputNode=lens.result;
+    }else{
+      if(effect.heat||effect.blur)motion=exposurePass(camera,source,depth,screen.vectors,effect);
+      let output=motion?contact(motion.colour,motion.uv):contact(source,screenUV);
+      if(glow)output=output.add(glow);
+      pipeline.outputNode=graded?grade(output):output;
+    }
+    pipeline.outputNode=screen.finish(pipeline.outputNode);
+    current=id;
+  }
+  function draw(mode,graded,low,distance,profile='Auto',picture=null,aa='Auto',light='Auto') {
+    const {width,height}=renderer.domElement;
+    const settings=aoSettings(mode,width*height,low);
+    const photographic=picture&&Object.keys(optics).some(k=>picture[k]!==optics[k]);
+    const blooming=photographic?(picture.glow>0 || picture.flare>0):graded&&profile==='Cinematic';
+    const e={...effects(profile,aa,light,!!picture,low),...cameraEffects(profile,!!picture,low)};
+    const extra=(e.aa==='MSAA'?'':'-'+e.aa)+(e.light==='Off'?'':'-'+e.light)
+      +(e.heat?'-heat':'')+(e.blur?'-exposure'+e.blur:'');
+    const id=(graded?'grade':'plain')+'-'+(settings?.samples||0)+(photographic?'-lens':'')+(blooming?'-bloom':'')+extra;
+    if (!failed && (graded || settings || photographic || extra)) {
+      try {
+        if (current!==id) setup(id,graded,settings,photographic,blooming,e);
+        screen.size(width*height);
+        if(motion)motion.size(width,height);
+        if(lens)lens.frame(picture,width,height);
+        if(glow)glow.strength.value=photographic?.76*picture.glow+.17*picture.flare:.137;
+        if (settings) {
+          const scale=gtao.resolutionScale=settings.resolution;
+          texel.value.set(1/(width*scale),1/(height*scale));
+          strength.value=.56-.19*THREE.MathUtils.smoothstep(distance,26,64);
+        }
+        pipeline.render();
+        return;
+      } catch (e) {
+        failed=true;
+        console.warn('[Oasis Keep] Screen effects unavailable, drawing the scene directly.',e);
+        release();
+      }
+    } else if (current) release();
+    renderer.render(scene,camera);
+  }
+  return { draw, release, get gtao(){return gtao;}, get active(){return current;},
+    get failed(){return failed;}, retry(){failed=false;} };
+}
