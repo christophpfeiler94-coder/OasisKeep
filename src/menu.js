@@ -5,6 +5,7 @@ import { weatherFx, setWeatherFx, LIGHT, lighting, setLighting } from './fxprefs
 import { ACTIONS, keyOf, keyName, nameOf, norm, refuse, bind, unbind, resetKeys, keysChanged } from './keys.js';
 import { CHANNELS } from './audio.js';
 import { LORDS, cleanName, cleanCode } from './net.js';
+import { HOUSES, houseId } from './civilizations.js';
 import ICONS from '../assets/icons/buildings.js';
 import MENU_ART from '../assets/icons/menu.js';
 import { makeZip } from './zip.js';
@@ -297,8 +298,21 @@ export function createMenu(app) {
   // ---------- multiplayer lobby (net.js) ----------
   const nick = $('mpName'); try { nick.value = localStorage.getItem('oasiskeep.name') || ''; } catch (e) { /* storage blocked */ }
   const myName = () => { const n = cleanName(nick.value); try { localStorage.setItem('oasiskeep.name', nick.value.trim() ? n : ''); } catch (e) { /* storage blocked */ } return n; };
-  $('mpOpen').onclick = () => { app.audio.unlock(); app.net.create(myName()); };
-  const joinNow = () => { app.audio.unlock(); app.net.join($('mpCode').value, myName()); };
+  const dynasty=$('mpHouse');
+  for(const [key,h] of Object.entries(HOUSES))dynasty.add(new Option(h.name,key));
+  try{dynasty.value=houseId(localStorage.getItem('oasiskeep.dynasty'));}catch{}
+  function showDynasty(){
+    const h=HOUSES[dynasty.value];
+    $('mpDynasty').textContent=h.summary;
+    $('mpDynasty').style.color=h.colour;
+  }
+  dynasty.onchange=()=>{
+    showDynasty();
+    try{localStorage.setItem('oasiskeep.dynasty',dynasty.value);}catch{}
+  };
+  showDynasty();
+  $('mpOpen').onclick = () => { app.audio.unlock(); app.net.create(myName(),dynasty.value); };
+  const joinNow = () => { app.audio.unlock(); app.net.join($('mpCode').value, myName(),dynasty.value); };
   $('mpJoin').onclick = joinNow; $('mpCode').oninput = (e) => { e.target.value = cleanCode(e.target.value); };
   $('mpCode').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); joinNow(); } };
   $('mpBack').onclick = () => { if (app.net.lobby || app.net.busy) app.net.leave(); else show('menu'); };
@@ -311,17 +325,18 @@ export function createMenu(app) {
   let mpKey = '';
   function renderLobby() {
     if (current !== 'mp') return;
+    $('mpPath').textContent=app.net.hint;
     const L = app.net.lobby, busy = app.net.busy, c = L && L.cfg, key = JSON.stringify([L, busy, app.net.error, app.net.canStart()]); if (key === mpKey) return; mpKey = key;
     $('mpEntry').classList.toggle('hidden', !!L || busy); $('mpLobby').classList.toggle('hidden', !c); $('mpBack').textContent = L || busy ? 'Leave lobby' : 'Back';
     $('mpNote').textContent = busy ? 'Connecting…' : L && !c ? `Looking for the lobby ${L.code}…` : app.net.error || '';
     if (!c) return;
     $('mpShow').textContent = L.code;
-    $('mpPlayers').innerHTML = Array.from({ length: L.slots }, (_, i) => { const p = L.players[i], a = i - L.players.length, d = !p && a < c.lords.length ? c.lords[a] : null; return `<li class="${p || d ? '' : 'empty'}"><i class="ldot" style="background:${p || d ? LORD_COLORS[i] : 'transparent'}"></i><span>${p ? esc(p.name) : d ? 'Computer lord' : 'Free place'}</span><small>${p ? [p.host && 'host', p.me && 'you'].filter(Boolean).join(', ') : d ? DIFFICULTIES[d].label : ''}</small></li>`; }).join('');
+    $('mpPlayers').innerHTML = Array.from({ length: L.slots }, (_, i) => { const p = L.players[i], a = i - L.players.length, d = !p && a < c.lords.length ? c.lords[a] : null; return `<li class="${p || d ? '' : 'empty'}"><i class="ldot" style="background:${p || d ? LORD_COLORS[i] : 'transparent'}"></i><span>${p ? esc(p.name) : d ? 'Computer lord' : 'Free place'}</span><small>${p ? [HOUSES[p.house].name,p.host && 'host', p.me && 'you'].filter(Boolean).join(' · ') : d ? DIFFICULTIES[d].label : ''}</small></li>`; }).join('');
     const room = L.slots - L.players.length; $('mpLords').innerHTML = Array.from({ length: room + 1 }, (_, n) => `<option value="${n}">${n || 'None'}</option>`).join('');
     mapSel.value = c.map; $('mpMode').value = c.mode; $('mpSpeed').value = String(c.speed); $('mpLords').value = String(c.lords.length); if (c.lords[0]) $('mpDiff').value = c.lords[0]; $('mpDiff').classList.toggle('hidden', !c.lords.length); $('mpWonder').checked = c.wonder; $('mpDesert').checked = c.desert;
     for (const x of $('mpSet').querySelectorAll('select,input')) x.disabled = !L.host;
     $('mpStart').classList.toggle('hidden', !L.host); $('mpStart').disabled = !app.net.canStart();
-    $('mpHint').textContent = L.host ? (L.players.length < 2 ? 'Give your friend the code. You can start once somebody has joined.' : c.mode === 'coop' && !c.lords.length ? 'Playing together needs a computer lord: pick a bigger map.' : 'Everyone here? Then start.') : 'Waiting for the host to start the battle.';
+    $('mpHint').textContent = L.host ? (L.players.length < 2 ? 'Give your friend the code. You can start once somebody has joined.' : c.mode === 'coop' && !c.lords.length ? 'Pick a larger map and add a computer lord for co-op.' : c.mode==='coop'?'Alt + click to signal. Add Shift for attack or Ctrl for defense.':'The host can start the battle.') : 'Waiting for the host to start the battle.';
   }
   $('mpDiff').innerHTML = LORDS.map((d) => `<option value="${d}"${d === 'normal' ? ' selected' : ''}>${esc(DIFFICULTIES[d].label)}</option>`).join('');
   function setOptTab(t) {

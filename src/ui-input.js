@@ -159,6 +159,11 @@ export function attachInput(app, canvas) {
       pan={x:e.clientX,y:e.clientY,moved:false,button:e.button};
       e.preventDefault();return;
     }
+    if(app.net.battle?.coop&&e.altKey&&e.button===0){
+      const g=R.pickGround(e.clientX,e.clientY);
+      if(g)app.net.signal(g.x,g.y,e.shiftKey?'attack':e.ctrlKey?'defend':'gather');
+      e.preventDefault();return;
+    }
     if (e.button === 0) {
       left = { x: e.clientX, y: e.clientY, moved: false, tile: null };
       const m = app.mode;

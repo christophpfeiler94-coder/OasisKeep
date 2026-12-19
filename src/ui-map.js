@@ -45,7 +45,9 @@ export function createMap(app) {
   let layer='terrain', expanded=false, field, pointed=null, state, rev=-1, last=-1, drag=null;
   function label() {
     const s=app.state, layerInfo=LAYERS[layer];
-    if(!pointed || !expanded) { readout.textContent=instructions[layer]; return; }
+    if(!pointed || !expanded) {
+      readout.textContent=app.net?.battle?.coop?'Alt + click to gather · Add Shift to attack or Ctrl to defend':instructions[layer];return;
+    }
     const x=Math.floor(pointed.x),y=Math.floor(pointed.y),i=idx(x,y),b=s.buildings.get(s.map.occ[i]);
     let detail=layerInfo.legend[field?.[i]-1]?.[1]||'';
     const own=b?.owner===PLAYER;
@@ -126,6 +128,16 @@ export function createMap(app) {
     ctx.closePath();ctx.lineJoin='round';
     ctx.lineWidth=pixel*2.7;ctx.strokeStyle='#2125309e';ctx.stroke();
     ctx.strokeStyle='#fffae8';ctx.lineWidth=1.3*pixel;ctx.stroke();
+    for(const sig of app.net?.battle?.signals||[]){
+      const t=(performance.now()-sig.at)/1000;
+      if(t>=7)continue;
+      const x=sig.x*k,y=sig.y*k,col=sig.type==='attack'?'#ff785c':sig.type==='defend'?'#69bfff':'#ffe574';
+      ctx.save();ctx.globalAlpha=Math.min(1,7-t);ctx.lineWidth=2*pixel;
+      ctx.beginPath();ctx.arc(x,y,(5+9*((t*1.35)%1))*pixel,0,Math.PI*2);
+      ctx.strokeStyle=col;ctx.shadowColor='#080c11';ctx.shadowBlur=3*pixel;ctx.stroke();
+      ctx.beginPath();ctx.arc(x,y,3.8*pixel,0,Math.PI*2);ctx.strokeStyle='#191919';ctx.stroke();
+      ctx.fillStyle=col;ctx.fill();ctx.restore();
+    }
   }
   function select(key) {
     if(!keys.includes(key))return;
@@ -159,6 +171,11 @@ export function createMap(app) {
   }
   map.onpointerdown=e=>{
     if(e.button!==0)return;
+    if(e.altKey&&app.net?.battle?.coop){
+      const p=mapPoint(e.clientX,e.clientY,map.getBoundingClientRect());
+      app.net.signal(p.x,p.y,e.shiftKey?'attack':e.ctrlKey?'defend':'gather');
+      e.preventDefault();return;
+    }
     map.setPointerCapture(e.pointerId); drag=e.pointerId; point(e);e.preventDefault();
   };
   map.onpointermove=point;

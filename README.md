@@ -9,8 +9,17 @@ Migrated from the Claude artifact "Oasis Keep" (version `1797500613-27be`).
 
 ## Running locally
 
-It is a static site using ES modules, so serve the folder over HTTP rather than opening
-`index.html` from disk:
+With Node.js 22.7 or later, install the pinned free dependencies once and start a local game.
+
+```bash
+npm ci
+npm start
+```
+
+Open http://127.0.0.1:8080. The local launcher serves graphics dependencies from disk.
+For a game on a trusted private network see [Playing together](docs/multiplayer.md).
+
+A static server can also serve the project.
 
 ```bash
 python3 -m http.server 8000
@@ -30,8 +39,7 @@ map in `index.html`, so the first load needs internet access.
 
 ## Notes
 
-- Online multiplayer (`src/net.js`) uses the Claude artifact runtime's `window.claude` rooms. Outside
-  claude.ai it reports "offline"; single-player and campaign are unaffected.
+- Multiplayer supports the included local network relay, same-browser tabs on static hosting and the original embedded rooms.
 - `src/config.js` holds content switches that were written from the Oasis Keep Wiki artifact.
 
 ## Graphics and combat
@@ -56,5 +64,5 @@ wait for impact. In-flight damage persists across saves.
 Run the simulation and rendering math tests with Node.js 22.7 or later.
 
 ```bash
-node --test tests/*.mjs
+npm test
 ```

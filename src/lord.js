@@ -100,8 +100,8 @@ export function createLord(app) {
     say, stop, once, tick,
     reset() { said = new Set(); stop(); setPlace(null); },
     // main menu: the medallion stays in the corner; the intro plays by itself the first time sound is allowed
-    menu(on) {
-      if (!on) { if (place === 'menu' || place === 'corner') { stop(); setPlace(null); } return; }
+    menu(visible) {
+      if (!visible) { if (place === 'menu' || place === 'corner') { stop(); setPlace(null); } return; }
       if (cur && place === 'menu') return;
       stop(); setPlace('menu'); load('intro');
       if (!introDone && app.audioReady && on()) { introDone = true; say('intro', 'menu'); }

@@ -790,7 +790,10 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
   <div class="card menucard mpcard">
     <h2>Multiplayer</h2>
     <div id="mpEntry">
+      <p class="note" id="mpPath"></p>
       <div class="optrow"><label for="mpName">Your name</label><input type="text" id="mpName" maxlength="16" placeholder="Lord" autocomplete="off" spellcheck="false"></div>
+      <div class="optrow"><label for="mpHouse">Dynasty</label><select id="mpHouse"></select></div>
+      <p class="note" id="mpDynasty"></p>
       <button class="menubtn primary" id="mpOpen">Open a lobby</button>
       <div class="or">or join a friend</div>
       <div class="mpjoin"><input type="text" id="mpCode" maxlength="5" placeholder="CODE" aria-label="Lobby code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="menubtn" id="mpJoin">Join</button></div>
