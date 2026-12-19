@@ -4,6 +4,7 @@ import { backlight, pushBlades, bladeNormal } from './foliage.js';
 import { LIGHT, lighting, skyAt, weatherFx, moisture, risingHeat } from './fxprefs.js';
 import { hotAir } from './render-exposure.js';
 import { seasonIndex } from './town.js';
+import { rotateReflections } from './render-reflections.js';
 import { dayLightColour, lampColour, createHorizon } from './render-sky.js';
 import { daylight, lanternPower, paintLights, windForce, cityProbes, irradiancePower } from './light-field.js';
 import { lightProbe, temperature } from './sky-probe.js';
@@ -130,6 +131,7 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
     const {day, warm, lamps, azimuth, height} = hour;
     daylight.value=day;
     const haze=1-.37*overcast-.31*storm;
+    rotateReflections(hour,t,haze);
     sun.intensity=(1.34+day*1.41-.56*warm)*haze;
     sun.color.copy(dayLightColour(hour));
     lightProbe(hour,globe.sh.coefficients);

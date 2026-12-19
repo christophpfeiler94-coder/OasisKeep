@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { texture, float, mix, vec4 } from 'three/tsl';
+import { glossySky, reflectionsReady } from './render-reflections.js';
 import { deckGeometry, observatoryShell, replaceDeck, timuridGeometry } from './observatory-deck.js';
 import { lamplight, localLight } from './light-field.js';
 import { groundWetness, rainAmount, masonryMaterial, microNormal } from './building-detail.js';
@@ -35,12 +36,14 @@ function makeRoof(){
   mat.roughnessNode=mix(surface.g.sub(rainAmount.mul(.18)).max(.22),.84,cap);
   mat.metalnessNode=surface.b.mul(cap.oneMinus());
   mat.aoNode=sky.mul(surface.a);
+  mat.envNode=glossySky();
   mat.emissiveNode=bounce.add(lamplight()).mul(stone).mul(surface.a);
 
   const swap=(node,t)=>{const prev=node.value;node.value=t;prev.dispose();};
   let large,full=false;
   const missing=()=>console.warn('Observatory detail missing, keeping the previous level');
   const ready=Promise.all([
+    reflectionsReady(),
     load('-small',true).then(t=>full?t.dispose():swap(paint,t)).catch(missing),
     load('-surface').then(t=>swap(surface,t)).catch(missing)
   ]);
