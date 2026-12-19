@@ -366,3 +366,78 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
   #rulesWorkshop main label{align-self:end}
   #rulesWorkshop header h2{font-size:24px}
 }
+
+/* Touch orders remain above the active dock and leave the map available
+   for camera gestures. Mouse-only layouts keep their full command palette. */
+canvas#view{touch-action:none;-webkit-touch-callout:none;user-select:none}
+#combat .battleTabs{display:none}
+#touchBar{
+ position:absolute;z-index:5;left:var(--start);bottom:calc(var(--dock) + var(--gutter) + 10px);
+ display:flex;gap:4px;padding:4px;border:1px solid #d5b370;border-radius:9px;
+ background:linear-gradient(#223f39f7,#0e211ff7);box-shadow:0 3px 14px #20150e4f,inset 0 0 0 2px #09201e;
+ max-width:calc(100% - var(--start) - var(--gutter));overflow-x:auto;overscroll-behavior:contain
+}
+#touchBar button{
+ color:var(--ink);display:flex;align-items:center;justify-content:center;gap:5px;flex-shrink:0;
+ min-height:46px;padding:4px 11px;font:600 14px var(--sans);white-space:nowrap;touch-action:manipulation;
+ border:1px solid #cfa55f55;border-radius:6px;background:#1f3a34
+}
+#touchBar button:active,#touchBar button[aria-pressed=true],
+#touchBar [data-action=place]{background:#24655a;border-color:#76dfcc}
+#touchBar [data-action=remove]{color:#ffcbab;border-color:#dc775d}
+#touchBar button:disabled{opacity:.55;color:var(--dim);background:transparent;border-color:#cfa55f33}
+#touchBar svg{width:21px;height:21px;color:var(--gold2);fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.touch-play #hint{bottom:calc(var(--gutter) + var(--dock) + 76px);white-space:normal;pointer-events:none}
+.touch-play #hud.folded :is(#build,#combat,#recruit,#panel,#minimapWrap:not(.expanded)){display:none}
+.touch-play #hud.folded #touchBar{bottom:var(--gutter);left:var(--gutter)}
+.touch-play #hud.folded #hint{bottom:calc(var(--gutter) + 70px)}
+.touch-play #hud.folded :is(#touchBar,#hint){left:var(--gutter);max-width:calc(100% - var(--gutter)*2)}
+.touch-play #hud #combat{
+ width:min(745px,calc(100% - var(--start) - var(--gutter)));height:auto;
+ max-height:none;gap:7px;flex-flow:column nowrap;padding:7px 9px;
+}
+.touch-play #hud #combat .battleTabs{
+ display:flex;gap:4px;order:-1;overflow-x:auto;scrollbar-width:thin
+}
+.touch-play #combat .battleTabs button{
+ flex:1 0 auto;min-height:39px;font:600 14px var(--sans);padding:4px 7px;
+ border:1px solid transparent;border-radius:5px;background:#0d201e;color:#ead4af
+}
+.touch-play #combat .battleTabs button[aria-pressed=true]{border-color:#68cdb6a8;background:#21544e;color:#b5f7e9}
+.touch-play #combat :is(h5,.sep,.grp),.touch-play #combat .cg:not(.chosen){display:none}
+.touch-play #hud #combat .cg.chosen{min-width:0;max-width:none;min-height:91px;flex:none}
+.touch-play #hud #combat .cg .row2{
+ flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain;
+ gap:6px;max-height:none;scrollbar-width:thin;align-items:stretch
+}
+.touch-play #hud #combat .cg .row2 button{width:auto;min-width:58px;flex:0 0 auto;min-height:62px;font-size:13px}
+.touch-play #hud #combat .cg .row2 .ub{width:59px;height:68px;min-width:0}
+.touch-play #combat .readiness{font-size:12px;white-space:nowrap;overflow-x:auto}
+.touch-play #hud #panel{max-height:calc(100% - var(--top,48px) - var(--dock) - 92px)}
+.touch-play #hud button{touch-action:manipulation}
+@media (max-width:760px){
+ .touch-play #hud #touchBar,.touch-play #hud #hint{
+   left:var(--gutter);max-width:calc(100% - var(--gutter)*2)
+ }
+ .touch-play #touchBar button{min-width:64px;flex-direction:column;gap:2px;min-height:53px;padding:3px 7px;font-size:13px}
+ .touch-play #touchBar svg{width:22px;height:22px}
+ .touch-play #hud #combat{left:var(--gutter);width:calc(100% - 2*var(--gutter));max-width:none}
+ .touch-play #hud:has(#combat:not(.hidden)) #minimapWrap:not(.expanded){
+   bottom:calc(var(--gutter) + var(--dock) + 86px)
+ }
+ .touch-play #hud:has(#combat:not(.hidden)) #hint{left:var(--start);max-width:calc(100% - var(--start) - var(--gutter))}
+ .touch-play #hud #hint{bottom:calc(var(--gutter) + var(--dock) + 82px)}
+ .touch-play #hud.folded #hint,.touch-play #hud.folded:has(#combat:not(.hidden)) #hint{left:var(--gutter);bottom:calc(var(--gutter) + 75px);max-width:calc(100% - 2*var(--gutter))}
+}
+@media (max-height:510px){
+ .touch-play #hud #combat{gap:4px;padding:5px 7px}
+ .touch-play #hud #combat .cg .row2 button{min-height:54px}
+ .touch-play #combat .battleTabs button{min-height:36px}
+ .touch-play #hud #touchBar button{flex-direction:row;gap:4px;min-height:43px;padding:3px 9px}
+ .touch-play #hud #touchBar{bottom:calc(var(--dock) + var(--gutter) + 6px)}
+ .touch-play #hud.folded #touchBar{bottom:var(--gutter)}
+ .touch-play #hud #hint{bottom:calc(var(--gutter) + var(--dock) + 64px)}
+ .touch-play #hud.folded #hint{bottom:calc(var(--gutter) + 61px)}
+}
+.touchGuide{color:#a5e8dc}
+:root:not(.touch-play) .touchGuide{display:none}

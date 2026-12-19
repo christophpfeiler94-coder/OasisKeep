@@ -225,7 +225,7 @@ export function createUI(app) {
       const b = el('button', 'item' + (locked ? ' locked' : ''), `${hk}${pic(type)}<span>${d.label}</span><div class="cs"></div>`);
       b.dataset.type = type; b.setAttribute('aria-label', d.label);
       b.onclick = () => { if (locked) { toast(`${d.label}: not yet available in this battle`); return; } app.setMode(app.mode.kind === 'build' && app.mode.type === type ? { kind: 'select' } : { kind: 'build', type }); };
-      b.onmouseenter = () => { showTip(b, type); info(d.label, '', d.cost); }; b.onmouseleave = () => { hideTip(); info(); };
+      b.onmouseenter = () => { if(!app.input?.touch)showTip(b, type); info(d.label, '', d.cost); }; b.onmouseleave = () => { hideTip(); info(); };
       box.appendChild(b); itemEls.set(type, { b, cs: b.querySelector('.cs'), key: '' });
     });
     updateItems(); syncMode(); info();
@@ -265,7 +265,10 @@ export function createUI(app) {
     const d = $('demoBtn'); if (d) d.classList.toggle('on', m.kind === 'demolish');
     if (follow === true && m.kind === 'build') { const at = menuPlace(menu, m.type); if (at && (at[0] !== tab || (at[1] && sub[at[0]] !== at[1]))) { tab = at[0]; if (at[1]) sub[tab] = at[1]; renderTabs(); renderItems(); } }
     if (follow === true) info();
-    setHint(m.kind === 'demolish' ? 'Demolish: click one of your buildings (drag across walls). Right-click or Esc to stop.' : m.kind === 'amove' ? 'Attack-move: click where to march — they fight every enemy on the way. Click an enemy to attack it. Right-click or Esc to cancel.' : '', false);
+    if(app.input?.touch){
+      setHint(m.kind==='demolish'?'Tap a building to inspect it first.':m.kind==='amove'?'Tap a destination to march and fight.':
+        m.kind==='build'?(BUILDINGS[m.type].drag?'Drag a route, then tap Place.':'Tap to preview, then tap Place.'):'',false);
+    }else setHint(m.kind === 'demolish' ? 'Demolish: click one of your buildings (drag across walls). Right-click or Esc to stop.' : m.kind === 'amove' ? 'Attack-move: click where to march — they fight every enemy on the way. Click an enemy to attack it. Right-click or Esc to cancel.' : '', false);
   }
   function showTip(anchor, type) {
     const d = BUILDINGS[type], t = $('tip'), req = requirementText(d), miss = missing(S().res, d.cost);
@@ -659,7 +662,7 @@ export function createUI(app) {
     unload: '<path d="M12 3 V15 M7 10 L12 15 L17 10" stroke="currentColor" stroke-width="2" fill="none"/><path d="M4 20 H20" stroke="currentColor" stroke-width="2"/>',
   };
   const ic = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${SI[k]}</svg>`;
-  let combatKey = '', combatRefresh = null;
+  let combatKey = '', combatRefresh = null, battleTab='Army';
   function ownSoldiers() { const out = []; for (const id of app.sel.units) { const u = S().units.get(id); if (u && u.owner === PLAYER && isSoldier(u)) out.push(u); } return out; }
   function renderCombat() {
     const box = $('combat'), us = ownSoldiers();
@@ -680,7 +683,7 @@ export function createUI(app) {
     const g2 = el('div', 'cg'); g2.appendChild(el('h5', '', 'Stance')); const r2 = el('div', 'row2'); g2.appendChild(r2);
     const stB = Object.entries(STANCES).map(([k, label]) => { const b = el('button', 'ob', `${ic(k)}<span>${label}</span>`); b.title = { aggr: 'Chase enemies far from the post', def: 'Answer threats nearby, then return', hold: 'Never leave the spot — fight what comes into reach' }[k]; b.onclick = () => { setStance(S(), ids(), k); refresh(); }; r2.appendChild(b); return [k, b]; });
     // formations
-    const g3 = el('div', 'cg'); g3.appendChild(el('h5', '', 'Formation · right-drag to set the front')); const r3 = el('div', 'row2'); g3.appendChild(r3);
+    const g3 = el('div', 'cg'); g3.appendChild(el('h5', '', app.input?.touch?'Formation · hold and drag to set the front':'Formation · right-drag to set the front')); const r3 = el('div', 'row2'); g3.appendChild(r3);
     const fmB = Object.entries(FORMATIONS).map(([k, f]) => { const b = el('button', 'ob', `${ic(k)}<span>${f.label}</span>`); b.title = f.tip; b.onclick = () => { setFormation(S(), ids(), k); app.reform(k); refresh(); }; r3.appendChild(b); return [k, b]; });
     // actions
     const g4 = el('div', 'cg'); g4.appendChild(el('h5', '', 'Orders')); const r4 = el('div', 'row2'); g4.appendChild(r4);
@@ -724,6 +727,21 @@ export function createUI(app) {
     r4.append(amv, stop, horn, follow, unl, pk, refill, ...tools.map(t => t.button), dis);
     const grp = el('div', 'grp'); g4.appendChild(grp);
     box.append(g1, el('div', 'sep'), g2, el('div', 'sep'), g3, el('div', 'sep'), g4);
+    // On touch displays each group gets its own horizontal strip. Keep the
+    // current group open when one of the selected soldiers dies or boards.
+    const tabs=el('div','battleTabs');
+    const groups={Army:g1,Stance:g2,Formation:g3,Orders:g4};
+    function showTab(label){
+      battleTab=label;
+      for(const [name,group] of Object.entries(groups))group.classList.toggle('chosen',name===label);
+      for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.textContent===label));
+    }
+    for(const name of Object.keys(groups)){
+      const b=el('button','',name);
+      b.onclick=()=>showTab(name);
+      tabs.append(b);
+    }
+    box.append(tabs);showTab(battleTab);
     function refresh() {
       const cur = ownSoldiers(); const m = unitSummary(cur);
       follow.classList.toggle('on',!!app.input?.following);

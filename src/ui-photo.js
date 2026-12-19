@@ -1,6 +1,7 @@
 import { orbitEye, moveEye, turnEye } from './flight.js';
 import { norm, keyName, isKey } from './keys.js';
 import { lensPanel } from './ui-lens.js';
+import { touchSurface } from './gestures.js';
 
 const $=id=>document.getElementById(id);
 export function photoMode(app,canvas) {
@@ -24,12 +25,13 @@ export function photoMode(app,canvas) {
     lens.value=eye.fov; light.value='';controls.open(eye);
     $('photoPlay').textContent=app.net.playing?'Live online':'Paused';
     const movement=['up','left','down','right'].map(keyName).join('');
-    info.textContent=movement+' or arrows to move · R / C to rise or descend · Drag to turn · Wheel to fly · H to hide · Esc to leave';
+    info.textContent=app.input.touch?'Drag to turn · Pinch to fly · Slide two fingers to pan · Double tap to toggle controls'
+      :movement+' or arrows to move · R / C to rise or descend · Drag to turn · Wheel to fly · H to hide · Esc to leave';
     fit();R.setEye(eye);canvas.focus();
   }
   function close(){
     if(!eye)return;
-    eye=null;drag=null;keys.clear();
+    photoTouch.cancel();lastTap=null;eye=null;drag=null;keys.clear();
     document.body.classList.remove('photographing','photoWide');
     tools.classList.add('hidden');controls.guides();
     Object.assign(R.cam,original.cam); R.lightOverride(null); R.setEye(null);
@@ -67,8 +69,29 @@ export function photoMode(app,canvas) {
   light.onchange=()=>{R.lightOverride(light.value);canvas.focus();};
   lens.oninput=()=>{if(eye)eye.fov=Number(lens.value);controls.show();};
   picture.onchange=()=>{fit();canvas.focus();};
+  let lastTap=null;
+  function turn(dx,dy){
+    const k=eye.fov*Math.PI/(180*canvas.clientHeight);
+    turnEye(eye,-dx*k,dy*k);
+  }
+  const photoTouch=touchSurface(canvas,()=>eye&&!busy,{
+    begin(){canvas.focus({preventScroll:true});return 'look';},
+    dragMode(){return 'look';},
+    drag(mode,a,b){turn(b.x-a.x,b.y-a.y);},
+    transform(a,b){
+      const scale=Math.max(.4,eye.h)*.0015;
+      const dolly=a.distance>14&&b.distance>14?Math.log(b.distance/a.distance)*Math.max(.5,eye.h):0;
+      moveEye(eye,(a.x-b.x)*scale,0,(b.y-a.y)*scale,dolly);
+    },
+    tap(mode,p){
+      if(lastTap&&p.time-lastTap.time<370&&Math.hypot(p.x-lastTap.x,p.y-lastTap.y)<36){
+        toggle();lastTap=null;
+      }else lastTap=p;
+    },
+    cancel(){lastTap=null;},finish(){lastTap=null;}
+  });
   canvas.addEventListener('pointerdown',e=>{
-    if(!eye || busy)return;
+    if(!eye || busy || e.pointerType==='touch')return;
     canvas.setPointerCapture(e.pointerId);
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,pan:e.button!==0};
     canvas.focus();
@@ -79,13 +102,10 @@ export function photoMode(app,canvas) {
     if(drag.pan) {
       const scale=Math.max(.4,eye.h)*.0015;
       moveEye(eye,-dx*scale,0,dy*scale);
-    }else{
-      const k=eye.fov*Math.PI/(180*canvas.clientHeight);
-      turnEye(eye,-dx*k,dy*k);
-    }
+    }else turn(dx,dy);
   });
   canvas.addEventListener('lostpointercapture',()=>{drag=null;});
-  canvas.addEventListener('dblclick',toggle);
+  canvas.addEventListener('dblclick',e=>{if(!e.sourceCapabilities?.firesTouchEvents)toggle();});
   canvas.addEventListener('wheel',e=>{
     if(!eye)return;
     e.preventDefault();

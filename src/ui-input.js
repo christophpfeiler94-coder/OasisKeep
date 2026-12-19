@@ -1,5 +1,6 @@
 import { sitePreview } from './ui-town.js';
 import { pursuit } from './feedback.js';
+import { touchOrders } from './ui-touch.js';
 // Mouse / keyboard: camera, selection, orders, placement, demolish. Render agent.
 import { keyOf, isKey, anyKey, norm } from './keys.js';
 import { BUILDINGS, UNITS, PLAYER, STORES, TOWERS, GARRISON } from './defs.js';
@@ -22,7 +23,11 @@ export function attachInput(app, canvas) {
   let left = null;   // {x,y,moved,tile?} while the left button is down on the canvas
   let pan = null;    // {x,y,moved,button} middle/right drag
   let ghostKey = '', ghost = null, lastClick = { t: 0, id: 0 };
-  let rot = 0; // E while placing a building: quarter turns
+  let touch,rot = 0; // E while placing a building: quarter turns
+  function rotate(){
+    if(app.mode.kind!=='build'||BUILDINGS[app.mode.type].drag)return;
+    rot=(rot+1)%4;refreshGhost(true);
+  }
 
   const soldiers = () => { const out = []; for (const id of app.sel.units) { const u = S().units.get(id); if (u && isSoldier(u)) out.push(id); } return out; };
 
@@ -39,7 +44,8 @@ export function attachInput(app, canvas) {
       app.ui.setHint(ghost.count ? `${def.label} × ${ghost.count} — ${costText(ghost.total)}${ghost.count < ghost.tiles.length ? ` (${ghost.tiles.length - ghost.count} blocked: ${ghost.reason})` : ''}` : `${def.label}: ${ghost.reason}`, !ghost.count);
     } else {
       ghost = planSingle(s, m.type, o.x, o.y); ghost.rot = ghost.autoRot !== undefined ? ghost.autoRot : rot;
-      app.ui.setHint(ghost.ok ? `${def.label} — ${costText(def.cost)} · ${sitePreview(s, m.type, o.x, o.y)}E rotate · Esc stop` : `${def.label}: ${ghost.reason}`, !ghost.ok);
+      const help=touch?.active?'':'E rotate · Esc stop';
+      app.ui.setHint(ghost.ok ? `${def.label} — ${costText(def.cost)} · ${sitePreview(s, m.type, o.x, o.y)}${help}`.replace(/ · $/,'') : `${def.label}: ${ghost.reason}`, !ghost.ok);
     }
     R.setGhost(ghost);
   }
@@ -57,6 +63,9 @@ export function attachInput(app, canvas) {
   }
   function demolishAt(x, y, wallsOnly) {
     const b = R.pickBuilding(S(), x, y); if (!b) return;
+    demolish(b,wallsOnly);
+  }
+  function demolish(b,wallsOnly=false){
     if (wallsOnly && b.type !== 'wall' && b.type !== 'palisade') return;
     if (!canDemolish(b)) { if (!wallsOnly) app.ui.toast(b.owner !== PLAYER ? 'That is not yours to demolish' : `The ${BUILDINGS[b.type].label.toLowerCase()} cannot be demolished`); return; }
     if (!confirmLoss(b)) return;
@@ -152,12 +161,68 @@ export function attachInput(app, canvas) {
   function updateFormationDrag(cx, cy) {
     const g = R.pickGround(cx, cy); if (!g || !fdrag) return;
     fdrag.b = g; const dx = g.x - fdrag.a.x, dy = g.y - fdrag.a.y, L = Math.hypot(dx, dy);
-    if (L < 0.6) { R.setPreview(null); return; }
+    if (L < 0.6) { fdrag.width=0;R.setPreview(null); return; }
     let nx = -dy / L, ny = dx / L; const f = camForward(); if (nx * f[0] + ny * f[1] < 0) { nx = -nx; ny = -ny; }
     fdrag.face = Math.atan2(ny, nx); fdrag.width = L;
     const mx = (fdrag.a.x + g.x) / 2, my = (fdrag.a.y + g.y) / 2;
     R.setPreview(previewFormation(S(), soldiers(), mx, my, { face: fdrag.face, width: L }), fdrag.face);
   }
+  function sendFormation(click){
+    const f=fdrag;fdrag=null;R.setPreview(null);
+    if(!f?.moved||!f.width){if(click)rightClick(click);return;}
+    const ids=soldiers(),mx=(f.a.x+f.b.x)/2,my=(f.a.y+f.b.y)/2;
+    if(!ids.length)return;
+    orderMove(S(),ids,mx,my,{face:f.face,width:f.width});
+    R.marker(mx,my,0);app.audio.ack('move');
+  }
+  function drawBox(a,b){
+    const x=Math.min(a.x,b.x),y=Math.min(a.y,b.y);
+    Object.assign(selbox.style,{left:x+'px',top:y+'px',width:Math.abs(b.x-a.x)+'px',height:Math.abs(b.y-a.y)+'px'});
+    selbox.classList.remove('hidden');
+  }
+  function finishBox(a,b,append=false){
+    selbox.classList.add('hidden');
+    const ids=R.unitsInRect(S(),a.x,a.y,b.x,b.y,isSoldier).map(u=>u.id);
+    if(append)for(const id of soldiers())if(!ids.includes(id))ids.push(id);
+    if(ids.length||!append)app.select(ids,0);
+  }
+  function clearTouchPreview(){
+    mouse.inside=mouse.inWin=false;
+    pan=left=fdrag=ghost=null;ghostKey='';
+    R.setGhost(null);R.setPreview(null);
+    selbox.classList.add('hidden');
+    if(app.mode.kind==='build')app.ui.setHint('',false);
+  }
+  touch=touchOrders(app,canvas,{
+    soldiers,follow,rotate,following:()=>chase.active,stop:chase.stop,
+    select:clickSelect,order:rightClick,attack:attackMoveAt,remove:demolish,plan:()=>ghost,
+    box:drawBox,commitBox:finishBox,commitLine:()=>sendFormation(null),
+    begin(){
+      clearTouchPreview();
+      R.setHoverStore(0);app.ui.storeTip(null,0,0);
+    },
+    line(first,p){
+      if(!fdrag){
+        const a=R.pickGround(first.x,first.y);
+        if(!a)return;
+        fdrag={a,moved:true};
+      }
+      updateFormationDrag(p.x,p.y);
+    },
+    site(first,p){
+      if(app.mode.kind!=='build')return;
+      const def=BUILDINGS[app.mode.type];
+      if(!left&&def.drag){
+        const start=R.pickGround(first.x,first.y);
+        if(!start)return;
+        left={...first,tile:footprintOrigin(def,start.x,start.y)};
+      }
+      mouse.x=p.x;mouse.y=p.y;mouse.inside=true;
+      refreshGhost(true);
+    },
+    cancel:clearTouchPreview,
+    place(){commitBuild();clearTouchPreview();}
+  });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('mousedown', (e) => {
     if(app.photo?.active)return;
@@ -184,7 +249,7 @@ export function attachInput(app, canvas) {
     e.preventDefault();
   });
   window.addEventListener('mousemove', (e) => {
-    if(app.photo?.active)return;
+    if(app.photo?.active||touch.active||e.sourceCapabilities?.firesTouchEvents)return;
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = e.target === canvas; mouse.inWin = true;
     if (fdrag) { if (!fdrag.moved && Math.hypot(e.clientX - fdrag.sx, e.clientY - fdrag.sy) > 8) fdrag.moved = true; if (fdrag.moved) updateFormationDrag(e.clientX, e.clientY); }
     if (pan) {
@@ -196,9 +261,7 @@ export function attachInput(app, canvas) {
       if (!left.moved && Math.hypot(e.clientX - left.x, e.clientY - left.y) > 5) left.moved = true;
       const m = app.mode;
       if (m.kind === 'select' && left.moved) {
-        const x0 = Math.min(left.x, e.clientX), y0 = Math.min(left.y, e.clientY);
-        selbox.style.left = x0 + 'px'; selbox.style.top = y0 + 'px'; selbox.style.width = Math.abs(e.clientX - left.x) + 'px'; selbox.style.height = Math.abs(e.clientY - left.y) + 'px';
-        selbox.classList.remove('hidden');
+        drawBox(left,{x:e.clientX,y:e.clientY});
       } else if (m.kind === 'demolish') demolishAt(e.clientX, e.clientY, true);
     }
     if (app.mode.kind === 'build') refreshGhost(false);
@@ -220,20 +283,14 @@ export function attachInput(app, canvas) {
       if (m.kind === 'build') { commitBuild(); ghostKey = ''; refreshGhost(true); }
       else if (m.kind === 'select') {
         if (l.moved) {
-          const us = R.unitsInRect(S(), l.x, l.y, e.clientX, e.clientY, isSoldier).map((u) => u.id);
-          if (e.shiftKey) for (const id of soldiers()) if (!us.includes(id)) us.push(id);
-          if (us.length || !e.shiftKey) app.select(us, 0);
+          finishBox(l,{x:e.clientX,y:e.clientY},e.shiftKey);
         } else if (e.target === canvas) clickSelect(e);
       }
     }
-    if (fdrag && e.button === 2) {
-      const f = fdrag; fdrag = null; R.setPreview(null);
-      if (!f.moved || !f.width) rightClick(e);
-      else { const ids = soldiers(), mx = (f.a.x + f.b.x) / 2, my = (f.a.y + f.b.y) / 2; orderMove(S(), ids, mx, my, { face: f.face, width: f.width }); R.marker(mx, my, 0); app.audio.ack('move'); }
-    }
+    if (fdrag && e.button === 2) sendFormation(e);
     if (pan && e.button === pan.button) { const p = pan; pan = null; if (!app.replay?.active && !p.moved && p.button === 2) rightClick(e); }
   });
-  canvas.addEventListener('mouseleave', () => { mouse.inside = false; if (!left) refreshGhost(false); });
+  canvas.addEventListener('mouseleave', () => { if(touch.active)return;mouse.inside = false; if (!left) refreshGhost(false); });
   canvas.addEventListener('wheel', (e) => {
     if(app.photo?.active||app.overlayOpen())return;
     e.preventDefault();
@@ -320,7 +377,7 @@ export function attachInput(app, canvas) {
     else if (is('speed1')) app.setSpeed(1); else if (is('speed2')) app.setSpeed(2); else if (is('speed4')) app.setSpeed(4);
     else if (is('faster')) app.setSpeed(Math.min(4, (app.speed || 0.5) * 2)); else if (is('slower')) app.setSpeed(app.speed > 1 ? app.speed / 2 : 1);
     else if (is('demolish')) app.setMode(app.mode.kind === 'demolish' ? { kind: 'select' } : { kind: 'demolish' });
-    else if (is('turn') && app.mode.kind === 'build' && !BUILDINGS[app.mode.type].drag) { rot = (rot + 1) % 4; refreshGhost(true); }
+    else if (is('turn') && app.mode.kind === 'build') rotate();
     else if (is('help')) app.showHelp();
     else if (is('tab')) app.ui.cycleTab(e.shiftKey ? -1 : 1);
     else if (is('army')) { const ids = []; for (const u of S().units.values()) if (isSoldier(u)) ids.push(u.id); app.setMode({ kind: 'select' }); app.select(ids, 0); if (!ids.length) app.ui.toast('You have no soldiers yet', 'info'); }
@@ -329,8 +386,10 @@ export function attachInput(app, canvas) {
 
   let ghostT = 0;
   return {
+    get touch(){return touch.active;},
     follow,stopFollowing:chase.stop,get following(){return chase.active;},
     frame(dt) { // real-time dt
+      touch.redraw();
       if(!app.replay?.active&&app.overlayOpen()){keys.clear();return;}
       const zooming=chase.moving;
       chase.update(R.cam,S(),app.sel.units,dt);
@@ -351,11 +410,12 @@ export function attachInput(app, canvas) {
       canvas.style.cursor = app.mode.kind === 'build' ? 'copy' : app.mode.kind === 'demolish' ? 'not-allowed' : pan && pan.moved ? 'grabbing' : 'default';
     },
     release() {
+      touch.reset();
       chase.stop();
       left=null;pan=null;fdrag=null;keys.clear();mouse.inWin=false;mouse.inside=false;
       R.setHoverStore(0);R.setPreview(null);R.setGhost(null);
       ghostKey='';ghost=null;selbox.classList.add('hidden');
     },
-    modeChanged() { if(app.mode.kind==='build'||app.mode.kind==='demolish')chase.stop();left = null; ghostKey = ''; if (app.mode.kind !== 'build') { ghost = null; R.setGhost(null); } else refreshGhost(true); },
+    modeChanged() { if(touch.active)touch.reset();if(app.mode.kind==='build'||app.mode.kind==='demolish')chase.stop();left = null; ghostKey = ''; if (app.mode.kind !== 'build') { ghost = null; R.setGhost(null); } else refreshGhost(true); },
   };
 }
