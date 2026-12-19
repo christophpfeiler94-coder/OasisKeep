@@ -51,7 +51,7 @@ async function boot() {
     setSpeed(n) { if (app.net.playing) { app.net.setSpeed(+n); return; } n = [0, 1, 2, 4].includes(+n) ? +n : 1; if (n) app.lastSpeed = n; app.speed = n; app.ui && app.ui.update(); },
     setMode(m) {
       if(app.replay?.active && m.kind!=='select')return;
-      if (m.kind === 'build') app.select(null, 0, true);
+      if (m.kind === 'build') { R.wantModel(m.type); app.select(null, 0, true); }
       app.mode = m; app.input.modeChanged(); app.ui.modeChanged();
     },
     select(unitIds, buildingId, quiet) {

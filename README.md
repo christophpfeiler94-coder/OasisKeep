@@ -17,6 +17,9 @@ npm start
 ```
 
 Open http://127.0.0.1:8080. The local launcher serves graphics dependencies from disk.
+The local server also delivers compressed GLBs as binary files. The game loads the keep,
+starting infrastructure and characters, then requests more buildings as they enter the
+map. Choosing a building for placement moves its model ahead of distant ones.
 For a game on a trusted private network see [Playing together](docs/multiplayer.md).
 
 A static server can also serve the project.

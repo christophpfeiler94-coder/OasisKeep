@@ -8,12 +8,13 @@ import { stat, realpath, readFile } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { relay } from './rooms.mjs';
+import { unwrapModel } from '../src/model-stream.js';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
   '.js':'text/javascript; charset=utf-8','.json':'application/json','.webm':'video/webm',
   '.webp':'image/webp','.jpg':'image/jpeg','.svg':'image/svg+xml','.wasm':'application/wasm',
-  '.woff2':'font/woff2','.png':'image/png','.ogg':'audio/ogg'};
+  '.woff2':'font/woff2','.png':'image/png','.ogg':'audio/ogg','.glb':'model/gltf-binary'};
 const special=new Set(['index.html','src/render-assets.js','src/building-worker.js']);
 export function localImports(text){
   return text.replaceAll('https://cdn.jsdelivr.net/npm/three@0.187.0/','/vendor/three/')
@@ -43,10 +44,19 @@ async function serve(req,res,lan){
   try{name=asset(decodeURIComponent(req.url.split('?')[0]));}catch{return fail(400);}
   const type=name&&types[extname(name)];
   if(!type)return fail(404);
+  // Source checkouts keep the existing wrapped GLBs for static hosting.
+  // Offline distributions ship just the native compressed bytes.
+  let unwrap=false;
+  if(/^assets\/models\/[\w-]+\.glb$/.test(name)){
+    const native=await stat(join(root,name)).catch(e=>{
+      if(e.code!=='ENOENT')throw e;
+    });
+    if(!native){unwrap=true;name=name.slice(0,-4)+'.js';}
+  }
   const path=join(root,name);
   const [file,abs]=await Promise.all([stat(path),realpath(path)]);
   if(!file.isFile()||relative(root,abs)!==name.split('/').join(sep))return fail(404);
-  const etag='"'+file.mtimeMs+'-'+file.size+'-'+(lan?'lan':'local')+'"';
+  const etag='"'+file.mtimeMs+'-'+file.size+'-'+(lan?'lan':'local')+(unwrap?'-binary':'')+'"';
   res.setHeader('Cache-Control','private, no-cache');
   res.setHeader('ETag',etag);
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -55,10 +65,17 @@ async function serve(req,res,lan){
   res.setHeader('Referrer-Policy','no-referrer');
   if(req.headers['if-none-match']===etag&&!special.has(name))return fail(304);
   res.setHeader('Content-Type',type);
+  if(unwrap){
+    const text=await readFile(path,'ascii');
+    if(!text.startsWith("export default 'Z2xUR"))return fail(404);
+    const output=Buffer.from(unwrapModel(text),'base64');
+    res.setHeader('Content-Length',output.length);
+    return res.end(req.method==='HEAD'?null:output);
+  }
   if(special.has(name)){
     const text=localImports(await readFile(path,'utf8'));
     const output=name==='index.html'?text.replace('<head>',
-      '<head>\n<meta name="oasis-rooms" content="'+(lan?'lan':'local')+'">'):text;
+      '<head>\n<meta name="oasis-binary-models" content="1">\n<meta name="oasis-rooms" content="'+(lan?'lan':'local')+'">'):text;
     res.setHeader('Content-Length',Buffer.byteLength(output));
     return res.end(req.method==='HEAD'?null:output);
   }

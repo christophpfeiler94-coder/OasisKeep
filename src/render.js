@@ -4,7 +4,6 @@ import { impactRig, hitStop } from './feedback.js';
 import { armour } from './armour.js';
 import { groundFrame, footCode, wheelAngles, duneHeight, seatAt } from './grounding.js';
 import { crests, standards } from './regalia.js';
-import { houseOf } from './civilizations.js';
 import { focusOf } from './flight.js';
 import { photographer } from './render-photo.js';
 import { createOverlay } from './render-map.js';
@@ -901,7 +900,13 @@ export function createRenderer(canvas,forceWebGL=false) {
   function syncBuildings(state) {
     let dirty = false;
     for (const b of state.buildings.values()) {
-      const mk = b.type === 'keep' && b.ark && getModel('arkkeep') ? 'arkkeep' : b.type; // the keep upgraded to the Ark Citadel
+      const requested = b.type === 'keep' && b.ark ? 'arkkeep' : b.type;
+      if(!LINEAR[b.type]&&!getModel(requested)){
+        const view=eye||cam;
+        const x=b.x+b.w*.5-view.x,y=b.y+b.h*.5-view.y;
+        wantModel(requested,1+x*x+y*y);
+      }
+      const mk = requested==='arkkeep'&&!getModel(requested)?'keep':requested;
       const old = bRecs.get(b.id);
       const damage = RAMPART(b) ? breachStage(b) : 0;
       if (old && old.damage !== damage) {
@@ -912,7 +917,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       if (old) { if (old.mesh) scene.remove(old.mesh); bRecs.delete(b.id); }
       let mesh = null;
       if (!LINEAR[b.type]) {
-        const md = getModel(mk); if (!md) wantModel(mk); // not here yet: fetch it next
+        const md = getModel(mk);
         mesh = md && TOWERS[b.type] ? new THREE.Mesh(towerSplit(md.geo, b.type), [md.mat[MI(b.owner)], md.mat[MI(b.owner)]])
           : md ? new THREE.Mesh(md.geo, md.mat[MI(b.owner)]) : new THREE.Mesh(buildingGeometry(b.type, MI(b.owner)), vcMat);
         mesh.position.set(b.x + b.w / 2, 0, b.y + b.h / 2); mesh.rotation.y = (b.rot || 0) * Math.PI / 2; mesh.castShadow = true; mesh.receiveShadow = true;
@@ -1781,10 +1786,6 @@ export function createRenderer(canvas,forceWebGL=false) {
   function reset(state) {
     impacts.reset();
     tracks.reset();
-    for(const lord of state.lords){
-      const site=houseOf(state,lord.owner).site;
-      if(site)wantModel(site);
-    }
     vegetation.clear();
     for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
     bRecs.clear(); uRecs.clear(); fallen.length = 0; siegeView.clear(); life.clear(); vfx.clear(); aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;

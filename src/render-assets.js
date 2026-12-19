@@ -1,3 +1,4 @@
+import { modelStream, unwrapModel } from './model-stream.js';
 import { rigRider } from './rider-rig.js';
 import { LANDMARKS } from './civilizations.js';
 import { stoneLayers } from './landmarks.js';
@@ -371,7 +372,7 @@ function prepare(type, gltf) {
   if (geo.index && geo.index.count > 24000 && geo.attributes.uv) queueBuildingLods(type, model);
 }
 
-let worker, pending = 0, unavailable = false;
+let worker, workerIdle, pending = 0, unavailable = false;
 function queueBuildingLods(type, model) {
   if (unavailable) return;
   const failed = (err) => {
@@ -380,6 +381,7 @@ function queueBuildingLods(type, model) {
     worker?.terminate();
   };
   try {
+    clearTimeout(workerIdle);
     if (!worker) {
       worker = new Worker(new URL('./building-worker.js', import.meta.url), { type: 'module' });
       worker.onerror = failed;
@@ -393,7 +395,10 @@ function queueBuildingLods(type, model) {
         const mid = levels[0] ? loGeometry(md.geo, levels[0]) : md.geo;
         const far = levels[1] && levels[1].length < mid.index.count ? loGeometry(md.geo, levels[1]) : mid;
         md.lods = [md.geo, mid, far];
-        if (--pending === 0 && !queue.length) { worker.terminate(); worker = null; }
+        // Reuse the compiled simplifier during a burst of construction.
+        if (--pending === 0) workerIdle=setTimeout(()=>{
+          if(!pending){worker?.terminate();worker=null;}
+        },20000);
       };
     }
     const { index, attributes: a } = model.geo;
@@ -828,25 +833,36 @@ function fromBase64(b64) {
   const bin = atob(b64), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); return buf;
 }
 function parseModule(loader, url, onGltf, label) {
-  return import(url).then((mod) => {
-    const buf = fromBase64(mod.default);
-    return new Promise((res) => loader.parse(buf.buffer, '', (g) => { try { onGltf(g); } catch (e) { console.warn('model prep failed', label, e); } res(); },
-      (e) => { console.warn('model parse failed', label, e); res(); }));
-  }).catch((e) => console.warn('model load failed', label, e));
+  const local=globalThis.document?.querySelector('meta[name="oasis-binary-models"]');
+  const source=new URL(url,import.meta.url);
+  const native=!!local&&source.origin===location.origin&&source.pathname.endsWith('.js');
+  if(native)source.pathname=source.pathname.slice(0,-3)+'.glb';
+  return fetch(source).then(async response=>{
+    if(!response.ok)throw Error('HTTP '+response.status);
+    const bytes=native?await response.arrayBuffer():fromBase64(unwrapModel(await response.text())).buffer;
+    return new Promise((res,rej)=>loader.parse(bytes,'',g=>{
+      try {onGltf(g);res(true);} catch(e){rej(e);}
+    },rej));
+  }).catch(e=>{console.warn('Model unavailable',label,e);return false;});
 }
 
-// Models ship as small JS modules (base64 GLB) so any static host serves them.
-// They come in three waves so the game looks right quickly: first the scenery, the castle pieces that stand on every map at
-// the start and the people you see first (about 40 MB); that resolves the promise. Then the other units (onUnits), then the
-// other buildings a few at a time, each calling onMore(type) as it lands; until then a building keeps its gray-box shape.
-// wantModel(type) moves a building to the front of the queue: the one being placed, or standing in a game just loaded.
+// Core scenery, keep and first soldiers arrive together. Other buildings
+// are requested by placement, proximity or selection rather than by a timer.
 const FIRST_WAVE = new Set(['keep', 'tower', 'wall', 'gatehouse', 'stockpile', 'granary']);
 const FIRST_UNITS = new Set(['peasant', 'archer', 'spearman']);
-const SOON = ['woodcutter', 'hovel', 'quarry', 'datefarm', 'wheatfarm', 'goatfarm', 'well', 'barracks', 'armoury']; // what a new town builds first
-const queue = [];
-export function wantModel(type) {
+const stream=modelStream(2);
+export function wantModel(type,distance=0){
   if(Object.hasOwn(LANDMARKS,type))return loadLandmark(type);
-  const i = queue.indexOf(type); if (i > 0) { queue.splice(i, 1); queue.unshift(type); } }
+  if(!Object.hasOwn(SPECS,type)||models[type]||(!ready&&FIRST_WAVE.has(type)))return;
+  stream.request(type,distance);
+}
+export function modelStats(){
+  return {...stream.stats(),ready:Object.keys(models),units:Object.keys(units)};
+}
+// Also used by the asset verifier and for deliberate preloading in a kiosk.
+export function preloadBuildings(){
+  for(const type of Object.keys(SPECS))wantModel(type,Number.MAX_SAFE_INTEGER);
+}
 // Colour maps ship as KTX2 (Basis ETC1S), transcoded on the fly to what the GPU reads natively (BC7 on desktops, ASTC on
 // Apple and phones): a quarter of the memory of the old WebP textures. The Basis transcoder travels inside the artifact
 // (assets/basis.js): its sandbox lets a page import scripts from the CDN but not fetch() files there, which KTX2Loader does.
@@ -861,14 +877,13 @@ async function ktx2Loader(renderer, baseUrl) {
 export async function loadModels(baseUrl = '../assets/models/', onMore = null, renderer = null, onUnits = null) {
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder); // models ship meshopt-compressed (EXT_meshopt_compression)
   if (renderer) { try { loader.setKTX2Loader(await ktx2Loader(renderer, baseUrl)); } catch (e) { console.warn('KTX2 transcoder unavailable', e); } }
-  const later = Object.keys(SPECS).filter((t) => !FIRST_WAVE.has(t)).sort((a, b) => (SOON.includes(b) ? 99 - SOON.indexOf(b) : 0) - (SOON.includes(a) ? 99 - SOON.indexOf(a) : 0));
-  queue.push(...later);
   const unitJob = (kind) => parseModule(loader, baseUrl + UNIT_SPECS[kind].file + '.js', (g) => prepareUnit(kind, g), kind);
-  const buildingWave = () => { // a few at a time, so each finishes (and shows) early instead of all at the very end
-    let running = 0;
-    const pump = () => { while (running < 4 && queue.length) { const type = queue.shift(); running++;
-      parseModule(loader, baseUrl + SPECS[type].file + '.js', (g) => prepare(type, g), type).then(() => { running--; if (models[type] && onMore) { try { onMore(type); } catch (e) { console.warn('onMore', e); } } pump(); }); } };
-    pump();
+  const buildingJob = async type => {
+    const ok=await parseModule(loader,baseUrl+SPECS[type].file+'.js',g=>prepare(type,g),type);
+    if(ok&&models[type]&&onMore){
+      try {onMore(type);} catch(e){console.warn('onMore',e);}
+    }
+    return ok&&!!models[type];
   };
   const jobs = Object.keys(SPECS).filter((t) => FIRST_WAVE.has(t)).map((type) => parseModule(loader, baseUrl + SPECS[type].file + '.js', (g) => prepare(type, g), type))
     .concat([...FIRST_UNITS].map(unitJob))
@@ -914,7 +929,8 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
     ready = Object.keys(models).length + Object.keys(units).length + Object.keys(props).length > 0;
     try { buildCarry((await import(baseUrl + 'carry.js')).default); } catch (e) { console.warn('carried goods props unavailable', e); }
     try { snapToGround(); } catch (e) { console.warn('ground snap', e); }
-    setTimeout(() => Promise.all(Object.keys(UNIT_SPECS).filter((k) => !FIRST_UNITS.has(k)).map(unitJob)).then(unitsIn).finally(buildingWave), 0);
+    stream.connect(buildingJob);
+    setTimeout(() => Promise.all(Object.keys(UNIT_SPECS).filter(k=>!FIRST_UNITS.has(k)).map(unitJob)).then(unitsIn),0);
     return ready;
   });
 }
