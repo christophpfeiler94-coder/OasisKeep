@@ -5,7 +5,7 @@ import { normalWorldGeometry } from 'three/tsl';
 import { snowTint, drift as snowDrift } from './render-snow.js';
 import { TERRAIN_LAYERS } from './render-quality.js';
 import { rainAmount, groundWetness } from './building-detail.js';
-import { lamplight, daylight, localLight } from './light-field.js';
+import { lamplight, daylight, localLight, impressions } from './light-field.js';
 import { createWater } from './render-water.js';
 import { createFootprint } from './render-ground.js';
 // Tileable terrain materials blended by two control maps, one texel per tile.
@@ -173,10 +173,12 @@ export function createTerrain(scene) {
     });
     return tip;
   })();
+  const trace=impressions(p,fine.mul(landW).mul(pool.oneMinus()));
   const groundColor=Fn(()=>{
     const c=sandColour.toVar();
     for(const [key,e] of coats)If(e.greaterThan(.001),()=>{c.assign(mix(c,mixed(key,relief),e));});
     c.assign(snowTint(c,powder,detail.r));
+    c.mulAssign(float(1).sub(trace.x.mul(powder.mul(.108).add(.18))).add(trace.y.mul(.087)));
     c.assign(footprint.shade(c,suv,n,landW));
     const gravel=T.water.sample(p.mul(.82)).rgb;
     c.assign(mix(c,mix(c.mul(.64),gravel.mul(.79),smoothstep(-.21,.06,B.a.sub(.5).mul(8))),damp));
@@ -202,11 +204,11 @@ export function createTerrain(scene) {
     .mul(daylight.mul(.91).add(.09)).mul(pool).mul(sky).mul(facing.pow(5).mul(.98).add(.02));
   mat.emissiveNode=lamplight().mul(.68).add(bounce.mul(vec3(.31,.22,.13))).add(reflection);
   mat.colorNode=groundColor();
-  const covered=slope.mul(powder.mul(.6).oneMinus());
+  const covered=slope.mul(powder.mul(.6).oneMinus()).add(trace.zw.mul(.235));
   mat.normalNode=normalize(cameraViewMatrix.mul(vec4(normalWorldGeometry.add(vec3(covered.x,0,covered.y)),0)).xyz);
   mat.roughnessNode=mix(mix(surface.b.mul(.48).add(.49),float(.33),damp.max(groundWetness.mul(.79))),
     rainAmount.mul(.08).add(.132),pool);
-  mat.aoNode=surface.a.mul(.65).add(.35).mul(sky);
+  mat.aoNode=surface.a.mul(.65).add(.35).mul(sky).mul(trace.x.mul(.12).oneMinus());
 
   // Low uses a separate shader. Setting relief strength to zero on the
   // full material still fetches three colour and three surface samples

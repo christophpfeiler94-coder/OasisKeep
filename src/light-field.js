@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { texture, positionWorld, normalWorldGeometry, vec2, vec3, uniform, smoothstep, mix, clamp, float, dot } from 'three/tsl';
+import { texture, positionWorld, normalWorldGeometry, vec2, vec3, vec4, uniform, smoothstep, mix, clamp, float, dot, Fn, If } from 'three/tsl';
+import { makeTracks, TRACK_SCALE, TRACK_RES } from './tracks.js';
 import { MAP_W, MAP_H } from './defs.js';
 import { PROBE_BASE, PROBE_STEP, surfaces } from './irradiance.js';
 import { cloudNoise } from './clouds.js';
@@ -15,6 +16,35 @@ const field=new THREE.DataTexture(pixels,w,ht,THREE.RGBAFormat);
 field.magFilter=field.minFilter=THREE.LinearFilter;
 field.needsUpdate=true;
 const map=texture(field);
+// Several passes already use every guaranteed sampler. Reuse the two
+// spare channels of the upper block for local depressions and their rims.
+const patch=uniform(new THREE.Vector3());
+export function trackField(){
+  const tracks=makeTracks();
+  function reset(){
+    tracks.reset(pixels);field.needsUpdate=true;patch.value.set(0,0,0);
+  }
+  function frame(s,cam,dt,limited){
+    if(tracks.update(pixels,s,cam,dt,limited))field.needsUpdate=true;
+    if(tracks.marks)patch.value.set(tracks.left,tracks.top,1);
+    else patch.value.z=0;
+  }
+  return {frame,reset,contact:tracks.contact};
+}
+export const impressions=Fn(([p,fine])=>{
+  const local=p.sub(patch.xy).mul(TRACK_SCALE);
+  const edge=local.min(vec2(TRACK_RES).sub(local));
+  const fade=smoothstep(3,47,edge.x.min(edge.y)).mul(patch.z).mul(fine);
+  const result=vec4(0).toVar();
+  If(fade.greaterThan(.003),()=>{
+    const read=offset=>map.sample(local.add(offset).div(res)).level(0).ba;
+    const mid=read(vec2(0));
+    const dx=read(vec2(.84,0)).x.sub(read(vec2(-.84,0)).x);
+    const dz=read(vec2(0,.84)).x.sub(read(vec2(0,-.84)).x);
+    result.assign(vec4(mid,dx,dz).mul(fade));
+  });
+  return result;
+});
 export const lanternPower=uniform(0);
 export const windForce=uniform(1);
 export const daylight=uniform(1);

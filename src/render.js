@@ -1,3 +1,4 @@
+import { trackField } from './light-field.js';
 import { armour } from './armour.js';
 import { groundFrame, footCode, wheelAngles, duneHeight, seatAt } from './grounding.js';
 import { crests, standards } from './regalia.js';
@@ -306,6 +307,7 @@ export function createRenderer(canvas,forceWebGL=false) {
 
   // ---------- terrain ----------
   const terrain = createTerrain(scene);
+  const tracks=trackField();
   const photo=photographer(renderer,camera,terrain,terrain.load());
   const paintTerrain = (state) => terrain.paint(state), shapeGround = (state) => terrain.shape(state);
   const water = terrain.water.mesh;
@@ -1371,9 +1373,23 @@ export function createRenderer(canvas,forceWebGL=false) {
       const an = u.anim, cd = Math.max(0, (u.cd || 0) - fraction);
       if(an==='walk' && animationTime>0 && !u.tw)vegetation.disturb(px,pz,r.dir,def.mounted||def.siege);
       const foot=Math.floor(r.stride*2);
-      if (an==='walk'&&animationTime>0&&distance>.0001&&r.wakeStride!==undefined&&r.wakeStride!==foot) {
+      const walking=an==='walk'&&animationTime>0&&distance>.0001&&dx*dx+dy*dy<=9;
+      const canPrint=walking&&!u.tw&&!u.wl&&!u.floorH&&support<=.001&&cam.dist<24;
+      if(canPrint&&def.siege){
+        r.wheel=(r.wheel||0)+distance;
+        while(r.wheel>=.15){
+          r.wheel-=.15;
+          tracks.contact(state,px-r.wheel*Math.cos(r.dir),pz-r.wheel*Math.sin(r.dir),r.dir,foot,'wheel');
+        }
+      }
+      if (walking&&r.wakeStride!==undefined&&r.wakeStride!==foot) {
         if(py<.08)terrain.water.splash(px,pz,def.mounted?.045:.023);
         if(!def.siege)audio?.footstep(state,px,py,pz,!!def.mounted);
+        if(canPrint&&!def.siege){
+          const overshoot=(r.stride-.5*foot)*gait;
+          tracks.contact(state,px-overshoot*Math.cos(r.dir),pz-overshoot*Math.sin(r.dir),r.dir,foot,
+            u.kind==='warelephant'?'elephant':def.mounted?'hoof':'boot');
+        }
       }
       r.wakeStride=foot;
       combatMotion(motion, u, def, state.time + fraction, cd);
@@ -1752,6 +1768,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   let slowT = 0, lowQ = 0, upT = 0, smokeT = 0; const _sm = new THREE.Vector3();
   applyBudget();
   function reset(state) {
+    tracks.reset();
     for(const lord of state.lords){
       const site=houseOf(state,lord.owner).site;
       if(site)wantModel(site);
@@ -1960,6 +1977,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     banners.frame(state,dt,cam,lowQ||profile==='Low',keepTop,arkTop);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
     syncUnits(state, perfDt, Math.min(.0499, fraction), dt);
+    tracks.frame(state,cam,dt,lowQ||profile==='Low');
     for (const n in flora) if (flora[n].lodPick) flora[n].lodPick(camera.position,
       detailMode === 'max' ? Infinity : PROP_LOD_FAR * lodScale,projectedHeight*quality.lod);
     smokeT += dt;
