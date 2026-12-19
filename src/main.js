@@ -169,6 +169,7 @@ async function boot() {
   let acc = 0;
   app.net = createNet(app);
   interfaceScale();
+  R.setSound(app.audio);
   app.ui = createUI(app);
   app.input = attachInput(app, canvas);
   app.photo = photoMode(app,canvas);

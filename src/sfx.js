@@ -1,9 +1,11 @@
 // Sound effects. Recorded takes (ElevenLabs, assets/audio/sfx.js) once load() has decoded them; until then, or if one
 // fails, the same effect made on the spot with the Web Audio API: filtered noise and short tones.
 // play(name, gain, pan): each effect has a shortest gap between two of itself, and there is a cap on voices at once.
+import { acousticField } from './sound-field.js';
 export function createSfx(ctx, out) {
   const R = Math.random, sr = ctx.sampleRate;
   const noiseBuf = ctx.createBuffer(1, sr * 2, sr); { const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = R() * 2 - 1; }
+  const field=acousticField(ctx,out,noiseBuf);
   let voices = 0; const last = {};
   // one layer of noise through a filter: f -> f1 Hz, level g, attack a, decay d, starting after w seconds
   function noise(to, t, { type = 'bandpass', f = 1000, f1 = f, q = 1, g = 0.5, a = 0.002, d = 0.1, w = 0 }) {
@@ -19,8 +21,47 @@ export function createSfx(ctx, out) {
   }
   const j = (v, k = 0.12) => v * (1 - k + R() * 2 * k); // no two blows sound quite the same
   const ring = (to, t, base, g, d, w = 0) => { let m = 0; for (const [k, l] of [[1, 1], [2.76, 0.55], [5.4, 0.3], [8.1, 0.14]]) m = Math.max(m, tone(to, t, { f: base * k, g: g * l, d: d / Math.sqrt(k), w })); return m; }; // struck metal
+  // Contact and toe-off have different transients. Snow squeaks, stone
+  // rings, a wet boot sucks out of the mud. Hooves have a second strike.
+  function foot(o,t,s){
+    const [colour,body,tail,pitch]={
+      stone:[4250,215,.048,1370],wood:[1190,175,.078,540],
+      grass:[5200,102,.14,0],sand:[2250,117,.107,0],
+      mud:[730,96,.145,0],snow:[3100,109,.17,0],water:[1660,89,.195,0]
+    }[s?.ground||'sand'];
+    const mount=s?.hoof,base=j(body,.11);
+    tone(o,t,{f:base,f1:base*.52,g:mount?.33:.215,d:mount?.11:.069});
+    noise(o,t,{type:'lowpass',f:j(1480),f1:190,g:.61,d:.047});
+    noise(o,t,{f:j(colour),f1:j(colour*.74),q:.56,g:.17,a:.011,d:tail});
+    if(pitch)tone(o,t,{f:j(pitch),g:.059,d:tail});
+    if(mount){
+      noise(o,t,{f:j(830),g:.48,d:.059,w:.056});
+      tone(o,t,{f:j(365),f1:160,g:.22,d:.057,w:.059});
+    }
+    if(s?.ground==='mud'||s?.ground==='water')
+      for(let i=0;i<4;i++)tone(o,t,{f:j(290,.38),f1:j(1050,.28),g:.039,d:.049,w:.04+R()*.106});
+    if(s?.ground==='snow')noise(o,t,{f:1020,f1:3700,q:2.1,g:.152,d:.11,w:.047});
+    return .23;
+  }
+  function passBy(o,t,path){
+    const {duration,fromRate,toRate,heavy}=path?.flight||{duration:.18,fromRate:1.12,toRate:.9};
+    const base=heavy?174:j(2830);
+    noise(o,t,{f:base*fromRate,f1:base*toRate,q:heavy?.63:2.7,g:.37,a:duration*.4,d:duration*.6});
+    return tone(o,t,{type:'triangle',f:base*fromRate,f1:base*toRate,g:heavy?.14:.042,a:duration*.38,d:duration*.62});
+  }
   // name -> [shortest gap in s, recipe(to, t) returning its length]
   const FX = {
+    step:[.053,foot],hoof:[.077,foot],flyby:[.154,passBy],
+    bird:[2.5,(o,t)=>{
+      const base=j(2720,.26);
+      for(let i=0;i<3;i++)tone(o,t,{f:base*(1+.08*i),f1:j(base*1.41,.2),g:.059,a:.032,d:.076,w:.118*i});
+      return .45;
+    }],
+    cricket:[1.5,(o,t)=>{
+      const base=j(4420);
+      for(let i=0;i<6;i++)tone(o,t,{f:base,f1:base*.975,g:.043,a:.006,d:.029,w:.044*i});
+      return .27;
+    }],
     clash: [0.07, (o, t) => { noise(o, t, { f: j(4200), q: 1.2, g: 0.3, d: 0.05 }); return ring(o, t, j(720, 0.25), 0.16, j(0.32)); }],
     thud: [0.07, (o, t) => { noise(o, t, { type: 'lowpass', f: j(900), f1: 200, g: 0.5, d: 0.09 }); return tone(o, t, { f: j(150), f1: 60, g: 0.5, d: 0.11 }); }],
     bow: [0.05, (o, t) => { tone(o, t, { type: 'triangle', f: j(210), f1: 110, g: 0.22, d: 0.07 }); return noise(o, t, { f: j(2600), f1: 900, q: 1.6, g: 0.22, a: 0.01, d: 0.2, w: 0.02 }); }],
@@ -65,15 +106,15 @@ export function createSfx(ctx, out) {
     const l = takes[name]; let i = R() * l.length | 0; if (l.length > 1 && i === lastTake[name]) i = (i + 1) % l.length; lastTake[name] = i;
     const s = ctx.createBufferSource(); s.buffer = l[i]; const r = TUNED[name] ? 1 : j(1, 0.06); s.playbackRate.value = r; s.connect(to); s.start(t); return l[i].duration / r;
   }
-  function play(name, gain = 1, pan = 0) {
+  function play(name, gain = 1, pan = 0, path = null) {
     const e = FX[name], t = ctx.currentTime; if (!e || gain < 0.02 || ctx.state !== 'running') return false;
     if (last[name] !== undefined && t - last[name] < (takes[name] && GAP[name] || e[0])) return false;
     if (voices >= 22) return false;
     last[name] = t; voices++;
-    const g = ctx.createGain(); g.gain.value = Math.min(1, gain) * (takes[name] ? LEVEL[name] ?? 1 : MAKE[name] || 1); let end = g;
-    if (ctx.createStereoPanner) { end = ctx.createStereoPanner(); end.pan.value = Math.max(-0.8, Math.min(0.8, pan)); g.connect(end); }
-    end.connect(out);
-    const d = (takes[name] ? take(name, g, t + 0.005) : e[1](g, t + 0.005)) || 1; setTimeout(() => { voices--; end.disconnect(); }, (Math.min(6, d) + 0.3) * 1000);
+    const g = ctx.createGain(); g.gain.value = Math.min(1, gain) * (takes[name] ? LEVEL[name] ?? 1 : MAKE[name] || 1);
+    const finish=field.connect(g,path||{mode:'Simple',pan},t+.005,voices<=10);
+    const d = (takes[name] ? take(name, g, t + 0.005) : e[1](g, t + 0.005,path)) || 1;
+    setTimeout(() => { voices--; finish(); }, (Math.min(6, d) + 0.3) * 1000);
     return true;
   }
   // the wind: a quiet desert breeze that swells in a sandstorm
@@ -87,5 +128,5 @@ export function createSfx(ctx, out) {
     }
     wind.level = level; wind.g.gain.setTargetAtTime(level * wind.k, ctx.currentTime, 1.2);
   }
-  return { play, setWind, load, takes, names: Object.keys(FX) };
+  return { play, setWind, load, field:field.update, takes, names: Object.keys(FX) };
 }

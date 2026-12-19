@@ -1,3 +1,5 @@
+import { BUILDING_H } from './dimensions.js';
+export { BUILDING_H };
 import { paving, reservoir, aqueductPreview } from './architecture.js';
 // Procedural low-poly models (merged, vertex-coloured BufferGeometries). Render agent.
 import * as THREE from 'three';
@@ -5,14 +7,6 @@ import { PLAYER } from './defs.js';
 
 export const TEAM = [0x2f6fd0, 0xc23a2e];
 export const TEAM_DARK = [0x1f4a94, 0x8a241c];
-// visual heights (tile units) used for picking, hp bars and garrison placement
-export const BUILDING_H = {
-  mausoleum:4.19,sultanhan:3.08,ulughbeg:4.29,
-  keep: 3.3, wall: 1.4, tower: 2.3, watchtower: 4.2, bastion: 2.5, gatehouse: 1.8, greatgate: 1.8, armoury: 1.7, stockpile: 0.6, woodcutter: 1.1, quarry: 1.2, granary: 1.6,
-  datefarm: 0.6, wheatfarm: 0.5, teafarm: 0.6, chaikhana: 1.6, mill: 1.9, bakery: 1.3, hovel: 1.1, chapel: 1.9, market: 1.1, barracks: 1.5,
-  fletcher: 1.2, spearmaker: 1.2, palisade: 1.1, killingpit: 0.2, ironmine: 1.3, saltpan: 0.6, goatfarm: 0.7, fishinghut: 1.2,
-  road: .05, aqueduct: .98, reservoir: 1.62, well: 0.9, canal: 0.1, pitch: 0.08, garden: 1.1, dungeon: 1.1, bathhouse: 1.6, blacksmith: 1.4, mercpost: 1.8, siegeworks: 1.7, stairs: 1.0, stables: 1.5, bazaar: 4.6, shahizinda: 5.2, ark: 2.0, kalyan: 8.0, madrasa: 5.2, observatory: 2.4, cathedral: 4.0, university: 3.4,
-};
 export const TOWER_TOP = 2.02;
 
 const C = {

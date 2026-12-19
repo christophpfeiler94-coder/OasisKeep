@@ -1061,6 +1061,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   for (const kind in UNITS) uInst[kind] = [0, 1].map((o) => new Inst(scene, unitGeometry(kind, o), vcMat, UNITS[kind].siege ? 16 : 128, { cast: true }));
   const uModel = {}; // kind -> {frame: [player Inst, enemy Inst]} once the Tripo units load
   const uRecs = new Map(); // id -> {x,y,h,phase,stamp}
+  let audio=null;
   const carry = new Inst(scene, new THREE.BoxGeometry(0.16, 0.16, 0.16), new THREE.MeshLambertMaterial(), 64, { color: true }); // fallback until models load
   const carryP = {}; // resource -> Inst of its prop (render-assets getCarry)
   const carryInst = (res) => { if (carryP[res]) return carryP[res]; const c = getCarry(res); return c ? (carryP[res] = new Inst(scene, c.geo, c.mat, 32, { cast: true })) : null; };
@@ -1369,10 +1370,12 @@ export function createRenderer(canvas,forceWebGL=false) {
       if (u.tw) { const wb = state.buildings.get(u.tw); if (wb && (wb.type === 'watchtower' || wb.type === 'bastion' || wb.type === 'keep')) { const cx = wb.x + wb.w / 2, cz = wb.y + wb.h / 2, k = wb.type === 'bastion' ? 0.68 : wb.type === 'keep' ? (wb.ark ? 0.7 : 0.55) : 0.5; px = cx + (px - cx) * k; pz = cz + (pz - cz) * k; } } // the balcony is narrower than the 2x2 plot
       const an = u.anim, cd = Math.max(0, (u.cd || 0) - fraction);
       if(an==='walk' && animationTime>0 && !u.tw)vegetation.disturb(px,pz,r.dir,def.mounted||def.siege);
-      if (an==='walk' && py<.08 && r.wakeStride!==Math.floor(r.stride*2)) {
-        r.wakeStride=Math.floor(r.stride*2);
-        terrain.water.splash(px,pz,def.mounted?.045:.023);
+      const foot=Math.floor(r.stride*2);
+      if (an==='walk'&&animationTime>0&&distance>.0001&&r.wakeStride!==undefined&&r.wakeStride!==foot) {
+        if(py<.08)terrain.water.splash(px,pz,def.mounted?.045:.023);
+        if(!def.siege)audio?.footstep(state,px,py,pz,!!def.mounted);
       }
+      r.wakeStride=foot;
       combatMotion(motion, u, def, state.time + fraction, cd);
       px += Math.cos(r.dir) * motion.forward; pz += Math.sin(r.dir) * motion.forward;
       const near=detailMode==='max' || cam.dist<26*lodScale;
@@ -1584,7 +1587,10 @@ export function createRenderer(canvas,forceWebGL=false) {
       } else aT[i] += dt / aDur[i];
       if (aT[i] >= 1) {
         if (aTo[i*3+1] < .35) terrain.water.splash(aTo[i*3],aTo[i*3+2],aKind[i]?.09:.023,aKind[i]?2.1:1);
-        if (aKind[i]) { FX.boulderImpact(aTo[i * 3], aTo[i * 3 + 2]); if (aKind[i] === 2) FX.naphthaBurst(aTo[i * 3], aTo[i * 3 + 1], aTo[i * 3 + 2]); }
+        if (aKind[i]) {
+          audio?.impact(aTo[i*3],aTo[i*3+2],aTo[i*3+1]);
+          FX.boulderImpact(aTo[i * 3], aTo[i * 3 + 2]); if (aKind[i] === 2) FX.naphthaBurst(aTo[i * 3], aTo[i * 3 + 1], aTo[i * 3 + 2]);
+        }
         else FX.arrowLand(aTo[i * 3], aTo[i * 3 + 1], aTo[i * 3 + 2], aStone[i]);
         const l = --aN; if (l !== i) { for (let k = 0; k < 3; k++) { aFrom[i * 3 + k] = aFrom[l * 3 + k]; aTo[i * 3 + k] = aTo[l * 3 + k]; } aT[i] = aT[l]; aDur[i] = aDur[l]; aKind[i] = aKind[l]; aStone[i] = aStone[l]; aTarget[i] = aTarget[l]; aDue[i] = aDue[l]; }
         continue;
@@ -1593,6 +1599,8 @@ export function createRenderer(canvas,forceWebGL=false) {
       const t = aT[i], fx = aFrom[i * 3], fy = aFrom[i * 3 + 1], fz = aFrom[i * 3 + 2], dx = aTo[i * 3] - fx, dy = aTo[i * 3 + 1] - fy, dz = aTo[i * 3 + 2] - fz;
       const len = Math.hypot(dx, dz), arc = aKind[i] ? 1.5 + len * 0.35 : 0.5 + len * 0.16;
       const x = fx + dx * t, y = fy + dy * t + arc * 4 * t * (1 - t), z = fz + dz * t;
+      if(dt>0&&cam.dist<22&&Math.abs(x-cam.x)<6&&Math.abs(z-cam.y)<6)
+        audio?.flyby(state,x,y,z,dx/aDur[i],(dy+4*arc*(1-2*t))/aDur[i],dz/aDur[i],!!aKind[i]);
       if (aKind[i] === 2 && pots) { // yaw toward the target, then end over end
         const j = pots.next(), o = j * 16, M = pots.M, L = len || 1, hx = dx / L, hz = dz / L, c = Math.cos(t * 11), s = Math.sin(t * 11);
         M[o] = -hz; M[o + 1] = 0; M[o + 2] = hx; M[o + 4] = hx * s; M[o + 5] = c; M[o + 6] = hz * s; M[o + 8] = -hx * c; M[o + 9] = s; M[o + 10] = -hz * c;
@@ -2151,6 +2159,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     _dbg: { scene, renderer, post, get sun(){return sun;}, get cascades(){return cascades;}, terrain, vfx, poses, fallen, siegeView, civic, life, atmosphere, regalia,banners,camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
     deviceLost, ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
     setOverlay:createOverlay(scene),
+    setSound(value){audio=value;},
     setEye(value) {
       eye=value;
       if(!eye)photo.cancel();

@@ -6,6 +6,7 @@
     "start": "node tools/serve.mjs",
     "lan": "node tools/serve.mjs --lan",
     "test": "node --test tests/*.test.mjs",
+    "test:audio": "node tools/test-audio.mjs",
     "test:campaign": "node tools/rehearse.mjs",
     "test:rooms": "node tools/test-rooms.mjs && node tools/test-rooms.mjs --tabs"
   },

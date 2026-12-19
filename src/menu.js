@@ -4,6 +4,7 @@ import { AO_MODES, AA_METHODS, LIGHT_PASSES, PROFILES, RESOLUTIONS } from './ren
 import { weatherFx, setWeatherFx, LIGHT, lighting, setLighting, SHUTTERS, MIRAGE, shutterMode, mirageMode, motionPrefs } from './fxprefs.js';
 import { ACTIONS, keyOf, keyName, nameOf, norm, refuse, bind, unbind, resetKeys, keysChanged } from './keys.js';
 import { CHANNELS } from './audio.js';
+import { MIXES } from './acoustics.js';
 import { LORDS, cleanName, cleanCode } from './net.js';
 import { HOUSES, houseId } from './civilizations.js';
 import ICONS from '../assets/icons/buildings.js';
@@ -346,6 +347,18 @@ export function createMenu(app) {
   }
   for (const b of document.querySelectorAll('#optTabs button')) b.onclick = () => setOptTab(b.dataset.t);
   // sound: a switch and a slider for each group
+  for(const mode of MIXES)$('oSpace').add(new Option(mode,mode));
+  $('oSpace').onchange=()=>{
+    const mode=$('oSpace').value;
+    app.audio.setSpatial(mode);
+    $('oNote').textContent={
+      Speakers:'Stereo with echoes, muffled sounds behind walls and a rotating oasis soundscape.',
+      Headphones:'HRTF places nearby sounds around your head. Best with headphones.',
+      Simple:'Basic left and right positioning with fewer audio effects.'
+    }[mode];
+    app.audio.testSpatial();
+  };
+  $('oListen').onclick=()=>app.audio.testSpatial();
   for (const c in CHANNELS) {
     const [label, about, kind] = CHANNELS[c], row = document.createElement('div'); row.className = 'chrow'; row.dataset.c = c;
     row.innerHTML = `<button class="sw" role="switch" aria-label="${label}"><i></i></button><span class="cl"><b>${label}</b>${about ? `<small>${about}</small>` : ''}</span><input type="range" min="0" max="100" aria-label="${label} volume">`;
@@ -356,6 +369,7 @@ export function createMenu(app) {
   }
   function paintRow(row) { const ch = app.audio.channel(row.dataset.c), sw = row.querySelector('.sw'); sw.setAttribute('aria-checked', String(ch.on)); row.classList.toggle('off', !ch.on); return ch; }
   function renderSound() {
+    $('oSpace').value=app.audio.spatial;
     for (const row of document.querySelectorAll('.chrow')) { const ch = paintRow(row); row.querySelector('input').value = ch.on ? Math.round(ch.v * 100) : 0; }
     const v = app.audio.volumes; $('oSfx').value = Math.round(v.sfx * 100); $('oMusic').value = Math.round(v.music * 100); $('oVoice').value = Math.round(v.voice * 100);
     $('oMute').textContent = app.audio.muted ? 'All sound: off' : 'All sound: on'; $('opt-sound').classList.toggle('muted', app.audio.muted);
