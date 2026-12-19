@@ -435,6 +435,34 @@ export const isWalkable = (state, x, y, owner = PLAYER) => tileCost(state, Math.
 // Returns array of [x+0.5, y+0.5] points excluding the start tile ([] if already there), or null if unreachable.
 const _g = new Float32Array(MAP_W * MAP_H), _from = new Int32Array(MAP_W * MAP_H), _stamp = new Uint32Array(MAP_W * MAP_H), _closed = new Uint32Array(MAP_W * MAP_H);
 let _run = 0;
+// A reusable binary heap per execution thread. Keep f in double precision
+// and break ties exactly as in the original solver so recordings still agree.
+let scores=new Float64Array(1024), cells=new Uint32Array(1024), used=0;
+function push(f,i){
+  if(used===scores.length){
+    const s=new Float64Array(used*2), c=new Uint32Array(used*2);
+    s.set(scores); c.set(cells); scores=s; cells=c;
+  }
+  let k=used++;
+  while(k>0){
+    const p=(k-1)>>1;
+    if(scores[p]<=f)break;
+    scores[k]=scores[p]; cells[k]=cells[p]; k=p;
+  }
+  scores[k]=f; cells[k]=i;
+}
+function pop(){
+  const first=cells[0], f=scores[--used], i=cells[used];
+  let p=0;
+  while(p*2+1<used){
+    let k=p*2+1;
+    if(k+1<used && scores[k+1]<scores[k])k++;
+    if(scores[k]>=f)break;
+    scores[p]=scores[k]; cells[p]=cells[k]; p=k;
+  }
+  scores[p]=f; cells[p]=i;
+  return first;
+}
 export function findPath(state, sx, sy, tx, ty, opts = {}) {
   const owner = opts.owner ?? PLAYER, breach = !!opts.breach, b = opts.building, climb = !!opts.climb;
   sx = Math.floor(sx); sy = Math.floor(sy); tx = Math.floor(tx); ty = Math.floor(ty);
@@ -449,13 +477,11 @@ export function findPath(state, sx, sy, tx, ty, opts = {}) {
   const roads = opts.porter && state.roadOwners?.[owner];
   const lower = roads ? 1 / 1.35 : 1;
   const hx = (x, y) => { const dx = Math.max(x0 - x, 0, x - x1), dy = Math.max(y0 - y, 0, y - y1); return lower * (Math.max(dx, dy) + 0.414 * Math.min(dx, dy)); };
-  _run++;
-  const heap = []; // [f, index]
-  const push = (f, i) => { heap.push([f, i]); let c = heap.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
-  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let p = 0; for (;;) { let l = 2 * p + 1, r = l + 1, m = p; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === p) break; [heap[p], heap[m]] = [heap[m], heap[p]]; p = m; } } return top; };
+  if(++_run>0xffffffff){ _stamp.fill(0); _closed.fill(0); _run=1; }
+  used=0;
   const si = idx(sx, sy); _g[si] = 0; _from[si] = -1; _stamp[si] = _run; push(hx(sx, sy), si);
-  while (heap.length) {
-    const [, ci] = pop(); if (_closed[ci] === _run) continue; _closed[ci] = _run;
+  while (used) {
+    const ci = pop(); if (_closed[ci] === _run) continue; _closed[ci] = _run;
     const cx = ci % MAP_W, cy = (ci / MAP_W) | 0;
     if (isGoal(cx, cy)) { const out = []; let i = ci; while (i !== si && i !== -1) { out.push([i % MAP_W + 0.5, ((i / MAP_W) | 0) + 0.5]); i = _from[i]; } return out.reverse(); }
     const pavement = roads && state.buildings.get(state.map.occ[ci]);
