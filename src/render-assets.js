@@ -318,7 +318,7 @@ export const WIND = uniform(0); // the cloth clock (render.js advances WIND.valu
 // Each building GLB carries a per-vertex _SWAY (tools/add-sway.mjs): banners, flags and awnings wave (refreshNodes)
 function clothShader(mat) { mat.userData.cloth = true; refreshNodes(mat); }
 
-function prepare(type, gltf) {
+async function prepare(type, gltf) {
   const spec = SPECS[type];
   let mesh = null; const found = {}, partNames = new Set((spec.parts || []).map((p) => p.node)); gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse((o) => {
@@ -366,7 +366,7 @@ function prepare(type, gltf) {
   const enemy = base.clone(); if (base.map) teamSwap(enemy);
   if (geo.getAttribute('_sway')) { clothShader(base); clothShader(enemy); for (const p of parts) if (!p.geo.getAttribute('_sway')) p.geo.setAttribute('_sway', geo.getAttribute('_sway')); }
   if(type==='chaikhana')parts.push(fitCanopy(geo,WIND));
-  if(type==='observatory')parts.push(...fitObservatory(geo));
+  if(type==='observatory')parts.push(...await fitObservatory(geo,fromBase64,WIND));
   const height = geo.boundingBox.max.y;
   const smoke = (spec.smoke || []).map(([x, y, z, kind]) => { // chimney mouths, in the placed model's local space
     const v = new THREE.Vector3(x, y, z); if (spec.yaw) v.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw);
@@ -846,8 +846,8 @@ function parseModule(loader, url, onGltf, label) {
   return fetch(source).then(async response=>{
     if(!response.ok)throw Error('HTTP '+response.status);
     const bytes=native?await response.arrayBuffer():fromBase64(unwrapModel(await response.text())).buffer;
-    return new Promise((res,rej)=>loader.parse(bytes,'',g=>{
-      try {onGltf(g);res(true);} catch(e){rej(e);}
+    return new Promise((res,rej)=>loader.parse(bytes,'',async g=>{
+      try {await onGltf(g);res(true);} catch(e){rej(e);}
     },rej));
   }).catch(e=>{console.warn('Model unavailable',label,e);return false;});
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import { DECK, deckGeometry, observatoryShell, timuridGeometry } from '../src/observatory-deck.js';
+import { DECK, deckGeometry, observatoryShell, timuridGeometry, observatoryBanner } from '../src/observatory-deck.js';
 import { awningGeometry } from '../src/pavilion.js';
 
 function finite(g){
@@ -95,5 +95,60 @@ test('the build shelf uses transparent 256-pixel studio renders of both terraces
     assert.ok(path.endsWith('/architecture/'+name+'.webp'));
     const img=await sharp(path).metadata();
     assert.deepEqual([img.width,img.height,img.hasAlpha],[256,256,true]);
+  }
+});
+
+test('the baked roof kit preserves UV charts, pivots, normals and bounded far geometry',async()=>{
+  const [{instruments},{instrumentParts}]=await Promise.all([
+    import('../tools/instrument-kit.mjs'),import('../src/instrument-pack.js')
+  ]);
+  const parts=await instrumentParts(data=>Buffer.from(data,'base64'));
+  assert.deepEqual(parts.map(p=>p.node),['furniture','armillary','globe']);
+  const size=[];
+  for(const level of [0,1,2]){
+    const source=instruments(level);
+    let tris=0;
+    for(const sp of parts){
+      const obj=source[sp.node],g=sp.lods[level];
+      finite(g);
+      tris+=g.index.count/3;
+      assert.deepEqual(sp.pivot.toArray(),obj.pivot.toArray());
+      if(sp.axis){
+        assert.ok(Math.abs(sp.axis.length()-1)<1e-6);
+        assert.equal(sp.motion,'sidereal');
+        assert.ok(sp.pivot.y-g.boundingSphere.radius>DECK.height);
+      }else assert.ok(Math.abs(g.boundingBox.min.y-DECK.height)<.003);
+      assert.equal(g.index.count,obj.geo.index.count);
+      for(const [name,scale] of [['position',8192],['uv',65535],['_finish',255]]){
+        const arr=g.attributes[name].array,prev=obj.geo.attributes[name].array;
+        assert.ok(arr.every((p,i)=>Math.abs(p-prev[i])<.51/scale));
+      }
+      assert.ok(g.attributes._shelter.array.every(v=>v>=.3&&v<=1));
+      assert.ok(g.attributes.uv.array.every(v=>v>0&&v<1));
+      const n=g.attributes.normal;
+      for(let i=0;i<n.count;i++)assert.ok(Math.abs(Math.hypot(n.getX(i),n.getY(i),n.getZ(i))-1)<1e-6);
+    }
+    size.push(tris);
+  }
+  assert.ok(size[0]<23000&&size[1]<size[0]/3&&size[2]<1900);
+  const texture=await sharp(new URL('../assets/materials/star-atlas.webp',import.meta.url).pathname).metadata();
+  assert.deepEqual([texture.width,texture.height],[2048,2048]);
+});
+
+test('the hanging standard shares its crossbar and keeps a pointed hem at all levels',()=>{
+  let triangles=Infinity;
+  for(const level of [0,1,2]){
+    const g=observatoryBanner(level);
+    finite(g);
+    const {position:p,uv}=g.attributes;
+    let centre=0,corner=0;
+    for(let i=0;i<p.count;i++){
+      if(!uv.getY(i))assert.ok(Math.abs(p.getY(i)-DECK.height-.945)<1e-5);
+      if(uv.getY(i)===1&&uv.getX(i)===.5)centre=p.getY(i);
+      if(uv.getY(i)===1&&uv.getX(i)===0)corner=p.getY(i);
+    }
+    assert.ok(centre>DECK.height&&corner-centre>.14);
+    assert.ok(g.index.count<triangles);
+    triangles=g.index.count;
   }
 });

@@ -165,3 +165,52 @@ export function timuridGeometry(level=0){
   geo.setIndex(indices);geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere();
   return geo;
 }
+
+// These sets of loose parts are separate components of the source file.
+// Require the whole triangle inside the surveyed volume. Keep the meridian,
+// stone parapet and original fabric if any piece has changed.
+const pieces=[
+  [-1.35,-.59,.02,.77,2868],
+  [-.405,-.061,-.9,-.22,1031],
+  [-.38,.09,.53,1.04,276],
+  [-.06,.36,.1,.52,1190],
+  [-1.28,-1,-1.04,-.4,924]
+];
+export function liftInstruments(g){
+  const p=g.attributes.position,t=g.index.array;
+  const kept=[],removed=pieces.map(()=>0);
+  const within=(a,x,X,z,Z)=>p.getY(a)>2.14&&p.getX(a)>x&&p.getX(a)<X&&p.getZ(a)>z&&p.getZ(a)<Z;
+  for(let i=0;i<t.length;i+=3){
+    const a=t[i],b=t[i+1],c=t[i+2];
+    let group=-1;
+    if(p.getY(a)>2.14)for(let k=0;k<pieces.length;k++){
+      const [x,X,z,Z]=pieces[k];
+      if(within(a,x,X,z,Z)&&within(b,x,X,z,Z)&&within(c,x,X,z,Z)){group=k;break;}
+    }
+    if(group<0)kept.push(a,b,c);
+    else removed[group]++;
+  }
+  if(removed.some((n,k)=>n!==pieces[k][4]))return null;
+  g.setIndex(kept);
+  return removed;
+}
+
+export function observatoryBanner(level){
+  const cols=[18,10,4][level],rows=[22,10,4][level];
+  const p=[],t=[],uv=[];
+  for(let i=0;i<=rows;i++)for(let j=0;j<=cols;j++){
+    const u=j/cols,v=i/rows;
+    const drape=.008*Math.sin(u*Math.PI*5)*Math.sin(v*Math.PI*.85)+v*.006;
+    p.push(-1.128+.12*u+drape,DECK.height+.945-v*(.641+.151*(1-2*Math.abs(u-.5))),-.502-.448*u);
+    uv.push(u,v);
+    if(i&&j){
+      const d=p.length/3-1,c=d-1,b=d-cols-1,a=b-1;
+      t.push(a,c,b,b,c,d);
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geo.setIndex(t);geo.computeVertexNormals();geo.computeBoundingSphere();geo.computeBoundingBox();
+  return geo;
+}

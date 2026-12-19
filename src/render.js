@@ -955,7 +955,11 @@ export function createRenderer(canvas,forceWebGL=false) {
       const busy = b.owner !== PLAYER ? true : def.workers ? !!(b.worker && state.units.has(b.worker)) : true; // enemy and worker-less buildings always run
       for (const p of rec.parts) {
         const sp = p.sp, m = p.m;
-        if (sp.motion === 'spin') { // ease between full speed (staffed) and a slow drift
+        if (sp.motion === 'sidereal') {
+          // A revolution per simulated day. Replays and saves resume the
+          // same phase even if the observatory model loaded much later.
+          m.quaternion.setFromAxisAngle(sp.axis,-(state.time+4)*Math.PI/180);
+        } else if (sp.motion === 'spin') { // ease between full speed (staffed) and a slow drift
           p.rate += ((busy ? 1 : 0.2) * sp.speed - p.rate) * Math.min(1, dt * 0.8); p.t += p.rate * dt;
           m.quaternion.setFromAxisAngle(sp.axis, p.t);
         } else if (sp.motion === 'slide') { // there and back along the rails while staffed, parked otherwise

@@ -53,16 +53,18 @@ try{
     assert.equal(final.buildings,46);
     console.log('Complete set and one dynastic landmark',final);
     const roof=await page.evaluate(async()=>{
-      const [deck,walls]=A.getModel('observatory').parts;
+      const [deck,walls,stand,rings,globe]=A.getModel('observatory').parts;
       const [cloth]=A.getModel('chaikhana').parts;
       await deck.ready;
       const preview=deck.resolution();
       await A.finishBuildings(new Map([[0,{b:{type:'observatory'}}],[1,{b:{type:'ulughbeg'}}]]));
       const [other]=A.getModel('ulughbeg').parts;
       return {survey:deck.survey,preview,full:deck.resolution(),shared:deck.refine()===other.refine(),
+        replaced:stand.replaced,moving:[rings.motion,globe.motion],
         wallLayers:walls.lods.length,clothLayers:cloth.lods.length};
     });
-    assert.deepEqual(roof,{survey:{fan:51,overhang:4},preview:1024,full:4096,shared:true,wallLayers:3,clothLayers:3});
+    assert.deepEqual(roof,{survey:{fan:51,overhang:4},preview:1024,full:4096,shared:true,
+      replaced:[2868,1031,276,1190,924],moving:['sidereal','sidereal'],wallLayers:3,clothLayers:3});
     console.log('Fitted roofs',roof);
   }
   assert.deepEqual(await page.evaluate(()=>A.modelStats().failed),[]);
