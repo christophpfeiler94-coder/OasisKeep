@@ -1,3 +1,5 @@
+import { components } from './planning.js';
+import { plannedPath as findPath, anticipate, preparedComponents } from './planner.js';
 import { readySite } from './civilizations.js';
 import { sap, stepSiege, tendEngine, consumeRound } from './siege.js';
 import { advanceRun, bearingOffset, breakCheck, canCharge, gainExperience, guard, moveSpeed, rankOf, readLine, shockLine, stepReadiness, strikePower } from './tactics.js';
@@ -8,7 +10,7 @@ import { declined } from './config.js';
 // Pure sim module (node-safe, deterministic). Private data lives in state.mil and in extra fields on non-peasant units.
 import { IRR } from './irrigation.js';
 import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, dmgVs, FORT_DMG, KEEP_DMG, GATE_DMG, TRAMPLE, TREBUCHET, TOWER_RANGE_BONUS, TOWER_DAMAGE_TAKEN, WATCHTOWER_RANGE_BONUS, TOWERS, GARRISON, HEAL, DERVISH, COMBAT, SIEGE_SHOT, TREB_MOUNTS, GATES, WALL_RANGE_BONUS, WALL_DAMAGE_TAKEN, MERC_COST, SIEGE_COST, SIEGE_CREW, TREB_CREW, RESEARCH, MONUMENTS } from './defs.js';
-import { rand, idx, inBounds, pushMsg, emit, evictUnits, canAfford, pay, placeBuilding, damageBuilding, removeBuilding, buildingAt, spawnUnit, removeUnit, damageUnit, tileCost, tileLevel, findPath, canClimb, foe, ally, rlvl, isHuman, joyOf, asHuman } from './core.js';
+import { rand, idx, inBounds, pushMsg, emit, evictUnits, canAfford, pay, placeBuilding, damageBuilding, removeBuilding, buildingAt, spawnUnit, removeUnit, damageUnit, tileCost, tileLevel, canClimb, foe, ally, rlvl, isHuman, joyOf, asHuman } from './core.js';
 import { lordName } from './enemy-ai.js';
 import { ignite, naphthaHit, FIRE, FLAMMABLE, TORCH, canBurn, FEAR, DESERT, storming } from './realm.js';
 
@@ -89,30 +91,10 @@ function getComp(state, owner, climb = true) {
   const m = state.mil, key = owner + (climb ? 0 : MAX_LORDS);
   const comp = m.comp[key] ||= new Int16Array(MAP_W * MAP_H);
   if (m.compNav[key] === state.navVersion) return comp;
-  m.compNav[key] = state.navVersion; comp.fill(0);
-  let c = 0; const stack = [];
-  function visit(i, x, y, nx, ny) {
-    if (comp[i] || !walk(state, nx, ny, owner, climb) || (climb && !canClimb(state, x, y, nx, ny, owner))) return;
-    comp[i] = c; stack.push(i);
-  }
-  for (let s = 0; s < comp.length; s++) {
-    if (comp[s] || !walk(state, s % MAP_W, (s / MAP_W) | 0, owner, climb)) continue;
-    c++; comp[s] = c; stack.push(s);
-    while (stack.length) {
-      const i = stack.pop(), x = i % MAP_W, y = (i / MAP_W) | 0;
-      if (x > 0) visit(i - 1, x, y, x - 1, y);
-      if (x < MAP_W - 1) visit(i + 1, x, y, x + 1, y);
-      if (y > 0) visit(i - MAP_W, x, y, x, y - 1);
-      if (y < MAP_H - 1) visit(i + MAP_W, x, y, x, y + 1);
-      // The A* solver permits a 45-degree step along joined wall walks.
-      if (climb && state.map.occ[i] && tileLevel(state, x, y, owner) === 2) {
-        for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
-          if (tileLevel(state, x + dx, y + dy, owner) === 2) visit(i + dx + dy * MAP_W, x, y, x + dx, y + dy);
-        }
-      }
-    }
-  }
-  return comp;
+  m.compNav[key] = state.navVersion;
+  const ready=preparedComponents(state,owner,climb);
+  if(ready){comp.set(ready); return comp;}
+  return components(state,owner,climb,comp);
 }
 // component of a tile, or of a 4-neighbour if the tile itself is blocked (unit standing in a freshly built wall etc.)
 function compNear(comp, x, y) {
@@ -252,7 +234,10 @@ function goTo(state, mil, u, dt, gx, gy, key, adjacent, speed) {
   if (!u.path) {
     if (u.direct) { if (stepToward(state, u, gx, gy, speed * dt)) return 0; u.direct = false; }
     if (!canReachTile(state, u.owner, u.x, u.y, gx, gy, adjacent, climbs(u))) return -1;
-    if (mil.budget <= 0 || state.time < u.repT) return 0;
+    if (mil.budget <= 0 || state.time < u.repT) {
+      if (state.time + .2 >= u.repT) anticipate(state,u.x,u.y,gx,gy,{owner:u.owner,adjacent,climb:climbs(u)});
+      return 0;
+    }
     mil.budget--; u.repT = state.time + 0.6 + (u.id % 5) * 0.05;
     const p = findPath(state, u.x, u.y, gx, gy, { owner: u.owner, adjacent, climb: climbs(u) });
     if (!p || !p.length) return -1;
@@ -270,7 +255,10 @@ function getRoute(state, mil, u, b) {
   if (mil.routeNav !== state.navVersion) { mil.routes.clear(); mil.routeNav = state.navVersion; }
   const key = (u.owner * 100000 + b.id) * 4096 + (climbs(u) ? 2048 : 0) + ((u.x / 3) | 0) + ((u.y / 3) | 0) * 43; // 43 x 43 cells of 3 tiles on the 128-tile map; climbers and engines route differently
   let r = mil.routes.get(key); if (r) return r;
-  if (mil.budget <= 0) return null;
+  if (mil.budget <= 0) {
+    anticipate(state,u.x,u.y,0,0,{owner:u.owner,building:b,climb:climbs(u)});
+    return null;
+  }
   mil.budget--;
   r = computeRoute(state, u.owner, u.x, u.y, b, climbs(u));
   mil.routes.set(key, r);
@@ -741,7 +729,10 @@ function engageBuilding(state, mil, u, def, dt) {
   if (def.ranged && onTower(state, u) && !isHuman(state, u.owner)) return;
   const key = 2000000 + goal.id;
   if (u.pk !== key) {
-    if (state.time < u.repT) return;
+    if (state.time < u.repT) {
+      if (state.time+.2>=u.repT) anticipate(state,u.x,u.y,0,0,{owner:u.owner,building:goal,climb:climbs(u)});
+      return;
+    }
     const r = getRoute(state, mil, u, goal);
     if (!r) return;
     if (r.fail) { u.repT = state.time + 2; if (goal !== ob) u.alt = 0; return; }

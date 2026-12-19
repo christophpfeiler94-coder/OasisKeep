@@ -1,12 +1,12 @@
+import { chooseScout, SUPPLIES } from './planning.js';
+import { plannedPath as findPath, plannedAttack } from './planner.js';
 // Information about enemy armies comes from the ground. Keep coordinates are
 // public, but a building report is a snapshot, not a live reference.
-import { UNITS, PLAYER, TOWERS, GATES } from './defs.js';
-import { findPath, tileCost, foesOf, foe, pushMsg, alive } from './core.js';
+import { PLAYER, TOWERS, GATES } from './defs.js';
+import { tileCost, foesOf, foe, pushMsg, alive } from './core.js';
 import { hypot, sq } from './dmath.js';
 import { orderMove, lordMil } from './military.js';
 
-const SUPPLIES = { well: 14, reservoir: 13, aqueduct: 6, granary: 11, stockpile: 9, wheatfarm: 8,
-  datefarm: 8, goatfarm: 8, mill: 7, bakery: 8, woodcutter: 6, market: 8, armoury: 10, blacksmith: 10, siegeworks: 11 };
 const fort = type => type==='wall' || GATES[type] || TOWERS[type];
 const distance = (a,b) => hypot(a.x-b.x,a.y-b.y);
 const noReport = { troops: [], sites: [], walls: 0 };
@@ -82,12 +82,9 @@ export function patrol(s,ai,name) {
     return;
   }
   if (s.time<(ai.nextPatrol ?? 67+ai.owner*7) || ai.raid || ai.status==='massing' || ai.hold || ai.home.length<3) return;
-  const choices=foesOf(s,ai.owner);
-  if (!choices.length) return;
-  const target=choices.includes(ai.focus)?ai.focus:choices[(ai.scouts||0)%choices.length];
-  const u=ai.home.map(id=>s.units.get(id)).filter(v=>v && !v.routUntil && !v.board && v.hp>.75*v.maxHp &&
-    ['horsearcher','spearman','camelknight','archer'].includes(v.kind)).sort((a,b)=>UNITS[b.kind].speed-UNITS[a.kind].speed || a.id-b.id)[0];
-  if (!u) return;
+  const scout=chooseScout(s,ai);
+  if(!scout)return;
+  const {u,target}=scout;
   const point=lookout(s,u,target);
   ai.nextPatrol=s.time+30;
   if (!point) return;
@@ -101,30 +98,4 @@ export function patrol(s,ai,name) {
 
 // Choose one vulnerable stretch of wall or an exposed supply chain. A stale
 // report can lead to a bad decision, and the army must adapt on arrival.
-export function planAttack(s,ai) {
-  const known=report(ai,ai.target), home=s.lords[ai.owner], keep=s.lords[ai.target];
-  let weak=null, prize=null, weakest=Infinity, richest=0;
-  let bows=0, riders=0;
-  for (const u of known.troops) {
-    if (UNITS[u.kind].ranged) bows++;
-    if (UNITS[u.kind].mounted) riders++;
-  }
-  for (const b of known.sites) {
-    let guards=0;
-    for (const u of known.troops) if (distance(u,b)<9) guards+=UNITS[u.kind].ranged?2:1;
-    for (const t of known.sites) if (TOWERS[t.type] && distance(t,b)<8) guards+=2;
-    const detour=Math.max(0,distance(b,home)+distance(b,keep)-distance(home,keep));
-    if (b.type==='wall' || GATES[b.type]) {
-      const cost=.018*b.hp + 1.8*guards + .6*detour + (GATES[b.type]?-2:0);
-      if (cost<weakest) { weakest=cost; weak=b; }
-    } else if (SUPPLIES[b.type]) {
-      const profit=SUPPLIES[b.type]-guards*1.6-.28*detour+(1-b.hp/b.max)*3;
-      if (profit>richest) { richest=profit; prize=b; }
-    }
-  }
-  const raid=prize && (ai.policy===3 && ai.attacks%3!==2 || ai.policy===2 && !ai.attacks ||
-    ai.retreats && ai.attacks%2 && richest>6);
-  const breach=!raid && weak && (known.walls>=5 || weak.hp<.65*weak.max);
-  const formation=raid?'wedge':riders>bows && riders>=3?'pike':bows>=3?'shield':breach?'deep':'line';
-  return {strategy:raid?'raid':breach?'breach':'advance', objective:raid?prize.id:breach?weak.id:0, formation};
-}
+export const planAttack=plannedAttack;

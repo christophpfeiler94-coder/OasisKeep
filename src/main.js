@@ -8,6 +8,7 @@ import { placeBuilding, recruit, orderMove, orderAttack } from './orders.js';
 import { newGame } from './game.js';
 import { recordBattle, STEP } from './journal.js';
 import { tick } from './battle.js';
+import { createPlanner } from './planner.js';
 import { replayControls } from './ui-replay.js';
 import { createRenderer } from './render.js';
 import { graphicsChoice, webGLFirst, graphicsRecovery } from './graphics-api.js';
@@ -43,6 +44,7 @@ async function boot() {
   try {sk=setupOf(JSON.parse(localStorage.getItem('oasiskeep.skirmish')),savedDiff);}catch{/* invalid or unavailable local storage */}
   const skGame=seed=>recordBattle(newGame(seed,sk.rivals,gameOptions(sk)),{mode:'skirmish',seed,setup:sk});
   const app = {
+    planner:createPlanner(),
     diff: savedDiff, skirmish: sk, state: skGame(firstSeed), seed: firstSeed, R, ui: null, input: null, audio: createAudio(),
     speed: 1, lastSpeed: 1, started: false, helpOpen: false, helpFrom: null, realmOpen: false, ended: false, screen: null, mission: null, menu: null,
     mode: { kind: 'select' }, sel: { units: new Set(), building: 0 },
@@ -269,6 +271,7 @@ async function boot() {
       if (!cinema) { cinema = true; Object.assign(R.cam, { pitch: 0.6, dist: 60 }); R.lookAt(MAP_W / 2, MAP_H / 2 + 1); }
       R.cam.yaw += real * 0.035;
     }
+    if(pace || s.over)app.planner.frame(s);
     guard('input', () => app.photo.active ? app.photo.frame(real) : app.input.frame(real));
     guard('render', () => R.frame(s, !pace || s.over ? 0 : real * Math.min(2, pace), real, app.replay.active ? app.replay.fraction : online ? app.net.battle.acc : acc));
     uiT += real; if (uiT > 0.15) { uiT = 0; guard('ui', () => { app.ui.update(); app.menu.updateHUD(); app.audio.frame(s, R.cam, s.over ? 0 : pace); app.lord.tick(s); }); }
