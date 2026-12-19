@@ -1,4 +1,4 @@
-import { fitObservatory, fitTimurid } from './observatory.js';
+import { createObservatory, fitObservatory, fitTimurid } from './observatory.js';
 import { fitCanopy } from './textiles.js';
 import { modelStream, unwrapModel } from './model-stream.js';
 import { rigRider } from './rider-rig.js';
@@ -76,7 +76,7 @@ const SPECS = {
   shahizinda: { file: 'shahizinda', fit: 5.88 }, // Shah-i-Zinda (Tripo, retopologised by Chris)
   // Ark of Bukhara (Tripo): the keep once upgraded to the Ark Citadel (b.ark), on the keep's 3x3 plot, its mound spilling a little past it
   arkkeep:   { file: 'ark',       fit: 7.5, platform: 0.47 }, // 2.5x the keep, on the 7x7 plot it takes when upgraded
-  observatory: { file: 'observatory', fit: 3.92 }, // Ulugh Beg-style observatory (Meshy, Chris)
+  observatory: { file: 'observatory', fit: 3.92 }, // Original fallback for the purpose-built observatory
   kalyan:    { file: 'kalyan',    fit: 5.88 }, // Kalyan Minaret, Bukhara (Tripo)
   madrasa:   { file: 'madrasa',   fit: 7.84 }, // Mir-i-Arab Madrasa, Bukhara (Tripo)
   cathedral: { file: 'cathedral', fit: 5.88 }, // oasis cathedral (Tripo, from Chris's ChatGPT concept)
@@ -899,7 +899,11 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
   if (renderer) { try { loader.setKTX2Loader(await ktx2Loader(renderer, baseUrl)); } catch (e) { console.warn('KTX2 transcoder unavailable', e); } }
   const unitJob = (kind) => parseModule(loader, baseUrl + UNIT_SPECS[kind].file + '.js', (g) => prepareUnit(kind, g), kind);
   const buildingJob = async type => {
-    const ok=await parseModule(loader,baseUrl+SPECS[type].file+'.js',g=>prepare(type,g),type);
+    if(type==='observatory'){
+      try {models[type]=await createObservatory(fromBase64,WIND);}
+      catch(e){console.warn('Using the original observatory',e);}
+    }
+    const ok=!!models[type]||await parseModule(loader,baseUrl+SPECS[type].file+'.js',g=>prepare(type,g),type);
     if(ok&&models[type]&&onMore){
       try {onMore(type);} catch(e){console.warn('onMore',e);}
     }

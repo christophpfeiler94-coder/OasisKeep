@@ -40,6 +40,22 @@ try{
   assert.equal(selected.requests-start.requests,3);
   assert.equal(selected.buildings,9);
   console.log('Selected buildings',selected);
+  if(wrapped&&!full){
+    // Older static caches can contain the base model and none of the new
+    // mesh. Keep its surveyed replacement roof in that case as well.
+    await ctx.route('**/assets/models/arcade.js',route=>route.fulfill({
+      contentType:'text/javascript',body:'throw Error("Simulated absent arcade");'
+    }));
+    await page.evaluate(()=>A.wantModel('observatory'));
+    await wait(()=>A.getModel('observatory')?.lods);
+    const restored=await page.evaluate(async()=>{
+      const [deck,walls,stand]=A.getModel('observatory').parts;
+      await deck.ready;
+      return {survey:deck.survey,replaced:stand.replaced,layers:walls.lods.length,resolution:deck.resolution()};
+    });
+    assert.deepEqual(restored,{survey:{fan:51,overhang:4},replaced:[2868,1031,276,1190,924],layers:3,resolution:1024});
+    console.log('Recovered original tower',restored);
+  }
   if(full){
     await page.evaluate(()=>A.preloadBuildings());
     await wait(()=>{
@@ -53,18 +69,22 @@ try{
     assert.equal(final.buildings,46);
     console.log('Complete set and one dynastic landmark',final);
     const roof=await page.evaluate(async()=>{
-      const [deck,walls,stand,rings,globe]=A.getModel('observatory').parts;
+      const tower=A.getModel('observatory');
+      const [deck,stand,rings,globe]=tower.parts;
       const [cloth]=A.getModel('chaikhana').parts;
       await deck.ready;
-      const preview=deck.resolution();
+      const sizes=()=>[deck.resolution(),deck.facadeResolution(),deck.reliefResolution()];
+      const preview=sizes();
       await A.finishBuildings(new Map([[0,{b:{type:'observatory'}}],[1,{b:{type:'ulughbeg'}}]]));
       const [other]=A.getModel('ulughbeg').parts;
-      return {survey:deck.survey,preview,full:deck.resolution(),shared:deck.refine()===other.refine(),
-        replaced:stand.replaced,moving:[rings.motion,globe.motion],
-        wallLayers:walls.lods.length,clothLayers:cloth.lods.length};
+      const downloads=performance.getEntriesByType('resource').map(e=>new URL(e.name).pathname);
+      return {preview,full:sizes(),shared:deck.mat[0].colorNode===other.mat[0].colorNode,
+        moving:[rings.motion,globe.motion],wallLayers:tower.lods.length,clothLayers:cloth.lods.length,
+        furniture:stand.node,legacy:downloads.some(v=>/models\/observatory\.(glb|js)$/.test(v)),
+        roofs:downloads.filter(v=>v.endsWith('/materials/observatory.webp')).length};
     });
-    assert.deepEqual(roof,{survey:{fan:51,overhang:4},preview:1024,full:4096,shared:true,
-      replaced:[2868,1031,276,1190,924],moving:['sidereal','sidereal'],wallLayers:3,clothLayers:3});
+    assert.deepEqual(roof,{preview:[1024,1024,512],full:[4096,4096,2048],shared:true,
+      moving:['sidereal','sidereal'],wallLayers:3,clothLayers:3,furniture:'furniture',legacy:false,roofs:1});
     console.log('Fitted roofs',roof);
   }
   assert.deepEqual(await page.evaluate(()=>A.modelStats().failed),[]);
