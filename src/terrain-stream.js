@@ -4,7 +4,7 @@ import { MAP_W, MAP_H } from './defs.js';
 import { textureBudget, textureRequests, TERRAIN_LAYERS } from './render-quality.js';
 import { heightLayer } from './height-layer.js';
 
-const fallback={sand:[204,160,107],grass:[111,131,62],rock:[168,122,80],mud:[126,92,62],
+const fallback={sand:[204,160,107],grass:[95,101,31],rock:[168,122,80],mud:[126,92,62],
   water:[156,139,112],road:[189,142,90],wadi:[184,135,88],farm:[119,77,43]};
 const filepath=(name,suffix)=>new URL('../assets/materials/'+name+suffix+'.webp',import.meta.url).href;
 const SIDE=512;

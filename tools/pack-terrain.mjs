@@ -3,6 +3,7 @@
 // from the Work Mode handoff. Never modifies the input directory.
 import sharp from 'sharp';
 import { periodic } from './periodic.mjs';
+import { meadowNormals } from './grass.mjs';
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
@@ -47,7 +48,10 @@ async function bake(file,id,stem,palette,isScan) {
     source.width<256 || source.pages>1) throw Error('Expected a single square texture at least 256 px wide: '+file);
   const n=Math.min(source.width,stem==='sand'?4096:2048);
   const rgb=await sample(file,n);
-  const {data,size}=isScan?{data:rgb,size:n}:periodic(rgb,n);
+  const clover=stem==='grass'&&file==='ref_grass.jpg';
+  // The replacement is already periodic. Decode and pack the whole tile
+  // losslessly, without any overlap cuts, colour matching or resynthesis.
+  const {data,size}=isScan||clover?{data:rgb,size:n}:periodic(rgb,n);
   const mean=[0,0,0];
   for(let i=0;i<data.length;i+=3)for(let k=0;k<3;k++)mean[k]+=data[i+k];
   for(let k=0;k<3;k++)mean[k]/=size*size;
@@ -61,8 +65,9 @@ async function bake(file,id,stem,palette,isScan) {
   const albedo=sharp(data,{raw:{width:size,height:size,channels:3}});
   const hero=composite?sharp(await fineSand(data,size),{raw:{width:full,height:full,channels:3}}):albedo;
 
-  for(const [suffix,side,q] of [['-small',Math.min(size,512),84],['',full,composite?87:93]]) {
-    await (suffix?albedo:hero).clone().resize(side,side).webp({quality:q,effort:5,smartSubsample:true}).toFile(join(out,stem+suffix+'.webp'));
+  for(const [suffix,side,q] of [['-small',Math.min(size,512),clover?92:84],['',full,composite?87:93]]) {
+    const settings=clover&&!suffix?{lossless:true,effort:6}:{quality:q,effort:5,smartSubsample:true};
+    await (suffix?albedo:hero).clone().resize(side,side).webp(settings).toFile(join(out,stem+suffix+'.webp'));
   }
   // Store signed X/Y normal, roughness and cavity in a single RGBA tile.
   // Alpha is losslessly compressed by the WebP encoder.
@@ -74,6 +79,9 @@ async function bake(file,id,stem,palette,isScan) {
       relief[4*i]=normal[3*i];relief[4*i+1]=normal[3*i+1];
       relief[4*i+2]=arm[3*i+1];relief[4*i+3]=Math.max(1,arm[3*i]);
     }
+  } else if(clover){
+    const data=await albedo.clone().resize(m,m).raw().toBuffer();
+    meadowNormals(data,m).copy(relief);
   } else {
     // Conservative luminance-derived detail when no measured normals exist.
     const h=await albedo.clone().resize(m,m).greyscale().blur(.62).raw().toBuffer();
@@ -91,6 +99,7 @@ async function bake(file,id,stem,palette,isScan) {
     .toFile(join(out,stem+'-surface.webp'));
   const credit=isScan?'https://polyhaven.com/a/'+id:'Oasis Keep supplied material';
   const info={name:stem,size:full,credit,source:file,sourceWidth:source.width,sha256:await signature(join(dir,file))};
+  if(clover){info.canopy='clover';info.lossless=true;}
   if(composite){
     info.grain='https://polyhaven.com/a/sand_03';
     info.grainSHA256=await signature(grain);
@@ -100,7 +109,8 @@ async function bake(file,id,stem,palette,isScan) {
 }
 let count=0;
 for(const [stem,[id,palette]] of Object.entries(sources)) {
-  const custom=files.find(f=>new RegExp('^'+stem+'[.](png|jpe?g|webp)$','i').test(f));
+  const custom=stem==='grass'&&files.includes('ref_grass.jpg')?'ref_grass.jpg':
+    files.find(f=>new RegExp('^'+stem+'[.](png|jpe?g|webp)$','i').test(f));
   const file=custom||[id+'_diff_4k.jpg',id+'_diff_2k.jpg'].find(f=>files.includes(f));
   if(!file) continue;
   await bake(file,id,stem,palette,!custom);

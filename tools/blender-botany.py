@@ -255,9 +255,76 @@ def scrub(bush,lod,kind):
             if not lod and j%3==0 and k%2==0:
                 bush.berry(q+up*.038,.016,.013,'cfad59' if dry else 'd8c784',3)
 
+def meadow(plant,lod):
+    # A low patch of curved tips and trifoliate clover. The flower heads
+    # stay on the same stems in every LOD so small highlights do not jump.
+    rng=random.Random(9381)
+    for j in range([42,26,13][lod]):
+        base=radial(j*2.39)*rng.uniform(.036,.265)
+        angle=rng.random()*tau
+        axis=radial(angle)
+        side=radial(angle+pi/2)
+        h=rng.uniform(.041,.114)
+        w=rng.uniform(.003,.0078)*[1,1.31,1.74][lod]
+        bend=rng.uniform(.28,1.16)
+        tint=rng.choice(['728028','848729','929533','62671c','a49a3b','576823'])
+        steps=[3,2,1][lod]
+        for i in range(steps+1):
+            t=i/steps
+            p=base+up*h*(t-.21*t**4-.057)+axis*h*bend*t*t
+            a=plant.point(p-side*w*(1-.98*t*t))
+            b=plant.point(p+side*w*(1-.98*t*t))
+            if i:plant.face(tint,a-2,a,b,b-2)
+    rng=random.Random(334)
+    for j in range([15,8,4][lod]):
+        root=radial(j*2.39)*rng.uniform(.026,.193)
+        d=radial(rng.random()*tau)
+        p=root+up*rng.uniform(.031,.076)+d*.018
+        r=rng.uniform(.017,.036)
+        if not lod:plant.stem(root-up*.008,p,.0023,.0013,'697523',3)
+        for k in range(3):
+            a=j+k*tau/3
+            out=radial(a)+up*rng.uniform(.1,.55)
+            side=radial(a+pi/2)
+            tint=rng.choice(['617020','84922e','809532','758628','8c972d'])
+            if not lod:
+                # Slight notch in the centre of a folded, heart-shaped leaf.
+                base=plant.point(p)
+                mid=plant.point(p+out*r*.87-up*r*.11)
+                for sign in [-1,1]:
+                    half=side*r*sign
+                    u=plant.point(p+out*r*.55+half*.45)
+                    v=plant.point(p+out*r*.91+half*.33)
+                    w=plant.point(p+out*r+half*.14)
+                    if sign<0:
+                        plant.face(tint,base,u,v,mid);plant.face(tint,mid,v,w)
+                    else:
+                        plant.face(tint,base,mid,v,u);plant.face(tint,mid,w,v)
+            else:
+                i=plant.point(p);u=plant.point(p+out*r*.61-side*r*.47)
+                v=plant.point(p+out*r);w=plant.point(p+out*r*.61+side*r*.47)
+                plant.face(tint,i,u,v,w)
+    for j in range(3):
+        root=radial(j*2.12)*.137
+        p=root+up*(.125-j*.022)+radial(1+j*.68)*.034
+        if lod<2:plant.stem(root-up*.007,p,.0024,.0016,'757c2c',3)
+        if lod==2:
+            plant.berry(p,.018,.006,'f1dfab',4)
+            continue
+        plant.berry(p,.007,.005,'ecac28',6)
+        count=7 if j!=2 else 5
+        for k in range(count):
+            a=k*tau/count+.67*j
+            axis=radial(a)
+            side=radial(a+pi/2)
+            tip=p+axis*.022+up*(.005+axis.x*.007)
+            tint='fff2d6' if j!=2 else 'edbb98'
+            if not lod:plant.spray(p,tip,side,up,.006,tint)
+            else:plant.face(tint,plant.point(p),plant.point(tip-side*.006),plant.point(tip+side*.006))
+
 kit['begin']()
 for level,suffix in enumerate(['','Mid','Far']):
-    for name in ['palm','palm2','palmcluster','grass','grassstrip','drygrass','shrub','shrub2','scrubpatch']:
+    for name in ['palm','palm2','palmcluster','grass','grassstrip','drygrass','shrub','shrub2','scrubpatch','clover']:
         plant=Plant()
         if name=='palm':
             crown(plant,Vector(),1.02,.08,level,821)
@@ -267,6 +334,7 @@ for level,suffix in enumerate(['','Mid','Far']):
             crown(plant,Vector((.12,0,0)),1.08,.22,level,41)
             crown(plant,Vector((-.25,.12,0)),.73,.19,level,53)
         elif 'grass' in name:grass(plant,level,name)
+        elif name=='clover':meadow(plant,level)
         else:scrub(plant,level,name)
         plant.emit(name+suffix)
 

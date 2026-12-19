@@ -26,9 +26,11 @@ The renderer supplies the lighting, ripples, water depth and reflections. A pain
 
 ## Shipping sources and build
 
-The eight color sources come from the supplied `OasisKeep-NanoBanana3.zip`, archive SHA-256 `9bffba8bda24d40c00279b41f4766fb3cc38b6b4c9f4889e16b53711b84eb69d`. All eight originals are 1024 × 1024 JPEGs. The individual `assets/materials/*.json` records identify the exact source file and SHA-256 for each surface. The original files stay outside the runtime bundle. Keep the original ZIP for future rebuilds.
+Seven color sources come from the supplied `OasisKeep-NanoBanana3.zip`, archive SHA-256 `9bffba8bda24d40c00279b41f4766fb3cc38b6b4c9f4889e16b53711b84eb69d`. These originals are 1024 × 1024 JPEGs. Keep that archive for future rebuilds. The individual `assets/materials/*.json` records identify the source and SHA-256 for each surface.
 
-The build cuts a path of least color difference through a 64-pixel overlap. A narrow feather softens the transition and a second pass does the same for the other axis. The result is a 960 × 960 repeating pattern per image. The desert combines this pattern with high-frequency quartz grain from a native 4096 × 4096 scan. The combined map is 4096 × 4096. The references were supplied as base color only, so the normal slopes, occlusion and roughness are approximations derived from local luminance gradients and the material type.
+The grass is the replacement `ref_grass.jpg` from `ref_grass.zip`, archive SHA-256 `c686afed83968b649678d1da8e22a2df772467da0f9428a44c869fb18f40021a`. It already tiles across both axes. The native 512 × 512 pixels are losslessly packed into the full-detail WebP. The renderer uses a compressed preview at wide zoom. Clover and flower heads have separate surface relief and roughness estimates. Three original Blender meshes add leaves and stems at close range. They move with wind and passing units. The game culls them over occupied or submerged plots.
+
+For the seven larger originals, the build cuts a path of least color difference through a 64-pixel overlap. A narrow feather softens the transition and a second pass does the same for the other axis. The result is a 960 × 960 repeating pattern per image. The desert combines this pattern with high-frequency quartz grain from a native 4096 × 4096 scan. The combined map is 4096 × 4096. The references were supplied as base color only, so the normal slopes, occlusion and roughness are approximations derived from local gradients and the material type.
 
 Additional assets use [Poly Haven's CC0 licence](https://polyhaven.com/license).
 
@@ -41,7 +43,7 @@ The terrain tools run offline on local files. The game reads the compiled files 
 
 1. Unpack the original archive into a separate directory such as `../nano`. For replacements, follow [the Work Mode brief](WORKMODE.txt) and use the exact stems from the table. Square PNG, JPEG and WebP files from 256 to 8192 pixels are supported.
 2. Run `node tools/pack-terrain.mjs ../nano ../staged --grain=../textures/sand_03_diff_4k.jpg` to reproduce the maps. The grain option is optional. Only supplied layers are processed. Inspect the results and copy matching `.webp` and `.json` outputs to `assets/materials/`. Edit this source list to reflect any replacements.
-3. For a sky rebuild use both original 4K HDR files and run `node tools/pack-sky.mjs ../textures` from the repository root.
+3. After rebuilding the archive textures, run `node tools/pack-terrain.mjs tools/sources/clover assets/materials` to restore the replacement grass. Use `blender --background --factory-startup --python tools/blender-botany.py` for the plant geometry. For a sky rebuild use both original 4K HDR files and run `node tools/pack-sky.mjs ../textures` from the repository root.
 4. Verify with `npm test`, then inspect the surface at close, medium and strategic zoom and with the day/night cycle enabled. The surface texture array contains tangent X/Y, roughness and occlusion. The renderer keeps 512 px previews and requests larger images according to the number of pixels per tile, nearby layer coverage and the memory budget.
 
 As an alternative for anyone without the supplied originals, the packer also accepts standard Poly Haven files for the CC0 materials listed in `tools/pack-terrain.mjs`. Use the JPG diffuse (4K for sand, 2K for the other seven), OpenGL normal (1K), and packed AO / roughness / metallic (1K) files for each layer. Do not mix scan and custom source files in the same folder.

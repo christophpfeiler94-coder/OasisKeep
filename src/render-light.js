@@ -20,7 +20,7 @@ import { settledSnow, roofSnow, snowTint } from './render-snow.js';
 
 const lit = new Set(['market','hovel','keep','barracks','chapel','chaikhana','bathhouse','garden','university',
   'observatory','cathedral','bazaar','kalyan','shahizinda','madrasa','mercpost','stables','reservoir','barracks']);
-const greens = new Set(['palm','palm2','palmcluster','shrub','shrub2','reeds','cattails','grass','drygrass','grassstrip','scrubpatch','teafield']);
+const greens = new Set(['palm','palm2','palmcluster','shrub','shrub2','reeds','cattails','grass','drygrass','grassstrip','scrubpatch','teafield','clover']);
 const exposed=new Set(['rock','cliff','cliff2','ruinarch','ruinpillar','ruinstairs','ruinwall','bridge','palmlog']);
 export function plantMaterial(name, source, geo, tick) {
   if(exposed.has(name)){
@@ -34,7 +34,7 @@ export function plantMaterial(name, source, geo, tick) {
   }
   if (!greens.has(name)) return source;
   const small=!name.startsWith('palm');
-  const grass=['grass','grassstrip','drygrass'].includes(name);
+  const grass=['grass','grassstrip','drygrass','clover'].includes(name);
   const mat = new THREE.MeshStandardNodeMaterial({
     map:source.map, color:source.color, alphaTest:source.alphaTest,
     alphaToCoverage:source.alphaTest>0,side:source.alphaTest>0?THREE.DoubleSide:source.side,

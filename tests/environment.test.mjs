@@ -38,8 +38,9 @@ test('every shipping tile includes a preview and surface data, and metadata reco
       const webp=await readFile(new URL(file.href+suffix+'.webp'));
       assert.equal(webp.subarray(8,12).toString(),'WEBP');
       const fmt=webp.subarray(12,16).toString();
-      const w=fmt==='VP8X'?webp.readUIntLE(24,3)+1:webp.readUInt16LE(26)&16383;
-      const h=fmt==='VP8X'?webp.readUIntLE(27,3)+1:webp.readUInt16LE(28)&16383;
+      const packed=fmt==='VP8L'?webp.readUInt32LE(21):0;
+      const w=packed?(packed&16383)+1:fmt==='VP8X'?webp.readUIntLE(24,3)+1:webp.readUInt16LE(26)&16383;
+      const h=packed?((packed>>>14)&16383)+1:fmt==='VP8X'?webp.readUIntLE(27,3)+1:webp.readUInt16LE(28)&16383;
       assert.equal(w,h);
       assert.equal(w,suffix?Math.min(512,meta.size):meta.size);
     }
@@ -171,7 +172,7 @@ import orchard from '../assets/models/orchard.js';
 import { plantLevel } from '../src/render-quality.js';
 
 test('Blender plants have intact colour, indices and a consistent silhouette at three levels',()=>{
-  const keys=['palm','palm2','palmcluster','shrub','shrub2','scrubpatch','grass','grassstrip','drygrass'];
+  const keys=['palm','palm2','palmcluster','shrub','shrub2','scrubpatch','grass','grassstrip','drygrass','clover'];
   assert.equal(Object.keys(orchard).length,keys.length*3);
   for(const name of keys){
     let high=0,last=Infinity;

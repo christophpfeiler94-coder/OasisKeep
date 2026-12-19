@@ -12,6 +12,9 @@ export function terrainPattern(p) {
   const w=vec3(sum.oneMinus().abs(),mix(a.x,a.y.oneMinus(),upper),mix(a.y,a.x.oneMinus(),upper));
   const w3=w.mul(w).mul(w);
   const weight=w3.div(dot(w3,vec3(1)).max(.0001));
+  // Keep the outlines of discrete features such as clover and flowers.
+  // Narrow the crossfade rather than blending two pale spots at half opacity.
+  const w6=w3.mul(w3),tight=w6.div(dot(w6,vec3(1)).max(.0001));
   const hash=v=>{
     const f=vec3(v.x,v.y,v.x).mul(vec3(.1031,.103,.0973)).fract();
     const r=f.add(dot(f,f.yzx.add(33.33)));
@@ -21,11 +24,12 @@ export function terrainPattern(p) {
   const dominant=mix(mix(ua,ub,step(weight.x,weight.y)),uc,step(weight.x.max(weight.y),weight.z));
   const influence=smoothstep(.57,.84,weight.x.max(weight.y).max(weight.z));
   const x=dFdx(p),y=dFdy(p);
-  function paint(sample,scale,shift) {
+  function paint(sample,scale,shift,clover=false) {
+    const weights=clover===true?tight:clover===false?weight:clover.select(tight,weight);
     const uv=(shift?p.add(shift):p).div(scale);
     const dx=x.div(scale),dy=y.div(scale);
     const tap=(q,k)=>sample(uv.add(q)).grad(dx,dy).mul(k);
-    return tap(ua,weight.x).add(tap(ub,weight.y)).add(tap(uc,weight.z));
+    return tap(ua,weights.x).add(tap(ub,weights.y)).add(tap(uc,weights.z));
   }
 
   // Trace the eye ray in a thin relief layer. Fade out at grid intersections,

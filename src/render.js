@@ -1,4 +1,5 @@
 import { trackField } from './light-field.js';
+import { meadow } from './meadow.js';
 import { impactRig, hitStop } from './feedback.js';
 import { armour } from './armour.js';
 import { groundFrame, footCode, wheelAngles, duneHeight, seatAt } from './grounding.js';
@@ -480,7 +481,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
   }
   const cliffUp = (c, occ) => flora.cliff && !declined('props', 'cliff') && c.tiles.every((i) => !occ[i]);
-  let floraBuildings = -1;
+  let floraBuildings = -1,flowers=null;
   function rebuildFlora(state) {
     const t = state.map.terrain, tr = state.map.trees, occ = state.map.occ;
     terrain.water.beginContacts();
@@ -554,6 +555,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     // world-edge rule: no scenery is placed past the edge of the world any more (outerScenery is kept but not called)
     terrain.water.endContacts();
+    flowers?.paint(state);
     palms.end(); rocks.end(); if (flora) for (const k in flora) flora[k].end();
     floraBuildings = state.buildings.size;
   }
@@ -630,6 +632,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (np) { const g = np.geo.clone(); g.translate(0, -0.2, 0); pots = new Inst(scene, g, np.mat, 32, { cast: true }); }
     if (getProp('palm')) { // nature props: any that loaded (a missing kind falls back in rebuildFlora)
       flora = {};
+      if(getProp('clover')&&!declined('props','grass'))flowers=meadow(scene,Inst,getProp('clover'));
       createShore(scene,ChunkInst,terrain.materials.textures,WIND,flora);
       const caps = { palm: 700, palm2: 600, palmcluster: 400, rock: 1400, shrub: 900, shrub2: 900, drygrass: 700, grass: 900, grassstrip: 500, deadtree: 64, skeleton: 32 }; // capacity covers the world plus the scenery around it
       const flat = { shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, skeleton: 1 }; // too low to cast a shadow worth its cost
@@ -1987,6 +1990,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
     syncUnits(state, perfDt, Math.min(.0499, fraction), dt);
     tracks.frame(state,cam,dt,lowQ||profile==='Low');
+    flowers?.frame(camera,lodScale,!lowQ&&profile!=='Low');
     for (const n in flora) if (flora[n].lodPick) flora[n].lodPick(camera.position,
       detailMode === 'max' ? Infinity : PROP_LOD_FAR * lodScale,projectedHeight*quality.lod);
     smokeT += dt;

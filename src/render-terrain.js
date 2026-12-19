@@ -127,7 +127,7 @@ export function createTerrain(scene) {
   const damp=smoothstep(-.46,.01,B.a.sub(.5).mul(8).add(n.sub(.5).mul(.17)));
   const landW=smoothstep(.33,.69,A.a).oneMinus();
   const edge=w=>smoothstep(.31,.69,w.add(n.sub(.5).mul(.46)));
-  const uvScale={sand:6,wadi:3.5,road:3,grass:3.2,mud:3,rock:3.5,farm:2.5};
+  const uvScale={sand:6,wadi:3.5,road:3,grass:1.58,mud:3,rock:3.5,farm:2.5};
   const coats=[['wadi',edge(B.g)],['road',edge(B.r)],['grass',edge(A.r)],
     ['mud',edge(A.b)],['rock',edge(A.g)]];
   const sandW=coats.reduce((k,[,e])=>k.mul(e.oneMinus()),float(1)).mul(landW);
@@ -146,8 +146,11 @@ export function createTerrain(scene) {
     return vec2(id,scale);
   })();
   const blend=coats.reduce((k,[,e])=>k.mul(e.mul(e.oneMinus()).mul(2).oneMinus()),float(1));
-  const relief=pattern.relief(materials,layer.x,layer.y,uRelief.mul(fine).mul(blend));
-  const mixed=(key,shift)=>pattern.paint(uv=>T[key].sample(uv),uvScale[key],shift).rgb;
+  // Keep the taller relief for gravel and ridges. An equally deep trace
+  // on the thin grass canopy shears flower petals at shallow camera angles.
+  const clover=layer.x.equal(TERRAIN_LAYERS.indexOf('grass'));
+  const relief=pattern.relief(materials,layer.x,layer.y,uRelief.mul(fine).mul(blend).mul(clover.select(.25,1)));
+  const mixed=(key,shift)=>pattern.paint(uv=>T[key].sample(uv),uvScale[key],shift,key==='grass').rgb;
   const desert=mixed('sand',relief).mul(vec3(1.025,1,.97));
   const detail=tDetail.sample(p.mul(.41));
   const powder=snowDrift(n,ridge.r,detail.r,B.r.max(B.b.mul(.49)),damp.max(landW.oneMinus()));
@@ -191,7 +194,7 @@ export function createTerrain(scene) {
   // One array binding contains tangent XY, perceptual roughness and AO.
   // Choose the dominant layer, fading the normal slope at blend boundaries.
   // This keeps the shadowed shader within WebGL 2's 16-sampler minimum.
-  const surface=pattern.paint(uv=>materials.props(int(layer.x),uv),layer.y,relief);
+  const surface=pattern.paint(uv=>materials.props(int(layer.x),uv),layer.y,relief,clover);
   const mapN=surface.rg.sub(128/255).mul(.94);
   const swells=ridge.gb.sub(.5).mul(vec2(-.21,-.37));
   const engraving=detail.gb.sub(.5).mul(fine).mul(-.14);
