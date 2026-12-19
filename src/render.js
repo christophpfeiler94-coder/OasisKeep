@@ -1,3 +1,5 @@
+import { GroveBatch } from './grove-batches.js';
+import { treeSite } from './grove.js';
 import { hearth } from './hearth.js';
 import { trackField } from './light-field.js';
 import { meadow } from './meadow.js';
@@ -28,7 +30,7 @@ import { Fn, Loop, uniform, texture, positionWorld, materialColor, materialOpaci
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TORCH_TIP } from '../assets/models/slave.js';
 import WHEAT_TOP from '../assets/icons/wheat.js';
-import { tileHash, rlvl } from './core.js';
+import { tileHash, rlvl, trunkAt } from './core.js';
 import { MAP_W, MAP_H, TERRAIN, PLAYER, BUILDINGS, UNITS, STORES, TREBUCHET, TOWERS, TREB_MOUNTS, GATES, SIEGE_CREW } from './defs.js';
 import {
   buildingGeometry, unitGeometry, palmGeometry, rockGeometry, wallCoreGeometry, wallArmGeometry, palisadeCoreGeometry, palisadeArmGeometry,
@@ -66,11 +68,13 @@ class Inst {
   }
   _make(cap) {
     const old = this.mesh;
-    const pose = this.geom.attributes._pose;
-    if (pose && pose.count < cap) {
-      const next = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
-      next.array.set(pose.array);
-      this.geom.setAttribute('_pose', next.setUsage(THREE.DynamicDrawUsage));
+    for (const key of ['_pose','_grove']) {
+      const attr=this.geom.attributes[key];
+      if(attr&&attr.count<cap){
+        const next=new THREE.InstancedBufferAttribute(new Float32Array(cap*attr.itemSize),attr.itemSize);
+        next.array.set(attr.array);
+        this.geom.setAttribute(key,next.setUsage(THREE.DynamicDrawUsage));
+      }
     }
     const m = new THREE.InstancedMesh(this.geom, this.mat, cap);
     // culled against the camera (and the sun's shadow camera) by a bounding sphere of its instances, refreshed in end()
@@ -479,7 +483,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     for (const [i] of state.palms || []) { // felled palms: the stump where the trunk stood, often the log beside it
       const x = i % MAP_W, y = (i / MAP_W) | 0; if (at(x, y) !== TERRAIN.SAND || occ[i]) continue;
-      const h1 = hash(x, y), h2 = hash(y + 91, x + 17), px = x + 0.35 + h2 * 0.3, pz = y + 0.35 + h1 * 0.3, k = 0.85 + h1 * 0.3;
+      const h1=hash(x,y),h2=hash(y+91,x+17),[px,pz]=trunkAt(x,y),k=.85+h1*.3;
       put('palmstump', px, -0.02, pz, h2 * 6.283, k, k * 1.7, k);
       if (hash(x * 3 + 7, y * 5 + 1) < 0.65) { const a = h1 * 6.283; put('palmlog', px + Math.cos(a) * 0.2 - Math.sin(a) * 0.4, 0, pz - Math.sin(a) * 0.2 - Math.cos(a) * 0.4, a, 0.95, 0.5, 0.5); }
     }
@@ -505,8 +509,13 @@ export function createRenderer(canvas,forceWebGL=false) {
         const grow = 0.6 + 0.4 * Math.min(1, tr[i] / 24);
         if (flora) {
           const oasis = x > 1 && y > 1 && x < MAP_W - 2 && y < MAP_H - 2 && fert(x, y);
-          const kind = palmKind(!oasis && h3 < 0.4 ? 'palm2' : h3 > 0.8 ? 'palmcluster' : h3 > 0.5 ? 'palm2' : 'palm');
-          if (kind) { const s = (0.8 + h1 * 0.35) * grow, I = flora[kind]; I.put(I.next(), x + 0.35 + h2 * 0.3, 0, y + 0.35 + h1 * 0.3, h2 * 6.283, s, s * (0.92 + h2 * 0.16), s); }
+          const site=treeSite(x,y,MAP_W,MAP_H,occ,oasis,h3);
+          const kind=palmKind(site.kind);
+          if(kind){
+            const s=(.8+h1*.35)*grow,I=flora[kind],r=site.width*s;
+            const [px,pz]=trunkAt(x,y);
+            I.put(I.next(),px,0,pz,h2*6.283,r,s*(.92+h2*.16),r,1,site.leanX,site.leanZ);
+          }
         } else {
           const s = (0.75 + h1 * 0.5) * grow;
           palms.put(palms.next(), x + 0.3 + h2 * 0.4, 0, y + 0.3 + h1 * 0.4, h2 * 6.283, s, s * (0.9 + h2 * 0.3), s);
@@ -631,13 +640,24 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (np) { const g = np.geo.clone(); g.translate(0, -0.2, 0); pots = new Inst(scene, g, np.mat, 32, { cast: true }); }
     if (getProp('palm')) { // nature props: any that loaded (a missing kind falls back in rebuildFlora)
       flora = {};
+      const plant=getProp('scrubpatch');
+      if(plant?.grove&&!declined('props','shrub')){
+        // Potted shrubs update with the street furniture. Give their
+        // independent batches dedicated instance attributes.
+        civic.setPlanters(new GroveBatch(scene,Inst,{...plant,
+          geo:plant.geo.clone(),mid:plant.mid.clone(),lo:plant.lo.clone()}));
+      }
       if(getProp('clover')&&!declined('props','grass'))flowers=meadow(scene,Inst,getProp('clover'));
       createShore(scene,ChunkInst,terrain.materials.textures,WIND,flora);
       const caps = { palm: 700, palm2: 600, palmcluster: 400, rock: 1400, shrub: 900, shrub2: 900, drygrass: 700, grass: 900, grassstrip: 500, deadtree: 64, skeleton: 32 }; // capacity covers the world plus the scenery around it
       const flat = { shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, skeleton: 1 }; // too low to cast a shadow worth its cost
-      for (const n in caps) { const pr = getProp(n); if (pr) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, caps[n], { cast: !flat[n], receive: true }); }
+      for (const n of [...Object.keys(caps),'acacia','scrubpatch']) {
+        const pr=getProp(n);if(!pr)continue;
+        if(pr.grove)flora[n]=new GroveBatch(scene,Inst,pr);
+        else flora[n]=new ChunkInst(scene,pr.geo,pr.mat,caps[n]||400,{cast:!flat[n],receive:true});
+      }
       const ore = getProp('orenode'); if (ore) flora.orenode = new ChunkInst(scene, ore.geo, ore.mat, 256, { cast: true, receive: true }); // iron ore deposits (state.map.ore)
-      for (const n of ['arch', 'scrubpatch', 'deadpalm']) { // Meshy nature props (see render-assets NATURE_SIZES)
+      for (const n of ['arch', 'deadpalm']) { // Meshy nature props (see render-assets NATURE_SIZES)
         const pr = getProp(n); if (pr && !declined('props', n)) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, n === 'arch' ? 32 : 400, { cast: n !== 'scrubpatch', receive: n === 'arch' });
       }
       for (const n of ['ruinarch', 'ruinpillar', 'ruinfallen', 'ruinstairs', 'ruinwall', 'cliff', 'cliff2', 'bzpot', 'bzrug', 'bzbasket', 'bzcrate', 'bzsack', 'bzlamp', 'palmstump', 'palmlog']) {
@@ -1007,7 +1027,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     const flow2 = sin(along.mul(9.0).sub(t.mul(3.6)).add(across.mul(3.0))).mul(0.5).add(0.5);
     const glint = smoothstep(0.9, 1.0, flow.mul(flow2));
     const ex = mod(m, 2.0), wx = mod(floor(m.div(2.0)), 2.0), ez = mod(floor(m.div(4.0)), 2.0), wz = mod(floor(m.div(8.0)), 2.0);
-    const side = (open, v) => select(open.lessThan(0.5), smoothstep(0.5, 0.2, v), float(1)); // open sides fade out toward the bank
+    const side = (open, v) => select(open.lessThan(0.5), smoothstep(0.2, 0.5, v).oneMinus(), float(1)); // open sides fade out toward the bank
     return smoothstep(0.6, 1.0, flow).mul(0.1).add(glint.mul(0.25)).mul(side(ex, off.x)).mul(side(wx, off.x.negate())).mul(side(ez, off.y)).mul(side(wz, off.y.negate()));
   })();
   const canalWaterGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); // unit quad, one per tile
@@ -1178,7 +1198,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     g.computeBoundingBox(); const b = g.boundingBox;
     return (crewDims[kind] = { front: b.max.x, back: b.min.x, W: Math.max(Math.abs(b.min.z), Math.abs(b.max.z)) });
   }
-  const floor={},crewFloor={},seat={};
+  const footing={},crewFloor={},seat={};
   function drawCrew(u, r, px, py, pz, own, an, graded) {
     const em = uModel.engineer, n = u.crew ?? SIEGE_CREW[u.kind] ?? 0; if (!em || !n) return;
     const d = engineDims(u.kind), def = UNITS[u.kind];
@@ -1416,11 +1436,11 @@ export function createRenderer(canvas,forceWebGL=false) {
       let pitch=0,roll=0,plant=0;
       if(graded)py=r.h=duneH(px,pz);
       if(near && graded){
-        groundFrame(floor,duneH,px,pz,r.dir,def.siege?.58:def.mounted?.37:.18);
+        groundFrame(footing,duneH,px,pz,r.dir,def.siege?.58:def.mounted?.37:.18);
         if(vehicle){
-          wheelAngles(floor,floor.along,floor.across);
-          pitch=floor.pitch;roll=floor.roll;
-        }else plant=footCode(floor.along,floor.across,motion.lean);
+          wheelAngles(footing,footing.along,footing.across);
+          pitch=footing.pitch;roll=footing.roll;
+        }else plant=footCode(footing.along,footing.across,motion.lean);
       }else if(near && !vehicle && motion.lean)plant=footCode(0,0,motion.lean);
       if (um) {
         still(key);
@@ -1898,7 +1918,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const teaTile = () => { if (!teaProp && getProp('teafield')) { const pr = getProp('teafield'); teaProp = new Inst(scene, pr.geo, pr.mat, 96, { color: true, cast: true, receive: true }); } return teaProp; };
   // ---------- date groves: a palm on every field tile; the bunches under the crown swell from green to amber ----------
   let grovePalm = null, groveDates = null;
-  const groveBunch = (() => { // four heavy bunches of dates hanging round the trunk just under the fronds; origin at the crown
+  const groveBunch = () => { // Fallback bunches for the earlier orchard.
     const parts = []; let seed = 5; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (let k = 0; k < 4; k++) {
       const a = k * Math.PI / 2 + 0.5, bx = Math.cos(a) * 0.3, bz = Math.sin(a) * 0.3;
@@ -1907,14 +1927,18 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     for (const g of parts) g.deleteAttribute('uv');
     return mergeGeometries(parts);
-  })();
+  };
   const _dGreen = [0.62, 0.74, 0.2], _dRipe = [0.95, 0.45, 0.08];
   const GROVE_H = 0.72, GROVE_CROWN = 0.5; // grove palms are smaller than wild ones; the bunches hang where the fronds spring from the trunk
   const _gold = [1, 1, 1], _green = [0.55, 0.95, 0.42], _stub = [0.78, 0.66, 0.5];
   function fieldsView(state) {
     fieldSoil.begin(); fieldWheat.begin(); fieldTop.begin(); fieldYard.begin(); teaSoil.begin(); teaBush.begin(); if (teaProp) teaProp.begin();
-    if (!grovePalm && getProp('palm')) { const pr = getProp('palm'); grovePalm = new Inst(scene, pr.geo, pr.mat, 96, { cast: true }); groveDates = new Inst(scene, groveBunch, new THREE.MeshLambertMaterial({ color: 0xffffff }), 96, { color: true, cast: true }); }
-    if (grovePalm) { grovePalm.begin(); groveDates.begin(); }
+    if (!grovePalm && getProp('palm')) {
+      const pr=getProp('datepalm')||getProp('palm');
+      grovePalm=pr.grove?new GroveBatch(scene,Inst,pr):new Inst(scene,pr.geo,pr.mat,96,{cast:true});
+      if(!pr.grove)groveDates=new Inst(scene,groveBunch(),new THREE.MeshLambertMaterial({color:0xffffff}),96,{color:true,cast:true});
+    }
+    if (grovePalm) { grovePalm.begin(); groveDates?.begin(); }
     for (const b of state.buildings.values()) {
       const def = BUILDINGS[b.type]; if (!def || !def.fields || !b.fields) continue;
       fieldYard.put(fieldYard.next(), b.x + b.w / 2, 0.012, b.y + b.h / 2, 0, b.w - 2 + 0.04, 1, b.h - 2 + 0.04); // the house plot, edge to edge with the fields
@@ -1942,8 +1966,8 @@ export function createRenderer(canvas,forceWebGL=false) {
           const f = b.fields[i], cx = f.x + 0.5 + (hash(f.x, f.y + 7) - 0.5) * 0.16, cz = f.y + 0.5 + (hash(f.y, f.x + 3) - 0.5) * 0.16, g = f.g;
           if (!grovePalm) continue;
           const s = GROVE_H * (0.94 + hash(f.x + 5, f.y) * 0.12), yaw = hash(f.x, f.y) * 6.283;
-          grovePalm.put(grovePalm.next(), cx, 0, cz, yaw, s, s, s);
-          if (g < 0.08) continue; // just picked: no fruit yet
+          grovePalm.put(grovePalm.next(), cx, 0, cz, yaw, s, s, s, g);
+          if (!groveDates || g < 0.08) continue; // old asset fallback only
           const k = 0.45 + 0.55 * Math.min(1, g), t = g >= 1 ? 1 : Math.max(0, (g - 0.4) / 0.6) * 0.7, d = groveDates.next();
           groveDates.put(d, cx, 1.85 * s * GROVE_CROWN, cz, yaw, s * k, s * k, s * k);
           groveDates.color(d, _dGreen[0] + (_dRipe[0] - _dGreen[0]) * t, _dGreen[1] + (_dRipe[1] - _dGreen[1]) * t, _dGreen[2] + (_dRipe[2] - _dGreen[2]) * t);
@@ -1961,7 +1985,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       }
     }
     fieldSoil.end(); fieldWheat.end(); fieldTop.end(); fieldYard.end(); teaSoil.end(); teaBush.end(); if (teaProp) teaProp.end();
-    if (grovePalm) { grovePalm.end(); groveDates.end(); }
+    if (grovePalm) { grovePalm.end(); groveDates?.end(); }
   }
 
   function frame(state,dt,perfDt,fraction=0){
@@ -1997,8 +2021,15 @@ export function createRenderer(canvas,forceWebGL=false) {
     syncUnits(state, perfDt, Math.min(.0499, fraction), dt);
     tracks.frame(state,cam,dt,lowQ||profile==='Low');
     flowers?.frame(camera,lodScale,!lowQ&&profile!=='Low');
-    for (const n in flora) if (flora[n].lodPick) flora[n].lodPick(camera.position,
-      detailMode === 'max' ? Infinity : PROP_LOD_FAR * lodScale,projectedHeight*quality.lod);
+    const maximum=detailMode==='max',compact=!maximum&&(lowQ||profile==='Low');
+    const treePixels=projectedHeight*(maximum?1.65:quality.lod);
+    const allowance=maximum||takingPhoto?890000:Math.round(375000*quality.lod);
+    const fadeTime=takingPhoto||compact?0:perfDt;
+    civic.greenery?.frame(camera,treePixels,compact,allowance,scene.fog.far,fadeTime);
+    for (const n in flora) {
+      if(flora[n] instanceof GroveBatch)flora[n].frame(camera,treePixels,compact,allowance,scene.fog.far,fadeTime);
+      else flora[n].lodPick?.(camera.position,maximum?Infinity:PROP_LOD_FAR*lodScale,projectedHeight*quality.lod);
+    }
     smokeT += dt;
     if (smokeT > 0.25) { smokeT = 0;
       for (const rec of bRecs.values()) { // chimney smoke / bath steam while the building is working
@@ -2049,6 +2080,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     canalWaterTime.value = clock; if (terrain.setTime) terrain.setTime(clock);
     storeView(state);
     fieldsView(state);
+    if(grovePalm instanceof GroveBatch)grovePalm.frame(camera,treePixels,compact,allowance,scene.fog.far,fadeTime);
     // shadow map: redrawn every other frame while the game runs fast (units' shadows trail by at most one frame), every
     // frame when it is slow or being measured. Between redraws the old map and its matrix stay consistent with each other.
     sun.shadow.needsUpdate = renderer.shadowMap.enabled && (takingPhoto || !!bench || perfDt > 1 / 45 || (frameNo & 1) === 0);
@@ -2144,7 +2176,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       }
     });
   }
-  const instOf = (...xs) => xs.flatMap((x) => (!x ? [] : x instanceof Inst ? [x.mesh] : x instanceof ChunkInst ? x.meshes : Array.isArray(x) ? x.flatMap((y) => instOf(y)) : typeof x === 'object' && !x.isObject3D ? Object.values(x).flatMap((y) => instOf(y)) : [x]));
+  const instOf = (...xs) => xs.flatMap((x) => (!x ? [] : x instanceof Inst ? [x.mesh] : x instanceof ChunkInst || x instanceof GroveBatch ? x.meshes : Array.isArray(x) ? x.flatMap((y) => instOf(y)) : typeof x === 'object' && !x.isObject3D ? Object.values(x).flatMap((y) => instOf(y)) : [x]));
   function parts(group) {
     if(group==='terrain')return [terrain.ground,terrain.skirt,terrain.dio,terrain.cliff,water];
     if(group==='nature')return instOf(palms,rocks,flora);

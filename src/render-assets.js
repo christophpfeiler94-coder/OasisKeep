@@ -1,3 +1,4 @@
+import { loadGrove } from './render-grove.js';
 import { createObservatory, fitObservatory, fitTimurid } from './observatory.js';
 import { fitCanopy } from './textiles.js';
 import { modelStream, unwrapModel } from './model-stream.js';
@@ -219,6 +220,19 @@ export function preparePlants(parts){
       alphaTest:0,normalMap:null,normalScale:new THREE.Vector2(1,1)};
     props[name]={geo,mid,lo,mat:plantMaterial(name,source,geo,WIND)};
     LOD_STATS['prop:'+name]=[geo.index.count/3,lo.index.count/3];
+  }
+}
+async function loadPlants(baseUrl){
+  // The original orchard also supplies the meadow and remains available
+  // when a browser lacks gzip streams or a new file cannot be downloaded.
+  const [orchard,grove]=await Promise.all([
+    import(baseUrl+'orchard.js').then(m=>m.default).catch(e=>console.warn('Missing orchard',e)),
+    loadGrove(WIND).catch(e=>console.warn('Using the original trees',e))
+  ]);
+  if(orchard)preparePlants(orchard);
+  if(grove)for(const [name,plant] of Object.entries(grove)){
+    props[name]=plant;
+    LOD_STATS['prop:'+name]=[plant.geo.index.count/3,plant.lo.index.count/3];
   }
 }
 // arch: a sandstone arch landmark over rock outcrops · scrubpatch: dry grass and saltbush on the sand · deadpalm: a fallen
@@ -873,6 +887,7 @@ export async function finishBuildings(records){
   for(const type of kinds)sites.push(wantModel(type));
   await Promise.all([...sites,stream.idle()]);
   const detail=[];
+  if(props.palm?.refine)detail.push(props.palm.refine());
   for(const type of kinds)for(const sp of models[type]?.parts||[]){
     if(sp.ready)detail.push(sp.ready);
     if(sp.refine)detail.push(sp.refine());
@@ -911,8 +926,7 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
   };
   const jobs = Object.keys(SPECS).filter((t) => FIRST_WAVE.has(t)).map((type) => parseModule(loader, baseUrl + SPECS[type].file + '.js', (g) => prepare(type, g), type))
     .concat([...FIRST_UNITS].map(unitJob))
-    .concat(import(baseUrl+'orchard.js').then(m=>preparePlants(m.default))
-      .catch(e=>console.warn('Using simple trees in place of the orchard',e)))
+    .concat(loadPlants(baseUrl))
     .concat(Object.keys(PROP_SPECS).map((n) => parseModule(loader, baseUrl + PROP_SPECS[n].file + '.js', (g) => prepareProp(n, g), n)))
     .concat(Object.keys(CARRY_GLB).map((n) => parseModule(loader, baseUrl + CARRY_GLB[n].file + '.js', (g) => { carryGlb[n] = g; }, CARRY_GLB[n].file)));
   const unitsIn = () => { // the second wave: every other unit, and what is put together from them

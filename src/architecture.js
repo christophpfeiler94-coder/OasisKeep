@@ -203,9 +203,19 @@ export function finial(lo = false, fort = false) {
   p.push({ g: cap, c: tile, p: [0,h+.106,0] }, round(gold,0,h+.102+r*1.46,0,.022,.097,6,0));
   return p;
 }
-export function gardenPot(lo = false) {
-  const p = [round(0xac5739, 0, 0, 0, .055, .137, 8, .097), round(0xd67b4d, 0, .123, 0, .101, .025),
-    round(0x513028, 0, .147, 0, .084, .008), round(0x60432f, 0, .15, 0, .024, .17, 5)];
+export function gardenPot(lo = false,leaves=true) {
+  const n=lo?8:20;
+  const p = [round(0xac5739, 0, 0, 0, .055, .137, n, .097), round(0xd67b4d, 0, .123, 0, .101, .025,n),
+    round(0x513028, 0, .147, 0, .084, .008,n)];
+  if(!lo) {
+    // Glazed collar, painted bands and a raised throwing foot.
+    p.push(round(0x954d36,0,0,0,.061,.014,n),round(lapis,0,.088,0,.085,.028,n,.094),
+      round(white,0,.084,0,.084,.006,n,.086),round(tile,0,.111,0,.094,.008,n,.096),
+      round(white,0,.13,0,.102,.005,n));
+    for(let i=0;i<10;i++)p.push(...turn([diamond(0xffcd6d,0,.102,.09,.009,.006)],0,0,i*pi/5));
+  }
+  if(!leaves)return p;
+  p.push(round(0x60432f, 0, .15, 0, .024, .17, 5));
   for (let i=0; i<(lo ? 1 : 7); i++) {
     const a = i * 2.4;
     p.push({ g: new THREE.IcosahedronGeometry(i ? .071 : .108, 0), c: [0x45723d,0x6d923c,0x769740,0x548742][i%4],

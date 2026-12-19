@@ -177,7 +177,7 @@ def grass(plant,lod,kind):
         rng=random.Random(822+j)
         centre=radial(j*2.39)*(.127 if not wide else .074)
         if wide:centre.x+=(j-1.5)*.216
-        h=(.46 if not wide else .37)*rng.uniform(.72,1.08)*(.72 if dry else 1)
+        h=(.374 if not wide else .311)*rng.uniform(.72,1.08)*(.72 if dry else 1)
         count=[31,16,7][lod]
         for i in range(count):
             angle=tau*rng.random()
@@ -198,13 +198,35 @@ def grass(plant,lod,kind):
                 a=plant.point(p-cross)
                 b=plant.point(p+cross)
                 if k:plant.face(tint,a-2,a,b,b-2)
-        if not lod:
-            for i in range(4):
-                base=centre+radial(i*2.39)*.065
-                d=radial(i*1.3)*.125+up*h
-                end=base+d*1.16
-                plant.stem(base,end,.003,.0019,'937c31',3)
-                plant.stem(end,end+d*.19,.01,.004,'cba55d',4)
+        # A few bent stems of wild oats rise above the grass. Split each
+        # head into staggered seeds with fine awns, keeping the same stem
+        # positions as the grass thins on the mid-distance mesh.
+        seeds=random.Random(931+317*j+410*wide+31*dry)
+        for i in range([3,2,0][lod]):
+            angle=seeds.uniform(0,tau)
+            d=radial(angle)
+            base=centre+radial(i*2.39)*.065-up*.017
+            length=seeds.uniform(.88,1.27)*h
+            span=seeds.uniform(.061,.144)
+            mid=base+up*length*.64+d*span*.31
+            end=base+up*length+d*span
+            tip=end+up*.061+d*.056
+            plant.stem(base,mid,.0028,.0023,'7c7131',3)
+            plant.stem(mid,end,.0023,.0017,'8b8037',3)
+            plant.stem(end,tip,.0017,.0007,'a68d44',3)
+            count=5 if lod else 9
+            for k in range(count):
+                t=k/count
+                p=end.lerp(tip,t)
+                n=radial(angle+2.4*k)
+                axis=(n*.73+up*.66+d*.78).normalized()
+                q=p+axis*(.025-.009*t)
+                tint=['c9aa63','a58d47','af984c','cfb876','b19955'][k%5]
+                if lod:plant.spray(p,q,n.cross(up),up,.0056,tint)
+                else:
+                    plant.spray(p,q,n.cross(up),up,.0037,tint)
+                    across=n.cross(up)*.00096
+                    plant.face('c9b271',plant.point(q-across),plant.point(q+across),plant.point(q+axis*.022))
 
 def scrub(bush,lod,kind):
     dry=kind=='shrub2'; salt=kind=='scrubpatch'

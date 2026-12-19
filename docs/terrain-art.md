@@ -38,6 +38,12 @@ Additional assets use [Poly Haven's CC0 licence](https://polyhaven.com/license).
 | --- | --- |
 | Fine sand grain | [Sand 03](https://polyhaven.com/a/sand_03) by Charlotte Baglioni |
 | Day and night | [Kloofendal 38d Partly Cloudy](https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky) and [Qwantani Night](https://polyhaven.com/a/qwantani_night_puresky) by Greg Zaal and Jarod Guest |
+| Palm trunks | [Palm Tree Bark](https://polyhaven.com/a/palm_tree_bark) by Dimitrios Savva and Rico Cilliers |
+| Cut leaf bases and stalks | [Palm Bark](https://polyhaven.com/a/palm_bark) by Charlotte Baglioni |
+| Acacia limbs | [Tree Bark 03](https://polyhaven.com/a/tree_bark_03) by Rob Tuytel |
+| Shrub leaves | [Shrub 03](https://polyhaven.com/a/shrub_03) by Rico Cilliers |
+| Compound leaves | [Island Tree 01](https://polyhaven.com/a/island_tree_01) by Rob Tuytel and Rico Cilliers |
+| Dry twig masks | [Wild Rooibos Bush](https://polyhaven.com/a/wild_rooibos_bush) by James Ray Cock and Jenelle van Heerden |
 
 The terrain tools run offline on local files. The game reads the compiled files directly. The tools require Node.js 22 or later, `sharp@0.34.5` and `three@0.187.0`. Developers can install the two packages with `npm install --no-save --package-lock=false sharp@0.34.5 three@0.187.0`.
 
@@ -48,6 +54,20 @@ The terrain tools run offline on local files. The game reads the compiled files 
 
 As an alternative for anyone without the supplied originals, the packer also accepts standard Poly Haven files for the CC0 materials listed in `tools/pack-terrain.mjs`. Use the JPG diffuse (4K for sand, 2K for the other seven), OpenGL normal (1K), and packed AO / roughness / metallic (1K) files for each layer. Do not mix scan and custom source files in the same folder.
 
+
+## Groves
+
+The eight new Blender models include a fruiting date palm, a tall leaning palm, a paired stand, an acacia, three types of scrub and a cultivated date palm. The upper branches lean away from walls while the cut stump and woodcutter keep the same target. Farm fruit grows from the crown and changes color as the field ripens.
+
+A shared 1024-pixel color atlas and 512-pixel surface map load first. Visible trees promote these to 4096 and 2048 pixels when their projected height warrants it. The surface map stores the OpenGL normal in red and green, roughness in blue and ambient occlusion in alpha. The color atlas uses its own alpha for cutout fronds. Each texture has a mip chain. A missing large map keeps its preview. A missing mesh or preview leaves the earlier orchard available.
+
+The nearest palm has individually folded and twisted leaflets. At medium zoom its bent fronds keep the same attachment points and outline. Farther away the game draws fewer, simpler fronds. Each species uses at most three instanced batches. Complementary dither masks fade across a short transition in gameplay. Low skips the finest mesh and its texture upgrade. Still captures choose a single mesh per plant for the target resolution.
+
+### Rebuild with free tools
+
+1. Run `npm ci` and `node tools/bake-grove.mjs`. The baker caches only the named CC0 inputs under `artifacts/grove` and checks their SHA-256 values against `tools/grove-sources.json`. Pass an existing source directory as the first argument for an offline bake.
+2. Run `blender --background --factory-startup --python-exit-code 1 --python tools/blender-grove.py -- --blend`. Blender 4.3.2 produces `assets/models/grove.bin` and an editable `artifacts/OasisKeep-Grove.blend` with both images packed into the file. The rows are the three detail levels. Blender does not need to be installed to play.
+3. Run `node --test tests/grove.test.mjs` and `npm run test:stream`. The browser check includes the shared high-resolution texture request and fallback to the original trees.
 
 ## Water rendering
 

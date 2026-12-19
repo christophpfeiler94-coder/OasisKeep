@@ -16,10 +16,12 @@ const TURN = Math.PI / 2;
 const DIRECTIONS = [[1,0,0], [0,-1,TURN], [-1,0,2*TURN], [0,1,-TURN]];
 const at = (s, x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? s.buildings.get(s.map.occ[y * MAP_W + x]) : null;
 const make = { paving, kerb, pier, span, chute, stopEnd, reservoir, frontage, gardenPot, shadeCanopy, finial, stanchion,
+  plantedPot:lo=>gardenPot(lo,false),
   samanid:lo=>dynasticPier('samanid',lo),seljuk:lo=>dynasticPier('seljuk',lo),timurid:lo=>dynasticPier('timurid',lo),
   balustrade: lo => frontage(lo,true), pavilion: lo => shadeCanopy(lo,true), turret: lo => finial(lo,true) };
 export function createCivicView(scene, ChunkInst, clock) {
   const pools = new Map(), surfaces = masonryMaterial();
+  let greenery;
   const water = civicWater(clock,false), waters={water,basin:civicWater(clock,true),jet:fountainMaterial(clock)};
   function surface(parts) {
     const geo = merge(parts), a = geo.attributes;
@@ -39,6 +41,12 @@ export function createCivicView(scene, ChunkInst, clock) {
     return set;
   }
   function put(key,x,y,z,yaw=0,w=1,h=1,d=1) {
+    if(key==='gardenPot'&&greenery){
+      key='plantedPot';
+      const variation=tileHash(Math.round(x*11),Math.round(z*13));
+      greenery.put(greenery.next(),x,y+.151*h,z,yaw+variation*6.28,
+        w*.486,h*(.92+variation*.29),d*.486);
+    }
     const pieces = pool(key);
     pieces.put(pieces.next(),x,y,z,yaw,w,h,d);
   }
@@ -127,6 +135,7 @@ export function createCivicView(scene, ChunkInst, clock) {
   }
   let previous, nav = -1;
   function rebuild(s) {
+    greenery?.begin();
     for (const set of pools.values()) set.begin();
     for (const b of s.buildings.values()) {
       if (b.type === 'road') road(s,b);
@@ -148,6 +157,7 @@ export function createCivicView(scene, ChunkInst, clock) {
         fittings(b,stageOf(b),progress,house);
     }
     for (const set of pools.values()) set.end();
+    greenery?.end();
     previous = s; nav = s.navVersion;
   }
   function frame(s, records, eye, range) {
@@ -163,5 +173,9 @@ export function createCivicView(scene, ChunkInst, clock) {
     if (dirty) rebuild(s);
     for (const set of pools.values()) set.lodPick(eye,range);
   }
-  return { frame, pools, surfaces, water, get meshes() { return [...pools.values()].flatMap(set => set.meshes); } };
+  return {frame,pools,surfaces,water,
+    setPlanters(plants){greenery=plants;previous=null;},
+    get greenery(){return greenery;},
+    get meshes(){return [...pools.values()].flatMap(set=>set.meshes).concat(greenery?.meshes||[]);}
+  };
 }

@@ -5,15 +5,22 @@ import assert from 'node:assert/strict';
 import { hostGame } from './serve.mjs';
 import { browser, testPage } from './browser.mjs';
 const game=await hostGame({port:0}), b=await browser();
-const ctx=await b.newContext(), warnings=[];
+const ctx=await b.newContext(), warnings=[],fallback=[];
 const wrapped=process.argv.includes('--wrapped'), full=process.argv.includes('--full');
 try{
   if(wrapped)await ctx.route(game.url+'/',async route=>{
     const response=await route.fetch();
     await route.fulfill({response,body:(await response.text()).replace('<meta name="oasis-binary-models" content="1">','')});
   });
+  if(wrapped)await ctx.route('**/assets/models/grove.bin',route=>route.fulfill({
+    contentType:'application/octet-stream',body:'incomplete'
+  }));
   await ctx.addInitScript(()=>performance.setResourceTimingBufferSize(2048));
-  ctx.on('console',e=>{if(e.type()==='warning'&&/failed|unavailable|missing/i.test(e.text()))warnings.push(e.text().slice(0,200));});
+  ctx.on('console',e=>{
+    if(e.type()!=='warning')return;
+    if(e.text().startsWith('Using the original trees'))fallback.push(e.text());
+    else if(/failed|unavailable|missing/i.test(e.text()))warnings.push(e.text().slice(0,200));
+  });
   const {page,errors}=await testPage(ctx,game.url,{fast:false});
   await page.evaluate(async()=>{window.A=await import('./src/render-assets.js');});
   const stats=()=>page.evaluate(()=>{
@@ -29,6 +36,13 @@ try{
   assert.equal(start.buildings,6);
   assert.ok(wrapped?start.native===0:start.native>30);
   assert.ok(start.bytes<(wrapped?71e6:54e6));
+  const treeStatus=()=>page.evaluate(()=>{
+    const tree=A.getProp('palm');
+    return tree?.grove?[tree.resolution(),tree.relief(),!!A.getProp('acacia'),!!A.getProp('datepalm')]:
+      [!!tree?.geo,!!tree?.mid,!!tree?.lo];
+  });
+  assert.deepEqual(await treeStatus(),wrapped?[true,true,true]:[1024,512,true,true]);
+  assert.equal(fallback.length,wrapped?1:0);
   await page.evaluate(()=>{
     app.setMode({kind:'build',type:'university'});
     for(let i=0;i<20;i++)app.R.wantModel('university');
@@ -86,6 +100,15 @@ try{
     assert.deepEqual(roof,{preview:[1024,1024,512],full:[4096,4096,2048],shared:true,
       moving:['sidereal','sidereal'],wallLayers:3,clothLayers:3,furniture:'furniture',legacy:false,roofs:1});
     console.log('Fitted roofs',roof);
+    if(!wrapped){
+      assert.deepEqual(await treeStatus(),[4096,2048,true,true]);
+      const requests=await page.evaluate(async()=>{
+        await Promise.all(['palm','acacia','shrub','datepalm'].map(key=>A.getProp(key).refine()));
+        return performance.getEntriesByType('resource').filter(e=>e.name.endsWith('/grove.webp')).length;
+      });
+      assert.equal(requests,1);
+      console.log('Tree textures',await treeStatus());
+    }
   }
   assert.deepEqual(await page.evaluate(()=>A.modelStats().failed),[]);
   assert.deepEqual(warnings,[]);

@@ -1,0 +1,66 @@
+{
+  "palm_tree_bark_diff_4k.jpg": [
+    "Textures/jpg/4k/palm_tree_bark/palm_tree_bark_diff_4k.jpg",
+    "556dea9651ffb7dd7850a12f4707d76bcfc0b59e1079e698f98eefa2271da605"
+  ],
+  "palm_tree_bark_nor_gl_2k.jpg": [
+    "Textures/jpg/2k/palm_tree_bark/palm_tree_bark_nor_gl_2k.jpg",
+    "b22e8b4498d7a6db6593a4f93aee33811120f0aaf61313ee3b71897526678d21"
+  ],
+  "palm_tree_bark_arm_2k.jpg": [
+    "Textures/jpg/2k/palm_tree_bark/palm_tree_bark_arm_2k.jpg",
+    "1d4be44f2c4b4b82f661a90cfd5fc3b7aa2e7cb69c157b2a66afffcdd80ba267"
+  ],
+  "palm_bark_diff_2k.jpg": [
+    "Textures/jpg/2k/palm_bark/palm_bark_diff_2k.jpg",
+    "5be19ff60fef0cbddb4381e345a76fdeabcc184d643efbf55f0b34ec687cf480"
+  ],
+  "palm_bark_disp_2k.jpg": [
+    "Textures/jpg/2k/palm_bark/palm_bark_disp_2k.jpg",
+    "15717e8751e4f32949bb5a8916a47655016fff80ff767e8f1973abe8c9420558"
+  ],
+  "tree_bark_03_diff_2k.jpg": [
+    "Textures/jpg/2k/tree_bark_03/tree_bark_03_diff_2k.jpg",
+    "8e8e2f2f4cf3fb09d91203e688c4f5fd3e14b3044d45236ad1f192452f55b34c"
+  ],
+  "tree_bark_03_nor_gl_2k.jpg": [
+    "Textures/jpg/2k/tree_bark_03/tree_bark_03_nor_gl_2k.jpg",
+    "b970d0f1dda9565680540d6ade9ad791fc30a126865e318606d70676027f79d7"
+  ],
+  "tree_bark_03_arm_2k.jpg": [
+    "Textures/jpg/2k/tree_bark_03/tree_bark_03_arm_2k.jpg",
+    "e6cff94431a52a55d9a276556226679935d4b74ab034f9a87594cc84bf3d7d20"
+  ],
+  "shrub_03_diff_2k.jpg": [
+    "Models/jpg/2k/shrub_03/shrub_03_diff_2k.jpg",
+    "66290b6c5366dd0259f5a2a7d84deaac1dfe35f6be661c97752d98dbcdb427ed"
+  ],
+  "shrub_03_alpha_2k.jpg": [
+    "Models/jpg/2k/shrub_03/shrub_03_alpha_2k.jpg",
+    "7c6b43be777a7ffd18b22bbda093c3d7f20d6101a6831eb442f93264f4dcfe55"
+  ],
+  "shrub_03_nor_gl_2k.jpg": [
+    "Models/jpg/2k/shrub_03/shrub_03_nor_gl_2k.jpg",
+    "d6ca015d7a283c772be266925fa4a4de6b133791c1f54a7606f6349f2fd9d451"
+  ],
+  "shrub_03_arm_2k.jpg": [
+    "Models/jpg/2k/shrub_03/shrub_03_arm_2k.jpg",
+    "008b06b8dc1f49a4b38aa7c5b3fdd70754a66009645283fed921ddc178dab067"
+  ],
+  "island_tree_01_leaves_diff_1k.jpg": [
+    "Models/jpg/1k/island_tree_01/island_tree_01_leaves_diff_1k.jpg",
+    "f56d762a1507754752abf164cc12acbc1e87ce87fa609ac44b98a1b0037c89d8"
+  ],
+  "island_tree_01_leaves_alpha_1k.jpg": [
+    "Models/jpg/1k/island_tree_01/island_tree_01_leaves_alpha_1k.jpg",
+    "554272801b722756a02a32530ea12bae1a2a46fb72c1d294cd2751817ae5ea95"
+  ],
+  "wild_rooibos_bush_diff_2k.jpg": [
+    "Models/jpg/2k/wild_rooibos_bush/wild_rooibos_bush_diff_2k.jpg",
+    "9c8f32906f59483b576448d4b8815449ee395c49ff020f16af81aac6931c8049"
+  ],
+  "wild_rooibos_bush_alpha_2k.jpg": [
+    "Models/jpg/2k/wild_rooibos_bush/wild_rooibos_bush_alpha_2k.jpg",
+    "74e9078a392acae4658d3a82c75d2d9103275214a40859d77d1464cbb589a71c"
+  ]
+}
