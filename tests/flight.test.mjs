@@ -24,14 +24,14 @@ test('free flight starts at the orbit eye and turning in place preserves its pos
   assert.equal(pos.y,old-1);
 });
 
-function mockCamera(){
+function mockCamera(buildings=null){
   const output=[],renderer={
     domElement:{toBlob(cb){output.push('snapshot');cb(new Blob(['PNG']));}},
     setDrawingBufferSize(w,h,r){output.push([w,h,r]);},
   };
   const camera={aspect:1.75,updateProjectionMatrix(){output.push(this.aspect);}};
   const terrain={materials:{async prefetch(){output.push('loaded');}}};
-  const device=photographer(renderer,camera,terrain,Promise.resolve());
+  const device=photographer(renderer,camera,terrain,Promise.resolve(),buildings);
   return {device,output,camera};
 }
 test('the 4K shutter waits for texture promotion then restores the original drawing buffer before returning',async()=>{
@@ -57,4 +57,20 @@ test('failed or cancelled exports leave the camera usable',async()=>{
   const ok=device.capture('screen');await new Promise(resolve=>setImmediate(resolve));
   device.draw(()=>{},1200,810,1);await ok;
   assert.equal(output.at(-1),'snapshot');
+});
+
+test('while a building is still arriving the camera keeps moving but holds the shutter',async()=>{
+  let done;
+  const {device,output}=mockCamera(()=>new Promise(resolve=>{done=resolve;}));
+  const result=device.capture('uhd');
+  await new Promise(resolve=>setImmediate(resolve));
+  device.draw(()=>output.push('preview'),1080,620,1.5);
+  assert.deepEqual(output,['loaded','preview']);
+  assert.equal(device.pending,true);
+  done();
+  await new Promise(resolve=>setImmediate(resolve));
+  device.draw(()=>output.push('finished'),1080,620,1.5);
+  assert.ok((await result).size>0);
+  assert.equal(output.filter(x=>x==='snapshot').length,1);
+  assert.ok(output.indexOf('finished')<output.indexOf('snapshot'));
 });

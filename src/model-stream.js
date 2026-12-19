@@ -2,10 +2,12 @@
 // request can be promoted by the build palette without decoding it twice.
 export function modelStream(limit=2){
   const pending=new Map(), active=new Set(), loaded=new Set(), failures=new Map();
+  const waiters=[];
   let load=null, scheduled=false;
   function pump(){
     scheduled=false;
     if(!load)return;
+    if(!pending.size&&!active.size)for(const done of waiters.splice(0))done();
     while(active.size<limit&&pending.size){
       let next, score=Infinity;
       for(const [type,priority] of pending)if(priority<score){score=priority;next=type;}
@@ -35,7 +37,10 @@ export function modelStream(limit=2){
   }
   return {request,
     connect(callback){load=callback;pump();},
-    clear(){pending.clear();failures.clear();},
+    idle(){
+      if(!load||!pending.size&&!active.size)return Promise.resolve();
+      return new Promise(resolve=>waiters.push(resolve));
+    },
     stats:()=>({loaded:[...loaded],loading:[...active],pending:[...pending.keys()],failed:[...failures.keys()].filter(k=>!loaded.has(k))})};
 }
 

@@ -33,7 +33,7 @@ import {
   buildingGeometry, unitGeometry, palmGeometry, rockGeometry, wallCoreGeometry, wallArmGeometry, palisadeCoreGeometry, palisadeArmGeometry,
   BUILDING_H, TOWER_TOP, WALL_TINT, TEAM,
 } from './render-models.js';
-import { loadModels, getModel, getUnitModel, getProp, getCarry, getCampfire, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { loadModels, finishBuildings, getModel, getUnitModel, getProp, getCarry, getCampfire, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
 import { SunCascades } from './cascades.js';
@@ -314,7 +314,10 @@ export function createRenderer(canvas,forceWebGL=false) {
   // ---------- terrain ----------
   const terrain = createTerrain(scene);
   const tracks=trackField();
-  const photo=photographer(renderer,camera,terrain,terrain.load());
+  const photo=photographer(renderer,camera,terrain,terrain.load(),async()=>{
+    await initialModels;
+    await finishBuildings(bRecs);
+  });
   const paintTerrain = (state) => terrain.paint(state), shapeGround = (state) => terrain.shape(state);
   const water = terrain.water.mesh;
   const palms = new ChunkInst(scene, palmGeometry(), vcMat, 512, { cast: true });
@@ -606,7 +609,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       }
     }).catch((e) => console.warn('unit LOD unavailable', e));
   };
-  loadModels(undefined, () => buildingModelsIn(), renderer, allUnitsIn).then((ok) => {
+  const initialModels=loadModels(undefined, () => buildingModelsIn(), renderer, allUnitsIn).then((ok) => {
     if (!ok) return;
     const w = getModel('wall');
     if (w) { // modular wall kit cut from the one Tripo segment (see rebuildWalls)
@@ -875,14 +878,19 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const rec of bRecs.values()) {
       if (!rec.real) continue;
       const md = getModel(rec.mk);
-      if (!md?.lods) continue;
+      if (!md?.lods&&!md?.parts?.some(sp=>sp.refine)) continue;
       const pos = rec.mesh.position;
       const depth = -(view[2] * pos.x + view[6] * md.height * 0.5 + view[10] * pos.z + view[14]);
       const level = detailMode === 'max' ? 0 : buildingLevel(md.extent * focal * quality.lod / Math.max(0.1, depth), rec.level);
-      if (level === rec.level && rec.lodDamage === rec.damage) continue;
+      if (level === rec.level && rec.lodDamage === rec.damage && rec.lodSource===md.lods) continue;
+      rec.lodSource=md.lods;
       rec.lodDamage = rec.damage;
       rec.level = level;
-      const geo = md.lods[level];
+      const geo = md.lods?.[level]||md.geo;
+      for(const {sp,m} of rec.parts){
+        if(sp.lods)m.geometry=sp.lods[level];
+        if(level===0)sp.refine?.();
+      }
       rec.mesh.geometry = TOWERS[rec.b.type] ? towerSplit(geo, rec.b.type) : geo;
       if (TOWERS[rec.b.type] && rec.damage === 2) {
         const g = rec.mesh.geometry;
@@ -926,7 +934,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const parts = [];
       const md = mesh && getModel(mk);
       if (md && md.parts) for (const sp of md.parts) { // moving parts: child meshes animated in animateParts()
-        const m = new THREE.Mesh(sp.geo, mesh.material); m.position.copy(sp.pivot); m.castShadow = true; mesh.add(m);
+        const m = new THREE.Mesh(sp.geo, sp.mat?.[MI(b.owner)]||mesh.material); m.position.copy(sp.pivot); m.castShadow = true; m.receiveShadow = true; mesh.add(m);
         parts.push({ m, sp, t: hash(b.x + sp.node.length, b.y) * 40, rate: 0 });
       }
       bRecs.set(b.id, { mesh, b, parts, mk, damage, real: !!md }); dirty = true;

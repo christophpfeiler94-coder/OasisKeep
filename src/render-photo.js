@@ -3,7 +3,7 @@ import { PHOTO_SIZES } from './flight.js';
 // Capture the rendered canvas immediately after post-processing. The
 // asynchronous encoder receives a snapshot, so the regular drawing buffer
 // and projection can be restored in the same frame on both backends.
-export function photographer(renderer,camera,terrain,terrainReady){
+export function photographer(renderer,camera,terrain,terrainReady,buildings=null){
   let pending=null;
   function cancel(){
     if(!pending)return;
@@ -13,7 +13,7 @@ export function photographer(renderer,camera,terrain,terrainReady){
   async function prepare(shot) {
     await terrainReady;
     if(pending!==shot)return;
-    if(shot.size)await terrain.materials.prefetch();
+    if(shot.size)await Promise.all([terrain.materials.prefetch(),buildings?.()]);
     if(pending===shot)shot.ready=true;
   }
   function capture(size) {

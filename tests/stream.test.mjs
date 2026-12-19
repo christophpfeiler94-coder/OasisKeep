@@ -54,3 +54,23 @@ test('native GLBs match the source wrapper byte for byte and use a separate cach
   assert.equal((await fetch(base+'crafted.glb')).status,404);
   assert.throws(()=>unwrapModel("alert('unexpected code')"));
 });
+
+test('an idle barrier waits for pending and active requests, including a failed asset',async()=>{
+  const stream=modelStream(1), jobs=[];
+  await stream.idle();
+  stream.connect(name=>new Promise(resolve=>jobs.push({name,resolve})));
+  stream.request('observatory');
+  stream.request('chaikhana');
+  let done=0;
+  const results=[stream.idle(),stream.idle()].map(p=>p.then(()=>done++));
+  await setImmediate();
+  assert.equal(jobs[0].name,'observatory');assert.equal(done,0);
+  jobs[0].resolve(true);
+  await setImmediate();
+  assert.equal(jobs[1].name,'chaikhana');assert.equal(done,0);
+  jobs[1].resolve(false);
+  await Promise.all(results);
+  assert.equal(done,2);
+  assert.deepEqual(stream.stats().failed,['chaikhana']);
+  await stream.idle();
+});

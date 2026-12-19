@@ -1,3 +1,5 @@
+import { fitObservatory, fitTimurid } from './observatory.js';
+import { fitCanopy } from './textiles.js';
 import { modelStream, unwrapModel } from './model-stream.js';
 import { rigRider } from './rider-rig.js';
 import { LANDMARKS } from './civilizations.js';
@@ -265,7 +267,8 @@ export function loadLandmark(type) {
   if(!Object.hasOwn(LANDMARKS,type))return;
   if(!sites.has(type))sites.set(type,stoneLayers(type,fromBase64).then(lods=>{
     const geo=lods[0],mat=masonryMaterial(true),height=geo.boundingBox.max.y;
-    return models[type]={geo,lods,mat:[mat,mat],height,parts:[],extent:Math.max(height,LANDMARKS[type].w)};
+    const parts=type==='ulughbeg'?[fitTimurid()]:[];
+    return models[type]={geo,lods,mat:[mat,mat],height,parts,extent:Math.max(height,LANDMARKS[type].w)};
   }).catch(e=>{console.warn('Landmark unavailable',type,e);return null;}));
   return sites.get(type);
 }
@@ -358,9 +361,12 @@ function prepare(type, gltf) {
     refreshNodes(base);
   }
   withNormals(base, src);
+  if(type==='observatory')base.side=THREE.DoubleSide;
   if (base.map) dressBuilding(base);
   const enemy = base.clone(); if (base.map) teamSwap(enemy);
   if (geo.getAttribute('_sway')) { clothShader(base); clothShader(enemy); for (const p of parts) if (!p.geo.getAttribute('_sway')) p.geo.setAttribute('_sway', geo.getAttribute('_sway')); }
+  if(type==='chaikhana')parts.push(fitCanopy(geo,WIND));
+  if(type==='observatory')parts.push(...fitObservatory(geo));
   const height = geo.boundingBox.max.y;
   const smoke = (spec.smoke || []).map(([x, y, z, kind]) => { // chimney mouths, in the placed model's local space
     const v = new THREE.Vector3(x, y, z); if (spec.yaw) v.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw);
@@ -859,7 +865,21 @@ export function wantModel(type,distance=0){
 export function modelStats(){
   return {...stream.stats(),ready:Object.keys(models),units:Object.keys(units)};
 }
-// Also used by the asset verifier and for deliberate preloading in a kiosk.
+// A still capture must not freeze a placeholder into a 4K photograph.
+export async function finishBuildings(records){
+  const kinds=new Set();
+  for(const {b} of records.values())kinds.add(b.type==='keep'&&b.ark?'arkkeep':b.type);
+  const sites=[];
+  for(const type of kinds)sites.push(wantModel(type));
+  await Promise.all([...sites,stream.idle()]);
+  const detail=[];
+  for(const type of kinds)for(const sp of models[type]?.parts||[]){
+    if(sp.ready)detail.push(sp.ready);
+    if(sp.refine)detail.push(sp.refine());
+  }
+  await Promise.all(detail);
+}
+// Used by the asset verifier and for deliberate preloading in a kiosk.
 export function preloadBuildings(){
   for(const type of Object.keys(SPECS))wantModel(type,Number.MAX_SAFE_INTEGER);
 }
