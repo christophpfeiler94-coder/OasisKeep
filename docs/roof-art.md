@@ -15,3 +15,5 @@ The atlas is generated in linear game coordinates by `node tools/observatory.mjs
 The close view promotes one shared texture and keeps the mip chain for later zoom changes. Photo mode waits for the requested models and full colour map when exporting a fixed-size PNG. The teahouse has a separate UV chart for its wind-driven striped awning and curved hem. `src/textiles.js` draws a repeat for each side's colours.
 
 Run `npm test` to check geometry and material maps. With Chromium or Chrome available, `npm run test:stream` checks the fitted models, shared texture and all three detail levels in an actual browser. Set `CHROME` to the browser executable if needed.
+
+Rebuild the transparent menu artwork with `node tools/render-civic.mjs` or name a subset such as `node tools/render-civic.mjs observatory`. The renderer fits an orthographic camera to the projected model, renders at 1024 × 1024 with three-point lighting and downsamples the result to 256 × 256.

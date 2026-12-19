@@ -98,50 +98,7 @@ const drill=dial(`<g transform="translate(80 78)">
  <circle cy="5" r="8" fill="url(#aqua)"/></g>`);
 export const STUDIES={rotation,hydraulics,drill};
 
-// Architectural miniatures for the dynasty selector and build shelf.
-function arcade(n,width,h,paint,edge='clay'){
-  const w=width/n;
-  return `<rect width="${width}" height="${h}" fill="url(#${paint})"/>
-    ${sequence(n,i=>`<g transform="translate(${(i+.5)*w} ${h-3})">
-      <path d="M${-.33*w} 0v${-h*.44}Q${-.33*w} ${-.59*h} 0 ${-.7*h}Q${.33*w} ${-.59*h} ${.33*w} ${-.44*h}V0Z" fill="#341d22" stroke="url(#${edge})" stroke-width="2.35"/>
-      <path d="M${-.18*w} -2V${-.44*h}L0 ${-.57*h}V-2Z" fill="#8f4c27" stroke="none"/>
-      </g>`)}
-    <rect x="-1" y="-2" width="${width+2}" height="5" fill="url(#${edge})"/>
-    ${sequence(Math.floor(width/6),i=>`<path d="M${6*i+1} 1l2-2 2 2-2 2Z" fill="#ffebba" stroke="none"/>`)}`;
+// Orthographic game models rendered by tools/render-civic.mjs.
+for(const type of ['mausoleum','sultanhan','ulughbeg']){
+  INFRASTRUCTURE[type]=new URL('./architecture/'+type+'.webp',import.meta.url).href;
 }
-const brickWall=`<g transform="matrix(.98 .42 0 1 17 58)">
-  ${arcade(1,63,59,'clay','sand')}
-  ${sequence(6,i=>`<path d="M7 ${12+8*i}l3-3 3 3-3 3ZM50 ${12+8*i}l3-3 3 3-3 3Z" fill="#f3bf80" stroke="#975234"/>`)}
-  <rect x="-2" y="52" height="6" width="67" fill="url(#shade)"/>
-  <g transform="translate(1 2)">${arcade(8,61,13,'clay','sand')}</g></g>`;
-INFRASTRUCTURE.mausoleum=icon(`${townhouse}
- <path d="M18 57l62-31 63 31-63 30Z" fill="url(#sand)"/>
- <path d="M41 54a39 39 0 0 1 78 0Q82 72 41 54Z" fill="url(#clay)"/>
- <path d="M48 53Q59 7 88 17Q67 17 65 57" fill="#ffcf89" stroke="none"/>
- <path d="M78 14V8h4v6" fill="url(#gold)"/>
- ${brickWall}<g transform="translate(160) scale(-1 1)">${brickWall}</g>
- ${[[20,56],[80,82],[140,56]].map(([x,y])=>`<g transform="translate(${x} ${y})">
- <path d="M-5-3v61l10 1V-3Z" fill="url(#sand)"/><path d="M-7 0a7 8 0 0 1 14 0L6 4H-6Z" fill="url(#clay)"/></g>`).join('')}`);
-INFRASTRUCTURE.sultanhan=icon(`${townhouse}
- <path d="M8 80l71-35 74 31-74 55Z" fill="url(#sand)"/>
- <g transform="matrix(1 -.48 0 1 9 57)">${arcade(6,72,29,'shade','sand')}</g>
- <path d="M6 57L79 20l22 10-74 35Z" fill="url(#clay)"/>
- <g transform="matrix(1 -.48 0 1 26 65)">${arcade(5,73,28,'sand','clay')}</g>
- <g transform="matrix(1 .42 0 1 99 30)">${arcade(4,51,26,'shade','sand')}</g>
- <g transform="translate(83 71)"><path d="M-12 20V-9H13V20H6V10Q0 1-6 10V20Z" fill="url(#clay)"/>
- <path d="M-15-6Q-15-21 0-22Q15-21 15-6Z" fill="url(#aqua)"/></g>
- <g transform="matrix(.98 .49 0 1 8 78)">${arcade(5,74,28,'sand','clay')}</g>
- <g transform="matrix(1 -.48 0 1 80 114)">${arcade(6,70,28,'shade','sand')}</g>
- <g transform="matrix(1 .48 0 1 22 68)">${arcade(1,33,50,'sand','aqua')}<path d="M-1 48V0H34V50" stroke="#ffe6aa" fill="none" stroke-width="4"/></g>
- ${pillar(145,110,.78)}${pillar(80,141,.8)}`);
-INFRASTRUCTURE.ulughbeg=icon(`${townhouse}
- <path d="M18 68v48c24 25 100 25 124 0V68Z" fill="url(#night)"/>
- <path d="M18 75c24 25 100 25 124 0v12c-24 25-100 25-124 0Z" fill="url(#aqua)"/>
- ${sequence(13,i=>{const a=(i-6)*.224;return `<g transform="translate(${80+61*Math.sin(a)} ${89+23*Math.cos(a)}) scale(${Math.cos(a)} 1)"><path d="M-4 12V0L0-4L4 0V12Z" fill="url(#sand)"/></g>`;})}
- <ellipse cx="80" cy="68" rx="63" ry="23" fill="url(#aqua)"/>
- <ellipse cx="80" cy="63" rx="62" ry="22" fill="url(#sand)"/>
- <ellipse cx="80" cy="62" rx="50" ry="16" fill="url(#night)"/>
- <path d="M49 73V13Q51 53 119 63L108 71Q61 66 49 32" fill="url(#gold)" stroke-width="3"/>
- <path d="M55 19Q76 58 123 61M50 38V75" fill="none" stroke="#ffe09d" stroke-width="4"/>
- <path d="M110 12l4 14 14 4-14 3-4 14-4-14-14-3 14-4Z" fill="url(#gold)"/>
- <path d="M65 136v-23l15-11 15 11v23" fill="url(#clay)"/><path d="M71 136v-19l9-8 9 8v19" fill="#34242a"/>`);

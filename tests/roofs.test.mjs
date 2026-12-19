@@ -84,3 +84,16 @@ test('the teahouse has thirteen uninterrupted awning panels with a pinned edge a
     assert.equal(uv.getX(uv.count-1),6.5);
   }
 });
+
+test('the build shelf uses transparent 256-pixel studio renders of both terraces, the canopy and the other landmarks',async()=>{
+  const [{default:icons},{INFRASTRUCTURE}]=await Promise.all([
+    import('../assets/icons/buildings.js'),import('../assets/icons/civic.js')
+  ]);
+  const art={...icons,...INFRASTRUCTURE};
+  for(const name of ['observatory','chaikhana','mausoleum','sultanhan','ulughbeg']){
+    const path=new URL(art[name]).pathname;
+    assert.ok(path.endsWith('/architecture/'+name+'.webp'));
+    const img=await sharp(path).metadata();
+    assert.deepEqual([img.width,img.height,img.hasAlpha],[256,256,true]);
+  }
+});
