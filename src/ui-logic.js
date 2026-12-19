@@ -1,3 +1,4 @@
+import { HOUSES } from './civilizations.js';
 // Pure (DOM-free) helpers for the UI. Render agent. Safe to import from node tests.
 import { BUILDINGS, UNITS, PLAYER, TERRAIN, MAP_W, MAP_H } from './defs.js';
 import { canPlace, mountTower } from './core.js';
@@ -24,10 +25,10 @@ export const SH_MENU = [
   { id: 'food', label: 'Food', icon: 'wheatfarm', groups: [
     { id: 'farms', label: 'Farms', icon: 'wheatfarm', items: ['datefarm', 'wheatfarm', 'teafarm', 'goatfarm', 'fishinghut'] },
     { id: 'foodproc', label: 'Granary and Bakers', icon: 'mill', items: ['granary', 'mill', 'bakery'] },
-    { id: 'water', label: 'Wells and Canals', icon: 'canal', items: ['well', 'canal', 'bridge'] }, // wells, irrigation for the farms, bridges over it
+    { id: 'water', label: 'Waterworks', icon: 'canal', items: ['well', 'canal', 'bridge', 'aqueduct', 'reservoir'] }, // wells, irrigation for the farms, bridges over it
   ] },
   { id: 'town', label: 'Town', icon: 'hovel', groups: [
-    { id: 'homes', label: 'Homes and Trade', icon: 'hovel', items: ['hovel', 'market'] },
+    { id: 'homes', label: 'Homes and Trade', icon: 'hovel', items: ['hovel', 'road', 'market'] },
     { id: 'faith', label: 'Faith and Leisure', icon: 'chapel', items: ['chapel', 'cathedral', 'chaikhana', 'bathhouse', 'garden'] },
     { id: 'order', label: 'Order and Learning', icon: 'university', items: ['dungeon', 'university', 'observatory'] },
   ] },
@@ -75,9 +76,9 @@ export function footprintOrigin(def, gx, gy) { return { x: Math.floor(gx - def.w
 
 // Tiles of a wall drag: straight run along the dominant axis, then the remaining leg (L-shape). No duplicates.
 // A drag at 27-63 degrees runs at 45 degrees instead (the tiles join corner to corner), then straight for the rest.
-export function wallLineTiles(x0, y0, x1, y1) {
+export function wallLineTiles(x0, y0, x1, y1, orthogonal = false) {
   const out = [], sx = Math.sign(x1 - x0), sy = Math.sign(y1 - y0), ax = Math.abs(x1 - x0), ay = Math.abs(y1 - y0);
-  if (ax && ay && Math.min(ax, ay) >= Math.max(ax, ay) * 0.5) {
+  if (!orthogonal && ax && ay && Math.min(ax, ay) >= Math.max(ax, ay) * 0.5) {
     const n = Math.min(ax, ay); let x = x0, y = y0;
     for (let k = 0; k <= n; k++) { out.push({ x, y }); if (k < n) { x += sx; y += sy; } }
     while (x !== x1) { x += sx; out.push({ x, y }); }
@@ -132,7 +133,7 @@ export function planDrag(state, type, tiles) {
 
 export function unitSummary(units) { // [{kind,label,count,hp,maxHp}]
   const m = new Map();
-  for (const u of units) { let e = m.get(u.kind); if (!e) m.set(u.kind, e = { kind: u.kind, label: (UNITS[u.kind] || {}).label || u.kind, count: 0, hp: 0, maxHp: 0 }); e.count++; e.hp += Math.max(0, u.hp); e.maxHp += u.maxHp; }
+  for (const u of units) { let e = m.get(u.kind); if (!e) m.set(u.kind, e = { kind: u.kind, label: HOUSES[u.regiment]?.troop || (UNITS[u.kind] || {}).label || u.kind, count: 0, hp: 0, maxHp: 0 }); e.count++; e.hp += Math.max(0, u.hp); e.maxHp += u.maxHp; }
   return [...m.values()];
 }
 export function requirementText(def) {

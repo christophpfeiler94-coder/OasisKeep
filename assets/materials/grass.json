@@ -1,0 +1,10 @@
+{
+  "name": "grass",
+  "size": 512,
+  "credit": "Oasis Keep supplied material",
+  "source": "ref_grass.jpg",
+  "sourceWidth": 512,
+  "sha256": "7a24381dbf0f72d34dc07d22038573d083ee2b5cbcd528d3808332081d78f821",
+  "canopy": "clover",
+  "lossless": true
+}

@@ -1,0 +1,32 @@
+{
+  "format": "oasis-keep-rules",
+  "version": 1,
+  "name": "The Silk Road",
+  "description": "Rich caravans arrive at every keep. Build a trading town through two early rains and a summer sandstorm.",
+  "research": 1.3,
+  "supplies": {
+    "gold": 320,
+    "wood": 80,
+    "stone": 40,
+    "dates": 20
+  },
+  "production": {
+    "datefarm": 1.5,
+    "teafarm": 1.5,
+    "chaikhana": 1.5
+  },
+  "weather": [
+    {
+      "at": 16,
+      "type": "rain"
+    },
+    {
+      "at": 78,
+      "type": "rain"
+    },
+    {
+      "at": 145,
+      "type": "storm"
+    }
+  ]
+}

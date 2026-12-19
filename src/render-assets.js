@@ -1,3 +1,14 @@
+import { loadGrove } from './render-grove.js';
+import { createObservatory, fitObservatory, fitTimurid } from './observatory.js';
+import { fitCanopy } from './textiles.js';
+import { modelStream, unwrapModel } from './model-stream.js';
+import { rigRider } from './rider-rig.js';
+import { LANDMARKS } from './civilizations.js';
+import { stoneLayers } from './landmarks.js';
+import { plantMaterial } from './render-light.js';
+import { colourMesh } from './crafted.js';
+import { repairAtlas } from './repair-uv.js';
+import { buildingColor, dressBuilding, masonryMaterial } from './building-detail.js';
 // Loads the Tripo-generated GLB models and prepares them for the renderer.
 // Every model is normalised (centred, base on y=0) and scaled to its footprint in tiles.
 // The enemy variant swaps the blue banner cloth to red in a copy of the texture.
@@ -66,7 +77,7 @@ const SPECS = {
   shahizinda: { file: 'shahizinda', fit: 5.88 }, // Shah-i-Zinda (Tripo, retopologised by Chris)
   // Ark of Bukhara (Tripo): the keep once upgraded to the Ark Citadel (b.ark), on the keep's 3x3 plot, its mound spilling a little past it
   arkkeep:   { file: 'ark',       fit: 7.5, platform: 0.47 }, // 2.5x the keep, on the 7x7 plot it takes when upgraded
-  observatory: { file: 'observatory', fit: 3.92 }, // Ulugh Beg-style observatory (Meshy, Chris)
+  observatory: { file: 'observatory', fit: 3.92 }, // Original fallback for the purpose-built observatory
   kalyan:    { file: 'kalyan',    fit: 5.88 }, // Kalyan Minaret, Bukhara (Tripo)
   madrasa:   { file: 'madrasa',   fit: 7.84 }, // Mir-i-Arab Madrasa, Bukhara (Tripo)
   cathedral: { file: 'cathedral', fit: 5.88 }, // oasis cathedral (Tripo, from Chris's ChatGPT concept)
@@ -77,8 +88,6 @@ const SPECS = {
   quarry:     { file: 'quarry', fit: 1.96, parts: [{ node: 'wheel', pivot: [0.265, 0.447, -0.305], axis: [1, 0, 0], motion: 'spin', speed: 0.9 }] },
   stockpile:  { file: 'stockpile',  fit: 1.96 },
   siegeworks: { file: 'siegeworks', fit: 2.94 },
-  // LOD models (tools/build-lods.mjs): the GLB holds nodes lod0..lod2 sharing one material. lodDist = camera distance in
-  // tiles at which each level takes over (budgets for buildings: 10,000 close-up / 4,500 normal view / 1,200 distant)
   stables:    { file: 'stables', fit: 2.94 }, // Royal Stables v2 (Tripo, from the ChatGPT concept)
   ironmine:   { file: 'ironmine', fit: 1.96, parts: [{ node: 'cart', pivot: [-0.136, 0.12, 0.22], axis: [0, 0, 1], motion: 'slide', amp: 0.07, speed: 0.55 }] },
   granary:    { file: 'granary', fit: 1.96, parts: [{ node: 'sack', pivot: [0.02, 0.895, 0.39], axis: [1, 0, 0], motion: 'sway', amp: 0.09, speed: 1.3 }] },
@@ -174,29 +183,14 @@ const units = {}; // kind -> { frames: {name: geo}, mat:[player, enemy] }
 export const getUnitModel = (kind) => (ready ? units[kind] || null : null);
 
 // Nature props (trees, rocks, shrubs): sized by height (or width for rocks), base on y=0, centred.
-// The palms, grove, grasses, reeds, dead tree and skeleton are Tripo community models Chris picked (Dec 2026), their colour
-// baked into the vertices and decimated (nat2/vc_prop.mjs) so hundreds can stand on the map.
+// The living orchard comes from Blender, with hand-built distance meshes.
+// The remaining props here use the original game's GLB loading path.
 const PROP_SPECS = {
   ironore:     { file: 'ironore',     width: 1.4 },  // iron ore deposit: rust-red hematite outcrop (ChatGPT concept -> Tripo H3.1)
   teafield:    { file: 'teafield',    width: 1.0 },  // one tile of a tea garden: two clipped hedge rows on tilled soil (ChatGPT concept -> Tripo H3.1)
-  // palms: 'Tropical Palm Trees Pack' by ProngeR (Fab, Standard License), cut from 230,000 to about 4,000 triangles with a
-  // lighter copy (node 'lo') for far off. palm2 = the same tree mirrored, taller and leaning; the grove = three of them
-  palm:        { file: 'fabpalm',     height: 1.85 },
-  palm2:       { file: 'fabpalm',     height: 2.05, mirror: true, lean: 0.07 },
-  palmcluster: { file: 'fabgrove',    height: 2.15 },
   rock:        { file: 'rock',        width: 1.15 }, // the quarry stone (kept as it was)
-  // desert scenery: Quixel Megascans scans from Fab (Standard License), leaves cut out of their textures
-  shrub:       { file: 'fshrub',      height: 0.4 },  // Rhazya, green
-  shrub2:      { file: 'fshrub2',     height: 0.34 }, // Rhazya, dry and golden
-  scrubpatch:  { file: 'fsaltbush',   width: 1.3 },   // River Saltbush, a low silver-green patch
-  grass:       { file: 'fgrass',      height: 0.55 }, // three Marram grass tufts (Megascans)
-  grassstrip:  { file: 'fgrassstrip', height: 0.42 }, // a wider Marram tuft
-  reeds:       { file: 'freeds',      height: 1.0 } , // a clump of Giant Reed (Megascans)
-  cattails:    { file: 'fcattails',   height: 0.7 },  // a smaller Giant Reed stand
   deadtree:    { file: 'fdeadtree',   height: 1.5 },  // Dead Tree (Megascans)
   skeleton:    { file: 'fskull',      width: 0.32 },  // bleached cow skull, half in the sand (Megascans)
-  shorerocks:  { file: 'fshorerock',  width: 1.0 },   // the desert rock without its ground patch, half under water
-  drygrass:    { file: 'fdrygrass',   height: 0.3 },  // golden grass tufts on the open sand (Megascans)
   naphthapot:  { file: 'naphthapot',  height: 0.4 },  // what catapults and trebuchets throw once Naphtha Pots is researched (ChatGPT concept -> Tripo)
   // Quixel Megascans from Fab (Standard License, use inside the game only; see the credits in the help panel), recoloured
   // toward our sand with the shading baked in. Scenery only: none of it blocks anything.
@@ -217,6 +211,30 @@ const PROP_SPECS = {
   bridge:      { file: 'bridge',      width: 1.7 },   // sandstone footbridge over a canal (ChatGPT concept -> Tripo H3.5), deck along X
 };
 const props = {}; // name -> { geo, mat }
+export function preparePlants(parts){
+  for(const name of Object.keys(parts)){
+    if(!parts[name+'Far'])continue;
+    const geo=colourMesh(parts[name]);
+    const mid=colourMesh(parts[name+'Mid']),lo=colourMesh(parts[name+'Far']);
+    const source={map:null,color:new THREE.Color(1,1,1),vertexColors:true,side:THREE.DoubleSide,
+      alphaTest:0,normalMap:null,normalScale:new THREE.Vector2(1,1)};
+    props[name]={geo,mid,lo,mat:plantMaterial(name,source,geo,WIND)};
+    LOD_STATS['prop:'+name]=[geo.index.count/3,lo.index.count/3];
+  }
+}
+async function loadPlants(baseUrl){
+  // The original orchard also supplies the meadow and remains available
+  // when a browser lacks gzip streams or a new file cannot be downloaded.
+  const [orchard,grove]=await Promise.all([
+    import(baseUrl+'orchard.js').then(m=>m.default).catch(e=>console.warn('Missing orchard',e)),
+    loadGrove(WIND).catch(e=>console.warn('Using the original trees',e))
+  ]);
+  if(orchard)preparePlants(orchard);
+  if(grove)for(const [name,plant] of Object.entries(grove)){
+    props[name]=plant;
+    LOD_STATS['prop:'+name]=[plant.geo.index.count/3,plant.lo.index.count/3];
+  }
+}
 // arch: a sandstone arch landmark over rock outcrops · scrubpatch: dry grass and saltbush on the sand · deadpalm: a fallen
 // palm and its stump · shorerocks: boulders standing in the oasis shallows
 export const NATURE_SIZES = {}; // the Meshy arch, scrub patch, fallen palm and shore rocks gave way to Megascans scans (PROP_SPECS); nature.js still holds the siege fallbacks
@@ -241,7 +259,7 @@ function prepareProp(name, gltf) {
   if (mesh.material.alphaTest > 0) mat.alphaTest = mesh.material.alphaTest; // Megascans plants: leaves cut out of a texture (both sides are real faces)
   if (mat.map) { mat.map.colorSpace = THREE.SRGBColorSpace; mat.map.anisotropy = ANISO; }
   const nm = !vc && mesh.material.normalMap; if (nm) { mat.normalMap = nm; mat.normalScale.copy(mesh.material.normalScale); nm.anisotropy = ANISO; }
-  props[name] = { geo, mat };
+  props[name] = { geo, mat: plantMaterial(name,mat,geo,WIND) };
   if (loMesh) props[name].lo = loGeometry(geo, loMesh.geometry.index.array); // a lighter copy shipped in the file, for far off
   if (name === 'ruinpillar') { // the same pillar toppled, half sunk in the sand
     const g = geo.clone(); g.rotateZ(Math.PI / 2); g.computeBoundingBox(); const b = g.boundingBox; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y - (b.max.y - b.min.y) * 0.3, 0); g.computeBoundingSphere(); props.ruinfallen = { geo: g, mat };
@@ -249,8 +267,7 @@ function prepareProp(name, gltf) {
 }
 
 const models = {}; // type -> { geo, mat:[player, enemy], height, platform }
-// Texture quality: 2048 px colour maps (1024 for units and small pieces) plus the Tripo normal maps, which put back
-// the carved detail the decimated meshes lost (tools/hires-tex.mjs).
+// Most buildings ship a complete 4096-to-1 KTX2 mip chain.
 const ANISO = 16; // three.js clamps this to what the GPU supports
 function withNormals(m, src, k = 1) {
   if (!src || !src.normalMap) return;
@@ -259,15 +276,25 @@ function withNormals(m, src, k = 1) {
 }
 let ready = false;
 export const modelsReady = () => ready;
-export const getModel = (type) => (ready ? models[type] : null);
+const sites=new Map();
+export function loadLandmark(type) {
+  if(!Object.hasOwn(LANDMARKS,type))return;
+  if(!sites.has(type))sites.set(type,stoneLayers(type,fromBase64).then(lods=>{
+    const geo=lods[0],mat=masonryMaterial(true),height=geo.boundingBox.max.y;
+    const parts=type==='ulughbeg'?[fitTimurid()]:[];
+    return models[type]={geo,lods,mat:[mat,mat],height,parts,extent:Math.max(height,LANDMARKS[type].w)};
+  }).catch(e=>{console.warn('Landmark unavailable',type,e);return null;}));
+  return sites.get(type);
+}
+export const getModel=type=>(ready||sites.has(type))?models[type]:null;
 
 // Shader hooks, as TSL nodes (WebGPU / WebGL 2): a material's flags (userData.team / weapon / cloth) are turned into its
-// colour and position nodes. The materials are MeshLambertNodeMaterial; a clone carries the flags and gets its own nodes.
+// colour and position nodes. Buildings use physically based materials. A clone carries flags for the second livery.
 function refreshNodes(mat) {
   const f = mat.userData, map = mat.map;
-  if (f.team || f.weapon) {
+  if (f.team || f.weapon || f.building) {
     mat.colorNode = Fn(() => {
-      const tx = map ? texture(map) : vec4(1.0), rgb = tx.rgb.toVar();
+      const tx = map ? texture(map) : vec4(1.0), rgb = (f.building ? buildingColor(map) : tx.rgb).toVar();
       if (f.team) { // rival colours: blue faction cloth turns red, tested on the texel in sRGB (0..255) as the old canvas pass did
         const s = pow(clamp(rgb, 0.0, 1.0), vec3(1.0 / 2.2)).mul(255.0);
         If(s.b.greaterThan(s.r.add(18.0)).and(s.b.greaterThan(s.g.add(8.0))), () => { rgb.assign(pow(vec3(min(255.0, s.b.mul(1.15)), s.g.mul(0.55), s.r.mul(0.6)).div(255.0), vec3(2.2))); });
@@ -305,13 +332,14 @@ export const WIND = uniform(0); // the cloth clock (render.js advances WIND.valu
 // Each building GLB carries a per-vertex _SWAY (tools/add-sway.mjs): banners, flags and awnings wave (refreshNodes)
 function clothShader(mat) { mat.userData.cloth = true; refreshNodes(mat); }
 
-function prepare(type, gltf) {
+async function prepare(type, gltf) {
   const spec = SPECS[type];
   let mesh = null; const found = {}, partNames = new Set((spec.parts || []).map((p) => p.node)); gltf.scene.updateMatrixWorld(true);
-  const lodMeshes = [];
-  gltf.scene.traverse((o) => { if (!o.isMesh) return; const lv = spec.lods && /lod(\d)/.exec(o.name + ' ' + (o.parent ? o.parent.name : ''));
-    if (lv) { lodMeshes[+lv[1]] = o; return; } if (partNames.has(o.name)) found[o.name] = o; else if (!mesh) mesh = o; });
-  if (spec.lods) mesh = lodMeshes[0];
+  gltf.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    if (partNames.has(o.name)) found[o.name] = o;
+    else if (!mesh) mesh = o;
+  });
   const geo = toFloat(mesh.geometry); // handles quantized (KHR_mesh_quantization) exports too
   mesh.updateWorldMatrix(true, false); geo.applyMatrix4(mesh.matrixWorld);
   if (spec.yaw) geo.rotateY(spec.yaw);
@@ -322,34 +350,81 @@ function prepare(type, gltf) {
   if (spec.fit) { sx = sz = spec.fit / Math.max(size.x, size.z); sy = spec.top ? spec.top / size.y : sx; }
   else { sx = spec.length / size.x; sy = sx * spec.ym; sz = sx * spec.zm; }
   geo.scale(sx, sy, sz); geo.computeBoundingBox(); geo.computeVertexNormals();
+  repairAtlas(type, geo, sx * mesh.matrixWorld.getMaxScaleOnAxis());
   const parts = [];
   for (const ps of spec.parts || []) { // moving parts: same placement as the body, re-centred on their pivot
     const part = found[ps.node]; if (!part) continue;
     const pg = toFloat(part.geometry); pg.applyMatrix4(part.matrixWorld);
     const pivot = new THREE.Vector3(...ps.pivot), axis = new THREE.Vector3(...ps.axis).normalize();
     if (spec.yaw) { pg.rotateY(spec.yaw); pivot.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw); axis.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw); }
-    pg.translate(-ctr.x, -bb.min.y, -ctr.z); pg.scale(sx, sy, sz); pivot.set((pivot.x - ctr.x) * sx, (pivot.y - bb.min.y) * sy, (pivot.z - ctr.z) * sz);
+    pg.translate(-ctr.x, -minY, -ctr.z); pg.scale(sx, sy, sz); pivot.set((pivot.x - ctr.x) * sx, (pivot.y - minY) * sy, (pivot.z - ctr.z) * sz);
     pg.translate(-pivot.x, -pivot.y, -pivot.z); pg.computeVertexNormals();
     parts.push({ ...ps, geo: pg, pivot, axis, amp: ps.motion === 'slide' ? (ps.amp || 0) * sx : ps.amp || 0 });
   }
   const src = mesh.material;
-  const base = new THREE.MeshLambertNodeMaterial({ map: src.map || null, color: 0xffffff });
-  if (base.map) { base.map.colorSpace = THREE.SRGBColorSpace; base.map.anisotropy = ANISO; }
+  // The ambient lighting attribute is shared by the wall kit, tower splits and every LOD.
+  // Reserve it before preparing any draw, then the worker fills it in place.
+  for (const g of [geo, ...parts.map(p => p.geo)]) {
+    g.setAttribute('_shelter', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1));
+  }
+  const base = new THREE.MeshStandardNodeMaterial({ map: src.map || null, color: 0xffffff });
+  if (base.map) {
+    base.map.colorSpace = THREE.SRGBColorSpace;
+    base.map.anisotropy = ANISO;
+    base.userData.building = true;
+    refreshNodes(base);
+  }
   withNormals(base, src);
+  if(type==='observatory')base.side=THREE.DoubleSide;
+  if (base.map) dressBuilding(base);
   const enemy = base.clone(); if (base.map) teamSwap(enemy);
   if (geo.getAttribute('_sway')) { clothShader(base); clothShader(enemy); for (const p of parts) if (!p.geo.getAttribute('_sway')) p.geo.setAttribute('_sway', geo.getAttribute('_sway')); }
+  if(type==='chaikhana')parts.push(fitCanopy(geo,WIND));
+  if(type==='observatory')parts.push(...await fitObservatory(geo,fromBase64,WIND));
   const height = geo.boundingBox.max.y;
   const smoke = (spec.smoke || []).map(([x, y, z, kind]) => { // chimney mouths, in the placed model's local space
     const v = new THREE.Vector3(x, y, z); if (spec.yaw) v.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw);
     return { at: new THREE.Vector3((v.x - ctr.x) * sx, (v.y - bb.min.y) * sy, (v.z - ctr.z) * sz), kind };
   });
-  // further LOD levels: the same placement as lod0 (its bounding box sets the transform for all of them)
-  const lods = spec.lods ? lodMeshes.map((lm, i) => {
-    if (i === 0) return geo; if (!lm) return null;
-    const g = toFloat(lm.geometry); lm.updateWorldMatrix(true, false); g.applyMatrix4(lm.matrixWorld); if (spec.yaw) g.rotateY(spec.yaw);
-    g.translate(-ctr.x, -minY, -ctr.z); g.scale(sx, sy, sz); g.computeVertexNormals(); g.computeBoundingSphere(); return g;
-  }).filter(Boolean) : null;
-  models[type] = { geo, mat: [base, enemy], height, platform: spec.platform ? height * spec.platform : 0, parts, smoke, lods, lodDist: spec.lodDist || null, floor: spec.floor, kerb: spec.kerb };
+  const extent = geo.boundingBox.getSize(new THREE.Vector3());
+  const model = models[type] = { geo, mat: [base, enemy], height, platform: spec.platform ? height * spec.platform : 0,
+    parts, smoke, extent: Math.max(extent.x, extent.y, extent.z), floor: spec.floor, kerb: spec.kerb };
+  if (geo.index && geo.index.count > 24000 && geo.attributes.uv) queueBuildingLods(type, model);
+}
+
+let worker, workerIdle, pending = 0, unavailable = false;
+function queueBuildingLods(type, model) {
+  if (unavailable) return;
+  const failed = (err) => {
+    console.warn('Building LOD unavailable, keeping full meshes', err);
+    unavailable = true;
+    worker?.terminate();
+  };
+  try {
+    clearTimeout(workerIdle);
+    if (!worker) {
+      worker = new Worker(new URL('./building-worker.js', import.meta.url), { type: 'module' });
+      worker.onerror = failed;
+      worker.onmessage = ({ data: { type, levels, shelter } }) => {
+        const md = models[type];
+        if (shelter) {
+          const attr = md.geo.attributes._shelter;
+          for (let i=0;i<attr.count;i++) attr.array[i] = shelter[i] / 255;
+          attr.needsUpdate = true;
+        }
+        const mid = levels[0] ? loGeometry(md.geo, levels[0]) : md.geo;
+        const far = levels[1] && levels[1].length < mid.index.count ? loGeometry(md.geo, levels[1]) : mid;
+        md.lods = [md.geo, mid, far];
+        // Reuse the compiled simplifier during a burst of construction.
+        if (--pending === 0) workerIdle=setTimeout(()=>{
+          if(!pending){worker?.terminate();worker=null;}
+        },20000);
+      };
+    }
+    const { index, attributes: a } = model.geo;
+    pending++;
+    worker.postMessage({ type, index: index.array, position: a.position.array, normal: a.normal.array, uv: a.uv.array, sway: a._sway?.array });
+  } catch (err) { failed(err); }
 }
 
 // quantized (KHR_mesh_quantization) attributes -> plain float32 so matrices can be applied
@@ -441,9 +516,6 @@ const MOUNT_RIGS = {
     box: [[-0.3333, 0, -0.8585], [0.3333, 1.7, 0.8585]], neck: ['Bone_043', 'Bone_042'], tail: ['Bone_012', 'Bone_011'], rider: ['Bone_027', 'Bone_026'],
     walk: { LH: 0, LF: 0.25, RH: 0.5, RF: 0.75, amp: 0.24, flex: 0.6 },   // four-beat walk
     run: { LH: 0, RH: 0.12, LF: 0.5, RF: 0.62, amp: 0.46, flex: 1.0, bob: 0.035 }, // gallop
-    // bow in the left hand beside the neck; on the attack the rider turns a little left and raises it to aim
-    weapon: { bone: 'Bone_025', scale: 1.25, at: [0.16, 1.17, 0.17], up: [0.08, 1, 0.12], side: [1, 0, 0],
-      attack: [[0, 0, 0, 0], [0.5, 0.05, 0.06, 0.25], [1, 0.1, 0.1, 0.45], [1, 0.1, 0.1, 0.45], [0.6, 0.06, 0.06, 0.3], [0.2, 0.02, 0.02, 0.1]] },
   },
   camel: {
     legs: { LF: ['Bone_032', 'Bone_031', 'Bone_030', 'Bone_029'], RF: ['Bone_027', 'Bone_026', 'Bone_025', 'Bone_024'],
@@ -451,9 +523,6 @@ const MOUNT_RIGS = {
     box: [[-0.2619, 0, -0.7337], [0.2619, 1.7, 0.7337]], neck: ['Bone_035', 'Bone_034', 'Bone_033'], tail: ['Bone_010', 'Bone_009'], rider: [],
     walk: { LF: 0, LH: 0.04, RF: 0.5, RH: 0.54, amp: 0.26, flex: 0.55 },  // camels pace: both legs of one side together
     run: { LF: 0, LH: 0.06, RF: 0.5, RH: 0.56, amp: 0.4, flex: 0.85, bob: 0.03 },
-    // sword raised in the right hand; on the attack it winds back over the shoulder and cuts down past the camel's neck
-    weapon: { at: [-0.105, 1.215, 0.085], up: [-0.12, 1, 0.3], side: [1, 0, 0],
-      attack: [[0, 0, 0, -0.5], [0, 0, 0, -1.15], [0, 0, 0, -0.4], [0, 0, 0, 0.9], [0, 0, 0, 1.55], [0, 0, 0, 0.7]] },
   },
 };
 // the war elephant (rigged in Blender, named bones): column legs whose front wrists fold back and hind knees bend; a
@@ -491,54 +560,36 @@ function prepareMount(kind, gltf) {
   };
   const nod = (a) => turn(rig.neck[0], AX.x, a), swish = (a) => { turn(rig.tail[0], AX.y, a); turn(rig.tail[1], AX.y, a * 0.6); };
   const curl = (a, side = 0) => { for (const b of rig.trunk || []) { turn(b, AX.x, a); turn(b, AX.y, side); } }; // - lifts the trunk forward and up
-  // the weapon: Tripo mesh placed at the hand in the bind pose, then carried by a bone (or by whatever the hand is skinned to)
-  const W = rig.weapon || { attack: [] }, wsrc = rig.weapon ? weaponMesh(spec.weapon) : null, src = sk.geometry, n = src.attributes.position.count;
-  // the skinned mesh comes out in meshopt's quantized space (centred, scaled to +-1 on its longest side): map the
-  // Meshy-space hand position (rig.box = the source model's bounds) into it
-  const v = new THREE.Vector3(), qb = new THREE.Box3();
-  for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); qb.expandByPoint(v.applyMatrix4(sk.matrixWorld)); }
-  const [rmin, rmax] = rig.box || [[0, 0, 0], [1, 1, 1]], qs = (qb.max.z - qb.min.z) / (rmax[2] - rmin[2]);
-  const hand = new THREE.Vector3(...(W.at || [0, 0, 0])).sub(new THREE.Vector3(...rmin)).multiplyScalar(qs).add(qb.min); let wBone = W.bone && bones[W.bone];
-  if (!wBone && rig.weapon) { // the joint that moves the vertex nearest the hand
-    let best = 1e9, bi = 0; const si = src.attributes.skinIndex, sw = src.attributes.skinWeight;
-    for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); v.applyMatrix4(sk.matrixWorld); const d = v.distanceToSquared(hand); if (d < best) { best = d; bi = i; } }
-    let wmax = -1; for (let k = 0; k < 4; k++) if (sw.getComponent(bi, k) > wmax) { wmax = sw.getComponent(bi, k); wBone = sk.skeleton.bones[si.getComponent(bi, k)]; }
-  }
-  const m = wsrc ? wsrc.attributes.position.count : 0, wBind = wBone ? wBone.matrixWorld.clone().invert() : null; // the bone in the bind pose
-  const weaponPose = (a) => { // a = [raise 0..1, lift up, push forward, tilt] -> geometry in bind-pose world space
-    if (!wsrc) return null;
-    const ws = qs * (W.scale || 1), g = wsrc.clone().scale(ws, ws, ws), up = new THREE.Vector3(...W.up).normalize(), at = hand.clone().add(new THREE.Vector3(0, a[1] * qs, a[2] * qs));
-    if (spec.weapon === 'bow') up.applyAxisAngle(AX.z, -a[3]).applyAxisAngle(AX.x, a[0] * 0.35); // aim: canted and tipped forward
-    else up.applyAxisAngle(AX.x, a[3]); // sword: + swings the point forward and down
-    return place(g, at, up, new THREE.Vector3(...W.side));
-  };
-  // shared across frames: uv, weapon colour, triangles (body then weapon); each frame has its own positions and normals
-  const N = n + m, uv = new Float32Array(N * 2), wcol = new Float32Array(N * 4);
-  const su = src.attributes.uv; for (let i = 0; i < n; i++) { uv[i * 2] = su.getX(i); uv[i * 2 + 1] = su.getY(i); } // (may be quantized)
-  if (wsrc) { uv.set(wsrc.attributes.uv.array, n * 2); wcol.set(wsrc.attributes._wcol.array, n * 4); }
-  const bi = src.index.array, wi = wsrc ? wsrc.index.array : [], idx = new Uint32Array(bi.length + wi.length); idx.set(bi); for (let k = 0; k < wi.length; k++) idx[bi.length + k] = wi[k] + n;
-  const uvA = new THREE.BufferAttribute(uv, 2), wcA = new THREE.BufferAttribute(wcol, 4), ixA = new THREE.BufferAttribute(idx, 1);
-  const M = new THREE.Matrix4();
-  const bake = (fn, wa, dy = 0) => {
+  // The horse and camel use a separate two-bone arm rig in scaled model
+  // space. The elephant has no rider mesh. All retain the mount's own UVs.
+  const src=sk.geometry,n=src.attributes.position.count,v=new THREE.Vector3();
+  const su=src.attributes.uv,uv=new Float32Array(n*2);
+  for(let i=0;i<n;i++){uv[i*2]=su.getX(i);uv[i*2+1]=su.getY(i);}
+  const uvA=new THREE.BufferAttribute(uv,2),wcA=new THREE.BufferAttribute(new Float32Array(n*4),4);
+  const bake = (fn,dy=0) => {
     for (const b of sk.skeleton.bones) b.quaternion.copy(q0[b.name]);
     if (fn) fn();
     scene.updateMatrixWorld(true); sk.skeleton.update();
-    const pos = new Float32Array(N * 3);
+    const pos = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); v.applyMatrix4(sk.matrixWorld); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y + dy; pos[i * 3 + 2] = v.z; }
-    const wg = weaponPose(wa || [0, 0, 0, 0]);
-    if (wg) { // rigid on the bone: its motion since the bind pose
-      M.copy(wBone.matrixWorld).multiply(wBind);
-      const wp = wg.attributes.position; for (let i = 0; i < m; i++) { v.fromBufferAttribute(wp, i).applyMatrix4(M); pos[(n + i) * 3] = v.x; pos[(n + i) * 3 + 1] = v.y + dy; pos[(n + i) * 3 + 2] = v.z; }
-    }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', uvA); g.setAttribute('_wcol', wcA); g.setIndex(ixA); g.computeVertexNormals();
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+    g.setAttribute('uv',uvA);g.setAttribute('_wcol',wcA);
+    g.setIndex(src.index);
+    if(!spec.weapon)g.computeVertexNormals();
     return g;
   };
   const raw = { idle: bake(null) };
   for (let i = 0; i < 8; i++) { const t = i / 8, s = 2 * Math.PI * t; // run cycle (what the sim shows while moving)
-    raw['walk' + i] = bake(() => { legs(rig.run, t); nod((rig.trunk ? 0.04 : 0.1) * Math.sin(s)); swish(0.18 * Math.sin(s)); curl(0.06 * Math.sin(s + 1), 0.05 * Math.sin(s)); for (const r of rig.rider) turn(r, AX.x, 0.04 * Math.sin(s)); }, null, rig.run.bob * Math.max(0, Math.sin(s)));
+    raw['walk' + i] = bake(() => { legs(rig.run, t); nod((rig.trunk ? 0.04 : 0.1) * Math.sin(s)); swish(0.18 * Math.sin(s)); curl(0.06 * Math.sin(s + 1), 0.05 * Math.sin(s)); for (const r of rig.rider) turn(r, AX.x, 0.04 * Math.sin(s)); }, rig.run.bob * Math.max(0, Math.sin(s)));
   }
   for (let i = 0; i < 4; i++) { const s = 2 * Math.PI * i / 4; raw['rest' + i] = bake(() => { nod(0.05 * Math.sin(s)); swish(0.28 * Math.sin(s + 1)); curl(-0.12 * Math.max(0, Math.sin(s + 0.5)), 0.08 * Math.sin(s)); }); }
-  W.attack.forEach((a, i) => { raw['attack' + i] = bake(() => { for (const r of rig.rider) turn(r, AX.y, a[0] * 0.14); nod(0.03 * a[0]); }, a); });
+  if(spec.weapon)[0,.5,1,1,.6,.2].forEach((amount,i)=>{
+    raw['attack'+i]=bake(()=>{
+      for(const r of rig.rider)turn(r,AX.y,amount*.14);
+      nod(.03*amount);
+    });
+  });
   (rig.strike || []).forEach(([rear, tr, hd], i) => { raw['attack' + i] = bake(() => { // rear up on the hind legs, front feet off the ground, trunk raised; then slam down
     turn(rig.body, AX.x, -0.16 * rear); for (const L of ['LH', 'RH']) turn(rig.legs[L][0], AX.x, 0.16 * rear);
     for (const L of ['LF', 'RF']) { turn(rig.legs[L][0], AX.x, -0.3 * rear); turn(rig.legs[L][2], AX.x, 0.9 * rear); }
@@ -549,6 +600,7 @@ function prepareMount(kind, gltf) {
   const idle = raw.idle; idle.computeBoundingBox(); const b2 = idle.boundingBox.clone(), ctr = b2.getCenter(new THREE.Vector3()), k = spec.length / (b2.max.x - b2.min.x);
   const frames = {};
   for (const f in raw) { const g = raw[f]; g.translate(-ctr.x, -b2.min.y, -ctr.z); g.scale(k, k, k); g.computeBoundingSphere(); frames[f] = g; }
+  if(spec.weapon)rigRider(kind,frames);
   const group = (pre) => Object.keys(frames).filter((nm) => new RegExp('^' + pre + '\\d+$').test(nm)).sort((a, b) => parseInt(a.slice(pre.length)) - parseInt(b.slice(pre.length)));
   const mat = sk.material, base = new THREE.MeshLambertNodeMaterial({ map: mat.map || null, color: new THREE.Color(1.3, 1.26, 1.2) });
   if (base.map) { base.map.colorSpace = THREE.SRGBColorSpace; base.map.anisotropy = ANISO; }
@@ -801,23 +853,51 @@ function fromBase64(b64) {
   const bin = atob(b64), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); return buf;
 }
 function parseModule(loader, url, onGltf, label) {
-  return import(url).then((mod) => {
-    const buf = fromBase64(mod.default);
-    return new Promise((res) => loader.parse(buf.buffer, '', (g) => { try { onGltf(g); } catch (e) { console.warn('model prep failed', label, e); } res(); },
-      (e) => { console.warn('model parse failed', label, e); res(); }));
-  }).catch((e) => console.warn('model load failed', label, e));
+  const local=globalThis.document?.querySelector('meta[name="oasis-binary-models"]');
+  const source=new URL(url,import.meta.url);
+  const native=!!local&&source.origin===location.origin&&source.pathname.endsWith('.js');
+  if(native)source.pathname=source.pathname.slice(0,-3)+'.glb';
+  return fetch(source).then(async response=>{
+    if(!response.ok)throw Error('HTTP '+response.status);
+    const bytes=native?await response.arrayBuffer():fromBase64(unwrapModel(await response.text())).buffer;
+    return new Promise((res,rej)=>loader.parse(bytes,'',async g=>{
+      try {await onGltf(g);res(true);} catch(e){rej(e);}
+    },rej));
+  }).catch(e=>{console.warn('Model unavailable',label,e);return false;});
 }
 
-// Models ship as small JS modules (base64 GLB) so any static host serves them.
-// They come in three waves so the game looks right quickly: first the scenery, the castle pieces that stand on every map at
-// the start and the people you see first (about 40 MB); that resolves the promise. Then the other units (onUnits), then the
-// other buildings a few at a time, each calling onMore(type) as it lands; until then a building keeps its gray-box shape.
-// wantModel(type) moves a building to the front of the queue: the one being placed, or standing in a game just loaded.
+// Core scenery, keep and first soldiers arrive together. Other buildings
+// are requested by placement, proximity or selection rather than by a timer.
 const FIRST_WAVE = new Set(['keep', 'tower', 'wall', 'gatehouse', 'stockpile', 'granary']);
 const FIRST_UNITS = new Set(['peasant', 'archer', 'spearman']);
-const SOON = ['woodcutter', 'hovel', 'quarry', 'datefarm', 'wheatfarm', 'goatfarm', 'well', 'barracks', 'armoury']; // what a new town builds first
-const queue = [];
-export function wantModel(type) { const i = queue.indexOf(type); if (i > 0) { queue.splice(i, 1); queue.unshift(type); } }
+const stream=modelStream(2);
+export function wantModel(type,distance=0){
+  if(Object.hasOwn(LANDMARKS,type))return loadLandmark(type);
+  if(!Object.hasOwn(SPECS,type)||models[type]||(!ready&&FIRST_WAVE.has(type)))return;
+  stream.request(type,distance);
+}
+export function modelStats(){
+  return {...stream.stats(),ready:Object.keys(models),units:Object.keys(units)};
+}
+// A still capture must not freeze a placeholder into a 4K photograph.
+export async function finishBuildings(records){
+  const kinds=new Set();
+  for(const {b} of records.values())kinds.add(b.type==='keep'&&b.ark?'arkkeep':b.type);
+  const sites=[];
+  for(const type of kinds)sites.push(wantModel(type));
+  await Promise.all([...sites,stream.idle()]);
+  const detail=[];
+  if(props.palm?.refine)detail.push(props.palm.refine());
+  for(const type of kinds)for(const sp of models[type]?.parts||[]){
+    if(sp.ready)detail.push(sp.ready);
+    if(sp.refine)detail.push(sp.refine());
+  }
+  await Promise.all(detail);
+}
+// Used by the asset verifier and for deliberate preloading in a kiosk.
+export function preloadBuildings(){
+  for(const type of Object.keys(SPECS))wantModel(type,Number.MAX_SAFE_INTEGER);
+}
 // Colour maps ship as KTX2 (Basis ETC1S), transcoded on the fly to what the GPU reads natively (BC7 on desktops, ASTC on
 // Apple and phones): a quarter of the memory of the old WebP textures. The Basis transcoder travels inside the artifact
 // (assets/basis.js): its sandbox lets a page import scripts from the CDN but not fetch() files there, which KTX2Loader does.
@@ -832,17 +912,21 @@ async function ktx2Loader(renderer, baseUrl) {
 export async function loadModels(baseUrl = '../assets/models/', onMore = null, renderer = null, onUnits = null) {
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder); // models ship meshopt-compressed (EXT_meshopt_compression)
   if (renderer) { try { loader.setKTX2Loader(await ktx2Loader(renderer, baseUrl)); } catch (e) { console.warn('KTX2 transcoder unavailable', e); } }
-  const later = Object.keys(SPECS).filter((t) => !FIRST_WAVE.has(t)).sort((a, b) => (SOON.includes(b) ? 99 - SOON.indexOf(b) : 0) - (SOON.includes(a) ? 99 - SOON.indexOf(a) : 0));
-  queue.push(...later);
   const unitJob = (kind) => parseModule(loader, baseUrl + UNIT_SPECS[kind].file + '.js', (g) => prepareUnit(kind, g), kind);
-  const buildingWave = () => { // a few at a time, so each finishes (and shows) early instead of all at the very end
-    let running = 0;
-    const pump = () => { while (running < 4 && queue.length) { const type = queue.shift(); running++;
-      parseModule(loader, baseUrl + SPECS[type].file + '.js', (g) => prepare(type, g), type).then(() => { running--; if (models[type] && onMore) { try { onMore(type); } catch (e) { console.warn('onMore', e); } } pump(); }); } };
-    pump();
+  const buildingJob = async type => {
+    if(type==='observatory'){
+      try {models[type]=await createObservatory(fromBase64,WIND);}
+      catch(e){console.warn('Using the original observatory',e);}
+    }
+    const ok=!!models[type]||await parseModule(loader,baseUrl+SPECS[type].file+'.js',g=>prepare(type,g),type);
+    if(ok&&models[type]&&onMore){
+      try {onMore(type);} catch(e){console.warn('onMore',e);}
+    }
+    return ok&&!!models[type];
   };
   const jobs = Object.keys(SPECS).filter((t) => FIRST_WAVE.has(t)).map((type) => parseModule(loader, baseUrl + SPECS[type].file + '.js', (g) => prepare(type, g), type))
     .concat([...FIRST_UNITS].map(unitJob))
+    .concat(loadPlants(baseUrl))
     .concat(Object.keys(PROP_SPECS).map((n) => parseModule(loader, baseUrl + PROP_SPECS[n].file + '.js', (g) => prepareProp(n, g), n)))
     .concat(Object.keys(CARRY_GLB).map((n) => parseModule(loader, baseUrl + CARRY_GLB[n].file + '.js', (g) => { carryGlb[n] = g; }, CARRY_GLB[n].file)));
   const unitsIn = () => { // the second wave: every other unit, and what is put together from them
@@ -883,7 +967,8 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
     ready = Object.keys(models).length + Object.keys(units).length + Object.keys(props).length > 0;
     try { buildCarry((await import(baseUrl + 'carry.js')).default); } catch (e) { console.warn('carried goods props unavailable', e); }
     try { snapToGround(); } catch (e) { console.warn('ground snap', e); }
-    setTimeout(() => Promise.all(Object.keys(UNIT_SPECS).filter((k) => !FIRST_UNITS.has(k)).map(unitJob)).then(unitsIn).finally(buildingWave), 0);
+    stream.connect(buildingJob);
+    setTimeout(() => Promise.all(Object.keys(UNIT_SPECS).filter(k=>!FIRST_UNITS.has(k)).map(unitJob)).then(unitsIn),0);
     return ready;
   });
 }
@@ -924,7 +1009,7 @@ function loGeometry(g, idx) { // shares every vertex attribute with g; only the 
   const lg = new THREE.BufferGeometry();
   for (const a in g.attributes) lg.setAttribute(a, g.attributes[a]);
   lg.setIndex(new THREE.BufferAttribute(g.attributes.position.count < 65536 ? Uint16Array.from(idx) : idx, 1));
-  if (!g.boundingSphere) g.computeBoundingSphere(); lg.boundingSphere = g.boundingSphere;
+  if (!g.boundingSphere) g.computeBoundingSphere(); lg.boundingSphere = g.boundingSphere; lg.boundingBox = g.boundingBox;
   return lg;
 }
 export async function buildUnitLods() {
@@ -966,9 +1051,8 @@ export async function buildPropLods() {
 const carry = {};
 // downloaded low-poly goods (poly.pizza): wood = 7 logs from "Wood Pile" by K H (Kash), CC-BY 3.0;
 // stone = "Bricks" by Quaternius, CC0; iron/gold = "Gold Ingots" by Quaternius, CC0. Tints: [hex per material or null].
-// campfire = "Bonfire" by Quaternius, CC0 (stone ring and logs; flames, embers and light stay procedural in render.js).
 const CARRY_GLB = { wood: { file: 'carry-wood', size: 0.34, tint: null }, stone: { file: 'carry-stone', size: 0.26, tint: 0x9e8a68, flat: true },
-  iron: { file: 'carry-iron', size: 0.22, tint: 0x6f7378 }, campfire: { file: 'campfire', size: 0.78, tint: null, bright: 1.9 } };
+  iron: { file: 'carry-iron', size: 0.22, tint: 0x6f7378 } };
 const carryGlb = {};
 function glbProp(n, tint) { // one vertex-coloured geometry from a downloaded GLB (material colours baked in)
   const g = carryGlb[n]; if (!g) return null; g.scene.updateMatrixWorld(true);
@@ -977,15 +1061,13 @@ function glbProp(n, tint) { // one vertex-coloured geometry from a downloaded GL
     if (!o.isMesh) return;
     const q = toFloat(o.geometry); q.applyMatrix4(o.matrixWorld); q.deleteAttribute('uv');
     if (!q.getAttribute('normal')) q.computeVertexNormals();
-    c.copy(o.material.color || new THREE.Color(1, 1, 1)); if (CARRY_GLB[n].bright) c.multiplyScalar(CARRY_GLB[n].bright); if (tint != null) { const t = new THREE.Color(tint); c.setRGB(t.r * (0.7 + c.r * 0.6), t.g * (0.7 + c.g * 0.6), t.b * (0.7 + c.b * 0.6)); }
+    c.copy(o.material.color || new THREE.Color(1, 1, 1)); if (tint != null) { const t = new THREE.Color(tint); c.setRGB(t.r * (0.7 + c.r * 0.6), t.g * (0.7 + c.g * 0.6), t.b * (0.7 + c.b * 0.6)); }
     const n2 = q.attributes.position.count, col = new Float32Array(n2 * 3); for (let i = 0; i < n2; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
     q.setAttribute('color', new THREE.BufferAttribute(col, 3)); if (!q.index) q.setIndex([...Array(n2).keys()]); parts.push(q);
   });
   let m = parts.length ? mergeGeometries(parts, false) : null; if (m && CARRY_GLB[n].flat) m = m.toNonIndexed(); // flat-shaded blocks
   return m ? sizeProp(m, CARRY_GLB[n].size) : null;
 }
-let campfireProp = null;
-export const getCampfire = () => { if (!campfireProp && carryGlb.campfire) { const g = glbProp('campfire', null); if (g) campfireProp = { geo: g, mat: new THREE.MeshLambertMaterial({ vertexColors: true }) }; } return campfireProp; };
 export const getCarry = (res) => carry[res] || carry.crate || null;
 function cutTris(geo, runs) { // copy the listed triangles of an indexed geometry into a compact new one
   const idx = geo.index.array, map = new Map(), keep = [], ni = [];

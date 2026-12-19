@@ -1,3 +1,8 @@
+import { houseOf } from './civilizations.js';
+import { observe, patrol, report, planAttack } from './scouting.js';
+import { steward } from './steward.js';
+import { stamina, morale } from './tactics.js';
+import { defensiveOrder, defensiveSite } from './siege.js';
 // The rival lord: builds an economy around the red keep, recruits an army from what it produces,
 // and marches when the army is strong enough. Replaces the old timer-driven waves.
 //
@@ -38,23 +43,29 @@ export const DIFFICULTIES = {
 export const DEFAULT_DIFFICULTY = 'normal';
 export function getDifficulty(state, ai = state.ai) {
   const D = DIFFICULTIES[(ai && ai.diff) || state.diff] || DIFFICULTIES[DEFAULT_DIFFICULTY];
-  return ai && !state.mission && !D.campaign ? withTrait(D, ai.owner) : D;
+  return ai && !state.mission && !D.campaign ? withTrait(D, ai.policy || ai.owner) : D;
 }
 // ---------- the rival lords' characters (skirmish) ----------
 // mod: what he changes about his difficulty · w: troops he favours · trader: how often his letters offer goods instead of
 // demanding tribute · lines: his own words (realm.js say)
 export const TRAITS = {
-  1: { title: 'The Siege Lord', blurb: 'Brings rams, catapults and towers early.', trader: 0.15, w: { swordsman: 1.4, halberdier: 1.2 },
+  1: { title: 'The Conqueror', blurb: 'Brings engines early and attacks weak sections of the wall.', trader: 0.15, w: { swordsman: 1.4, halberdier: 1.2 },
     mod: (D) => ({ siegeFrom: Math.max(1, D.siegeFrom - 1), patience: D.patience * 1.1 }),
     lines: { attack: ['My rams are rolling. I hope your gate is as thick as your head.', 'I have counted the stones in your wall. There are too few.'], beaten: ['You held. I will bring bigger engines.', 'Keep your wall, boy. I only came to measure it.'], hurt: ['You dare scratch my keep?'], paid: ['Wise. Walls cost more than gold.'], refused: ['Then I will collect it from the rubble.'] } },
-  2: { title: 'The Merchant Emir', blurb: 'Trades, demands tribute, hires camel knights.', trader: 0.6, w: { archer: 1.4, camelknight: 1.7 },
+  2: { title: 'The Merchant Emir', blurb: 'Paves trade routes, buys scarce goods and hires camel knights.', trader: 0.6, w: { archer: 1.4, camelknight: 1.7 },
     mod: (D) => ({ patience: D.patience * 1.25, step: D.step + 1 }),
     lines: { attack: ['Nothing personal. Your oasis is simply worth more than your friendship.', 'I have paid for this war in advance. Do not disappoint me.'], beaten: ['A poor investment. I shall write it off.', 'My accountants will hear about this.'], hurt: ['Careful! Do you know what that tower cost?'], paid: ['A pleasure doing business with you.'], refused: ['You will find my interest rates rather steep.'] } },
-  3: { title: 'The Raider', blurb: 'Small, fast bands, early and often.', trader: 0.1, w: { horsearcher: 2.2, spearman: 1.4 },
+  3: { title: 'The Raider', blurb: 'Sends mounted bands to raid exposed food and water supplies.', trader: 0.1, w: { horsearcher: 2.2, spearman: 1.4 },
     mod: (D) => ({ first: Math.max(3, Math.round(D.first * 0.6)), step: Math.max(2, Math.round(D.step * 0.7)), patience: D.patience * 0.6, grace: D.grace * 0.85, siegeFrom: D.siegeFrom + 1 }),
     lines: { attack: ['My riders are thirsty. They hear you have a well.', 'Run to your keep, little lord. We like a chase.'], beaten: ['Ha! We were only after the dates.', 'You fight well for a man with a roof.'], hurt: ['The Jackal bites back!'], paid: ['Good dog. We ride elsewhere, for now.'], refused: ['Then we take it, and the goats too.'] } },
+  4: { title: 'The Architect', blurb: 'Raises watchtowers and reinforces fortifications before marching.', trader: .35, w: { archer: 1.7, halberdier: 1.6 },
+    mod: D => ({ grace: D.grace*1.14, first: D.first+2, garrison: D.garrison+.25 }),
+    lines: { attack: ['I see a flaw in the foundations of your city.'], beaten: ['We shall rebuild.'], hurt: ['Send for the masons!'], paid: ['The price of a new gate.'], refused: ['Let the taller walls prevail.'] } },
+  5: { title: 'The Scholar', blurb: 'Studies weapons and agriculture early and fields trained archers.', trader: .5, w: { archer: 1.6, horsearcher: 1.45 },
+    mod: D => ({ grace: D.grace*1.06, tech: Math.max(2,D.tech), studyMax: Math.min(3,D.studyMax+1) }),
+    lines: { attack: ['Our astronomers have calculated the range.'], beaten: ['A costly lesson. We will study it well.'], hurt: ['Save the library!'], paid: ['You have endowed a school.'], refused: ['Then history will record your answer.'] } },
 };
-export const traitOf = (ai) => TRAITS[(ai && ai.owner) || 1] || TRAITS[1];
+export const traitOf = (ai) => TRAITS[ai?.policy || ai?.owner || 1] || TRAITS[1];
 const traitD = new Map();
 function withTrait(D, owner) { const k = D.id + '|' + owner; if (!traitD.has(k)) traitD.set(k, TRAITS[owner] ? { ...D, ...TRAITS[owner].mod(D) } : D); return traitD.get(k); }
 // rival lords by owner (campaigns may rename them, and add allies)
@@ -87,22 +98,41 @@ export const LATE_PLAN = [['observatory', 1, 1], ['stables', 1, 2], ['university
 export const AI_MONUMENTS = ['kalyan', 'shahizinda', 'madrasa'];
 export const monumentFor = (owner) => AI_MONUMENTS[(owner - 1 + AI_MONUMENTS.length) % AI_MONUMENTS.length];
 // what his astronomers and scholars study first (he takes the lowest level of the first line he can afford)
-const AI_STUDIES = { observatory: ['armour', 'arrows', 'blades', 'astronomy', 'naphtha'], university: ['masonry', 'tools', 'farming', 'medicine'] };
+const AI_STUDIES = { observatory: ['armour', 'arrows', 'blades', 'astronomy', 'drill', 'naphtha'], university: ['masonry', 'tools', 'farming', 'medicine', 'hydraulics', 'rotation', 'trade'] };
+const PRIORITY = {
+  1: ['siegeworks'],
+  2: ['market','well','hovel','mercpost'],
+  3: ['fletcher','stables','well'],
+  4: ['well','watchtower','hovel','quarry'],
+  5: ['ironmine','market','observatory'],
+};
+export function buildPlan(ai, campaign=false) {
+  if (campaign) return PLAN;
+  // Secure basic food, wood, stone and a weapon workshop first.
+  const early=PRIORITY[ai.policy]||PRIORITY[1];
+  const orders=early.map(type=>[type,type==='hovel'||type==='quarry'?2:1]);
+  if (ai.policy===4) orders.push(['watchtower',2]);
+  if (ai.policy===5) orders.push(['blacksmith',1],['fletcher',1],['well',1],['hovel',3],['datefarm',2],['woodcutter',3],['university',1]);
+  return [...PLAN.slice(0,8),['hovel',1],...orders,...PLAN.slice(8)];
+}
 const SITE_R0 = 7, SITE_R1 = 24;     // search ring around the enemy keep
 
 // ---------- setup ----------
 // one AI per lord other than the player (state.ais[owner]); state.ai stays the first rival for the UI
-export function initAI(state, diffIds = [DEFAULT_DIFFICULTY]) {
+export function initAI(state, diffIds = [DEFAULT_DIFFICULTY], policies = []) {
   if (!Array.isArray(diffIds)) diffIds = [diffIds];
   state.ais = [];
   for (const L of state.lords) {
     if (isHuman(state, L.owner)) continue;
     const D = DIFFICULTIES[diffIds[L.owner - humansOf(state).length] || diffIds[0]] || DIFFICULTIES[DEFAULT_DIFFICULTY];
+    const choice=policies?.[L.owner-humansOf(state).length];
+    const policy=Number.isInteger(choice) && TRAITS[choice] ? choice : L.owner;
     state.ais[L.owner] = {
+      policy,
       owner: L.owner, diff: D.id, res: Object.fromEntries(AI_RES.map((r) => [r, D.start[r] || 0])),
       home: [], attacks: 0, lastAttackT: 0, thinkT: 1 + L.owner * 0.37, recruitT: 4 + L.owner, prodT: 0,
       status: 'building', massingAt: 0, starving: false, built: 0, lost: 0, target: humansOf(state)[0],
-      prod: D.prod, idle: D.peasants || 6, made: {}, workers: 0, killed: 0, campaign: null, raid: null, garrison: D.garrison,
+      prod: D.prod, idle: D.peasants || 6, made: {}, workers: 0, killed: 0, campaign: null, raid: null, garrison: D.campaign ? D.garrison : withTrait(D,policy).garrison,
     };
   }
   state.ai = state.ais.find(Boolean) || null;
@@ -113,8 +143,9 @@ export function initAI(state, diffIds = [DEFAULT_DIFFICULTY]) {
 
 const count = (state, ai, type) => { let n = 0; for (const b of state.buildings.values()) if (b.owner === ai.owner && b.type === type) n++; return n; };
 const first = (state, ai, type) => { for (const b of state.buildings.values()) if (b.owner === ai.owner && b.type === type) return b; return null; };
-const affordable = (res, cost) => { for (const k in cost) if ((res[k === 'bread' ? 'food' : k] || 0) < cost[k]) return false; return true; };
-const spend = (res, cost) => { for (const k in cost) res[k === 'bread' ? 'food' : k] -= cost[k]; };
+const pooled = key => ['bread','wheat','dates','flour','cheese','fish'].includes(key) ? 'food' : key;
+const affordable = (res, cost) => { for (const k in cost) if ((res[pooled(k)] || 0) < cost[k]) return false; return true; };
+const spend = (res, cost) => { for (const k in cost) res[pooled(k)] -= cost[k]; };
 
 // ---------- production ----------
 function produce(state, ai, D, secs) {
@@ -122,7 +153,7 @@ function produce(state, ai, D, secs) {
   for (const b of state.buildings.values()) {
     if (b.owner !== ai.owner) continue;
     const m = MAKE[b.type]; if (!m) continue;
-    const k = D.prod * secs;
+    const k = D.prod * secs * (state.mod?.production?.[b.type]??1);
     for (const r in m.out) res[r] = (res[r] || 0) + m.out[r] * k;
   }
   // his people pay taxes like yours: about a gold a head a month at prod 1 (your 'average taxes')
@@ -157,13 +188,13 @@ function siteFor(state, ai, type) {
 function clearAround(state, x, y, w, h) {
   for (let ty = y - 1; ty <= y + h; ty++) for (let tx = x - 1; tx <= x + w; tx++) {
     if (tx >= x && tx < x + w && ty >= y && ty < y + h) continue;
-    if (inBounds(tx, ty) && state.map.occ[idx(tx, ty)]) return false;
+    if (inBounds(tx, ty) && state.map.occ[idx(tx, ty)] && state.buildings.get(state.map.occ[idx(tx,ty)])?.type!=='road') return false;
   }
   return true;
 }
 function build(state, ai) {
   ai.saveFor = null;
-  for (const [type, want] of PLAN) {
+  for (const [type, want] of buildPlan(ai,state.mission)) {
     if (declined('buildings', type)) continue;
     if (count(state, ai, type) >= want) continue;
     if (ai.noSite && ai.noSite[type] > state.time) continue;  // looked for a site recently and found none
@@ -192,7 +223,7 @@ function buildLate(state, ai) {
       if (upgradeKeep(state, ai.owner).ok) { spend(ai.res, i.cost); pushMsg(state, `${lordName(state, ai.owner)} raises his keep into an Ark Citadel. War elephants may follow.`, 'warn'); }
       return;
     }
-    const type = item === 'monument' ? (ai.monument || monumentFor(ai.owner)) : item;
+    const type = item === 'monument' ? (ai.monument || houseOf(state,ai.owner).site || monumentFor(ai.owner)) : item;
     if (item === 'monument' ? hasMonument(state, ai) : count(state, ai, type) >= want) continue;
     if (declined('buildings', type)) continue;
     const at = siteFor(state, ai, type);
@@ -214,14 +245,15 @@ function research(state, ai) {
     let best = null;
     for (const key of AI_STUDIES[b.type]) {
       if (!RESEARCH[key]) continue;
-      const i = researchInfo(state, b, key, ai.owner); if (!i.ok || !i.cost) continue;
+      const i = researchInfo(state, b, key, ai.owner); if (!i.ok || !i.cost || !affordable(ai.res,i.cost)) continue;
       if (i.level >= (getDifficulty(state, ai).studyMax || 1)) continue;   // an easy lord stops at the first level, a normal one at the second
       if (!best || i.level < best.i.level) best = { key, i };
     }
     if (!best || !affordable(ai.res, best.i.cost)) continue;
     // studies begin after his first attacks (a hard lord after one, the others after two), and only once the next
     // attack's army stands: soldiers come first
-    if (ai.attacks < ((getDifficulty(state, ai).tech || 0) >= 3 ? 1 : 2)) continue;
+    if (!state.mission && ai.saveFor && (ai.attacks || state.research?.[ai.owner]) && ai.res.gold<best.i.cost.gold+(BUILDINGS[ai.saveFor]?.cost?.gold||0)) continue;
+    if ((state.mission || ai.policy!==5) && ai.attacks < ((getDifficulty(state, ai).tech || 0) >= 3 ? 1 : 2)) continue;
     if (soldierCount(state, armyIds(state, ai)) < Math.ceil(attackTarget(state, ai) * 0.6)) continue;
     if (startResearch(state, b, best.key, ai.owner).ok) spend(ai.res, best.i.cost);
   }
@@ -256,11 +288,12 @@ function armyIds(state, ai) { ai.home = ai.home.filter((id) => state.units.has(i
 function recruitOne(state, ai, D) {
   const home = armyIds(state, ai);
   let field = 0; for (const u of state.units.values()) if (u.owner === ai.owner && u.wave) field++;
-  if (home.length + field >= D.cap || ai.starving) return;
+  if (home.length + field + (ai.patrol?1:0) >= D.cap || ai.starving) return;
   const drafted = (ai.idle || 0) >= 1;   // soldiers (not mercenaries or engines) need a free peasant
   const soldiersHome = soldierCount(state, home);
   // muster what the next attack needs, but match a threat: raiders at the gate, or a rival army that outgrows his own
-  let foeArmy = 0; for (const u of state.units.values()) if (u.owner === ai.target && u.kind !== 'peasant' && !UNITS[u.kind].siege && !UNITS[u.kind].dig) foeArmy++;
+  const sight=state.mission?null:report(ai,ai.target);
+  let foeArmy = 0; for (const u of sight?.troops || state.units.values()) if (u.owner === ai.target && u.kind !== 'peasant' && !UNITS[u.kind].siege && !UNITS[u.kind].dig) foeArmy++;
   const target = Math.max(attackTarget(state, ai), ai.raid ? Math.ceil((ai.raid.n || 0) * 1.3) : 0, state.time > D.grace ? Math.round(foeArmy * D.match) : Math.round(foeArmy * D.match * 0.6));
   if (soldiersHome >= target + 2) return;
   // ...and once half an army stands ready, leave the gold for a building that is waiting on it
@@ -270,7 +303,14 @@ function recruitOne(state, ai, D) {
   if (siegeworks && ai.attacks + 1 >= D.siegeFrom) {
     let rams = 0, cats = 0, towers = 0; for (const id of home) { const u = state.units.get(id); if (u.kind === 'ram') rams++; else if (u.kind === 'catapult') cats++; else if (u.kind === 'siegetower') towers++; }
     const wantRams = Math.min(4, 1 + ((ai.attacks + 1 - D.siegeFrom) >> 1)), wantCats = ai.attacks + 1 >= D.siegeFrom + 1 ? Math.min(3, 1 + ((ai.attacks - D.siegeFrom) >> 1)) : 0;
-    let walls = 0; for (const b of state.buildings.values()) if (b.owner === ai.target && b.type === 'wall') walls++;
+    let walls = sight?.walls || 0; if (!sight) for (const b of state.buildings.values()) if (b.owner === ai.target && b.type === 'wall') walls++;
+    if (walls >= 6 && drafted && !declined('units', 'engineer') && !home.some(id => state.units.get(id)?.kind === 'engineer') &&
+        affordable(res, { gold: SIEGE_COST.engineer.gold, wood: 12 })) {
+      spend(res, SIEGE_COST.engineer); ai.idle--;
+      const worker = enemySpawn(state, 'engineer', siegeworks);
+      worker.sapper = ai.attacks % 2 ? 'tunnel' : 'ladder';
+      ai.home.push(worker.id); return;
+    }
     const wantTowers = walls >= 10 && ai.attacks + 1 >= D.siegeFrom ? Math.min(2, 1 + ((ai.attacks + 1 - D.siegeFrom) >> 2)) : 0; // a walled-in rival: towers to climb over
     for (const [kind, have, want] of [['ram', rams, wantRams], ['siegetower', towers, wantTowers], ['catapult', cats, wantCats]]) {
       const cost = { ...SIEGE_COST[kind], gold: (SIEGE_COST[kind].gold || 0) + (SIEGE_CREW[kind] || 0) * SIEGE_COST.engineer.gold }; // he hires the crew with it
@@ -281,7 +321,7 @@ function recruitOne(state, ai, D) {
   }
   if (!barracks) return;
   // soldiers: a mix that counters the player's army, among what the weapon stock allows
-  const w = counterWeights(state, ai.target), options = [], likes = state.mission ? {} : traitOf(ai).w; for (const k in likes) if (w[k]) w[k] *= likes[k];
+  const w = counterWeights(state, ai.target, sight?.troops), options = [], likes = state.mission ? {} : traitOf(ai).w; for (const k in likes) if (w[k]) w[k] *= likes[k];
   if (drafted) for (const k of ['swordsman', 'archer', 'spearman', 'halberdier']) if (!declined('units', k) && affordable(res, UNITS[k].cost)) options.push([k, w[k]]);
   // riders from his Royal Stables, and Timur's elephants once his keep is the Ark (a few: they are dear)
   const stables = first(state, ai, 'stables');
@@ -291,6 +331,8 @@ function recruitOne(state, ai, D) {
     if (hasArk(state, ai.owner) && !declined('units', 'warelephant') && els < 1 + (ai.attacks >> 1) && els < 4 && affordable(res, { gold: UNITS.warelephant.cost.gold + 80, iron: UNITS.warelephant.cost.iron })) options.push(['warelephant', 0.6]);
   }
   if (options.length) {
+    const favoured=houseOf(state,ai.owner).kind;
+    for(const option of options)if(option[0]===favoured)option[1]*=1.65;
     let tot = 0; for (const o of options) tot += o[1];
     let pick = rand(state) * tot, kind = options[0][0];
     for (const [k, w] of options) { if ((pick -= w) <= 0) { kind = k; break; } }
@@ -304,9 +346,9 @@ function recruitOne(state, ai, D) {
 }
 
 // archers beat slow melee blobs, armoured swordsmen walk through arrows, cheap spearmen fill the ranks
-export function counterWeights(state, vs = PLAYER) {
+export function counterWeights(state, vs = PLAYER, observed=null) {
   const n = { archer: 0, spearman: 0, swordsman: 0, halberdier: 0, horsearcher: 0, camelknight: 0, warelephant: 0 }; let tot = 0;
-  for (const u of state.units.values()) if (u.owner === vs && n[u.kind] !== undefined) { const w = u.kind === 'warelephant' ? 4 : 1; n[u.kind] += w; tot += w; } // an elephant weighs like four men
+  for (const u of observed || state.units.values()) if (u.owner === vs && n[u.kind] !== undefined) { const w = u.kind === 'warelephant' ? 4 : 1; n[u.kind] += w; tot += w; } // an elephant weighs like four men
   if (!tot) return { swordsman: 0.3, archer: 0.35, spearman: 0.45, halberdier: 0.05, horsearcher: 0.25, camelknight: 0.25 };
   const fa = n.archer / tot, fm = (n.spearman + n.swordsman + n.halberdier) / tot, fr = (n.horsearcher + n.camelknight + n.warelephant) / tot; // riders call for halberds
   return { swordsman: 0.2 + 0.7 * fa, archer: 0.2 + 0.6 * fm + 0.3 * (n.halberdier / tot), spearman: 0.35 + 0.2 * (n.swordsman / tot), halberdier: 0.05 + 1.2 * fr,
@@ -323,6 +365,17 @@ function defend(state, ai) {
   if (raiders.length) {
     if (ai.raid) ai.raid.n = Math.max(ai.raid.n || 0, raiders.length);
     if (!ai.raid) { ai.raid = { t: state.time, n: raiders.length }; if (raiders.some((u) => u.owner === PLAYER)) pushMsg(state, `${lordName(state, ai.owner)} turns his guards against your raiders.`, 'info'); }
+    // A captain can concentrate the archers on one approach and pour
+    // oil at one breach per decision. The same supplies and cooldowns apply.
+    let oil = false, volley = false;
+    for (const b of state.buildings.values()) {
+      if (b.owner !== ai.owner || !defensiveSite(b)) continue;
+      if (!oil && (b.ladder || b.sap || raiders.some(u => Math.abs(u.x - b.x - b.w/2) < b.w/2 + 1.65 && Math.abs(u.y - b.y - b.h/2) < b.h/2 + 1.65))) {
+        oil = defensiveOrder(state, b, 'oil', ai.owner).ok;
+      }
+      if (!volley && b.type !== 'wall') volley = defensiveOrder(state, b, 'volley', ai.owner).ok;
+      if (oil && volley) break;
+    }
     // aim each defender at the raider nearest to him; send about twice the raiders' number
     const want = Math.min(home.length, raiders.length * 2 + 2);
     const pick = home.slice().sort((a, b) => near(a, raiders).d - near(b, raiders).d).slice(0, want);
@@ -349,17 +402,29 @@ function checkRetreat(state, ai) {
   const beaten = out > 25 && soldiers.length <= Math.ceil(c.n0 * (c.n0 >= 6 ? 0.3 : 0.5));
   // stuck: nobody has landed a blow that counts for a while (bowmen in front of a wall), or the siege drags on and the keep is not under attack
   const idle = out > MARCH_T && state.time - Math.max(did, c.t + MARCH_T) > STALL_T, drags = out > SIEGE_MAX && !(K && state.time - (K.lastHit ?? -99) < 30);
-  if (!beaten && !idle && !drags) return;
+  const broken=out>25 && !state.mission && soldiers.length && soldiers.filter(id=>{
+    const u=state.units.get(id); return u.routUntil || morale(u)<30 || stamina(u)<12 && u.hp<u.maxHp*.45;
+  }).length*2>=soldiers.length;
+  const raided=c.strategy==='raid' && (!state.buildings.has(c.objective) || out>145);
+  if (!beaten && !idle && !drags && !broken && !raided) return;
   const back = alive, lm = lordMil(state, ai.owner); // the engines go home too
-  for (const id of back) state.units.get(id).wave = 0;
+  state.mil.waves=state.mil.waves.filter(w=>w.owner!==ai.owner);
+  for (const id of back) {
+    const u=state.units.get(id);
+    u.wave=0; u.tko=undefined; u.objective=0; u.role=''; u.withdrawUntil=state.time+45;
+  }
   if (lm && back.length) orderMove(state, back, lm.spawn.x, lm.spawn.y);
   ai.home.push(...back.filter((id) => !ai.home.includes(id))); ai.campaign = null; ai.retreats = (ai.retreats || 0) + 1; ai.lastAttackT = state.time;
+  if (raided) {
+    if (c.target===PLAYER) pushMsg(state,lordName(state,ai.owner)+' calls the raiding party home.','info');
+    return;
+  }
   if (isHuman(state, c.target)) say(state, ai, 'beaten', c.target);
-  if (c.target === PLAYER && back.length) pushMsg(state, beaten ? `${lordName(state, ai.owner)}'s army is beaten — ${soldiers.length} survivors fall back to his keep.` : `${lordName(state, ai.owner)} breaks off the siege: his men cannot get past your walls.`, 'good');
+  if (c.target === PLAYER && back.length) pushMsg(state, beaten || broken ? `${lordName(state, ai.owner)}'s army is beaten — ${soldiers.length} survivors fall back to his keep.` : `${lordName(state, ai.owner)} breaks off the siege: his men cannot get past your walls.`, 'good');
 }
 
 // ---------- attacking ----------
-export function attackTarget(state, ai = state.ai) { const D = getDifficulty(state, ai); return D.first + D.step * (ai ? ai.attacks : 0); }
+export function attackTarget(state, ai = state.ai) { const D = getDifficulty(state, ai); return Math.min(D.cap-2, D.first + D.step * (ai ? ai.attacks : 0)); }
 const follower = (u) => UNITS[u.kind].siege || UNITS[u.kind].torch; // engines and torch-bearers go along but don't count as soldiers
 function soldierCount(state, ids) { let n = 0; for (const id of ids) { const u = state.units.get(id); if (u && !follower(u)) n++; } return n; }
 // from his siegeFrom-th attack on, a lord with a mercenary post buys a few slaves with torches for the march
@@ -376,7 +441,7 @@ function pickTarget(state, ai) {
   const K = state.lords[ai.owner]; let best = foes[0], bs = -1e9;
   for (const o of foes) {
     const L = state.lords[o], d = hypot(L.x - K.x, L.y - K.y);
-    let army = 0; for (const u of state.units.values()) if (u.owner === o && u.kind !== 'peasant') army++;
+    let army = state.mission ? 0 : report(ai,o).troops.length; if (state.mission) for (const u of state.units.values()) if (u.owner === o && u.kind !== 'peasant') army++;
     const ffa = new Set(state.team).size === state.team.length;
     const sc = (isHuman(state, o) ? (ffa ? 0 : 30) : 0) - d * 0.6 - army * (ffa ? 0.3 : 0.8) + rand(state) * (ffa ? 22 : 12) + (o === ai.lastTarget ? 6 : 0);
     if (sc > bs) { bs = sc; best = o; }
@@ -386,19 +451,21 @@ function pickTarget(state, ai) {
 function decideAttack(state, ai, D) {
   if (ai.status === 'massing') {
     if (state.time < ai.massingAt) return;
-    if (!state.buildings.has(state.keepId[ai.target])) { ai.status = 'building'; return; } // his target fell meanwhile
+    if (ai.raid || !foe(state,ai.owner,ai.target) || !state.buildings.has(state.keepId[ai.target])) { ai.status = 'building'; return; } // his target fell meanwhile
     const home = armyIds(state, ai), soldiers = soldierCount(state, home);
     // march: about one and a half times the planned attack, the rest (at least a small guard) stays home
     const sendN = Math.min(soldiers - Math.floor(soldiers * 0.15), Math.ceil(attackTarget(state, ai) * 1.5)), go = [], stay = [];
     let sent = 0;
     for (const id of home) { const u = state.units.get(id); if (follower(u) || sent < sendN && !(u.kind === 'spearman' && soldiers - sent <= soldiers * 0.15)) { go.push(id); if (!follower(u)) sent++; } else stay.push(id); }
+    if (!sent) { ai.status='building'; return; }
+    const plan = state.mission ? null : planAttack(state, ai);
     ai.home = stay; ai.attacks++; ai.lastAttackT = state.time; ai.status = 'building'; ai.lastTarget = ai.target;
-    marchArmy(state, go, ai.attacks, ai.owner, ai.target);
-    ai.campaign = { ids: go.slice(), n0: soldierCount(state, go), t: state.time, target: ai.target };
+    marchArmy(state, go, ai.attacks, ai.owner, ai.target, plan);
+    ai.campaign = { ...plan, ids: go.slice(), n0: soldierCount(state, go), t: state.time, target: ai.target };
     return;
   }
   if (ai.raid || ai.campaign || ai.hold) return;      // busy defending, an army is still out, or told to wait (campaign)
-  if (state.time < D.grace) return;
+  if (state.time < D.grace || ai.retreats && state.time-ai.lastAttackT<35) return;
   const home = armyIds(state, ai), soldiers = soldierCount(state, home), need = attackTarget(state, ai);
   const waited = state.time - Math.max(ai.lastAttackT, D.grace);
   if (ai.truce > state.time && !foesOf(state, ai.owner).some((o) => o !== PLAYER)) return; // paid to leave you alone, and nobody else to fight
@@ -422,7 +489,19 @@ export function stepAI(state, dt) {
     if (!ai || ai.dead || !state.buildings.has(state.keepId[ai.owner])) continue;
     const D = getDifficulty(state, ai);
     ai.prodT += dt; if (ai.prodT >= 1) { produce(state, ai, D, ai.prodT); ai.prodT = 0; }
-    ai.thinkT -= dt; if (ai.thinkT <= 0) { ai.thinkT = 2; build(state, ai); research(state, ai); if (!ai.raid && ai.status !== 'massing') fillHowdahs(state, ai); defend(state, ai); checkRetreat(state, ai); decideAttack(state, ai, D); }
+    ai.thinkT -= dt;
+    if (ai.thinkT <= 0) {
+      ai.thinkT = 2;
+      if (!state.mission) observe(state,ai);
+      build(state,ai);
+      if (!state.mission) steward(state,ai);
+      research(state,ai);
+      if (!ai.raid && ai.status !== 'massing') fillHowdahs(state,ai);
+      defend(state,ai);
+      if (!state.mission) patrol(state,ai,lordName(state,ai.owner));
+      checkRetreat(state,ai);
+      decideAttack(state,ai,D);
+    }
     const K = state.buildings.get(state.keepId[ai.owner]); if (K.lastHit > state.time - 1 && K.hp < K.maxHp * 0.9 && !ai.hurtSaid) { ai.hurtSaid = true; say(state, ai, 'hurt'); }
     ai.recruitT -= dt; if (ai.recruitT <= 0) { ai.recruitT = D.recruitCd * (ai.raid ? 0.35 : ai.res.gold > 1500 ? 0.5 : 1); recruitOne(state, ai, D); } // under attack he drafts three times as fast
   }

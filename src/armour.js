@@ -1,0 +1,73 @@
+import * as T from 'three';
+import { attribute, texture, uv, vec3, vec4, float, mix, clamp, smoothstep } from 'three/tsl';
+import { microNormal, rainAmount, surfaceQuality } from './building-detail.js';
+import { localLight, lamplight } from './light-field.js';
+
+// One tile carries linen, planished metal, brocade and hide in RGBA.
+// Linear, periodic microrelief. Its mip chain fades to the average weave.
+export function haberdashery(n=256) {
+  const out=new Uint8Array(n*n*4),tau=Math.PI*2;
+  const unit=x=>Math.round(Math.max(0,Math.min(1,x))*255);
+  let seed=2174;
+  const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)-.5;
+  for(let y=0;y<n;y++){
+    const v=y*tau/n,thread=Math.cos(v*24),nap=rand();
+    for(let x=0;x<n;x++){
+      const u=x*tau/n,k=(y*n+x)*4;
+      const warp=Math.cos(24*u+Math.sin(4*v)*.4),grain=rand();
+      const broad=Math.sin(6*u+Math.cos(6*v+Math.sin(u))) * Math.cos(5*v-Math.sin(3*u));
+      const cross=Math.sin(12*u)*Math.sin(12*v);
+      const knot=Math.abs(Math.sin(u*2+v*2))+Math.abs(Math.sin(u*2-v*2));
+      const braid=Math.exp(-((knot-1.11)**2)/.013);
+      const leaf=Math.pow(Math.abs(Math.cos(u*2)*Math.cos(v*2)),6);
+      out[k]=unit(.5+.18*(warp+thread)+grain*.41+.14*cross);
+      out[k+1]=unit(.5+grain*.36+nap*.24+broad*.127+.078*Math.sin(v*54+Math.cos(4*u)));
+      out[k+2]=unit(.34+.074*(warp+thread)+.37*braid+.48*leaf+grain*.24);
+      out[k+3]=unit(.49+grain*.39+broad*.148+.057*Math.cos(21*v+Math.sin(16*u)));
+    }
+  }
+  return out;
+}
+let trim;
+function pattern(){
+  if(!trim){
+    trim=new T.DataTexture(haberdashery(),256,256,T.RGBAFormat);
+    trim.wrapS=trim.wrapT=T.RepeatWrapping;
+    trim.magFilter=T.LinearFilter;trim.minFilter=T.LinearMipmapLinearFilter;
+    trim.anisotropy=4;trim.generateMipmaps=true;trim.needsUpdate=true;
+  }
+  return trim;
+}
+const detailed=new WeakMap();
+
+// Close-up fighters and mounts share the world's irradiance, weather and
+// practical lights. Keep the simpler original material for distant armies.
+export function armour(base){
+  if(!base.userData.weapon || !base.map)return base;
+  if(detailed.has(base))return detailed.get(base);
+  const mat=new T.MeshStandardNodeMaterial({map:base.map});
+  const w=attribute('_wcol','vec4'), tag=w.a;
+  const band=n=>smoothstep(.2,.82,tag.sub(n).abs()).oneMinus();
+  const metal=band(3),silk=band(4),leather=band(5);
+  const custom=smoothstep(1.25,1.84,tag);
+  const tex=texture(pattern(),uv());
+  const h=mix(mix(mix(tex.r,tex.g,metal),tex.b,silk),tex.a,leather);
+  const incoming=base.colorNode.rgb;
+  const hue=base.userData.team?mix(incoming,incoming.bgr.mul(vec3(1.22,.61,.7)),silk):incoming;
+  const trimLight=smoothstep(.57,.84,h).mul(silk);
+  const tone=mix(hue,vec3(.44,.232,.053),trimLight.mul(.82));
+  const diff=tone.mul(mix(float(1),h.sub(.5).mul(1.25).add(1),custom.mul(surfaceQuality)));
+  const lum=incoming.dot(vec3(.21,.72,.07));
+  const steel=band(1).mul(smoothstep(.12,.38,lum)).mul(smoothstep(.04,.26,incoming.r.sub(incoming.b).abs()).oneMinus());
+  const hard=metal.max(steel);
+  const {sky,bounce}=localLight();
+  mat.colorNode=vec4(diff,1);
+  mat.normalNode=microNormal(h.sub(.5).mul(custom),.00031);
+  mat.metalnessNode=hard.mul(.55).add(trimLight.mul(.23));
+  mat.roughnessNode=clamp(float(.85).sub(hard.mul(.5)).sub(leather.mul(.23))
+    .sub(rainAmount.mul(.18)).add(h.sub(.5).mul(.29).mul(custom)),.23,.99);
+  mat.aoNode=sky;
+  mat.emissiveNode=bounce.mul(diff).add(lamplight().mul(diff.add(.08)));
+  detailed.set(base,mat);
+  return mat;
+}

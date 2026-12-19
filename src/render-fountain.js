@@ -1,0 +1,70 @@
+import * as THREE from 'three';
+import { cameraPosition, positionWorld, vec2, vec3, mix, smoothstep, length, abs, sin, cos,
+  uv, fract, max, normalize, fwidth, refract, float } from 'three/tsl';
+import { daylight } from './light-field.js';
+import { waves, liquid, dielectric, waterNormal, viewNormal } from './render-water.js';
+
+// A cistern's water level is set by the supply graph. Water comes out of
+// the four lips horizontally and then follows y = h - g*t²/2. Stretch the
+// horizontal reach by sqrt(head) so the lower pool receives a longer arc.
+export function fountainGeometry() {
+  const pos=[],v=[],idx=[];
+  for(let i=0;i<=12;i++){
+    const t=i/12,r=.013/Math.sqrt(1+2.6*t),w=t*.23;
+    for(let j=0;j<=6;j++){
+      const a=j*Math.PI/3,dx=r*Math.sin(a),dy=r*Math.cos(a);
+      pos.push(w,1-t*t+dy*5,dx);
+      v.push(j/6,t);
+      if(i<12 && j<6) {
+        const u=7*i+j;
+        idx.push(u,u+1,u+7,u+1,u+8,u+7);
+      }
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(v,2));
+  geo.setIndex(idx);geo.computeVertexNormals();
+  return geo;
+}
+export function fountainMaterial(clock) {
+  const mat=liquid();
+  mat.side=THREE.DoubleSide;mat.transparent=true;mat.depthWrite=false;
+  const fleck=sin(uv().y.mul(43).sub(clock.mul(19))).mul(.5).add(.5);
+  mat.colorNode=mix(vec3(.19,.43,.47),vec3(.64,.83,.83),fleck);
+  mat.opacityNode=fleck.mul(.3).add(.49);
+  mat.emissiveNode=vec3(.15,.26,.23).mul(daylight).mul(fleck);
+  return mat;
+}
+export function civicWater(clock,basin) {
+  const mat=liquid(),p=positionWorld,d=cameraPosition.sub(p),V=normalize(d);
+  const close=smoothstep(3,19,length(d)).oneMinus();
+  const q=waves(p.xz.mul(2.7),clock.mul(1.7),close);
+  const sky=mix(vec3(.085,.32,.5),vec3(.87,.86,.75),V.y.oneMinus());
+  const h=max(p.y.sub(.48),.01);
+  const reach=float(.862).sub(p.y).max(.01).div(.23).sqrt().mul(.23);
+  const offset=uv().sub(.5).mul(vec2(1.49,-1.49));
+  const nearest=abs(offset);
+  const dx=max(nearest.x,nearest.y).sub(reach).sub(.158);
+  const dz=nearest.x.min(nearest.y);
+  const radius=length(vec2(dx,dz));
+  const rings=sin(radius.mul(113).sub(clock.mul(10.2))).mul(smoothstep(.03,.24,radius).oneMinus());
+  const impact=smoothstep(.005,.042,radius).oneMinus();
+  const slope=basin?q.xy.add(rings.mul(.072).mul(close)):q.xy.mul(.62);
+  const N=waterNormal(slope),f=dielectric(N,V);
+  const ray=refract(V.negate(),N,float(1/1.333));
+  const projected=basin?offset.add(ray.xz.mul(h).div(max(.6,ray.y.negate()))):p.xz.add(ray.xz.mul(.043));
+  const tileUV=projected.mul(9.5), cell=fract(tileUV).sub(.5);
+  const grout=abs(cell.x).max(abs(cell.y));
+  const inside=smoothstep(.46,.51,grout).oneMinus();
+  const edge=max(fwidth(grout),.0001);
+  const facet=smoothstep(.34,.38,abs(cell.x).add(abs(cell.y)));
+  const pattern=mix(vec3(.069,.34,.36),vec3(.024,.158,.207),facet).mul(inside.mul(.54).add(.46));
+  const caustic=cos(projected.x.mul(41).add(q.z.mul(7))).mul(sin(projected.y.mul(51).sub(clock.mul(1.9))));
+  const glaze=mix(pattern,vec3(.057,.248,.278),smoothstep(.085,.32,edge));
+  const lit=glaze.mul(caustic.mul(.16).mul(close).add(q.z.mul(.22)).add(.94));
+  mat.normalNode=viewNormal(N);
+  mat.colorNode=(basin?mix(lit,vec3(.55,.79,.78),impact.mul(.85)):lit).mul(f.oneMinus());
+  mat.emissiveNode=sky.mul(f).mul(daylight.mul(.91).add(.09));
+  return mat;
+}

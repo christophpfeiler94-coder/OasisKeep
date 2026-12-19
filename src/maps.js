@@ -4,6 +4,8 @@
 import { cos, hypot, sin } from './dmath.js';
 import { MAP_W, MAP_H, MAP_MARGIN, TERRAIN } from './defs.js';
 import { rand, idx, inBounds } from './core.js';
+import { frontier } from './frontier.js';
+import { decodeChart, installChart } from './cartography.js';
 
 const { SAND, FERTILE, WATER, ROCK, PALM } = TERRAIN;
 
@@ -172,11 +174,23 @@ for (const M of Object.values(MAPS)) {
   }
   M.wadis = wadis;
 }
+MAPS.frontier={name:'Uncharted',rivals:3,blurb:'A new valley for each seed. Its rivers, mountain passes and starting positions follow the land.'};
 export const DEFAULT_MAP = 'twin-oases';
-export const mapDef = (id) => MAPS[id] || MAPS[DEFAULT_MAP];
+const authored={name:'Workshop',blurb:'Hand-painted terrain and keep positions.',roads:[],wadis:[]};
+export const mapDef = (id) => id==='workshop'?authored:Object.hasOwn(MAPS,id)?MAPS[id]:MAPS[DEFAULT_MAP];
+export function battleMap(opts,seed) {
+  const id=opts.map==='workshop'||Object.hasOwn(MAPS,opts.map)?opts.map:DEFAULT_MAP;
+  const d=id==='frontier'?frontier(seed,opts.lords):id==='workshop'?decodeChart(opts.chart):null;
+  const slots=d?d.slots:MAPS[id].slots;
+  return {id,d,slots};
+}
+export function skirmishMaps(chart){
+  return chart ? {...MAPS,workshop:{...authored,name:chart.name,rivals:chart.slots.length-1}} : MAPS;
+}
 
 // Draw a map into state.map, then clear the ground around the keeps that will stand on it.
 export function genMapInto(state, id, nLords) {
+  if(id==='frontier'){installChart(frontier(state.seed,nLords),state.map);return;}
   const M = mapDef(id), K = kit(state), { terrain, trees } = state.map;
   terrain.fill(SAND);
   M.gen(kit(state, MAP_MARGIN));

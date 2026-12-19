@@ -1,0 +1,143 @@
+import * as THREE from 'three';
+import { PLAYER } from './defs.js';
+import { crafted } from './crafted.js';
+import { cityWalks, construction, frontage, camelLeg } from './street-life.js';
+import { samplePose, still } from './motion.js';
+import { incline } from './render-poses.js';
+import { tileHash } from './core.js';
+
+const TAU=Math.PI*2;
+const {sin,cos}=Math;
+export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
+  const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.83});
+  const pools=new Map(), people=cityWalks(), key={};
+  let s,clock,range,low,shown;
+  const volume=new THREE.Frustum(), vp=new THREE.Matrix4(), bounds=new THREE.Sphere(), eye=new THREE.Vector3();
+  function visible(x,y,z,far=1,r=1.5) {
+    bounds.center.set(x,y,z); bounds.radius=r;
+    return eye.distanceToSquared(bounds.center)<(range*far)**2 && volume.intersectsSphere(bounds);
+  }
+  function part(id,x,y,z,dir,scale=1,pitch=0,roll=0) {
+    let I=pools.get(id);
+    if (!I) {
+      I=new Inst(scene,crafted(id),mat,8,{cast:true,receive:true});
+      pools.set(id,I);
+    }
+    const i=I.next(); I.put(i,x,y,z,-dir,scale,scale,scale);
+    if (pitch || roll) incline(I.M,i,pitch,roll);
+  }
+  const height=(x,z)=>ground(s,x,z);
+  function person(o,p,role,i) {
+    const {x,y:z,walk,dir,stride}=p;
+    if (!visible(x,.4,z,role==='merchant'?1.5:1)) return;
+    const kid=role==='child', builder=role==='builder';
+    const model=builder?uModel.engineer||uModel.peasant:uModel.peasant;
+    if (!model) return;
+    const phase=tileHash(i,o);
+    const scale=kid ? .74:builder?1.17:role==='merchant'?1.22:1.04+.15*phase;
+    const seq=builder?model.sets['bang@hammer']||model.work:
+      kid && p.kick?model.sets.lift||model.work:walk?model.walk:null;
+    if (seq?.length) {
+      const t=builder?clock/.94+phase:kid && p.kick ? p.kick : stride/(.82*scale);
+      samplePose(key,seq,t*seq.length);
+    } else still(key);
+    const twist=walk ? .036*sin(stride*TAU):.027*sin(clock*1.6+i);
+    drawKey(model,key,s.team[o]===s.team[PLAYER]?0:1,x,height(x,z)+(p.rise||0),z,dir,scale,twist,
+      p.kick||0,builder?-.10:-.018,0,0,.005*sin(clock*1.7+i));
+    shown.people++;
+  }
+  function camel(o,p,id) {
+    const {x,y:z,dir,walk}=p;
+    if (!visible(x,.5,z,1.55)) return;
+    shown.camels++;
+    const scale=1.17-.045*(id%2), h=height(x,z);
+    if (!visible(x,.5,z,.74)) { part('packFar',x,h,z,dir,scale); return; }
+    const c=cos(dir), sn=sin(dir), phase=(p.stride/(.46*scale)+id*.29)%1;
+    const bob=walk ? .011*sin(2*TAU*phase):.003*sin(clock*2.7+id);
+    const X=(x0,z0=0)=>x+(c*x0-sn*z0)*scale, Z=(x0,z0=0)=>z+(sn*x0+c*z0)*scale;
+    part('pack',x,h+bob*scale,z,dir,scale,0,walk ? .038*sin(phase*TAU):0);
+    part('camelNeck',X(.216),h+(.49+bob)*scale,Z(.216),dir,scale,walk ? .062*sin(phase*TAU):.06*sin(clock*1.5+id)-.12);
+    for (const side of [-1,1]) for (const back of [false,true]) {
+      const u=back?-.202:.185,v=side*.073,H=.411+bob;
+      const leg=camelLeg(phase+(side===1 ? .5:0),back,walk,H);
+      part(back?'haunch':'shoulder',X(u,v),h+H*scale,Z(u,v),dir,scale,leg.hip);
+      part('shin',X(u+leg.kneeX,v),h+leg.kneeY*scale,Z(u+leg.kneeX,v),dir,scale,leg.shin);
+      part('hoof',X(u+leg.x,v),h+leg.lift*scale,Z(u+leg.x,v),dir,scale);
+    }
+  }
+  function birds(b,t) {
+    if (low) return;
+    for (let i=0;i<5;i++) {
+      const a=t*.56-i*.18,r=4.2+i*.47;
+      const x=b.x+b.w/2+r*cos(a),z=b.y+b.h/2+3.4*sin(a);
+      const h=3.28+.58*sin(a*2.1+i*.36)+i*.12,dir=Math.atan2(3.4*cos(a),-r*sin(a));
+      if (!visible(x,h,z,1.35)) continue;
+      const gliding=Math.max(0,Math.min(1,sin(a*1.7+.3*i)*3));
+      const flap=.89*sin(t*16.5+i*2)*(1-gliding)+.16, bank=.32+.18*cos(a);
+      part('dove',x,h,z,dir,1,.12*cos(a*2.1),bank);
+      part('wingL',x,h,z,dir,1,0,flap+bank);
+      part('wingR',x,h,z,dir,1,0,-flap+bank);
+    }
+  }
+  function hen(p,t) {
+    if (low || !visible(p.x,.15,p.y,.62)) return;
+    for (let i=0;i<2;i++) {
+      const f=t*1.7+i*2.4, a=i*.73+Math.sin(f*.4)*2;
+      const x=p.x+(i ? .26:-.26)+.092*cos(a), z=p.y+.17*sin(a), h=height(x,z);
+      const scale=i?1:.76, step=sin(f*6), peck=Math.max(0,cos(f*2.3))**4;
+      part('hen',x,h,z,a,scale);
+      part('henHead',x+.054*cos(a)*scale,h+.125*scale,z+.054*sin(a)*scale,a,scale,-peck*2.19);
+      for (const side of [-1,1]) {
+        const d=side*.019*scale;
+        part('henFoot',x-sin(a)*d,h+.065*scale,z+cos(a)*d,a,scale,step*side*.31);
+      }
+    }
+  }
+  function play(b,t) {
+    if (low || !visible(b.x,.5,b.y,.86)) return;
+    const phase=(t*.56)%2, f=phase%1, a=Math.atan2(b.dy,b.dx);
+    for (let i=0;i<2;i++) {
+      const c=(phase+i)%2, lift=Math.max(0,1-Math.min(c,2-c)*6);
+      const d=(i?2:0)+(i?-1:1)*.15*lift;
+      const p={x:b.x+b.dx*d,y:b.y+b.dy*d,dir:a+i*Math.PI,rise:.037*lift,kick:.52*lift};
+      person(b.owner,p,'child',i);
+    }
+    const d=.28+1.44*(phase<1?f:1-f),x=b.x+b.dx*d,z=b.y+b.dy*d;
+    part('ball',x,height(x,z)+.1+.65*4*f*(1-f),z,a,.75,-t*8);
+  }
+  const draw={person,camel,birds,hen,play};
+  function builders(state,records) {
+    for (const r of records.values()) {
+      const b=r.b;
+      if ((!b.development && construction(b,s.time)>=1) || !visible(b.x+b.w*.5,1,b.y+b.h*.5,1,b.w)) continue;
+      if (!r.site || r.siteNav!==s.navVersion) { r.site=frontage(s,b); r.siteNav=s.navVersion; }
+      if (!r.site) continue;
+      const {x,y}=r.site, dir=Math.atan2(b.y+b.h*.5-y,b.x+b.w*.5-x);
+      person(b.owner,{x,y,dir},'builder',b.id);
+      shown.builders++;
+    }
+  }
+  function begin(state,dt,t,camera,records,day,quality,lod) {
+    s=state; clock=t; low=quality;
+    vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    volume.setFromProjectionMatrix(vp,camera.coordinateSystem);
+    eye.copy(camera.position); range=(low?16:31)*lod;
+    shown={people:0,builders:0,camels:0};
+    for (const p of pools.values()) p.begin();
+    people.frame(s,dt,day,low?1:3,draw);
+    builders(state,records);
+  }
+  function end() { for (const p of pools.values()) { p.end(); p.mesh.visible=!!p.n; } }
+  function bread(x,h,z,dir,scale,stride) {
+    if (!visible(x,h+.5,z,.75)) return false;
+    part('breadTray',x,h+(.605+.007*sin(stride*TAU*2))*scale,z,dir+Math.PI*.5,scale);
+    return true;
+  }
+  function smith(x,h,z,dir,r) {
+    const cycle=Math.floor(clock/.9+r.phase*.13+.48);
+    if (cycle!==r.hammer && visible(x,h,z,.83)) FX.sparks(x+.24*cos(dir),h+.32,z+.24*sin(dir),6);
+    r.hammer=cycle;
+  }
+  return {begin,end,bread,smith,caravan:o=>people.caravan(o),clear:()=>people.clear(),
+    get activity(){return shown;}, get meshes(){return [...pools.values()].map(p=>p.mesh);} };
+}

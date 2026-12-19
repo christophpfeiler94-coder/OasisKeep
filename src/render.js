@@ -1,25 +1,56 @@
+import { GroveBatch } from './grove-batches.js';
+import { treeSite } from './grove.js';
+import { hearth } from './hearth.js';
+import { trackField } from './light-field.js';
+import { meadow } from './meadow.js';
+import { impactRig, hitStop } from './feedback.js';
+import { armour } from './armour.js';
+import { groundFrame, footCode, wheelAngles, duneHeight, seatAt } from './grounding.js';
+import { crests, standards } from './regalia.js';
+import { focusOf } from './flight.js';
+import { photographer } from './render-photo.js';
+import { createOverlay } from './render-map.js';
+import { createPost } from './render-post.js';
+import { livingCity } from './render-life.js';
+import { assembly } from './render-build.js';
+import { createLighting } from './render-light.js';
+import { vegetation } from './foliage.js';
+import { createCivicView } from './render-civic.js';
+import { createSiegeView } from './render-siege.js';
+import { RAMPART, breachStage } from './siege.js';
+import { combatMotion, enginePose, fallPose, samplePose, still, strikePose, turnTowards } from './motion.js';
+import { crown, headMatrix } from './sockets.js';
+import { createPosePool, incline } from './render-poses.js';
+import { rankOf } from './tactics.js';
+import { buildingLevel, plantLevel, sharpRatio, AO_MODES, AA_METHODS, LIGHT_PASSES, PROFILES, RESOLUTIONS, fixedRatio, reflectionSize, profileMatch, cascadePixels } from './render-quality.js';
 import { declined } from './config.js';
 // Three.js view of the sim state. Render agent. Sim (x,y) -> three (x, 0, y).
 import * as THREE from 'three';
-import { Fn, Loop, uniform, texture, positionWorld, materialColor, materialOpacity, vec2, vec3, vec4, float, sin, cos, abs, pow, clamp, smoothstep, dot, normalize, floor, mod, select, mix, max, pass, screenUV, saturation } from 'three/tsl';
+import { Fn, Loop, uniform, texture, positionWorld, materialColor, materialOpacity, vec2, vec3, vec4, float, sin, cos, abs, pow, clamp, smoothstep, dot, normalize, floor, mod, select, mix, max } from 'three/tsl';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TORCH_TIP } from '../assets/models/slave.js';
 import WHEAT_TOP from '../assets/icons/wheat.js';
-import { tileHash, rlvl } from './core.js';
+import { tileHash, rlvl, trunkAt } from './core.js';
 import { MAP_W, MAP_H, TERRAIN, PLAYER, BUILDINGS, UNITS, STORES, TREBUCHET, TOWERS, TREB_MOUNTS, GATES, SIEGE_CREW } from './defs.js';
 import {
   buildingGeometry, unitGeometry, palmGeometry, rockGeometry, wallCoreGeometry, wallArmGeometry, palisadeCoreGeometry, palisadeArmGeometry,
   BUILDING_H, TOWER_TOP, WALL_TINT, TEAM,
 } from './render-models.js';
-import { loadModels, getModel, getUnitModel, getProp, getCarry, getCampfire, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { loadModels, finishBuildings, getModel, getUnitModel, getProp, getCarry, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { hitSurface } from './elevation.js';
+import { SolarLight } from './atmosphere.js';
+import { SunCascades } from './cascades.js';
+import { createShore } from './render-shore.js';
+import { gpuMeter, distribution } from './frame-metrics.js';
 import { createTerrain } from './render-terrain.js';
 import { weatherFx } from './fxprefs.js';
 import { createVFX } from './render-vfx.js';
+import { createFire } from './render-fire.js';
 
 const SKY = 0xeed9b4; // the haze colour too: a pale, warm dust the distance fades into
 const RES_COLOR = { wood: 0x8a5a2b, stone: 0xb8b0a2, wheat: 0xe0b83a, flour: 0xf1ead8, bread: 0xc98a4a, dates: 0x8a2f2a, gold: 0xe6b422, bows: 0x5e3b1a, spears: 0x70747c };
 const CONNECTS = { wall: 1, palisade: 1, gatehouse: 1, greatgate: 1, tower: 1, watchtower: 1, bastion: 1, keep: 1 };
-const LINEAR = { wall: 1, palisade: 1, canal: 1 }; // walls: rebuildWalls; canals: syncCanals — not one mesh per building
+const LINEAR = { wall: 1, palisade: 1, canal: 1, road: 1, aqueduct: 1, reservoir: 1 }; // walls: rebuildWalls; canals: syncCanals — not one mesh per building
 // workplace -> [peasant animation set, seconds per loop, tool in hand (unit-weapons.js bakes <set>@<tool> frames)]
 const JOB_ANIM = {
   woodcutter: ['chop', 1.1, 'axe'], quarry: ['smash', 1.3, 'sledge'], ironmine: ['dig', 2.4, 'shovel'],
@@ -37,6 +68,14 @@ class Inst {
   }
   _make(cap) {
     const old = this.mesh;
+    for (const key of ['_pose','_grove']) {
+      const attr=this.geom.attributes[key];
+      if(attr&&attr.count<cap){
+        const next=new THREE.InstancedBufferAttribute(new Float32Array(cap*attr.itemSize),attr.itemSize);
+        next.array.set(attr.array);
+        this.geom.setAttribute(key,next.setUsage(THREE.DynamicDrawUsage));
+      }
+    }
     const m = new THREE.InstancedMesh(this.geom, this.mat, cap);
     // culled against the camera (and the sun's shadow camera) by a bounding sphere of its instances, refreshed in end()
     m.frustumCulled = this.opts.cull !== false; m.castShadow = !!this.opts.cast; m.receiveShadow = !!this.opts.receive;
@@ -54,7 +93,7 @@ class Inst {
   // reserve one slot, returns its index (grows when full)
   next() { if (this.n >= this.cap) this._make(this.cap * 2); return this.n++; }
   end() {
-    const m = this.mesh; m.count = this.n; m.instanceMatrix.needsUpdate = true; if (this.Cl) m.instanceColor.needsUpdate = true;
+    const m = this.mesh; if (!this.n && !m.count) return; m.count = this.n; m.instanceMatrix.needsUpdate = true; if (this.Cl) m.instanceColor.needsUpdate = true;
     if (m.frustumCulled) instSphere(m, this.M, this.n);
   }
   // yaw-only transform with uniform-ish scale
@@ -127,11 +166,18 @@ class ChunkInst {
   get count() { return this.n; }
   // level of detail per cell: cells whose nearest point is further than `far` from the eye draw the light geometry
   setLod(lo, far = null) { this.lo = lo; this.far = far; }
-  lodPick(eye, far) {
+  lodPick(eye, far, pixels=1080) {
     if (!this.lo) return; if (this.far != null && far !== Infinity) far = this.far;
     for (const m of this.cells.values()) {
       if (!m.count) continue;
-      const bs = m.boundingSphere, d = bs ? bs.center.distanceTo(eye) - bs.radius : 0, g = d > far ? this.lo : this.geom;
+      const bs = m.boundingSphere, d = bs ? bs.center.distanceTo(eye) - bs.radius : 0;
+      let g=d>far?this.lo:this.geom;
+      if(this.mid && bs && far!==Infinity){
+        const height=this.geom.boundingBox.max.y;
+        const size=pixels*height/(.65*Math.max(1,d+bs.radius*.51));
+        const level=plantLevel(size,m.geometry===this.geom?0:m.geometry===this.mid?1:2);
+        g=level===0?this.geom:level===1?this.mid:this.lo;
+      }
       if (m.geometry !== g) m.geometry = g;
     }
   }
@@ -144,24 +190,27 @@ const MI = (o) => (TEAMS[o] === TEAMS[PLAYER] ? 0 : 1);
 const DISC = [[0.2, 0.42, 0.95], [0.95, 0.22, 0.15], [0.98, 0.66, 0.12], [0.62, 0.32, 0.92]];
 const _dc = new Map();
 function discCol(state, o) { const hex = state.colors && state.colors[o]; if (!hex) return DISC[o] || DISC[1]; let c = _dc.get(hex); if (!c) { const n = parseInt(hex.slice(1), 16); c = [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; _dc.set(hex, c); } return c; }
-export function createRenderer(canvas) {
-  // WebGPU where the browser has it, WebGL 2 otherwise (three.js WebGPURenderer falls back by itself). 'oasiskeep.gpu' = 'webgl'
-  // in this browser's storage forces the fallback (Options), should a driver misbehave.
-  let forceWebGL = false; try { forceWebGL = localStorage.getItem('oasiskeep.gpu') === 'webgl'; } catch (e) { /* storage blocked */ }
+export function createRenderer(canvas,forceWebGL=false) {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance', forceWebGL });
-  let gpuReady = false; const gpuInit = renderer.init().then(() => { gpuReady = true; }, (e) => console.error('[Oasis Keep] graphics init', e));
-  renderer.onDeviceLost = (info) => console.error('[Oasis Keep] GPU device lost', info && info.api, info && info.message, info && info.reason);
+  let gpuReady = false; const gpuInit = renderer.init().then(() => { gpuReady = true; });
+  const deviceLost=new Promise(resolve=>{
+    renderer.onDeviceLost=info=>{gpuReady=false;resolve(info);};
+  });
   const backendName = () => (renderer.backend && renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2');
-  // resolution: drawn pixels per screen pixel.
-  //  'auto' (default): dynamic. Starts at the screen's own density and follows the GPU's headroom in small steps (RES_STEP):
-  //    up to resHi (2.5x on a retina screen, 2x supersampling on a 1x monitor) while frames arrive on time, down toward
-  //    resLo when they don't. When the CPU (simulation, many units) is what holds the frame rate back, it keeps the sharpness.
-  //  'sharp': fixed at the top (at least 2x).  'native': fixed at the screen's own density.
-  let resMode = 'auto'; try { const v = localStorage.getItem('oasiskeep.resmode'); if (v === 'sharp' || v === 'native') resMode = v; } catch (e) { /* storage blocked */ }
+  // Auto adapts to frame time, Sharp supersamples up to UHD, Native follows the display.
+  let profile='Auto';
+  try {
+    const saved=localStorage.getItem('oasiskeep.profile');
+    if(Object.hasOwn(PROFILES,saved))profile=saved;
+  } catch {}
+  let quality=PROFILES[profile];
+  let resMode = 'auto'; try { const v = localStorage.getItem('oasiskeep.resmode'); if (RESOLUTIONS.includes(v)) resMode = v; } catch (e) { /* storage blocked */ }
   const DPR = () => Math.min(2, window.devicePixelRatio || 1);
-  const RES_STEP = 0.125, resHi = () => Math.max(2, Math.min(2.5, DPR() + 0.5)), resLo = () => Math.max(1, DPR() * 0.6);
+  const sharp = () => sharpRatio(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, DPR());
+  const RES_STEP = 0.125, resHi = () => Math.min(sharp(), Math.max(2, DPR() + 0.5)), resLo = () => Math.max(1, DPR() * 0.6);
   // 'auto' starts a step above the screen's density (1.5x on a 1x monitor) and climbs from there if the GPU has room
-  const fullRatio = () => (resMode === 'sharp' ? resHi() : resMode === 'native' ? DPR() : Math.max(DPR(), 1.5));
+  const fullRatio = () => resMode==='auto' ? Math.min(resHi(),Math.max(DPR(),1.5)) :
+    fixedRatio(canvas.clientWidth||window.innerWidth,canvas.clientHeight||window.innerHeight,DPR(),resMode);
   let pixelRatio = fullRatio();
   renderer.setPixelRatio(pixelRatio);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -170,17 +219,31 @@ export function createRenderer(canvas) {
   scene.background = new THREE.Color(SKY);
   scene.fog = new THREE.Fog(SKY, 55, 150); // near/far follow the zoom (applyCamera): a soft haze on the far side of every view
 
-  const camera = new THREE.PerspectiveCamera(36, 1, 0.5, 175); // far plane just past the fog's end (150): nothing beyond it can be seen anyway
+  const camera = new THREE.PerspectiveCamera(36, 1, 0.12, 175); // far plane just past the fog's end (150): nothing beyond it can be seen anyway
   const cam = { x: 14, y: 50, yaw: 0.6, pitch: 0.93, dist: 30 };
-  function applyCamera() {
-    // world-edge rule: the camera stops a little inside the border (more when zoomed out), so the edge of the map can be
-    // reached and built on but the view never drifts out over the void beyond it
-    cam.dist = Math.max(9, Math.min(80, cam.dist));
-    const inset = Math.min(MAP_W / 2, MAP_H / 2, cam.dist * 0.15);
-    cam.x = Math.max(inset, Math.min(MAP_W - inset, cam.x)); cam.y = Math.max(inset, Math.min(MAP_H - inset, cam.y));
-    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
-    camera.position.set(cam.x + cam.dist * cp * Math.sin(cam.yaw), cam.dist * sp, cam.y + cam.dist * cp * Math.cos(cam.yaw));
-    camera.lookAt(cam.x, 0, cam.y); camera.updateMatrixWorld();
+  const impacts=impactRig();
+  let eye=null;
+  function applyCamera(kick) {
+    if(eye) {
+      Object.assign(cam,focusOf(eye));
+      camera.position.set(eye.x,eye.h,eye.y);
+      camera.rotation.set(-eye.pitch,eye.yaw,0,'YXZ');
+    } else {
+      // A small inset keeps the strategic view on the playable map.
+      cam.dist = Math.max(3, Math.min(80, cam.dist));
+      const inset = Math.min(MAP_W / 2, MAP_H / 2, cam.dist * 0.15);
+      cam.x = Math.max(inset, Math.min(MAP_W - inset, cam.x)); cam.y = Math.max(inset, Math.min(MAP_H - inset, cam.y));
+      const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+      camera.position.set(cam.x + cam.dist * cp * Math.sin(cam.yaw), cam.dist * sp, cam.y + cam.dist * cp * Math.cos(cam.yaw));
+      camera.lookAt(cam.x, 0, cam.y);
+      if(kick){
+        camera.translateX(kick.x*cam.dist);
+        camera.translateY(kick.y*cam.dist);
+      }
+    }
+    const fov=eye?.fov||36;
+    if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
+    camera.updateMatrixWorld();
     // a lower afternoon sun (about 40 degrees up): longer shadows give the buildings and dunes depth
     sun.position.set(cam.x - 30, 32, cam.y + 20); sun.target.position.set(cam.x, 0, cam.y); sun.target.updateMatrixWorld();
     scene.fog.near = cam.dist * 0.9 + 18; scene.fog.far = Math.min(170, cam.dist * 2.6 + 60);
@@ -189,12 +252,12 @@ export function createRenderer(canvas) {
 
   // light: a warm sun against a slightly cool sky fill, so sunlit faces glow and shaded ones stay readable and a touch blue;
   // the ground bounce is warm sand
-  scene.add(new THREE.HemisphereLight(0xdde6f2, 0xb88a58, 1.2));
-  const sun = new THREE.DirectionalLight(0xffd8a6, 2.75);
+  const skyLight = new THREE.HemisphereLight(0xdde6f2, 0xb88a58, 1.2); scene.add(skyLight);
+  let sun = new SolarLight(0xffd8a6, 2.75), cascades=null;
   // shadow map: 4096 where the GPU allows it, and the shadow frustum follows the zoom so close views get sharper shadows
   const SHADOW_HI = 4096; // WebGPU and WebGL 2 both guarantee 8192 px textures
   sun.castShadow = true; sun.shadow.mapSize.set(SHADOW_HI, SHADOW_HI); sun.shadow.autoUpdate = false;
-  const sc = sun.shadow.camera; sc.left = -36; sc.right = 36; sc.top = 36; sc.bottom = -36; sc.near = 1; sc.far = 140;
+  let sc = sun.shadow.camera; sc.left = -36; sc.right = 36; sc.top = 36; sc.bottom = -36; sc.near = 1; sc.far = 140;
   let shadowHalf = 36;
   function fitShadow() { // half-size of the sun's view in tiles: covers what the camera sees, no more
     const h = Math.round(Math.max(12, Math.min(40, cam.dist * 0.95 + 6))); // close zooms: a tighter box, crisper shadows
@@ -202,39 +265,46 @@ export function createRenderer(canvas) {
   }
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
   scene.add(sun, sun.target);
-  // ---------- colour grade ----------
-  // One gentle grade over the finished image pulls the painted buildings and the photo-scanned scenery into one look:
-  // a warm white balance, cool shadows and warm highlights, a little contrast, slightly calmer colours and a soft vignette.
-  // Drawn through three.js' render pipeline (one extra full-screen pass). 'oasiskeep.grade' = 'off' (Options) skips it,
-  // and so does the low-quality mode a slow machine falls back to.
-  let gradeOn = true; try { gradeOn = localStorage.getItem('oasiskeep.grade') !== 'off'; } catch (e) { /* storage blocked */ }
-  let pipe = null, pipeFailed = false;
-  const grade = Fn(([c]) => {
-    const wb = c.rgb.mul(vec3(1.035, 1.0, 0.94)).toVar();
-    const lum = dot(wb, vec3(0.2126, 0.7152, 0.0722));
-    const tone = mix(vec3(0.95, 0.98, 1.05), vec3(1.035, 1.0, 0.955), smoothstep(0.03, 0.55, lum)); // cool shadows, warm highlights
-    const g = pow(max(wb.mul(tone), vec3(0)), vec3(1 / 2.2)).sub(0.5).mul(1.1).add(0.5); // contrast, in display space
-    const col = saturation(pow(clamp(g, 0, 1), vec3(2.2)), float(0.93));
-    const v = smoothstep(0.42, 0.9, screenUV.sub(0.5).mul(vec2(1.25, 1)).length()); // vignette
-    return vec4(col.mul(mix(float(1), float(0.8), v)), c.a);
-  });
-  function drawScene() {
-    if (gradeOn && !lowQ && !pipeFailed) {
-      try {
-        if (!pipe) { pipe = new THREE.RenderPipeline(renderer); pipe.outputNode = grade(pass(scene, camera).getTextureNode('output')); }
-        pipe.render(); return;
-      } catch (e) { pipeFailed = true; console.error('[Oasis Keep] colour grade off', e); }
-    }
-    renderer.render(scene, camera);
-  }
+  const post=createPost(renderer,scene,camera);
+  let gradeOn=true, aoMode='Auto',aa='Auto',lightPass='Auto';
+  try {
+    gradeOn=localStorage.getItem('oasiskeep.grade')!=='off';
+    const mode=localStorage.getItem('oasiskeep.ao');
+    if (AO_MODES.includes(mode)) aoMode=mode;
+    const storedAA=localStorage.getItem('oasiskeep.aa'),storedLight=localStorage.getItem('oasiskeep.traces');
+    if(AA_METHODS.includes(storedAA))aa=storedAA;
+    if(LIGHT_PASSES.includes(storedLight))lightPass=storedLight;
+  } catch {}
+  function drawScene() { post.draw(aoMode,gradeOn && !lowQ,lowQ,cam.dist,profile,eye?.optics,aa,lightPass); }
   // detail: 'auto' (units and scenery far from the eye use their light versions, 4096 px shadow map) or 'max' (always the
   // full models, and an 8192 px shadow map where the GPU allows it: 4x the shadow texels). Chosen in Options, kept here.
   let detailMode = 'auto'; try { if (localStorage.getItem('oasiskeep.detail') === 'max') detailMode = 'max'; } catch (e) { /* storage blocked */ }
   const SHADOW_MAX = 8192;
   function applyDetail() {
-    const sz = detailMode === 'max' ? SHADOW_MAX : SHADOW_HI;
+    const sizes=detailMode==='max'?[]:cascadePixels(profile);
+    if((cascades?.sizes.length||0)!==sizes.length){
+      // Lights own the compiled shadow node. Switch lights only at a change
+      // of cascade count, keeping the live target and direction.
+      const old=sun;
+      scene.remove(old);
+      cascades?.release();
+      old.dispose();
+      sun=new SolarLight(old.color,old.intensity);
+      sun.position.copy(old.position);sun.target=old.target;
+      sun.castShadow=old.castShadow;
+      sun.shadow.autoUpdate=false;
+      sun.shadow.bias=-.0006;sun.shadow.normalBias=.04;
+      sc=sun.shadow.camera;sc.near=1;sc.far=140;
+      shadowHalf=-1;fitShadow();
+      scene.add(sun);
+      cascades=sizes.length?new SunCascades(sun,camera,sizes):null;
+      // Three treats even null as a custom shadow expression.
+      if(cascades)sun.shadow.shadowNode=cascades;
+    }
+    const sz = detailMode === 'max' ? SHADOW_MAX : quality.shadowSize;
     if (sun.shadow.mapSize.x === sz) return;
-    sun.shadow.mapSize.set(sz, sz); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    // Three's ShadowNode owns its render target and resizes it on update.
+    sun.shadow.mapSize.set(sz, sz);
     sun.shadow.needsUpdate = true;
   }
   applyDetail();
@@ -248,11 +318,14 @@ export function createRenderer(canvas) {
   const basicI = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
 
   // ---------- terrain ----------
-  const terrain = createTerrain(scene); terrain.load();
+  const terrain = createTerrain(scene);
+  const tracks=trackField();
+  const photo=photographer(renderer,camera,terrain,terrain.load(),async()=>{
+    await initialModels;
+    await finishBuildings(bRecs);
+  });
   const paintTerrain = (state) => terrain.paint(state), shapeGround = (state) => terrain.shape(state);
-  // the oasis water is the ground's own lake bed (render-terrain): its drifting caustic texture is the water, with soft,
-  // noise-broken shores. There is no separate water surface on top: one hid that texture under a flat sheet.
-  const water = null;
+  const water = terrain.water.mesh;
   const palms = new ChunkInst(scene, palmGeometry(), vcMat, 512, { cast: true });
   const rocks = new ChunkInst(scene, rockGeometry(), vcMat, 256, { cast: true, receive: true });
   let flora = null; // Tripo nature props once loaded: { palm, palmcluster, acacia, rock, shrub } -> Inst
@@ -306,7 +379,7 @@ export function createRenderer(canvas) {
   ];
   let sceneryFor = null, ruinSites = [], cliffSites = [], duneSites = []; const onDune = new Set(); // tiles under a standing dune: no grass or scrub poking through
   const DHR = 4, duneHF = new Float32Array(MAP_W * DHR * MAP_H * DHR); // the dunes' height, 4 samples a tile: units walk over them (drawing only)
-  const duneH = (x, y) => { const gx = (x * DHR) | 0, gy = (y * DHR) | 0; return gx >= 0 && gy >= 0 && gx < MAP_W * DHR && gy < MAP_H * DHR ? duneHF[gy * MAP_W * DHR + gx] : 0; };
+  const duneH = (x,y) => Math.max(duneHeight(duneHF,MAP_W,MAP_H,x,y,DHR),terrain.gradeAt(x,y));
   // Dunes, sculpted here: a sand ridge across the wind with a long gentle windward slope, a sharp crest and a short steep
   // slip face on the lee; a crescent's horns trail downwind. The rim runs out to nothing, so the foot meets the ground.
   // [half length, half breadth, height, horn bend] in tiles; the footprint test in planScenery uses the first two
@@ -335,7 +408,7 @@ export function createRenderer(canvas) {
     for (let cy = 0; cy * C < MAP_H; cy++) for (let cx = 0; cx * C < MAP_W; cx++) for (let k = 0; k < 7; k++) {
       const x = cx * C + Math.floor(hash(cx * 7 + k * 31 + 3, cy * 11 + 5) * C), y = cy * C + Math.floor(hash(cy * 13 + k * 17 + 9, cx * 5 + 2) * C);
       let ok = (state.lords || []).every((l) => Math.hypot(l.x - x, l.y - y) > 12);
-      for (let dy = -3; ok && dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (at(x + dx, y + dy) !== TERRAIN.SAND) { ok = false; break; }
+      for (let dy = -3; ok && dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (at(x + dx, y + dy) !== TERRAIN.SAND || state.map.rise?.[(y+dy)*MAP_W+x+dx]) { ok = false; break; }
       if (!ok || ruinSites.some((r) => Math.hypot(r.x - x, r.y - y) < 12)) continue;
       const h = hash(x + 5, y + 8); ruinSites.push({ x: x + 0.5, y: y + 0.5, kind: Math.floor(h * 2.999), yaw: hash(y + 2, x + 6) * 6.283 }); break;
     }
@@ -363,7 +436,7 @@ export function createRenderer(canvas) {
       const tiles = []; let ok = true;
       for (let dy = -5; ok && dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) {
         const u = (dx * c - dy * s) / (hl * sc + 0.9), v = (dx * s + dy * c) / (hb * sc + 0.9); if (u * u + v * v > 1) continue; // the footprint plus a tile of sand round it
-        const q = at(x + dx, y + dy); if (q !== TERRAIN.SAND || ore && ore[(y + dy) * MAP_W + x + dx]) { ok = false; break; }
+        const q = at(x + dx, y + dy); if (q !== TERRAIN.SAND || state.map.rise?.[(y+dy)*MAP_W+x+dx] || ore && ore[(y + dy) * MAP_W + x + dx]) { ok = false; break; }
         if ((dx * c - dy * s) ** 2 / (hl * sc) ** 2 + (dx * s + dy * c) ** 2 / (hb * sc) ** 2 <= 1) tiles.push((y + dy) * MAP_W + x + dx);
       }
       if (!ok || !tiles.length) continue;
@@ -410,15 +483,16 @@ export function createRenderer(canvas) {
     }
     for (const [i] of state.palms || []) { // felled palms: the stump where the trunk stood, often the log beside it
       const x = i % MAP_W, y = (i / MAP_W) | 0; if (at(x, y) !== TERRAIN.SAND || occ[i]) continue;
-      const h1 = hash(x, y), h2 = hash(y + 91, x + 17), px = x + 0.35 + h2 * 0.3, pz = y + 0.35 + h1 * 0.3, k = 0.85 + h1 * 0.3;
+      const h1=hash(x,y),h2=hash(y+91,x+17),[px,pz]=trunkAt(x,y),k=.85+h1*.3;
       put('palmstump', px, -0.02, pz, h2 * 6.283, k, k * 1.7, k);
       if (hash(x * 3 + 7, y * 5 + 1) < 0.65) { const a = h1 * 6.283; put('palmlog', px + Math.cos(a) * 0.2 - Math.sin(a) * 0.4, 0, pz - Math.sin(a) * 0.2 - Math.cos(a) * 0.4, a, 0.95, 0.5, 0.5); }
     }
   }
   const cliffUp = (c, occ) => flora.cliff && !declined('props', 'cliff') && c.tiles.every((i) => !occ[i]);
-  let floraBuildings = -1;
+  let floraBuildings = -1,flowers=null;
   function rebuildFlora(state) {
     const t = state.map.terrain, tr = state.map.trees, occ = state.map.occ;
+    terrain.water.beginContacts();
     palms.begin(); rocks.begin(); if (flora) for (const k in flora) flora[k].begin();
     const at = (x, y) => (x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? t[y * MAP_W + x] : -1);
     const palmsNear = (x, y) => { let n = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (at(x + dx, y + dy) === TERRAIN.PALM) n++; return n; };
@@ -430,13 +504,18 @@ export function createRenderer(canvas) {
     const fert = (x, y) => { for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const q = t[(y + dy) * MAP_W + (x + dx)]; if (q === TERRAIN.FERTILE || q === TERRAIN.WATER) return true; } return false; };
     for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
       const i = y * MAP_W + x, h1 = hash(x, y), h2 = hash(y + 91, x + 17), h3 = hash(x * 3 + 7, y * 5 + 1);
-      if (onDune.has(i)) continue;
+      if (onDune.has(i) || state.map.rise?.[i]) continue;
       if (t[i] === TERRAIN.PALM) {
         const grow = 0.6 + 0.4 * Math.min(1, tr[i] / 24);
         if (flora) {
           const oasis = x > 1 && y > 1 && x < MAP_W - 2 && y < MAP_H - 2 && fert(x, y);
-          const kind = palmKind(!oasis && h3 < 0.4 ? 'palm2' : h3 > 0.8 ? 'palmcluster' : h3 > 0.5 ? 'palm2' : 'palm');
-          if (kind) { const s = (0.8 + h1 * 0.35) * grow, I = flora[kind]; I.put(I.next(), x + 0.35 + h2 * 0.3, 0, y + 0.35 + h1 * 0.3, h2 * 6.283, s, s * (0.92 + h2 * 0.16), s); }
+          const site=treeSite(x,y,MAP_W,MAP_H,occ,oasis,h3);
+          const kind=palmKind(site.kind);
+          if(kind){
+            const s=(.8+h1*.35)*grow,I=flora[kind],r=site.width*s;
+            const [px,pz]=trunkAt(x,y);
+            I.put(I.next(),px,0,pz,h2*6.283,r,s*(.92+h2*.16),r,1,site.leanX,site.leanZ);
+          }
         } else {
           const s = (0.75 + h1 * 0.5) * grow;
           palms.put(palms.next(), x + 0.3 + h2 * 0.4, 0, y + 0.3 + h1 * 0.4, h2 * 6.283, s, s * (0.9 + h2 * 0.3), s);
@@ -457,9 +536,21 @@ export function createRenderer(canvas) {
       } else if (flora && (t[i] === TERRAIN.FERTILE || t[i] === TERRAIN.SAND && wetNear(x, y)) && !occ[i] && h3 > 0.68 && !declined('props', 'grass')) { // grass tufts on the oasis ground and along the water
         const strip = flora.grassstrip && h1 < 0.35, I = strip ? flora.grassstrip : flora.grass;
         if (I) { const s = strip ? 0.75 + h2 * 0.35 : 0.8 + h2 * 0.55; I.put(I.next(), x + 0.2 + h2 * 0.6, 0, y + 0.2 + h1 * 0.6, h1 * 6.283, s, s * (strip ? 0.65 : 0.85 + h3 * 0.3), s); }
-      } else if (flora && t[i] === TERRAIN.WATER && !occ[i] && h3 >= 0.16 && h3 < 0.62 && shore(x, y) && !declined('props', 'reeds')) { // reeds and cattails in the shallows
-        const I = flora.cattails && h1 < 0.35 ? flora.cattails : flora.reeds;
-        if (I) { const s = 0.75 + h2 * 0.5; I.put(I.next(), x + 0.25 + h2 * 0.5, -0.12, y + 0.25 + h1 * 0.5, h2 * 6.283, s, s * (0.9 + h1 * 0.3), s); }
+      } else if (flora && t[i]===TERRAIN.WATER && !occ[i] && shore(x,y)) {
+        const px=x+.28+h2*.44, pz=y+.28+h1*.44, yaw=h2*6.283;
+        if (h3<.21 && !declined('props','shorerocks')) {
+          const I=flora['bank'+Math.min(2,Math.floor(h1*3))],s=.84+h2*.55;
+          I.put(I.next(),px,0,pz,yaw,s,s*(.74+.46*h1),s);
+          terrain.water.contact(px,pz,s*.36,1);
+        } else if (h3<.63 && !declined('props','reeds')) {
+          const I=flora[h1<.52?'sedge0':'sedge1'],s=.69+.54*h2;
+          I.put(I.next(),px,0,pz,yaw,s,s*(.85+.28*h1),s);
+          terrain.water.contact(px,pz,s*.23,.57);
+        } else if (h3>.92 && !declined('props','reeds')) {
+          const I=flora.lotus,s=.78+.38*h2;
+          I.put(I.next(),px,.027,pz,yaw,s,s,s);
+          terrain.water.contact(px,pz,s*.24,.34);
+        }
       } else if (flora && t[i] === TERRAIN.SAND && !occ[i] && h3 > 0.9 && h3 < 0.906 && !wetNear(x, y) && palmsNear(x, y) === 0 && freeAround(x, y)) { // now and then a dead tree or old bones on the open sand
         desertRelic(x + 0.5, y + 0.5, h1, h2);
       } else if (flora && t[i] === TERRAIN.SAND && !occ[i] && h3 > 0.955 && !declined('props', 'shrub')) { // decorative desert scrub
@@ -473,28 +564,28 @@ export function createRenderer(canvas) {
         const a = h2 * 6.283, k = 0.85 + h1 * 0.3, S = flora.palmstump, L = flora.palmlog;
         if (S) S.put(S.next(), x + 0.4, -0.02, y + 0.4, a, k, k * 1.7, k);
         L.put(L.next(), x + 0.4 + Math.cos(a) * 0.2 - Math.sin(a) * 0.4, 0, y + 0.4 - Math.sin(a) * 0.2 - Math.cos(a) * 0.4, a, 1, 0.55, 0.55);
-      } else if (flora && flora.shorerocks && t[i] === TERRAIN.WATER && !occ[i] && h3 < 0.16 && shore(x, y)) { // boulders standing in the shallows
-        const s = 0.7 + h1 * 0.45, I = flora.shorerocks; I.put(I.next(), x + 0.5, -0.16, y + 0.5, h2 * 6.283, s, s * (0.85 + h2 * 0.3), s);
       }
     }
     // world-edge rule: no scenery is placed past the edge of the world any more (outerScenery is kept but not called)
+    terrain.water.endContacts();
+    flowers?.paint(state);
     palms.end(); rocks.end(); if (flora) for (const k in flora) flora[k].end();
     floraBuildings = state.buildings.size;
   }
 
   // ---------- buildings ----------
+  const atmosphere = createLighting(scene,sun,skyLight,Inst,ChunkInst);
+  const civic = createCivicView(scene, ChunkInst, WIND);
   const bRecs = new Map(); // id -> {mesh, b}
   const walls = new Inst(scene, wallCoreGeometry(), new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: true }), 512, { cast: true, receive: true, color: true });
   const arms = new Inst(scene, wallArmGeometry(), walls.mat, 1024, { cast: true, receive: true, color: true });
   const palMat = new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: true });
   const palCore = new Inst(scene, palisadeCoreGeometry(), palMat, 256, { cast: true, receive: true }), palArm = new Inst(scene, palisadeArmGeometry(), palMat, 512, { cast: true, receive: true });
-  const growing = [];
   const _wc = [new THREE.Color(WALL_TINT[0]), new THREE.Color(WALL_TINT[1])];
   let mapVersionSeen = -1, stateSeen = null;
   const DIRS = [[1, 0, 0], [0, 1, -Math.PI / 2], [-1, 0, Math.PI], [0, -1, Math.PI / 2]]; // dx, dy(sim), yaw
   // Tripo models (loaded async). Until they arrive (or if they fail) the gray-box shapes are used.
   let mWalls = null, towerTop = TOWER_TOP, watchTop = 3.1, bastionTop = 1.5, keepTop = 1.6, arkTop = 2.2, arkH = 0; // watchtower: balcony floor; bastion: roof deck (both set from the model)
-  let unitsReady = false; const unitsReadyCbs = []; // UI waits on this to swap gray-box unit thumbnails for real portraits
   const buildingModelsIn = () => { // heights and roof platforms of whichever building models have arrived
     for (const t in BUILDINGS) { const m = getModel(t); if (m) BUILDING_H[t] = m.height; }
     const tw = getModel('tower'); if (tw) towerTop = tw.platform;
@@ -507,7 +598,7 @@ export function createRenderer(canvas) {
   const setupUnits = () => { // Tripo characters: one instanced mesh per pose frame and owner, for every kind that has arrived
     for (const kind in UNITS) {
       const um = getUnitModel(kind); if (!um || uModel[kind]) continue;
-      const fr = { sync: um.sync, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], um.mat[o], 64, { cast: true }));
+      const fr = { sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], armour(um.mat[o]), 64, { cast: true, receive: true }));
       uModel[kind] = fr;
       const rm = um.mount && getUnitModel(kind + '@rider'); // mounted kinds: the soldier riding it, drawn on the saddle
       if (rm) { const rr = { attack: rm.attack, n: Object.keys(rm.frames) }; for (const f in rm.frames) rr[f] = [0, 1].map((o) => new Inst(scene, rm.frames[f], rm.mat[o], 64, { cast: true })); fr.mount = um.mount; uModel[kind + '@rider'] = rr; fr.rider = rr; }
@@ -521,7 +612,6 @@ export function createRenderer(canvas) {
       const tm = getUnitModel('slave@torch'); // a slave running with a torch
       if (tm) { const fr = { sync: null, nv: 1, walk: tm.walk, attack: tm.attack, work: tm.work, sets: {}, mount: null, snap: tm.snap || null, n: Object.keys(tm.frames) }; for (const f in tm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, tm.frames[f], tm.mat[o], 32, { cast: true })); uModel['slave@torch'] = fr; }
     }
-    unitsReady = true; for (const cb of unitsReadyCbs.splice(0)) { try { cb(); } catch (e) { console.warn('units-ready callback', e); } }
     buildUnitLods().then(() => { // light bodies for units away from the camera (render-assets buildUnitLods)
       for (const k in uModel) {
         const um = getUnitModel(k); if (!um || !um.lo) continue;
@@ -530,7 +620,7 @@ export function createRenderer(canvas) {
       }
     }).catch((e) => console.warn('unit LOD unavailable', e));
   };
-  loadModels(undefined, () => buildingModelsIn(), renderer, allUnitsIn).then((ok) => {
+  const initialModels=loadModels(undefined, () => buildingModelsIn(), renderer, allUnitsIn).then((ok) => {
     if (!ok) return;
     const w = getModel('wall');
     if (w) { // modular wall kit cut from the one Tripo segment (see rebuildWalls)
@@ -540,11 +630,6 @@ export function createRenderer(canvas) {
     }
     buildingModelsIn();
     setupUnits();
-    const cfm = getCampfire();
-    if (cfm) { // downloaded stone ring + logs replace the primitive stand-ins; flames, embers and light stay
-      for (const o of fire.children.filter((c) => c.userData.proc)) fire.remove(o);
-      const m = new THREE.Mesh(cfm.geo, cfm.mat); m.castShadow = true; m.receiveShadow = true; fire.add(m);
-    }
     const rk = getProp('rock');
     if (rk) { // catapult boulders: our Tripo desert rock, shrunk to a 0.28-tile stone
       const g = rk.geo.clone(); g.computeBoundingBox(); const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
@@ -555,12 +640,25 @@ export function createRenderer(canvas) {
     if (np) { const g = np.geo.clone(); g.translate(0, -0.2, 0); pots = new Inst(scene, g, np.mat, 32, { cast: true }); }
     if (getProp('palm')) { // nature props: any that loaded (a missing kind falls back in rebuildFlora)
       flora = {};
-      const caps = { palm: 700, palm2: 600, palmcluster: 400, rock: 1400, shrub: 900, shrub2: 900, drygrass: 700, grass: 900, grassstrip: 500, reeds: 500, cattails: 400, deadtree: 64, skeleton: 32 }; // capacity covers the world plus the scenery around it
-      const flat = { shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, reeds: 1, cattails: 1, skeleton: 1 }; // too low to cast a shadow worth its cost
-      for (const n in caps) { const pr = getProp(n); if (pr) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, caps[n], { cast: !flat[n], receive: n === 'rock' || n === 'skeleton' }); }
+      const plant=getProp('scrubpatch');
+      if(plant?.grove&&!declined('props','shrub')){
+        // Potted shrubs update with the street furniture. Give their
+        // independent batches dedicated instance attributes.
+        civic.setPlanters(new GroveBatch(scene,Inst,{...plant,
+          geo:plant.geo.clone(),mid:plant.mid.clone(),lo:plant.lo.clone()}));
+      }
+      if(getProp('clover')&&!declined('props','grass'))flowers=meadow(scene,Inst,getProp('clover'));
+      createShore(scene,ChunkInst,terrain.materials.textures,WIND,flora);
+      const caps = { palm: 700, palm2: 600, palmcluster: 400, rock: 1400, shrub: 900, shrub2: 900, drygrass: 700, grass: 900, grassstrip: 500, deadtree: 64, skeleton: 32 }; // capacity covers the world plus the scenery around it
+      const flat = { shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, skeleton: 1 }; // too low to cast a shadow worth its cost
+      for (const n of [...Object.keys(caps),'acacia','scrubpatch']) {
+        const pr=getProp(n);if(!pr)continue;
+        if(pr.grove)flora[n]=new GroveBatch(scene,Inst,pr);
+        else flora[n]=new ChunkInst(scene,pr.geo,pr.mat,caps[n]||400,{cast:!flat[n],receive:true});
+      }
       const ore = getProp('orenode'); if (ore) flora.orenode = new ChunkInst(scene, ore.geo, ore.mat, 256, { cast: true, receive: true }); // iron ore deposits (state.map.ore)
-      for (const n of ['arch', 'scrubpatch', 'deadpalm', 'shorerocks']) { // Meshy nature props (see render-assets NATURE_SIZES)
-        const pr = getProp(n); if (pr && !declined('props', n)) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, n === 'arch' ? 32 : 400, { cast: n !== 'scrubpatch', receive: n === 'arch' || n === 'shorerocks' });
+      for (const n of ['arch', 'deadpalm']) { // Meshy nature props (see render-assets NATURE_SIZES)
+        const pr = getProp(n); if (pr && !declined('props', n)) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, n === 'arch' ? 32 : 400, { cast: n !== 'scrubpatch', receive: n === 'arch' });
       }
       for (const n of ['ruinarch', 'ruinpillar', 'ruinfallen', 'ruinstairs', 'ruinwall', 'cliff', 'cliff2', 'bzpot', 'bzrug', 'bzbasket', 'bzcrate', 'bzsack', 'bzlamp', 'palmstump', 'palmlog']) {
         const pr = getProp(n); if (pr) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, n.startsWith('palm') ? 256 : 64, { cast: n !== 'bzrug', receive: true });
@@ -568,8 +666,10 @@ export function createRenderer(canvas) {
       if (terrain.duneMat && !declined('props', 'dune')) Object.keys(DUNE).forEach((n) => { flora[n] = new ChunkInst(scene, duneGeometry(DUNE[n], DUNE_SEED[n]), terrain.duneMat, 200, { cast: false, receive: true }); });
       mapVersionSeen = -1; // repaint flora with the new props
       // thin-leaved plants lose some frond width when simplified, so they switch only far off, where they are a few pixels
-      const FOLIAGE = { palm: 1, palm2: 1, palmcluster: 1, shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, reeds: 1, cattails: 1, deadtree: 1, scrubpatch: 1, deadpalm: 1 };
-      buildPropLods().then(() => { for (const n in flora) { const pr = getProp(n); if (pr && pr.lo && flora[n].setLod) flora[n].setLod(pr.lo, FOLIAGE[n] ? 55 : null); } })
+      const FOLIAGE = { palm: 1, palm2: 1, palmcluster: 1, shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, deadtree: 1, scrubpatch: 1, deadpalm: 1 };
+      buildPropLods().then(() => { for (const n in flora) { const pr = getProp(n); if (pr && pr.lo && flora[n].setLod) {
+        flora[n].mid=pr.mid;flora[n].setLod(pr.lo, FOLIAGE[n] ? 55 : null);
+      } } })
         .catch((e) => console.warn('prop LOD unavailable', e));
     }
     for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
@@ -617,6 +717,12 @@ export function createRenderer(canvas) {
       body: cut((x, y) => y < WALK_Y),
       crest: cut((x, y) => y >= WALK_Y),
       // the same pieces without merlons: the battlement opens where stairs come up onto the wall
+      // A broken stretch loses sections of the crest first, then the
+      // parapet. Share the authored vertex buffers across all damage states.
+      fullChipped: cut((x, y) => y <= WALL_CRENEL || x < -.18 || x > .22),
+      halfChipped: cut((x, y) => x > -.02 && (y <= WALL_CRENEL || x > .22)),
+      coreChipped: cut((x, y) => Math.abs(x) < WALL_HALF_T + .01 && (y <= WALL_CRENEL || x < 0)),
+      crestChipped: cut((x, y) => y >= WALK_Y && (y <= WALL_CRENEL || Math.abs(x) > .21)),
       fullFlat: cut((x, y) => y <= WALL_CRENEL),
       halfFlat: cut((x, y) => x > -0.02 && y <= WALL_CRENEL),
       coreFlat: cut((x, y) => Math.abs(x) < WALL_HALF_T + 0.01 && y <= WALL_CRENEL),
@@ -673,8 +779,9 @@ export function createRenderer(canvas) {
     m.position.set(b.x + 0.5 + dx * o, 0, b.y + 0.5 + dy * o);
   }
   function putWall(state, b) {
-    const open = mWalls.fullFlat && stairTo.get(b.x + ',' + b.y), FLAT = { full: 1, half: 1, core: 1 };
-    const P = (k) => mWalls[open && FLAT[k] ? k + 'Flat' : k][MI(b.owner)], cx = b.x + 0.5, cz = b.y + 0.5;
+    const stage = breachStage(b), stair = stairTo.get(b.x + ',' + b.y);
+    const open = stage === 2 || stair;
+    const P = k => ((open && mWalls[k + 'Flat']) || (stage && mWalls[k + 'Chipped']) || mWalls[k])[MI(b.owner)], cx = b.x + 0.5, cz = b.y + 0.5;
     const cap = (x, z, yaw, lx, lz) => { if (open) wallFloor.put(wallFloor.next(), x, CAP_Y, z, yaw, lx, 1, lz); };
     const conn = ORTH.filter(([dx, dy]) => connAt(state, b.x + dx, b.y + dy, b.owner));
     // towers, gatehouses and the keep stand inset in their footprint: run an extra half segment into them so no gap shows
@@ -693,7 +800,7 @@ export function createRenderer(canvas) {
       W = P('crest');
       for (const [dx, dy] of ORTH) {
         if (connAt(state, b.x + dx, b.y + dy, b.owner)) continue; // battlements only where the wall faces open ground
-        if (open && open.some((d) => d[0] === dx && d[1] === dy)) continue; // ...and not where stairs come up
+        if (stage === 2 || stair && stair.some((d) => d[0] === dx && d[1] === dy)) continue; // ...and not where stairs come up
         W.put(W.next(), cx + dx * (0.5 - CREST_HALF_T), 0, cz + dy * (0.5 - CREST_HALF_T), dx ? Math.PI / 2 : 0, 1.0, 1, 1);
       }
       return;
@@ -782,42 +889,77 @@ export function createRenderer(canvas) {
     g.boundingBox = geo.boundingBox; g.computeBoundingSphere();
     splitCache.set(geo, g); return g;
   }
-  // LOD buildings: three.js swaps the level by camera distance each frame (10% hysteresis so it doesn't flicker at the edge)
-  function lodObject(md, mat) {
-    const lod = new THREE.LOD();
-    md.lods.forEach((g, i) => { const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; lod.addLevel(m, md.lodDist[i] || 0, 0.1); });
-    lod.material = mat; // ghosting and owner checks read mesh.material
-    return lod;
+  function updateBuildingLods() {
+    const focal = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
+    const view = camera.matrixWorldInverse.elements;
+    for (const rec of bRecs.values()) {
+      if (!rec.real) continue;
+      const md = getModel(rec.mk);
+      if (!md?.lods&&!md?.parts?.some(sp=>sp.refine)) continue;
+      const pos = rec.mesh.position;
+      const depth = -(view[2] * pos.x + view[6] * md.height * 0.5 + view[10] * pos.z + view[14]);
+      const level = detailMode === 'max' ? 0 : buildingLevel(md.extent * focal * quality.lod / Math.max(0.1, depth), rec.level);
+      if (level === rec.level && rec.lodDamage === rec.damage && rec.lodSource===md.lods) continue;
+      rec.lodSource=md.lods;
+      rec.lodDamage = rec.damage;
+      rec.level = level;
+      const geo = md.lods?.[level]||md.geo;
+      for(const {sp,m} of rec.parts){
+        if(sp.lods)m.geometry=sp.lods[level];
+        if(level===0)sp.refine?.();
+      }
+      rec.mesh.geometry = TOWERS[rec.b.type] ? towerSplit(geo, rec.b.type) : geo;
+      if (TOWERS[rec.b.type] && rec.damage === 2) {
+        const g = rec.mesh.geometry;
+        if (!g.userData.broken) {
+          const broken = new THREE.BufferGeometry();
+          for (const k in g.attributes) broken.setAttribute(k, g.attributes[k]);
+          broken.setIndex(g.index); broken.addGroup(0, g.groups[0].count, 0);
+          broken.boundingBox = g.boundingBox; broken.boundingSphere = g.boundingSphere;
+          g.userData.broken = broken;
+        }
+        rec.mesh.geometry = g.userData.broken;
+      }
+    }
   }
   function syncBuildings(state) {
     let dirty = false;
     for (const b of state.buildings.values()) {
-      const mk = b.type === 'keep' && b.ark && getModel('arkkeep') ? 'arkkeep' : b.type; // the keep upgraded to the Ark Citadel
+      const requested = b.type === 'keep' && b.ark ? 'arkkeep' : b.type;
+      if(!LINEAR[b.type]&&!getModel(requested)){
+        const view=eye||cam;
+        const x=b.x+b.w*.5-view.x,y=b.y+b.h*.5-view.y;
+        wantModel(requested,1+x*x+y*y);
+      }
+      const mk = requested==='arkkeep'&&!getModel(requested)?'keep':requested;
       const old = bRecs.get(b.id);
+      const damage = RAMPART(b) ? breachStage(b) : 0;
+      if (old && old.damage !== damage) {
+        if (damage > old.damage) siegeView.breakApart(b.x + b.w * .5, b.y + b.h * .5, b.id, b.type, TOWERS[b.type] ? 2.4 : 1, damage * 6);
+        old.damage = damage; dirty = true;
+      }
       if (old && old.mk === mk && (old.real || LINEAR[b.type] || !getModel(mk))) continue; // a gray box is replaced once its model arrives
       if (old) { if (old.mesh) scene.remove(old.mesh); bRecs.delete(b.id); }
       let mesh = null;
       if (!LINEAR[b.type]) {
-        const md = getModel(mk); if (!md) wantModel(mk); // not here yet: fetch it next
+        const md = getModel(mk);
         mesh = md && TOWERS[b.type] ? new THREE.Mesh(towerSplit(md.geo, b.type), [md.mat[MI(b.owner)], md.mat[MI(b.owner)]])
-          : md && md.lods && md.lods.length > 1 ? lodObject(md, md.mat[MI(b.owner)])
           : md ? new THREE.Mesh(md.geo, md.mat[MI(b.owner)]) : new THREE.Mesh(buildingGeometry(b.type, MI(b.owner)), vcMat);
         mesh.position.set(b.x + b.w / 2, 0, b.y + b.h / 2); mesh.rotation.y = (b.rot || 0) * Math.PI / 2; mesh.castShadow = true; mesh.receiveShadow = true;
-        if (state.time > 0.2 && !(old && old.mk === mk)) { mesh.scale.y = 0.05; growing.push(mesh); } // new buildings rise; a model swapped in for its gray box does not
         scene.add(mesh);
       }
       const parts = [];
       const md = mesh && getModel(mk);
       if (md && md.parts) for (const sp of md.parts) { // moving parts: child meshes animated in animateParts()
-        const m = new THREE.Mesh(sp.geo, mesh.material); m.position.copy(sp.pivot); m.castShadow = true; mesh.add(m);
+        const m = new THREE.Mesh(sp.geo, sp.mat?.[MI(b.owner)]||mesh.material); m.position.copy(sp.pivot); m.castShadow = true; m.receiveShadow = true; mesh.add(m);
         parts.push({ m, sp, t: hash(b.x + sp.node.length, b.y) * 40, rate: 0 });
       }
-      bRecs.set(b.id, { mesh, b, parts, mk, real: !!md }); dirty = true;
+      bRecs.set(b.id, { mesh, b, parts, mk, damage, real: !!md }); dirty = true;
     }
     if (bRecs.size !== state.buildings.size) {
       for (const [id, rec] of bRecs) if (!state.buildings.has(id)) { if (rec.mesh) scene.remove(rec.mesh); bRecs.delete(id); dirty = true; }
     }
-    if (dirty) rebuildWalls(state);
+    if (dirty) { rebuildWalls(state); terrain.footprint.paint(bRecs); }
   }
 
   // ---------- moving building parts (windmill sails, quarry wheel, bell, boat, cart, hanging sacks) ----------
@@ -830,7 +972,11 @@ export function createRenderer(canvas) {
       const busy = b.owner !== PLAYER ? true : def.workers ? !!(b.worker && state.units.has(b.worker)) : true; // enemy and worker-less buildings always run
       for (const p of rec.parts) {
         const sp = p.sp, m = p.m;
-        if (sp.motion === 'spin') { // ease between full speed (staffed) and a slow drift
+        if (sp.motion === 'sidereal') {
+          // A revolution per simulated day. Replays and saves resume the
+          // same phase even if the observatory model loaded much later.
+          m.quaternion.setFromAxisAngle(sp.axis,-(state.time+4)*Math.PI/180);
+        } else if (sp.motion === 'spin') { // ease between full speed (staffed) and a slow drift
           p.rate += ((busy ? 1 : 0.2) * sp.speed - p.rate) * Math.min(1, dt * 0.8); p.t += p.rate * dt;
           m.quaternion.setFromAxisAngle(sp.axis, p.t);
         } else if (sp.motion === 'slide') { // there and back along the rails while staffed, parked otherwise
@@ -843,43 +989,17 @@ export function createRenderer(canvas) {
           p.t += dt; const a = sp.amp * Math.sin(p.t * sp.speed), a2 = sp.amp * 0.6 * Math.sin(p.t * sp.speed * 0.73 + 1.7);
           _side.crossVectors(sp.axis, _up).normalize();
           m.quaternion.multiplyQuaternions(_q.setFromAxisAngle(sp.axis, a), _q2.setFromAxisAngle(_side, a2));
-          if (sp.motion === 'bob') m.position.copy(sp.pivot).setY(sp.pivot.y + 0.006 * Math.sin(p.t * sp.speed * 0.8));
+          if (sp.motion === 'bob') {
+            m.position.copy(sp.pivot).setY(sp.pivot.y + 0.01 * Math.sin(p.t * sp.speed * 0.8));
+            const beat=Math.floor(p.t*sp.speed/Math.PI);
+            if (beat!==p.lastBeat) {
+              p.lastBeat=beat;m.getWorldPosition(_side);
+              terrain.water.splash(_side.x,_side.z,.018,2);
+            }
+          }
         }
       }
     }
-  }
-  // ---------- unit portraits (the textured Tripo soldiers, full body, 3:4) — for the recruitment bar & army panels ----------
-  function unitPortraits(w = 150, h = 200) {
-    const out = {};
-    try {
-      const ts = new THREE.Scene(); ts.add(new THREE.HemisphereLight(0xfff4dc, 0x8a6a40, 1.25));
-      const dl = new THREE.DirectionalLight(0xffffff, 1.9); dl.position.set(4, 6, 3); ts.add(dl);
-      const fl = new THREE.DirectionalLight(0xffe2b0, 0.6); fl.position.set(-3, 2, -4); ts.add(fl);
-      const fov = 24, tc = new THREE.PerspectiveCamera(fov, w / h, 0.02, 50), mesh = new THREE.Mesh(); ts.add(mesh);
-      const prevRatio = renderer.getPixelRatio(), prevSize = renderer.getSize(new THREE.Vector2());
-      renderer.setPixelRatio(1); renderer.setSize(w, h, false); renderer.setClearColor(0x000000, 0);
-      const t = Math.tan((fov / 2) * Math.PI / 180), dir = new THREE.Vector3(1, 0.16, 0.5).normalize(); // units face +X: look from front-right, a touch above
-      for (const k in UNITS) {
-        const um = getUnitModel(k); if (!um || (UNITS[k].siege && k !== 'siegetower' && k !== 'trebuchet') || k === 'peasant' || !um.frames.idle) continue;
-        const geo = um.frames.idle, pos = geo.attributes.position, n = pos.count;
-        // frame the body, not the weapon: a spear or pike would otherwise shrink the man to a speck. Slice the mesh into
-        // height bands and take the top as the highest band that is wider than a thin shaft; tall weapons get cut by the arch.
-        geo.computeBoundingBox(); const bb = geo.boundingBox, B = 48, lo = bb.min.y, span = (bb.max.y - lo) || 1;
-        const bx0 = new Float32Array(B).fill(1e9), bx1 = new Float32Array(B).fill(-1e9), bz0 = new Float32Array(B).fill(1e9), bz1 = new Float32Array(B).fill(-1e9);
-        for (let i = 0; i < n; i++) { const b = Math.min(B - 1, ((pos.getY(i) - lo) / span * B) | 0), x = pos.getX(i), z = pos.getZ(i); if (x < bx0[b]) bx0[b] = x; if (x > bx1[b]) bx1[b] = x; if (z < bz0[b]) bz0[b] = z; if (z > bz1[b]) bz1[b] = z; }
-        const wid = (b) => (bx1[b] < bx0[b] ? 0 : Math.min(bx1[b] - bx0[b], bz1[b] - bz0[b])); /* thinner axis: a slanted shaft is long one way, thin the other */ let maxW = 0; for (let b = 0; b < B; b++) maxW = Math.max(maxW, wid(b));
-        let top = B - 1; while (top > B / 3 && wid(top) < maxW * 0.16) top--;
-        const y0 = lo, y1 = lo + ((top + 1) / B) * span;
-        let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let b = 0; b <= top; b++) if (bx1[b] >= bx0[b]) { x0 = Math.min(x0, bx0[b]); x1 = Math.max(x1, bx1[b]); z0 = Math.min(z0, bz0[b]); z1 = Math.max(z1, bz1[b]); }
-        const c = new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), sz = new THREE.Vector3(x1 - x0, y1 - y0, z1 - z0);
-        const d = Math.max((sz.y * 0.5 * 1.08) / t, (Math.max(sz.x, sz.z) * 0.5 * 1.08) / (t * (w / h)));
-        mesh.geometry = geo; mesh.material = um.mat[0];
-        tc.position.copy(c).addScaledVector(dir, d); tc.lookAt(c); renderer.render(ts, tc);
-        out[k] = canvas.toDataURL('image/png');
-      }
-      renderer.setPixelRatio(prevRatio); renderer.setSize(prevSize.x, prevSize.y, false); renderer.render(scene, camera); /* refill the canvas the resize cleared: no blank frame */
-    } catch (e) { console.warn('unit portraits unavailable', e); }
-    return out;
   }
   // tower trebuchets: the Meshy trebuchet stands on the tower platform, turned toward its last target; after a throw it
   // rocks back on its frame for a moment
@@ -891,11 +1011,7 @@ export function createRenderer(canvas) {
   const canalI = {
     stake: new Inst(scene, stakeGeo, new THREE.MeshLambertMaterial({ color: 0x6b4a2a }), 512, { cast: true }),
   };
-  // watered canals: the ground already paints the oasis's drifting lake bed into a wet trench (render-terrain paintCanals),
-  // which is all the oasis water is, so the canal reads as the same water. On top, one square per tile carries only the
-  // current: faint bright bands and glints sliding downstream. Two things are encoded in the instance matrix: its
-  // +X points downstream (a faint ripple drifts that way), and its Y scale (a flat quad ignores it) carries 1 + a mask of
-  // the sides that join another wet canal or the lake (1 +X, 2 -X, 4 +Z, 8 -Z) — open sides fade into the muddy bank.
+  // Movement along the canal is composited over the common water surface.
   // Per tile (canalData, one texel a tile): RG the downstream direction, B a mask of the sides that join another wet canal
   // or the lake (1 +X, 2 -X, 4 +Z, 8 -Z) — open sides fade into the muddy bank. Written by syncCanals.
   const canalData = new THREE.DataTexture(new Uint8Array(MAP_W * MAP_H * 4), MAP_W, MAP_H);
@@ -911,11 +1027,12 @@ export function createRenderer(canvas) {
     const flow2 = sin(along.mul(9.0).sub(t.mul(3.6)).add(across.mul(3.0))).mul(0.5).add(0.5);
     const glint = smoothstep(0.9, 1.0, flow.mul(flow2));
     const ex = mod(m, 2.0), wx = mod(floor(m.div(2.0)), 2.0), ez = mod(floor(m.div(4.0)), 2.0), wz = mod(floor(m.div(8.0)), 2.0);
-    const side = (open, v) => select(open.lessThan(0.5), smoothstep(0.5, 0.2, v), float(1)); // open sides fade out toward the bank
+    const side = (open, v) => select(open.lessThan(0.5), smoothstep(0.2, 0.5, v).oneMinus(), float(1)); // open sides fade out toward the bank
     return smoothstep(0.6, 1.0, flow).mul(0.1).add(glint.mul(0.25)).mul(side(ex, off.x)).mul(side(wx, off.x.negate())).mul(side(ez, off.y)).mul(side(wz, off.y.negate()));
   })();
   const canalWaterGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); // unit quad, one per tile
   canalI.water = new Inst(scene, canalWaterGeo, canalWaterMat, 1024, { order: 2 });
+  canalI.water.mesh.userData.noMirror=true;
 
   let canalSeen = '', canalPaintT = 0;
   // bridges over canals (b.bridge on the canal): the Tripo model once it has loaded, a plain stone placeholder before.
@@ -946,7 +1063,7 @@ export function createRenderer(canvas) {
     const dist = new Map(), q = [];
     for (const b of state.buildings.values()) if (b.type === 'canal' && b.wet && ORTH.some(([dx, dy]) => isWater(b.x + dx, b.y + dy))) { dist.set(b.id, 0); q.push(b); }
     for (let k = 0; k < q.length; k++) { const b = q[k]; for (const [dx, dy] of ORTH) { const n = canalOf(b, b.x + dx, b.y + dy); if (n && n.wet && !dist.has(n.id)) { dist.set(n.id, dist.get(b.id) + 1); q.push(n); } } }
-    const wy = 0.012;
+    const wy = 0.033;
     for (const b of state.buildings.values()) {
       if (b.type !== 'canal') continue;
       const cx = b.x + 0.5, cy = b.y + 0.5;
@@ -984,26 +1101,12 @@ export function createRenderer(canvas) {
     }
     for (const f in trebs) { trebs[f][0].end(); trebs[f][1].end(); }
   }
-  // a rendered thumbnail of a prop (build menu icon for the tower trebuchet)
-  function propThumb(name, size = 96) {
-    const p = getProp(name); if (!p) return null;
-    try {
-      const ts = new THREE.Scene(); ts.add(new THREE.HemisphereLight(0xfff4dc, 0xb48a58, 1.5));
-      const dl = new THREE.DirectionalLight(0xffffff, 2.2); dl.position.set(-3, 6, 4); ts.add(dl);
-      const tc = new THREE.PerspectiveCamera(30, 1, 0.1, 100), mesh = new THREE.Mesh(p.geo, p.mat); ts.add(mesh);
-      const prevRatio = renderer.getPixelRatio(), prevSize = renderer.getSize(new THREE.Vector2());
-      renderer.setPixelRatio(1); renderer.setSize(size, size, false); renderer.setClearColor(0x000000, 0);
-      p.geo.computeBoundingBox(); const bb = p.geo.boundingBox, c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3()), r = Math.max(sz.x, sz.y, sz.z) * 0.5 + 0.05;
-      const d = r / Math.tan((15 * Math.PI) / 180) * 1.05; tc.position.set(c.x + d * 0.62, c.y + d * 0.5, c.z + d * 0.6); tc.lookAt(c); renderer.render(ts, tc);
-      const url = canvas.toDataURL('image/png'); renderer.setPixelRatio(prevRatio); renderer.setSize(prevSize.x, prevSize.y, false); renderer.render(scene, camera); /* refill the canvas the resize cleared: no blank frame */ return url;
-    } catch (e) { return null; }
-  }
-  function whenUnitsReady(cb) { if (unitsReady) setTimeout(cb, 0); else unitsReadyCbs.push(cb); }
   // ---------- units ----------
   const uInst = {}; // kind -> [player Inst, enemy Inst]
   for (const kind in UNITS) uInst[kind] = [0, 1].map((o) => new Inst(scene, unitGeometry(kind, o), vcMat, UNITS[kind].siege ? 16 : 128, { cast: true }));
   const uModel = {}; // kind -> {frame: [player Inst, enemy Inst]} once the Tripo units load
   const uRecs = new Map(); // id -> {x,y,h,phase,stamp}
+  let audio=null;
   const carry = new Inst(scene, new THREE.BoxGeometry(0.16, 0.16, 0.16), new THREE.MeshLambertMaterial(), 64, { color: true }); // fallback until models load
   const carryP = {}; // resource -> Inst of its prop (render-assets getCarry)
   const carryInst = (res) => { if (carryP[res]) return carryP[res]; const c = getCarry(res); return c ? (carryP[res] = new Inst(scene, c.geo, c.mat, 32, { cast: true })) : null; };
@@ -1024,9 +1127,19 @@ export function createRenderer(canvas) {
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 256, { order: 2 });
   const discs = new Inst(scene, flatDisc(0.26), new THREE.MeshBasicMaterial({ map: radial([[0, 0], [0.5, 0.06], [0.74, 0.55], [0.86, 0.32], [1, 0]]), transparent: true, opacity: 0.8, depthWrite: false, fog: false,
     polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 256, { color: true, order: 3 });
+  function followGrade(inst,i,x,h,z,k) {
+    if((!stateSeen?.map.rise && h<.001) || Math.abs(duneH(x,z)-h)>.16)return;
+    const r=.22*k;
+    inst.M[i*16+1]=(duneH(x+r,z)-duneH(x-r,z))/.44;
+    inst.M[i*16+9]=(duneH(x,z+r)-duneH(x,z-r))/.44;
+  }
   const groundMark = (x, h, z, c, k = 1) => { // contact shadow + team halo, a few mm above whatever the unit stands on
-    shadowBlobs.put(shadowBlobs.next(), x, h + 0.004, z, 0, k, 1, k);
+    const j=shadowBlobs.next();
+    shadowBlobs.put(j, x, h + 0.004, z, 0, k, 1, k);
+    followGrade(shadowBlobs,j,x,h,z,k);
+    if(!c)return;
     const i = discs.next(); discs.put(i, x, h + 0.006, z, 0, k, 1, k); discs.color(i, c[0], c[1], c[2]);
+    followGrade(discs,i,x,h,z,k);
   };
   let selUnits = new Set(), selBuilding = 0, frameNo = 0, clock = 0;
   // formation drag preview: gold slot rings + a facing arrow
@@ -1053,13 +1166,17 @@ export function createRenderer(canvas) {
   // trebuchet beam frames (render-assets TREB): fire 0-3 as the boulder leaves, settle 4-5, rest, then wind back 6-9 and wait cocked
   const trebFrame = (seq, since, cd) => since < 0 ? 'idle' : since < 0.32 ? seq[Math.min(3, Math.floor(since / 0.32 * 4))] : since < 0.9 ? seq[4 + Math.min(1, Math.floor((since - 0.32) / 0.58 * 2))]
     : since < cd * 0.35 ? 'idle' : seq[6 + Math.min(3, Math.floor((since - cd * 0.35) / (cd * 0.45) * 4))];
-  const stats = { syncMs: 0, calls: 0, tris: 0 };
+  const stats = { syncMs: 0, calls: 0, tris: 0, gpuMs: null };
   const camR = new THREE.Vector3(), camU = new THREE.Vector3();
 
   function putBar(x, y, z, w, frac, own) {
-    const hgt = 0.07;
+    // At inspection zoom keep the gauge above the subject and out of
+    // adjacent soldiers' faces. Preserve a legible lower bound at map scale.
+    const k = Math.max(.45, Math.min(1.7, cam.dist / 22));
+    w *= Math.min(1.25, .48 + .52 * k);
+    const hgt = .062 * k;
     for (let pass = 0; pass < 2; pass++) {
-      const i = bars.next(), M = bars.M, o = i * 16, ww = pass ? Math.max(0.001, w * frac) : w + 0.04, hh = pass ? hgt : hgt + 0.04;
+      const i = bars.next(), M = bars.M, o = i * 16, ww = pass ? Math.max(0.001, w * frac) : w + .032 * k, hh = pass ? hgt : hgt + .032 * k;
       const off = pass ? -(w - ww) / 2 : 0;
       M[o] = camR.x * ww; M[o + 1] = camR.y * ww; M[o + 2] = camR.z * ww; M[o + 3] = 0;
       M[o + 4] = camU.x * hh; M[o + 5] = camU.y * hh; M[o + 6] = camU.z * hh; M[o + 7] = 0;
@@ -1081,20 +1198,26 @@ export function createRenderer(canvas) {
     g.computeBoundingBox(); const b = g.boundingBox;
     return (crewDims[kind] = { front: b.max.x, back: b.min.x, W: Math.max(Math.abs(b.min.z), Math.abs(b.max.z)) });
   }
-  function drawCrew(u, r, px, py, pz, own, an) {
+  const footing={},crewFloor={},seat={};
+  function drawCrew(u, r, px, py, pz, own, an, graded) {
     const em = uModel.engineer, n = u.crew ?? SIEGE_CREW[u.kind] ?? 0; if (!em || !n) return;
     const d = engineDims(u.kind), def = UNITS[u.kind];
     const mode = an === 'walk' || (an === 'attack' && u.kind === 'ram') ? 'push' : an === 'attack' && def.ranged ? 'work' : 'wait';
-    const push = em.sets && em.sets.push && em.sets.push.length ? em.sets.push : em.walk, c = Math.cos(u.dir), sn = Math.sin(u.dir);
+    const push = em.sets && em.sets.push && em.sets.push.length ? em.sets.push : em.walk, c = Math.cos(r.dir), sn = Math.sin(r.dir);
     const behind = n <= 3 ? n : 2; // more than three: two behind, the rest along the sides at the back
     for (let i = 0; i < n; i++) {
       let lx, lz, rel = 0;
       if (mode === 'work') { const side = i % 2 ? -1 : 1; lz = side * (d.W + 0.16); lx = d.back * 0.25 - 0.26 * (i >> 1); rel = -side * Math.PI / 2; } // at the sides, facing the engine
       else if (i < behind) { lx = d.back - 0.14; lz = (i - (behind - 1) / 2) * 0.24; }
       else { const k = i - behind, side = k % 2 ? -1 : 1; lx = d.back * 0.45 - 0.2 * (k >> 1); lz = side * (d.W + 0.1); }
-      const ph = r.phase * 0.13 + i * 0.29, cyc = (list, secs) => list[Math.floor((((clock / secs + ph) % 1) + 1) % 1 * list.length)];
-      const f = mode === 'push' ? cyc(push, an === 'attack' ? 1.0 : 1.3) : mode === 'work' ? cyc(em.work, 1.2) : 'idle', inst = uPick(em, em[f] ? f : 'idle', own, px, py, pz);
-      inst.put(inst.next(), px + (c * lx - sn * lz) * US, py, pz + (sn * lx + c * lz) * US, -(u.dir + rel), US, US, US);
+      const ph = r.phase * .13 + i * .29;
+      if (mode === 'push') samplePose(crewKey, push, (an === 'walk' ? r.stride + i * .3 : clock + ph) * push.length);
+      else if (mode === 'work') samplePose(crewKey, em.work, (clock / 1.2 + ph) * em.work.length);
+      else still(crewKey);
+      const x=px+(c*lx-sn*lz)*US,z=pz+(sn*lx+c*lz)*US,dir=r.dir+rel;
+      if(graded)groundFrame(crewFloor,duneH,x,z,dir);
+      drawKey(em, crewKey, own, x, graded?crewFloor.height:py, z, dir, US,0,0,0,0,0,0,null,
+        graded?footCode(crewFloor.along,crewFloor.across):0);
     }
   }
   // over a bridge (Tripo model, 1.7 tiles long): its deck stands 0.245 over the canal tile, its ramps run down onto the
@@ -1142,6 +1265,7 @@ export function createRenderer(canvas) {
     const tx = x | 0, ty = y | 0; if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return 0;
     const id = state.map.occ[ty * MAP_W + tx]; if (!id) return bridgeHAt(x, y);
     const b = state.buildings.get(id); if (!b) return 0;
+    if (b.type === 'road') return .026;
     if (b.type === 'tower') return towerTop;
     if (b.type === 'watchtower') return watchTop;
     if (b.type === 'bastion') return bastionTop;
@@ -1157,25 +1281,13 @@ export function createRenderer(canvas) {
   function unitH(state, u) { const h = unitH0(state, u); return h > 0.001 ? h : duneH(u.x, u.y); } // on the ground: over any dune
   function unitH0(state, u) { // military marks garrisoned units with u.tw = tower id
     if (u.tw) { const b = state.buildings.get(u.tw); if (b) return b.type === 'watchtower' ? watchTop : b.type === 'bastion' ? bastionTop : b.type === 'keep' ? (b.ark ? arkTop : keepTop) : towerTop; }
-    if (u.kind === 'peasant') { if (u.floorH) return u.floorH; const b = state.buildings.get(state.map.occ[(u.y | 0) * MAP_W + (u.x | 0)]); return b && !(b.type === 'canal' && b.bridge) ? 0 : bridgeHAt(u.x, u.y); } // a workshop floor or jetty, or a bridge and its ramps
+    if (u.kind === 'peasant') { if (u.floorH) return u.floorH; const b = state.buildings.get(state.map.occ[(u.y | 0) * MAP_W + (u.x | 0)]); return b?.type === 'road' ? .026 : b && !(b.type === 'canal' && b.bridge) ? 0 : bridgeHAt(u.x, u.y); } // a workshop floor or jetty, or a bridge and its ramps
     return UNITS[u.kind] && UNITS[u.kind].siege ? 0 : standH(state, u.x, u.y);
   }
   // ---------- campfire ----------
   const fire = new THREE.Group(); fire.visible = false; scene.add(fire);
-  {
-    const stoneMat = new THREE.MeshLambertMaterial({ color: 0x9a8b76, flatShading: true });
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2, st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.075 + (i % 3) * 0.012, 0), stoneMat);
-      st.position.set(Math.cos(a) * 0.3, 0.04, Math.sin(a) * 0.3); st.rotation.set(i, i * 2, 0); st.castShadow = true; st.userData.proc = true; fire.add(st);
-    }
-    const logMat = new THREE.MeshLambertMaterial({ color: 0x5a3a1e });
-    for (let i = 0; i < 3; i++) {
-      const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.46, 6), logMat);
-      lg.rotation.set(Math.PI / 2 - 0.35, (i / 3) * Math.PI, 0); lg.position.y = 0.09; lg.userData.proc = true; fire.add(lg);
-    }
-    const ember = new THREE.Mesh(new THREE.CircleGeometry(0.2, 12), new THREE.MeshBasicMaterial({ color: 0xff5a14, fog: false }));
-    ember.rotation.x = -Math.PI / 2; ember.position.y = 0.02; fire.add(ember);
-  }
+  const plumes=createFire(scene,duneH,bRecs);
+  const pit=hearth();fire.add(pit.mesh);
   const flameMat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   const flames = [[0xff7a1a, 0.9, 0.17, 0.42], [0xffb030, 0.85, 0.12, 0.34], [0xffe28a, 0.8, 0.07, 0.24]].map(([c, o, r, h]) => {
     const f = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7, 1, true), flameMat(c, o)); f.position.y = 0.08 + h / 2; fire.add(f); return f;
@@ -1183,102 +1295,239 @@ export function createRenderer(canvas) {
   const fireLight = new THREE.PointLight(0xff8a36, 2.2, 4.5, 1.6); fireLight.position.y = 0.55; fire.add(fireLight);
   function fireUpdate(cf) {
     if (!cf) { fire.visible = false; return; }
-    fire.visible = true; fire.position.set(cf.x + 0.5, 0, cf.y + 0.5);
+    fire.visible = true; fire.position.set(cf.x + 0.5, duneH(cf.x+.5,cf.y+.5), cf.y + 0.5);
+    pit.level(!lowQ&&profile!=='Low'&&camera.position.distanceToSquared(fire.position)<(11*lodScale)**2);
     flames.forEach((f, i) => {
+      f.visible=!plumes.active.has('camp');
       const k = 1 + 0.18 * Math.sin(clock * (11 + i * 3.1) + i) + 0.1 * Math.sin(clock * (23 + i * 5.3));
       f.scale.set(1 - 0.08 * Math.sin(clock * 9 + i), k, 1 - 0.08 * Math.cos(clock * 8 + i)); f.position.y = 0.08 + f.geometry.parameters.height * k / 2;
       f.rotation.y = clock * (0.8 + i * 0.5);
     });
-    fireLight.intensity = 2.0 + 0.5 * Math.sin(clock * 13) + 0.3 * Math.sin(clock * 29);
+    fireLight.intensity = 1.17 + .21 * Math.sin(clock * 13) + .13 * Math.sin(clock * 29);
   }
 
   // a unit further than lodNear from the eye is drawn with its light body (same pose, about a fifth of the triangles)
-  let lodNear2 = 16 * 16, PROP_LOD_FAR = 30;
+  let lodScale = 1, lodNear2 = 16 * 16, PROP_LOD_FAR = 30;
   const uPick = (um, f, own, x, y, z) => {
     const lo = um.lo && um.lo[f];
-    if (lo && detailMode !== 'max') { const c = camera.position, dx = c.x - x, dy = c.y - y, dz = c.z - z; if (dx * dx + dy * dy + dz * dz > lodNear2) return lo[own]; }
+    if (lo && detailMode !== 'max') { const c = camera.position, dx = c.x - x, dy = c.y - y, dz = c.z - z; if (dx * dx + dy * dy + dz * dz > lodNear2 * lodScale * lodScale) return lo[own]; }
     return um[f][own];
   };
   const eachUnitInst = (cb) => { for (const k in uModel) { const um = uModel[k]; for (const f of um.n) { cb(um[f][0]); cb(um[f][1]); } if (um.lo) for (const f in um.lo) { cb(um.lo[f][0]); cb(um.lo[f][1]); } } };
   const _uBegin = (I) => I.begin(), _uEnd = (I) => { I.end(); I.mesh.visible = I.n > 0; };
-  function syncUnits(state, dt) {
+  const poses = createPosePool(scene, Inst), key = {}, motion = {}, riderKey = {}, crewKey = {};
+  const fallen = [], fall = {}, fallenKey = {};
+  const headpiece = new Inst(scene, new THREE.SphereGeometry(.027, 10, 5), new THREE.MeshLambertMaterial({ color: 0xf1ba48 }), 32);
+  const feathers = new Inst(scene, new THREE.SphereGeometry(1, 8, 6), new THREE.MeshLambertMaterial(), 32, { color: true });
+  const regalia=crests(scene,Inst),banners=standards(scene);
+  const helmet=new THREE.Matrix4(),ornament=new THREE.Matrix4(),ornamentOffset=new THREE.Matrix4(),plume=new THREE.Vector3();
+  function drawKey(um, k, own, x, h, z, dir, scale, twist = 0, knee = 0, lean = 0, roll = 0, level = 0, sway = 0, regiment = null, plant = 0) {
+    const a = uPick(um, um[k.from] ? k.from : 'idle', own, x, h, z);
+    const b = k.mix > 0 && um[k.to] ? uPick(um, k.to, own, x, h, z) : a;
+    const [instance, i] = poses.submit(a, b, k.mix, twist, plant || knee, sway);
+    instance.put(i, x, h, z, -dir, scale, scale, scale);
+    incline(instance.M, i, lean, roll);
+    if(regiment && detailMode!=='max' && cam.dist>24*lodScale)regiment=null;
+    if (!level && !regiment) return;
+    const ref=um.idle[own].geom, deform=instance!==a;
+    const ca=crown(um[k.from]?.[own].geom||ref,ref);
+    const cb=deform && k.mix && um[k.to] ? crown(um[k.to][own].geom,ref) : ca;
+    headMatrix(helmet,instance.M,i,ca,cb,deform?k.mix:0,deform?twist:0,deform?knee:0,deform?sway:0);
+    if(regiment)regalia.put(regiment,helmet);
+    if(!level)return;
+    const cap=headpiece.next();
+    ornament.copy(helmet).multiply(ornamentOffset.makeTranslation(0,regiment?.011:-.007,0));
+    ornament.scale(plume.set(1,.7,1)).toArray(headpiece.M,16*cap);
+    if (level >= 2) {
+      const len = level === 3 ? .084 : .055, j = feathers.next();
+      ornament.copy(helmet).multiply(ornamentOffset.makeTranslation(-len*.6,len+(regiment?.012:0),0));
+      ornament.multiply(ornamentOffset.makeRotationZ(.54+.08*Math.sin(clock*5+x)));
+      ornament.scale(plume.set(.023/scale,len*1.3/scale,.021/scale)).toArray(feathers.M,16*j);
+      if (level === 3) feathers.color(j, 1, .72, .24);
+      else if (own) feathers.color(j, .88, .11, .03);
+      else feathers.color(j, .02, .61, .68);
+    }
+  }
+  function rememberFall(e) {
+    const def = UNITS[e.kind];
+    if (!def || def.siege) return;
+    const rec = uRecs.get(e.id);
+    if (fallen.length >= 72) fallen.shift();
+    fallen.push({ x: rec?.x ?? e.x, y: rec?.y ?? e.y, height: rec?.h, kind: e.kind,
+      dir: rec?.dir ?? e.dir ?? 0, owner: e.owner, at: clock, mounted: !!def.mounted, regiment:rec?.regiment,
+      pose: rec?.f || 'idle', hit: e.hitDir ?? e.dir ?? 0, spin: (e.id & 1 ? 1 : -1), surrender: e.type === 'surrender' });
+  }
+  function drawFallen(state) {
+    let count = 0;
+    for (const f of fallen) {
+      const age = clock - f.at, ttl = f.surrender ? 3.2 : 14;
+      if (age >= ttl) continue;
+      fallen[count++] = f;
+      const um = uModel[f.kind]; if (!um) continue;
+      const own = state.team[f.owner] === state.team[PLAYER] ? 0 : 1;
+      const ground = standH(state, f.x, f.y) || duneH(f.x, f.y);
+      fallPose(fall, age, f.mounted, f.surrender);
+      const h = Math.max(ground, (f.height ?? ground) - 4.9 * age * age) + fall.lift;
+      const fade = Math.min(1, (ttl - age) / 1.2);
+      still(fallenKey, f.pose);
+      fallenKey.to = 'idle'; fallenKey.mix = Math.min(1, age / .46);
+      if (fallenKey.mix === 1) still(fallenKey);
+      const side = Math.sin(f.hit - f.dir), back = Math.cos(f.hit - f.dir);
+      const roll = f.mounted ? f.spin : -side + .1 * f.spin;
+      const pitch = f.mounted ? 0 : back * fall.angle;
+      drawKey(um, fallenKey, own, f.x, h - (1 - fade) * .5, f.y, f.dir, US, 0,
+        f.mounted ? 0 : fall.knee, pitch, fall.angle * roll,0,0,f.regiment);
+      shadowBlobs.put(shadowBlobs.next(), f.x, ground + .005, f.y, -f.dir, 1.9 * fade, 1, fade);
+    }
+    fallen.length = count;
+  }
+  function syncUnits(state, dt, fraction, animationTime) {
+    vegetation.begin(cam,animationTime,lowQ||profile==='Low');
     for (const k in uInst) { uInst[k][0].begin(); uInst[k][1].begin(); }
-    eachUnitInst(_uBegin);
+    eachUnitInst(_uBegin); poses.begin(); headpiece.begin(); feathers.begin();regalia.begin();
     carry.begin(); for (const k in carryP) carryP[k].begin(); rings.begin(); bars.begin(); discs.begin(); shadowBlobs.begin(); frameNo++;
+    life.begin(state,animationTime,clock,camera,bRecs,atmosphere.hour.day,lowQ,lodScale);
     const a = Math.min(1, dt * 14);
     for (const u of state.units.values()) {
       let r = uRecs.get(u.id);
       if (!r) { r = { x: u.x, y: u.y, h: unitH(state, u), phase: (u.id * 0.618) % 1 * 6.283, stamp: 0 }; uRecs.set(u.id, r); }
       const dx = u.x - r.x, dy = u.y - r.y;
+      const def = UNITS[u.kind];
+      r.dir = turnTowards(r.dir ?? u.dir, u.dir, dt * (def.siege ? 3.5 : def.mounted ? 6.5 : u.anim === 'attack' ? 14 : 9));
+      const distance = Math.min(.36, Math.hypot(dx, dy) * a);
+      const gait = def.siege ? .9 : def.mounted ? 1.68 : 1.12;
+      r.stride = ((r.stride ?? r.phase / 6.283) + distance / gait) % 1;
       if (dx * dx + dy * dy > 9) { r.x = u.x; r.y = u.y; } else { r.x += dx * a; r.y += dy * a; }
-      r.h += (unitH(state, u) - r.h) * Math.min(1, dt * 8); r.stamp = frameNo;
+      const support=unitH0(state,u);
+      const targetH=support>.001?support:duneH(r.x,r.y);
+      r.h += (targetH - r.h) * Math.min(1, dt * 8); r.stamp = frameNo;
       const packedLook = UNITS[u.kind].pack && (u.packT > 0 ? u.packTo === false : !!u.packed); // unpacking still shows the wagon, packing still the engine
       const own = state.team && state.team[u.owner] === state.team[PLAYER] ? 0 : 1, um = (packedLook && uModel[u.kind + '@packed']) || (u.lt && uModel[u.kind + '@torch']) || uModel[u.kind];
       let px = r.x, pz = r.y, py = r.h, sy = 1;
       if (u.tw) { const wb = state.buildings.get(u.tw); if (wb && (wb.type === 'watchtower' || wb.type === 'bastion' || wb.type === 'keep')) { const cx = wb.x + wb.w / 2, cz = wb.y + wb.h / 2, k = wb.type === 'bastion' ? 0.68 : wb.type === 'keep' ? (wb.ark ? 0.7 : 0.55) : 0.5; px = cx + (px - cx) * k; pz = cz + (pz - cz) * k; } } // the balcony is narrower than the 2x2 plot
-      const an = u.anim;
-      if (um) { // posed Tripo model: pick a baked frame
-        let f = 'idle';
-        const cyc = (list, secs) => list[Math.floor(((clock / secs + r.phase * 0.13) % 1) * list.length)];
-        if (um.sync === 'dock') { // siege tower: wheels roll on the move; docked, the drawbridge drops onto the wall and stays down
-          if (u.docked) { if (r.dockT == null) r.dockT = clock; f = um.attack[Math.min(um.attack.length - 1, Math.floor((clock - r.dockT) / 0.9 * um.attack.length))]; }
-          else { r.dockT = null; f = an === 'walk' ? cyc(um.walk, 0.9) : 'idle'; }
+      const an = u.anim, cd = hitStop(u,def,state.time+fraction,Math.max(0,(u.cd||0)-fraction));
+      if(an==='walk' && animationTime>0 && !u.tw)vegetation.disturb(px,pz,r.dir,def.mounted||def.siege);
+      const foot=Math.floor(r.stride*2);
+      const walking=an==='walk'&&animationTime>0&&distance>.0001&&dx*dx+dy*dy<=9;
+      const canPrint=walking&&!u.tw&&!u.wl&&!u.floorH&&support<=.001&&cam.dist<24;
+      if(canPrint&&def.siege){
+        r.wheel=(r.wheel||0)+distance;
+        while(r.wheel>=.15){
+          r.wheel-=.15;
+          tracks.contact(state,px-r.wheel*Math.cos(r.dir),pz-r.wheel*Math.sin(r.dir),r.dir,foot,'wheel');
         }
-        else if (an === 'walk') {
-          if (u.carrying && um.sets.carry && !declined('anims', u.kind + '.carry')) f = cyc(um.sets.carry, 1.0); // hauling goods: arms full
-          else f = cyc(um.walk, (um.mount && um.mount.walkT) || (um.walk.length > 4 ? 0.9 : 0.57)); // (no vertical hop: it lifted the feet off the ground)
+      }
+      if (walking&&r.wakeStride!==undefined&&r.wakeStride!==foot) {
+        if(py<.08)terrain.water.splash(px,pz,def.mounted?.045:.023);
+        if(!def.siege)audio?.footstep(state,px,py,pz,!!def.mounted);
+        if(canPrint&&!def.siege){
+          const overshoot=(r.stride-.5*foot)*gait;
+          tracks.contact(state,px-overshoot*Math.cos(r.dir),pz-overshoot*Math.sin(r.dir),r.dir,foot,
+            u.kind==='warelephant'?'elephant':def.mounted?'hoof':'boot');
         }
-        else if (an === 'attack' && declined('anims', u.kind + '.attack')) f = 'idle';
-        else if (an === 'attack' && um.sync) { // siege engines follow their reload: catapult throws as the boulder leaves, ram strikes on the hit
-          const cd = UNITS[u.kind].cd, since = cd - Math.max(0, u.cd || 0), L = um.attack.length;
-          if (um.sync === 'treb') f = trebFrame(um.attack, u.cd == null ? cd : since, cd);
-          else if (um.sync === 'throw') f = since < 0.3 ? um.attack[Math.min(3, Math.floor(since / 0.3 * 4))] : since < 1.5 ? um.attack[4 + Math.min(3, Math.floor((since - 0.3) / 1.2 * 4))] : 'idle';
-          else f = um.attack[Math.min(L - 1, Math.floor(since / cd * L))];
+      }
+      r.wakeStride=foot;
+      combatMotion(motion, u, def, state.time + fraction, cd);
+      px += Math.cos(r.dir) * motion.forward; pz += Math.sin(r.dir) * motion.forward;
+      const near=detailMode==='max' || cam.dist<26*lodScale;
+      const vehicle=def.mounted||def.siege;
+      const graded=!u.tw && !u.wl && !u.floorH && support<=.001 &&
+        (state.map.rise || targetH>0) && Math.abs(r.h-targetH)<.22;
+      let pitch=0,roll=0,plant=0;
+      if(graded)py=r.h=duneH(px,pz);
+      if(near && graded){
+        groundFrame(footing,duneH,px,pz,r.dir,def.siege?.58:def.mounted?.37:.18);
+        if(vehicle){
+          wheelAngles(footing,footing.along,footing.across);
+          pitch=footing.pitch;roll=footing.roll;
+        }else plant=footCode(footing.along,footing.across,motion.lean);
+      }else if(near && !vehicle && motion.lean)plant=footCode(0,0,motion.lean);
+      if (um) {
+        still(key);
+        if (um.sync === 'dock' && u.docked) {
+          if (r.dockT == null) r.dockT = clock;
+          samplePose(key, um.attack, (clock - r.dockT) / .9 * (um.attack.length - 1), false);
+        } else if (an === 'walk') {
+          r.dockT = null;
+          const carrying = u.carrying && um.sets.carry && !declined('anims', u.kind + '.carry');
+          const set = carrying ? um.sets.carry : um.walk;
+          samplePose(key, set, r.stride * set.length);
+        } else if (an === 'attack' && !declined('anims', u.kind + '.attack')) {
+          if (um.sync) enginePose(key, um.sync, um.attack, def.cd - cd, def.cd);
+          else {
+            const duration = um.attackT || def.cd;
+            const remaining = um.attackT ? duration - ((def.cd - cd) % duration) : cd;
+            strikePose(key, u.kind, um.attack, remaining, duration);
+          }
+        } else if (an === 'work') {
+          const job = u.job && state.buildings.get(u.job), js = job && JOB_ANIM[job.type];
+          const set = js ? !declined('anims', u.kind + '.' + js[0]) && ((js[2] && um.sets[js[0] + '@' + js[2]]) || um.sets[js[0]]) : um.work;
+          if (set) samplePose(key, set, (clock / (js ? js[1] : 1.2) + r.phase * .13) * set.length);
+        } else if (um.mount && an === 'idle') {
+          const rest = um.sets.rest || um.attack;
+          samplePose(key, rest, (clock / 4 + r.phase * .13) * rest.length);
+        } else if (an === 'idle' && u.cohesion && (def.shield && u.form === 'shield' || def.brace && u.form === 'pike')) {
+          still(key, um.attack[def.shield ? 0 : u.kind === 'halberdier' ? 3 : 1]);
         }
-        else if (an === 'attack') { f = cyc(um.attack, um.attackT || (um.attack.length > 2 ? 1.1 : 0.9)); if (um.attack.length <= 2) { const l = Math.max(0, Math.sin(clock * 7 + r.phase)) * 0.08; px += Math.cos(u.dir) * l; pz += Math.sin(u.dir) * l; } }
-        else if (an === 'work') { // each profession has its own motion
-          const job = u.job && state.buildings.get(u.job), js = job && JOB_ANIM[job.type], set = js && !declined('anims', u.kind + '.' + js[0]) && ((js[2] && um.sets[js[0] + '@' + js[2]]) || um.sets[js[0]]);
-          f = set ? cyc(set, js[1]) : js ? 'idle' : cyc(um.work, 1.2);
+        // A shield faces its assailant. A parrying fighter brings the blade
+        // up and meets the blow before completing the rest of the swing.
+        if (motion.guard && (def.shield || def.brace) && um.attack.length > 1) {
+          key.to = um.attack[u.reaction === 'block' ? 0 : 1]; key.mix = motion.guard;
         }
-        if (um.mount && an !== 'walk' && !(an === 'attack' && um.sync)) f = um.mount.built && an === 'attack' && !declined('anims', u.kind + '.attack') ? cyc(um.attack, 1.1) : cyc(um.sets.rest || um.attack, 4); // the rider fights from the saddle; otherwise the animal fidgets
-        const wv = um.nv > 1 ? u.id % um.nv : 0, inst = uPick(um, wv && um[f + '~' + wv] ? f + '~' + wv : f, own, px, py, pz); inst.put(inst.next(), px, py, pz, -u.dir, US, US, US);
-        if (UNITS[u.kind].siege) drawCrew(u, r, px, py, pz, own, an);
+        const rank = rankOf(u), wv = um.nv > 1 ? (rank ? (rank === 1 ? 2 : 0) : u.id % um.nv) : 0;
+        if (wv) for (const field of ['from', 'to']) {
+          const variant = key[field] + '~' + wv;
+          if (um[variant]) key[field] = variant;
+        }
+        const f = key.from;
+        const breath = an === 'idle' && !def.siege && !def.mounted ? .006 * Math.sin(clock * 3.1 + r.phase) : 0;
+        drawKey(um, key, own, px, py, pz, r.dir, US, motion.twist, 0, motion.lean+pitch, roll, def.big || def.siege ? 0 : rank, breath,u.regiment,plant);
+        r.regiment=u.regiment;
+        if (def.siege) drawCrew(u, r, px, py, pz, own, an,near && graded);
         r.f = f;
         if (um.rider) { // the rider sits on the saddle and shoots / swings from it
-          const rd = um.rider, rf = an === 'attack' ? cyc(rd.attack, rd.attack.length > 2 ? 1.1 : 0.9) : 'idle', ri = uPick(rd, rd[rf] ? rf : 'idle', own, px, py, pz);
-          const bob = an === 'walk' ? Math.abs(Math.sin(clock * 9 + r.phase)) * 0.03 : 0, sx = um.mount.seatX * US;
-          const snap = (um.snap && um.snap[f]) || 0; // the animal's frame was set down onto its hooves: the saddle moves with it
-          ri.put(ri.next(), px + Math.cos(u.dir) * sx, py + (um.mount.seat + bob + snap) * US, pz + Math.sin(u.dir) * sx, -u.dir, US, US, US);
+          const rd = um.rider, sx = um.mount.seatX * US;
+          if (an === 'attack') strikePose(riderKey, u.kind, rd.attack, cd, def.cd);
+          else still(riderKey);
+          const bob = an === 'walk' ? Math.abs(Math.sin(r.stride * Math.PI * 2)) * .03 : 0;
+          const snap = (um.snap?.[f] || 0) * (1 - key.mix) + (um.snap?.[key.to] || 0) * key.mix;
+          seatAt(seat,sx,(um.mount.seat+bob+snap)*US,0,px,py,pz,r.dir,pitch,roll);
+          drawKey(rd,riderKey,own,seat.x,seat.y,seat.z,r.dir,US,0,0,pitch*.45,roll*.45);
         }
         if (u.howdah && uModel.archer) { // archers in the war elephant's howdah: stand on its floor, turn and loose at their target
-          const am = uModel.archer, c = Math.cos(u.dir), sn = Math.sin(u.dir), snap = (um.snap && um.snap[f]) || 0, k = US * 0.72;
-          const shooting = state.time - (u.howdahT ?? -9) < 1.2, aim = shooting ? u.howdahAim : u.dir;
+          const am = uModel.archer, snap = (um.snap && um.snap[f]) || 0, k = US * 0.72;
+          const riders = state.mil.howdah?.[u.id]?.riders;
           for (let j = 0; j < Math.min(HOWDAH_SEATS.length, u.howdah); j++) {
-            const [ox, oz] = HOWDAH_SEATS[j], wx = px + (c * ox - sn * oz) * US, wz = pz + (sn * ox + c * oz) * US;
-            const rf = shooting ? cyc(am.attack, am.attackT || 1.1) : 'idle', I = uPick(am, am[rf] ? rf : 'idle', own, wx, py, wz);
-            I.put(I.next(), wx, py + (HOWDAH_Y + snap) * US, wz, -aim, k, k, k);
+            const [ox, oz] = HOWDAH_SEATS[j];
+            seatAt(seat,ox*US,(HOWDAH_Y+snap)*US,oz*US,px,py,pz,r.dir,pitch,roll);
+            const rider = riders?.[j], shooting = rider && state.time - (rider.shotAt ?? -9) < UNITS.archer.cd;
+            const aim = shooting ? rider.aim : r.dir;
+            if (shooting) strikePose(riderKey, 'archer', am.attack, rider.cd - fraction, UNITS.archer.cd);
+            else still(riderKey);
+            drawKey(am,riderKey,own,seat.x,seat.y,seat.z,aim,k);
           }
         }
       } else {
         const inst = (uInst[u.kind] || uInst.peasant)[own];
         if (an === 'walk') py += Math.abs(Math.sin(clock * 9 + r.phase)) * (BIG[u.kind] ? 0.015 : 0.05);
-        else if (an === 'attack') { const l = Math.max(0, Math.sin(clock * 7 + r.phase)) * 0.12; px += Math.cos(u.dir) * l; pz += Math.sin(u.dir) * l; }
         else if (an === 'work') sy = 0.9 + 0.1 * Math.abs(Math.sin(clock * 6 + r.phase));
-        inst.put(inst.next(), px, py, pz, -u.dir, US, US * sy, US);
+        inst.put(inst.next(), px, py, pz, -r.dir, US, US * sy, US);
       }
-      if (u.carrying) { // goods on the shoulder: a real prop once models are in, a coloured block before
+      if (an==='work' && u.job && state.buildings.get(u.job)?.type==='blacksmith') life.smith(px,py,pz,r.dir,r);
+      if (u.carrying && !(u.carrying==='bread' && life.bread(px,py,pz,r.dir,US,r.stride))) { // goods on the shoulder: a real prop once models are in, a coloured block before
         const ci = carryInst(u.carrying);
-        if (ci) ci.put(ci.next(), px, py + 0.5 * US, pz, -u.dir + Math.PI / 2, US, US, US); // balanced on the head, porter style
-        else { const i = carry.next(), c = _rc[u.carrying] || _rc.wood; carry.put(i, px, py + 0.62 * US, pz, -u.dir, 1, 1, 1); carry.color(i, c.r, c.g, c.b); }
+        if (ci) ci.put(ci.next(), px, py + 0.5 * US, pz, -r.dir + Math.PI / 2, US, US, US); // balanced on the head, porter style
+        else { const i = carry.next(), c = _rc[u.carrying] || _rc.wood; carry.put(i, px, py + 0.62 * US, pz, -r.dir, 1, 1, 1); carry.color(i, c.r, c.g, c.b); }
       }
       if (!BIG[u.kind] || MARK[u.kind]) groundMark(px, r.h, pz, discCol(state, u.owner), MARK[u.kind] || 1);
       const sel = selUnits.has(u.id);
-      if (sel) { const i = rings.next(); { const rs = BIG[u.kind] ? 2.6 : 1.25; rings.put(i, px, r.h + 0.04, pz, 0, rs, 1, rs); } if (u.owner === PLAYER) rings.color(i, 0.45, 1, 0.5); else rings.color(i, 1, 0.4, 0.3); }
+      if (sel) { const i = rings.next(); { const rs = BIG[u.kind] ? 2.6 : 1.25; rings.put(i, px, r.h + 0.04, pz, 0, rs, 1, rs);followGrade(rings,i,px,r.h,pz,rs); } if (u.routUntil) rings.color(i, 1, 0.55, 0.05); else if (u.owner === PLAYER) rings.color(i, 0.45, 1, 0.5); else rings.color(i, 1, 0.4, 0.3); }
       if (sel || u.hp < u.maxHp) putBar(r.x, py + (BIG[u.kind] || 0.95), r.y, BIG[u.kind] ? 0.9 : 0.5, Math.max(0, u.hp / u.maxHp), u.owner === PLAYER);
     }
+    drawFallen(state);
     if (uRecs.size !== state.units.size) for (const [id, r] of uRecs) if (r.stamp !== frameNo) uRecs.delete(id);
     for (const b of state.buildings.values()) {
-      if (b.hp < b.maxHp || b.id === selBuilding) putBar(b.x + b.w / 2, (b.ark && arkH ? arkH : BUILDING_H[b.type] || 1.2) + 0.35, b.y + b.h / 2, 0.5 + b.w * 0.3, Math.max(0, b.hp / b.maxHp), b.owner === PLAYER);
+      if (b.hp < b.maxHp || b.id === selBuilding) putBar(b.x + b.w / 2, (b.ark && arkH ? arkH : BUILDING_H[b.type] || 1.2) + (b.type === 'wall' ? 1.03 : .35), b.y + b.h / 2, 0.5 + b.w * 0.3, Math.max(0, b.hp / b.maxHp), b.owner === PLAYER);
     }
     // idle people gather around the campfire (Stronghold style): drawn from the idle pool, facing the fire
     const cf = state.campfire, idle = cf ? Math.min(18, Math.floor(state.pop.idle || 0)) : 0;
@@ -1288,8 +1537,9 @@ export function createRenderer(canvas) {
       const px = cf.x + 0.5 + Math.cos(a) * rr, pz = cf.y + 0.5 + Math.sin(a) * rr, dir = Math.atan2(-Math.sin(a), -Math.cos(a));
       const um = uModel.peasant, warm = Math.sin(clock * 0.7 + i * 1.7) > 0.85; // now and then someone warms their hands
       const inst = um ? uPick(um, warm ? um.work[0] : 'idle', 0, px, 0, pz) : uInst.peasant[0];
-      inst.put(inst.next(), px, 0, pz, -dir, US, US, US);
-      groundMark(px, 0, pz, [0.2, 0.42, 0.95]);
+      const height=duneH(px,pz);
+      inst.put(inst.next(), px, height, pz, -dir, US, US, US);
+      groundMark(px,height,pz,null);
     }
     { // a mounted trebuchet's two engineers stand on the tower top either side of it, working it after each throw
       const em = uModel.engineer;
@@ -1303,10 +1553,11 @@ export function createRenderer(canvas) {
         }
       }
     }
-    fireUpdate(cf);
+    fireUpdate(cf); life.end();
     for (const k in uInst) { uInst[k][0].end(); uInst[k][1].end(); }
-    eachUnitInst(_uEnd);
+    eachUnitInst(_uEnd); poses.end(); headpiece.end(); feathers.end();regalia.end();
     carry.end(); for (const k in carryP) carryP[k].end(); rings.end(); bars.end(); discs.end(); shadowBlobs.end();
+    vegetation.end();
   }
 
   // selected building outline
@@ -1347,10 +1598,18 @@ export function createRenderer(canvas) {
 
   // ---------- effects (sprite particles, see render-vfx.js) ----------
   const vfx = createVFX(scene, camera), FX = vfx.fx;
+  function applyBudget() {
+    vfx.setBudget(lowQ?Math.min(.5,quality.particles):quality.particles);
+    terrain.setDetail(!lowQ && (profile!=='Low' || detailMode==='max'),
+      profile==='Ultra'||profile==='Cinematic'||detailMode==='max');
+  }
+  const life = livingCity(scene,Inst,(s,x,z)=>standH(s,x,z)||duneH(x,z),FX,drawKey,uModel);
+  const siegeView = createSiegeView(scene, Inst, FX, duneH, wallShape);
   // legacy helper: a small dust/colour burst (kept for any caller not yet on a named effect)
   function puff(x, y, z, n, hex, spread, up, life, size) { FX.dust(x, y, z, Math.max(1, Math.round(n / 3)), spread * 0.6, size * 3.5, [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]); }
   // arrows
   const NA = 256, aFrom = new Float32Array(NA * 3), aTo = new Float32Array(NA * 3), aT = new Float32Array(NA), aDur = new Float32Array(NA), aKind = new Uint8Array(NA); // kind 1 = catapult stone, 2 = burning naphtha pot
+  const aTarget = new Uint32Array(NA), aDue = new Float64Array(NA);
   let aN = 0;
   const aStone = new Uint8Array(NA); // arrow will land on masonry (sparks + chips) rather than sand
   const arrowGeo = (() => { // shaft + iron head + fletching, pointing along +X with the head at the origin
@@ -1367,20 +1626,34 @@ export function createRenderer(canvas) {
   let stones = new Inst(scene, new THREE.IcosahedronGeometry(0.13, 0), new THREE.MeshLambertMaterial({ color: 0x8d867b, flatShading: true }), 32, { cast: true });
   let pots = null; // naphtha pots (research): the Tripo jar, tumbling and on fire
   let trailT = 0;
-  function stepArrows(dt) {
+  function stepArrows(state, dt) {
     arrows.begin(); stones.begin(); if (pots) pots.begin(); trailT += dt; const trail = trailT > 0.05; if (trail) trailT = 0;
     for (let i = 0; i < aN;) {
-      aT[i] += dt / aDur[i];
+      if (aDue[i]) {
+        const target = state.units.get(aTarget[i]);
+        if (target) {
+          aTo[i * 3] = target.x; aTo[i * 3 + 2] = target.y;
+          aTo[i * 3 + 1] = unitH(state, target) + (UNITS[target.kind].mounted ? 0.78 : 0.42);
+        }
+        aT[i] = 1 - (aDue[i] - state.time) / aDur[i];
+      } else aT[i] += dt / aDur[i];
       if (aT[i] >= 1) {
-        if (aKind[i]) { FX.boulderImpact(aTo[i * 3], aTo[i * 3 + 2]); if (aKind[i] === 2) FX.naphthaBurst(aTo[i * 3], aTo[i * 3 + 1], aTo[i * 3 + 2]); }
+        if (aTo[i*3+1] < .35) terrain.water.splash(aTo[i*3],aTo[i*3+2],aKind[i]?.09:.023,aKind[i]?2.1:1);
+        if (aKind[i]) {
+          if(!eye)impacts.event('impact',aTo[i*3],aTo[i*3+2],cam);
+          audio?.impact(aTo[i*3],aTo[i*3+2],aTo[i*3+1]);
+          FX.boulderImpact(aTo[i * 3], aTo[i * 3 + 2]); if (aKind[i] === 2) FX.naphthaBurst(aTo[i * 3], aTo[i * 3 + 1], aTo[i * 3 + 2]);
+        }
         else FX.arrowLand(aTo[i * 3], aTo[i * 3 + 1], aTo[i * 3 + 2], aStone[i]);
-        const l = --aN; if (l !== i) { for (let k = 0; k < 3; k++) { aFrom[i * 3 + k] = aFrom[l * 3 + k]; aTo[i * 3 + k] = aTo[l * 3 + k]; } aT[i] = aT[l]; aDur[i] = aDur[l]; aKind[i] = aKind[l]; aStone[i] = aStone[l]; }
+        const l = --aN; if (l !== i) { for (let k = 0; k < 3; k++) { aFrom[i * 3 + k] = aFrom[l * 3 + k]; aTo[i * 3 + k] = aTo[l * 3 + k]; } aT[i] = aT[l]; aDur[i] = aDur[l]; aKind[i] = aKind[l]; aStone[i] = aStone[l]; aTarget[i] = aTarget[l]; aDue[i] = aDue[l]; }
         continue;
       }
       if (aT[i] < 0) { i++; continue; } // boulder still in the cup: the catapult arm is mid-swing
       const t = aT[i], fx = aFrom[i * 3], fy = aFrom[i * 3 + 1], fz = aFrom[i * 3 + 2], dx = aTo[i * 3] - fx, dy = aTo[i * 3 + 1] - fy, dz = aTo[i * 3 + 2] - fz;
       const len = Math.hypot(dx, dz), arc = aKind[i] ? 1.5 + len * 0.35 : 0.5 + len * 0.16;
       const x = fx + dx * t, y = fy + dy * t + arc * 4 * t * (1 - t), z = fz + dz * t;
+      if(dt>0&&cam.dist<22&&Math.abs(x-cam.x)<6&&Math.abs(z-cam.y)<6)
+        audio?.flyby(state,x,y,z,dx/aDur[i],(dy+4*arc*(1-2*t))/aDur[i],dz/aDur[i],!!aKind[i]);
       if (aKind[i] === 2 && pots) { // yaw toward the target, then end over end
         const j = pots.next(), o = j * 16, M = pots.M, L = len || 1, hx = dx / L, hz = dz / L, c = Math.cos(t * 11), s = Math.sin(t * 11);
         M[o] = -hz; M[o + 1] = 0; M[o + 2] = hx; M[o + 4] = hx * s; M[o + 5] = c; M[o + 6] = hz * s; M[o + 8] = -hx * c; M[o + 9] = s; M[o + 10] = -hz * c;
@@ -1421,19 +1694,31 @@ export function createRenderer(canvas) {
     const evs = state.events;
     for (let k = 0; k < evs.length; k++) {
       const e = evs[k];
+      if(!eye)impacts.event(e.type,e.x,e.y,cam);
       switch (e.type) {
         case 'build': FX.construct(e.x, e.y); break;
-        case 'destroyed': FX.collapse(e.x, e.y, 1); break;
+        case 'destroyed': siegeView.destroyed(e, bRecs.get(e.id)); FX.collapse(e.x, e.y, TOWERS[e.btype] ? 2.4 : 1); break;
+        case 'sapping': case 'ladder': case 'resupply': FX.dust(e.x, .1, e.y, 6, 1.35, .72); break;
+        case 'mine': siegeView.breakApart(e.x, e.y, e.id, 'wall', .55, 22, true); FX.collapse(e.x, e.y, .6); break;
+        case 'oil': FX.fire(e.x, .2, e.y); FX.smoke(e.x, .5, e.y, true, .8); break;
         case 'doused': for (let k = 0; k < 4; k++) FX.steam(e.x + (k % 2 - 0.5), 0.8, e.y + ((k >> 1) - 0.5)); break;
         case 'repair': FX.dust(e.x, 0.3, e.y, 5, 1, 0.6); break;
         case 'demolish': FX.dust(e.x, 0.2, e.y, 10, 2, 1); FX.debris(e.x, 0.3, e.y, 6, 2, [0.6, 0.45, 0.3]); break;
-        case 'death': FX.death(e.x, e.y); break;
-        case 'hit': FX.meleeHit(e.x, 0.45, e.y); break;
+        case 'death': rememberFall(e); FX.death(e.x, e.y); break;
+        case 'surrender': rememberFall(e); break;
+        case 'hit': {
+          const target = state.units.get(e.target);
+          FX.meleeHit(e.x, (target ? unitH(state, target) : duneH(e.x, e.y)) + 0.45, e.y);
+          break;
+        }
         case 'charge': FX.dust(e.x, 0.08, e.y, 5, 1.3, 0.5); FX.sparks(e.x, 0.45, e.y, 4); break; // a rider's charge going home
+        case 'horn': FX.dot(e.x, standH(state, e.x, e.y) + 1, e.y, 0x94ffba, 8); break;
+        case 'promoted': FX.dot(e.x, standH(state, e.x, e.y) + 0.9, e.y, 0xffcd6a, 4); break;
+        case 'block': case 'parry': FX.sparks(e.x, standH(state, e.x, e.y) + 0.55, e.y, 3); break;
         case 'brace': FX.sparks(e.x, 0.5, e.y, 5); FX.debris(e.x, 0.4, e.y, 3, 2, [0.45, 0.32, 0.2]); break; // a charge broken on braced pikes
         case 'deliver': FX.dot(e.x, 0.5, e.y, RES_COLOR[e.res] || 0xffffff, 3); break;
         case 'pack': { const pu = state.units.get(e.id); if (pu) FX.dust(pu.x, 0.2, pu.y, 6, 1.2, 0.8); break; } // the crew at work: dust round the engine
-        case 'caravan': for (let k = 0; k < 6; k++) FX.dot(e.x + (k % 3 - 1) * 0.9, 1.4 + (k >> 1) * 0.35, e.y + ((k + 1) % 3 - 1) * 0.9, 0xf0cf7a, 4); break; // gold for the caravan's goods
+        case 'caravan': life.caravan(e.owner ?? PLAYER); for (let k = 0; k < 6; k++) FX.dot(e.x + (k % 3 - 1) * 0.9, 1.4 + (k >> 1) * 0.35, e.y + ((k + 1) % 3 - 1) * 0.9, 0xf0cf7a, 4); break; // gold for the caravan's goods
         case 'heal': FX.healMote(e.at[0], standH(state, e.at[0], e.at[1]), e.at[1]); if (e.from) FX.tend(e.from[0], standH(state, e.from[0], e.from[1]), e.from[1]); break; // a healer's care
         case 'whirl': FX.whirl(e.x, standH(state, e.x, e.y), e.y, e.r); break; // the dervish's whirl rolling out
         case 'arrow': case 'boulder': {
@@ -1441,7 +1726,19 @@ export function createRenderer(canvas) {
           const i = aN++, d = Math.hypot(e.to[0] - e.from[0], e.to[1] - e.from[1]); aKind[i] = e.type !== 'boulder' ? 0 : rlvl(state, e.owner, 'naphtha') ? 2 : 1;
           aFrom[i * 3] = e.from[0]; aFrom[i * 3 + 1] = standH(state, e.from[0], e.from[1]) + 0.45; aFrom[i * 3 + 2] = e.from[1];
           aTo[i * 3] = e.to[0]; aTo[i * 3 + 1] = standH(state, e.to[0], e.to[1]) + 0.3; aTo[i * 3 + 2] = e.to[1];
-          aT[i] = 0; aDur[i] = aKind[i] ? Math.max(0.6, d / 7) : Math.max(0.18, d / 16);
+          aTarget[i] = e.target || 0; aDue[i] = e.due || 0;
+          aT[i] = 0; aDur[i] = e.flight || (aKind[i] ? Math.max(0.6, d / 7) : Math.max(0.18, d / 16));
+          const shooter = state.units.get(e.source);
+          if (!aKind[i] && shooter) {
+            const seat = HOWDAH_SEATS[e.seat];
+            const h = seat ? HOWDAH_Y + 0.35 : shooter.kind === 'horsearcher' ? 0.78 : 0.48;
+            aFrom[i * 3 + 1] = unitH(state, shooter) + h * US;
+            if (seat) {
+              const c = Math.cos(shooter.dir), s = Math.sin(shooter.dir);
+              aFrom[i * 3] += (c * seat[0] - s * seat[1]) * US;
+              aFrom[i * 3 + 2] += (s * seat[0] + c * seat[1]) * US;
+            }
+          }
           { const tx = Math.floor(e.to[0]), ty = Math.floor(e.to[1]), bid = tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H ? state.map.occ[ty * MAP_W + tx] : 0; aStone[i] = bid ? 1 : 0; }
           if (aKind[i] && d > 0.01) { // released at the top of the swing: a moment after the shot, from above the catapult's front
             const ux = (e.to[0] - e.from[0]) / d, uy = (e.to[1] - e.from[1]) / d;
@@ -1460,7 +1757,8 @@ export function createRenderer(canvas) {
   function setRay(cx, cy) { const r = canvas.getBoundingClientRect(); ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); return ray.ray; }
   function pickGround(cx, cy) {
     const r = setRay(cx, cy); if (r.direction.y >= -1e-4) return null;
-    const t = -r.origin.y / r.direction.y; return { x: r.origin.x + r.direction.x * t, y: r.origin.z + r.direction.z * t };
+    const t=stateSeen?.map.rise?hitSurface(r.origin,r.direction,terrain.gradeAt):-r.origin.y/r.direction.y;
+    return { x:r.origin.x+r.direction.x*t, y:r.origin.z+r.direction.z*t };
   }
   function pickBuilding(state, cx, cy) {
     const r = setRay(cx, cy); if (r.direction.y >= -1e-4) return null;
@@ -1504,31 +1802,16 @@ export function createRenderer(canvas) {
     return out;
   }
 
-  // ---------- thumbnails (data URLs of the actual models) ----------
-  function thumbnails(size = 96) {
-    const out = { buildings: {}, units: {} };
-    try {
-      const ts = new THREE.Scene(); ts.add(new THREE.HemisphereLight(0xfff4dc, 0xb48a58, 1.5));
-      const dl = new THREE.DirectionalLight(0xffffff, 2.2); dl.position.set(-3, 6, 4); ts.add(dl);
-      const tc = new THREE.PerspectiveCamera(30, 1, 0.1, 100), mesh = new THREE.Mesh(buildingGeometry('hovel', 0), vcMat); ts.add(mesh);
-      const prevRatio = renderer.getPixelRatio(), prevSize = renderer.getSize(new THREE.Vector2());
-      renderer.setPixelRatio(1); renderer.setSize(size, size, false); renderer.setClearColor(0x000000, 0);
-      const shoot = (geo) => {
-        mesh.geometry = geo; const bb = geo.boundingBox, c = bb.getCenter(new THREE.Vector3()), s = bb.getSize(new THREE.Vector3()), r = Math.max(s.x, s.y, s.z) * 0.5 + 0.1;
-        const d = r / Math.tan((15 * Math.PI) / 180) * 1.15; tc.position.set(c.x + d * 0.55, c.y + d * 0.55, c.z + d * 0.62); tc.lookAt(c); renderer.render(ts, tc); return canvas.toDataURL('image/png');
-      };
-      for (const t in BUILDINGS) out.buildings[t] = shoot(t === 'wall' ? wallCoreGeometry() : t === 'palisade' ? palisadeCoreGeometry() : buildingGeometry(t, PLAYER));
-      for (const k in UNITS) out.units[k] = shoot(unitGeometry(k, PLAYER));
-      renderer.setPixelRatio(prevRatio); renderer.setSize(prevSize.x, prevSize.y, false); renderer.render(scene, camera); /* refill the canvas the resize cleared: no blank frame */
-    } catch (e) { /* thumbnails are optional */ }
-    return out;
-  }
-
   // ---------- frame ----------
   let slowT = 0, lowQ = 0, upT = 0, smokeT = 0; const _sm = new THREE.Vector3();
+  applyBudget();
   function reset(state) {
+    impacts.reset();
+    tracks.reset();
+    vegetation.clear();
     for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
-    bRecs.clear(); uRecs.clear(); growing.length = 0; vfx.clear(); aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
+    bRecs.clear(); uRecs.clear(); fallen.length = 0; siegeView.clear(); life.clear(); vfx.clear(); aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
+    canalSeen='';canalPaintT=0;
     selUnits = new Set(); selBuilding = 0; setGhost(null); shapeGround(state);
   }
   // ---------- store view (Stronghold): hovering a granary or stockpile turns it see-through and shows what is inside ----------
@@ -1576,11 +1859,6 @@ export function createRenderer(canvas) {
   // ---------- wheat fields (the 12 tiles around each wheat farm's house; growth state lives on the building) ----------
   const fieldTex = (() => {
     const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-    // ploughed soil, warm like the painted field edge
-    const sc = mk(128, 128), g = sc.getContext('2d');
-    g.fillStyle = '#a2693a'; g.fillRect(0, 0, 128, 128);
-    for (let i = 0; i < 8; i++) { const y = i * 16 + 8; g.fillStyle = '#8a5530'; g.fillRect(0, y - 3, 128, 6); g.fillStyle = '#b97d46'; g.fillRect(0, y + 3, 128, 2); }
-    for (let i = 0; i < 260; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(70,40,18,.45)' : 'rgba(214,160,96,.4)'; g.fillRect(Math.random() * 128, Math.random() * 128, 2, 2); }
     // a clump of wheat stalks with ears and awns, golden like the concept art; transparent around it
     const wc = mk(128, 160), w = wc.getContext('2d');
     for (let i = 0; i < 11; i++) {
@@ -1594,11 +1872,10 @@ export function createRenderer(canvas) {
       }
     }
     const tex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
-    const soil = tex(sc); soil.wrapS = soil.wrapT = THREE.RepeatWrapping;
-    return { soil, wheat: tex(wc) };
+    return { wheat: tex(wc) };
   })();
   const fieldSoil = new Inst(scene, (() => { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); return g; })(),
-    new THREE.MeshLambertMaterial({ map: fieldTex.soil }), 128, { receive: true, order: 1 });
+    terrain.soilMat, 128, { receive: true, order: 1 });
   const fieldWheat = new Inst(scene, (() => { // one tile: 4x4 clumps of two crossed cards, jittered, base at y = 0
     const parts = []; let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) {
@@ -1617,7 +1894,7 @@ export function createRenderer(canvas) {
       for (let i = 0; i < 420; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(120,80,40,.35)' : 'rgba(225,180,120,.35)'; g.fillRect(Math.random() * 128, Math.random() * 128, 2 + Math.random() * 2, 2); }
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })() }), 32, { receive: true, order: 1 });
   // ---------- tea gardens: two clipped hedge rows per tile; the bushes flush light green when ready to pluck ----------
-  const teaSoil = new Inst(scene, fieldSoil.geom, new THREE.MeshLambertMaterial({ map: fieldTex.soil, color: new THREE.Color(0.86, 0.8, 0.72) }), 64, { receive: true, order: 1 });
+  const teaSoil = new Inst(scene, fieldSoil.geom, terrain.soilMat, 64, { receive: true, order: 1 });
   const teaBush = new Inst(scene, (() => { // two clipped hedge rows per tile: a long rounded body with a leafy, lumpy skin
     const parts = []; let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const ph = [rnd() * 6.3, rnd() * 6.3, rnd() * 6.3];
@@ -1641,7 +1918,7 @@ export function createRenderer(canvas) {
   const teaTile = () => { if (!teaProp && getProp('teafield')) { const pr = getProp('teafield'); teaProp = new Inst(scene, pr.geo, pr.mat, 96, { color: true, cast: true, receive: true }); } return teaProp; };
   // ---------- date groves: a palm on every field tile; the bunches under the crown swell from green to amber ----------
   let grovePalm = null, groveDates = null;
-  const groveBunch = (() => { // four heavy bunches of dates hanging round the trunk just under the fronds; origin at the crown
+  const groveBunch = () => { // Fallback bunches for the earlier orchard.
     const parts = []; let seed = 5; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (let k = 0; k < 4; k++) {
       const a = k * Math.PI / 2 + 0.5, bx = Math.cos(a) * 0.3, bz = Math.sin(a) * 0.3;
@@ -1650,14 +1927,18 @@ export function createRenderer(canvas) {
     }
     for (const g of parts) g.deleteAttribute('uv');
     return mergeGeometries(parts);
-  })();
+  };
   const _dGreen = [0.62, 0.74, 0.2], _dRipe = [0.95, 0.45, 0.08];
   const GROVE_H = 0.72, GROVE_CROWN = 0.5; // grove palms are smaller than wild ones; the bunches hang where the fronds spring from the trunk
   const _gold = [1, 1, 1], _green = [0.55, 0.95, 0.42], _stub = [0.78, 0.66, 0.5];
   function fieldsView(state) {
     fieldSoil.begin(); fieldWheat.begin(); fieldTop.begin(); fieldYard.begin(); teaSoil.begin(); teaBush.begin(); if (teaProp) teaProp.begin();
-    if (!grovePalm && getProp('palm')) { const pr = getProp('palm'); grovePalm = new Inst(scene, pr.geo, pr.mat, 96, { cast: true }); groveDates = new Inst(scene, groveBunch, new THREE.MeshLambertMaterial({ color: 0xffffff }), 96, { color: true, cast: true }); }
-    if (grovePalm) { grovePalm.begin(); groveDates.begin(); }
+    if (!grovePalm && getProp('palm')) {
+      const pr=getProp('datepalm')||getProp('palm');
+      grovePalm=pr.grove?new GroveBatch(scene,Inst,pr):new Inst(scene,pr.geo,pr.mat,96,{cast:true});
+      if(!pr.grove)groveDates=new Inst(scene,groveBunch(),new THREE.MeshLambertMaterial({color:0xffffff}),96,{color:true,cast:true});
+    }
+    if (grovePalm) { grovePalm.begin(); groveDates?.begin(); }
     for (const b of state.buildings.values()) {
       const def = BUILDINGS[b.type]; if (!def || !def.fields || !b.fields) continue;
       fieldYard.put(fieldYard.next(), b.x + b.w / 2, 0.012, b.y + b.h / 2, 0, b.w - 2 + 0.04, 1, b.h - 2 + 0.04); // the house plot, edge to edge with the fields
@@ -1685,8 +1966,8 @@ export function createRenderer(canvas) {
           const f = b.fields[i], cx = f.x + 0.5 + (hash(f.x, f.y + 7) - 0.5) * 0.16, cz = f.y + 0.5 + (hash(f.y, f.x + 3) - 0.5) * 0.16, g = f.g;
           if (!grovePalm) continue;
           const s = GROVE_H * (0.94 + hash(f.x + 5, f.y) * 0.12), yaw = hash(f.x, f.y) * 6.283;
-          grovePalm.put(grovePalm.next(), cx, 0, cz, yaw, s, s, s);
-          if (g < 0.08) continue; // just picked: no fruit yet
+          grovePalm.put(grovePalm.next(), cx, 0, cz, yaw, s, s, s, g);
+          if (!groveDates || g < 0.08) continue; // old asset fallback only
           const k = 0.45 + 0.55 * Math.min(1, g), t = g >= 1 ? 1 : Math.max(0, (g - 0.4) / 0.6) * 0.7, d = groveDates.next();
           groveDates.put(d, cx, 1.85 * s * GROVE_CROWN, cz, yaw, s * k, s * k, s * k);
           groveDates.color(d, _dGreen[0] + (_dRipe[0] - _dGreen[0]) * t, _dGreen[1] + (_dRipe[1] - _dGreen[1]) * t, _dGreen[2] + (_dRipe[2] - _dGreen[2]) * t);
@@ -1704,25 +1985,51 @@ export function createRenderer(canvas) {
       }
     }
     fieldSoil.end(); fieldWheat.end(); fieldTop.end(); fieldYard.end(); teaSoil.end(); teaBush.end(); if (teaProp) teaProp.end();
-    if (grovePalm) { grovePalm.end(); groveDates.end(); }
+    if (grovePalm) { grovePalm.end(); groveDates?.end(); }
   }
 
-  function frame(state, dt, perfDt) { // dt: animation time (0 when paused), perfDt: real frame time
+  function frame(state,dt,perfDt,fraction=0){
+    if(eye && photo.pending)photo.draw(()=>renderFrame(state,dt,perfDt,fraction,true),vw,vh,pixelRatio);
+    else renderFrame(state,dt,perfDt,fraction,false);
+  }
+  function renderFrame(state, dt, perfDt, fraction, takingPhoto) { // dt: animation time (0 when paused), perfDt: real frame time
     if (!gpuReady) return; // the GPU device is still being set up (a few frames at start)
     if (state !== stateSeen) reset(state);
     if (state.team) TEAMS = state.team;
     const t0 = performance.now(); clock += dt;
+    terrain.grade(state);
     if (state.mapVersion !== mapVersionSeen) { mapVersionSeen = state.mapVersion; paintTerrain(state); rebuildFlora(state); }
     else if (flora && state.buildings.size !== floraBuildings) rebuildFlora(state); // shrubs clear out of new buildings
     syncBuildings(state);
     syncTrebuchets(state);
     syncCanals(state, dt);
     animateParts(state, dt);
-    for (let i = growing.length - 1; i >= 0; i--) { const m = growing[i]; m.scale.y = Math.min(1, m.scale.y + perfDt * 3.2); if (m.scale.y >= 1) growing.splice(i, 1); }
-    applyCamera();
+    applyCamera(impacts.frame(perfDt,!!eye||dt<=0));
     camR.setFromMatrixColumn(camera.matrixWorld, 0); camU.setFromMatrixColumn(camera.matrixWorld, 1);
-    syncUnits(state, perfDt);
-    for (const n in flora) if (flora[n].lodPick) flora[n].lodPick(camera.position, detailMode === 'max' ? Infinity : PROP_LOD_FAR);
+    if(!takingPhoto)applyPendingRatio();
+    const projectedHeight=renderer.domElement.height*(eye?Math.tan(Math.PI/10)/Math.tan(camera.fov*Math.PI/360):1);
+    lodScale = Math.max(0.8, Math.min(2.7, projectedHeight / 1080))*quality.lod;
+    if(!takingPhoto)terrain.stream(state,cam,projectedHeight*quality.lod,lowQ || (profile==='Low' && detailMode!=='max'),
+      detailMode==='max' || profile==='Cinematic',performance.now()/1000);
+    updateBuildingLods();
+    for (const rec of bRecs.values()) assembly(rec,state.time);
+    const burning=plumes.frame(state,camera,clock,lowQ?'Low':profile,projectedHeight);
+    siegeView.frame(state,dt,plumes.active);
+    atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ,profile,sun,burning);
+    banners.frame(state,dt,cam,lowQ||profile==='Low',keepTop,arkTop);
+    civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
+    syncUnits(state, perfDt, Math.min(.0499, fraction), dt);
+    tracks.frame(state,cam,dt,lowQ||profile==='Low');
+    flowers?.frame(camera,lodScale,!lowQ&&profile!=='Low');
+    const maximum=detailMode==='max',compact=!maximum&&(lowQ||profile==='Low');
+    const treePixels=projectedHeight*(maximum?1.65:quality.lod);
+    const allowance=maximum||takingPhoto?890000:Math.round(375000*quality.lod);
+    const fadeTime=takingPhoto||compact?0:perfDt;
+    civic.greenery?.frame(camera,treePixels,compact,allowance,scene.fog.far,fadeTime);
+    for (const n in flora) {
+      if(flora[n] instanceof GroveBatch)flora[n].frame(camera,treePixels,compact,allowance,scene.fog.far,fadeTime);
+      else flora[n].lodPick?.(camera.position,maximum?Infinity:PROP_LOD_FAR*lodScale,projectedHeight*quality.lod);
+    }
     smokeT += dt;
     if (smokeT > 0.25) { smokeT = 0;
       for (const rec of bRecs.values()) { // chimney smoke / bath steam while the building is working
@@ -1736,20 +2043,27 @@ export function createRenderer(canvas) {
         }
       }
       for (const b of state.buildings.values()) { // buildings on fire, and burning pitch (realm.js)
+        if(plumes.active.has(b.id)){
+          if(b.fire&&Math.random()<.54){
+            const height=BUILDING_H[b.type]||1;
+            FX.smoke(b.x+b.w*.5,height+.75,b.y+b.h*.5,true,1+b.w*.34);
+          }
+          continue;
+        }
         if (b.lit && b.lit <= state.time) { FX.fire(b.x + 0.2 + Math.random() * 0.6, 0.25, b.y + 0.2 + Math.random() * 0.6); FX.fire(b.x + 0.2 + Math.random() * 0.6, 0.35, b.y + 0.2 + Math.random() * 0.6); if (Math.random() < 0.3) FX.smoke(b.x + 0.5, 0.8, b.y + 0.5, true, 0.8); }
         if (!b.fire) continue;
         const H = BUILDING_H[b.type] || 1; for (let k = 0; k < 1 + b.w; k++) FX.fire(b.x + 0.2 + Math.random() * (b.w - 0.4), H * (0.35 + Math.random() * 0.5), b.y + 0.2 + Math.random() * (b.h - 0.4));
         FX.smoke(b.x + b.w * (0.3 + Math.random() * 0.4), H, b.y + b.h * (0.3 + Math.random() * 0.4), true, 1 + b.w * 0.2);
       }
       for (const u of state.units.values()) if (u.lt) { const r = uRecs.get(u.id); if (r) { const [x, y, z] = torchPos(u, r.f, r.x, r.h, r.y); FX.torch(x, y, z); } }
-      if (state.aflame > state.time) for (const u of state.units.values()) if (u.burn > state.time) FX.fire(u.x, 0.4, u.y);
+      if (state.aflame > state.time) for (const u of state.units.values()) if (u.burn > state.time) FX.fire(u.x, unitH(state,u)+.4, u.y);
       if (state.storm > state.time && weatherFx()) for (let k = 0; k < 14; k++) FX.dust(cam.x + (Math.random() - 0.5) * cam.dist * 1.3, 0.4 + Math.random() * 2, cam.y + (Math.random() - 0.5) * cam.dist * 1.3, 1, 3, 3); // a sandstorm sweeping through the view
-      for (const b of state.buildings.values()) if (b.hp < b.maxHp * 0.5 && Math.random() < 0.6) { // damaged: smoke, and fire once badly hurt
+      for (const b of state.buildings.values()) if (!plumes.active.has(b.id) && b.hp < b.maxHp * 0.5 && Math.random() < 0.6) { // damaged: smoke, and fire once badly hurt
         const x = b.x + 0.2 + Math.random() * (b.w - 0.4), y = (BUILDING_H[b.type] || 1) * (0.5 + Math.random() * 0.3), z = b.y + 0.2 + Math.random() * (b.h - 0.4);
         FX.smoke(x, y, z, true, 0.8 + b.w * 0.15); if (b.hp < b.maxHp * 0.25) { FX.fire(x, y - 0.1, z); FX.fire(x + 0.15, y - 0.15, z - 0.1); }
       } }
-    vfx.step(dt, scene.fog); stepArrows(dt); stepMarkers(perfDt);
-    const sb = selBuilding && state.buildings.get(selBuilding);
+    vfx.step(dt, scene.fog); stepArrows(state, dt); stepMarkers(perfDt);
+    const sb = !eye && selBuilding && state.buildings.get(selBuilding);
     if (sb) { selBox.visible = true; frameBuilding(sb); selMat.color.setHex(sb.owner === PLAYER ? 0xffe27a : 0xff7a5a); } else selBox.visible = false;
     if (sb && sb.rally) { // rally flag + dashed line from the building
       rallyFlag.visible = rallyLine.visible = true; rallyFlag.position.set(sb.rally[0], 0, sb.rally[1]);
@@ -1762,18 +2076,33 @@ export function createRenderer(canvas) {
       prevArrow.visible = true; prevArrow.position.set(cx + Math.cos(previewFace) * 0.9, 0.08, cy + Math.sin(previewFace) * 0.9); prevArrow.rotation.y = -previewFace - Math.PI / 2;
     } else prevArrow.visible = false;
     prevRings.end();
+    discs.mesh.visible=rings.mesh.visible=bars.mesh.visible=markers.mesh.visible=!eye;
     canalWaterTime.value = clock; if (terrain.setTime) terrain.setTime(clock);
     storeView(state);
     fieldsView(state);
-    stats.syncMs = performance.now() - t0;
+    if(grovePalm instanceof GroveBatch)grovePalm.frame(camera,treePixels,compact,allowance,scene.fog.far,fadeTime);
     // shadow map: redrawn every other frame while the game runs fast (units' shadows trail by at most one frame), every
     // frame when it is slow or being measured. Between redraws the old map and its matrix stay consistent with each other.
-    sun.shadow.needsUpdate = renderer.shadowMap.enabled && (!!bench || perfDt > 1 / 45 || (frameNo & 1) === 0);
-    applyPendingRatio(); // before drawing, never after (see setRatio)
-    const r0 = performance.now(); gpuBegin(resMode === 'auto' && (frameNo & 3) === 0);
-    drawScene();
-    gpuEnd(); stats.renderMs = performance.now() - r0;
+    sun.shadow.needsUpdate = renderer.shadowMap.enabled && (takingPhoto || !!bench || perfDt > 1 / 45 || (frameNo & 1) === 0);
+    if(cascades && sun.castShadow)cascades.frame(cam.dist,sun.shadow.needsUpdate);
+    stats.syncMs = performance.now() - t0;
+    const r0 = performance.now(); gpuBegin(!takingPhoto && resMode === 'auto' && (frameNo & 3) === 0);
+    // Poses and LODs can change which meshes are live on every frame.
+    // Hide them after synchronization, then restore exactly those meshes.
+    const hide=bench && STEPS[bench.i].hide;
+    const hidden=hide?parts(hide).filter(o=>o?.visible):null;
+    if(hidden)for(const o of hidden)o.visible=false;
+    try {
+      terrain.water.paint(renderer,camera,terrain,clock,
+        reflectionSize(quality,cam.dist,lowQ || !terrain.ground.visible,detailMode==='max'),state.navVersion);
+      drawScene();
+    } finally {
+      if(hidden)for(const o of hidden)o.visible=true;
+      gpuEnd();
+    }
+    stats.renderMs = performance.now() - r0;
     stats.calls = renderer.info.render.drawCalls; stats.tris = renderer.info.render.triangles;
+    if(takingPhoto)return;
     if (bench) benchFrame(perfDt);
     dynRes(perfDt);
     // last resort: shadows off if the game still crawls (under 25 fps for 4 s) with the resolution already at its floor.
@@ -1781,7 +2110,7 @@ export function createRenderer(canvas) {
     upT += perfDt;
     if (shadowMode === 'auto' && !bench && upT > 8 && perfDt < 0.25 && !lowQ) {
       slowT = perfDt > 0.04 ? slowT + perfDt : Math.max(0, slowT - perfDt * 0.5);
-      if (slowT > 4 && (resMode !== 'auto' || pixelRatio <= resLo() + 1e-3)) { lowQ = 1; slowT = 0; renderer.shadowMap.enabled = false; sun.castShadow = false; vfx.setBudget(0.5); terrain.setDetail(false); }
+      if (slowT > 4 && (resMode !== 'auto' || pixelRatio <= resLo() + 1e-3)) { lowQ = 1; slowT = 0; renderer.shadowMap.enabled = false; sun.castShadow = false; applyBudget(); }
     }
   }
   // ---------- dynamic resolution ('auto') ----------
@@ -1794,7 +2123,7 @@ export function createRenderer(canvas) {
   // A new pixel ratio resizes the canvas, and resizing clears what is on it: done after the frame was drawn, the screen
   // shows that empty canvas for one frame (a flash). So the change waits and is applied at the start of the next frame,
   // before anything is drawn.
-  function setRatio(r) { r = Math.round(r / RES_STEP) * RES_STEP; dyn.pending = Math.abs(r - pixelRatio) < 1e-3 ? null : r; }
+  function setRatio(r) { if (resMode === 'auto') r = Math.min(resHi(), Math.round(r / RES_STEP) * RES_STEP); dyn.pending = Math.abs(r - pixelRatio) < 1e-3 ? null : r; }
   function applyPendingRatio() { if (dyn.pending == null) return; const r = dyn.pending; dyn.pending = null; renderer.setPixelRatio(pixelRatio = r); resize(); }
   function dynRes(perfDt) {
     dyn.time += perfDt;
@@ -1826,28 +2155,41 @@ export function createRenderer(canvas) {
   // ---------- graphics benchmark (Options → Measure graphics) ----------
   // GPU time per frame from the timer-query extension where the browser offers it, CPU time of the render call,
   // draw calls and triangles; each step hides one part of the scene to see what it costs.
-  const gl = null, tq = null; // GPU timer queries were WebGL-only; under WebGPURenderer the frame time drives the dynamic resolution
-  let gq = null; const gpuPending = []; let gpuMs = [];
-  // GPU time: every frame while benchmarking, every 4th frame for the dynamic resolution
-  function gpuBegin(sample) { if (!tq || !gl || !(bench || sample) || gq || gpuPending.length > 4) return; gq = gl.createQuery(); gl.beginQuery(tq.TIME_ELAPSED_EXT, gq); }
-  function gpuEnd() {
-    if (!gl) return;
-    if (gq) { gl.endQuery(tq.TIME_ELAPSED_EXT); gpuPending.push(gq); gq = null; }
-    while (gpuPending.length && gl.getQueryParameter(gpuPending[0], gl.QUERY_RESULT_AVAILABLE)) {
-      const q = gpuPending.shift(); if (!gl.getParameter(tq.GPU_DISJOINT_EXT)) { const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; (bench ? gpuMs : dyn.gpu).push(ms); } gl.deleteQuery(q);
-    }
+  const meter=gpuMeter(renderer);
+  let measurements;
+  function gpuBegin(sample) {
+    renderer.info.reset();
+    meter.begin(bench?bench.t>=bench.settle:sample);
   }
-  const instOf = (...xs) => xs.flatMap((x) => (!x ? [] : x instanceof Inst ? [x.mesh] : x instanceof ChunkInst ? x.meshes : Array.isArray(x) ? x.flatMap((y) => instOf(y)) : typeof x === 'object' && !x.isObject3D ? Object.values(x).flatMap((y) => instOf(y)) : [x]));
-  function parts() {
-    const skirt = terrain.skirt;
-    const vfxMesh = scene.children.filter((c) => c.userData.vfx);
-    return {
-      terrain: [terrain.ground, skirt, terrain.dio, terrain.cliff, water].filter(Boolean),
-      nature: instOf(palms, rocks, flora),
-      buildings: [...[...bRecs.values()].map((r) => r.mesh).filter(Boolean), ...instOf(walls, arms, palCore, palArm, wallFloor, mWalls)],
-      people: instOf(uInst, discs, shadowBlobs, carry, carryP, bars, rings, storeInst),
-      effects: [...vfxMesh, fire, ...instOf(arrows, stones)],
-    };
+  function gpuEnd() {
+    // Capture the destination of this query before advancing to the next
+    // benchmark step. A late reply must not contaminate the next sample.
+    const dest=bench?measurements:null;
+    meter.end(ms=>{
+      stats.gpuMs=ms;
+      if(dest){
+        const n=++dest.gpuSamples;
+        dest.gpuMs=((dest.gpuMs||0)*(n-1)+ms)/n;
+      }else{
+        dyn.gpu.push(ms);
+        if(dyn.gpu.length>60)dyn.gpu.shift();
+      }
+    });
+  }
+  const instOf = (...xs) => xs.flatMap((x) => (!x ? [] : x instanceof Inst ? [x.mesh] : x instanceof ChunkInst || x instanceof GroveBatch ? x.meshes : Array.isArray(x) ? x.flatMap((y) => instOf(y)) : typeof x === 'object' && !x.isObject3D ? Object.values(x).flatMap((y) => instOf(y)) : [x]));
+  function parts(group) {
+    if(group==='terrain')return [terrain.ground,terrain.skirt,terrain.dio,terrain.cliff,water];
+    if(group==='nature')return instOf(palms,rocks,flora);
+    if(group==='buildings')return [...bRecs.values()].map(r=>r.mesh).concat(civic.meshes,banners.meshes,
+      instOf(atmosphere.lamp,atmosphere.glass,atmosphere.halo,walls,arms,palCore,palArm,wallFloor,
+        mWalls,storeInst,canalI,fieldSoil,fieldYard,fieldTop,fieldWheat,teaSoil,teaBush,teaProp,grovePalm,groveDates));
+    if(group==='people'){
+      const units=instOf(uInst,discs,shadowBlobs,carry,carryP,bars,rings,markers,headpiece,feathers);
+      eachUnitInst(I=>{if(I.n)units.push(I.mesh);});
+      for(const I of poses.active)units.push(I.mesh);
+      return units.concat(life.meshes,regalia.meshes);
+    }
+    return [...scene.children.filter(c=>c.userData.vfx),fire,...instOf(arrows,stones,pots),...siegeView.meshes];
   }
   const STEPS = [
     { name: 'Everything, shadows on', shadows: true },
@@ -1862,9 +2204,8 @@ export function createRenderer(canvas) {
   function benchStep() {
     const st = STEPS[bench.i], prev = STEPS[bench.i - 1]; applyShadows(st.shadows);
     bench.settle = !prev || prev.shadows !== st.shadows ? 2.0 : 0.6; // switching shadows rebuilds the materials' pipelines: let that finish
-    for (const o of bench.hidden) o.visible = true; bench.hidden = [];
-    if (st.hide) for (const o of parts()[st.hide]) if (o.visible) { o.visible = false; bench.hidden.push(o); }
-    bench.t0 = performance.now(); bench.last = bench.t0; bench.t = 0; bench.dts = []; bench.cpu = []; bench.calls = 0; bench.tris = 0; gpuMs = [];
+    bench.t0 = performance.now(); bench.last = bench.t0; bench.t = 0; bench.dts = []; bench.cpu = []; bench.calls = 0; bench.tris = 0;
+    measurements={gpuSamples:0,gpuMs:null};
     if (bench.onStep) bench.onStep(bench.i, STEPS.length, st.name);
   }
   function benchFrame() { // wall-clock time, so a throttled (hidden) tab still finishes
@@ -1873,52 +2214,95 @@ export function createRenderer(canvas) {
     bench.dts.push(dt * 1000); bench.cpu.push(stats.renderMs + (stats.syncMs || 0)); bench.calls = Math.max(bench.calls, stats.calls); bench.tris = Math.max(bench.tris, stats.tris);
     if (bench.t < bench.settle + 3) return;
     const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN), st = STEPS[bench.i], ms = avg(bench.dts);
-    bench.rows.push({ name: st.name, fps: 1000 / ms, frameMs: ms, cpuMs: avg(bench.cpu), gpuMs: gpuMs.length ? avg(gpuMs) : null, calls: bench.calls, tris: bench.tris });
+    bench.rows.push(Object.assign(measurements,{ name:st.name, samples:bench.dts.length, ...distribution(bench.dts),
+      fps:1000/ms, frameMs:ms, cpuMs:avg(bench.cpu), calls:bench.calls, tris:bench.tris }));
     if (++bench.i < STEPS.length) return benchStep();
-    for (const o of bench.hidden) o.visible = true;
     applyShadows(shadowMode === 'off' ? false : shadowMode === 'on' ? true : !lowQ);
-    const dbg = null;
-    const info = { gpu: backendName(), size: `${renderer.domElement.width}×${renderer.domElement.height}`, pixelRatio, gpuTimer: !!tq };
-    const done = bench.done, rows = bench.rows; bench = null; done({ rows, info });
+    const info = { gpu: backendName(), size: `${renderer.domElement.width}×${renderer.domElement.height}`, pixelRatio, profile, aa, lightPass, gpuTimer:bench.rows.some(row=>row.gpuMs!==null) };
+    const done = bench.done, rows = bench.rows.map(row=>({...row})); bench = null; done({ rows, info });
   }
   function resize() {
     vw = canvas.clientWidth || window.innerWidth; vh = canvas.clientHeight || window.innerHeight;
+    const ratio = resMode === 'auto' ? Math.min(resHi(), Math.max(resLo(), pixelRatio)) : fullRatio();
+    if (pixelRatio !== ratio) renderer.setPixelRatio(pixelRatio = ratio);
     renderer.setSize(vw, vh, false); camera.aspect = vw / vh; camera.updateProjectionMatrix();
   }
   resize(); applyCamera();
 
   return {
-    _dbg: { scene, renderer, sun, terrain, vfx, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
-    ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
-    cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, viewCorners, setGhost, marker, thumbnails, unitPortraits, propThumb, whenUnitsReady,
+    _dbg: { scene, renderer, post, get sun(){return sun;}, get cascades(){return cascades;}, terrain, vfx, plumes, poses, fallen, siegeView, civic, life, atmosphere, regalia,banners,camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
+    deviceLost, ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
+    setOverlay:createOverlay(scene),
+    setSound(value){audio=value;},
+    setEye(value) {
+      eye=value;
+      if(!eye)photo.cancel();
+      resize();applyCamera();
+    },
+    capture:photo.capture,
+    cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, viewCorners, setGhost, marker,
     wantModel, setSelection(units, buildingId) { selUnits = units; selBuilding = buildingId || 0; },
     setHoverStore(id) { hoverStore = id || 0; },
     setPreview(slots, face) { preview = slots && slots.length ? slots : null; previewFace = face || 0; },
+    lightOverride: atmosphere.setOverride,
     get scenery() { return { ruinSites, cliffSites, duneSites }; },
     pan(right, fwd) { cam.x += Math.cos(cam.yaw) * right - Math.sin(cam.yaw) * fwd; cam.y += -Math.sin(cam.yaw) * right - Math.cos(cam.yaw) * fwd; },
     lookAt(x, y) { cam.x = x; cam.y = y; },
+    projectGround(x,y,out){return toScreen(x,terrain.gradeAt(x,y)+.12,y,out);},
     toScreen(x, y, h = 0) { // tile coords -> client pixels (play-testing / tutorials)
       const v = new THREE.Vector3(x, h, y).project(camera), r = canvas.getBoundingClientRect();
       return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height, visible: v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 };
     },
     stats, get lowQuality() { return !!lowQ && shadowMode === 'auto'; },
     get resolution() { return resMode; }, get pixelRatio() { return pixelRatio; },
+    get profile() { return profile; },
+    get customProfile() {
+      return aa!=='Auto'||lightPass!=='Auto'||!profileMatch(quality,{resolution:resMode,shadows:shadowMode,ao:aoMode,grade:gradeOn,detail:detailMode});
+    },
+    setProfile(name) {
+      if(!Object.hasOwn(PROFILES,name))return;
+      profile=name;
+      quality=PROFILES[name];
+      try { localStorage.setItem('oasiskeep.profile',profile); } catch {}
+      lowQ=0;
+      this.setDetail('auto');
+      this.setShadows(quality.shadows);
+      this.setResolution(quality.resolution);
+      this.setGrade(quality.grade);
+      this.setAO(quality.ao);
+      this.setEffects('Auto','Auto');
+    },
     get detail() { return detailMode; },
-    setDetail(mode) { detailMode = mode === 'max' ? 'max' : 'auto'; try { localStorage.setItem('oasiskeep.detail', detailMode); } catch (e) { /* storage blocked */ } applyDetail(); },
+    setDetail(mode) { detailMode = mode === 'max' ? 'max' : 'auto'; try { localStorage.setItem('oasiskeep.detail', detailMode); } catch (e) { /* storage blocked */ } applyDetail(); applyBudget(); },
     get shadowSize() { return sun.shadow.mapSize.x; },
-    setResolution(mode) { // 'auto' | 'sharp' | 'native'
-      resMode = mode === 'sharp' || mode === 'native' ? mode : 'auto'; try { localStorage.setItem('oasiskeep.resmode', resMode); } catch (e) { /* storage blocked */ }
+    get cascadeSizes() { return sun.castShadow?cascades?.sizes||[sun.shadow.mapSize.x]:[]; },
+    setResolution(mode) {
+      resMode = RESOLUTIONS.includes(mode) ? mode : 'auto'; try { localStorage.setItem('oasiskeep.resmode', resMode); } catch (e) { /* storage blocked */ }
       slowT = 0; upT = 0; Object.assign(dyn, { hold: 0, ceilT: 0, probe: null, lastUp: -99, time: 0 }); setRatio(fullRatio()); // applied before the next frame is drawn
     },
     get shadows() { return shadowMode; },
+    get ao() { return aoMode; },
+    get aa(){return aa;},get lightPass(){return lightPass;},
+    setEffects(filter,light){
+      if(!AA_METHODS.includes(filter)||!LIGHT_PASSES.includes(light))return;
+      aa=filter;lightPass=light;post.retry();
+      try{
+        localStorage.setItem('oasiskeep.aa',filter);localStorage.setItem('oasiskeep.traces',light);
+      }catch{}
+    },
+    setAO(mode) {
+      if (!AO_MODES.includes(mode)) return;
+      aoMode=mode; post.retry();
+      try { localStorage.setItem('oasiskeep.ao',mode); } catch {}
+    },
     get grade() { return gradeOn ? 'on' : 'off'; },
     setGrade(on) { gradeOn = !!on; try { localStorage.setItem('oasiskeep.grade', on ? 'on' : 'off'); } catch (e) { /* storage blocked */ } },
     setShadows(mode) {
       shadowMode = mode; try { localStorage.setItem('oasiskeep.shadows', mode); } catch (e) { /* storage blocked */ }
-      if (mode !== 'off' && lowQ) { lowQ = 0; slowT = 0; upT = 0; vfx.setBudget(1); terrain.setDetail(true); }
+      if (mode !== 'off' && lowQ) { lowQ = 0; slowT = 0; upT = 0; applyBudget(); }
       applyShadows(mode === 'on' || (mode === 'auto' && !lowQ));
     },
     // run the graphics benchmark: onStep(i, n, name) per step, resolves with { rows, info }
-    benchmark(onStep) { return new Promise((done) => { bench = { i: 0, rows: [], hidden: [], done, onStep }; benchStep(); }); }, get vfxCount() { return vfx.count; }, vfx,
+    benchmark(onStep) { return new Promise((done) => { bench = { i: 0, rows: [], done, onStep }; benchStep(); }); }, get vfxCount() { return vfx.count; }, vfx,
   };
 }
