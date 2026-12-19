@@ -54,6 +54,7 @@ async function boot() {
     },
     select(unitIds, buildingId, quiet) {
       const before = app.sel.units, next = new Set(unitIds || []);
+      if(!next.size||[...next].some(id=>!before.has(id)))app.input?.stopFollowing();
       if ([...next].some((id) => { if (before.has(id)) return false; const u = app.state.units.get(id); return u && u.owner === PLAYER && u.kind !== 'peasant'; })) app.audio.ack('select');
       app.sel.units = next; app.sel.building = app.sel.units.size ? 0 : buildingId || 0;
       R.setSelection(app.sel.units, app.sel.building); if (app.ui) app.ui.selectionChanged();

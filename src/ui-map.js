@@ -166,7 +166,7 @@ export function createMap(app) {
   expand.onclick=()=>toggle();
   function point(e) {
     pointed=mapPoint(e.clientX,e.clientY,map.getBoundingClientRect());
-    if(e.pointerId===drag)app.R.lookAt(pointed.x,pointed.y);
+    if(e.pointerId===drag){app.input?.stopFollowing();app.R.lookAt(pointed.x,pointed.y);}
     label();
   }
   map.onpointerdown=e=>{

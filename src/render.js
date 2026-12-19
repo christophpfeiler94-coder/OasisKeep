@@ -1,4 +1,5 @@
 import { trackField } from './light-field.js';
+import { impactRig, hitStop } from './feedback.js';
 import { armour } from './armour.js';
 import { groundFrame, footCode, wheelAngles, duneHeight, seatAt } from './grounding.js';
 import { crests, standards } from './regalia.js';
@@ -214,8 +215,9 @@ export function createRenderer(canvas,forceWebGL=false) {
 
   const camera = new THREE.PerspectiveCamera(36, 1, 0.12, 175); // far plane just past the fog's end (150): nothing beyond it can be seen anyway
   const cam = { x: 14, y: 50, yaw: 0.6, pitch: 0.93, dist: 30 };
+  const impacts=impactRig();
   let eye=null;
-  function applyCamera() {
+  function applyCamera(kick) {
     if(eye) {
       Object.assign(cam,focusOf(eye));
       camera.position.set(eye.x,eye.h,eye.y);
@@ -228,6 +230,10 @@ export function createRenderer(canvas,forceWebGL=false) {
       const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
       camera.position.set(cam.x + cam.dist * cp * Math.sin(cam.yaw), cam.dist * sp, cam.y + cam.dist * cp * Math.cos(cam.yaw));
       camera.lookAt(cam.x, 0, cam.y);
+      if(kick){
+        camera.translateX(kick.x*cam.dist);
+        camera.translateY(kick.y*cam.dist);
+      }
     }
     const fov=eye?.fov||36;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
@@ -1370,7 +1376,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const own = state.team && state.team[u.owner] === state.team[PLAYER] ? 0 : 1, um = (packedLook && uModel[u.kind + '@packed']) || (u.lt && uModel[u.kind + '@torch']) || uModel[u.kind];
       let px = r.x, pz = r.y, py = r.h, sy = 1;
       if (u.tw) { const wb = state.buildings.get(u.tw); if (wb && (wb.type === 'watchtower' || wb.type === 'bastion' || wb.type === 'keep')) { const cx = wb.x + wb.w / 2, cz = wb.y + wb.h / 2, k = wb.type === 'bastion' ? 0.68 : wb.type === 'keep' ? (wb.ark ? 0.7 : 0.55) : 0.5; px = cx + (px - cx) * k; pz = cz + (pz - cz) * k; } } // the balcony is narrower than the 2x2 plot
-      const an = u.anim, cd = Math.max(0, (u.cd || 0) - fraction);
+      const an = u.anim, cd = hitStop(u,def,state.time+fraction,Math.max(0,(u.cd||0)-fraction));
       if(an==='walk' && animationTime>0 && !u.tw)vegetation.disturb(px,pz,r.dir,def.mounted||def.siege);
       const foot=Math.floor(r.stride*2);
       const walking=an==='walk'&&animationTime>0&&distance>.0001&&dx*dx+dy*dy<=9;
@@ -1604,6 +1610,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       if (aT[i] >= 1) {
         if (aTo[i*3+1] < .35) terrain.water.splash(aTo[i*3],aTo[i*3+2],aKind[i]?.09:.023,aKind[i]?2.1:1);
         if (aKind[i]) {
+          if(!eye)impacts.event('impact',aTo[i*3],aTo[i*3+2],cam);
           audio?.impact(aTo[i*3],aTo[i*3+2],aTo[i*3+1]);
           FX.boulderImpact(aTo[i * 3], aTo[i * 3 + 2]); if (aKind[i] === 2) FX.naphthaBurst(aTo[i * 3], aTo[i * 3 + 1], aTo[i * 3 + 2]);
         }
@@ -1657,6 +1664,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     const evs = state.events;
     for (let k = 0; k < evs.length; k++) {
       const e = evs[k];
+      if(!eye)impacts.event(e.type,e.x,e.y,cam);
       switch (e.type) {
         case 'build': FX.construct(e.x, e.y); break;
         case 'destroyed': siegeView.destroyed(e, bRecs.get(e.id)); FX.collapse(e.x, e.y, TOWERS[e.btype] ? 2.4 : 1); break;
@@ -1768,6 +1776,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   let slowT = 0, lowQ = 0, upT = 0, smokeT = 0; const _sm = new THREE.Vector3();
   applyBudget();
   function reset(state) {
+    impacts.reset();
     tracks.reset();
     for(const lord of state.lords){
       const site=houseOf(state,lord.owner).site;
@@ -1966,7 +1975,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     syncTrebuchets(state);
     syncCanals(state, dt);
     animateParts(state, dt);
-    applyCamera();
+    applyCamera(impacts.frame(perfDt,!!eye||dt<=0));
     camR.setFromMatrixColumn(camera.matrixWorld, 0); camU.setFromMatrixColumn(camera.matrixWorld, 1);
     if(!takingPhoto)applyPendingRatio();
     const projectedHeight=renderer.domElement.height*(eye?Math.tan(Math.PI/10)/Math.tan(camera.fov*Math.PI/360):1);

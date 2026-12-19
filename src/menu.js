@@ -5,6 +5,7 @@ import { weatherFx, setWeatherFx, LIGHT, lighting, setLighting, SHUTTERS, MIRAGE
 import { ACTIONS, keyOf, keyName, nameOf, norm, refuse, bind, unbind, resetKeys, keysChanged } from './keys.js';
 import { CHANNELS } from './audio.js';
 import { MIXES } from './acoustics.js';
+import { IMPACTS,impactMode,smoothing,haptics,setFeedback,pulse } from './feedback.js';
 import { LORDS, cleanName, cleanCode } from './net.js';
 import { HOUSES, houseId } from './civilizations.js';
 import ICONS from '../assets/icons/buildings.js';
@@ -405,6 +406,11 @@ export function createMenu(app) {
   let boundAt = 0; const justBound = () => performance.now() - boundAt < 1500;
   $('oKeyReset').onclick = () => { resetKeys(); stopWaiting(); paintKeyRows(); $('oNote').textContent = 'The keys are back to their defaults.'; };
   function renderOpts() {
+    $('oImpact').textContent='Impact shake · '+impactMode();
+    $('oSmooth').textContent='Smooth camera · '+(smoothing()?'On':'Off');
+    $('oHaptic').textContent='Vibration · '+(haptics()?'On':'Off');
+    $('oSmooth').setAttribute('aria-pressed',String(smoothing()));
+    $('oHaptic').setAttribute('aria-pressed',String(haptics()));
     renderSound(); renderKeys(); setOptTab(optTab);
     $('oUnlock').textContent = `Unlock everything: ${unlockAll() ? 'on' : 'off'}`; $('oUnlock').setAttribute('aria-pressed', String(unlockAll()));
     $('oUnlock').title = 'Opens every campaign battle and every building in every battle';
@@ -433,6 +439,22 @@ export function createMenu(app) {
   $('oVoice').onchange = () => app.audio.sample('soldiers');
   $('oVoice').oninput = (e) => app.audio.setVolume('voice', e.target.value / 100);
   $('oMute').onclick = () => { app.audio.unlock(); app.audio.toggleMute(); renderSound(); app.syncMute(); };
+  const reduced=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  $('oImpact').onclick=()=>{
+    if(!reduced())setFeedback({impact:IMPACTS[(IMPACTS.indexOf(impactMode())+1)%IMPACTS.length]});
+    renderOpts();
+    $('oNote').textContent=reduced()?'Reduced motion is enabled on your device.':'Nearby charges, parries, siege hits and collapses briefly move the view.';
+  };
+  $('oSmooth').onclick=()=>{
+    if(!reduced())setFeedback({ease:!smoothing()});
+    renderOpts();
+    $('oNote').textContent=reduced()?'Reduced motion is enabled on your device.':'Zoom towards the pointer and look ahead when following soldiers.';
+  };
+  $('oHaptic').onclick=()=>{
+    setFeedback({vibrate:!haptics()});renderOpts();
+    $('oNote').textContent=!haptics()?'Vibration is off.':pulse(.63)?'Strong nearby impacts trigger short pulses.':
+      'No vibration device detected. This option needs a compatible phone or controller.';
+  };
   $('oReset').onclick = (e) => {
     const b = e.currentTarget;
     if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Click again to erase every won battle'; return; }

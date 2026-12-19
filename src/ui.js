@@ -653,6 +653,7 @@ export function createUI(app) {
     square: '<g fill="currentColor">' + [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => `<rect x="${5 + c * 5}" y="${5 + r * 5}" width="3.4" height="3.4"/>`)).join('') + '</g>',
     wedge: '<g fill="currentColor"><rect x="10.3" y="4" width="3.4" height="3.4"/><rect x="7.3" y="9" width="3.4" height="3.4"/><rect x="13.3" y="9" width="3.4" height="3.4"/><rect x="4.3" y="14" width="3.4" height="3.4"/><rect x="10.3" y="14" width="3.4" height="3.4"/><rect x="16.3" y="14" width="3.4" height="3.4"/></g>',
     loose: '<g fill="currentColor"><rect x="2" y="5" width="3" height="3"/><rect x="11" y="4" width="3" height="3"/><rect x="19" y="6" width="3" height="3"/><rect x="6" y="15" width="3" height="3"/><rect x="15" y="16" width="3" height="3"/></g>',
+    follow: '<g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="7.5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></g><circle cx="12" cy="12" r="2" fill="currentColor"/>',
     stop: '<rect x="6" y="6" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="2" fill="none"/>',
     disband: '<path d="M6 6 L18 18 M18 6 L6 18" stroke="currentColor" stroke-width="2"/>',
     unload: '<path d="M12 3 V15 M7 10 L12 15 L17 10" stroke="currentColor" stroke-width="2" fill="none"/><path d="M4 20 H20" stroke="currentColor" stroke-width="2"/>',
@@ -717,11 +718,16 @@ export function createUI(app) {
       };
       return { button, mode };
     });
-    r4.append(amv, stop, horn, unl, pk, refill, ...tools.map(t => t.button), dis);
+    const follow=el('button','ob',ic('follow')+'<span>Follow</span>');
+    follow.title=fillKeys('Follow the selection ({follow}). Pan or press again to release the camera.');
+    follow.onclick=()=>{app.input.follow();refresh();};
+    r4.append(amv, stop, horn, follow, unl, pk, refill, ...tools.map(t => t.button), dis);
     const grp = el('div', 'grp'); g4.appendChild(grp);
     box.append(g1, el('div', 'sep'), g2, el('div', 'sep'), g3, el('div', 'sep'), g4);
     function refresh() {
       const cur = ownSoldiers(); const m = unitSummary(cur);
+      follow.classList.toggle('on',!!app.input?.following);
+      follow.setAttribute('aria-pressed',String(!!app.input?.following));
       for (const p of ports) { const g = m.find((x) => x.kind === p.kind); p.n.textContent = '× ' + (g ? g.count : 0); p.bar.style.width = (g ? (g.hp / g.maxHp) * 100 : 0) + '%'; }
       const troops = cur.filter(u => !UNITS[u.kind].siege);
       const n = troops.length, broken = troops.filter(u => u.routUntil).length;

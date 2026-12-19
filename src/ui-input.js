@@ -1,4 +1,5 @@
 import { sitePreview } from './ui-town.js';
+import { pursuit } from './feedback.js';
 // Mouse / keyboard: camera, selection, orders, placement, demolish. Render agent.
 import { keyOf, isKey, anyKey, norm } from './keys.js';
 import { BUILDINGS, UNITS, PLAYER, STORES, TOWERS, GARRISON } from './defs.js';
@@ -9,6 +10,12 @@ import { FLAMMABLE } from './realm.js';
 import { footprintOrigin, wallLineTiles, planSingle, planDrag, isSoldier, canDemolish, costText } from './ui-logic.js';
 
 export function attachInput(app, canvas) {
+  const chase=pursuit();
+  function follow(){
+    if(!app.sel.units.size){app.ui.toast('Select a unit to follow.','info');return;}
+    const active=chase.toggle();
+    app.ui.toast(active?'Following selection · Pan to release':'Camera released','info');
+  }
   const R = app.R, S = () => app.state, keys = new Map(), // physical key held down -> what it types (a key let go with Shift down still clears)
     held = (id) => { const k = keyOf(id); if (k) for (const v of keys.values()) if (v === k) return true; return false; }, arrow = (n) => keys.has('Arrow' + n), selbox = document.getElementById('selbox');
   const mouse = { x: 0, y: 0, inside: false };
@@ -183,7 +190,7 @@ export function attachInput(app, canvas) {
     if (pan) {
       const dx = e.clientX - pan.x, dy = e.clientY - pan.y;
       if (!pan.moved && Math.hypot(dx, dy) > 5) pan.moved = true;
-      if (pan.moved) { const k = R.cam.dist * 0.0016; R.pan(-dx * k, dy * k * 1.35); pan.x = e.clientX; pan.y = e.clientY; }
+      if (pan.moved) { chase.stop();const k = R.cam.dist * 0.0016; R.pan(-dx * k, dy * k * 1.35); pan.x = e.clientX; pan.y = e.clientY; }
     }
     if (left) {
       if (!left.moved && Math.hypot(e.clientX - left.x, e.clientY - left.y) > 5) left.moved = true;
@@ -227,7 +234,12 @@ export function attachInput(app, canvas) {
     if (pan && e.button === pan.button) { const p = pan; pan = null; if (!app.replay?.active && !p.moved && p.button === 2) rightClick(e); }
   });
   canvas.addEventListener('mouseleave', () => { mouse.inside = false; if (!left) refreshGhost(false); });
-  canvas.addEventListener('wheel', (e) => { if(app.photo?.active)return; e.preventDefault(); R.cam.dist *= Math.exp(Math.sign(e.deltaY) * 0.12); }, { passive: false });
+  canvas.addEventListener('wheel', (e) => {
+    if(app.photo?.active||app.overlayOpen())return;
+    e.preventDefault();
+    const steps=e.deltaMode?Math.sign(e.deltaY):Math.max(-2,Math.min(2,e.deltaY/100));
+    chase.zoom(R.cam,steps,R.pickGround(e.clientX,e.clientY));
+  }, { passive: false });
   window.addEventListener('blur', () => { keys.clear(); left = null; pan = null; fdrag = null; R.setPreview(null); selbox.classList.add('hidden'); mouse.inWin = false; });
   document.addEventListener('mouseleave', () => { mouse.inWin = false; });
   document.addEventListener('mouseout', (e) => { if (!e.relatedTarget) mouse.inWin = false; });
@@ -300,6 +312,7 @@ export function attachInput(app, canvas) {
     }
     keys.set(e.code || k, k); if (e.repeat) return;
     if (is('photo')) { app.photo.open(); return; }
+    if (is('follow')) { follow();return; }
     if (is('map') || (k==='Escape' && app.ui.atlas.expanded)) { app.ui.atlas.toggle(); return; }
     if (is('layer')) { app.ui.atlas.cycle(e.shiftKey?-1:1); return; }
     if (k === 'Escape') { if (app.mode.kind !== 'select') app.setMode({ kind: 'select' }); else if (app.sel.units.size || app.sel.building || app.realmOpen) { app.realmOpen = false; app.select(null, 0); } else app.openPause(); } // nothing to cancel: game menu
@@ -316,7 +329,12 @@ export function attachInput(app, canvas) {
 
   let ghostT = 0;
   return {
+    follow,stopFollowing:chase.stop,get following(){return chase.active;},
     frame(dt) { // real-time dt
+      if(!app.replay?.active&&app.overlayOpen()){keys.clear();return;}
+      const zooming=chase.moving;
+      chase.update(R.cam,S(),app.sel.units,dt);
+      if(zooming&&app.mode.kind==='build')refreshGhost(false);
       const sp = R.cam.dist * 0.9 * dt; let r = 0, f = 0;
       if (held('left') || arrow('Left')) r -= 1; if (held('right') || arrow('Right')) r += 1;
       if (held('up') || arrow('Up')) f += 1; if (held('down') || arrow('Down')) f -= 1;
@@ -326,17 +344,18 @@ export function attachInput(app, canvas) {
         if (mouse.x <= E) r -= 1; else if (mouse.x >= W - 1 - E) r += 1;
         if (mouse.y <= E) f += 1; else if (mouse.y >= H - 1 - E) f -= 1;
       }
-      if (r || f) { R.pan(r * sp, f * sp); if (app.mode.kind === 'build') refreshGhost(false); }
+      if (r || f) { chase.stop();R.pan(r * sp, f * sp); if (app.mode.kind === 'build') refreshGhost(false); }
       const turning = (id) => keyOf(id) === keyOf('turn') && app.mode.kind === 'build' && !BUILDINGS[app.mode.type].drag; // a key shared with 'turn' turns the building while placing one
       if (held('rotL') && !turning('rotL')) R.cam.yaw += dt * 1.6; if (held('rotR') && !turning('rotR')) R.cam.yaw -= dt * 1.6;
       ghostT += dt; if (ghostT > 0.25) { ghostT = 0; if (app.mode.kind === 'build') refreshGhost(true); }
       canvas.style.cursor = app.mode.kind === 'build' ? 'copy' : app.mode.kind === 'demolish' ? 'not-allowed' : pan && pan.moved ? 'grabbing' : 'default';
     },
     release() {
+      chase.stop();
       left=null;pan=null;fdrag=null;keys.clear();mouse.inWin=false;mouse.inside=false;
       R.setHoverStore(0);R.setPreview(null);R.setGhost(null);
       ghostKey='';ghost=null;selbox.classList.add('hidden');
     },
-    modeChanged() { left = null; ghostKey = ''; if (app.mode.kind !== 'build') { ghost = null; R.setGhost(null); } else refreshGhost(true); },
+    modeChanged() { if(app.mode.kind==='build'||app.mode.kind==='demolish')chase.stop();left = null; ghostKey = ''; if (app.mode.kind !== 'build') { ghost = null; R.setGhost(null); } else refreshGhost(true); },
   };
 }
