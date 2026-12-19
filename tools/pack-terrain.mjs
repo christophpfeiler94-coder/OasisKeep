@@ -117,4 +117,3 @@ for(const [stem,[id,palette]] of Object.entries(sources)) {
   count++;
 }
 if(!count) throw Error('No matching material names found.');
-

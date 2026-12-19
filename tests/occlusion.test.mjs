@@ -33,4 +33,3 @@ test('GTAO scales in drawing pixels and drops out on a constrained Auto budget',
     previousCost=uhd*resolution**2*samples;
   }
 });
-
