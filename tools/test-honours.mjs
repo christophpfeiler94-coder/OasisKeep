@@ -82,6 +82,36 @@ try{
   await flag('solar').click();
   assert.equal(await button('.record-flags [disabled]').count(),0);
   await shot('honours-all');
+  async function checkChart(battles){
+    const report=await page.evaluate(()=>{
+      const box=document.querySelector('#campMap').getBoundingClientRect();
+      const nodes=Array.from(document.querySelectorAll('#campMap .node'));
+      const hits=[];
+      for(const node of nodes){
+        const disc=node.querySelector('.disc').getBoundingClientRect();
+        const el=document.elementFromPoint(disc.left+disc.width/2,disc.top+disc.height/2);
+        if(el?.closest('.node')!==node)hits.push(node.dataset.m+' is obscured');
+        for(const label of node.querySelectorAll('.cap')){
+          const a=label.getBoundingClientRect();
+          if(a.left<box.left||a.right>box.right)hits.push(label.textContent+' is clipped');
+          for(const other of nodes)if(other!==node)for(const part of other.querySelectorAll('.disc,.cap')){
+            const b=part.getBoundingClientRect();
+            if(a.bottom>b.top&&a.top<b.bottom&&a.left<b.right&&a.right>b.left)hits.push(label.textContent+' overlaps '+other.dataset.m);
+          }
+        }
+      }
+      return {hits,stars:document.querySelectorAll('.node .gem').length,n:nodes.length};
+    });
+    assert.deepEqual(report,{hits:[],n:battles,stars:3*battles});
+  }
+  await checkChart(7);
+  await button('#recordBack').click();
+  await button('.campsw [data-c=persia]').click();
+  await checkChart(8);
+  await button('[data-m=p5]').focus();await page.keyboard.press('Enter');
+  assert.equal(await button('#brief h2').textContent(),'The Sands of Carrhae');
+  await shot('honours-persia');
+  await button('#showRecord').click();
   for(const [width,height] of [[390,844],[320,568],[780,420]]){
     await page.setViewportSize({width,height});
     await button('#recordBack').scrollIntoViewIfNeeded();
@@ -89,6 +119,10 @@ try{
       const el=document.querySelector(id);return el.scrollWidth<=el.clientWidth+1;
     })));
     if(width===390)await shot('honours-phone');
+    if(width===390||width===320){
+      await button('.camp-map').scrollIntoViewIfNeeded();
+      await checkChart(8);
+    }
   }
   assert.deepEqual(errors,[]);
   console.log('Round trip, best time, stars, six standards, keep cloth and mobile layouts passed.',flight);

@@ -484,3 +484,11 @@ canvas#view{touch-action:none;-webkit-touch-callout:none;user-select:none}
   .record #recordBack{float:none;margin:0 0 6px}
   .record-chapter summary span{font-size:11px}
 }
+
+@media(max-width:520px){
+  .camp-head{flex-direction:column;align-items:center;text-align:center;gap:2px}
+  .camp-head span{font-size:20px}
+  .camp-head small{font-size:13px}
+  .camp-map{padding:9px}
+  .chart .cap{font-size:2.9px}
+}

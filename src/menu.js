@@ -1,3 +1,4 @@
+import { mapSVG } from './campaign-chart.js';
 import { graphicsChoice, graphicsLabel } from './graphics-api.js';
 import { AO_MODES, AA_METHODS, LIGHT_PASSES, PROFILES, RESOLUTIONS } from './render-quality.js';
 // Main menu (Stronghold Crusader-style), campaign map + briefings, pause menu, options and the in-game objective tracker.
@@ -24,105 +25,6 @@ const $ = (id) => document.getElementById(id);
 let dlP = null; const getDownloads = () => (dlP = dlP || (window.claude && window.claude.use ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null)));
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-
-// ---------- the campaign map: the same desert the battles are fought on, drawn as an old chart ----------
-const OASES = [[14, 58, 3], [24, 44, 2.2], [36, 38, 3.6], [48, 30, 2.4], [40, 16, 4.6], [8, 30, 2], [56, 52, 2.2], [26, 10, 2]];
-const ROCKS = [[5, 44, 2.4], [30, 58, 2.4], [58, 34, 2.4], [52, 6, 2.6], [18, 24, 2], [46, 44, 2], [60, 60, 3], [6, 6, 3], [30, 24, 1.8]];
-// a cliff line and a dry river drawn across the region (the battle maps' landmarks)
-const CLIFF = 'M 4 56 L 12 50 L 20 49 L 26 44';
-const RIVER = 'M 70 52 Q 62 50 58 42 T 52 30';
-const P = (v) => (v / 64) * 100;
-function castle(x, y, col, flag) { // tiny keep glyph with a pennant
-  return `<g transform="translate(${x} ${y})"><path d="M-3.2 2.4V-1.6h1.1v-1h1v1h2.2v-1h1v1h1.1v4z" fill="${col}" stroke="#3a2a14" stroke-width=".35"/>
-    <path d="M-.9 2.4v-1.6a.9.9 0 0 1 1.8 0v1.6z" fill="#2a1d0e"/><path d="M0 -2.6v-3.2" stroke="#3a2a14" stroke-width=".35"/><path d="M0 -5.8l${flag} .7L0 -4.4z" fill="${col}" stroke="#3a2a14" stroke-width=".25"/></g>`;
-}
-function mapSVG(sel) {
-  if (CAMPAIGN.id === 'persia') return persiaSVG(sel);
-  const done = progress().done, ms = CAMPAIGN.missions;
-  let s = `<svg viewBox="0 0 100 100" class="chart" role="img" aria-label="Campaign map">
-  <defs>
-    <radialGradient id="campParch" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#f1dfb2"/><stop offset=".7" stop-color="#e2c68e"/><stop offset="1" stop-color="#b98f55"/></radialGradient>
-    <pattern id="hatch" width="1.2" height="1.2" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><path d="M0 0v1.2" stroke="#7a6248" stroke-width=".35"/></pattern>
-    <filter id="campRough"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4"/><feColorMatrix values="0 0 0 0 .45  0 0 0 0 .3  0 0 0 0 .12  0 0 0 .22 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
-  </defs>
-  <rect width="100" height="100" fill="url(#campParch)"/><rect width="100" height="100" fill="#000" filter="url(#campRough)"/>`;
-  for (let i = 0; i < 9; i++) { // dune ridges
-    const y = 8 + i * 10.5, o = (i % 3) * 7;
-    s += `<path d="M${-5 + o} ${y} q 8 -3.2 16 0 t 16 0 t 16 0 t 16 0 t 16 0 t 16 0 t 16 0" fill="none" stroke="#a5814e" stroke-opacity=".32" stroke-width=".45"/>`;
-  }
-  for (const [x, y, r] of OASES) s += `<circle cx="${P(x)}" cy="${P(y)}" r="${P(r + 4.2)}" fill="#7f9a4a" fill-opacity=".34"/>`;
-  for (const [x, y, r] of OASES) {
-    s += `<circle cx="${P(x)}" cy="${P(y)}" r="${P(r)}" fill="#6b9fb0" stroke="#3f6b78" stroke-width=".4"/>`;
-    for (let k = 0; k < 5; k++) { const a = k * 1.26 + x, d = P(r + 2.2); s += `<text x="${P(x) + Math.cos(a) * d}" y="${P(y) + Math.sin(a) * d}" class="palm">♣</text>`; }
-  }
-  for (const [x, y, r] of ROCKS) s += `<circle cx="${P(x)}" cy="${P(y)}" r="${P(r)}" fill="url(#hatch)" stroke="#6b5640" stroke-width=".3" stroke-dasharray=".8 .5"/>`;
-  s += `<path d="${CLIFF}" fill="none" stroke="#6b5640" stroke-width="1.6" stroke-dasharray="1.2 .6" stroke-linecap="round"/><path d="${RIVER}" fill="none" stroke="#6b9fb0" stroke-width="1.4" stroke-linecap="round"/>`;
-  s += castle(14, 92, '#3e74c8', 1.8) + castle(87, 10, '#c2402f', 1.8) + castle(90, 44, '#2f9e6a', 1.8) + castle(26, 20, '#8a4fc4', -1.8) + castle(84, 74, '#d6962a', 1.8);
-  // the road
-  for (let i = 1; i < ms.length; i++) {
-    const [ax, ay] = ms[i - 1].place, [bx, by] = ms[i].place, mx = (ax + bx) / 2 + (by - ay) * 0.18, my = (ay + by) / 2 - (bx - ax) * 0.18;
-    s += `<path d="M${ax} ${ay} Q${mx} ${my} ${bx} ${by}" class="road${done[ms[i - 1].id] ? ' won' : ''}"/>`;
-  }
-  ms.forEach((m, i) => {
-    const [x, y] = m.place, st = done[m.id] ? 'won' : unlocked(m.id) ? 'open' : 'locked';
-    s += `<g class="node ${st}${m.id === sel ? ' sel' : ''}" data-m="${m.id}" tabindex="0" role="button" aria-label="Battle ${ROMAN[i]}: ${esc(m.title)} (${st})">
-      <circle cx="${x}" cy="${y}" r="5.6" class="halo"/><circle cx="${x}" cy="${y}" r="4.1" class="disc"/>
-      <text x="${x}" y="${y + 1.25}" class="num">${st === 'won' ? '✓' : ROMAN[i]}</text>
-      <text x="${x}" y="${y + 8.6}" class="cap">${esc(m.title)}</text>${done[m.id] ? `<text x="${x}" y="${y - 5.6}" class="stars">${'★'.repeat(done[m.id].stars || 1)}${'☆'.repeat(Math.max(0, maxStars(m) - (done[m.id].stars || 1)))}</text>` : ''}</g>`;
-  });
-  s += `<g transform="translate(91 90)" class="rose"><circle r="5.5" fill="none" stroke="#6b5640" stroke-width=".3"/><path d="M0-6.5 1.2-1.2 6.5 0 1.2 1.2 0 6.5-1.2 1.2-6.5 0-1.2-1.2z" fill="#8a6a3e" stroke="#4a3620" stroke-width=".2"/><text y="-7.4" class="lbl">N</text></g>`;
-  return s + '</svg>';
-}
-
-// ---------- the Persia campaign's map: Mesopotamia to Khorasan as an old chart ----------
-// 0–100 both ways: x from 36°E to 66°E, y from 42°N down to 24°N (stretched north–south, as old charts often were)
-const GULF = 'M41.7 66.7 C45 69 47 71 49.3 72.2 S55 75.5 60 79 S65 82.5 67.7 83.3 S71 88 72.7 90 S82 93.5 100 95 V100 H58 C59 98.5 61 95 63 92 S66 87.5 67.7 86.7 C65.5 88 62 89.5 58 90 S52.5 92.2 50.7 91.7 S48.5 88 47.6 85.6 S45 80 43.4 76.5 S41 72.5 40 70.6 Z';
-const CASPIAN = 'M43 0 H53 C54.5 1.5 56 3 57 5.5 S59.6 9.5 60 11.5 S61.4 16 61 18 S60 22.5 59 24 S57.4 27 56 27.8 S52 28.8 50 28.6 S47 27.8 46 27 S44 24 44 22 S45.2 16 45 14 S43.4 9.5 43.5 7 S43 2 43 0 Z';
-const EUPHRATES = 'M8.3 0 C8 8 8.3 14 8.3 19.4 S9 27 10 30.6 S13 36 15 38.9 S19 42.5 21.7 44.4 S26 50 28 52.8 S31.5 58 33.3 61 S36 61.3 38 61';
-const TIGRIS = 'M17 0 C18 8 19 18 20 25 S22.5 29.5 23.7 31.7 S24.8 36 25.3 38.9 S27 45 28 48.3 S30.5 52 32.3 54.4 S36 59 38 61';
-const SHATT = 'M38 61 L41.7 66.7';
-const KARUN = 'M50 46 C47 52 45 56 43.5 60 S42 64 41.7 66.7';
-const ZAGROS = [[24, 22], [28, 26], [31.5, 30], [35, 34.5], [41, 44], [44, 48.5], [47, 53], [50, 57.5], [56, 64], [59, 68], [62, 64], [66, 76], [70, 79.5]];
-const ALBORZ = [[42, 33], [46, 32.4], [50, 32.4], [54, 32], [58, 31.5], [62, 30.6], [66, 29.8], [70, 28.6]];
-const HINDUKUSH = [[86, 22], [90, 24], [94, 26], [98, 28]];
-const CITIES = [ // [x, y, name, which side the label goes (0: centred), how far below]
-  [41, 54.4, 'Susa', -1, 0], [76, 32.2, 'Nishapur', -1, 0], [86, 24.4, 'Merv', 1, 0], [87.3, 42.8, 'Herat', 0, 3.4],
-];
-function persiaSVG(sel) {
-  const ms = CAMPAIGN.missions, done = progress().done;
-  let s = `<svg viewBox="0 0 100 100" class="chart" role="img" aria-label="Campaign map of Persia">
-  <defs>
-    <radialGradient id="campParch" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#f1dfb2"/><stop offset=".7" stop-color="#e2c68e"/><stop offset="1" stop-color="#b98f55"/></radialGradient>
-    <filter id="campRough"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 .45  0 0 0 0 .3  0 0 0 0 .12  0 0 0 .22 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
-    <pattern id="waves" width="4" height="2" patternUnits="userSpaceOnUse"><path d="M0 1.4 q1 -.8 2 0 t2 0" fill="none" stroke="#3f6b78" stroke-opacity=".35" stroke-width=".22"/></pattern>
-  </defs>
-  <rect width="100" height="100" fill="url(#campParch)"/><rect width="100" height="100" fill="#000" filter="url(#campRough)"/>`;
-  // deserts of the plateau, the green of the two rivers
-  s += '<ellipse cx="68" cy="44" rx="13" ry="7" fill="#c79a5c" fill-opacity=".16"/><ellipse cx="78" cy="62" rx="9" ry="9" fill="#c79a5c" fill-opacity=".13"/>';
-  s += '<path d="M8 22 C12 30 18 38 24 46 S32 57 37 62 L40 64 C36 60 30 54 26 49 S18 40 14 33 S9 26 8 22 Z" fill="#7f9a4a" fill-opacity=".3"/>';
-  for (const d of [GULF, CASPIAN]) s += `<path d="${d}" fill="#7fa9b4"/><path d="${d}" fill="url(#waves)" stroke="#3f6b78" stroke-width=".4"/>`;
-  for (const d of [EUPHRATES, TIGRIS, SHATT, KARUN]) s += `<path d="${d}" fill="none" stroke="#5c8c9a" stroke-width=".7" stroke-linecap="round"/>`;
-  const range = (pts, h) => pts.map(([x, y], k) => { const t = y - h + (k % 2) * 0.5; return `<path d="M${x - 2.1} ${y + 0.8} Q${x - 0.9} ${t + 0.9} ${x} ${t} Q${x + 1} ${t + 1} ${x + 2.1} ${y + 0.8}Z" fill="#a8875a" fill-opacity=".85"/><path d="M${x} ${t} Q${x + 0.7} ${t + 1.4} ${x + 1.2} ${y + 0.6} M${x + 0.45} ${t + 0.7} l.5 .9 M${x + 0.8} ${t + 1.5} l.45 .8" fill="none" stroke="#5e4628" stroke-width=".22" stroke-linecap="round"/>`; }).join('');
-  s += range(ZAGROS, 2.4) + range(ALBORZ, 2.2) + range(HINDUKUSH, 2.6);
-  const L = (x, y, t, cls = '', size) => `<text x="${x}" y="${y}" class="lbl ${cls}"${size ? ` style="font-size:${size}px"` : ''}>${t}</text>`;
-  s += L(52, 18, 'Mare', 'sea', 2.4) + L(52, 20.8, 'Caspium', 'sea', 2.4) + L(64, 88.5, 'Sinus Persicus', 'sea', 2.6);
-  s += L(12, 68, 'BABYLONIA', 'reg', 2.4) + L(70, 52, 'Dasht-e Kavir', 'reg', 2.3) + L(80, 68, 'Dasht-e Lut', 'reg', 2.3) + L(67, 61, 'PARS', 'reg', 2.6) + L(48, 29.5, 'MEDIA', 'reg', 2.6) + L(72, 38, 'KHORASAN', 'reg', 2.6) + L(24, 15, 'Tigris', 'riv', 2) + L(92, 15, 'Hindu Kush', 'reg', 2);
-  for (const [x, y, n, side, dy] of CITIES) s += `<circle cx="${x}" cy="${y}" r=".7" fill="#5a3d1c"/><text x="${x + side * 1.3}" y="${y + 0.8 + dy}" class="lbl" style="font-size:2.1px;text-anchor:${side > 0 ? 'start' : side < 0 ? 'end' : 'middle'}">${n}</text>`;
-  // the road through two thousand years
-  for (let i = 1; i < ms.length; i++) {
-    const [ax, ay] = ms[i - 1].place, [bx, by] = ms[i].place, [mx, my] = ms[i].via || [(ax + bx) / 2 + (by - ay) * 0.15, (ay + by) / 2 - (bx - ax) * 0.15];
-    s += `<path d="M${ax} ${ay} Q${mx} ${my} ${bx} ${by}" class="road${done[ms[i - 1].id] ? ' won' : ' faint'}"/>`;
-  }
-  ms.forEach((m, i) => {
-    const [x, y] = m.place, st = done[m.id] ? 'won' : unlocked(m.id) ? 'open' : 'locked', up = m.lab === 'up', lx = Math.min(87, Math.max(13, x));
-    s += `<g class="node ${st}${m.id === sel ? ' sel' : ''}" data-m="${m.id}" tabindex="0" role="button" aria-label="Battle ${ROMAN[i]}: ${esc(m.title)}, ${esc(m.year)} (${st})">
-      <circle cx="${x}" cy="${y}" r="5.6" class="halo"/><circle cx="${x}" cy="${y}" r="4.1" class="disc"/>
-      <text x="${x}" y="${y + 1.25}" class="num">${st === 'won' ? '✓' : ROMAN[i]}</text>
-      <text x="${lx}" y="${up ? y - 8.6 : y + 8.4}" class="cap">${esc(m.title)}</text><text x="${lx}" y="${up ? y - 5.9 : y + 11.1}" class="cap yr">${esc(m.year)}</text>${done[m.id] ? `<text x="${x}" y="${up ? y + 7.4 : y - 5.6}" class="stars">${'★'.repeat(done[m.id].stars || 1)}${'☆'.repeat(Math.max(0, maxStars(m) - (done[m.id].stars || 1)))}</text>` : ''}</g>`;
-  });
-  s += `<g transform="translate(8 92)" class="rose"><circle r="4.8" fill="none" stroke="#6b5640" stroke-width=".3"/><path d="M0-5.7 1-1 5.7 0 1 1 0 5.7-1 1-5.7 0-1-1z" fill="#8a6a3e" stroke="#4a3620" stroke-width=".2"/><text y="-6.5" class="lbl">N</text></g>`;
-  return s + '</svg>';
-}
 
 function lordLine(m, L) {
   const a = L.ai, D = { ...(DIFFICULTIES[a.base] || {}), ...a };
@@ -190,9 +92,23 @@ export function createMenu(app) {
   function renderCamp() {
     const box = $('campMap'); box.innerHTML = mapSVG(sel);
     for (const g of box.querySelectorAll('.node')) {
-      const pick = () => { sel = g.dataset.m; renderCamp(); };
+      const pick = () => {
+        sel = g.dataset.m;
+        // Keep the illustrated chart and keyboard focus while the player
+        // browses. Only a new chapter or a changed record needs a new map.
+        for(const node of box.querySelectorAll('.node')){
+          node.classList.toggle('sel',node===g);
+          node.setAttribute('aria-pressed',String(node===g));
+        }
+        briefing();
+        g.focus({preventScroll:true});
+        if(matchMedia('(max-width:900px)').matches)$('brief').scrollIntoView({block:'start'});
+      };
       g.addEventListener('click', pick); g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
     }
+    briefing();
+  }
+  function briefing(){
     const m = missionById(sel), i = missionIndex(sel), done = progress().done[m.id], open = unlocked(m.id);
     $('campTitle').textContent = CAMPAIGN.title; $('campSub').textContent = CAMPAIGN.id === 'persia' ? 'From Cyrus to Shah Abbas · pick a battle' : 'The road to the Red Keep · pick a battle';
     $('brief').innerHTML = `
