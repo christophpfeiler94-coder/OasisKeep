@@ -338,6 +338,7 @@ export function removeBuilding(state, id, destroyed = false) {
 export const rlvl = (state, owner, key) => (state.research && state.research[owner] && state.research[owner][key]) || 0;
 export function damageBuilding(state, id, amount) {
   const b = state.buildings.get(id); if (!b) return true;
+  amount*=state.mod?.damage??1;
   amount *= 1 - RESEARCH.masonry.per * rlvl(state, b.owner, 'masonry'); // masonry: tougher stone
   if (b.ark) amount *= ARK_KEEP.taken; // the Ark citadel on its mound
   b.hp -= amount; b.lastHit = state.time;
@@ -351,7 +352,7 @@ export function buildingsOf(state, owner, type) { const out = []; for (const b o
 export function spawnUnit(state, kind, owner, x, y, extra = {}) {
   const def = UNITS[kind];
   const regiment=regimentOf(state,owner,kind);
-  const health=def.hp+(regiment?.bonusHealth||0);
+  const health=Math.round((def.hp+(regiment?.bonusHealth||0))*(state.mod?.health?.[kind]??1));
   const u = { id: state.nextId++, kind, owner, x, y, hp: health, maxHp: health, path: null, pathI: 0, dir: 0, anim: 'idle', carrying: null, ...extra };
   if(regiment)u.regiment=state.lords[owner].house;
   state.units.set(u.id, u); return u;

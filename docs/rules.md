@@ -1,0 +1,35 @@
+# Skirmish rules
+
+Choose **Skirmish → Rules & mods** to edit the next match. Start from any of the three examples or enter your own values. Press **Apply to skirmish** to return to the setup screen. The new rules appear on the next battle and in its saves and recordings. **Use standard rules** clears the changes.
+
+**Import** and **Export JSON** exchange small, versioned data files. No scripts run. Maps are independent, so the same rules work on a handcrafted map, a seeded frontier or a map you made in the workshop. Campaigns and network rooms keep their own rules.
+
+## Examples
+
+- [The Silk Road](../examples/silk-road.rules.json) gives every lord extra goods, faster research and two early rains.
+- [Winter siege](../examples/winter-siege.rules.json) begins in winter with snow, stone, provisions and eighteen soldiers per lord.
+- [Riders at dawn](../examples/riders.rules.json) starts with cavalry and a healer on each side.
+
+## Format
+
+Use a JSON object of up to 32 KiB. Only the first three fields are required. The in-game editor checks names, ranges and event order. Unknown fields are rejected.
+
+| Field | Accepted value |
+| --- | --- |
+| format | `oasis-keep-rules` |
+| version | `1` |
+| name | Up to 48 characters of plain text |
+| description | Up to 240 characters of plain text |
+| season | `spring`, `summer`, `autumn` or `winter`. Seasons last three game months. |
+| supplies | Extra goods per lord, from 0 to 5000 whole units per resource. Computer opponents pool food. |
+| army | Extra non-siege soldiers per lord. Up to 32 per kind and 48 total. |
+| health | Unit health multipliers from 0.25 to 3, including future recruits. |
+| production | Multipliers for individual workplaces, 0.25 to 4. |
+| research | Research speed multiplier from 0.25 to 4. |
+| damage | Damage to buildings multiplier from 0.25 to 3. |
+| spoilage | Food spoilage multiplier from 0 to 3. |
+| weather | Up to 32 events in chronological order. Each has an integer `at` in seconds from 0 to 43200 and a `type` of `rain`, `storm`, `snow` or `locusts`. |
+
+Omitting `weather` leaves random events enabled. An empty array keeps the weather clear. Turning off weather on the setup screen disables the schedule. The graphics preference only affects presentation.
+
+The editor names each resource, unit and workplace. Export a file after changing a value to see its key. See [the full list](../src/mods.js) for spelling. Unspecified multipliers default to one.

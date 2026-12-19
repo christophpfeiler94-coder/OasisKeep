@@ -2,6 +2,7 @@ import { HOUSES, houseOf, regimentOf } from './civilizations.js';
 import { INFRASTRUCTURE, STUDIES } from '../assets/icons/civic.js';
 import { createMap } from './ui-map.js';
 import { terrainColors as MCOL, oreColor as ORE_COL } from './atlas.js';
+import { rulesEditor } from './ui-mods.js';
 import { embassy } from './ui-diplomacy.js';
 import { townPanels, branches, trend } from './ui-town.js';
 import { season } from './town.js';
@@ -864,9 +865,15 @@ export function createUI(app) {
     app.setSkirmish({map:'workshop',chart,rivals},chart.seed);
     renderDiff();$('startNote').textContent='Your map is ready.';
   });
+  $('editRules').onclick=()=>rulesEditor(app.skirmish.mod,pic,mod=>{
+    app.setSkirmish({mod});renderDiff();
+    $('startNote').textContent=mod?'Rules applied.':'Standard rules restored.';
+  });
   function renderDiff() {
     const sk = app.skirmish, box = $('mapPick'); if (!box) return;
     const MAPS=skirmishMaps(sk.chart);
+    $('ruleNote').textContent=sk.mod?sk.mod.name:'Standard';
+    $('ruleNote').title=sk.mod?.description||'';
     box.innerHTML = Object.entries(MAPS).map(([id, m]) => `<button class="mapc${id === sk.map ? ' on' : ''}" data-m="${id}" aria-pressed="${id === sk.map}"><b>${m.name}</b><small>Up to ${m.rivals} rival${m.rivals > 1 ? 's' : ''}</small></button>`).join('');
     for (const b of box.children) b.onclick = () => { app.setSkirmish({ map: b.dataset.m }); renderDiff(); };
     const M = MAPS[sk.map]; $('mapNote').textContent = M.blurb;

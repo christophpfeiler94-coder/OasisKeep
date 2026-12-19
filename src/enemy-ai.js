@@ -153,7 +153,7 @@ function produce(state, ai, D, secs) {
   for (const b of state.buildings.values()) {
     if (b.owner !== ai.owner) continue;
     const m = MAKE[b.type]; if (!m) continue;
-    const k = D.prod * secs;
+    const k = D.prod * secs * (state.mod?.production?.[b.type]??1);
     for (const r in m.out) res[r] = (res[r] || 0) + m.out[r] * k;
   }
   // his people pay taxes like yours: about a gold a head a month at prod 1 (your 'average taxes')

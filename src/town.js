@@ -3,9 +3,10 @@
 import { BUILDINGS, FOODS, MONTH_SECONDS, PLAYER, PRICES, STORES, TOWERS } from './defs.js';
 import { canAfford, emit, isHuman, pay, purseOf, pushMsg, rlvl } from './core.js';
 import { housing, WATER_NEED } from './water.js';
+import { seasons } from './mods.js';
 
 export const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
-export const seasonIndex = s => Math.floor((s.time + 1e-8) / (3 * MONTH_SECONDS)) % 4;
+export const seasonIndex = s => (Math.max(0,seasons.indexOf(s.mod?.season))+Math.floor((s.time + 1e-8) / (3 * MONTH_SECONDS))) % 4;
 export const season = s => SEASONS[seasonIndex(s)];
 const CLIMATE = {
   wheatfarm: [1.08, .90, 1.27, .73], datefarm: [1, 1.25, 1.13, .78],
@@ -26,7 +27,7 @@ export function localProduction(state, b) {
   const labour = people ? .90 + people.health * .0014 + people.education * .0009 : 1;
   const water = WATER_NEED[b.type] && b.pressure != null ? .89 + .0021 * b.pressure : 1;
   const stage = 1 + .18 * (stageOf(b) - 1);
-  return labour * climate(state, b) * stage * water * (b.road ? 1.08 : 1);
+  return labour * climate(state, b) * stage * water * (b.road ? 1.08 : 1) * (state.mod?.production?.[b.type]??1);
 }
 
 export const LEVELS = ['Foundation', 'Established', 'Prosperous'];
@@ -107,13 +108,13 @@ export function taxes(state, eco) {
 const DECAY = { fish: .075, bread: .028, cheese: .042, dates: .012 };
 export function spoil(state) {
   const loss = {}, carry = state.eco.spoilCarry ||= {};
-  const heat = [1, 1.6, .9, .55][seasonIndex(state)];
+  const heat = state.snowUntil>state.time ? .4 : [1, 1.6, .9, .55][seasonIndex(state)];
   let storage = 0;
   for (const b of state.buildings.values()) if (b.owner === PLAYER && b.type === 'granary') storage = Math.max(storage, stageOf(b));
   const rate = heat * (storage ? 1 - .16 * (storage - 1) : 1.45) * (1 - .27 * rlvl(state, PLAYER, 'vaults'));
   for (const k of FOODS) {
     const qty = Math.max(0, Math.floor(state.res[k] || 0));
-    const decay = qty * rate * DECAY[k] + (carry[k] || 0);
+    const decay = qty * rate * DECAY[k] * (state.mod?.spoilage??1) + (carry[k] || 0);
     const lost = Math.min(qty, Math.floor(decay));
     carry[k] = qty > lost ? decay - lost : 0;
     if (lost > 0) { state.res[k] -= lost; loss[k] = lost; }

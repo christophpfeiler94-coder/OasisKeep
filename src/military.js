@@ -1339,6 +1339,27 @@ function springTraps(state) {
 }
 
 // ---------- player API ----------
+// A ruleset can grant the same mixed company to every lord. Reserve the
+// whole formation before the first tick so no two soldiers share a tile.
+export function grantCompany(state,lord,army){
+  const owner=lord.owner,queue=[];
+  for(const [kind,count] of Object.entries(army))for(let i=0;i<count;i++)queue.push(kind);
+  const reserved=new Set();
+  for(const u of state.units.values())reserved.add(idx(Math.floor(u.x),Math.floor(u.y)));
+  const muster=state.mil.lord?.[owner]?.spawn;
+  const cx=Math.floor(muster?.x??lord.x+1),cy=Math.floor(muster?.y??lord.y+5);
+  let count=0;
+  for(let r=0;r<=15&&count<queue.length;r++){
+    for(let y=cy-r;y<=cy+r&&count<queue.length;y++)for(let x=cx-r;x<=cx+r&&count<queue.length;x++){
+      if(Math.max(Math.abs(x-cx),Math.abs(y-cy))!==r||!inBounds(x,y))continue;
+      const i=idx(x,y);
+      if(reserved.has(i)||state.map.occ[i]||!walk(state,x,y,owner,false))continue;
+      const u=spawnUnit(state,queue[count++],owner,x+.5,y+.5);
+      initUnit(state,u);reserved.add(i);
+    }
+  }
+  return count;
+}
 // campaign: a mission starts with troops already mustered. n soldiers of a kind on free tiles around (cx, cy).
 export function grantSoldiers(state, kind, n, cx, cy) {
   ensureMil(state); const out = [];

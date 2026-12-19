@@ -223,16 +223,40 @@ export function answer(state, yes) {
 // ---------- the desert: sandstorms, locusts, rain ----------
 export const DESERT = { first: 300, every: 240, storm: 32, stormRange: 0.7, stormWork: 0.7, locusts: 0.65 };
 export const storming = (state) => !!(state.storm && state.storm > state.time);
+export function scheduledWeather(state){
+  const schedule=state.mod?.weather;
+  if(!schedule||!state.opts?.desert)return;
+  const front=schedule[state.nextFront||0];
+  if(front&&state.time+1e-8>=front.at){
+    state.nextFront=(state.nextFront||0)+1;
+    applyWeather(state,front.type);
+  }
+}
 function stepDesert(state) {
-  if (!state.opts || !state.opts.desert) return;
+  if (!state.opts?.desert||state.mod?.weather) return;
   if (state.skyT === undefined) state.skyT = DESERT.first + rand(state) * 180;
   if (state.time < state.skyT) return;
   state.skyT = state.time + DESERT.every + rand(state) * 240;
-  const roll = rand(state), farms = [...state.buildings.values()].filter((b) => b.fields && b.fields.length);
-  if (roll < 0.45 || !farms.length) {
+  const roll=rand(state);
+  const fields=[...state.buildings.values()].some(b=>b.fields?.length);
+  applyWeather(state,roll<.45||!fields?'storm':roll<.75?'locusts':'rain');
+}
+export function applyWeather(state,type){
+  const farms=[...state.buildings.values()].filter(b=>b.fields?.length);
+  if(type!=='locusts'){
+    state.storm=Math.min(state.storm||0,state.time);
+    state.snowUntil=Math.min(state.snowUntil||0,state.time);
+    state.rainUntil=Math.min(state.rainUntil||0,state.time);
+  }
+  if(type==='snow'){
+    state.snowStart=state.time;
+    state.snowUntil=state.time+38;
+    emit(state,{type:'snow'});
+    pushMsg(state,'Snow is falling. Cold air slows spoilage in the granaries.','info');
+  }else if(type==='storm'){
     state.storm = state.time + DESERT.storm; emit(state, { type: 'storm' });
     pushMsg(state, 'A sandstorm rolls in! Bowmen see a third less far and everyone works slower until it passes.', 'warn');
-  } else if (roll < 0.75) {
+  } else if (type==='locusts') {
     let mine = 0; for (const b of farms) for (const f of b.fields) if (rand(state) < DESERT.locusts) { f.g = 0; if (b.owner === PLAYER) mine++; }
     emit(state, { type: 'locusts' }); pushMsg(state, mine ? 'Locusts! The swarm has eaten most of your fields bare. Goats, fish and what lies in the granary are safe.' : 'A swarm of locusts passes over the desert.', mine ? 'bad' : 'warn');
   } else {
