@@ -9,6 +9,7 @@ export const ACTIONS = [
   ['photo', 'Photo mode', 'p', 'Camera'],
   ['follow','Follow selected units','c','Camera'],
   ['map', 'Expand tactical map', 'v', 'Camera'], ['layer', 'Next tactical layer', 'o', 'Camera'],
+  ['unqueue','Clear queued orders','Backspace','Soldiers'],
   ['amove', 'Attack-move', 'g', 'Soldiers'], ['stop', 'Stop', 't', 'Soldiers'], ['hold', 'Hold ground', 'h', 'Soldiers'], ['army', 'Select all soldiers', 'z', 'Soldiers'],
   ['turn', 'Turn the building', 'e', 'Building'], ['demolish', 'Demolish tool', 'x', 'Building'], ['tab', 'Next build tab', 'Tab', 'Building'],
   ['pause', 'Pause', ' ', 'Game'], ['speed1', 'Speed 1×', 'F1', 'Game'], ['speed2', 'Speed 2×', 'F2', 'Game'], ['speed4', 'Speed 4×', 'F3', 'Game'],

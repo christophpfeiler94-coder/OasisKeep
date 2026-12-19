@@ -64,7 +64,7 @@ function standDown(s,a,b) {
       u.wave=0; u.tko=undefined; u.role='';
     }
   }
-  stopUnits(s,halt);
+  stopUnits(s,halt,true); // stand down, then continue any non-hostile waypoints
   for (const [o,ids] of walkHome) {
     const ai=s.ais[o], point=s.mil.lord?.[o]?.spawn || s.lords[o];
     for (const id of ids) if (!ai.home.includes(id)) ai.home.push(id);

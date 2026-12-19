@@ -2218,6 +2218,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     get scenery() { return { ruinSites, cliffSites, duneSites }; },
     pan(right, fwd) { cam.x += Math.cos(cam.yaw) * right - Math.sin(cam.yaw) * fwd; cam.y += -Math.sin(cam.yaw) * right - Math.cos(cam.yaw) * fwd; },
     lookAt(x, y) { cam.x = x; cam.y = y; },
+    projectGround(x,y,out){return toScreen(x,terrain.gradeAt(x,y)+.12,y,out);},
     toScreen(x, y, h = 0) { // tile coords -> client pixels (play-testing / tutorials)
       const v = new THREE.Vector3(x, h, y).project(camera), r = canvas.getBoundingClientRect();
       return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height, visible: v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 };

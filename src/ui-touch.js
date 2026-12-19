@@ -10,6 +10,7 @@ const glyphs={
   select:'M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5M9 9h6v6H9z',
   army:'M6 4v3M3 7l3-3 3 3M6 7v11m6-11V3m-3 3 3-3 3 3m-3 2v13m6-17v3m-3 0 3-3 3 3m-3 0v11M3 14h18',
   line:'M3 8h4v4H3zm7 0h4v4h-4zm7 0h4v4h-4zM3 17h18m-18-2v4m18-4v4',
+  queue:'M8 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M8 6h9a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h10m-3-3 3 3-3 3',
   clear:'M5 5l14 14m0-14L5 19',
   rotate:'M20 6v6h-6m6 0a8 8 0 1 0-3 6',
   place:'M3 12l6 6L21 5',
@@ -34,7 +35,8 @@ export function touchOrders(app,canvas,controls){
   const bar=document.createElement('div');
   bar.id='touchBar';bar.className='hidden';bar.setAttribute('role','group');
   bar.setAttribute('aria-label','Touch controls');hud.append(bar);
-  let on=false,hidden=false,key='',tool='',demo=null;
+  let on=false,hidden=false,key='',tool='',demo=null,queuedSelection=null;
+  const queueing=()=>on&&queuedSelection===app.sel.units;
   const R=app.R,owned=()=>controls.soldiers().length>0;
   const focused=()=>app.state.buildings.get(app.sel.building);
 
@@ -56,6 +58,7 @@ export function touchOrders(app,canvas,controls){
       if(ids.length)app.select(ids,0);
       else app.ui.toast('You have no soldiers yet.','info');
     }else if(action==='clear')app.select(null,0);
+    else if(action==='queue')queuedSelection=queueing()?null:app.sel.units;
     else if(action==='follow')controls.follow();
     else if(action==='rotate'&&mode==='build')controls.rotate();
     else if(action==='place'&&mode==='build')controls.place();
@@ -80,6 +83,7 @@ export function touchOrders(app,canvas,controls){
     if(!on)return;
     const s=app.state,mode=app.mode.kind;
     const command=app.sel.units.size&&owned(),building=focused();
+    if(!command||!queueing())queuedSelection=null;
     const selected=!!(app.sel.units.size||building),coop=!!app.net.battle?.coop;
     const canRally=building?.owner===PLAYER&&RALLY_BUILDINGS[building.type];
     const canAim=building?.owner===PLAYER&&building.treb;
@@ -88,7 +92,7 @@ export function touchOrders(app,canvas,controls){
     }
     if(demo&&s.buildings.get(demo.id)!==demo)previewRemoval(null);
     const plan=controls.plan(),count=plan?.drag?plan.count:+!!plan?.ok;
-    const id=[mode,app.mode.type,command,selected,!!canRally,!!canAim,coop,tool,hidden,controls.following(),count,!!demo,
+    const id=[mode,app.mode.type,command,selected,!!canRally,!!canAim,coop,tool,hidden,queueing(),controls.following(),count,!!demo,
       app.replay?.active,app.ui.atlas.expanded].join('|');
     if(key===id)return;
     key=id;
@@ -120,6 +124,7 @@ export function touchOrders(app,canvas,controls){
       button('box','Select','select');
       if(command){
         button('line','Line');
+        button('queue','Queue','queue',queueing());
         button('follow','Follow','follow',controls.following());
       }else if(!selected)button('army','Army');
       if(canAim)button('aim','Aim','follow');
@@ -132,7 +137,7 @@ export function touchOrders(app,canvas,controls){
   }
   function enable(value){
     if(on===value)return;
-    on=value;key='';hidden=false;
+    on=value;key='';hidden=false;queuedSelection=null;
     hud.classList.remove('folded');
     document.documentElement.classList.toggle('touch-play',on);
     if(!on){bar.classList.add('hidden');reset();}
@@ -226,5 +231,5 @@ export function touchOrders(app,canvas,controls){
   },{passive:false});
   canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&on)enable(false);});
   enable(matchMedia('(pointer: coarse)').matches);
-  return {redraw,reset,get active(){return on;}};
+  return {redraw,reset,get active(){return on;},get queueing(){return queueing();}};
 }

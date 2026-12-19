@@ -369,6 +369,9 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 
 /* Touch orders remain above the active dock and leave the map available
    for camera gestures. Mouse-only layouts keep their full command palette. */
+#orderRoute{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#orderRoute text{font:700 12px var(--sans)}
+body.photographing #orderRoute{display:none}
 canvas#view{touch-action:none;-webkit-touch-callout:none;user-select:none}
 #combat .battleTabs{display:none}
 #touchBar{

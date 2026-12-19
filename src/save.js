@@ -2,6 +2,7 @@
 import { readZip } from './zip.js';
 import { MAP_W, MAP_H, BUILDINGS, UNITS } from './defs.js';
 import { readRules } from './mods.js';
+import { validQueue } from './waypoints.js';
 // The state is plain data (objects, arrays, Maps, Sets and typed arrays), so it is encoded generically: an object
 // met twice (state.ai is also state.ais[1]) is written once and referenced, typed arrays go as base64, and the whole
 // thing is gzipped. Slots: 'auto' (written by the game every few minutes and when the tab is hidden) and three of the
@@ -205,6 +206,7 @@ async function unpack(data, meta) {
         typeof item[key]!=='string'||!Object.hasOwn(catalog,item[key]))invalid();
     }
   }
+  if(!validQueue(state))invalid();
   if(state.mod)state.mod=readRules(state.mod);
   state.events = [];
   // Preserve navVersion. A synthetic change here makes troops retry blocked

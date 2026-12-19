@@ -17,7 +17,7 @@ import { BUILDINGS, UNITS, RESOURCES, LATE_RESOURCES, PRICES, PLAYER, TERRAIN, M
 // what each troop is good for (the counter triangle in defs.js DAMAGE_VS)
 const UNIT_TIPS = { engineer: 'crews engines or raises ladders and digs mines at enemy walls. Choose a method, then right-click a fortification.', slave: 'digs irrigation canals near where you post him · right-click an enemy wooden building: he runs there with a torch, sets it on fire and goes on to the next', archer: 'beats swordsmen', spearman: 'beats archers and siege engines', swordsman: 'beats spearmen', hakim: 'heals the most wounded soldiers near him · keep him behind the line', dervish: 'whirls when friends are hurt: heals everyone around him a little and they take 15% less damage for a few seconds · unarmed', halberdier: 'stops riders and war elephants · weak to arrows', horsearcher: 'rides away from blades between shots · beats slow foot soldiers, loses to archers and camel knights', camelknight: 'rides down archers and horse archers · keep it away from halberds', warelephant: 'tramples formations and batters gates · arrows barely scratch it · pikes and halberds bring it down · needs the Ark Citadel', ram: 'breaks gates and walls · crew of 4 engineers', catapult: 'smashes walls from afar, or right-click soldiers to shoot at them · crew of 2 engineers', siegetower: 'foot soldiers climb over the wall it docks on, once its bridge is down (6 s) · crew of 4 engineers', trebuchet: 'out-ranges towers, smashes walls and shoots at soldiers you right-click · crew of 3 engineers' };
 import { storeCap, storeUsed, lordColor, canPlace, rlvl, isHuman } from './core.js';
-import { soundHorn, removeBuilding, setTax, setRations, trade, recruit, setStance, setFormation, stopUnits, disband, mountTrebuchet, unloadHowdahs, setTrebTarget, orderPack, startResearch, cancelResearch, upgradeKeep, repair, repairAll, proclaim, lightPitch, sendCaravan } from './orders.js';
+import { cancelQueue, soundHorn, removeBuilding, setTax, setRations, trade, recruit, setStance, setFormation, stopUnits, disband, mountTrebuchet, unloadHowdahs, setTrebTarget, orderPack, startResearch, cancelResearch, upgradeKeep, repair, repairAll, proclaim, lightPitch, sendCaravan } from './orders.js';
 import * as eco from './economy.js';
 import { tradePrice, getPopularityBreakdown } from './economy.js';
 import { getWaveInfo, FORMATIONS, STANCES, RALLY_BUILDINGS, engineersOf, siegeBuilds, HOWDAH } from './military.js';
@@ -724,7 +724,10 @@ export function createUI(app) {
     const follow=el('button','ob',ic('follow')+'<span>Follow</span>');
     follow.title=fillKeys('Follow the selection ({follow}). Pan or press again to release the camera.');
     follow.onclick=()=>{app.input.follow();refresh();};
-    r4.append(amv, stop, horn, follow, unl, pk, refill, ...tools.map(t => t.button), dis);
+    const clearRoute=el('button','ob',ic('stop')+'<span>Clear route</span>');
+    clearRoute.title=fillKeys('Cancel future orders, keep marching to the current target ({unqueue})');
+    clearRoute.onclick=()=>{cancelQueue(S(),ids());refresh();};
+    r4.append(amv, stop, horn, follow, clearRoute, unl, pk, refill, ...tools.map(t => t.button), dis);
     const grp = el('div', 'grp'); g4.appendChild(grp);
     box.append(g1, el('div', 'sep'), g2, el('div', 'sep'), g3, el('div', 'sep'), g4);
     // On touch displays each group gets its own horizontal strip. Keep the
@@ -763,6 +766,9 @@ export function createUI(app) {
         refill.title = 'Request a cart for ' + price + ' stone. Idle engines also collect one stone every 6s within five tiles of a depot.';
         refill.disabled = !price;
       }
+      const count=S().mil.pendingOrders?.filter(job=>job.owner===PLAYER&&job.ids.some(id=>app.sel.units.has(id))).length||0;
+      clearRoute.classList.toggle('hidden',!count);
+      if(count)readiness.textContent+=' · '+count+' queued';
       refill.classList.toggle('hidden', !engines.length);
       for (const { button, mode } of tools) {
         const engineers = troops.filter(u => u.kind === 'engineer' && !u.sj);

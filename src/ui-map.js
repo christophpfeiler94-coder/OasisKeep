@@ -1,3 +1,4 @@
+import { routeSketch, paintRoute } from './ui-waypoints.js';
 import { BUILDINGS, MAP_W, MAP_H, PLAYER } from './defs.js';
 import { lordColor, idx } from './core.js';
 import { LAYERS, tacticalField, terrainColors, oreColor, mapPoint, paintField } from './atlas.js';
@@ -114,6 +115,7 @@ export function createMap(app) {
       ctx.fillStyle=villager?(u.owner===PLAYER?'#edf5ff':'#fae2c1'):lordColor(s,u.owner);
       ctx.fillRect(u.x*k-span/2,u.y*k-span/2,span,span);
     }
+    if(!detailed)paintRoute(ctx,routeSketch(s,app.sel.units),k,pixel);
     for (const id of s.keepId) {
       const b=s.buildings.get(id);
       if(!b)continue;

@@ -42,8 +42,26 @@ try{
     const {checksum}=await import('/src/battle.js');
     window.hash=()=>checksum(app.state);
     op.setTax(s,i?1:-1);op.setRations(s,i?2:1);
+    const {canPlace}=await import('/src/core.js'),k=s.lords[i];
+    for(let dx=-7;dx<=7;dx++)for(let dy=-7;dy<=7;dy++){
+      const x=k.x+dx,y=k.y+dy;
+      if(!canPlace(s,'mercpost',x,y,i).ok)continue;
+      op.placeBuilding(s,'mercpost',x,y,i);
+      op.recruit(s,'archer','merc');
+      op.recruit(s,'archer','merc');
+      return;
+    }
+    throw Error('No mercenary post site');
+  },i));
+  await advance(10);
+  await both((p,i)=>p.evaluate(async i=>{
+    const op=await import('/src/orders.js'),s=app.state;
     const k=s.lords[i],ids=[...s.units.values()].filter(u=>u.owner===i&&u.kind!=='peasant').map(u=>u.id);
+    if(ids.length!==2)throw Error('Missing archers at seat '+i);
+    window.startPos=ids.map(id=>{const u=s.units.get(id);return [id,u.x,u.y];});
     op.orderMove(s,ids,k.x+4,k.y+3,{formation:'square'});
+    op.queueOrder(s,ids,['move',k.x+11,k.y+5,{formation:'line',face:i?1:0,width:4}]);
+    op.queueOrder(s,ids,['amove',k.x+1,k.y+6]);
   },i));
   await host.locator('#minimap').click({modifiers:['Alt','Shift'],position:{x:42,y:40}});
   async function advance(to){
@@ -65,8 +83,14 @@ try{
     }
     assert.deepEqual(reports[0],reports[1]);return reports[0];
   }
+  await advance(17);
+  for(const owners of await both(p=>p.evaluate(()=>app.state.mil.pendingOrders.map(j=>j.owner))))
+    assert.deepEqual([...new Set(owners)].sort(),[0,1]);
   const first=await advance(45);
-  assert.deepEqual(first.signals,[[0,'attack']]);assert.equal(first.commands,6);
+  assert.deepEqual(first.signals,[[0,'attack']]);assert.equal(first.commands,16);
+  for(const moved of await both(p=>p.evaluate(()=>startPos.some(([id,x,y])=>{
+    const u=app.state.units.get(id);return u&&Math.hypot(u.x-x,u.y-y)>1;
+  }))))assert.ok(moved,'Archers should have left the post');
   await guest.evaluate(()=>app.net.setSpeed(0));
   const paused=await advance(65);
   assert.equal(paused.paused,true);

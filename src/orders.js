@@ -1,4 +1,5 @@
 import { validOrder } from './commands.js';
+import { appendOrder, dropOrders } from './waypoints.js';
 import { logOrder, readOnly } from './journal.js';
 import * as diplomacy from './diplomacy.js';
 import * as town from './town.js';
@@ -31,6 +32,8 @@ const RUN = {
   unbridge(s, id) { const b = house(s, id); if (b) core.removeBridge(s, b); },
   move(s, l, x, y, o) { const p = o && typeof o === 'object' ? o : {}, q = {}; if (has(mil.FORMATIONS, p.formation)) q.formation = p.formation; if (Number.isFinite(p.face)) q.face = p.face; if (Number.isFinite(p.width)) q.width = Math.min(180, p.width); if(p.single)q.single=true; mil.orderMove(s, mine(s, l), num(x), num(y), q); },
   amove(s, l, x, y) { mil.orderAttackMove(s, mine(s, l), num(x), num(y)); },
+  queue(s, l, cmd) { return appendOrder(s,mine(s,l),cmd); },
+  unqueue(s,l) { dropOrders(s,mine(s,l)); },
   attack(s, l, id) { const t = s.units.get(id) || s.buildings.get(id); if (t && core.foe(s, PLAYER, t.owner)) mil.orderAttack(s, mine(s, l), id); },
   board(s, l, id) { const e = s.units.get(id); return e && e.owner === PLAYER ? mil.orderBoard(s, mine(s, l), id) : null; },
   sap(s, l, mode) { return siege.setSapper(s, mine(s, l), mode); },
@@ -98,6 +101,12 @@ export const removeBuilding = (s, id) => go(s,['raze', id], OK, () => core.remov
 export const removeBridge = (s, b) => go(s,['unbridge', b.id], OK, () => core.removeBridge(s, b));
 export const orderMove = (s, ids, x, y, o) => go(s,['move', pack(ids), r2(x), r2(y), ...(o ? [{ ...o, face: o.face == null ? undefined : r2(o.face), width: o.width == null ? undefined : r2(o.width) }] : [])], undefined, () => mil.orderMove(s, ids, x, y, o));
 export const orderAttackMove = (s, ids, x, y) => go(s,['amove', pack(ids), r2(x), r2(y)], undefined, () => mil.orderAttackMove(s, ids, x, y));
+export function queueOrder(s,ids,cmd) {
+  const order=['queue',pack(ids),cmd];
+  if(!validOrder(order))return {ok:false,sent:0,cannot:[],reason:'Invalid waypoint.'};
+  return go(s,order,{ok:true,sent:ids.length,cannot:[]},()=>appendOrder(s,ids,cmd));
+}
+export const cancelQueue = (s, ids) => go(s,['unqueue',pack(ids)],undefined,()=>dropOrders(s,ids));
 export const orderAttack = (s, ids, t) => go(s,['attack', pack(ids), t], { sent: ids.length, cannot: [] }, () => mil.orderAttack(s, ids, t));
 export const orderBoard = (s, ids, t) => go(s,['board', pack(ids), t], OK, () => mil.orderBoard(s, ids, t));
 export const setSapper = (s, ids, mode) => go(s,['sap', pack(ids), mode], OK, () => siege.setSapper(s, ids, mode));

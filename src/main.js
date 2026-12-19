@@ -274,6 +274,7 @@ async function boot() {
     if(pace || s.over)app.planner.frame(s);
     guard('input', () => app.photo.active ? app.photo.frame(real) : app.input.frame(real));
     guard('render', () => R.frame(s, !pace || s.over ? 0 : real * Math.min(2, pace), real, app.replay.active ? app.replay.fraction : online ? app.net.battle.acc : acc));
+    guard('routes',app.input.drawRoutes);
     uiT += real; if (uiT > 0.15) { uiT = 0; guard('ui', () => { app.ui.update(); app.menu.updateHUD(); app.audio.frame(s, R.cam, s.over ? 0 : pace); app.lord.tick(s); }); }
     frames++; fpsT += elapsed;
     if (fpsT >= 1) { app.fps = frames / fpsT; app.ui.setFps(`${Math.round(app.fps)} fps · ${+R.pixelRatio.toFixed(3)}× · sim ${(simMs / frames).toFixed(1)} ms${R.lowQuality ? ' · low quality' : ''}`); frames = 0; fpsT = 0; simMs = 0; }

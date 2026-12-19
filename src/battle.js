@@ -14,6 +14,14 @@ export function checksum(s){
     put(u.owner);put(u.tu);put(u.ou);put(u.ob);put(u.board);put(u.amove);
     put(u.dx*1e4);put(u.dy*1e4);put(u.morale*1e3);put(u.xp);
   }
+  for(const job of s.mil.pendingOrders||[]){
+    const [type,x,y,o]=job.cmd;
+    put(job.owner);put(job.ids.length);
+    for(const id of job.ids)put(id);
+    label(type);put(type==='attack'?x:x*1e4);put(y*1e4);
+    label(o?.formation);put(o?.face==null?-1:o.face*1e4);put(o?.width*1e4);put(o?.single);
+    put(job.readyAt*1e3);
+  }
   for(const b of s.buildings.values()){
     label(b.type);put(b.x);put(b.y);put(b.stage);put(b.pressure);put(b.works*1e5);put(b.stored*1e3);
   }

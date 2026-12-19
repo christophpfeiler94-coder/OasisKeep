@@ -1,3 +1,4 @@
+import { routeDisplay } from './ui-waypoints.js';
 import { sitePreview } from './ui-town.js';
 import { pursuit } from './feedback.js';
 import { touchOrders } from './ui-touch.js';
@@ -5,7 +6,7 @@ import { touchOrders } from './ui-touch.js';
 import { keyOf, isKey, anyKey, norm } from './keys.js';
 import { BUILDINGS, UNITS, PLAYER, STORES, TOWERS, GARRISON } from './defs.js';
 import { canPlace, findPath, stockpileLoss } from './core.js';
-import { placeBuilding, removeBuilding, removeBridge, orderMove, orderAttack, setRally, stopUnits, setStance, orderAttackMove, orderBoard, setTrebTarget } from './orders.js';
+import { queueOrder, cancelQueue, placeBuilding, removeBuilding, removeBridge, orderMove, orderAttack, setRally, stopUnits, setStance, orderAttackMove, orderBoard, setTrebTarget } from './orders.js';
 import { previewFormation, RALLY_BUILDINGS } from './military.js';
 import { FLAMMABLE } from './realm.js';
 import { footprintOrigin, wallLineTiles, planSingle, planDrag, isSoldier, canDemolish, costText } from './ui-logic.js';
@@ -96,15 +97,22 @@ export function attachInput(app, canvas) {
   }
   // world-edge rule: a click out in the void past the edge of the map snaps to the nearest point on the map
   const onMap = (s, g) => (g ? { x: Math.max(0.5, Math.min(s.map.w - 0.5, g.x)), y: Math.max(0.5, Math.min(s.map.h - 0.5, g.y)) } : g);
-  function attackUnit(s, ids, foe) { // soldiers fight it, catapults and trebuchets shoot at it; rams and siege towers can't
-    const r = orderAttack(s, ids, foe.id) || { sent: 0, cannot: [] };
+  function enqueue(s,ids,cmd) {
+    const result=queueOrder(s,ids,cmd);
+    if(result.reason)app.ui.toast(result.reason,'info');
+    if(result.sent)app.ui.selectionChanged();
+    return result;
+  }
+  function attackTarget(s,ids,foe,queued) {
+    const r = (queued?enqueue(s,ids,['attack',foe.id]):orderAttack(s, ids, foe.id)) || { sent: 0, cannot: [] };
     if (r.cannot.length) app.ui.toast(r.cannot.every((k) => UNITS[k].siege) ? 'Rams and siege towers cannot fight soldiers: point them at a wall or a building' : 'Some of them cannot fight', 'info');
-    if (r.sent) { R.marker(foe.x, foe.y, 1); app.audio.ack('attack'); }
+    if (r.sent) { R.marker(foe.x+(foe.w||0)/2, foe.y+(foe.h||0)/2, 1); app.audio.ack('attack'); }
   }
   const torchHint = (s, ids, b) => { if (!FLAMMABLE.has(b.type) && ids.every((id) => UNITS[(s.units.get(id) || {}).kind]?.torch)) app.ui.toast('Stone does not burn: send your torches against wooden buildings (houses, workshops, farms, stores)', 'info'); };
   function rightClick(e) {
     if (app.mode.kind !== 'select') { app.setMode({ kind: 'select' }); return; }
     const ids = soldiers(), s = S();
+    const queued=e.shiftKey||touch.queueing;
     const sb = app.sel.building && s.buildings.get(app.sel.building);
     if (!ids.length && sb && sb.owner === PLAYER && sb.treb) { // a tower trebuchet: right-click an enemy, a building or the ground to aim it
       const fu = R.pickUnit(s, e.clientX, e.clientY, (u) => s.team[u.owner] !== s.team[PLAYER]);
@@ -122,17 +130,18 @@ export function attachInput(app, canvas) {
     }
     if (!ids.length) { if (app.sel.units.size || app.sel.building) app.select(null, 0); return; }
     const foe = R.pickUnit(s, e.clientX, e.clientY, (u) => s.team[u.owner] !== s.team[PLAYER]);
-    if (foe) { attackUnit(s, ids, foe); return; }
+    if (foe) { attackTarget(s,ids,foe,queued); return; }
     // archers + one of your war elephants: up to 3 climb into its howdah; the rest of the selection follows it
     const mount = ids.some((id) => (s.units.get(id) || {}).kind === 'archer') && R.pickUnit(s, e.clientX, e.clientY, (u) => u.owner === PLAYER && u.kind === 'warelephant' && !ids.includes(u.id));
     if (mount) {
       const r = orderBoard(s, ids, mount.id); if (!r.ok) { app.ui.toast(r.reason); return; }
+      if(!r.ids){app.audio.ack('move');return;} // a network order awaits the next turn
       const rest = ids.filter((id) => !r.ids.includes(id)); if (rest.length) orderMove(s, rest, mount.x, mount.y);
       R.marker(mount.x, mount.y, 0); app.audio.ack('move');
       app.ui.toast(`${r.n} archer${r.n === 1 ? '' : 's'} climb${r.n === 1 ? 's' : ''} into the howdah${r.left ? ` (it holds 3; ${r.left} follow on foot)` : ''}`, 'info'); return;
     }
     const b = R.pickBuilding(s, e.clientX, e.clientY);
-    if (b && s.team[b.owner] !== s.team[PLAYER]) { torchHint(s, ids, b); orderAttack(s, ids, b.id); R.marker(b.x + b.w / 2, b.y + b.h / 2, 1); app.audio.ack('attack'); return; }
+    if (b && s.team[b.owner] !== s.team[PLAYER]) { torchHint(s, ids, b); attackTarget(s,ids,b,queued); return; }
     const g = onMap(s, R.pickGround(e.clientX, e.clientY)); if (!g) return;
     const tw = b && b.owner === PLAYER && GARRISON[b.type], wl = b && b.type === 'wall';
     const x = tw ? b.x + b.w / 2 : wl ? b.x + 0.5 : g.x, y = tw ? b.y + b.h / 2 : wl ? b.y + 0.5 : g.y;
@@ -141,19 +150,24 @@ export function attachInput(app, canvas) {
       const u = s.units.get(ids[0]);
       if (u && !findPath(s, u.x, u.y, x, y, { owner: PLAYER, climb: true, adjacent: false })) { app.ui.toast('No way up — build stairs against this wall, or reach it from a tower or gatehouse'); return; }
     }
-    orderMove(s, ids, x, y); R.marker(x, y, 0); app.audio.ack(tw || wl ? 'walls' : 'move');
+    if(queued){if(!enqueue(s,ids,['move',x,y]).sent)return;}
+    else orderMove(s,ids,x,y);
+    R.marker(x, y, 0); app.audio.ack(tw || wl ? 'walls' : 'move');
   }
 
   // attack-move (G, then click): march there, fighting every enemy met on the way; clicking an enemy attacks it
-  function attackMoveAt(cx, cy) {
+  function attackMoveAt(cx, cy, shift=false) {
+    const queued=shift||app.mode.queue||touch.queueing;
     const s = S(), ids = soldiers(); app.setMode({ kind: 'select' });
     if (!ids.length) return;
     const foe = R.pickUnit(s, cx, cy, (u) => s.team[u.owner] !== s.team[PLAYER]);
-    if (foe) { attackUnit(s, ids, foe); return; }
+    if (foe) { attackTarget(s,ids,foe,queued); return; }
     const b = R.pickBuilding(s, cx, cy);
-    if (b && s.team[b.owner] !== s.team[PLAYER]) { orderAttack(s, ids, b.id); R.marker(b.x + b.w / 2, b.y + b.h / 2, 1); app.audio.ack('attack'); return; }
+    if (b && s.team[b.owner] !== s.team[PLAYER]) { attackTarget(s,ids,b,queued); return; }
     const g = onMap(s, R.pickGround(cx, cy)); if (!g) return;
-    orderAttackMove(s, ids, g.x, g.y); R.marker(g.x, g.y, 1); app.audio.ack('attack');
+    if(queued){if(!enqueue(s,ids,['amove',g.x,g.y]).sent)return;}
+    else orderAttackMove(s,ids,g.x,g.y);
+    R.marker(g.x, g.y, 1); app.audio.ack('attack');
   }
   // Rome: Total War style: right-drag with soldiers selected draws the front line; they face away from the camera side
   let fdrag = null; // {a:{x,y}, b, face, width}
@@ -172,7 +186,9 @@ export function attachInput(app, canvas) {
     if(!f?.moved||!f.width){if(click)rightClick(click);return;}
     const ids=soldiers(),mx=(f.a.x+f.b.x)/2,my=(f.a.y+f.b.y)/2;
     if(!ids.length)return;
-    orderMove(S(),ids,mx,my,{face:f.face,width:f.width});
+    const options={face:f.face,width:f.width};
+    if(click?.shiftKey||touch.queueing){if(!enqueue(S(),ids,['move',mx,my,options]).sent)return;}
+    else orderMove(S(),ids,mx,my,options);
     R.marker(mx,my,0);app.audio.ack('move');
   }
   function drawBox(a,b){
@@ -243,7 +259,7 @@ export function attachInput(app, canvas) {
         const g = R.pickGround(e.clientX, e.clientY), def = BUILDINGS[m.type];
         if (g && def.drag) { left.tile = footprintOrigin(def, g.x, g.y); refreshGhost(true); } else { refreshGhost(true); commitBuild(); left = null; }
       } else if (m.kind === 'demolish') demolishAt(e.clientX, e.clientY, false);
-      else if (m.kind === 'amove') { attackMoveAt(e.clientX, e.clientY); left = null; }
+      else if (m.kind === 'amove') { attackMoveAt(e.clientX, e.clientY,e.shiftKey); left = null; }
     } else if (e.button === 2 && app.mode.kind === 'select' && soldiers().length) { const g = R.pickGround(e.clientX, e.clientY); fdrag = g ? { a: g, sx: e.clientX, sy: e.clientY, moved: false } : null; if (!g) pan = { x: e.clientX, y: e.clientY, moved: false, button: 2 }; }
     else if (e.button === 1 || e.button === 2) { pan = { x: e.clientX, y: e.clientY, moved: false, button: e.button }; }
     e.preventDefault();
@@ -361,9 +377,14 @@ export function attachInput(app, canvas) {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Tab'].includes(k) || anyKey(k)) e.preventDefault(); // only in the game: menus keep Tab, Space and the arrows
     // soldiers selected: attack-move, stop, hold ground (keys.js; the defaults are G, T and H)
     const cmd = app.mode.kind === 'select' || app.mode.kind === 'amove' ? soldiers() : [];
+    if (cmd.length && is('unqueue')&&!e.target?.closest?.('input,textarea,select,[contenteditable]')) {
+      e.preventDefault();
+      if(!e.repeat){cancelQueue(S(),cmd);app.ui.selectionChanged();app.ui.toast('Route cleared. Current order retained.','info');}
+      return;
+    }
     if (cmd.length && (is('amove') || is('stop') || is('hold'))) {
       e.preventDefault(); if (e.repeat) return;
-      if (is('amove')) { app.setMode({ kind: 'amove' }); return; }
+      if (is('amove')) { app.setMode({ kind: 'amove',queue:e.shiftKey }); return; }
       if (is('stop')) { app.setMode({ kind: 'select' }); stopUnits(S(), cmd); app.audio.ack('move'); app.ui.toast('Stop: they hold where they stand', 'info'); app.ui.selectionChanged(); return; }
       setStance(S(), cmd, 'hold'); stopUnits(S(), cmd); app.audio.ack('move'); app.ui.toast('Hold ground: they will not leave their spot', 'info'); app.ui.selectionChanged(); return;
     }
@@ -386,6 +407,7 @@ export function attachInput(app, canvas) {
 
   let ghostT = 0;
   return {
+    drawRoutes:routeDisplay(app,canvas),
     get touch(){return touch.active;},
     follow,stopFollowing:chase.stop,get following(){return chase.active;},
     frame(dt) { // real-time dt

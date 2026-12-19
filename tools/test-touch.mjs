@@ -20,6 +20,7 @@ try{
   const tap=([x,y])=>page.touchscreen.tap(x,y);
   const state=()=>page.evaluate(()=>{
     app.input.frame(.016);
+    app.input.drawRoutes();
     return {selected:[...app.sel.units],orders:s.journal.orders.map(o=>o[2]),wood:s.res.wood,
       mode:app.mode.kind,cam:{...app.R.cam},preview:document.getElementById('hint').textContent};
   });
@@ -45,7 +46,10 @@ try{
   await page.screenshot();
   await tap(setup.archer);
   assert.deepEqual((await state()).selected,setup.ids.slice(0,1));
-  await tap(setup.archer);
+  // The first HUD rebuild can exceed the double-tap window on a software
+  // renderer under load. Dispatch the pair back to back with the HUD ready.
+  await page.screenshot();
+  await tap(setup.archer);await tap(setup.archer);
   assert.deepEqual((await state()).selected,setup.ids.slice(0,2));
   await use('box');
   await drag([318,273],[596,396]);
@@ -134,7 +138,23 @@ try{
   await page.locator('#closePhoto').tap();
   assert.equal(await page.evaluate(()=>app.photo.active),false);
   assert.equal((await state()).orders.length,roads.orders.length);
-  await page.evaluate(()=>app.select([...s.units.keys()].slice(0,3),0));
+  await page.evaluate(()=>{
+    app.select([...s.units.keys()].slice(0,3),0);
+    Object.assign(app.R.cam,{x:64,y:64,yaw:0,pitch:.93,dist:20});
+    app.R.frame(s,0,.01);
+  });
+  await state();
+  await use('queue');
+  await tap([541,176]);
+  await use('line');
+  await drag([290,219],[503,278]);
+  const queued=await state();
+  assert.deepEqual(queued.orders.slice(-2).map(o=>[o[0],o[2][0]]),[['queue','move'],['queue','move']]);
+  assert.ok(queued.orders.at(-1)[2][3].width>2,JSON.stringify(queued.orders.at(-1)));
+  assert.equal(await button('queue').getAttribute('aria-pressed'),'true');
+  assert.deepEqual(await page.locator('#orderRoute text:visible').allTextContents(),['1','2']);
+  await use('queue');
+  assert.equal(await button('queue').getAttribute('aria-pressed'),'false');
   for(const [width,height] of [[390,844],[844,390],[335,620],[1024,768]]){
     await page.setViewportSize({width,height});
     await page.evaluate(()=>{app.ui.update();app.input.frame(.016);});
@@ -154,6 +174,26 @@ try{
       assert.ok(bounds.every(Boolean),`${width} ${tab} layout ${bounds}`);
     }
   }
+  await page.getByRole('button',{name:'Clear route',exact:true}).tap();
+  assert.equal((await state()).orders.at(-1)[0],'unqueue');
+  assert.ok(await page.locator('#orderRoute').isHidden());
+  await page.setViewportSize({width:1120,height:760});
+  await page.evaluate(()=>{app.R.resize();app.R.frame(s,0,.01);});
+  await page.keyboard.down('Shift');
+  await page.mouse.click(395,185,{button:'right'});
+  await page.mouse.move(473,212);await page.mouse.down({button:'right'});
+  await page.mouse.move(630,210,{steps:5});await page.mouse.up({button:'right'});
+  await page.keyboard.press('g');await page.keyboard.up('Shift');
+  await page.mouse.click(708,296);
+  const desktop=await state();
+  assert.deepEqual(desktop.orders.slice(-3).map(o=>[o[0],o[2]?.[0]]),
+    [['queue','move'],['queue','move'],['queue','amove']]);
+  assert.ok(await page.locator('#orderRoute').isVisible());
+  if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/orders.png'});
+  await page.keyboard.press('Backspace');
+  assert.equal((await state()).orders.at(-1)[0],'unqueue');
+  assert.ok(await page.locator('#orderRoute').isHidden());
+  console.log('Touch and mouse waypoint controls, overlays, attack-move and clearing tested');
   assert.deepEqual(errors,[]);
   console.log('Photo controls and all four combat tabs tested in four viewport sizes');
 }finally{await b.close();await host.close();}

@@ -1,3 +1,4 @@
+import { advanceOrders, dropOrders } from './waypoints.js';
 import { components } from './planning.js';
 import { plannedPath as findPath, anticipate, preparedComponents } from './planner.js';
 import { readySite } from './civilizations.js';
@@ -1245,6 +1246,7 @@ export function stepMilitary(state, dt) {
   const mil = ensureMil(state);
   mil.budget = PATH_BUDGET;
   landProjectiles(state, mil);
+  advanceOrders(state,issueWaypoint);
   buildGrid(state);
   shockLine(state, G.sold, NB);
   mil.lineTick = ((mil.lineTick || 0) + 1) % 4;
@@ -1550,10 +1552,16 @@ function formationSlots(n, form, width) {
   return out;
 }
 // opts: { formation, face (radians, direction the front looks), width (front width in tiles), single }
-export function orderMove(state, unitIds, x, y, opts = {}) {
+function issueWaypoint(state,ids,[type,x,y,options]) {
+  if(type==='attack')orderAttack(state,ids,x,true);
+  else if(type==='amove')orderAttackMove(state,ids,x,y,true);
+  else orderMove(state,ids,x,y,options,true);
+}
+export function orderMove(state, unitIds, x, y, opts = {}, queued = false) {
   ensureMil(state);
   const units = militaryUnits(state, unitIds); if (!units.length) return;
   if (!(x === x) || !(y === y)) return;
+  if(!queued)dropOrders(state,unitIds);
   x = Math.min(MAP_W - 0.01, Math.max(0, x)); y = Math.min(MAP_H - 0.01, Math.max(0, y));
   const owner = units[0].owner, tx = Math.floor(x), ty = Math.floor(y);
   const slots = [], used = new Set();
@@ -1694,8 +1702,8 @@ export function previewFormation(state, unitIds, x, y, opts = {}) {
   return planFormation(state, units, x, y, form, opts.face, opts.width || 0).world;
 }
 // attack-move: a move order on which they fight every enemy that comes within reach, then march on
-export function orderAttackMove(state, unitIds, x, y) {
-  orderMove(state, unitIds, x, y);
+export function orderAttackMove(state, unitIds, x, y, queued = false) {
+  orderMove(state, unitIds, x, y, {}, queued);
   for (const u of militaryUnits(state, unitIds)) if (u.ord === MOVE) u.amove = true;
 }
 // stances: aggressive (chase far), defensive (default: answer nearby threats), hold (never leave the spot)
@@ -1716,16 +1724,21 @@ export function soundHorn(state, ids) {
   }
   return rallied ? { ok: true, rallied } : { ok: false, reason: 'These soldiers are still recovering from the last rally.' };
 }
-export function stopUnits(state, unitIds) { for (const u of militaryUnits(state, unitIds)) holdHere(u); }
-export function orderAttack(state, unitIds, targetId) {
+export function stopUnits(state, unitIds, preserveRoute = false) {
+  if(!preserveRoute)dropOrders(state,unitIds);
+  for (const u of militaryUnits(state, unitIds)) holdHere(u);
+}
+export function orderAttack(state, unitIds, targetId, queued = false) {
   ensureMil(state);
   const units = militaryUnits(state, unitIds); if (!units.length) return;
   const tu = state.units.get(targetId), tb = tu ? null : state.buildings.get(targetId);
   if (!tu && !tb) return;
   let i = 0; const cannot = []; // engines that can't fight soldiers keep the order they had
+  const replace=!queued&&state.mil.pendingOrders?.length?[]:null;
   for (const u of units) {
     if (!foe(state, (tu || tb).owner, u.owner)) continue;
     if (tu && !UNITS[u.kind].dmg && !SIEGE_SHOT[u.kind]) { cannot.push(u.kind); continue; }
+    if(replace)replace.push(u.id);
     clearOrders(u); u.repT = state.time + (i++ % 10) * 0.01;
     if (tu) { u.ord = ATKU; u.ou = tu.id; u.tu = tu.id; }
     else if (climbs(u) && tb.ladder?.owner === u.owner && u.sapper !== 'tunnel') {
@@ -1738,6 +1751,7 @@ export function orderAttack(state, unitIds, targetId) {
     else { u.ord = ATKB; u.ob = tb.id; }
     u.hx = u.x; u.hy = u.y;
   }
+  if(replace?.length)dropOrders(state,replace);
   return { sent: i, cannot };
 }
 // assembly point for units made at a barracks / mercenary post / siege workshop

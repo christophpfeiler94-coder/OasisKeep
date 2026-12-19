@@ -28,6 +28,16 @@ function target(o){
   return fields(o,['unit']) && id(o.unit) || fields(o,['b']) && id(o.b)
     || fields(o,['x','y']) && xy(o.x,o.y);
 }
+// A waypoint has a single destination and no nested selection. Never
+// recurse into an arbitrary command supplied by a peer or a replay.
+export function validWaypoint(b){
+  if(!Array.isArray(b))return false;
+  const [name,x,y,options]=b;
+  if(name==='attack')return b.length===2&&id(x);
+  if(!xy(x,y))return false;
+  if(name==='amove')return b.length===3;
+  return name==='move'&&(b.length===3||b.length===4&&formation(options));
+}
 export function validOrder(cmd){
   if(!Array.isArray(cmd)||!token(cmd[0])||cmd.length>5)return false;
   const [name,a,b,c,d]=cmd,n=cmd.length;
@@ -36,6 +46,8 @@ export function validOrder(cmd){
       b.every(x=>Number.isInteger(x)&&x>=0&&x<128)&&Number.isInteger(c)&&Math.abs(c)<1000;
     case 'move':return (n===4||n===5&&formation(d))&&packed(a)&&xy(b,c);
     case 'amove':return n===4&&packed(a)&&xy(b,c);
+    case 'queue':return n===3&&packed(a)&&a.length>0&&validWaypoint(b);
+    case 'unqueue':return n===2&&packed(a);
     case 'attack':case 'board':return n===3&&packed(a)&&id(b);
     case 'sap':case 'stance':case 'form':return n===3&&packed(a)&&token(b);
     case 'pack':return n===3&&packed(a)&&(b===1||b===0);

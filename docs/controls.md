@@ -12,6 +12,9 @@ Press **?** in the top bar to see the in-game guide. Custom key bindings appear 
 | Select a group | Drag a box | Choose **Select** and draw a box |
 | Add or remove a soldier | Shift-click | Choose **Select** and tap the soldier |
 | Select all troops | Z | Tap **Army** with nothing selected |
+| Add to a route | Shift + right-click, Shift + right-drag or Shift + G then click | Toggle **Queue** and tap destinations or use **Line** |
+| Clear future orders | Backspace | **Orders** → **Clear route** |
+| Halt and clear the whole route | T | **Orders** → **Stop** |
 | Move or attack | Right-click ground or an enemy | Tap ground or an enemy |
 | Set rank width and facing | Right-drag | **Line**, then drag, or hold and drag |
 | Follow the selection | C | **Follow** |
@@ -22,6 +25,12 @@ Press **?** in the top bar to see the in-game guide. Custom key bindings appear 
 | Signal teammates | Alt-click to gather, add Shift for attack or Ctrl for defence | **Ping**, choose a signal and tap the map |
 | Show the large map | V | Expand the minimap |
 | Leave a command | Esc | **Cancel**, **Done** or **Clear** |
+
+## Planning a march
+
+Select soldiers to see their route on the ground and tactical map. A small dot marks the current destination. Numbered marks show upcoming orders, green for movement and red for attacks or attack-moves. Each soldier can have up to 12 future orders. The lines show the sequence of objectives. Soldiers find their own way around walls and water.
+
+Groups regroup at each stop and give stragglers a moment to catch up. They skip defeated targets and honour truces. A new direct order replaces the selected soldiers' route. Other soldiers keep theirs. On touch, turn **Queue** off to resume direct orders.
 
 ## Building by touch
 
