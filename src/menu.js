@@ -1,7 +1,7 @@
 import { graphicsChoice, graphicsLabel } from './graphics-api.js';
 import { AO_MODES, AA_METHODS, LIGHT_PASSES, PROFILES, RESOLUTIONS } from './render-quality.js';
 // Main menu (Stronghold Crusader-style), campaign map + briefings, pause menu, options and the in-game objective tracker.
-import { weatherFx, setWeatherFx, LIGHT, lighting, setLighting } from './fxprefs.js';
+import { weatherFx, setWeatherFx, LIGHT, lighting, setLighting, SHUTTERS, MIRAGE, shutterMode, mirageMode, motionPrefs } from './fxprefs.js';
 import { ACTIONS, keyOf, keyName, nameOf, norm, refuse, bind, unbind, resetKeys, keysChanged } from './keys.js';
 import { CHANNELS } from './audio.js';
 import { LORDS, cleanName, cleanCode } from './net.js';
@@ -407,6 +407,7 @@ export function createMenu(app) {
     $('oGrade').textContent = `Colour grade: ${app.R.grade}${app.R.grade === 'on' && app.R.lowQuality ? ' (paused while the game runs in low quality)' : ''}`;
     $('oAO').textContent = 'Contact shadows · GTAO · ' + app.R.ao;
     $('oAA').value=app.R.aa;$('oTraces').value=app.R.lightPass;
+    $('oMirage').value=mirageMode();$('oShutter').value=shutterMode();
     $('oLight').textContent = 'Lighting · ' + lighting();
     $('oWeather').textContent = `Weather effects: ${weatherFx() ? 'on' : 'off'}`;
     $('oRes').textContent = `Resolution: ${app.R.resolution}`;
@@ -429,6 +430,17 @@ export function createMenu(app) {
     b.dataset.profile=name; b.textContent=name; b.title=settings.description;
     b.onclick=()=>{ app.R.setProfile(name); renderOpts(); };
     $('graphicsPresets').append(b);
+  }
+  for(const [id,modes] of [['oMirage',MIRAGE],['oShutter',SHUTTERS]]){
+    const el=$(id);
+    for(const mode of modes)el.add(new Option(mode,mode));
+    el.onchange=()=>{
+      motionPrefs($('oShutter').value,$('oMirage').value);
+      renderOpts();
+      $('oNote').textContent=id==='oMirage'?
+        'Hot air bends distant views near the ground in sunlight. Auto uses Ultra and Cinematic. Requires weather effects.':
+        'Moving objects and camera pans use a short exposure. Off keeps every frame sharp. Photos always bypass motion blur.';
+    };
   }
   for(const [id,modes] of [['oAA',AA_METHODS],['oTraces',LIGHT_PASSES]]){
     const ctl=$(id);
@@ -466,7 +478,10 @@ export function createMenu(app) {
     renderOpts();
     $('oNote').textContent = lighting() === 'Cycle' ? 'The sun and moon cross the sky every six minutes at normal speed. Lanterns light up at dusk.' : 'The sky stays at this hour. Your choice only affects your view.';
   };
-  $('oWeather').onclick = () => { setWeatherFx(!weatherFx()); renderOpts(); $('oNote').textContent = weatherFx() ? 'Sandstorms show their dust and wind again.' : 'Sandstorms still happen (bowmen see less, work is slower), but without the dust veil and the wind.'; };
+  $('oWeather').onclick = () => {
+    setWeatherFx(!weatherFx());renderOpts();
+    $('oNote').textContent=weatherFx()?'Rain, snow, dust and wind are visible.':'The weather still affects the battle. Its visuals and wind sounds are off.';
+  };
   $('oGrade').onclick = () => { app.R.setGrade(app.R.grade !== 'on'); renderOpts(); $('oNote').textContent = app.R.grade === 'on' ? 'A warm colour grade and a soft vignette pull the scene together.' : 'Plain colours, no vignette: a little faster on slow machines.'; };
   $('oShadows').onclick = () => { const order = ['auto', 'on', 'off'], cur = app.R.shadows; app.R.setShadows(order[(order.indexOf(cur) + 1) % 3]); renderOpts(); $('oNote').textContent = { auto: 'Shadows are on, and switch off by themselves if the game runs slowly.', on: 'Shadows stay on, even if the game runs slowly.', off: 'Shadows are off.' }[app.R.shadows]; };
   $('oRes').onclick = () => {

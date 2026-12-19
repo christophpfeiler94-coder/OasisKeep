@@ -31,13 +31,14 @@ export function screenEffects(beauty,camera,quality){
       return vec4(normalView,gloss);
     })();
   }
-  if(temporal)attachments.velocity=velocity;
-  if(temporal||bounce||mirror)beauty.setMRT(mrt(attachments));
-  if(temporal)beauty.getTexture('velocity').format=THREE.RGFormat;
+  const moving=temporal||quality.blur>0;
+  if(moving)attachments.velocity=velocity;
+  if(moving||bounce||mirror)beauty.setMRT(mrt(attachments));
+  if(moving)beauty.getTexture('velocity').format=THREE.RGFormat;
   beauty.setResolutionScale(scale);
   const colour=beauty.getTextureNode('output'),depth=beauty.getTextureNode('depth');
   const normals=attachments.surface?beauty.getTextureNode('surface'):null;
-  const vectors=temporal?beauty.getTextureNode('velocity'):null;
+  const vectors=moving?beauty.getTextureNode('velocity'):null;
   let gi,gloss,resolve;
   if(bounce){
     gi=use(ssgi(colour,depth,normals,camera));
@@ -85,5 +86,5 @@ export function screenEffects(beauty,camera,quality){
     if(gloss)gloss.resolutionScale=Math.min(.64,Math.sqrt(1474560/pixels));
   }
   function dispose(){for(const pass of keep)pass.dispose();}
-  return {source,depth,illuminate,finish,size,dispose};
+  return {source,depth,vectors,illuminate,finish,size,dispose};
 }

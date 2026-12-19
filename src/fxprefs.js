@@ -36,3 +36,32 @@ export function moisture(time,rainUntil,enabled=true) {
   const left=rainUntil-time;
   return ease(0,6,24-left)*ease(-28,0,left);
 }
+
+// Short exposures by default. Camera effects never change photo exports,
+// aim points or fonts. Disabling weather also turns off heat refraction.
+export const SHUTTERS=['Off','Subtle','Cinema'];
+export const MIRAGE=['Auto','On','Off'];
+const read=(key,list)=>{
+  try{const v=localStorage.getItem('oasiskeep.'+key);if(list.includes(v))return v;}catch{}
+  return list[0];
+};
+let exposure=read('shutter',SHUTTERS),shimmer=read('mirage',MIRAGE);
+export const shutterMode=()=>exposure;
+export const mirageMode=()=>shimmer;
+export function motionPrefs(shutter,mirage){
+  if(SHUTTERS.includes(shutter))exposure=shutter;
+  if(MIRAGE.includes(mirage))shimmer=mirage;
+  try{
+    localStorage.setItem('oasiskeep.shutter',exposure);
+    localStorage.setItem('oasiskeep.mirage',shimmer);
+  }catch{}
+}
+export function cameraEffects(profile,still,limited){
+  const shift=weather&&shimmer!=='Off'&&(shimmer==='On'||['Cinematic','Ultra'].includes(profile));
+  return {blur:still||limited?0:exposure==='Cinema'?.5:exposure==='Subtle'?.22:0,
+    heat:!still&&!limited&&shift};
+}
+export function risingHeat(hour,season,wet,cloud,storm,snow){
+  return hour.day*ease(.62,.85,hour.height)*[.62,1,.48,.12][season]*
+    (1-wet)*(1-cloud)*(1-storm)*(1-snow);
+}

@@ -10,6 +10,8 @@ import { Fn, uniform, pass, vec2, vec3, vec4, float, dot, mix, abs, clamp, max,
   pow, min, smoothstep, saturation, screenUV, perspectiveDepthToViewZ } from 'three/tsl';
 import { aoSettings, effects } from './render-quality.js';
 import { screenEffects } from './render-screen.js';
+import { cameraEffects } from './fxprefs.js';
+import { exposurePass } from './render-exposure.js';
 
 const grade = Fn(([c]) => {
   const wb=c.rgb.mul(vec3(1.035,1,.94)).toVar();
@@ -27,11 +29,11 @@ const grade = Fn(([c]) => {
 });
 
 export function createPost(renderer,scene,camera) {
-  let pipeline, beauty, gtao, lens, glow, screen, current='', failed=false;
+  let pipeline, beauty, gtao, lens, glow, screen, motion, current='', failed=false;
   const texel=uniform(new THREE.Vector2()), strength=uniform(.5);
   function release() {
     pipeline?.dispose(); screen?.dispose(); beauty?.dispose(); gtao?.dispose(); glow?.dispose(); lens?.dispose();
-    screen=null;
+    screen=null;motion=null;
     pipeline=null; beauty=null; gtao=null; lens=null; glow=null; current='';
   }
   function setup(id,graded,settings,photographic,blooming,effect) {
@@ -74,7 +76,8 @@ export function createPost(renderer,scene,camera) {
       lens=photoLens(camera,source,depth,contact,grade,glow);
       pipeline.outputNode=lens.result;
     }else{
-      let output=contact(source,screenUV);
+      if(effect.heat||effect.blur)motion=exposurePass(camera,source,depth,screen.vectors,effect);
+      let output=motion?contact(motion.colour,motion.uv):contact(source,screenUV);
       if(glow)output=output.add(glow);
       pipeline.outputNode=graded?grade(output):output;
     }
@@ -86,13 +89,15 @@ export function createPost(renderer,scene,camera) {
     const settings=aoSettings(mode,width*height,low);
     const photographic=picture&&Object.keys(optics).some(k=>picture[k]!==optics[k]);
     const blooming=photographic?(picture.glow>0 || picture.flare>0):graded&&profile==='Cinematic';
-    const e=effects(profile,aa,light,!!picture,low);
-    const extra=(e.aa==='MSAA'?'':'-'+e.aa)+(e.light==='Off'?'':'-'+e.light);
+    const e={...effects(profile,aa,light,!!picture,low),...cameraEffects(profile,!!picture,low)};
+    const extra=(e.aa==='MSAA'?'':'-'+e.aa)+(e.light==='Off'?'':'-'+e.light)
+      +(e.heat?'-heat':'')+(e.blur?'-exposure'+e.blur:'');
     const id=(graded?'grade':'plain')+'-'+(settings?.samples||0)+(photographic?'-lens':'')+(blooming?'-bloom':'')+extra;
     if (!failed && (graded || settings || photographic || extra)) {
       try {
         if (current!==id) setup(id,graded,settings,photographic,blooming,e);
         screen.size(width*height);
+        if(motion)motion.size(width,height);
         if(lens)lens.frame(picture,width,height);
         if(glow)glow.strength.value=photographic?.76*picture.glow+.17*picture.flare:.137;
         if (settings) {

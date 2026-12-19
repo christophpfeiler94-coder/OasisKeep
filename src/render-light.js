@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { Fn, positionGeometry, positionLocal, materialColor, attribute, vec3, vec4, sin, cos, smoothstep } from 'three/tsl';
 import { backlight, pushBlades } from './foliage.js';
-import { LIGHT, lighting, skyAt, weatherFx, moisture } from './fxprefs.js';
+import { LIGHT, lighting, skyAt, weatherFx, moisture, risingHeat } from './fxprefs.js';
+import { hotAir } from './render-exposure.js';
+import { seasonIndex } from './town.js';
 import { dayLightColour, lampColour, createHorizon } from './render-sky.js';
 import { daylight, lanternPower, paintLights, windForce, cityProbes, irradiancePower } from './light-field.js';
 import { lightProbe, temperature } from './sky-probe.js';
@@ -123,6 +125,7 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
     settledSnow.value=snow.depth;
     rainAmount.value=wet; dustAmount.value=(.16+.55*storm)*(1-snow.depth); windForce.value=1+1.55*storm+overcast*.6;
     groundWetness.value=moisture(s.time,s.rainUntil,weatherFx());
+    hotAir.value.set(risingHeat(hour,seasonIndex(s),groundWetness.value,overcast,storm,snow.depth),t);
     const {day, warm, lamps, azimuth, height} = hour;
     daylight.value=day;
     const haze=1-.37*overcast-.31*storm;
