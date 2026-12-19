@@ -1,4 +1,6 @@
 import { loadSurfaces } from './render-surfaces.js';
+import { loadWorkshop } from './workshop.js';
+import { workshopItem,loadInlay } from './render-workshop.js';
 import { simplifyIndex } from './lod-index.js';
 import { loadGrove } from './render-grove.js';
 import { createObservatory, fitObservatory, fitTimurid } from './observatory.js';
@@ -213,6 +215,22 @@ const PROP_SPECS = {
   bridge:      { file: 'bridge',      width: 1.7 },   // sandstone footbridge over a canal (ChatGPT concept -> Tripo H3.5), deck along X
 };
 const props = {}; // name -> { geo, mat }
+const structures={};
+export const structure=id=>structures[id];
+const replacements=['bridge','palmlog','palmstump'];
+async function prepareWorkshop(loadOriginal){
+  try{
+    const kit=await loadWorkshop('workshop');
+    const items={};
+    for(const id of replacements)items[id]=workshopItem(id,kit,{decorated:id==='bridge'});
+    const core=workshopItem('palCore',kit),arm=workshopItem('palArm',kit);
+    Object.assign(props,items);
+    Object.assign(structures,{core,arm});
+  }catch(error){
+    console.warn('Using the original workshop props',error);
+    await Promise.all(replacements.map(loadOriginal));
+  }
+}
 export function preparePlants(parts){
   for(const name of Object.keys(parts)){
     if(!parts[name+'Far'])continue;
@@ -896,7 +914,7 @@ export async function finishBuildings(records){
   const sites=[];
   for(const type of kinds)sites.push(wantModel(type));
   await Promise.all([...sites,stream.idle()]);
-  const detail=[loadSurfaces(true)];
+  const detail=[loadSurfaces(true),loadInlay(true)];
   if(props.palm?.refine)detail.push(props.palm.refine());
   for(const type of kinds)for(const sp of models[type]?.parts||[]){
     if(sp.ready)detail.push(sp.ready);
@@ -934,10 +952,12 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
     }
     return ok&&!!models[type];
   };
+  const propJob=n=>parseModule(loader,baseUrl+PROP_SPECS[n].file+'.js',g=>prepareProp(n,g),n);
   const jobs = Object.keys(SPECS).filter((t) => FIRST_WAVE.has(t)).map((type) => parseModule(loader, baseUrl + SPECS[type].file + '.js', (g) => prepare(type, g), type))
     .concat([...FIRST_UNITS].map(unitJob))
     .concat(loadPlants(baseUrl),loadSurfaces())
-    .concat(Object.keys(PROP_SPECS).map((n) => parseModule(loader, baseUrl + PROP_SPECS[n].file + '.js', (g) => prepareProp(n, g), n)))
+    .concat(prepareWorkshop(propJob),loadInlay())
+    .concat(Object.keys(PROP_SPECS).filter(n=>!replacements.includes(n)).map(propJob))
     .concat(Object.keys(CARRY_GLB).map((n) => parseModule(loader, baseUrl + CARRY_GLB[n].file + '.js', (g) => { carryGlb[n] = g; }, CARRY_GLB[n].file)));
   const unitsIn = () => { // the second wave: every other unit, and what is put together from them
     try { makeRiders(); } catch (e) { console.warn('riders', e); }

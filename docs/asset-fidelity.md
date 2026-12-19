@@ -47,3 +47,19 @@ The [Poly Haven](https://polyhaven.com/license) source materials are CC0.
 
 End grain, intertwined wicker, hammered metal and geometric faience are
 original procedural designs built by the same tool.
+
+## Workshop meshes
+
+`node tools/bake-faience.mjs` draws a shared 4096-square inlay and textile
+sheet and its 1024 preview. `node tools/bake-workshop-models.mjs` builds
+the matched near, medium and distant meshes. Both run locally from the
+checked-in source. Each model has its own UV charts, layer IDs, roughness,
+metalness and baked ambient visibility. The geometry pack is gzip-compressed
+and indexed. The original GLB props remain available as a fallback.
+
+The bridge has a walkable deck with two slopes. The art tools and renderer
+share the height function in `src/crossing.js`. Ray tests compare all three
+meshes with the actual walking surface. The cut palm ends have radial cracks
+and scattered vascular bundles. The trunk keeps a cylindrical chart and the
+cut faces use planar discs. The palisade uses separate core and connecting
+sections so runs and corners can extend in any direction.

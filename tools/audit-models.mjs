@@ -81,7 +81,7 @@ try{
       const height=mat.map?.image?.height||width;
       const stats=surfaceMetrics(geo,width,height);
       const bounds=new T.Box3().setFromBufferAttribute(geo.attributes.position);
-      reports[key]={...stats,group,id,material:mat.type,mips:mat.map?.mipmaps?.length||0,
+      reports[key]={...stats,group,id,material:mat.type,art:entry.art?.()||0,mips:mat.map?.mipmaps?.length||0,
         normal:mat.normalMap?.image?.width||0,aniso:mat.map?.anisotropy||0,
         bounds:[bounds.min.toArray(),bounds.max.toArray()],
         mid:mid?(mid.index?.count||mid.attributes.position.count)/3:0,
@@ -116,8 +116,13 @@ try{
     for(const id of ['goatfarm','canal']){
       if(!A.models[id])add('buildings',id,{geo:buildingGeometry(id,0),mat:solid});
     }
-    add('buildings','palisade',{geo:palisadeCoreGeometry(),mat:solid,
-      parts:[0,1,2,3].map(i=>({node:'rail',geo:palisadeArmGeometry().rotateY(i*Math.PI/2),pivot:new T.Vector3()}))});
+    const core=A.structure('core'),arm=A.structure('arm');
+    add('buildings','palisade',{...core,geo:core?.geo||palisadeCoreGeometry(),mat:core?.mat||solid,
+      parts:[0,1,2,3].map(i=>{
+        const geo=arm?.geo||palisadeArmGeometry();
+        const lods=[geo,arm?.mid||geo,arm?.lo||geo].map(g=>g.clone().rotateY(i*Math.PI/2));
+        return {node:'rail',geo:lods[0],lods,pivot:new T.Vector3()};
+      })});
     for(const id of Object.keys(UNITS))if(!A.getUnitModel(id))throw Error('No unit for '+id);
     for(const [id,m] of Object.entries(A.units)){
       add('units',id,{geo:m.frames.idle,mat:armour(m.mat[0]),lo:m.lo?.idle,distant:m.mat[0],frames:m.frames,attack:m.attack,walk:m.walk});
@@ -176,7 +181,7 @@ try{
       item.clear();
       item.add(new T.Mesh(geo,mat));
       for(const p of m.parts||[]){
-        const part=new T.Mesh((play?p.lods?.[1]:far?p.lods?.[2]:null)||p.geo,p.mat?.[0]||m.mat);
+        const part=new T.Mesh((play?p.lods?.[1]:far?p.lods?.[2]:null)||p.geo,p.mat?.[0]||mat);
         part.position.copy(p.pivot);item.add(part);
       }
       box.setFromObject(item,true);

@@ -5,6 +5,8 @@ import { trackField } from './light-field.js';
 import { meadow } from './meadow.js';
 import { impactRig, hitStop } from './feedback.js';
 import { loadSurfaces } from './render-surfaces.js';
+import { loadInlay } from './render-workshop.js';
+import { bridgeLevel,span,approach } from './crossing.js';
 import { armour } from './armour.js';
 import { groundFrame, footCode, wheelAngles, duneHeight, seatAt } from './grounding.js';
 import { crests, standards } from './regalia.js';
@@ -37,7 +39,7 @@ import {
   buildingGeometry, unitGeometry, palmGeometry, rockGeometry, wallCoreGeometry, wallArmGeometry, palisadeCoreGeometry, palisadeArmGeometry,
   BUILDING_H, TOWER_TOP, WALL_TINT, TEAM,
 } from './render-models.js';
-import { loadModels, finishBuildings, getModel, getUnitModel, getProp, getCarry, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { loadModels, finishBuildings, getModel, getUnitModel, getProp, getCarry, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
 import { SunCascades } from './cascades.js';
@@ -174,12 +176,13 @@ class ChunkInst {
       const bs = m.boundingSphere, d = bs ? bs.center.distanceTo(eye) - bs.radius : 0;
       let g=d>far?this.lo:this.geom;
       if(this.mid && bs && far!==Infinity){
-        const height=this.geom.boundingBox.max.y;
+        const height=this.extent||this.geom.boundingBox.max.y;
         const size=pixels*height/(.65*Math.max(1,d+bs.radius*.51));
         const level=plantLevel(size,m.geometry===this.geom?0:m.geometry===this.mid?1:2);
         g=level===0?this.geom:level===1?this.mid:this.lo;
       }
       if (m.geometry !== g) m.geometry = g;
+      if(this.distant)m.material=g===this.lo?this.distant:this.mat;
     }
   }
 }
@@ -581,7 +584,14 @@ export function createRenderer(canvas,forceWebGL=false) {
   const walls = new Inst(scene, wallCoreGeometry(), new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: true }), 512, { cast: true, receive: true, color: true });
   const arms = new Inst(scene, wallArmGeometry(), walls.mat, 1024, { cast: true, receive: true, color: true });
   const palMat = new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: true });
-  const palCore = new Inst(scene, palisadeCoreGeometry(), palMat, 256, { cast: true, receive: true }), palArm = new Inst(scene, palisadeArmGeometry(), palMat, 512, { cast: true, receive: true });
+  let palCore = new Inst(scene, palisadeCoreGeometry(), palMat, 256, { cast: true, receive: true }), palArm = new Inst(scene, palisadeArmGeometry(), palMat, 512, { cast: true, receive: true });
+  function structureBatch(model,cap){
+    const batch=new ChunkInst(scene,model.geo,model.mat,cap,{cast:true,receive:true});
+    batch.mid=model.mid;batch.distant=model.distant;
+    batch.extent=model.geo.boundingSphere.radius*1.6;
+    batch.setLod(model.lo);
+    return batch;
+  }
   const _wc = [new THREE.Color(WALL_TINT[0]), new THREE.Color(WALL_TINT[1])];
   let mapVersionSeen = -1, stateSeen = null;
   const DIRS = [[1, 0, 0], [0, 1, -Math.PI / 2], [-1, 0, Math.PI], [0, -1, Math.PI / 2]]; // dx, dy(sim), yaw
@@ -631,6 +641,11 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     buildingModelsIn();
     setupUnits();
+    if(structure('core')){
+      for(const I of [palCore,palArm]){scene.remove(I.mesh);I.mesh.dispose();}
+      palCore=structureBatch(structure('core'),256);
+      palArm=structureBatch(structure('arm'),512);
+    }
     const rk = getProp('rock');
     if (rk) { // catapult boulders: our Tripo desert rock, shrunk to a 0.28-tile stone
       const g = rk.geo.clone(); g.computeBoundingBox(); const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
@@ -669,7 +684,9 @@ export function createRenderer(canvas,forceWebGL=false) {
       // thin-leaved plants lose some frond width when simplified, so they switch only far off, where they are a few pixels
       const FOLIAGE = { palm: 1, palm2: 1, palmcluster: 1, shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, deadtree: 1, scrubpatch: 1, deadpalm: 1 };
       buildPropLods().then(() => { for (const n in flora) { const pr = getProp(n); if (pr && pr.lo && flora[n].setLod) {
-        flora[n].mid=pr.mid;flora[n].setLod(pr.lo, FOLIAGE[n] ? 55 : null);
+        flora[n].mid=pr.mid;flora[n].distant=pr.distant;
+        if(pr.mat.userData.workshop)flora[n].extent=pr.geo.boundingSphere.radius*1.8;
+        flora[n].setLod(pr.lo, FOLIAGE[n] ? 55 : null);
       } } })
         .catch((e) => console.warn('prop LOD unavailable', e));
     }
@@ -1036,14 +1053,15 @@ export function createRenderer(canvas,forceWebGL=false) {
   canalI.water.mesh.userData.noMirror=true;
 
   let canalSeen = '', canalPaintT = 0;
-  // bridges over canals (b.bridge on the canal): the Tripo model once it has loaded, a plain stone placeholder before.
+  // Bridges run along local X. The alternate GLB is available when the
+  // workshop bundle cannot be decoded.
   // The model's deck runs along its local X; it is turned to cross the canal.
   let bridgeI = null, bridgeModel = false;
   function bridgeInst() {
     const pr = getProp('bridge');
     if (bridgeI && (bridgeModel || !pr)) return bridgeI;
     if (bridgeI) { scene.remove(bridgeI.mesh); bridgeI.mesh.dispose(); }
-    bridgeI = pr ? new Inst(scene, pr.geo, pr.mat, 64, { cast: true, receive: true }) : new Inst(scene, buildingGeometry('bridge', PLAYER), vcMat, 64, { cast: true });
+    bridgeI = pr?.mid ? structureBatch(pr,64) : pr ? new Inst(scene, pr.geo, pr.mat, 64, { cast: true, receive: true }) : new Inst(scene, buildingGeometry('bridge', PLAYER), vcMat, 64, { cast: true });
     bridgeModel = !!pr; return bridgeI;
   }
   function syncCanals(state, dt) {
@@ -1249,7 +1267,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const g = { ax, cx: (x0 + x1 + 1) / 2, cy: (y0 + y1 + 1) / 2, len, wid, s: sc, ws: wid === 1 ? sc : Math.max(sc, wid * 0.82 / 0.5),
         deck: 0.245 * sc, ramp: 0.35 * sc, half: len / 2, halfW: wid === 1 ? 0.25 * sc + 0.07 : wid * 0.41 + 0.07 };
       bridgeGroups.push(g);
-      const reach = Math.ceil(g.ramp - 0.001); // tiles the ramps run onto beyond each end
+      const reach = Math.ceil(Math.max(g.ramp,(span+approach)*sc-len/2)-.001);
       for (let k = -reach; k < len + reach; k++) for (let w = 0; w < wid; w++) {
         const tx = ax ? x0 + k : x0 + w, ty = ax ? y0 + w : y0 + k; if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) continue;
         const i = ty * MAP_W + tx; if (!bridgeAt.has(i)) bridgeAt.set(i, g);
@@ -1260,7 +1278,9 @@ export function createRenderer(canvas,forceWebGL=false) {
     const g = bridgeAt.size ? bridgeAt.get((y | 0) * MAP_W + (x | 0)) : null; if (!g) return 0;
     const along = g.ax ? x - g.cx : y - g.cy, side = g.ax ? y - g.cy : x - g.cx;
     if (Math.abs(side) > g.halfW) return 0;
-    const d = Math.abs(along); return d <= g.half ? g.deck : d < g.half + g.ramp ? g.deck * (1 - (d - g.half) / g.ramp * 0.65) : 0;
+    const d = Math.abs(along);
+    if(bridgeI?.mid)return bridgeLevel(d/g.s)*g.s;
+    return d <= g.half ? g.deck : d < g.half + g.ramp ? g.deck * (1 - (d - g.half) / g.ramp * 0.65) : 0;
   }
   function standH(state, x, y) { // height a soldier stands at: tower top, wall-walk, or partway up the stairs
     const tx = x | 0, ty = y | 0; if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return 0;
@@ -2012,7 +2032,9 @@ export function createRenderer(canvas,forceWebGL=false) {
     lodScale = Math.max(0.8, Math.min(2.7, projectedHeight / 1080))*quality.lod;
     if(!takingPhoto)terrain.stream(state,cam,projectedHeight*quality.lod,lowQ || (profile==='Low' && detailMode!=='max'),
       detailMode==='max' || profile==='Cinematic',performance.now()/1000);
-    if(detailMode==='max'||(!lowQ&&profile!=='Low'&&cam.dist<25*lodScale))loadSurfaces(true);
+    if(detailMode==='max'||(!lowQ&&profile!=='Low'&&cam.dist<25*lodScale)){
+      loadSurfaces(true);loadInlay(true);
+    }
     updateBuildingLods();
     for (const rec of bRecs.values()) assembly(rec,state.time);
     const burning=plumes.frame(state,camera,clock,lowQ?'Low':profile,projectedHeight);
@@ -2025,6 +2047,9 @@ export function createRenderer(canvas,forceWebGL=false) {
     flowers?.frame(camera,lodScale,!lowQ&&profile!=='Low');
     const maximum=detailMode==='max',compact=!maximum&&(lowQ||profile==='Low');
     const treePixels=projectedHeight*(maximum?1.65:quality.lod);
+    for(const batch of [palCore,palArm,bridgeI]){
+      batch?.lodPick?.(camera.position,maximum?Infinity:PROP_LOD_FAR*lodScale,treePixels);
+    }
     const allowance=maximum||takingPhoto?890000:Math.round(375000*quality.lod);
     const fadeTime=takingPhoto||compact?0:perfDt;
     civic.greenery?.frame(camera,treePixels,compact,allowance,scene.fog.far,fadeTime);
@@ -2184,7 +2209,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if(group==='nature')return instOf(palms,rocks,flora);
     if(group==='buildings')return [...bRecs.values()].map(r=>r.mesh).concat(civic.meshes,banners.meshes,
       instOf(atmosphere.lamp,atmosphere.glass,atmosphere.halo,walls,arms,palCore,palArm,wallFloor,
-        mWalls,storeInst,canalI,fieldSoil,fieldYard,fieldTop,fieldWheat,teaSoil,teaBush,teaProp,grovePalm,groveDates));
+        mWalls,storeInst,canalI,bridgeI,fieldSoil,fieldYard,fieldTop,fieldWheat,teaSoil,teaBush,teaProp,grovePalm,groveDates));
     if(group==='people'){
       const units=instOf(uInst,discs,shadowBlobs,carry,carryP,bars,rings,markers,headpiece,feathers);
       eachUnitInst(I=>{if(I.n)units.push(I.mesh);});

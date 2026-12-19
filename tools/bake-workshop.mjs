@@ -79,18 +79,21 @@ const cuts=Array.from({length:17},()=>[rand()*tau,rand()*.42,rand()*.0022+.00038
 function field(id,x,y,grain){
   const u=(x+.5)/N,v=(y+.5)/N;
   if(id==='endgrain'){
-    const a=u-.53,b=v-.467,r=Math.hypot(a,b),w=Math.atan2(a,b);
-    const bend=.015*Math.sin(w*5+Math.sin(7*r))+.03*Math.sin(w*2-4*r);
-    const d=r*(1+bend)*42+.17*Math.sin(r*55+w);
-    const ring=Math.pow(.5+.5*Math.cos(tau*d),6);
+    // Date palm is a monocot. The cut reveals scattered vascular bundles
+    // and a harder outer rim rather than a hardwood’s annual rings.
+    const a=u-.505,b=v-.49,r=Math.hypot(a,b),w=Math.atan2(a,b);
     let notch=0;
     for(const [angle,start,width] of cuts){
       const cross=Math.sin(w-angle);
       if(Math.cos(w-angle)>0&&r>start)notch=Math.max(notch,sat(1-Math.abs(r*cross)/width));
     }
-    const ray=Math.cos(193*w+Math.sin(4*w+r*5));
-    const h=.55-.31*ring-.74*notch+.044*ray+.24*grain;
-    return [h+.04*Math.sin(d),h*.62,.78+grain*.16];
+    const rind=sat((r-.395)*11+.3*Math.sin(w*31)+.17*grain);
+    const fibre=sat((rand()-.95+.4*r)*4.3);
+    const pore=fibre*fibre;
+    const gouge=Math.pow(.5+.5*Math.sin(102*v+8*u+Math.sin(7*u)),12);
+    const saw=Math.cos(v*512+12*u+Math.sin(12*u))*.049;
+    const h=.63-.43*notch-.55*pore-.245*rind-.093*gouge+saw+.33*grain;
+    return [h+.026*Math.sin(w*56),h*.51,.8+.16*grain];
   }
   if(id==='wicker'){
     const x=u*18,y=v*18,p=fract(x),q=fract(y);

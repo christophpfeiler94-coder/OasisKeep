@@ -2,7 +2,7 @@
 // Singular values of the triangle's surface-to-UV Jacobian give the two
 // directional sampling densities. Count by surface area, not triangle count.
 export function surfaceMetrics(geo,width=0,height=width){
-  const {position:p,uv,normal,_wcol:w}=geo.attributes,idx=geo.index;
+  const {position:p,uv,normal,_wcol:w,_finish:finish}=geo.attributes,idx=geo.index;
   const n=idx?idx.count:p.count;
   const metrics={triangles:n/3,vertices:p.count,px:width,mapped:0,flat:0,stretched:0,sparse:0,
     invalid:0,median:0,low:0,high:0,reversed:0};
@@ -27,8 +27,12 @@ export function surfaceMetrics(geo,width=0,height=width){
     area+=size;
     // Weapon vertices with explicit swatches do not sample the body UVs.
     if(!width||!uv||(w&&w.getW(a)>.5&&w.getW(b)>.5&&w.getW(c)>.5))continue;
-    const u=(uv.getX(b)-uv.getX(a))*width,v=(uv.getY(b)-uv.getY(a))*height;
-    const s=(uv.getX(c)-uv.getX(a))*width,t=(uv.getY(c)-uv.getY(a))*height;
+    // Workshop panels use the separate 4K inlay sheet. Their UVs are
+    // normalized to the whole sheet, not to the rectangular cut.
+    const trim=finish?.itemSize===4&&finish.normalized&&Math.round(finish.getX(a)*255)%32===16;
+    const W=trim?4096:width,H=trim?4096:height;
+    const u=(uv.getX(b)-uv.getX(a))*W,v=(uv.getY(b)-uv.getY(a))*H;
+    const s=(uv.getX(c)-uv.getX(a))*W,t=(uv.getY(c)-uv.getY(a))*H;
     const pixels=Math.abs(u*t-v*s);
     if(!Number.isFinite(pixels)){metrics.invalid++;continue;}
     mapped+=size;
