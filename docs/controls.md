@@ -43,3 +43,22 @@ In demolition mode, tap the building first. The command strip identifies the tar
 Press **P** or use the camera button. Drag to turn, pinch to fly, and slide two fingers to move sideways or change height. Double tap the view to hide or restore the controls. With a mouse, right-drag to pan and use the wheel to fly. Press **H** to hide the controls, **Enter** to save and **Esc** to leave.
 
 Photo mode pauses offline play. Online battles continue while the camera is open.
+
+## Campaign honours
+
+Choose **Campaign → Campaign honours**. Expand either chapter to compare your best time and highest star count for each battle. Every victory earns one star and each side goal adds another. Your best time and your best star count can come from different attempts.
+
+Select a standard to fly it from your keep in a single-player game. **Use the usual banner** restores the original keep. The standards are cosmetic. Multiplayer always uses the dynasty and seat colours of the match.
+
+| Standard | How to earn it |
+| --- | --- |
+| First Light | Win one battle |
+| Lotus of the Wells | Win a battle with both side goals complete |
+| Silk Road | Reach 12 stars |
+| The Red Keep | Win all seven Blue Banner battles |
+| Garden of Kings | Win all eight King of Kings battles |
+| Crown of the Sun | Collect all 45 stars |
+
+**Export record** downloads a small JSON file. Use **Import record** on another device or when moving between server addresses. A merge keeps all victories, the fastest times and the highest star counts. An equipped standard stays selected when you import. If you have none equipped, the imported choice applies. Only completed battles and the chosen standard travel with this file. Export a save separately to resume an unfinished battle.
+
+The browser stores campaign records locally. When storage is blocked, export before closing the page. Resetting progress in Options clears both campaigns and earned standards. The setting to unlock all battles remains independent of the record.

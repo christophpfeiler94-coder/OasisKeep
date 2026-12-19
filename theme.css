@@ -444,3 +444,43 @@ canvas#view{touch-action:none;-webkit-touch-callout:none;user-select:none}
 }
 .touchGuide{color:#a5e8dc}
 :root:not(.touch-play) .touchGuide{display:none}
+
+/* Campaign record and embroidered standards */
+#showRecord,.record-flags button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;color:var(--ink);border:1px solid #d6b66e62;border-radius:6px;background:#1a302f}
+#showRecord{justify-content:space-between;margin:-5px 0 15px;padding:8px 10px;flex-wrap:wrap;gap:4px;font:500 13px var(--sans);color:var(--gold2)}
+#showRecord b,.record-flags b{font:600 16px/1.1 var(--serif);color:var(--ink)}
+#showRecord:hover,.record-flags button:enabled:hover{border-color:var(--enamel);background:#243e3c}
+#brief .record{text-align:left}
+.record #recordBack{float:right;padding:6px 9px;margin:3px 0 6px 5px}
+#brief .record .kicker{clear:both;margin:0 0 13px}
+.record-chapter{padding:9px 0;border-top:1px solid #e3c17b38}
+.record-chapter summary{cursor:pointer;color:var(--ink);font:600 15px/1.3 var(--serif)}
+.record-chapter summary span{float:right;color:var(--gold);font:600 12px/1.6 var(--sans)}
+.record-chapter table{width:100%;margin-top:7px;border-collapse:collapse;font:13px var(--sans);font-variant-numeric:tabular-nums}
+.record-chapter th,.record-chapter td{padding:5px 0;text-align:right;font-weight:400;border-top:1px solid #dbc3881a}
+.record-chapter th:first-child{text-align:left}
+.record-chapter thead th{color:var(--dim);font-size:12px}
+.record-chapter td:last-child{color:var(--gold)}
+.record-flags{margin-top:9px;display:grid;gap:5px}
+.record-flags button{position:relative;padding:6px 28px 6px 7px;min-height:44px;background:#142522;font:500 13px var(--sans)}
+.record-flags button:disabled{opacity:1;color:#d4be9e;background:#1717154d;cursor:default;border-color:#967e5645}
+.record-flags button:disabled canvas{filter:grayscale(.8) brightness(.77)}
+.record-flags button:disabled b{color:#d4be9e}
+.record-flags small{display:block;color:var(--dim);font:12px/1.24 var(--sans);margin-top:2px}
+.record-flags canvas,.won-standard canvas{width:80px;height:auto;box-shadow:0 1px 5px #0006}
+.record-flags button[aria-pressed=true]{border-color:var(--enamel);background:#1b3d3a}
+.record-flags button[aria-pressed=true]::after{content:'✓';position:absolute;right:9px;color:var(--enamel);font-size:18px}
+.record-flags [data-flag=""]{justify-content:center;padding-left:28px}
+.record-files,.won-standard{display:flex;align-items:center;justify-content:center;gap:8px;margin:10px 0}
+.record-files button{flex:1;padding:9px 3px}
+#recordNote,.won-standard{color:var(--enamel);font-size:14px}
+#recordNote:empty{display:none}
+@media(max-width:520px){
+  .camp-wrap{padding:12px;gap:10px;grid-template-columns:minmax(0,1fr)}
+  .camp-map,.camp-brief{min-width:0}
+  .camp-brief.card{padding:15px}
+  .record-flags canvas{width:66px}
+  .record-flags button{gap:8px}
+  .record #recordBack{float:none;margin:0 0 6px}
+  .record-chapter summary span{font-size:11px}
+}

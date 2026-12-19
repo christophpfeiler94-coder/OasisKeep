@@ -15,6 +15,7 @@ import { grantSoldiers, enemySpawn, marchArmy, lordMil } from './military.js';
 import { DIFFICULTIES, lordName, prebuild } from './enemy-ai.js';
 import { newGame } from './game.js';
 import { PERSIA } from './campaign-persia.js';
+import { archive, better, career, combine, possibleStars, scores } from './honours.js';
 
 const ECON = ['wall', 'tower', 'watchtower', 'gatehouse', 'stairs', 'stockpile', 'woodcutter', 'quarry', 'granary', 'datefarm', 'hovel', 'chapel', 'well', 'market'];
 const BREAD = ['wheatfarm', 'mill', 'bakery', 'teafarm', 'chaikhana'];
@@ -286,18 +287,55 @@ export const labelIn = (m, t) => (m && m.names && m.names[t]) || LABELS[t] || t;
 
 // ---------- progress (local to this browser, one record per campaign) ----------
 const key = (c) => 'oasiskeep.campaign.' + c.id + '.v2';
-const load = (c) => { try { return { done: {}, ...JSON.parse(localStorage.getItem(key(c)) || '{}') }; } catch (e) { return { done: {} }; } };
-function saveProgress(c, p) { try { localStorage.setItem(key(c), JSON.stringify(p)); } catch (e) { /* storage blocked: progress lasts this visit */ } }
+function load(c){
+  try{
+    const saved=JSON.parse(localStorage.getItem(key(c))||'{}');
+    return {done:scores(c,saved?.done),unlockAll:saved?.unlockAll===true,standard:saved?.standard};
+  }catch{return {done:{}};}
+}
+function saveProgress(c,p){
+  try{localStorage.setItem(key(c),JSON.stringify(p));return true;}catch{return false;}
+}
 const MEM = Object.fromEntries(CAMPAIGNS.map((c) => [c.id, load(c)]));
 export function loadProgress() { return MEM[CAMPAIGN.id]; }
 export const progress = (c = CAMPAIGN) => MEM[c.id];
+export const campaignRecord=()=>career(CAMPAIGNS,MEM);
+export const standardId=()=>MEM[BLUE.id].standard||null;
+if(!campaignRecord().unlocked.includes(standardId()))MEM[BLUE.id].standard=null;
+export function chooseStandard(id){
+  if(id!==null&&!campaignRecord().unlocked.includes(id))throw Error('Earn this standard in a campaign first.');
+  MEM[BLUE.id].standard=id;
+  return saveProgress(BLUE,MEM[BLUE.id]);
+}
+export const exportRecord=()=>archive(CAMPAIGNS,MEM,standardId());
+export function importRecord(text){
+  const {merged,wins,improved,standard}=combine(text,CAMPAIGNS,MEM,standardId());
+  MEM[BLUE.id].standard=standard;
+  let saved=true;
+  for(const c of CAMPAIGNS){
+    const p=MEM[c.id];p.done=merged[c.id].done;
+    if(!saveProgress(c,p))saved=false;
+  }
+  return {wins,improved,saved};
+}
 // stars: 1 for winning, +1 for each bonus objective finished (best run kept)
 export function markDone(id, secs, stars = 1) {
-  const m = missionById(id); if (!m) return; const c = campaignOf(m), mem = MEM[c.id], prev = mem.done[id];
-  mem.done[id] = { t: prev && prev.t < secs ? prev.t : Math.round(secs), stars: Math.max(stars, (prev && prev.stars) || 1) };
-  saveProgress(c, mem);
+  const m=missionById(id);
+  if(!m||!Number.isFinite(secs)||secs<0||secs>31536000||!Number.isInteger(stars)||stars<1||stars>possibleStars(m))return;
+  const c=campaignOf(m),mem=MEM[c.id],previous=campaignRecord().unlocked;
+  mem.done[id]=better(mem.done[id],{t:Math.round(secs),stars});
+  const saved=saveProgress(c,mem);
+  return {saved,earned:campaignRecord().unlocked.filter(h=>!previous.includes(h))};
 }
-export function resetProgress() { for (const c of CAMPAIGNS) { MEM[c.id] = { done: {}, unlockAll: MEM[BLUE.id].unlockAll }; saveProgress(c, MEM[c.id]); } }
+export function resetProgress(){
+  const unlockAll=MEM[BLUE.id].unlockAll;
+  let saved=true;
+  for(const c of CAMPAIGNS){
+    MEM[c.id]={done:{},unlockAll};
+    if(!saveProgress(c,MEM[c.id]))saved=false;
+  }
+  return saved;
+}
 // Options: open every battle, and every building in every battle (kept with the Blue Banner's record)
 export const unlockAll = () => !!MEM[BLUE.id].unlockAll;
 export function setUnlockAll(on) { MEM[BLUE.id].unlockAll = !!on; saveProgress(BLUE, MEM[BLUE.id]); }
@@ -306,7 +344,7 @@ export function unlocked(id) {
   if (unlockAll()) return true; for (let k = 0; k < i; k++) if (!done[c.missions[k].id]) return false; return true;
 }
 export function nextMission(c = CAMPAIGN) { return c.missions.find((m) => !MEM[c.id].done[m.id]) || null; }
-export const maxStars = (m) => 1 + bonusObjectives(m).length;
+export const maxStars=possibleStars;
 
 // ---------- objectives ----------
 const name = (type, m) => labelIn(m, type);

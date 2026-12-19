@@ -11,6 +11,7 @@ import { HOUSES, houseId } from './civilizations.js';
 import ICONS from '../assets/icons/buildings.js';
 import MENU_ART from '../assets/icons/menu.js';
 import { makeZip } from './zip.js';
+import { attachHonours, elapsed as mmss, victoryStandards } from './ui-honours.js';
 import { CAMPAIGN, CAMPAIGNS, selectCampaign, campaignOf, labelIn, missionById, missionIndex, progress, unlocked, nextMission, resetProgress, markDone, newBuildings, objectiveText, objectiveValue, visibleObjectives, mainObjectives, bonusObjectives, maxStars, unlockAll, setUnlockAll } from './campaign.js';
 import { MAPS } from './maps.js';
 import { LORD_COLORS } from './defs.js';
@@ -23,7 +24,6 @@ const $ = (id) => document.getElementById(id);
 let dlP = null; const getDownloads = () => (dlP = dlP || (window.claude && window.claude.use ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null)));
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
 
 // ---------- the campaign map: the same desert the battles are fought on, drawn as an old chart ----------
 const OASES = [[14, 58, 3], [24, 44, 2.2], [36, 38, 3.6], [48, 30, 2.4], [40, 16, 4.6], [8, 30, 2], [56, 52, 2.2], [26, 10, 2]];
@@ -197,6 +197,7 @@ export function createMenu(app) {
     $('campTitle').textContent = CAMPAIGN.title; $('campSub').textContent = CAMPAIGN.id === 'persia' ? 'From Cyrus to Shah Abbas · pick a battle' : 'The road to the Red Keep · pick a battle';
     $('brief').innerHTML = `
       <div class="campsw" role="tablist" aria-label="Campaign">${CAMPAIGNS.map((c) => `<button role="tab" data-c="${c.id}" class="${c === CAMPAIGN ? 'on' : ''}" aria-selected="${c === CAMPAIGN}"><b>${esc(c.title)}</b><small>${esc(c.tag || '')}</small></button>`).join('')}</div>
+      <button id="showRecord"></button>
       <div class="kicker">Battle ${ROMAN[i]}${m.year ? ' · ' + esc(m.year) : ''} · ${esc(m.kind)}${done ? ' · <span class="won">Won in ' + mmss(done.t) + '</span>' : ''}</div>
       <h2>${esc(m.title)}</h2>
       ${m.story.map((p) => `<p class="story">${esc(p)}</p>`).join('')}
@@ -210,6 +211,8 @@ export function createMenu(app) {
       <h4>You begin with</h4><p class="small">${esc(startLine(m))}</p>
       <div class="actions"><button class="big" id="marchBtn" ${open ? '' : 'disabled'}>${open ? (done ? 'Fight again' : 'March out') : 'Win the battle before it first'}</button>
       <button class="ghostbtn" id="campBack">Main menu</button></div>`;
+    $('brief').scrollTop=0;
+    attachHonours($('brief'),renderCamp);
     $('marchBtn').onclick = () => { if (!unlocked(m.id)) return; hide(); app.startMission(m.id); };
     $('campBack').onclick = () => show('menu');
     for (const b of $('brief').querySelectorAll('.campsw button')) b.onclick = () => { if (b.dataset.c === CAMPAIGN.id) return; selectCampaign(b.dataset.c); sel = (nextMission() || CAMPAIGN.missions[CAMPAIGN.missions.length - 1]).id; renderCamp(); };
@@ -458,7 +461,7 @@ export function createMenu(app) {
   $('oReset').onclick = (e) => {
     const b = e.currentTarget;
     if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Click again to erase every won battle'; return; }
-    resetProgress(); renderOpts(); $('oNote').textContent = 'Progress in both campaigns erased.';
+    const saved=resetProgress(); renderOpts(); $('oNote').textContent = saved?'Progress and standards in both campaigns erased.':'Reset for this visit. Browser storage is unavailable.';
   };
   $('oUnlock').onclick = () => { setUnlockAll(!unlockAll()); renderOpts(); $('oNote').textContent = unlockAll() ? 'Every battle is open, and every building can be built in every battle.' : 'Battles open one by one again, and each battle has its own buildings.'; };
   for(const [name,settings] of Object.entries(PROFILES)) {
@@ -581,6 +584,7 @@ export function createMenu(app) {
   function escape(k) { // Esc while a menu screen is up (Enter and H are left to the focused button)
     if (k !== 'Escape') return;
     if (current === 'mp') $('mpBack').click();
+    else if (current === 'camp' && $('recordBack')) $('recordBack').click();
     else if (current === 'camp') show('menu');
     else if (current === 'opts' || current === 'saves') show(back || 'menu');
     else if (current === 'pause') { hide(); app.resume(); }
@@ -629,7 +633,7 @@ export function createMenu(app) {
     const s = app.state, m = missionById(s.mission.id), i = missionIndex(m.id), C = campaignOf(m), last = i === C.missions.length - 1;
     selectCampaign(C.id);
     const stars = (s.mission && s.mission.stars) || 1;
-    if (kind === 'win') markDone(m.id, s.time, stars);
+    const record=kind==='win'?markDone(m.id,s.time,stars):null;
     const nxt = !last && C.missions[i + 1]; endNextId = nxt ? nxt.id : null;
     const persia = C.id === 'persia';
     $('endTitle').textContent = kind === 'win' ? (last ? (persia ? 'Half the World' : 'The Red Keep Has Fallen') : 'Victory') : 'Defeat';
@@ -637,6 +641,7 @@ export function createMenu(app) {
       ? (last ? (persia ? 'Herat is Persian again and Isfahan is the jewel of the world. From Cyrus to Shah Abbas, the King of Kings endures.' : 'Lord Varzan’s banner is torn down. From the old keep to the far wells, the oasis flies one banner, and it is blue.') : `${m.title} is won. Word of it travels ${persia ? 'from the Gulf to the Caspian' : 'across the dunes'}.`)
       : (s.loseWhy || 'Your keep has fallen and the sands close over it. Gather what is left and try again.');
     $('endStats').textContent = `Battle ${ROMAN[i]} · ${m.title} · ${mmss(s.time)} · month ${s.month + 1}${kind === 'win' ? ` · ${'★'.repeat(stars)}${'☆'.repeat(Math.max(0, maxStars(m) - stars))}` : ''}`;
+    victoryStandards($('endStats'),record);
     for (const id of ['againBtn', 'againSameBtn']) $(id).classList.add('hidden');
     $('endNext').classList.toggle('hidden', !(kind === 'win' && nxt));
     if (nxt) $('endNext').textContent = `Next: ${nxt.title}`;

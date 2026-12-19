@@ -2,7 +2,9 @@ import * as T from 'three';
 import { merge } from './render-models.js';
 import { block,round,face,turn,diamond } from './architecture.js';
 import { windForce } from './light-field.js';
-import { LORD_COLORS } from './defs.js';
+import { LORD_COLORS, PLAYER } from './defs.js';
+import { standardId } from './campaign.js';
+import { campaignStandard } from './standard-art.js';
 import { silk } from './silk.js';
 import { HOUSES } from './civilizations.js';
 
@@ -101,7 +103,8 @@ export function dynasticPier(house,lo){
 
 // The hoist stripe follows the player's colour. The field, border and
 // geometric emblems identify the dynasty even in an alliance.
-function damask(house,stripe){
+function damask(house,stripe,achievement){
+  if(achievement)return fabric(campaignStandard(achievement,stripe));
   const c=document.createElement('canvas');c.width=768;c.height=456;
   const g=c.getContext('2d');
   const field={samanid:'#862a23',seljuk:'#0c5148',timurid:'#153c78'}[house];
@@ -152,17 +155,20 @@ function damask(house,stripe){
   for(let i=0;i<c.width;i+=3)g.fillRect(i,0,1,c.height);
   g.fillStyle='#301b1624';
   for(let i=0;i<c.height;i+=2)g.fillRect(0,i,c.width,1);
+  return fabric(c);
+}
+function fabric(c){
   const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;
   return tex;
 }
-function standard(house,colour){
+function standard(house,colour,achievement){
   const cloth=silk(),{cols,rows,points}=cloth;
   const geo=new T.PlaneGeometry(1,1,cols,rows);
   geo.setAttribute('position',new T.BufferAttribute(points,3).setUsage(T.DynamicDrawUsage));
   geo.boundingSphere=new T.Sphere(new T.Vector3(.5,-.4,0),1.42);
   const mat=new T.MeshPhysicalMaterial({
     roughness:.74,metalness:.035,sheen:.46,sheenColor:0xffe6c6,sheenRoughness:.65,
-    map:damask(house,colour),side:T.DoubleSide
+    map:damask(house,colour,achievement),side:T.DoubleSide
   });
   const group=new T.Group(),banner=new T.Mesh(geo,mat);
   const shaft=merge([round(0x57311d,0,-.99,0,.033,2.57,9,.022),
@@ -175,7 +181,7 @@ function standard(house,colour){
   pole.castShadow=banner.castShadow=banner.receiveShadow=true;
   banner.position.set(.017,1.493,0);
   group.add(pole,banner);
-  return {group,cloth,banner,dispose(){
+  return {group,cloth,banner,achievement,dispose(){
     group.removeFromParent();geo.dispose();shaft.dispose();
     mat.map.dispose();mat.dispose();pole.material.dispose();
   }};
@@ -191,7 +197,11 @@ export function standards(scene){
     for(const lord of s.lords){
       const o=lord.owner,keep=s.buildings.get(s.keepId[o]);
       let flag=flags.get(o);
-      if(!keep || !HOUSES[lord.house]?.kind){
+      const achievement=!s.humans&&o===PLAYER?standardId():null;
+      if(flag&&flag.achievement!==achievement){
+        flag.dispose();flags.delete(o);flag=null;
+      }
+      if(!keep || (!achievement&&!HOUSES[lord.house]?.kind)){
         if(flag){flag.dispose();flags.delete(o);}
         continue;
       }
@@ -199,7 +209,7 @@ export function standards(scene){
       const d2=(x-cam.x)**2+(z-cam.y)**2;
       if(d2>(cam.dist+48)**2)continue;
       if(!flag){
-        flag=standard(lord.house,s.colors?.[o]||LORD_COLORS[o]);
+        flag=standard(lord.house,s.colors?.[o]||LORD_COLORS[o],achievement);
         flags.set(o,flag);scene.add(flag.group);
         flag.cloth.advance(.1,1,o*1.1);flag.banner.geometry.computeVertexNormals();
       }
