@@ -74,3 +74,15 @@ test('an idle barrier waits for pending and active requests, including a failed 
   assert.deepEqual(stream.stats().failed,['chaikhana']);
   await stream.idle();
 });
+
+test('model requests made during startup also hold an early photo or icon export',async()=>{
+  const stream=modelStream(1);
+  stream.request('observatory');
+  let done=false;
+  const barrier=stream.idle().then(()=>{done=true;});
+  await setImmediate();
+  assert.equal(done,false);
+  stream.connect(async t=>t==='observatory');
+  await barrier;
+  assert.deepEqual(stream.stats().loaded,['observatory']);
+});

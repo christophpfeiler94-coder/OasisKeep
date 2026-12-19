@@ -38,7 +38,7 @@ export function modelStream(limit=2){
   return {request,
     connect(callback){load=callback;pump();},
     idle(){
-      if(!load||!pending.size&&!active.size)return Promise.resolve();
+      if(!pending.size&&!active.size)return Promise.resolve();
       return new Promise(resolve=>waiters.push(resolve));
     },
     stats:()=>({loaded:[...loaded],loading:[...active],pending:[...pending.keys()],failed:[...failures.keys()].filter(k=>!loaded.has(k))})};
