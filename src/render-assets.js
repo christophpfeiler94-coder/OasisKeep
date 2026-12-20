@@ -79,6 +79,7 @@ const SPECS = {
   bastion:   { file: 'bastion',   fit: 2.9, platform: 0.62 },
   greatgate: { file: 'greatgate', fit: 3.2, top: 2.2 }, // passage along Z like the small gatehouse; runs into the walls either side and stands a little taller than it is wide-proportioned
   armoury:   { file: 'armoury',   fit: 1.96 },
+  goatfarm:  { fit: 2.92 }, // The original fallback pen is procedural.
   bazaar:    { file: 'bazaar',    fit: 5.88 }, // Trading Domes (Tripo, from the ChatGPT concept)
   shahizinda: { file: 'shahizinda', fit: 5.88 }, // Shah-i-Zinda (Tripo, retopologised by Chris)
   // Ark of Bukhara (Tripo): the keep once upgraded to the Ark Citadel (b.ark), on the keep's 3x3 plot, its mound spilling a little past it
@@ -956,7 +957,8 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
       try {models[type]=await createObservatory(fromBase64,WIND);}
       catch(e){console.warn('Using the original observatory',e);}
     }
-    const ok=!!models[type]||await parseModule(loader,baseUrl+SPECS[type].file+'.js',g=>prepare(type,g),type);
+    const file=SPECS[type].file;
+    const ok=!!models[type]||!!file&&await parseModule(loader,baseUrl+file+'.js',g=>prepare(type,g),type);
     if(ok&&models[type]&&onMore){
       try {onMore(type);} catch(e){console.warn('onMore',e);}
     }

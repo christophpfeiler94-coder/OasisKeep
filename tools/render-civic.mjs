@@ -9,6 +9,7 @@ import sharp from 'sharp';
 const views={
   madrasa:[.33,.58],
   bazaar:[.48,.46],
+  goatfarm:[.52,.507],
   observatory:[.49,.77],
   chaikhana:[.52,.47],
   ulughbeg:[.50,.69],

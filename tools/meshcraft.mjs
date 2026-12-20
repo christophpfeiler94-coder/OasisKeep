@@ -207,6 +207,9 @@ export class Bench{
   // Parallel transport keeps a swept cross-section from twisting at bends.
   tube(path,r,m,n=6){
     let before,axis=null,along=0;
+    // Center U on sharp tapers. If all the circumferential growth
+    // starts at zero, the tail end of the last sector shears badly.
+    const offset=Array.isArray(r)&&Math.max(...r)>2*Math.min(...r)?pi:0;
     for(let i=0;i<path.length;i++){
       const tangent=unit(path[Math.max(0,i-1)],path[Math.min(path.length-1,i+1)]);
       if(!axis)axis=abs(tangent.y)>.9?new Vector3(1,0,0):new Vector3(0,1,0);
@@ -218,7 +221,7 @@ export class Bench{
         const angle=j*tau/n;
         const normal=axis.clone().multiplyScalar(Math.cos(angle)).addScaledVector(side,Math.sin(angle));
         const p=v(path[i]).addScaledVector(normal,radius);
-        const id=this.vertex(p.toArray(),normal.toArray(),sample(m,angle*radius,along),m);
+        const id=this.vertex(p.toArray(),normal.toArray(),sample(m,(angle-offset)*radius,along),m);
         row.push(id);
         if(i&&j)this.index.push(before[j-1],before[j],id,before[j-1],id,row[j-1]);
       }

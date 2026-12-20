@@ -111,3 +111,10 @@ fewer headers near the top. At medium zoom the central dome keeps the
 brick faces. At a distance the five domes use curved sections with
 separate tapered UVs. Ray tests check the crossing and the underside
 of the vault at all three scales.
+
+The goat farm combines a thatched pen, a stone trough and five individual
+goats. Four narrow UV gores per body keep the grain of the hair aligned
+with the animal. Two zoom levels animate the necks and a third joins all
+five goats into one draw. The water material times its ripples to the
+drinking motion. `tests/herd.test.mjs` checks the feet, water line and
+clearance of the trough rim through the animation.

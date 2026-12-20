@@ -12,13 +12,13 @@ try{
     const response=await route.fetch();
     await route.fulfill({response,body:(await response.text()).replace('<meta name="oasis-binary-models" content="1">','')});
   });
-  if(wrapped)await ctx.route(/\/assets\/models\/(grove|workshop)\.bin$/,route=>route.fulfill({
+  if(wrapped)await ctx.route(/\/assets\/models\/(grove|workshop|madrasa)\.bin$/,route=>route.fulfill({
     contentType:'application/octet-stream',body:'incomplete'
   }));
   await ctx.addInitScript(()=>performance.setResourceTimingBufferSize(2048));
   ctx.on('console',e=>{
     if(e.type()!=='warning')return;
-    if(/^Using the original (trees|workshop props)/.test(e.text()))fallback.push(e.text());
+    if(/^Using the original (trees|workshop props|madrasa)\b/.test(e.text()))fallback.push(e.text());
     else if(/failed|unavailable|missing/i.test(e.text()))warnings.push(e.text().slice(0,200));
   });
   const {page,errors}=await testPage(ctx,game.url,{fast:false});
@@ -89,6 +89,14 @@ try{
     });
     assert.deepEqual(restored,{survey:{fan:51,overhang:4},replaced:[2868,1031,276,1190,924],layers:3,resolution:1024});
     console.log('Recovered original tower',restored);
+    await page.evaluate(()=>A.wantModel('madrasa'));
+    await wait(()=>A.getModel('madrasa')?.lods);
+    assert.deepEqual(await page.evaluate(()=>{
+      const m=A.getModel('madrasa');
+      return [!!m.geo.attributes._finish,!!m.mat[0].map];
+    }),[false,true]);
+    assert.equal(fallback.filter(m=>m.startsWith('Using the original madrasa ')).length,1);
+    console.log('Recovered the original school when its replacement was incomplete');
   }
   if(full){
     await page.evaluate(()=>A.preloadBuildings());
@@ -100,8 +108,14 @@ try{
       });
     });
     const final=await stats();
-    assert.equal(final.buildings,46);
+    assert.equal(final.buildings,47);
     console.log('Complete set and one dynastic landmark',final);
+    const farm=await page.evaluate(()=>{
+      const m=A.getModel('goatfarm'),heads=m.parts.filter(p=>p.motion==='graze');
+      return [!!m.geo.attributes._finish,heads.length,heads.every(p=>p.combinedFar&&p.lods[1]),
+        m.parts.some(p=>p.motion==='drink'),m.parts.find(p=>p.node==='herd').lods.length];
+    });
+    assert.deepEqual(farm,[true,5,true,true,3]);
     const roof=await page.evaluate(async()=>{
       const tower=A.getModel('observatory');
       const [deck,stand,rings,globe]=tower.parts;

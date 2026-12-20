@@ -39,10 +39,10 @@ export function assembly(rec,time) {
   if (progress>=1) {
     mesh.geometry=rec.body;
     rec.body=rec.lastLayer=null; rec.complete=true;
-    for (const {m} of rec.parts) m.visible=true;
+    for (const {m,sp} of rec.parts) m.visible=!(rec.level===2&&sp?.combinedFar);
     return;
   }
   const levels=cache.get(rec.body)||courses(rec.body);
   rec.lastLayer=mesh.geometry=levels[Math.floor(progress*(STEPS-1))];
-  for (const {m} of rec.parts) m.visible=progress>.95;
+  for (const {m,sp} of rec.parts) m.visible=progress>.95&&!(rec.level===2&&sp?.combinedFar);
 }

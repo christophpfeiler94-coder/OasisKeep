@@ -42,6 +42,7 @@ import {
 } from './render-models.js';
 import { loadModels, finishBuildings, getModel, getUnitModel, getProp, getCarry, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
+import { graze } from './herd.js';
 import { SolarLight } from './atmosphere.js';
 import { SunCascades } from './cascades.js';
 import { createShore } from './render-shore.js';
@@ -925,7 +926,8 @@ export function createRenderer(canvas,forceWebGL=false) {
       const geo = md.lods?.[level]||md.geo;
       if(md.farMat)rec.mesh.material=(level===2?md.farMat:md.mat)[MI(rec.b.owner)];
       for(const {sp,m} of rec.parts){
-        if(sp.lods)m.geometry=sp.lods[level];
+        if(sp.combinedFar)m.visible=level!==2;
+        if(sp.lods)m.geometry=sp.lods[level]||sp.geo;
         if(sp.farMat)m.material=(level===2?sp.farMat:sp.mat)[MI(rec.b.owner)];
         if(level===0)sp.refine?.();
       }
@@ -994,7 +996,11 @@ export function createRenderer(canvas,forceWebGL=false) {
       const busy = b.owner !== PLAYER ? true : def.workers ? !!(b.worker && state.units.has(b.worker)) : true; // enemy and worker-less buildings always run
       for (const p of rec.parts) {
         const sp = p.sp, m = p.m;
-        if (sp.motion === 'sidereal') {
+        if (sp.motion==='drink'){
+          m.userData.grazeTime=state.time+hash(b.x,b.y)*12;
+        } else if (sp.motion==='graze') {
+          graze(m.rotation,sp.index,state.time+hash(b.x,b.y)*12);
+        } else if (sp.motion === 'sidereal') {
           // A revolution per simulated day. Replays and saves resume the
           // same phase even if the observatory model loaded much later.
           m.quaternion.setFromAxisAngle(sp.axis,-(state.time+4)*Math.PI/180);
