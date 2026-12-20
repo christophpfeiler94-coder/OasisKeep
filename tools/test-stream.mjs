@@ -12,13 +12,13 @@ try{
     const response=await route.fetch();
     await route.fulfill({response,body:(await response.text()).replace('<meta name="oasis-binary-models" content="1">','')});
   });
-  if(wrapped)await ctx.route('**/assets/models/grove.bin',route=>route.fulfill({
+  if(wrapped)await ctx.route(/\/assets\/models\/(grove|workshop)\.bin$/,route=>route.fulfill({
     contentType:'application/octet-stream',body:'incomplete'
   }));
   await ctx.addInitScript(()=>performance.setResourceTimingBufferSize(2048));
   ctx.on('console',e=>{
     if(e.type()!=='warning')return;
-    if(e.text().startsWith('Using the original trees'))fallback.push(e.text());
+    if(/^Using the original (trees|workshop props)/.test(e.text()))fallback.push(e.text());
     else if(/failed|unavailable|missing/i.test(e.text()))warnings.push(e.text().slice(0,200));
   });
   const {page,errors}=await testPage(ctx,game.url,{fast:false});
@@ -34,7 +34,10 @@ try{
   const start=await stats();
   console.log(wrapped?'Static':'Native',start);
   assert.equal(start.buildings,6);
-  assert.ok(wrapped?start.native===0:start.native>30);
+  const nativeBodies=await page.evaluate(()=>performance.getEntriesByType('resource')
+    .filter(e=>e.name.endsWith('.glb')).map(e=>e.name.split('/').pop()));
+  if(wrapped)assert.equal(start.native,0);
+  else for(const file of ['keep','peasant','archer'])assert.ok(nativeBodies.includes(file+'.glb'),file);
   assert.ok(start.bytes<(wrapped?71e6:54e6));
   const treeStatus=()=>page.evaluate(()=>{
     const tree=A.getProp('palm');
@@ -42,7 +45,24 @@ try{
       [!!tree?.geo,!!tree?.mid,!!tree?.lo];
   });
   assert.deepEqual(await treeStatus(),wrapped?[true,true,true]:[1024,512,true,true]);
-  assert.equal(fallback.length,wrapped?1:0);
+  assert.equal(fallback.length,wrapped?2:0);
+  const carried=await page.evaluate(async()=>{
+    const {crown}=await import('./src/sockets.js');
+    const porter=A.getUnitModel('peasant');
+    const errors=porter.sets.carry.map(key=>{
+      const g=porter.frames[key],top=crown(g,porter.frames.idle).at;
+      if(!g.boundingBox)g.computeBoundingBox();
+      return Math.abs(g.boundingBox.max.y-top.y);
+    });
+    const {RESOURCES}=await import('./src/defs.js');
+    return [errors.length,Math.max(...errors),RESOURCES.every(key=>!!A.getCarry(key)?.geo),
+      !!A.getCarry('bread')?.geo.attributes._finish,!!A.getProp('bzpot')?.mid];
+  });
+  assert.equal(carried[0],8);
+  assert.ok(carried[1]<.002);
+  assert.deepEqual(carried.slice(2,4),[true,!wrapped]);
+  if(!wrapped)assert.ok(carried[4]);
+  console.log('Eight porter poses, largest crown offset in map tiles',carried[1]);
   await page.evaluate(()=>{
     app.setMode({kind:'build',type:'university'});
     for(let i=0;i<20;i++)app.R.wantModel('university');

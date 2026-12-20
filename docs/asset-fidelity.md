@@ -63,3 +63,13 @@ meshes with the actual walking surface. The cut palm ends have radial cracks
 and scattered vascular bundles. The trunk keeps a cylindrical chart and the
 cut faces use planar discs. The palisade uses separate core and connecting
 sections so runs and corners can extend in any direction.
+
+`tools/market.mjs` builds 17 cargo types and seven market props. All
+14 resources have distinct models, including fresh fish and flour.
+The backs of the tea leaves and the insides of open containers have
+their own faces. Market rugs, jar bands and lantern screens use the
+same inlay sheet as the bridge. Cargo follows the interpolated crown of
+the porter without inheriting the tilt of his head. Storage uses the
+height of each mesh to space its stacks. The streaming test also checks
+the eight carry frames and deliberately serves an incomplete workshop
+file to exercise the original model fallback.

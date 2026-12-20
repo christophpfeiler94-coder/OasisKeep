@@ -1127,8 +1127,19 @@ export function createRenderer(canvas,forceWebGL=false) {
   const uRecs = new Map(); // id -> {x,y,h,phase,stamp}
   let audio=null;
   const carry = new Inst(scene, new THREE.BoxGeometry(0.16, 0.16, 0.16), new THREE.MeshLambertMaterial(), 64, { color: true }); // fallback until models load
-  const carryP = {}; // resource -> Inst of its prop (render-assets getCarry)
-  const carryInst = (res) => { if (carryP[res]) return carryP[res]; const c = getCarry(res); return c ? (carryP[res] = new Inst(scene, c.geo, c.mat, 32, { cast: true })) : null; };
+  const carryP = {},loadPoint=new THREE.Vector3();
+  function goodsBatch(pool,res,x,y,z,stock=false){
+    const item=getCarry(res);
+    if(!item)return null;
+    const eye=camera.position;
+    const d2=(eye.x-x)**2+(eye.y-y)**2+(eye.z-z)**2;
+    const size=item.geo.boundingSphere?.radius||.15;
+    const scale=size*lodScale*(stock?1.25:1);
+    const level=detailMode==='max'||!item.lo?0:d2>(146*scale)**2?2:d2>(55*scale)**2&&item.mid?1:0;
+    const key=res+level;
+    return pool[key]||=new Inst(scene,level===0?item.geo:level===1?item.mid:item.lo,
+      level===2&&item.distant?item.distant:item.mat,stock?48:32,{cast:!stock,receive:level===0});
+  }
   const _rc = {}; for (const k in RES_COLOR) _rc[k] = new THREE.Color(RES_COLOR[k]);
   // the flame of a slave sent to burn a building (u.lt, drawn with the torch runner's body 'slave@torch'): TORCH_TIP is the
   // torch head in each pose frame (forward = z, his right = -x, one unit = his height)
@@ -1342,18 +1353,21 @@ export function createRenderer(canvas,forceWebGL=false) {
   const feathers = new Inst(scene, new THREE.SphereGeometry(1, 8, 6), new THREE.MeshLambertMaterial(), 32, { color: true });
   const regalia=crests(scene,Inst),banners=standards(scene);
   const helmet=new THREE.Matrix4(),ornament=new THREE.Matrix4(),ornamentOffset=new THREE.Matrix4(),plume=new THREE.Vector3();
-  function drawKey(um, k, own, x, h, z, dir, scale, twist = 0, knee = 0, lean = 0, roll = 0, level = 0, sway = 0, regiment = null, plant = 0) {
+  function drawKey(um, k, own, x, h, z, dir, scale, twist = 0, knee = 0, lean = 0, roll = 0, level = 0, sway = 0, regiment = null, plant = 0, burden = null) {
     const a = uPick(um, um[k.from] ? k.from : 'idle', own, x, h, z);
     const b = k.mix > 0 && um[k.to] ? uPick(um, k.to, own, x, h, z) : a;
     const [instance, i] = poses.submit(a, b, k.mix, twist, plant || knee, sway);
     instance.put(i, x, h, z, -dir, scale, scale, scale);
     incline(instance.M, i, lean, roll);
     if(regiment && detailMode!=='max' && cam.dist>24*lodScale)regiment=null;
-    if (!level && !regiment) return;
+    if (!level && !regiment && !burden) return;
     const ref=um.idle[own].geom, deform=instance!==a;
     const ca=crown(um[k.from]?.[own].geom||ref,ref);
     const cb=deform && k.mix && um[k.to] ? crown(um[k.to][own].geom,ref) : ca;
     headMatrix(helmet,instance.M,i,ca,cb,deform?k.mix:0,deform?twist:0,deform?knee:0,deform?sway:0);
+    // The load stays level even as the porter turns and nods. Follow the
+    // animated crown, including stride, lean, idle breathing and fallback poses.
+    if(burden)burden.setFromMatrixPosition(helmet);
     if(regiment)regalia.put(regiment,helmet);
     if(!level)return;
     const cap=headpiece.next();
@@ -1502,7 +1516,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         }
         const f = key.from;
         const breath = an === 'idle' && !def.siege && !def.mounted ? .006 * Math.sin(clock * 3.1 + r.phase) : 0;
-        drawKey(um, key, own, px, py, pz, r.dir, US, motion.twist, 0, motion.lean+pitch, roll, def.big || def.siege ? 0 : rank, breath,u.regiment,plant);
+        drawKey(um, key, own, px, py, pz, r.dir, US, motion.twist, 0, motion.lean+pitch, roll, def.big || def.siege ? 0 : rank, breath,u.regiment,plant,u.carrying?loadPoint:null);
         r.regiment=u.regiment;
         if (def.siege) drawCrew(u, r, px, py, pz, own, an,near && graded);
         r.f = f;
@@ -1535,10 +1549,17 @@ export function createRenderer(canvas,forceWebGL=false) {
         inst.put(inst.next(), px, py, pz, -r.dir, US, US * sy, US);
       }
       if (an==='work' && u.job && state.buildings.get(u.job)?.type==='blacksmith') life.smith(px,py,pz,r.dir,r);
-      if (u.carrying && !(u.carrying==='bread' && life.bread(px,py,pz,r.dir,US,r.stride))) { // goods on the shoulder: a real prop once models are in, a coloured block before
-        const ci = carryInst(u.carrying);
-        if (ci) ci.put(ci.next(), px, py + 0.5 * US, pz, -r.dir + Math.PI / 2, US, US, US); // balanced on the head, porter style
-        else { const i = carry.next(), c = _rc[u.carrying] || _rc.wood; carry.put(i, px, py + 0.62 * US, pz, -r.dir, 1, 1, 1); carry.color(i, c.r, c.g, c.b); }
+      if(u.carrying){
+        if(!um)loadPoint.set(px,py+.6*US,pz);
+        const {x,y,z}=loadPoint;
+        const ci=goodsBatch(carryP,u.carrying,x,y,z);
+        if(ci){
+          const base=ci.geom.boundingBox?.min.y||0,scale=.82*US;
+          ci.put(ci.next(),x,y-(base+.003)*scale,z,-r.dir+Math.PI/2,scale,scale,scale);
+        }else{
+          const i=carry.next(),c=_rc[u.carrying]||_rc.wood;
+          carry.put(i,x,y+.08,z,-r.dir,1,1,1);carry.color(i,c.r,c.g,c.b);
+        }
       }
       if (!BIG[u.kind] || MARK[u.kind]) groundMark(px, r.h, pz, discCol(state, u.owner), MARK[u.kind] || 1);
       const sel = selUnits.has(u.id);
@@ -1858,8 +1879,13 @@ export function createRenderer(canvas,forceWebGL=false) {
       const items = [];
       for (const r of STORES[hb.type].goods) {
         const amount = Math.max(0, Math.floor((state.res[r] || 0) / Math.max(1, n))); if (!amount) continue;
-        let I = storeInst[r]; if (!I) { const c = getCarry(r); if (!c) continue; I = storeInst[r] = new Inst(scene, c.geo, c.mat, 48, {}); }
-        items.push({ I, p: Math.ceil(amount / 10) });
+        const I=goodsBatch(storeInst,r,cx,0,cz,true);
+        if(!I)continue;
+        if(!I.geom.boundingBox)I.geom.computeBoundingBox();
+        const {min,max}=I.geom.boundingBox;
+        // Even a turned bundle must stay inside its own 0.44-tile cell.
+        const radius=Math.hypot(Math.max(-min.x,max.x),Math.max(-min.z,max.z));
+        items.push({I,p:Math.ceil(amount/10),scale:Math.min(1.25,.214/radius),base:min.y,height:max.y-min.y});
       }
       const total = items.reduce((t, it) => t + it.p, 0);
       if (total > 48) for (const it of items) it.p = Math.max(1, Math.floor(it.p * 48 / total));
@@ -1869,7 +1895,9 @@ export function createRenderer(canvas,forceWebGL=false) {
         const cells = Math.min(16 - cell0, Math.ceil(it.p / L)); if (cells <= 0) break;
         for (let j = 0; j < Math.min(it.p, cells * L); j++) {
           const cell = cell0 + (j % cells), layer = Math.floor(j / cells), lx = ((cell % 4) - 1.5) * 0.44, lz = (Math.floor(cell / 4) - 1.5) * 0.44;
-          it.I.put(it.I.next(), cx + lx * ca + lz * sa, 0.06 + layer * 0.17, cz - lx * sa + lz * ca, -a + (cell % 3) * 0.4, 1.25, 1.25, 1.25);
+          const {scale,height,base}=it;
+          it.I.put(it.I.next(),cx+lx*ca+lz*sa,.06+(layer*height-base)*scale,
+            cz-lx*sa+lz*ca,a+(cell%3)*.4,scale,scale,scale);
         }
         cell0 += cells;
       }

@@ -128,16 +128,11 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
     builders(state,records);
   }
   function end() { for (const p of pools.values()) { p.end(); p.mesh.visible=!!p.n; } }
-  function bread(x,h,z,dir,scale,stride) {
-    if (!visible(x,h+.5,z,.75)) return false;
-    part('breadTray',x,h+(.605+.007*sin(stride*TAU*2))*scale,z,dir+Math.PI*.5,scale);
-    return true;
-  }
   function smith(x,h,z,dir,r) {
     const cycle=Math.floor(clock/.9+r.phase*.13+.48);
     if (cycle!==r.hammer && visible(x,h,z,.83)) FX.sparks(x+.24*cos(dir),h+.32,z+.24*sin(dir),6);
     r.hammer=cycle;
   }
-  return {begin,end,bread,smith,caravan:o=>people.caravan(o),clear:()=>people.clear(),
+  return {begin,end,smith,caravan:o=>people.caravan(o),clear:()=>people.clear(),
     get activity(){return shown;}, get meshes(){return [...pools.values()].map(p=>p.mesh);} };
 }

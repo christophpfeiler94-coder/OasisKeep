@@ -217,18 +217,22 @@ const PROP_SPECS = {
 const props = {}; // name -> { geo, mat }
 const structures={};
 export const structure=id=>structures[id];
-const replacements=['bridge','palmlog','palmstump'];
-async function prepareWorkshop(loadOriginal){
+const replacements=['bridge','palmlog','palmstump','bzpot','naphthapot','bzcrate','bzsack','bzlamp','bzbasket','bzrug'];
+const cargo=['jar','sack','tea','dates','bread','crate','wood','wheat','stone','iron','gold','swords','spears','bows','cheese','fish','flour'];
+const inlay=new Set(['bridge','bzpot','naphthapot','bzlamp','bzrug','jar']);
+async function prepareWorkshop(loadOriginal,loadCarry){
   try{
     const kit=await loadWorkshop('workshop');
-    const items={};
-    for(const id of replacements)items[id]=workshopItem(id,kit,{decorated:id==='bridge'});
+    const items={},goods={};
+    for(const id of replacements)items[id]=workshopItem(id,kit,{decorated:inlay.has(id)});
+    for(const id of cargo)goods[id]=workshopItem(id,kit,{decorated:inlay.has(id),outdoors:false});
     const core=workshopItem('palCore',kit),arm=workshopItem('palArm',kit);
     Object.assign(props,items);
+    Object.assign(carry,goods);
     Object.assign(structures,{core,arm});
   }catch(error){
     console.warn('Using the original workshop props',error);
-    await Promise.all(replacements.map(loadOriginal));
+    await Promise.all([...replacements.map(loadOriginal),...Object.keys(CARRY_GLB).map(loadCarry)]);
   }
 }
 export function preparePlants(parts){
@@ -953,12 +957,12 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
     return ok&&!!models[type];
   };
   const propJob=n=>parseModule(loader,baseUrl+PROP_SPECS[n].file+'.js',g=>prepareProp(n,g),n);
+  const carryJob=n=>parseModule(loader,baseUrl+CARRY_GLB[n].file+'.js',g=>{carryGlb[n]=g;},CARRY_GLB[n].file);
   const jobs = Object.keys(SPECS).filter((t) => FIRST_WAVE.has(t)).map((type) => parseModule(loader, baseUrl + SPECS[type].file + '.js', (g) => prepare(type, g), type))
     .concat([...FIRST_UNITS].map(unitJob))
     .concat(loadPlants(baseUrl),loadSurfaces())
-    .concat(prepareWorkshop(propJob),loadInlay())
-    .concat(Object.keys(PROP_SPECS).filter(n=>!replacements.includes(n)).map(propJob))
-    .concat(Object.keys(CARRY_GLB).map((n) => parseModule(loader, baseUrl + CARRY_GLB[n].file + '.js', (g) => { carryGlb[n] = g; }, CARRY_GLB[n].file)));
+    .concat(prepareWorkshop(propJob,carryJob),loadInlay())
+    .concat(Object.keys(PROP_SPECS).filter(n=>!replacements.includes(n)).map(propJob));
   const unitsIn = () => { // the second wave: every other unit, and what is put together from them
     try { makeRiders(); } catch (e) { console.warn('riders', e); }
     if (!units.halberdier && units.swordsman) units.halberdier = units.swordsman; // model missing: a swordsman stands in
@@ -995,7 +999,9 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
       if (g) props[n] = { geo: g, mat: new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(1.1, 1.08, 1.04) }) };
     }
     ready = Object.keys(models).length + Object.keys(units).length + Object.keys(props).length > 0;
-    try { buildCarry((await import(baseUrl + 'carry.js')).default); } catch (e) { console.warn('carried goods props unavailable', e); }
+    if(!carry.jar){
+      try { buildCarry((await import(baseUrl + 'carry.js')).default); } catch (e) { console.warn('carried goods props unavailable', e); }
+    }
     try { snapToGround(); } catch (e) { console.warn('ground snap', e); }
     stream.connect(buildingJob);
     setTimeout(() => Promise.all(Object.keys(UNIT_SPECS).filter(k=>!FIRST_UNITS.has(k)).map(unitJob)).then(unitsIn),0);

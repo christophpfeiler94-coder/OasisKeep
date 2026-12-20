@@ -5,6 +5,7 @@ import { Mesh, Raycaster, Vector3 } from 'three';
 import { readWorkshop } from '../src/workshop.js';
 import { bridgeLevel, span, approach } from '../src/crossing.js';
 import { surfaceMetrics } from '../tools/surface-metrics.mjs';
+import { RESOURCES } from '../src/defs.js';
 
 const bytes=await readFile(new URL('../assets/models/workshop.bin',import.meta.url));
 const meshes=await readWorkshop(bytes);
@@ -39,4 +40,22 @@ test('bridge decks and both approach slopes match the foot height across all thr
 });
 test('truncated model batches are rejected',async()=>{
   await assert.rejects(readWorkshop(bytes.subarray(0,bytes.length-20)));
+});
+
+test('every resource and market prop has its own complete set of usable UVs',()=>{
+  const names=[...RESOURCES,'jar','sack','crate','bzpot','naphthapot','bzcrate','bzsack','bzlamp','bzbasket','bzrug'];
+  for(const name of names){
+    let budget=6400;
+    for(let i=0;i<3;i++){
+      const key=name+i,geo=meshes[key];
+      assert.ok(geo,key);
+      const stats=surfaceMetrics(geo,512);
+      for(const field of ['invalid','stretched','reversed','flat'])assert.equal(stats[field],0,key+' '+field);
+      assert.equal(stats.mapped,100,key);
+      assert.ok(stats.median>1400,key);
+      assert.ok(stats.triangles<=budget,key);
+      budget=stats.triangles;
+    }
+    assert.ok(budget<700,name);
+  }
 });
