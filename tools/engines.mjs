@@ -8,18 +8,18 @@ import { rigPlans,straps,drop,ramHinge,spoon,cup,axle,tip,weight,cord,
   landing,plank,hoist,wheelRadius as R } from '../src/engines.js';
 
 const both=[-1,1],origin=[0,0,0];
-const oak=finish(0xae7444,'oak',.287,.69),heart=finish(0x714021,'timber',.32,.82);
-const pine=finish(0xc89359,'timber',.31,.8),end=finish(0x9a6a44,'endgrain',.174,.76);
-const iron=finish(0x534b43,'steel',.147,.49,.79),edges=finish(0x8c8174,'steel',.197,.34,.81);
-const black=finish(0x302a25,'steel',.179,.58,.67),brass=finish(0xd29c47,'steel',.118,.37,.79);
-const rope=finish(0xd5a663,'rope',.105,.78),lacing=finish(0xe3b778,'linen',.068,.73);
-const hide=finish(0x984725,'leather',.203,.8),shag=finish(0x753719,'leather',.28,.78);
+const oak=finish(0xae7444,'oak',.399,.69),heart=finish(0x714021,'timber',.389,.82);
+const pine=finish(0xc89359,'timber',.555,.8),end=finish(0x9a6a44,'endgrain',1,.76);
+const iron=finish(0x534b43,'steel',.247,.49,.79),edges=finish(0x8c8174,'steel',.197,.34,.81);
+const black=finish(0x302a25,'steel',.265,.58,.67),brass=finish(0xd29c47,'steel',.118,.37,.79);
+const rope=finish(0xd5a663,'rope',.081,.78),lacing=finish(0xe3b778,'linen',.068,.73);
+const hide=finish(0x984725,'leather',.396,.8),shag=finish(0x753719,'leather',.348,.78);
 const blue=crest(finish(0x163955,'linen',.14,.79)),rock=finish(0x817566,'rock',.21,.88);
 const zRot=[pi/2,0,0],xRot=[0,0,-pi/2];
 const bevel=g=>g.fine?.0036:0;
 const shaded=(g,m,span=.23)=>dark(m,1+(g.rand()-.5)*span);
 const beam=(g,a,b,w,d,m=oak)=>g.beam(a,b,w,d,shaded(g,m),bevel(g));
-const dowel=(g,a,b,r,m=oak)=>g.post(a,b,r,m,g.count(14,9,6),r,end);
+const dowel=(g,a,b,r,m=oak)=>g.post(a,b,r,m,g.count(14,9,6));
 function pin(g,p,d,r=.009,m=edges){
   const to=p.map((v,i)=>v+d[i]*r*.73);
   g.post(p,to,r,m,g.count(7,5,4),r*.81);
@@ -176,12 +176,13 @@ function canopy(g,x0,x1,y,w,h,panels,colour,standard=false){
         for(let i=0;i<nx;i++)for(let k=0;k<ny;k++){
           const a=(j+i/nx)*dx,b=k/ny*L;
           const uv=rectangle(dx/nx,L/ny,a,b);
-          const face=uv.map(([x,d])=>point(x,d));
+          const face=uv.map(([x,d])=>point(x,d)),cut=uv.map(([x,v])=>[x/dx-j,v/L]);
+          const skin=uv.map(([x,v])=>[x+j*.127,v+j*.223]);
           if(standard&&j===(panels>>1)){
             const art=uv.map(([x,v])=>[s===1?x/dx-j:1-x/dx+j,1-v/L]);
-            g.face(face,banner,art,s>0);
-          }else g.face(face,m,uv,s>0);
-          g.face(face,dark(m,.68),uv,s<0,.66);
+            g.panel(face,banner,art,s>0,cut,dx,L);
+          }else g.panel(face,m,skin,s>0,cut,dx,L);
+          g.panel(face,dark(m,.68),skin,s<0,cut,dx,L,.66);
         }
         if(!g.mid)continue;
         // The binding follows the hem exactly, including its folds.
@@ -398,7 +399,8 @@ function siegeTower(g){
         edge.push(a);
         if(j<n){
           const c=at((j+1)/n,1),d=at((j+1)/n,0);
-          g.face([a,d,c,b],mat,rectangle(.514/n,h,j*.514/n),s<0);
+          g.panel([a,d,c,b],mat,rectangle(.514/n,h,j*.514/n+i*.156,i*.191),s<0,
+            rectangle(1/n,1,j/n),.514,h);
         }
       }
       if(g.mid)g.tube(edge,.006,shag,5);

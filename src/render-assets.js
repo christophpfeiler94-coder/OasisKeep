@@ -1,3 +1,4 @@
+import { loadJoinery } from './render-joinery.js';
 import { fitHandle, smithStrike, smithWork } from './polearm.js';
 import { loadForge,toolMesh } from './forge.js';
 import { pushGrip,gripTarget } from './siege-crew.js';
@@ -1015,14 +1016,16 @@ export function wantModel(type,distance=0){
 export function modelStats(){
   return {...stream.stats(),ready:Object.keys(models),units:Object.keys(units)};
 }
+let secondWave=Promise.resolve();
 // A still capture must not freeze a placeholder into a 4K photograph.
-export async function finishBuildings(records){
+export async function finishBuildings(records,includeEngines=true){
   const kinds=new Set();
   for(const {b} of records.values())kinds.add(b.type==='keep'&&b.ark?'arkkeep':b.type);
   const sites=[];
   for(const type of kinds)sites.push(wantModel(type));
-  await Promise.all([...sites,stream.idle()]);
+  await Promise.all([...sites,stream.idle(),secondWave]);
   const detail=[loadSurfaces(true),loadInlay(true)];
+  if(includeEngines&&Object.values(units).some(m=>m.gear?.joinery))detail.push(loadJoinery(true));
   if(props.palm?.refine)detail.push(props.palm.refine());
   for(const type of kinds)for(const sp of models[type]?.parts||[]){
     if(sp.ready)detail.push(sp.ready);
@@ -1091,7 +1094,7 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
   const carryJob=n=>parseModule(loader,baseUrl+CARRY_GLB[n].file+'.js',g=>{carryGlb[n]=g;},CARRY_GLB[n].file);
   const jobs = Object.keys(SPECS).filter((t) => FIRST_WAVE.has(t)).map((type) => parseModule(loader, baseUrl + SPECS[type].file + '.js', (g) => prepare(type, g), type))
     .concat([...FIRST_UNITS].map(unitJob))
-    .concat(loadPlants(baseUrl),loadSurfaces())
+    .concat(loadPlants(baseUrl),loadSurfaces(),loadJoinery())
     .concat(prepareWorkshop(propJob,carryJob),loadInlay())
     .concat(Object.keys(PROP_SPECS).filter(n=>!replacements.includes(n)).map(propJob));
   const unitsIn = () => { // the second wave: every other unit, and what is put together from them
@@ -1136,7 +1139,9 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
     }
     try { snapToGround(); } catch (e) { console.warn('ground snap', e); }
     stream.connect(buildingJob);
-    setTimeout(() => Promise.all(Object.keys(UNIT_SPECS).filter(k=>!FIRST_UNITS.has(k)).map(unitJob)).then(unitsIn),0);
+    secondWave=new Promise(resolve=>setTimeout(resolve,0)).then(()=>
+      Promise.all(Object.keys(UNIT_SPECS).filter(k=>!FIRST_UNITS.has(k)).map(unitJob))
+    ).then(unitsIn);
     return ready;
   });
 }

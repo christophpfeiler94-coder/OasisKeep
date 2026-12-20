@@ -331,7 +331,9 @@ export function createRenderer(canvas,forceWebGL=false) {
   const tracks=trackField();
   const photo=photographer(renderer,camera,terrain,terrain.load(),async()=>{
     await initialModels;
-    await finishBuildings(bRecs);
+    const siege=Array.from(stateSeen?.units?.values()||[]).some(u=>Object.hasOwn(SIEGE_CREW,u.kind))||
+      Array.from(bRecs.values()).some(({b})=>b.treb);
+    await finishBuildings(bRecs,siege);
   });
   const paintTerrain = (state) => terrain.paint(state), shapeGround = (state) => terrain.shape(state);
   const water = terrain.water.mesh;

@@ -15,6 +15,9 @@ try{
   if(wrapped)await ctx.route(/\/assets\/models\/(grove|workshop|madrasa|engines|forge)\.bin$/,route=>route.fulfill({
     contentType:'application/octet-stream',body:'incomplete'
   }));
+  if(wrapped)await ctx.route('**/assets/materials/joinery-surface.webp',route=>route.fulfill({
+    contentType:'image/webp',body:'truncated relief'
+  }));
   await ctx.addInitScript(()=>performance.setResourceTimingBufferSize(2048));
   ctx.on('console',e=>{
     if(e.type()!=='warning')return;
@@ -109,6 +112,15 @@ try{
   assert.equal(siege.shared,!wrapped);assert.equal(siege.models,wrapped?0:5);
   assert.equal(siege.fallback,wrapped?5:0);
   console.log('Siege engines and fitted hand contacts',siege);
+  const swatches=await page.evaluate(async broken=>{
+    const {loadJoinery,joineryResolution}=await import('./src/render-joinery.js');
+    const before=joineryResolution();
+    const m=A.getUnitModel('ram');
+    if(!broken&&(!m.gear.joinery||!m.mat.every(v=>v.userData.joinery)))throw Error('Incorrect siege material');
+    if(broken)await loadJoinery(true);
+    return [before,joineryResolution()];
+  },wrapped);
+  assert.deepEqual(swatches,[256,256]);
   const carried=await page.evaluate(async()=>{
     const {crown}=await import('./src/sockets.js');
     const porter=A.getUnitModel('peasant');
@@ -199,6 +211,15 @@ try{
     console.log('Fitted roofs',roof);
     if(!wrapped){
       assert.deepEqual(await treeStatus(),[4096,2048,true,true]);
+      const siegeDetail=await page.evaluate(async()=>{
+        const {loadJoinery,joineryResolution}=await import('./src/render-joinery.js');
+        await Promise.all([loadJoinery(),loadJoinery(true)]);
+        const m=A.getUnitModel('ram');
+        const downloads=performance.getEntriesByType('resource').filter(e=>/\/joinery(-surface)?\.webp$/.test(e.name));
+        return [joineryResolution(),m.resolution(),m.relief(),m.art(),downloads.length];
+      });
+      assert.deepEqual(siegeDetail,[1024,1024,1024,4096,2]);
+      console.log('Siege materials',siegeDetail);
       const requests=await page.evaluate(async()=>{
         await Promise.all(['palm','acacia','shrub','datepalm'].map(key=>A.getProp(key).refine()));
         return performance.getEntriesByType('resource').filter(e=>e.name.endsWith('/grove.webp')).length;

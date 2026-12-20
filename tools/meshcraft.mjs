@@ -234,11 +234,13 @@ export class Bench{
 // Every row has an integral number of bytes, including alignment padding.
 export async function publish(collection,name){
   const header=Buffer.alloc(8);
-  header.write('OWS1');header.writeUInt32LE(Object.keys(collection).length,4);
+  const wear=!!Object.values(collection)[0]?.wear;
+  header.write(wear?'OWS2':'OWS1');header.writeUInt32LE(Object.keys(collection).length,4);
   const chunks=[header];
   for(const [key,g] of Object.entries(collection)){
     const n=g.pos.length/3,m=g.index.length;
     const valid=arr=>arr.every(Number.isFinite);
+    if(!!g.wear!==wear||wear&&(g.wear.length!==4*n||!valid(g.wear)))throw Error('Incorrect edge stream '+key);
     if(!n||!m||key.length>27||n>250000||m>9*n||m%3||g.index.some(i=>i<0||i>=n)||
       ![g.pos,g.uv,g.norm,g.col,g.style].every(valid)||g.uv.length!==2*n||g.norm.length!==3*n||
       g.col.length!==3*n||g.style.length!==4*n)throw Error('Invalid mesh '+key+' '+[n,m]);
@@ -255,7 +257,7 @@ export async function publish(collection,name){
     const norm=Int8Array.from(g.norm,x=>Math.round(127*Math.max(-1,Math.min(x,1))));
     chunks.push(a,Buffer.from(pos.buffer),Buffer.from(norm.buffer),Buffer.from(g.col),
       Buffer.from(style.buffer),Buffer.from(Float32Array.from(g.uv).buffer),
-      Buffer.from(index.buffer),Buffer.alloc((4-index.byteLength%4)%4));
+      ...(wear?[Buffer.from(g.wear)]:[]),Buffer.from(index.buffer),Buffer.alloc((4-index.byteLength%4)%4));
     console.log(key,n,'vertices',m/3,'triangles');
   }
   const bytes=gzipSync(Buffer.concat(chunks),{level:9});

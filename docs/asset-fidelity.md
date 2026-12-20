@@ -143,6 +143,55 @@ library or online service is required.
 - `python3 tools/render-portraits.py` renders all recruitment miniatures
   with the game models. Run from a checkout served on localhost port 8010.
 
+### Timber, leather and metal
+
+`node tools/bake-joinery.mjs` rebuilds the siege materials. Pass a cache
+directory as the first argument to reuse the original scans. The builder
+checks the SHA-256 values of the 24 source maps in `tools/joinery-sources.json`.
+They come from [Poly Haven under CC0](https://polyhaven.com/license).
+
+| Materials | Artists |
+| --- | --- |
+| [Rough Wood](https://polyhaven.com/a/rough_wood), [Brown Planks 08](https://polyhaven.com/a/brown_planks_08), [Fabric Leather 01](https://polyhaven.com/a/fabric_leather_01), [Brown Leather](https://polyhaven.com/a/brown_leather), [Metal Plate 02](https://polyhaven.com/a/metal_plate_02) | Rob Tuytel |
+| [Dark Wood](https://polyhaven.com/a/dark_wood) | Dario Barresi, Dimitrios Savva and Rico Cilliers |
+| [Rust Coarse 01](https://polyhaven.com/a/rust_coarse_01) | Dimitrios Savva and Rico Cilliers |
+| [Rusty Metal 04](https://polyhaven.com/a/rusty_metal_04) | Amal Kumar |
+
+The eight finishes include three wood treatments, sewn hide, oxidized
+iron, tarnished brass, cut ends with growth rings and twisted hemp.
+The last two use original procedural relief and scanned grain. The
+timber charts follow the longest axis across faces and bevels. Grain
+curves around the wheel rims. Each rectangular face also carries the
+distances to its edges for localized scuffs. The oxide mask increases
+roughness and reduces metallic reflection where rust covers the steel.
+
+The 4096 × 2048 colour sheet contains eight 1024-square repeats. Each
+has its own mip chain and four linear channels for the tangent normal
+(X and Y), roughness and metal coverage. The large greyscale download
+stores those channels side by side. Distant views start with 256-square
+repeats. Zooming close to an engine requests both full sheets together
+as an upgrade. If a sheet is incomplete the previous pair stays active.
+Photographs wait for the full pair when the scene contains siege gear.
+
+`node --test tests/joinery.test.mjs` checks the channels and the wood
+grain on rotated and bevelled beams, rim sections and sawn ends.
+
+To edit the siege train in Blender 4.3, run the following from the
+repository root. These two steps work offline with the checked-in assets.
+
+```sh
+node tools/export-engines.mjs
+blender --background --factory-startup --python-exit-code 1 --python tools/blender-engines.py
+```
+
+The export writes 32 standard PNGs to `artifacts/OasisKeep-Siege-PBR`.
+Open `artifacts/OasisKeep-Siege.blend` and play frames 1–256 at 30 fps.
+Each machine has a separate collection. The wheel bearings, straps,
+arms and windlasses use transforms sampled from the runtime. Ammunition
+disappears on release. The study shows the mechanisms in place without
+the field crews, projectile flight, weather or shader-driven edge wear.
+All eight finishes and the palm banner are embedded in the Blender file.
+
 ## Equipment and armour
 
 `node tools/bake-forge.mjs` builds the 22 meshes in `forge.bin`. The

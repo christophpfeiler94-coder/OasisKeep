@@ -1,6 +1,7 @@
 // Studio setup for the army and recruitment panels. Frame each pose by its
 // projected silhouette, then crop the long shafts of polearms above the head.
 import * as T from 'three';
+import { loadJoinery } from '../src/render-joinery.js';
 import { loadForge } from '../src/forge.js';
 import { armour } from '../src/armour.js';
 import { loadWorkshop } from '../src/workshop.js';
@@ -24,7 +25,7 @@ export async function studio() {
   const base='../assets/models/';
   const decoder=await ktx2Loader(renderer,base);
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(decoder);
-  const [kit]=await Promise.all([loadWorkshop('engines'),loadInlay(true),loadSurfaces(true),loadForge()]);
+  const [kit]=await Promise.all([loadWorkshop('engines'),loadInlay(true),loadSurfaces(true),loadForge(),loadJoinery(true)]);
   for(const name of Object.keys(UNITS)) {
     if(Object.hasOwn(rigPlans,name))units[name]=fieldEngine(name,kit);
     else if(name==='slave')units.slave=slaveModel();

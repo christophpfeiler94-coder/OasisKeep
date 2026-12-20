@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { texture, int, vec3, dFdx, dFdy, dot, cross, normalize, clamp,
   normalGeometry, positionGeometry, positionView, materialNormal } from 'three/tsl';
-import { layers, surfacePixels } from './surface-library.js';
+import { materialSheet } from './material-sheets.js';
+import { layers } from './surface-library.js';
 
 // R modulates the base colour, GB hold a tangent normal, A holds roughness.
 // Sampling a full layer per material keeps UV repeats inside their own mip
@@ -22,20 +23,8 @@ const jobs=new Map(),retry=new Map();
 export function surfaceResolution(){return bank.value.image.width;}
 async function load(n){
   const url=new URL('../assets/materials/workshop'+(n===128?'-small':'')+'.webp',import.meta.url);
-  const el=await new T.ImageLoader().loadAsync(url.href);
+  const data=await materialSheet(url,n,layers,2);
   if(surfaceResolution()>=n)return;
-  if(el.width!==n*8||el.height!==n*layers/2)throw Error('Incorrect material sheet size');
-  // One strip at a time limits peak readback memory during a 4K capture.
-  const canvas=document.createElement('canvas');
-  canvas.width=n*4;canvas.height=n;
-  const ctx=canvas.getContext('2d',{willReadFrequently:true});
-  const data=new Uint8Array(n*n*4*layers);
-  for(let i=0;i<layers;i++){
-    ctx.drawImage(el,(i%2)*4*n,(i>>1)*n,n*4,n,0,0,n*4,n);
-    const pixels=ctx.getImageData(0,0,n*4,n).data;
-    data.set(surfacePixels(n*4,n,pixels).bytes,i*n*n*4);
-  }
-  canvas.width=canvas.height=1;
   const old=bank.value;
   bank.value=arrayTexture(data,n);old.dispose();
 }

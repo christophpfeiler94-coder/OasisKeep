@@ -27,7 +27,7 @@ try{
   await page.evaluate(async types=>{
     const A=await import('./src/render-assets.js'),T=await import('three');
     const {fitPart}=await import('./src/precincts.js');
-    await A.finishBuildings(types.map(type=>({b:{type}})));
+    await A.finishBuildings(types.map(type=>({b:{type}})),false);
     const renderer=new T.WebGPURenderer({alpha:true,antialias:true,forceWebGL:true});
     await renderer.init();
     renderer.setSize(1024,1024);

@@ -1,3 +1,4 @@
+import { loadJoinery,joineryResolution,siegeMaterial } from './render-joinery.js';
 import { Matrix4,Vector3 } from 'three';
 import { inspectGear,snapshot,assemblyStats,hinge } from './engine-parts.js';
 import { articulate,engineLevel,rigPlans } from './engines.js';
@@ -5,17 +6,20 @@ import { workshopMaterial,tileResolution,reliefResolution } from './render-works
 import { surfaceResolution } from './render-surfaces.js';
 import { incline } from './render-poses.js';
 
-const materials=far=>[false,true].map(rival=>workshopMaterial({decorated:true,rival,far}));
+const materials=(far,detailed)=>[false,true].map(rival=>detailed?siegeMaterial(rival,far):
+  workshopMaterial({decorated:true,rival,far}));
 export function fieldEngine(kind,set){
   const gear=inspectGear(kind,set);
-  gear.mat=materials(false);gear.far=materials(true);
+  gear.joinery=!!set[kind+'0'].attributes._edge;
+  gear.mat=materials(false,gear.joinery);gear.far=materials(true,gear.joinery);
   gear.counts=assemblyStats(gear);
   const preview=level=>{
     let geo;
     return {get idle(){return geo||=snapshot(gear,level);}};
   };
   return {gear,frames:preview(0),mid:preview(1),lo:preview(2),mat:gear.mat,distant:gear.far,
-    resolution:surfaceResolution,art:tileResolution,relief:reliefResolution,
+    resolution:gear.joinery?joineryResolution:surfaceResolution,art:tileResolution,
+    relief:gear.joinery?joineryResolution:reliefResolution,
     height:gear.bounds.max.y,nv:1,walk:['idle'],attack:['idle'],work:['idle'],sets:{}};
 }
 export const mountScale=1.45/1.5;
@@ -58,6 +62,7 @@ export function enginePool(scene,Inst){
       const px=rigPlans[gear.kind].extent*scale*focal/Math.max(.05,distance);
       level=Math.max(quality?1:0,engineLevel(px,previous.get(record)));
       previous.set(record,level);
+      if(gear.joinery&&level===0)loadJoinery(true);
       base.makeRotationY(-dir).scale(S.setScalar(scale)).setPosition(x,y,z);
       incline(base.elements,0,pitch,roll);
       articulate(gear.kind,since,cd,spin,dock,submit);

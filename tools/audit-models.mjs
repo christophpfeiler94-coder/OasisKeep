@@ -66,7 +66,9 @@ try{
     if(!ok)throw Error('Missing core assets');
     const buildings=[...Object.keys(A.SPECS),...Object.keys(LANDMARKS)].filter(id=>include('buildings',id));
     const rec=new Map(buildings.map(type=>[type,{b:{type}}]));
-    await Promise.all([unitsReady,A.finishBuildings(rec)]);
+    const siege=Object.keys((await import('./src/engines.js')).rigPlans);
+    const engines=include('props','trebuchet')||siege.some(id=>include('units',id));
+    await Promise.all([unitsReady,A.finishBuildings(rec,engines)]);
     await Promise.all([A.buildUnitLods(),A.buildPropLods()]);
     const start=performance.now();
     while(A.pending&&performance.now()-start<60000)await new Promise(r=>setTimeout(r,25));
@@ -84,7 +86,7 @@ try{
       const bounds=new T.Box3().setFromBufferAttribute(geo.attributes.position);
       reports[key]={...stats,group,id,material:mat.type,art:entry.art?.()||0,mips:mat.map?.mipmaps?.length||0,
         normal:entry.relief?.()||mat.normalMap?.image?.width||(mat.userData.workshop?width:0),
-        aniso:mat.map?.anisotropy||(mat.userData.workshop?8:0),
+        aniso:mat.map?.anisotropy||(mat.userData.joinery?16:mat.userData.workshop?8:0),
         bounds:[bounds.min.toArray(),bounds.max.toArray()],
         mid:mid?(mid.index?.count||mid.attributes.position.count)/3:0,
         far:lo?(lo.index?.count||lo.attributes.position.count)/3:0};
