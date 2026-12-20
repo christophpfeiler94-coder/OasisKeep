@@ -1,3 +1,5 @@
+import { precincts } from './precincts.js';
+import { buildPrecinct } from './render-precincts.js';
 import { loadSurfaces } from './render-surfaces.js';
 import { loadWorkshop } from './workshop.js';
 import { workshopItem,loadInlay } from './render-workshop.js';
@@ -946,6 +948,10 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
   if (renderer) { try { loader.setKTX2Loader(await ktx2Loader(renderer, baseUrl)); } catch (e) { console.warn('KTX2 transcoder unavailable', e); } }
   const unitJob = (kind) => parseModule(loader, baseUrl + UNIT_SPECS[kind].file + '.js', (g) => prepareUnit(kind, g), kind);
   const buildingJob = async type => {
+    if(Object.hasOwn(precincts,type)){
+      try {models[type]=await buildPrecinct(type,props,WIND);}
+      catch(error){console.warn('Using the original '+type,error);}
+    }
     if(type==='observatory'){
       try {models[type]=await createObservatory(fromBase64,WIND);}
       catch(e){console.warn('Using the original observatory',e);}

@@ -80,3 +80,21 @@ original masks. It writes XY normals, metal coverage and roughness to
 independent greyscale panels at 512 and 2048 pixels per channel. The
 render path decodes the panels as linear data. The metal channel stays
 off for dyed carpets and silk.
+
+## Courtyards and vaulted halls
+
+`node tools/bake-precincts.mjs` builds the new architectural models. Pass
+individual building keys to work on particular buildings. The hand-laid
+charts, physical openings, rib normals, dome seams, masonry courses and
+woodwork are defined in `tools/iwan.mjs`. Floor slabs use a small chamfer.
+Buildings use progressively simpler meshes in the distance and use the same
+site plan for placement and gameplay. The original source art remains
+available for recovery from an incomplete asset download.
+
+The Great Madrasa has a shaded double gallery, three ribbed domes, four
+minarets, a reflecting pool and a pair of winged deer beneath a sunburst.
+The four acacias and moving pool reuse the orchard and cistern materials.
+The artwork and model of the main pointed arch share the same quadratic
+curve. The court is a game design inspired by historic brick and faience
+buildings in Central Asia. It is not a survey of a particular monument.
+`node tools/render-civic.mjs madrasa` bakes its menu icon.

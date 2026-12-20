@@ -41,6 +41,7 @@ try{
     const T=await import('three');
     const A=await import('./src/render-assets.js');
     const {armour}=await import('./src/armour.js');
+    const {fitPart}=await import('./src/precincts.js');
     const {BUILDINGS,UNITS}=await import('./src/defs.js');
     const {LANDMARKS}=await import('./src/civilizations.js');
     const {surfaceMetrics}=await import('./audit-metrics.js');
@@ -82,7 +83,8 @@ try{
       const stats=surfaceMetrics(geo,width,height);
       const bounds=new T.Box3().setFromBufferAttribute(geo.attributes.position);
       reports[key]={...stats,group,id,material:mat.type,art:entry.art?.()||0,mips:mat.map?.mipmaps?.length||0,
-        normal:mat.normalMap?.image?.width||0,aniso:mat.map?.anisotropy||0,
+        normal:entry.relief?.()||mat.normalMap?.image?.width||(mat.userData.workshop?width:0),
+        aniso:mat.map?.anisotropy||(mat.userData.workshop?8:0),
         bounds:[bounds.min.toArray(),bounds.max.toArray()],
         mid:mid?(mid.index?.count||mid.attributes.position.count)/3:0,
         far:lo?(lo.index?.count||lo.attributes.position.count)/3:0};
@@ -101,7 +103,7 @@ try{
       const m=A.getModel(id);
       if(!m)throw Error('Missing '+id);
       add('buildings',id,{geo:m.geo,mat:m.mat[0],parts:m.parts,mid:m.lods?.[1],lo:m.lods?.[2],
-        resolution:id==='observatory'?m.parts[0].facadeResolution:undefined});
+        resolution:id==='observatory'?m.parts[0].facadeResolution:m.resolution,art:m.art,relief:m.relief,distant:m.distant});
     }
     const masonry=masonryMaterial();
     function blocks(key,parts){
@@ -177,12 +179,12 @@ try{
       if(n!==side){r.setSize(n,n);target?.setSize(n,n);side=n;}
       const frame=m.frames&&(view==='attack'?m.attack?.[Math.floor(m.attack.length*.62)]:view==='walk'?m.walk?.[1]:null);
       const geo=m.frames?.[frame]||((play||far)&&m.lo?(far?m.lo:m.mid||m.lo):m.geo);
-      const mat=((play||far)&&m.distant)?m.distant:m.mat;
+      const mat=((far||play&&!m.mid)&&m.distant)?m.distant:m.mat;
       item.clear();
       item.add(new T.Mesh(geo,mat));
       for(const p of m.parts||[]){
-        const part=new T.Mesh((play?p.lods?.[1]:far?p.lods?.[2]:null)||p.geo,p.mat?.[0]||mat);
-        part.position.copy(p.pivot);item.add(part);
+        const part=new T.Mesh((play?p.lods?.[1]:far?p.lods?.[2]:null)||p.geo,(far&&p.farMat?.[0])||p.mat?.[0]||mat);
+        item.add(fitPart(part,p));
       }
       box.setFromObject(item,true);
       box.getCenter(centre);box.getSize(extent);

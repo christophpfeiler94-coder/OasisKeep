@@ -4,6 +4,7 @@ import { hearth } from './hearth.js';
 import { trackField } from './light-field.js';
 import { meadow } from './meadow.js';
 import { impactRig, hitStop } from './feedback.js';
+import { fitPart } from './precincts.js';
 import { loadSurfaces } from './render-surfaces.js';
 import { loadInlay } from './render-workshop.js';
 import { bridgeLevel,span,approach } from './crossing.js';
@@ -922,8 +923,10 @@ export function createRenderer(canvas,forceWebGL=false) {
       rec.lodDamage = rec.damage;
       rec.level = level;
       const geo = md.lods?.[level]||md.geo;
+      if(md.farMat)rec.mesh.material=(level===2?md.farMat:md.mat)[MI(rec.b.owner)];
       for(const {sp,m} of rec.parts){
         if(sp.lods)m.geometry=sp.lods[level];
+        if(sp.farMat)m.material=(level===2?sp.farMat:sp.mat)[MI(rec.b.owner)];
         if(level===0)sp.refine?.();
       }
       rec.mesh.geometry = TOWERS[rec.b.type] ? towerSplit(geo, rec.b.type) : geo;
@@ -969,7 +972,8 @@ export function createRenderer(canvas,forceWebGL=false) {
       const parts = [];
       const md = mesh && getModel(mk);
       if (md && md.parts) for (const sp of md.parts) { // moving parts: child meshes animated in animateParts()
-        const m = new THREE.Mesh(sp.geo, sp.mat?.[MI(b.owner)]||mesh.material); m.position.copy(sp.pivot); m.castShadow = true; m.receiveShadow = true; mesh.add(m);
+        const m=fitPart(new THREE.Mesh(sp.geo,sp.mat?.[MI(b.owner)]||mesh.material),sp);
+        m.castShadow=sp.shadow!==false;m.receiveShadow=true;mesh.add(m);
         parts.push({ m, sp, t: hash(b.x + sp.node.length, b.y) * 40, rate: 0 });
       }
       bRecs.set(b.id, { mesh, b, parts, mk, damage, real: !!md }); dirty = true;
