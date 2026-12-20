@@ -4,6 +4,7 @@ import { readFile,mkdir,writeFile } from 'node:fs/promises';
 import { join,basename } from 'node:path';
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
+import { makeRelief } from './fibre-surfaces.mjs';
 import { finishes,layers } from '../src/surface-library.js';
 
 const src=JSON.parse(await readFile(new URL('./workshop-sources.json',import.meta.url)));
@@ -122,9 +123,12 @@ function field(id,x,y,grain){
   const glaze=.47+.174*Math.cos(tau*d*4)*Math.cos(8*Math.atan2(a,b))+.36*bead+.04*grain;
   return [glaze,.57+.102*bead+.022*grain,.21+.045*grain+.16*bead];
 }
-for(const id of ['endgrain','wicker','steel','faience']){
+const oldSeed=seed,extras=makeRelief(N,rand);
+seed=oldSeed;
+for(const id of ['endgrain','wicker','steel','faience',...Object.keys(extras)]){
+  const evaluate=extras[id]?(x,y)=>extras[id]((x+.5)/N,(y+.5)/N,rand()-.5):(x,y)=>field(id,x,y,rand()-.5);
   const z=new Float32Array(pixels),a=new Float32Array(pixels),r=new Float32Array(pixels);
-  for(let i=0;i<pixels;i++)[a[i],z[i],r[i]]=field(id,i%N,Math.floor(i/N),rand()-.5);
+  for(let i=0;i<pixels;i++)[a[i],z[i],r[i]]=evaluate(i%N,Math.floor(i/N));
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){
     const i=y*N+x;
     const dx=z[y*N+(x+N-1)%N]-z[y*N+(x+1)%N];
@@ -133,8 +137,14 @@ for(const id of ['endgrain','wicker','steel','faience']){
     set(finishes[id],x,y,a[i]*255,127.5+dx*k,127.5+dy*k,r[i]*255);
   }
 }
+// Keep both dimensions within 8192 pixels, including on mobile.
+const paired=Buffer.alloc(image.length);
+for(let i=0;i<layers;i++)for(let y=0;y<N;y++){
+  const src=4*N*(i*N+y),dst=8*N*((i>>1)*N+y)+(i%2)*4*N;
+  image.copy(paired,dst,src,src+4*N);
+}
 for(const [n,suffix,quality] of [[N,'',84],[128,'-small',85]]){
-  const output=await sharp(image,{raw:{width:N*4,height:N*layers,channels:1}}).resize(4*n,n*layers)
+  const output=await sharp(paired,{raw:{width:N*8,height:N*layers/2,channels:1}}).resize(8*n,n*layers/2)
     .webp({quality,effort:5}).toBuffer();
   await writeFile(new URL('../assets/materials/workshop'+suffix+'.webp',import.meta.url),output);
   console.log(n,output.length);

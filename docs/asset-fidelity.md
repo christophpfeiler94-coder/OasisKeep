@@ -46,7 +46,12 @@ The [Poly Haven](https://polyhaven.com/license) source materials are CC0.
 | [Rough Linen](https://polyhaven.com/a/rough_linen), [Quatrefoil Jacquard Fabric](https://polyhaven.com/a/quatrefoil_jacquard_fabric), [Cotton Jersey](https://polyhaven.com/a/cotton_jersey) | colormass and Rico Cilliers |
 
 End grain, intertwined wicker, hammered metal and geometric faience are
-original procedural designs built by the same tool.
+original procedural designs built by the same tool. The eight patterns in
+`tools/fibre-surfaces.mjs` add fur, feather coverts, linked mail, lamellar
+plates, rope, exposed rock, skin and soil. Two layers sit side by side in
+each row of the download to keep the longest edge below 8192 pixels.
+All 24 finishes share one sampler. Mesh IDs reserve 16 for 4K inlay and
+use bit 5 for team dye. Those IDs are distinct from the GPU slice number.
 
 ## Workshop meshes
 

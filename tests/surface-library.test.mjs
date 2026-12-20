@@ -24,7 +24,12 @@ test('packed material layers decode at both distances with independent luminance
         if(!c)assert.ok(std>3&&mean>61&&mean<200,material+' tint '+mean);
         if(c===3)assert.ok(mean>28&&mean<254,material+' roughness '+mean);
       }
-      const one=surfacePixels(n*4,n,data.subarray(offset*4,(offset+4*n*n)*4));
+      const strip=Buffer.alloc(16*n*n);
+      for(let y=0;y<n;y++){
+        const start=4*((y+(id>>1)*n)*info.width+(id%2)*4*n);
+        data.copy(strip,y*16*n,start,start+16*n);
+      }
+      const one=surfacePixels(n*4,n,strip);
       assert.ok(Buffer.from(one.bytes).equals(bytes.subarray(offset,offset+4*n*n)));
     }
   }
@@ -58,4 +63,16 @@ test('grout, silk and metal inlay match the orientation of the coloured charts a
       if(name==='dome')assert.ok(rough/n<135);
     }
   }
+});
+
+test('mapped inlay and team colours keep distinct IDs when the surface library grows',async()=>{
+  const {finish,panel}=await import('../tools/meshcraft.mjs');
+  const ids=Object.keys(finishes).map(key=>finish(0xffffff,key).id);
+  const inlay=panel(chart.rug).id;
+  assert.equal(inlay,16);
+  assert.deepEqual(ids.slice(0,16),Array.from({length:16},(_,i)=>i));
+  assert.equal(new Set([...ids,inlay]).size,ids.length+1);
+  assert.ok(ids.every((id,i)=>id<32&&(id>=inlay?id-1:id)===i));
+  assert.throws(()=>finish(0,'invalid'));
+  assert.throws(()=>finish(0,32));
 });

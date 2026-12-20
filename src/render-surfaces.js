@@ -24,14 +24,14 @@ async function load(n){
   const url=new URL('../assets/materials/workshop'+(n===128?'-small':'')+'.webp',import.meta.url);
   const el=await new T.ImageLoader().loadAsync(url.href);
   if(surfaceResolution()>=n)return;
-  if(el.width!==n*4||el.height!==n*layers)throw Error('Incorrect material sheet size');
+  if(el.width!==n*8||el.height!==n*layers/2)throw Error('Incorrect material sheet size');
   // One strip at a time limits peak readback memory during a 4K capture.
   const canvas=document.createElement('canvas');
   canvas.width=n*4;canvas.height=n;
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
   const data=new Uint8Array(n*n*4*layers);
   for(let i=0;i<layers;i++){
-    ctx.drawImage(el,0,i*n,n*4,n,0,0,n*4,n);
+    ctx.drawImage(el,(i%2)*4*n,(i>>1)*n,n*4,n,0,0,n*4,n);
     const pixels=ctx.getImageData(0,0,n*4,n).data;
     data.set(surfacePixels(n*4,n,pixels).bytes,i*n*n*4);
   }

@@ -5,7 +5,7 @@ import { lamplight,localLight,lanternPower } from './light-field.js';
 import { snowTint,roofSnow } from './render-snow.js';
 import { sampleFinish,paintSurface,surfaceCavity,surfaceResolution } from './render-surfaces.js';
 import { glossySky } from './render-reflections.js';
-import { inlayPixels } from './surface-library.js';
+import { inlayPixels,inlayId } from './surface-library.js';
 
 const base=new T.DataTexture(new Uint8Array([30,82,124,255]),1,1);
 base.colorSpace=T.SRGBColorSpace;base.needsUpdate=true;
@@ -77,7 +77,7 @@ export function workshopMaterial({far=false,rival=false,decorated=false,outdoors
   const finish=attribute('_finish','vec4'),colour=attribute('_paint','vec3');
   const code=finish.x.mul(255).round(),team=code.greaterThanEqual(32);
   const layer=team.select(code.sub(32),code);
-  const glaze=layer.equal(16);
+  const glaze=layer.equal(inlayId);
   const open=finish.a;
   const pattern=decorated?glaze.select(tiles.rgb,vec3(1)):vec3(1);
   let paint=colour.mul(pattern);
@@ -90,7 +90,8 @@ export function workshopMaterial({far=false,rival=false,decorated=false,outdoors
     const cap=outdoors?roofSnow(float(.5),open):float(0);
     m.colorNode=snowTint(paint.mul(open.mul(.42).add(.58)).mul(wet.mul(.12).oneMinus()),cap,float(.5));
   }else{
-    const swatch=sampleFinish(layer.min(15),uv());
+    const slice=layer.greaterThanEqual(inlayId).select(layer.sub(1),layer);
+    const swatch=sampleFinish(slice,uv());
     const strength=glaze.select(.095,1.14);
     const live=paintSurface(paint,swatch,strength).mul(open.mul(.37).add(.63)).mul(wet.mul(.14).oneMinus());
     const cap=outdoors?roofSnow(swatch.r,open):float(0);

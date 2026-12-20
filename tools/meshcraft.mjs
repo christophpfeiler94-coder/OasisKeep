@@ -3,7 +3,7 @@
 import { Vector3,Matrix4,Quaternion,Euler,Matrix3 } from 'three';
 import { gzipSync } from 'node:zlib';
 import { writeFile } from 'node:fs/promises';
-import { finishes } from '../src/surface-library.js';
+import { finishes,finishId,inlayId } from '../src/surface-library.js';
 import { shelterBake } from '../src/occlusion.js';
 export const pi=Math.PI,tau=2*pi;
 export const v=a=>new Vector3(...a);
@@ -19,8 +19,10 @@ export const rotate=(a,n)=>a.slice(n).concat(a.slice(0,n));
 const plain=[[0,0],[1,0],[1,1],[0,1]];
 export const rectangle=(w,h,x=0,y=0)=>plain.map(([u,v])=>[x+u*w,y+v*h]);
 export function finish(col,layer='limestone',tile=.67,rough=.79,metal=0){
-  const id=typeof layer==='number'?layer:finishes[layer];
-  if(id===undefined)throw Error('Unknown finish '+layer);
+  const raw=typeof layer==='number';
+  if(!raw&&!Object.hasOwn(finishes,layer))throw Error('Unknown finish '+layer);
+  const id=raw?layer:finishId(finishes[layer]);
+  if(!Number.isInteger(id)||id<0||id>=32)throw Error('Invalid finish '+id);
   const c=[col>>>16&255,col>>>8&255,col&255];
   return {c,id,tile,rough,metal};
 }
@@ -37,7 +39,7 @@ export const crest=m=>({...m,team:true});
 // materials. Charts are padded and used with a clamp-to-edge sampler.
 export function panel(cut,rough=.31,metal=.08,col=0xffffff){
   const [x,y,w,h]=cut,b=3;
-  return {...finish(col,16,1,rough,metal),chart:(u,v)=>[
+  return {...finish(col,inlayId,1,rough,metal),chart:(u,v)=>[
     (x+b+u*(w-2*b))/4096,1-(y+h-b-v*(h-2*b))/4096
   ]};
 }
