@@ -11,6 +11,7 @@
     "test:touch": "node tools/test-touch.mjs",
     "test:stream": "node tools/test-stream.mjs --full && node tools/test-stream.mjs --wrapped",
     "test:render": "node tools/test-render.mjs",
+    "test:crew": "node tools/test-crew.mjs",
     "test:planning": "node tools/test-planning.mjs",
     "test:campaign": "node tools/rehearse.mjs",
     "test:honours": "node tools/test-honours.mjs",

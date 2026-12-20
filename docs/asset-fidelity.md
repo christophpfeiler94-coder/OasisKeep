@@ -214,3 +214,49 @@ unchanged.
 - `npm run test:stream` checks the actual grip positions and fallback.
 - `npm run audit:models -- ../poses --only=swordsman,engineer --views=back,front-attack3,front-work8`
   renders individual keys as well as a view of the back.
+
+## Engineer and field healer
+
+The two rigged figures share their original skins and clips with revision
+`70d842e`. Rebuilding the 2048 × 2048 colour sheets separates the linen
+from the tools and skin that used to bleed across the engineer’s back.
+The painter works in rest coordinates, so the two rows of stitching line
+up across cuts. It also colours the lining exposed by the healer’s bent
+knees and preserves the gold brocade. The original palms, fringe, bags,
+tools and faces are in the source artwork. The darker blue cloth must
+still pass the rival team’s dye threshold after texture filtering.
+
+The game reads the checked-in models directly. For art changes only,
+start from the original wrappers. The baker verifies the decoded GLB
+hashes before writing and refuses to resample a previous bake.
+
+```sh
+base=70d842e0f4d50cc886ec5c004199369f16b541a4
+mkdir -p artifacts/wardrobe
+for name in engineer hakim; do
+  git show "$base:assets/models/$name.js" > "artifacts/wardrobe/$name.js"
+done
+python3 -m venv artifacts/uv-env
+. artifacts/uv-env/bin/activate
+python3 -m pip install numpy xatlas==0.0.11
+node tools/bake-skins.mjs artifacts/wardrobe engineer hakim
+```
+
+`tools/chart-skin.py` unwraps a proxy that gives faces more space.
+`tools/remap-skin.mjs` verifies that coincident corners have matching
+joints and weights. Only the UV splits change. `tools/robe-cloth.mjs`
+defines the panels, followed by padding before WebP encoding. Chart
+partitions can vary across xatlas builds. The saved files retain 12,566
+engineer triangles and 9,084 healer triangles, excluding attached gear.
+
+- `node --test tests/crew-skins.test.mjs` checks the saved GLBs against
+  the original oriented corners, skinning, hierarchy, inverse bind
+  matrices and seven clips. It also samples the decoded artwork.
+- `SHOTS=artifacts/crew npm run test:crew` renders the ram, catapult,
+  casting and hammer sequences through the game camera. It checks all
+  63 prepared poses, both levels of detail and intermediate crank grips.
+  Omit `SHOTS` to skip saving the screenshots.
+- `npm run audit:models -- artifacts/cloth --only=engineer,hakim --views=square,left,right,rear,back-push1,back-winch3,front-attack3,far --size=896`
+  shows both sides and the rear under neutral daylight. The healer’s
+  raised sleeves still stretch during the deepest overhead cast. The
+  UV report for a relaxed pose is not a bound for animated poses.
