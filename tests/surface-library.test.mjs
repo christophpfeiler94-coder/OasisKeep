@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { readFile } from 'node:fs/promises';
-import { finishes,layers,surfacePixels } from '../src/surface-library.js';
+import { finishes,layers,surfacePixels,inlayPixels } from '../src/surface-library.js';
+import { chart } from '../tools/faience.mjs';
 
 test('packed material layers decode at both distances with independent luminance and normal channels',async()=>{
   assert.equal(new Set(Object.values(finishes)).size,layers);
@@ -31,4 +32,30 @@ test('packed material layers decode at both distances with independent luminance
 test('incomplete and mis-sized surface panels are rejected',()=>{
   assert.throws(()=>surfacePixels(512,128,new Uint8Array(10)),/dimensions/);
   assert.throws(()=>surfacePixels(16,16,new Uint8Array(1024)),/dimensions/);
+  assert.throws(()=>inlayPixels(2048,512,new Uint8Array(512)),/dimensions/);
+});
+
+test('grout, silk and metal inlay match the orientation of the coloured charts at both resolutions',async()=>{
+  for(const [suffix,side] of [['-small',512],['',2048]]){
+    const sheet=await readFile(new URL('../assets/materials/faience-surface'+suffix+'.webp',import.meta.url));
+    const {info,data}=await sharp(sheet).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+    const packed=inlayPixels(info.width,info.height,data);
+    assert.equal(packed.length,4*side*side);
+    for(const [name,rect] of Object.entries(chart)){
+      const [x0,y0,w,h]=rect.map(z=>z*side/4096);
+      let n=0,rough=0,metal=0,tilt=0;
+      for(let y=y0+1;y<y0+h-1;y++)for(let x=x0+1;x<x0+w-1;x++){
+        const i=((side-y-1)*side+x)*4;
+        rough+=packed[i+3];metal+=packed[i+2];
+        tilt+=Math.abs(packed[i]-128)+Math.abs(packed[i+1]-128);
+        n++;
+      }
+      assert.ok(tilt/n>1,name+' tilt '+tilt/n);
+      if(name==='rug'||name==='banner'){
+        assert.ok(rough/n>170);assert.ok(metal/n<1);
+      }
+      if(name==='door'||name==='gate')assert.ok(metal/n>5,name+' gold '+metal/n);
+      if(name==='dome')assert.ok(rough/n<135);
+    }
+  }
 });

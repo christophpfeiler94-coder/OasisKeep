@@ -73,3 +73,10 @@ the porter without inheriting the tilt of his head. Storage uses the
 height of each mesh to space its stacks. The streaming test also checks
 the eight carry frames and deliberately serves an incomplete workshop
 file to exercise the original model fallback.
+
+For the coloured ornament, `tools/bake-faience.mjs` also rasterizes
+the joint profile, gilded details, lattice height and weave from the
+original masks. It writes XY normals, metal coverage and roughness to
+independent greyscale panels at 512 and 2048 pixels per channel. The
+render path decodes the panels as linear data. The metal channel stays
+off for dyed carpets and silk.

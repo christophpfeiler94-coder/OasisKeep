@@ -237,11 +237,17 @@ function design(name,w,h){
 
 const W=4096,raw={width:W,height:W,channels:3},rgb=Buffer.alloc(W*W*3),rand=seedRand(92183);
 const byte=x=>Math.round(Math.max(0,Math.min(x,255)));
+// Draw height, metal coverage and roughness from the original masks.
+// The same gold pigment is silk thread, fired glaze or leaf depending on
+// the chart. Never infer the height of a joint from the final brightness.
+const S=W/2,material=Buffer.alloc(S*S*4);
+const clamp=x=>Math.max(0,Math.min(1,x));
 for(const [id,[x0,y0,w,h]] of Object.entries(chart)){
   const image=await sharp(design(id,w,h)).resize(w,h).removeAlpha().raw().toBuffer();
   const cloth=id==='banner'||id==='rug',wood=id==='door'||id==='screen';
   const dim=cloth?2:wood?65:id==='dome'?64:83;
   const variation=Array.from({length:Math.ceil(w/dim)*Math.ceil(h/dim)},()=>.994+(rand()-.5)*.084);
+  const relief=new Float32Array(w*h),orm=new Uint8Array(w*h*2);
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
     const j=(y*w+x)*3,i=((y0+y)*W+x+x0)*3;
     const grain=(rand()-.5)*.085,fleck=rand()<.005?.62:1;
@@ -252,6 +258,37 @@ for(const [id,[x0,y0,w,h]] of Object.entries(chart)){
       wood?1.06+.097*Math.sin(x*.31+1.5*Math.sin(y*.011+x*.043)):1.01-.18*grout;
     const light=(shadow+grain)*fleck*weave+.035*Math.sin((x+y)*.025);
     for(let k=0;k<3;k++)rgb[i+k]=byte(image[j+k]*light);
+    const r=image[j],g=image[j+1],b=image[j+2];
+    const leaf=clamp((r-g-19)/37)*clamp((g-b-22)/52)*clamp((r-159)/57);
+    const wire=clamp((r-40)/98);
+    const edge=Math.min(u%1,1-u%1,v%1,1-v%1)*dim;
+    const gap=clamp(1-edge/2.5);
+    const raised=id==='screen'?wire*2.7:wood?leaf*1.9+(weave-1)*1.3:
+      cloth?1.4*(weave-1)+.3*leaf:leaf*.89+clamp((g-119)/96)*.35-1.6*gap+(shadow-1)*3;
+    const metal=cloth?0:leaf*(wood?.88:id==='dome'?.18:.57);
+    const rough=cloth?.81-leaf*.17:wood?.61-leaf*.31:.31-leaf*.074+.42*gap;
+    const offset=y*w+x;
+    relief[offset]=raised+grain-1.08*(1-fleck);
+    orm[offset*2]=byte(metal*255);
+    orm[offset*2+1]=byte((rough+grain+(.994-shadow)*.68)*255);
+  }
+  // Average a 2x2 footprint without crossing a chart boundary. Flip the
+  // vertical slope because image rows advance in the opposite direction to V.
+  for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2){
+    const index=((y0+y)*S+x0+x)*2;
+    const dx=Math.min(x+2,w-1),sx=Math.max(x-1,0),dy=Math.min(y+2,h-1),sy=Math.max(y-1,0);
+    let nx=0,ny=0,b=0,a=0;
+    for(let k=0;k<2;k++){
+      nx+=relief[(y+k)*w+sx]-relief[(y+k)*w+dx];
+      ny+=relief[dy*w+x+k]-relief[sy*w+x+k];
+      for(let j=0;j<2;j++){
+        const i=((y+k)*w+x+j)*2;
+        b+=orm[i];a+=orm[i+1];
+      }
+    }
+    const f=127/Math.hypot(4.5,nx,ny);
+    material[index]=byte(128+nx*f); material[index+1]=byte(128+ny*f);
+    material[index+2]=byte(b/4); material[index+3]=byte(a/4);
   }
   console.log(id,w,h);
 }
@@ -259,4 +296,19 @@ for(const [n,suffix,quality] of [[4096,'',89],[1024,'-small',87]]){
   const result=await sharp(rgb,{raw}).resize(n,n).webp({quality,effort:5,smartSubsample:true}).toBuffer();
   await writeFile(new URL('../assets/materials/faience'+suffix+'.webp',import.meta.url),result);
   console.log(n,result.length);
+  // Store four independent greyscale panels. Weighted WebP chroma and
+  // premultiplied alpha would otherwise shift the normals at every edge.
+  const s=n/2,packed=Buffer.alloc(s*s*4);
+  for(let i=0;i<4;i++){
+    const channel=Buffer.alloc(S*S);
+    for(let k=0;k<channel.length;k++)channel[k]=material[4*k+i];
+    const data=await sharp(channel,{raw:{width:S,height:S,channels:1}})
+      .resize(s,s).greyscale().raw().toBuffer();
+    if(data.length!==s*s)throw Error('Missing material channel '+i);
+    for(let y=0;y<s;y++)data.copy(packed,(4*y+i)*s,y*s,(y+1)*s);
+  }
+  const prop=await sharp(packed,{raw:{width:s*4,height:s,channels:1}})
+    .webp({quality:93,effort:5}).toBuffer();
+  await writeFile(new URL('../assets/materials/faience-surface'+suffix+'.webp',import.meta.url),prop);
+  console.log('Relief',s,prop.length);
 }

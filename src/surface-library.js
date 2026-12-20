@@ -23,3 +23,16 @@ export function surfacePixels(width,height,rgba){
   }
   return {bytes,n};
 }
+
+// Inlay relief is authored in top-down artwork coordinates. Raw GPU
+// textures start at the bottom, so flip once when decoding the panels.
+export function inlayPixels(width,height,rgba){
+  if(![512,2048].includes(height)||width!==4*height||rgba.length!==width*height*4)
+    throw Error('Incorrect inlay surface dimensions');
+  const bytes=new Uint8Array(4*height*height);
+  for(let y=0;y<height;y++)for(let x=0;x<height;x++){
+    const src=4*(y*width+x),dst=4*((height-1-y)*height+x);
+    for(let k=0;k<4;k++)bytes[dst+k]=rgba[src+k*height*4];
+  }
+  return bytes;
+}

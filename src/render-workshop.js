@@ -5,14 +5,51 @@ import { lamplight,localLight,lanternPower } from './light-field.js';
 import { snowTint,roofSnow } from './render-snow.js';
 import { sampleFinish,paintSurface,surfaceCavity,surfaceResolution } from './render-surfaces.js';
 import { glossySky } from './render-reflections.js';
+import { inlayPixels } from './surface-library.js';
 
 const base=new T.DataTexture(new Uint8Array([30,82,124,255]),1,1);
 base.colorSpace=T.SRGBColorSpace;base.needsUpdate=true;
 const tiles=texture(base);
 tiles.mergeable=false;
+const initial=new T.DataTexture(new Uint8Array([128,128,0,105]),1,1);
+initial.needsUpdate=true;
+const relief=texture(initial);
+relief.mergeable=false;
 const cache=new Map(),jobs=new Map(),retry=new Map();
 export const tileResolution=()=>tiles.value.image.width;
+export const reliefResolution=()=>relief.value.image.width;
+function loadRelief(high){
+  const n=high?2048:512;
+  if(reliefResolution()>=n||performance.now()<(retry.get(n)||0))return;
+  if(!jobs.has(n)){
+    const url=new URL('../assets/materials/faience-surface'+(high?'':'-small')+'.webp',import.meta.url);
+    const task=new T.ImageLoader().loadAsync(url.href).then(el=>{
+      if(reliefResolution()>=n)return;
+      if(el.width!==n*4||el.height!==n)throw Error('Incorrect inlay relief dimensions');
+      const canvas=document.createElement('canvas');
+      canvas.width=el.width;canvas.height=n;
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});
+      ctx.drawImage(el,0,0);
+      const data=inlayPixels(el.width,n,ctx.getImageData(0,0,el.width,n).data);
+      canvas.width=canvas.height=1;
+      const map=new T.DataTexture(data,n,n);
+      map.generateMipmaps=true;map.anisotropy=16;
+      map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;
+      map.needsUpdate=true;
+      const old=relief.value;
+      relief.value=map;old.dispose();
+    }).catch(error=>{
+      jobs.delete(n);retry.set(n,performance.now()+30000);
+      console.warn('Using the current inlay relief',error);
+    });
+    jobs.set(n,task);
+  }
+  return jobs.get(n);
+}
 export function loadInlay(high=false){
+  return Promise.all([loadOrnament(high),loadRelief(high)]);
+}
+function loadOrnament(high){
   const n=high?4096:1024;
   if(tileResolution()>=n||performance.now()<(retry.get(n)||0))return;
   if(!jobs.has(n)){
@@ -54,14 +91,18 @@ export function workshopMaterial({far=false,rival=false,decorated=false,outdoors
     m.colorNode=snowTint(paint.mul(open.mul(.42).add(.58)).mul(wet.mul(.12).oneMinus()),cap,float(.5));
   }else{
     const swatch=sampleFinish(layer.min(15),uv());
-    const strength=glaze.select(.11,1.14);
+    const strength=glaze.select(.095,1.14);
     const live=paintSurface(paint,swatch,strength).mul(open.mul(.37).add(.63)).mul(wet.mul(.14).oneMinus());
     const cap=outdoors?roofSnow(swatch.r,open):float(0);
     const {sky,bounce}=localLight();
     m.colorNode=snowTint(live,cap,swatch.r);
-    m.normalNode=normalMap(vec3(swatch.gb,1),vec2(glaze.select(.12,.98)));
-    m.roughnessNode=mix(mix(finish.y,swatch.a,glaze.select(.04,.31)).sub(wet.mul(.21)).clamp(.17,.98),.88,cap);
-    m.metalnessNode=finish.z.mul(cap.oneMinus());
+    const xy=decorated?glaze.select(relief.rg,swatch.gb):swatch.gb;
+    const rough=mix(finish.y,swatch.a,.31);
+    const dry=decorated?glaze.select(mix(finish.y,relief.a,.72),rough):rough;
+    const metal=decorated?glaze.select(finish.z.max(relief.b),finish.z):finish.z;
+    m.normalNode=normalMap(vec3(xy,1),vec2(glaze.select(.81,.98)));
+    m.roughnessNode=mix(dry.sub(wet.mul(.21)).clamp(.17,.98),.88,cap);
+    m.metalnessNode=metal.mul(cap.oneMinus());
     m.aoNode=sky.mul(open).mul(surfaceCavity(swatch));
     m.envNode=glossySky();
     m.emissiveNode=bounce.mul(open).add(lamplight()).mul(live);
@@ -80,5 +121,6 @@ export function workshopItem(name,kit,flags={}){
   const geo=kit[name+'0'],mid=kit[name+'1'],lo=kit[name+'2'];
   if(!geo||!lo)throw Error('Missing workshop mesh '+name);
   const mat=workshopMaterial(flags),distant=workshopMaterial({...flags,far:true});
-  return {geo,mid,lo,mat,distant,resolution:surfaceResolution,art:flags.decorated?tileResolution:undefined};
+  return {geo,mid,lo,mat,distant,resolution:surfaceResolution,art:flags.decorated?tileResolution:undefined,
+    relief:flags.decorated?reliefResolution:undefined};
 }
