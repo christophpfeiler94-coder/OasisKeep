@@ -143,7 +143,9 @@ export function door(g,w,h,{face=carved,frame=wood,knobs=true}={}){
 // Each run of ribs owns a complete chart. U wraps only at a valley.
 export function dome(g,r,h,{ribs=24,repeats=6,material=tile,mould=.067,cap=true,bulge=.24,segments=0}={}){
   const n=segments||g.count(ribs*5,ribs*2,ribs);
-  const runs=material.chart?repeats:1;
+  // Give fired clay several gores. A full-turn U coordinate would shear
+  // near the pole and using an average width per row breaks the mortar.
+  const runs=material.chart?repeats:Math.max(4,Math.round(n/6));
   const N=Math.max(2,Math.round(n/runs)),K=g.count(17,10,6);
   const lobes=g.mid?mould:0;
   // t spans the profile. Stop the inlay before the last ring to avoid
@@ -168,7 +170,7 @@ export function dome(g,r,h,{ribs=24,repeats=6,material=tile,mould=.067,cap=true,
       const a=tau*(l+i/N)/runs;
       const row=[t,u].map(v=>{
         const uv=paint.chart?[i/N,v/.921]:
-          [r*rho((t+u)*.5)*a,v*Math.hypot(r,h)];
+          [r*rho(v)*(i/N-.5)*tau/runs,v*Math.hypot(r,h)];
         return g.vertex(profile(a,v),deriv(a,v),sample(paint,...uv),paint,1-.085*lobes/.066*(1+Math.cos(ribs*a)));
       });
       if(last)g.index.push(last[0],row[0],row[1],last[0],row[1],last[1]);

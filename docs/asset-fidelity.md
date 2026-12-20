@@ -98,3 +98,11 @@ The artwork and model of the main pointed arch share the same quadratic
 curve. The court is a game design inspired by historic brick and faience
 buildings in Central Asia. It is not a survey of a particular monument.
 `node tools/render-civic.mjs madrasa` bakes its menu icon.
+
+The Trading Domes use four open, lined entrances, a screened crown and
+eight market stalls. Each awning and its supporting ropes follow the same
+sag curve. The close dome uses staggered, bevelled brick courses with
+fewer headers near the top. At medium zoom the central dome keeps the
+brick faces. At a distance the five domes use curved sections with
+separate tapered UVs. Ray tests check the crossing and the underside
+of the vault at all three scales.

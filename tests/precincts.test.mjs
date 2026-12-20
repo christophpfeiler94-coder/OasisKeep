@@ -53,3 +53,22 @@ test('madrasa walls stay behind the doors and lattices on all three levels',asyn
     }
   }
 });
+
+test('all four trading entrances open onto the same vaulted crossing',async()=>{
+  for(const g of await levels('bazaar')){
+    const mesh=new Mesh(g);
+    for(const dir of [-1,1])for(const axis of ['x','z']){
+      const ray=new Vector3();ray[axis]=dir;
+      for(const offset of [-.47,0,.47]){
+        const origin=new Vector3(0,.64,0);origin[axis==='x'?'z':'x']=offset;
+        assert.equal(new Raycaster(origin,ray).intersectObject(mesh,false).length,0);
+      }
+    }
+    const up=new Vector3(0,1,0);
+    for(let i=0;i<30;i++){
+      const origin=new Vector3(.083,.32,i*.067);
+      const hit=new Raycaster(origin,up).intersectObject(mesh,false)[0];
+      assert.ok(hit&&hit.point.y>1.1&&hit.point.y<1.82,'ceiling at '+origin.z);
+    }
+  }
+});
