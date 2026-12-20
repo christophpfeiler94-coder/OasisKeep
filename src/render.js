@@ -1,9 +1,16 @@
+import { pushBars,drums,workStation,pushStation,crankTurn } from './siege-crew.js';
+import { wheelRadius,releasePoint,launchDelay } from './engines.js';
+import { enginePool,mountScale } from './render-engines.js';
 import { GroveBatch } from './grove-batches.js';
 import { treeSite } from './grove.js';
 import { hearth } from './hearth.js';
 import { trackField } from './light-field.js';
 import { meadow } from './meadow.js';
 import { impactRig, hitStop } from './feedback.js';
+import { fitPart } from './precincts.js';
+import { loadSurfaces } from './render-surfaces.js';
+import { loadInlay } from './render-workshop.js';
+import { bridgeLevel,span,approach } from './crossing.js';
 import { armour } from './armour.js';
 import { groundFrame, footCode, wheelAngles, duneHeight, seatAt } from './grounding.js';
 import { crests, standards } from './regalia.js';
@@ -36,8 +43,9 @@ import {
   buildingGeometry, unitGeometry, palmGeometry, rockGeometry, wallCoreGeometry, wallArmGeometry, palisadeCoreGeometry, palisadeArmGeometry,
   BUILDING_H, TOWER_TOP, WALL_TINT, TEAM,
 } from './render-models.js';
-import { loadModels, finishBuildings, getModel, getUnitModel, getProp, getCarry, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { loadModels, finishBuildings, getModel, getUnitModel, getProp, getCarry, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
+import { graze } from './herd.js';
 import { SolarLight } from './atmosphere.js';
 import { SunCascades } from './cascades.js';
 import { createShore } from './render-shore.js';
@@ -173,12 +181,13 @@ class ChunkInst {
       const bs = m.boundingSphere, d = bs ? bs.center.distanceTo(eye) - bs.radius : 0;
       let g=d>far?this.lo:this.geom;
       if(this.mid && bs && far!==Infinity){
-        const height=this.geom.boundingBox.max.y;
+        const height=this.extent||this.geom.boundingBox.max.y;
         const size=pixels*height/(.65*Math.max(1,d+bs.radius*.51));
         const level=plantLevel(size,m.geometry===this.geom?0:m.geometry===this.mid?1:2);
         g=level===0?this.geom:level===1?this.mid:this.lo;
       }
       if (m.geometry !== g) m.geometry = g;
+      if(this.distant)m.material=g===this.lo?this.distant:this.mat;
     }
   }
 }
@@ -322,7 +331,9 @@ export function createRenderer(canvas,forceWebGL=false) {
   const tracks=trackField();
   const photo=photographer(renderer,camera,terrain,terrain.load(),async()=>{
     await initialModels;
-    await finishBuildings(bRecs);
+    const siege=Array.from(stateSeen?.units?.values()||[]).some(u=>Object.hasOwn(SIEGE_CREW,u.kind))||
+      Array.from(bRecs.values()).some(({b})=>b.treb);
+    await finishBuildings(bRecs,siege);
   });
   const paintTerrain = (state) => terrain.paint(state), shapeGround = (state) => terrain.shape(state);
   const water = terrain.water.mesh;
@@ -580,7 +591,14 @@ export function createRenderer(canvas,forceWebGL=false) {
   const walls = new Inst(scene, wallCoreGeometry(), new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: true }), 512, { cast: true, receive: true, color: true });
   const arms = new Inst(scene, wallArmGeometry(), walls.mat, 1024, { cast: true, receive: true, color: true });
   const palMat = new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: true });
-  const palCore = new Inst(scene, palisadeCoreGeometry(), palMat, 256, { cast: true, receive: true }), palArm = new Inst(scene, palisadeArmGeometry(), palMat, 512, { cast: true, receive: true });
+  let palCore = new Inst(scene, palisadeCoreGeometry(), palMat, 256, { cast: true, receive: true }), palArm = new Inst(scene, palisadeArmGeometry(), palMat, 512, { cast: true, receive: true });
+  function structureBatch(model,cap){
+    const batch=new ChunkInst(scene,model.geo,model.mat,cap,{cast:true,receive:true});
+    batch.mid=model.mid;batch.distant=model.distant;
+    batch.extent=model.geo.boundingSphere.radius*1.6;
+    batch.setLod(model.lo);
+    return batch;
+  }
   const _wc = [new THREE.Color(WALL_TINT[0]), new THREE.Color(WALL_TINT[1])];
   let mapVersionSeen = -1, stateSeen = null;
   const DIRS = [[1, 0, 0], [0, 1, -Math.PI / 2], [-1, 0, Math.PI], [0, -1, Math.PI / 2]]; // dx, dy(sim), yaw
@@ -595,9 +613,11 @@ export function createRenderer(canvas,forceWebGL=false) {
     const ak = getModel('arkkeep'); if (ak) { arkTop = ak.platform; arkH = ak.height; }
   };
   // second-wave building models: syncBuildings swaps each gray box for its model on the next frame (rec.real)
+  const machines=enginePool(scene,Inst);
   const setupUnits = () => { // Tripo characters: one instanced mesh per pose frame and owner, for every kind that has arrived
     for (const kind in UNITS) {
       const um = getUnitModel(kind); if (!um || uModel[kind]) continue;
+      if(um.gear){uModel[kind]={gear:um.gear,n:[]};continue;}
       const fr = { sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], armour(um.mat[o]), 64, { cast: true, receive: true }));
       uModel[kind] = fr;
       const rm = um.mount && getUnitModel(kind + '@rider'); // mounted kinds: the soldier riding it, drawn on the saddle
@@ -608,13 +628,20 @@ export function createRenderer(canvas,forceWebGL=false) {
     setupUnits();
     { // the trebuchet packed on its wagon (Age of Empires style): drawn instead of the engine while it travels
       const pm = getUnitModel('trebuchet@packed');
-      if (pm) { const fr = { sync: null, nv: 1, walk: pm.walk, attack: pm.attack, work: pm.work, sets: pm.sets || {}, mount: null, snap: null, n: Object.keys(pm.frames) }; for (const f in pm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, pm.frames[f], pm.mat[o], 32, { cast: true })); uModel['trebuchet@packed'] = fr; }
+      if(pm?.gear)uModel['trebuchet@packed']={gear:pm.gear,n:[]};
+      else if (pm) { const fr = { sync: null, nv: 1, walk: pm.walk, attack: pm.attack, work: pm.work, sets: pm.sets || {}, mount: null, snap: null, n: Object.keys(pm.frames) }; for (const f in pm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, pm.frames[f], pm.mat[o], 32, { cast: true })); uModel['trebuchet@packed'] = fr; }
       const tm = getUnitModel('slave@torch'); // a slave running with a torch
       if (tm) { const fr = { sync: null, nv: 1, walk: tm.walk, attack: tm.attack, work: tm.work, sets: {}, mount: null, snap: tm.snap || null, n: Object.keys(tm.frames) }; for (const f in tm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, tm.frames[f], tm.mat[o], 32, { cast: true })); uModel['slave@torch'] = fr; }
     }
+    const gear=getUnitModel('catapult')?.gear||getUnitModel('trebuchet')?.gear;
+    if(gear){
+      for(const I of [stones,pots])if(I){scene.remove(I.mesh);I.mesh.dispose();}
+      stones=new Inst(scene,gear.set.shot0,gear.mat[0],32,{cast:true,receive:true});
+      pots=new Inst(scene,gear.set.flask0,gear.mat[0],32,{cast:true,receive:true});
+    }
     buildUnitLods().then(() => { // light bodies for units away from the camera (render-assets buildUnitLods)
       for (const k in uModel) {
-        const um = getUnitModel(k); if (!um || !um.lo) continue;
+        const um = getUnitModel(k); if (!um || um.gear || !um.lo) continue;
         const lo = {}; for (const f in um.lo) lo[f] = [0, 1].map((o) => new Inst(scene, um.lo[f], um.mat[o], 64, { cast: true }));
         uModel[k].lo = lo;
       }
@@ -630,6 +657,11 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     buildingModelsIn();
     setupUnits();
+    if(structure('core')){
+      for(const I of [palCore,palArm]){scene.remove(I.mesh);I.mesh.dispose();}
+      palCore=structureBatch(structure('core'),256);
+      palArm=structureBatch(structure('arm'),512);
+    }
     const rk = getProp('rock');
     if (rk) { // catapult boulders: our Tripo desert rock, shrunk to a 0.28-tile stone
       const g = rk.geo.clone(); g.computeBoundingBox(); const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
@@ -668,7 +700,9 @@ export function createRenderer(canvas,forceWebGL=false) {
       // thin-leaved plants lose some frond width when simplified, so they switch only far off, where they are a few pixels
       const FOLIAGE = { palm: 1, palm2: 1, palmcluster: 1, shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, deadtree: 1, scrubpatch: 1, deadpalm: 1 };
       buildPropLods().then(() => { for (const n in flora) { const pr = getProp(n); if (pr && pr.lo && flora[n].setLod) {
-        flora[n].mid=pr.mid;flora[n].setLod(pr.lo, FOLIAGE[n] ? 55 : null);
+        flora[n].mid=pr.mid;flora[n].distant=pr.distant;
+        if(pr.mat.userData.workshop)flora[n].extent=pr.geo.boundingSphere.radius*1.8;
+        flora[n].setLod(pr.lo, FOLIAGE[n] ? 55 : null);
       } } })
         .catch((e) => console.warn('prop LOD unavailable', e));
     }
@@ -904,8 +938,11 @@ export function createRenderer(canvas,forceWebGL=false) {
       rec.lodDamage = rec.damage;
       rec.level = level;
       const geo = md.lods?.[level]||md.geo;
+      if(md.farMat)rec.mesh.material=(level===2?md.farMat:md.mat)[MI(rec.b.owner)];
       for(const {sp,m} of rec.parts){
-        if(sp.lods)m.geometry=sp.lods[level];
+        if(sp.combinedFar)m.visible=level!==2;
+        if(sp.lods)m.geometry=sp.lods[level]||sp.geo;
+        if(sp.farMat)m.material=(level===2?sp.farMat:sp.mat)[MI(rec.b.owner)];
         if(level===0)sp.refine?.();
       }
       rec.mesh.geometry = TOWERS[rec.b.type] ? towerSplit(geo, rec.b.type) : geo;
@@ -951,7 +988,8 @@ export function createRenderer(canvas,forceWebGL=false) {
       const parts = [];
       const md = mesh && getModel(mk);
       if (md && md.parts) for (const sp of md.parts) { // moving parts: child meshes animated in animateParts()
-        const m = new THREE.Mesh(sp.geo, sp.mat?.[MI(b.owner)]||mesh.material); m.position.copy(sp.pivot); m.castShadow = true; m.receiveShadow = true; mesh.add(m);
+        const m=fitPart(new THREE.Mesh(sp.geo,sp.mat?.[MI(b.owner)]||mesh.material),sp);
+        m.castShadow=sp.shadow!==false;m.receiveShadow=true;mesh.add(m);
         parts.push({ m, sp, t: hash(b.x + sp.node.length, b.y) * 40, rate: 0 });
       }
       bRecs.set(b.id, { mesh, b, parts, mk, damage, real: !!md }); dirty = true;
@@ -972,7 +1010,11 @@ export function createRenderer(canvas,forceWebGL=false) {
       const busy = b.owner !== PLAYER ? true : def.workers ? !!(b.worker && state.units.has(b.worker)) : true; // enemy and worker-less buildings always run
       for (const p of rec.parts) {
         const sp = p.sp, m = p.m;
-        if (sp.motion === 'sidereal') {
+        if (sp.motion==='drink'){
+          m.userData.grazeTime=state.time+hash(b.x,b.y)*12;
+        } else if (sp.motion==='graze') {
+          graze(m.rotation,sp.index,state.time+hash(b.x,b.y)*12);
+        } else if (sp.motion === 'sidereal') {
           // A revolution per simulated day. Replays and saves resume the
           // same phase even if the observatory model loaded much later.
           m.quaternion.setFromAxisAngle(sp.axis,-(state.time+4)*Math.PI/180);
@@ -1035,14 +1077,15 @@ export function createRenderer(canvas,forceWebGL=false) {
   canalI.water.mesh.userData.noMirror=true;
 
   let canalSeen = '', canalPaintT = 0;
-  // bridges over canals (b.bridge on the canal): the Tripo model once it has loaded, a plain stone placeholder before.
+  // Bridges run along local X. The alternate GLB is available when the
+  // workshop bundle cannot be decoded.
   // The model's deck runs along its local X; it is turned to cross the canal.
   let bridgeI = null, bridgeModel = false;
   function bridgeInst() {
     const pr = getProp('bridge');
     if (bridgeI && (bridgeModel || !pr)) return bridgeI;
     if (bridgeI) { scene.remove(bridgeI.mesh); bridgeI.mesh.dispose(); }
-    bridgeI = pr ? new Inst(scene, pr.geo, pr.mat, 64, { cast: true, receive: true }) : new Inst(scene, buildingGeometry('bridge', PLAYER), vcMat, 64, { cast: true });
+    bridgeI = pr?.mid ? structureBatch(pr,64) : pr ? new Inst(scene, pr.geo, pr.mat, 64, { cast: true, receive: true }) : new Inst(scene, buildingGeometry('bridge', PLAYER), vcMat, 64, { cast: true });
     bridgeModel = !!pr; return bridgeI;
   }
   function syncCanals(state, dt) {
@@ -1086,8 +1129,22 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     for (const I of Object.values(canalI)) I.end(); bridgeInst().end(); canalData.needsUpdate = true;
   }
-  function syncTrebuchets(state) {
+  function loadedRound(state,o,since){
+    if(o.ammo===0&&(since<0||since>=launchDelay))return null;
+    return rlvl(state,o.owner,'naphtha')?'flask':'shot';
+  }
+  function syncTrebuchets(state,fraction) {
     const p = getProp('trebuchet'); if (!p) return;
+    if(p.gear){
+      for(const b of state.buildings.values())if(b.treb){
+        const since=state.time+fraction-(b.treb.fired??-99);
+        const dir=b.treb.aim??(b.owner===PLAYER?0:Math.PI);
+        const top=(b.type==='bastion'?bastionTop:towerTop)+.01;
+        const own=state.team&&state.team[b.owner]===state.team[PLAYER]?0:1;
+        machines.put(p.gear,b,own,b.x+b.w/2,top,b.y+b.h/2,dir,.95*mountScale,0,0,since,TREBUCHET.cd,0,0,loadedRound(state,b,since));
+      }
+      return;
+    }
     if (!trebs) { // one instanced mesh per frame and side: the beam fires, settles and winds back with the tower's reload
       trebs = {};
       for (const f in (p.frames || { idle: p.geo })) trebs[f] = [0, 1].map((o) => new Inst(scene, (p.frames || { idle: p.geo })[f], (p.mats || [p.mat, p.mat])[o], 16, { cast: true, receive: true }));
@@ -1108,8 +1165,19 @@ export function createRenderer(canvas,forceWebGL=false) {
   const uRecs = new Map(); // id -> {x,y,h,phase,stamp}
   let audio=null;
   const carry = new Inst(scene, new THREE.BoxGeometry(0.16, 0.16, 0.16), new THREE.MeshLambertMaterial(), 64, { color: true }); // fallback until models load
-  const carryP = {}; // resource -> Inst of its prop (render-assets getCarry)
-  const carryInst = (res) => { if (carryP[res]) return carryP[res]; const c = getCarry(res); return c ? (carryP[res] = new Inst(scene, c.geo, c.mat, 32, { cast: true })) : null; };
+  const carryP = {},loadPoint=new THREE.Vector3();
+  function goodsBatch(pool,res,x,y,z,stock=false){
+    const item=getCarry(res);
+    if(!item)return null;
+    const eye=camera.position;
+    const d2=(eye.x-x)**2+(eye.y-y)**2+(eye.z-z)**2;
+    const size=item.geo.boundingSphere?.radius||.15;
+    const scale=size*lodScale*(stock?1.25:1);
+    const level=detailMode==='max'||!item.lo?0:d2>(146*scale)**2?2:d2>(55*scale)**2&&item.mid?1:0;
+    const key=res+level;
+    return pool[key]||=new Inst(scene,level===0?item.geo:level===1?item.mid:item.lo,
+      level===2&&item.distant?item.distant:item.mat,stock?48:32,{cast:!stock,receive:level===0});
+  }
   const _rc = {}; for (const k in RES_COLOR) _rc[k] = new THREE.Color(RES_COLOR[k]);
   // the flame of a slave sent to burn a building (u.lt, drawn with the torch runner's body 'slave@torch'): TORCH_TIP is the
   // torch head in each pose frame (forward = z, his right = -x, one unit = his height)
@@ -1194,14 +1262,55 @@ export function createRenderer(canvas,forceWebGL=false) {
   const crewDims = {};
   function engineDims(kind) {
     if (crewDims[kind]) return crewDims[kind];
-    const em = getUnitModel(kind), g = em && em.frames && em.frames.idle; if (!g) return { front: 0.6, back: -0.6, W: 0.3 };
-    g.computeBoundingBox(); const b = g.boundingBox;
+    const em=getUnitModel(kind);
+    let b=em?.gear?.bounds;
+    if(!b){
+      const g=em?.frames?.idle;
+      if(!g)return {front:.6,back:-.6,W:.3};
+      g.computeBoundingBox();b=g.boundingBox;
+    }
     return (crewDims[kind] = { front: b.max.x, back: b.min.x, W: Math.max(Math.abs(b.min.z), Math.abs(b.max.z)) });
   }
   const footing={},crewFloor={},seat={};
-  function drawCrew(u, r, px, py, pz, own, an, graded) {
+  const station={},crewBase={};
+  function drawOperators(kind,n,own,x,y,z,dir,scale,pitch,roll,since,cd,stride,walking,graded){
+    const em=uModel.engineer;
+    if(!em||!n)return;
+    const cranking=drums[kind]&&!walking&&em.sets?.winch?.length;
+    for(let i=0;i<n;i++){
+      if(cranking&&i<2){
+        workStation(kind,i,station);
+        const keys=em.sets.winch;
+        samplePose(crewKey,keys,crankTurn(since,cd)*keys.length);
+      }else if(!cranking&&pushBars[kind]?.[i>>1]&&em.sets?.push?.length){
+        pushStation(kind,i,station);
+        const set=em.sets.push;
+        if(walking)samplePose(crewKey,set,(stride+i*.29)*set.length);
+        else still(crewKey,em.brace?'brace':set[0]);
+      }else{
+        // The third trebuchet engineer guards the spare ammunition.
+        station.x=.36;station.z=.508;station.dir=-Math.PI/2;
+        still(crewKey);
+      }
+      seatAt(crewBase,station.x*scale,0,station.z*scale,x,y,z,dir,pitch,roll);
+      const heading=dir+station.dir;
+      const a=Math.cos(station.dir),b=Math.sin(station.dir);
+      const lean=pitch*a-roll*b,bank=roll*a+pitch*b;
+      let plant=0;
+      if(graded){
+        groundFrame(crewFloor,duneH,crewBase.x,crewBase.z,heading);
+        const offset=crewFloor.height-crewBase.y;
+        // Follow the chassis plane at the waist, planting feet against
+        // the residual gradient beneath each operator.
+        if(Math.abs(offset)>.02)crewBase.y+=offset-Math.sign(offset)*.02;
+        plant=footCode(crewFloor.along,crewFloor.across+Math.tan(bank),lean);
+      }
+      drawKey(em,crewKey,own,crewBase.x,crewBase.y,crewBase.z,heading,scale,0,0,lean,bank,0,0,null,plant);
+    }
+  }
+  function drawCrew(u, r, px, py, pz, own, an, graded,kind=u.kind) {
     const em = uModel.engineer, n = u.crew ?? SIEGE_CREW[u.kind] ?? 0; if (!em || !n) return;
-    const d = engineDims(u.kind), def = UNITS[u.kind];
+    const d = engineDims(kind), def = UNITS[u.kind];
     const mode = an === 'walk' || (an === 'attack' && u.kind === 'ram') ? 'push' : an === 'attack' && def.ranged ? 'work' : 'wait';
     const push = em.sets && em.sets.push && em.sets.push.length ? em.sets.push : em.walk, c = Math.cos(r.dir), sn = Math.sin(r.dir);
     const behind = n <= 3 ? n : 2; // more than three: two behind, the rest along the sides at the back
@@ -1248,7 +1357,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const g = { ax, cx: (x0 + x1 + 1) / 2, cy: (y0 + y1 + 1) / 2, len, wid, s: sc, ws: wid === 1 ? sc : Math.max(sc, wid * 0.82 / 0.5),
         deck: 0.245 * sc, ramp: 0.35 * sc, half: len / 2, halfW: wid === 1 ? 0.25 * sc + 0.07 : wid * 0.41 + 0.07 };
       bridgeGroups.push(g);
-      const reach = Math.ceil(g.ramp - 0.001); // tiles the ramps run onto beyond each end
+      const reach = Math.ceil(Math.max(g.ramp,(span+approach)*sc-len/2)-.001);
       for (let k = -reach; k < len + reach; k++) for (let w = 0; w < wid; w++) {
         const tx = ax ? x0 + k : x0 + w, ty = ax ? y0 + w : y0 + k; if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) continue;
         const i = ty * MAP_W + tx; if (!bridgeAt.has(i)) bridgeAt.set(i, g);
@@ -1259,7 +1368,9 @@ export function createRenderer(canvas,forceWebGL=false) {
     const g = bridgeAt.size ? bridgeAt.get((y | 0) * MAP_W + (x | 0)) : null; if (!g) return 0;
     const along = g.ax ? x - g.cx : y - g.cy, side = g.ax ? y - g.cy : x - g.cx;
     if (Math.abs(side) > g.halfW) return 0;
-    const d = Math.abs(along); return d <= g.half ? g.deck : d < g.half + g.ramp ? g.deck * (1 - (d - g.half) / g.ramp * 0.65) : 0;
+    const d = Math.abs(along);
+    if(bridgeI?.mid)return bridgeLevel(d/g.s)*g.s;
+    return d <= g.half ? g.deck : d < g.half + g.ramp ? g.deck * (1 - (d - g.half) / g.ramp * 0.65) : 0;
   }
   function standH(state, x, y) { // height a soldier stands at: tower top, wall-walk, or partway up the stairs
     const tx = x | 0, ty = y | 0; if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return 0;
@@ -1321,18 +1432,21 @@ export function createRenderer(canvas,forceWebGL=false) {
   const feathers = new Inst(scene, new THREE.SphereGeometry(1, 8, 6), new THREE.MeshLambertMaterial(), 32, { color: true });
   const regalia=crests(scene,Inst),banners=standards(scene);
   const helmet=new THREE.Matrix4(),ornament=new THREE.Matrix4(),ornamentOffset=new THREE.Matrix4(),plume=new THREE.Vector3();
-  function drawKey(um, k, own, x, h, z, dir, scale, twist = 0, knee = 0, lean = 0, roll = 0, level = 0, sway = 0, regiment = null, plant = 0) {
+  function drawKey(um, k, own, x, h, z, dir, scale, twist = 0, knee = 0, lean = 0, roll = 0, level = 0, sway = 0, regiment = null, plant = 0, burden = null) {
     const a = uPick(um, um[k.from] ? k.from : 'idle', own, x, h, z);
     const b = k.mix > 0 && um[k.to] ? uPick(um, k.to, own, x, h, z) : a;
     const [instance, i] = poses.submit(a, b, k.mix, twist, plant || knee, sway);
     instance.put(i, x, h, z, -dir, scale, scale, scale);
     incline(instance.M, i, lean, roll);
     if(regiment && detailMode!=='max' && cam.dist>24*lodScale)regiment=null;
-    if (!level && !regiment) return;
+    if (!level && !regiment && !burden) return;
     const ref=um.idle[own].geom, deform=instance!==a;
     const ca=crown(um[k.from]?.[own].geom||ref,ref);
     const cb=deform && k.mix && um[k.to] ? crown(um[k.to][own].geom,ref) : ca;
     headMatrix(helmet,instance.M,i,ca,cb,deform?k.mix:0,deform?twist:0,deform?knee:0,deform?sway:0);
+    // The load stays level even as the porter turns and nods. Follow the
+    // animated crown, including stride, lean, idle breathing and fallback poses.
+    if(burden)burden.setFromMatrixPosition(helmet);
     if(regiment)regalia.put(regiment,helmet);
     if(!level)return;
     const cap=headpiece.next();
@@ -1442,7 +1556,18 @@ export function createRenderer(canvas,forceWebGL=false) {
           pitch=footing.pitch;roll=footing.roll;
         }else plant=footCode(footing.along,footing.across,motion.lean);
       }else if(near && !vehicle && motion.lean)plant=footCode(0,0,motion.lean);
-      if (um) {
+      if(um?.gear){
+        const kind=um.gear.kind;
+        if(walking)r.spin=((r.spin||0)-distance/(US*wheelRadius))%(2*Math.PI);
+        const dock=u.docked?1:u.dockW?1-(u.dockAt-state.time-fraction)/.9:0;
+        let since=an==='attack'?def.cd-cd:-1;
+        if(def.ranged&&u.lastLaunch!=null)since=state.time+fraction-u.lastLaunch;
+        if(declined('anims',u.kind+'.attack'))since=-1;
+        machines.put(um.gear,r,own,px,py,pz,r.dir,US,pitch,roll,since,def.cd,r.spin,dock,
+          def.ranged?loadedRound(state,u,since):null);
+        drawOperators(kind,u.crew??SIEGE_CREW[u.kind],own,px,py,pz,r.dir,US,pitch,roll,since,def.cd,
+          r.stride,an==='walk',near&&graded);
+      }else if (um) {
         still(key);
         if (um.sync === 'dock' && u.docked) {
           if (r.dockT == null) r.dockT = clock;
@@ -1481,7 +1606,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         }
         const f = key.from;
         const breath = an === 'idle' && !def.siege && !def.mounted ? .006 * Math.sin(clock * 3.1 + r.phase) : 0;
-        drawKey(um, key, own, px, py, pz, r.dir, US, motion.twist, 0, motion.lean+pitch, roll, def.big || def.siege ? 0 : rank, breath,u.regiment,plant);
+        drawKey(um, key, own, px, py, pz, r.dir, US, motion.twist, 0, motion.lean+pitch, roll, def.big || def.siege ? 0 : rank, breath,u.regiment,plant,u.carrying?loadPoint:null);
         r.regiment=u.regiment;
         if (def.siege) drawCrew(u, r, px, py, pz, own, an,near && graded);
         r.f = f;
@@ -1514,10 +1639,17 @@ export function createRenderer(canvas,forceWebGL=false) {
         inst.put(inst.next(), px, py, pz, -r.dir, US, US * sy, US);
       }
       if (an==='work' && u.job && state.buildings.get(u.job)?.type==='blacksmith') life.smith(px,py,pz,r.dir,r);
-      if (u.carrying && !(u.carrying==='bread' && life.bread(px,py,pz,r.dir,US,r.stride))) { // goods on the shoulder: a real prop once models are in, a coloured block before
-        const ci = carryInst(u.carrying);
-        if (ci) ci.put(ci.next(), px, py + 0.5 * US, pz, -r.dir + Math.PI / 2, US, US, US); // balanced on the head, porter style
-        else { const i = carry.next(), c = _rc[u.carrying] || _rc.wood; carry.put(i, px, py + 0.62 * US, pz, -r.dir, 1, 1, 1); carry.color(i, c.r, c.g, c.b); }
+      if(u.carrying){
+        if(!um)loadPoint.set(px,py+.6*US,pz);
+        const {x,y,z}=loadPoint;
+        const ci=goodsBatch(carryP,u.carrying,x,y,z);
+        if(ci){
+          const base=ci.geom.boundingBox?.min.y||0,scale=.82*US;
+          ci.put(ci.next(),x,y-(base+.003)*scale,z,-r.dir+Math.PI/2,scale,scale,scale);
+        }else{
+          const i=carry.next(),c=_rc[u.carrying]||_rc.wood;
+          carry.put(i,x,y+.08,z,-r.dir,1,1,1);carry.color(i,c.r,c.g,c.b);
+        }
       }
       if (!BIG[u.kind] || MARK[u.kind]) groundMark(px, r.h, pz, discCol(state, u.owner), MARK[u.kind] || 1);
       const sel = selUnits.has(u.id);
@@ -1545,7 +1677,12 @@ export function createRenderer(canvas,forceWebGL=false) {
       const em = uModel.engineer;
       if (em) for (const b of state.buildings.values()) {
         if (!b.treb) continue;
-        const aim = b.treb.aim || (b.owner === PLAYER ? 0 : Math.PI), own = state.team && state.team[b.owner] === state.team[PLAYER] ? 0 : 1, y = (b.type === 'bastion' ? bastionTop : towerTop) + 0.01;
+        const aim = b.treb.aim ?? (b.owner === PLAYER ? 0 : Math.PI), own = state.team && state.team[b.owner] === state.team[PLAYER] ? 0 : 1, y = (b.type === 'bastion' ? bastionTop : towerTop) + 0.01;
+        if(getProp('trebuchet')?.gear){
+          const since=state.time+fraction-(b.treb.fired??-99);
+          drawOperators('trebuchet',2,own,b.x+b.w/2,y,b.y+b.h/2,aim,.95*mountScale,0,0,since,TREBUCHET.cd,0,false,false);
+          continue;
+        }
         const busy = state.time - (b.treb.fired ?? -99) < TREBUCHET.cd * 0.8;
         for (const side of [1, -1]) {
           const ox = -Math.sin(aim) * side * 0.62, oz = Math.cos(aim) * side * 0.62, f = busy ? em.work[Math.floor(((clock / 1.2 + (side > 0 ? 0 : 0.5) + b.id * 0.13) % 1) * em.work.length)] : 'idle';
@@ -1609,7 +1746,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   function puff(x, y, z, n, hex, spread, up, life, size) { FX.dust(x, y, z, Math.max(1, Math.round(n / 3)), spread * 0.6, size * 3.5, [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]); }
   // arrows
   const NA = 256, aFrom = new Float32Array(NA * 3), aTo = new Float32Array(NA * 3), aT = new Float32Array(NA), aDur = new Float32Array(NA), aKind = new Uint8Array(NA); // kind 1 = catapult stone, 2 = burning naphtha pot
-  const aTarget = new Uint32Array(NA), aDue = new Float64Array(NA);
+  const aTarget = new Uint32Array(NA), aDue = new Float64Array(NA), aScale = new Float32Array(NA);
   let aN = 0;
   const aStone = new Uint8Array(NA); // arrow will land on masonry (sparks + chips) rather than sand
   const arrowGeo = (() => { // shaft + iron head + fletching, pointing along +X with the head at the origin
@@ -1626,7 +1763,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   let stones = new Inst(scene, new THREE.IcosahedronGeometry(0.13, 0), new THREE.MeshLambertMaterial({ color: 0x8d867b, flatShading: true }), 32, { cast: true });
   let pots = null; // naphtha pots (research): the Tripo jar, tumbling and on fire
   let trailT = 0;
-  function stepArrows(state, dt) {
+  function stepArrows(state, dt, fraction) {
     arrows.begin(); stones.begin(); if (pots) pots.begin(); trailT += dt; const trail = trailT > 0.05; if (trail) trailT = 0;
     for (let i = 0; i < aN;) {
       if (aDue[i]) {
@@ -1635,7 +1772,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           aTo[i * 3] = target.x; aTo[i * 3 + 2] = target.y;
           aTo[i * 3 + 1] = unitH(state, target) + (UNITS[target.kind].mounted ? 0.78 : 0.42);
         }
-        aT[i] = 1 - (aDue[i] - state.time) / aDur[i];
+        aT[i] = 1 - (aDue[i] - state.time - fraction) / aDur[i];
       } else aT[i] += dt / aDur[i];
       if (aT[i] >= 1) {
         if (aTo[i*3+1] < .35) terrain.water.splash(aTo[i*3],aTo[i*3+2],aKind[i]?.09:.023,aKind[i]?2.1:1);
@@ -1645,7 +1782,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           FX.boulderImpact(aTo[i * 3], aTo[i * 3 + 2]); if (aKind[i] === 2) FX.naphthaBurst(aTo[i * 3], aTo[i * 3 + 1], aTo[i * 3 + 2]);
         }
         else FX.arrowLand(aTo[i * 3], aTo[i * 3 + 1], aTo[i * 3 + 2], aStone[i]);
-        const l = --aN; if (l !== i) { for (let k = 0; k < 3; k++) { aFrom[i * 3 + k] = aFrom[l * 3 + k]; aTo[i * 3 + k] = aTo[l * 3 + k]; } aT[i] = aT[l]; aDur[i] = aDur[l]; aKind[i] = aKind[l]; aStone[i] = aStone[l]; aTarget[i] = aTarget[l]; aDue[i] = aDue[l]; }
+        const l = --aN; if (l !== i) { for (let k = 0; k < 3; k++) { aFrom[i * 3 + k] = aFrom[l * 3 + k]; aTo[i * 3 + k] = aTo[l * 3 + k]; } aT[i] = aT[l]; aDur[i] = aDur[l]; aKind[i] = aKind[l]; aStone[i] = aStone[l]; aTarget[i] = aTarget[l]; aDue[i] = aDue[l]; aScale[i]=aScale[l]; }
         continue;
       }
       if (aT[i] < 0) { i++; continue; } // boulder still in the cup: the catapult arm is mid-swing
@@ -1654,13 +1791,16 @@ export function createRenderer(canvas,forceWebGL=false) {
       const x = fx + dx * t, y = fy + dy * t + arc * 4 * t * (1 - t), z = fz + dz * t;
       if(dt>0&&cam.dist<22&&Math.abs(x-cam.x)<6&&Math.abs(z-cam.y)<6)
         audio?.flyby(state,x,y,z,dx/aDur[i],(dy+4*arc*(1-2*t))/aDur[i],dz/aDur[i],!!aKind[i]);
+      const size=aScale[i];
       if (aKind[i] === 2 && pots) { // yaw toward the target, then end over end
         const j = pots.next(), o = j * 16, M = pots.M, L = len || 1, hx = dx / L, hz = dz / L, c = Math.cos(t * 11), s = Math.sin(t * 11);
         M[o] = -hz; M[o + 1] = 0; M[o + 2] = hx; M[o + 4] = hx * s; M[o + 5] = c; M[o + 6] = hz * s; M[o + 8] = -hx * c; M[o + 9] = s; M[o + 10] = -hz * c;
         M[o + 3] = M[o + 7] = M[o + 11] = 0; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1;
-        if (trail) { FX.torch(x + hx * s * 0.2, y + c * 0.2, z + hz * s * 0.2); FX.boulderTrail(x, y, z); } i++; continue;
+        if(size!==1)for(let k=o;k<o+12;k++)M[k]*=size;
+        const wick=size===1?.2:.095*size;
+        if (trail) { FX.torch(x + hx * s * wick, y + c * wick, z + hz * s * wick); FX.boulderTrail(x, y, z); } i++; continue;
       }
-      if (aKind[i]) { const j = stones.next(); stones.put(j, x, y, z, t * 9, 1, 1, 1); if (trail) FX.boulderTrail(x, y, z); i++; continue; }
+      if (aKind[i]) { const j = stones.next(); stones.put(j, x, y, z, t * 9, size, size, size); if (trail) FX.boulderTrail(x, y, z); i++; continue; }
       // tangent
       let tx = dx, ty = dy + arc * 4 * (1 - 2 * t), tz = dz; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
       // side = tangent x up (normalised), up' = side x tangent
@@ -1726,7 +1866,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           const i = aN++, d = Math.hypot(e.to[0] - e.from[0], e.to[1] - e.from[1]); aKind[i] = e.type !== 'boulder' ? 0 : rlvl(state, e.owner, 'naphtha') ? 2 : 1;
           aFrom[i * 3] = e.from[0]; aFrom[i * 3 + 1] = standH(state, e.from[0], e.from[1]) + 0.45; aFrom[i * 3 + 2] = e.from[1];
           aTo[i * 3] = e.to[0]; aTo[i * 3 + 1] = standH(state, e.to[0], e.to[1]) + 0.3; aTo[i * 3 + 2] = e.to[1];
-          aTarget[i] = e.target || 0; aDue[i] = e.due || 0;
+          aTarget[i] = e.target || 0; aDue[i] = e.due || 0; aScale[i]=1;
           aT[i] = 0; aDur[i] = e.flight || (aKind[i] ? Math.max(0.6, d / 7) : Math.max(0.18, d / 16));
           const shooter = state.units.get(e.source);
           if (!aKind[i] && shooter) {
@@ -1742,8 +1882,18 @@ export function createRenderer(canvas,forceWebGL=false) {
           { const tx = Math.floor(e.to[0]), ty = Math.floor(e.to[1]), bid = tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H ? state.map.occ[ty * MAP_W + tx] : 0; aStone[i] = bid ? 1 : 0; }
           if (aKind[i] && d > 0.01) { // released at the top of the swing: a moment after the shot, from above the catapult's front
             const ux = (e.to[0] - e.from[0]) / d, uy = (e.to[1] - e.from[1]) / d;
-            aFrom[i * 3] += ux * 0.25 * US; aFrom[i * 3 + 2] += uy * 0.25 * US; aFrom[i * 3 + 1] += 0.55 * US;
-            aT[i] = -0.22 / aDur[i];
+            const tower=e.treb&&state.buildings.get(e.treb);
+            const machine=tower?getProp('trebuchet')?.gear:getUnitModel(shooter?.kind)?.gear;
+            const [forward,height]=machine?releasePoint(machine.kind):[.25,.55];
+            const size=tower&&machine?mountScale*.95:US;
+            if(machine)aScale[i]=size;
+            const dir=tower?.treb?.aim??shooter?.dir??Math.atan2(uy,ux);
+            const base=tower?(tower.type==='bastion'?bastionTop:towerTop)+.01:
+              shooter?unitH(state,shooter):aFrom[i*3+1];
+            aFrom[i*3]+=Math.cos(dir)*forward*size;
+            aFrom[i*3+2]+=Math.sin(dir)*forward*size;
+            aFrom[i*3+1]=machine?base+height*size:aFrom[i*3+1]+height*size;
+            aT[i]=-launchDelay/aDur[i];
           }
           break;
         }
@@ -1837,8 +1987,13 @@ export function createRenderer(canvas,forceWebGL=false) {
       const items = [];
       for (const r of STORES[hb.type].goods) {
         const amount = Math.max(0, Math.floor((state.res[r] || 0) / Math.max(1, n))); if (!amount) continue;
-        let I = storeInst[r]; if (!I) { const c = getCarry(r); if (!c) continue; I = storeInst[r] = new Inst(scene, c.geo, c.mat, 48, {}); }
-        items.push({ I, p: Math.ceil(amount / 10) });
+        const I=goodsBatch(storeInst,r,cx,0,cz,true);
+        if(!I)continue;
+        if(!I.geom.boundingBox)I.geom.computeBoundingBox();
+        const {min,max}=I.geom.boundingBox;
+        // Even a turned bundle must stay inside its own 0.44-tile cell.
+        const radius=Math.hypot(Math.max(-min.x,max.x),Math.max(-min.z,max.z));
+        items.push({I,p:Math.ceil(amount/10),scale:Math.min(1.25,.214/radius),base:min.y,height:max.y-min.y});
       }
       const total = items.reduce((t, it) => t + it.p, 0);
       if (total > 48) for (const it of items) it.p = Math.max(1, Math.floor(it.p * 48 / total));
@@ -1848,7 +2003,9 @@ export function createRenderer(canvas,forceWebGL=false) {
         const cells = Math.min(16 - cell0, Math.ceil(it.p / L)); if (cells <= 0) break;
         for (let j = 0; j < Math.min(it.p, cells * L); j++) {
           const cell = cell0 + (j % cells), layer = Math.floor(j / cells), lx = ((cell % 4) - 1.5) * 0.44, lz = (Math.floor(cell / 4) - 1.5) * 0.44;
-          it.I.put(it.I.next(), cx + lx * ca + lz * sa, 0.06 + layer * 0.17, cz - lx * sa + lz * ca, -a + (cell % 3) * 0.4, 1.25, 1.25, 1.25);
+          const {scale,height,base}=it;
+          it.I.put(it.I.next(),cx+lx*ca+lz*sa,.06+(layer*height-base)*scale,
+            cz-lx*sa+lz*ca,a+(cell%3)*.4,scale,scale,scale);
         }
         cell0 += cells;
       }
@@ -2001,7 +2158,6 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (state.mapVersion !== mapVersionSeen) { mapVersionSeen = state.mapVersion; paintTerrain(state); rebuildFlora(state); }
     else if (flora && state.buildings.size !== floraBuildings) rebuildFlora(state); // shrubs clear out of new buildings
     syncBuildings(state);
-    syncTrebuchets(state);
     syncCanals(state, dt);
     animateParts(state, dt);
     applyCamera(impacts.frame(perfDt,!!eye||dt<=0));
@@ -2011,6 +2167,9 @@ export function createRenderer(canvas,forceWebGL=false) {
     lodScale = Math.max(0.8, Math.min(2.7, projectedHeight / 1080))*quality.lod;
     if(!takingPhoto)terrain.stream(state,cam,projectedHeight*quality.lod,lowQ || (profile==='Low' && detailMode!=='max'),
       detailMode==='max' || profile==='Cinematic',performance.now()/1000);
+    if(detailMode==='max'||(!lowQ&&profile!=='Low'&&cam.dist<25*lodScale)){
+      loadSurfaces(true);loadInlay(true);
+    }
     updateBuildingLods();
     for (const rec of bRecs.values()) assembly(rec,state.time);
     const burning=plumes.frame(state,camera,clock,lowQ?'Low':profile,projectedHeight);
@@ -2018,11 +2177,18 @@ export function createRenderer(canvas,forceWebGL=false) {
     atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ,profile,sun,burning);
     banners.frame(state,dt,cam,lowQ||profile==='Low',keepTop,arkTop);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
+    machines.begin(camera,detailMode==='max'?Infinity:projectedHeight*quality.lod,
+      detailMode!=='max'&&(lowQ||profile==='Low'));
+    syncTrebuchets(state,Math.min(.0499,fraction));
     syncUnits(state, perfDt, Math.min(.0499, fraction), dt);
+    machines.end();
     tracks.frame(state,cam,dt,lowQ||profile==='Low');
     flowers?.frame(camera,lodScale,!lowQ&&profile!=='Low');
     const maximum=detailMode==='max',compact=!maximum&&(lowQ||profile==='Low');
     const treePixels=projectedHeight*(maximum?1.65:quality.lod);
+    for(const batch of [palCore,palArm,bridgeI]){
+      batch?.lodPick?.(camera.position,maximum?Infinity:PROP_LOD_FAR*lodScale,treePixels);
+    }
     const allowance=maximum||takingPhoto?890000:Math.round(375000*quality.lod);
     const fadeTime=takingPhoto||compact?0:perfDt;
     civic.greenery?.frame(camera,treePixels,compact,allowance,scene.fog.far,fadeTime);
@@ -2062,7 +2228,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         const x = b.x + 0.2 + Math.random() * (b.w - 0.4), y = (BUILDING_H[b.type] || 1) * (0.5 + Math.random() * 0.3), z = b.y + 0.2 + Math.random() * (b.h - 0.4);
         FX.smoke(x, y, z, true, 0.8 + b.w * 0.15); if (b.hp < b.maxHp * 0.25) { FX.fire(x, y - 0.1, z); FX.fire(x + 0.15, y - 0.15, z - 0.1); }
       } }
-    vfx.step(dt, scene.fog); stepArrows(state, dt); stepMarkers(perfDt);
+    vfx.step(dt, scene.fog); stepArrows(state, dt, Math.min(.0499,fraction)); stepMarkers(perfDt);
     const sb = !eye && selBuilding && state.buildings.get(selBuilding);
     if (sb) { selBox.visible = true; frameBuilding(sb); selMat.color.setHex(sb.owner === PLAYER ? 0xffe27a : 0xff7a5a); } else selBox.visible = false;
     if (sb && sb.rally) { // rally flag + dashed line from the building
@@ -2182,12 +2348,12 @@ export function createRenderer(canvas,forceWebGL=false) {
     if(group==='nature')return instOf(palms,rocks,flora);
     if(group==='buildings')return [...bRecs.values()].map(r=>r.mesh).concat(civic.meshes,banners.meshes,
       instOf(atmosphere.lamp,atmosphere.glass,atmosphere.halo,walls,arms,palCore,palArm,wallFloor,
-        mWalls,storeInst,canalI,fieldSoil,fieldYard,fieldTop,fieldWheat,teaSoil,teaBush,teaProp,grovePalm,groveDates));
+        mWalls,storeInst,canalI,bridgeI,fieldSoil,fieldYard,fieldTop,fieldWheat,teaSoil,teaBush,teaProp,grovePalm,groveDates));
     if(group==='people'){
       const units=instOf(uInst,discs,shadowBlobs,carry,carryP,bars,rings,markers,headpiece,feathers);
       eachUnitInst(I=>{if(I.n)units.push(I.mesh);});
       for(const I of poses.active)units.push(I.mesh);
-      return units.concat(life.meshes,regalia.meshes);
+      return units.concat(life.meshes,regalia.meshes,machines.meshes);
     }
     return [...scene.children.filter(c=>c.userData.vfx),fire,...instOf(arrows,stones,pots),...siegeView.meshes];
   }

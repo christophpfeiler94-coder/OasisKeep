@@ -12,13 +12,16 @@ try{
     const response=await route.fetch();
     await route.fulfill({response,body:(await response.text()).replace('<meta name="oasis-binary-models" content="1">','')});
   });
-  if(wrapped)await ctx.route('**/assets/models/grove.bin',route=>route.fulfill({
+  if(wrapped)await ctx.route(/\/assets\/models\/(grove|workshop|madrasa|engines|forge)\.bin$/,route=>route.fulfill({
     contentType:'application/octet-stream',body:'incomplete'
+  }));
+  if(wrapped)await ctx.route('**/assets/materials/joinery-surface.webp',route=>route.fulfill({
+    contentType:'image/webp',body:'truncated relief'
   }));
   await ctx.addInitScript(()=>performance.setResourceTimingBufferSize(2048));
   ctx.on('console',e=>{
     if(e.type()!=='warning')return;
-    if(e.text().startsWith('Using the original trees'))fallback.push(e.text());
+    if(/^Using the original (trees|workshop props|madrasa|siege engines|equipment)\b/.test(e.text()))fallback.push(e.text());
     else if(/failed|unavailable|missing/i.test(e.text()))warnings.push(e.text().slice(0,200));
   });
   const {page,errors}=await testPage(ctx,game.url,{fast:false});
@@ -34,7 +37,10 @@ try{
   const start=await stats();
   console.log(wrapped?'Static':'Native',start);
   assert.equal(start.buildings,6);
-  assert.ok(wrapped?start.native===0:start.native>30);
+  const nativeBodies=await page.evaluate(()=>performance.getEntriesByType('resource')
+    .filter(e=>e.name.endsWith('.glb')).map(e=>e.name.split('/').pop()));
+  if(wrapped)assert.equal(start.native,0);
+  else for(const file of ['keep','peasant','archer'])assert.ok(nativeBodies.includes(file+'.glb'),file);
   assert.ok(start.bytes<(wrapped?71e6:54e6));
   const treeStatus=()=>page.evaluate(()=>{
     const tree=A.getProp('palm');
@@ -42,7 +48,96 @@ try{
       [!!tree?.geo,!!tree?.mid,!!tree?.lo];
   });
   assert.deepEqual(await treeStatus(),wrapped?[true,true,true]:[1024,512,true,true]);
-  assert.equal(fallback.length,wrapped?1:0);
+  assert.equal(fallback.length,wrapped?4:0);
+  const equipment=await page.evaluate(async()=>{
+    const {finishId,finishes}=await import('./src/surface-library.js');
+    const {gearTag,forgeMeshes}=await import('./src/forge.js');
+    const {compatible}=await import('./src/render-poses.js');
+    const forged=forgeMeshes();
+    const gaps=[];
+    for(const [kind,action] of [['halberdier','attack'],['engineer','work']]){
+      const model=A.getUnitModel(kind);
+      for(const key of model[action])gaps.push(model.frames[key].userData.handleGap);
+    }
+    const items=['archer','spearman','swordsman','engineer','halberdier','dervish','horsearcher','camelknight'];
+    const armed=[];
+    for(const id of items){
+      const m=A.getUnitModel(id),g=m.frames.idle,w=g.attributes._wcol;
+      for(let i=0;i<w.count;i++)if(Math.floor(w.getW(i))===gearTag+finishId(finishes.steel)){
+        armed.push(id);break;
+      }
+      for(const key of [...m.walk,...m.attack])if(!compatible(g,m.frames[key]))throw Error('Pose mismatch '+id+' '+key);
+    }
+    const worker=A.getUnitModel('peasant');
+    const tasks=Object.keys(worker.sets).filter(key=>key.includes('@'));
+    return {assets:Object.keys(forged||{}).length,armed:armed.length,tasks:tasks.length,
+      contacts:gaps.length,maxGap:Math.max(...gaps)};
+  });
+  assert.equal(equipment.assets,wrapped?0:22);
+  assert.equal(equipment.armed,wrapped?0:8);
+  assert.equal(equipment.tasks,12);
+  assert.equal(equipment.contacts,18);
+  assert.ok(equipment.maxGap<.0005,'grip gap '+equipment.maxGap);
+  console.log('Fitted equipment',equipment);
+  const siege=await page.evaluate(async()=>{
+    const {pushGrip,gripTarget}=await import('./src/siege-crew.js');
+    const {rigPlans}=await import('./src/engines.js');
+    const names=Object.keys(rigPlans),engineer=A.getUnitModel('engineer');
+    const {sets,frames}=engineer;
+    let error=0,gap=0;
+    for(const key of ['brace',...sets.push,...sets.winch]){
+      const g=frames[key],p=g.attributes.position;
+      const push=key==='brace'||key.startsWith('push');
+      if(g.userData.hands?.length!==(push?2:1))throw Error('Missing contact '+key);
+      g.computeBoundingBox();
+      for(const [i,[x,y,z]] of g.userData.hands.entries()){
+        const [X,Y,Z]=push?[pushGrip.forward,pushGrip.height,(i?-1:1)*pushGrip.span]:gripTarget(+key.slice(5)/sets.winch.length);
+        error=Math.max(error,Math.hypot(X-x,Y-y,Z-z));
+        let near=Infinity;
+        for(let j=0;j<p.count;j++)if(g.attributes._wcol.getW(j)<.5){
+          const d=Math.hypot(p.getX(j)-X,p.getY(j)-g.boundingBox.min.y-Y,p.getZ(j)-Z);
+          near=Math.min(near,d);
+        }
+        gap=Math.max(gap,near);
+      }
+    }
+    const kit=A.getUnitModel('catapult').gear?.set;
+    return {poses:[sets.push.length,sets.winch.length],error,gap,
+      models:names.filter(k=>!!A.getUnitModel(k)?.gear).length,
+      fallback:names.filter(k=>!A.getUnitModel(k)?.gear&&!!A.getUnitModel(k)?.frames?.idle).length,
+      shared:!!kit&&names.every(k=>A.getUnitModel(k).gear?.set===kit)&&A.getProp('trebuchet')?.gear?.set===kit};
+  });
+  assert.deepEqual(siege.poses,[8,12]);
+  assert.ok(siege.error<.0005&&siege.gap<.012,JSON.stringify(siege));
+  assert.equal(siege.shared,!wrapped);assert.equal(siege.models,wrapped?0:5);
+  assert.equal(siege.fallback,wrapped?5:0);
+  console.log('Siege engines and fitted hand contacts',siege);
+  const swatches=await page.evaluate(async broken=>{
+    const {loadJoinery,joineryResolution}=await import('./src/render-joinery.js');
+    const before=joineryResolution();
+    const m=A.getUnitModel('ram');
+    if(!broken&&(!m.gear.joinery||!m.mat.every(v=>v.userData.joinery)))throw Error('Incorrect siege material');
+    if(broken)await loadJoinery(true);
+    return [before,joineryResolution()];
+  },wrapped);
+  assert.deepEqual(swatches,[256,256]);
+  const carried=await page.evaluate(async()=>{
+    const {crown}=await import('./src/sockets.js');
+    const porter=A.getUnitModel('peasant');
+    const errors=porter.sets.carry.map(key=>{
+      const g=porter.frames[key],top=crown(g,porter.frames.idle).at;
+      if(!g.boundingBox)g.computeBoundingBox();
+      return Math.abs(g.boundingBox.max.y-top.y);
+    });
+    const {RESOURCES}=await import('./src/defs.js');
+    return [errors.length,Math.max(...errors),RESOURCES.every(key=>!!A.getCarry(key)?.geo),
+      !!A.getCarry('bread')?.geo.attributes._finish,!!A.getProp('bzpot')?.mid];
+  });
+  assert.equal(carried[0],8);
+  assert.ok(carried[1]<.002);
+  assert.deepEqual(carried.slice(2,4),[true,!wrapped]);
+  if(!wrapped)assert.ok(carried[4]);
+  console.log('Eight porter poses, largest crown offset in map tiles',carried[1]);
   await page.evaluate(()=>{
     app.setMode({kind:'build',type:'university'});
     for(let i=0;i<20;i++)app.R.wantModel('university');
@@ -69,6 +164,14 @@ try{
     });
     assert.deepEqual(restored,{survey:{fan:51,overhang:4},replaced:[2868,1031,276,1190,924],layers:3,resolution:1024});
     console.log('Recovered original tower',restored);
+    await page.evaluate(()=>A.wantModel('madrasa'));
+    await wait(()=>A.getModel('madrasa')?.lods);
+    assert.deepEqual(await page.evaluate(()=>{
+      const m=A.getModel('madrasa');
+      return [!!m.geo.attributes._finish,!!m.mat[0].map];
+    }),[false,true]);
+    assert.equal(fallback.filter(m=>m.startsWith('Using the original madrasa ')).length,1);
+    console.log('Recovered the original school when its replacement was incomplete');
   }
   if(full){
     await page.evaluate(()=>A.preloadBuildings());
@@ -80,8 +183,14 @@ try{
       });
     });
     const final=await stats();
-    assert.equal(final.buildings,46);
+    assert.equal(final.buildings,47);
     console.log('Complete set and one dynastic landmark',final);
+    const farm=await page.evaluate(()=>{
+      const m=A.getModel('goatfarm'),heads=m.parts.filter(p=>p.motion==='graze');
+      return [!!m.geo.attributes._finish,heads.length,heads.every(p=>p.combinedFar&&p.lods[1]),
+        m.parts.some(p=>p.motion==='drink'),m.parts.find(p=>p.node==='herd').lods.length];
+    });
+    assert.deepEqual(farm,[true,5,true,true,3]);
     const roof=await page.evaluate(async()=>{
       const tower=A.getModel('observatory');
       const [deck,stand,rings,globe]=tower.parts;
@@ -102,6 +211,15 @@ try{
     console.log('Fitted roofs',roof);
     if(!wrapped){
       assert.deepEqual(await treeStatus(),[4096,2048,true,true]);
+      const siegeDetail=await page.evaluate(async()=>{
+        const {loadJoinery,joineryResolution}=await import('./src/render-joinery.js');
+        await Promise.all([loadJoinery(),loadJoinery(true)]);
+        const m=A.getUnitModel('ram');
+        const downloads=performance.getEntriesByType('resource').filter(e=>/\/joinery(-surface)?\.webp$/.test(e.name));
+        return [joineryResolution(),m.resolution(),m.relief(),m.art(),downloads.length];
+      });
+      assert.deepEqual(siegeDetail,[1024,1024,1024,4096,2]);
+      console.log('Siege materials',siegeDetail);
       const requests=await page.evaluate(async()=>{
         await Promise.all(['palm','acacia','shrub','datepalm'].map(key=>A.getProp(key).refine()));
         return performance.getEntriesByType('resource').filter(e=>e.name.endsWith('/grove.webp')).length;

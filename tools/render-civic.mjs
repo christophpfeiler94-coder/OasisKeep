@@ -7,6 +7,9 @@ import { browser, testPage } from './browser.mjs';
 import sharp from 'sharp';
 
 const views={
+  madrasa:[.33,.58],
+  bazaar:[.48,.46],
+  goatfarm:[.52,.507],
   observatory:[.49,.77],
   chaikhana:[.52,.47],
   ulughbeg:[.50,.69],
@@ -23,7 +26,8 @@ try{
   await page.waitForFunction(async()=> (await import('./src/render-assets.js')).modelsReady(),null,{timeout:120000});
   await page.evaluate(async types=>{
     const A=await import('./src/render-assets.js'),T=await import('three');
-    await A.finishBuildings(types.map(type=>({b:{type}})));
+    const {fitPart}=await import('./src/precincts.js');
+    await A.finishBuildings(types.map(type=>({b:{type}})),false);
     const renderer=new T.WebGPURenderer({alpha:true,antialias:true,forceWebGL:true});
     await renderer.init();
     renderer.setSize(1024,1024);
@@ -36,7 +40,7 @@ try{
       scene.add(body);
       for(const sp of md.parts){
         const m=new T.Mesh(sp.geo,sp.mat?.[0]||md.mat[0]);
-        m.position.copy(sp.pivot);
+        fitPart(m,sp);
         body.add(m);
       }
       const target=new T.Vector3(0,md.height*.47,0);
@@ -48,7 +52,7 @@ try{
       body.updateMatrixWorld(true);
       const bounds=new T.Box3(),v=new T.Vector3();
       body.traverse(m=>{
-        m.castShadow=true;m.receiveShadow=true;
+        m.castShadow=!m.material.transparent;m.receiveShadow=true;
         const p=m.geometry.attributes.position;
         for(let i=0;i<p.count;i++){
           v.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld).applyMatrix4(camera.matrixWorldInverse);

@@ -2,8 +2,11 @@
 // (axe, sledgehammer, shovel, hammer, knife, sickle, rod, bucket, basket, bread tray, rope) baked into extra frame
 // sets named <set>@<tool><i>, which render.js picks per workplace.
 // Built in bake space (height 1, feet y=0, facing +Z) from the hand-bone poses in assets/models/hands.js, then
-// merged into each frame so the instanced unit meshes stay one draw call per frame. Colours come from texels of the
-// unit's own texture (a single UV per part), so player/enemy tinting and lighting match the body.
+// merged into each frame so the instanced unit meshes stay one draw call per frame.
+// The original swatches are retained to recover if the equipment file is missing.
+import { gearTag,toolMesh } from './forge.js';
+import { fitCuirass } from './cuirass.js';
+import { finishId,finishes } from './surface-library.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WEAPON_MESHES } from '../assets/models/weapons.js';
@@ -17,6 +20,8 @@ export const WEAPON_VARIANTS = { swordsman: ['gilded', 'hammered', 'damascus'], 
 const b64 = (s, T) => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new T(u.buffer); };
 const tripoGeo = {};
 function tripoMesh(name, uv) {
+  const forged=toolMesh(name);
+  if(forged)return forged;
   if (!tripoGeo[name]) {
     const w = WEAPON_MESHES && WEAPON_MESHES[name]; if (!w) return null;
     const p = b64(w.p, Float32Array), c = b64(w.c, Uint8Array), n = p.length / 3, wc = new Float32Array(n * 4), col = new THREE.Color();
@@ -84,6 +89,8 @@ function chasedMetal(geo, color) {
 
 let buckler;
 function shield(c) { // Persian sipar. Domed steel face and raised brass inlay.
+  const forged=toolMesh('shield');
+  if(forged)return [forged];
   if (!buckler) {
     const gold = 0xe7b75d, bronze = 0x976031, steel = 0x354351, blue = 0x16636b;
     const ring = (radius, thick, y) => new THREE.TorusGeometry(radius, thick, 4, 24).rotateX(-Math.PI / 2).translate(0, y, 0);
@@ -124,6 +131,20 @@ function bow(c) { // limbs along +Y, belly bulging toward +Z, string on the -Z s
   return [part(arc, c.wood), part(new THREE.BoxGeometry(0.026, 0.07, 0.03).translate(0, 0, 0.03), c.leather), part(string, c.leather)];
 }
 
+export function bowstring(nock,tip,side,scale=1){
+  const segment=tip.clone().sub(nock),len=segment.length(),r=.00212*scale;
+  const line=new THREE.CylinderGeometry(r,r,len,5,1,true).translate(0,len/2,0);
+  // A constant UV span along the two segments preserves pose
+  // correspondence as the nock moves away from the riser.
+  const count=line.attributes.position.count,colour=new THREE.BufferAttribute(new Float32Array(count*4),4);
+  const uv=line.attributes.uv;
+  for(let i=0;i<count;i++){
+    uv.setXY(i,uv.getX(i)*.0133/.105,uv.getY(i)*.338/.105);
+    colour.setXYZW(i,.56,.388,.166,gearTag+finishId(finishes.rope)+.7);
+  }
+  line.setAttribute('_wcol',colour);
+  return place(line,nock,segment,side);
+}
 const tmp = new THREE.Vector3();
 function frameWeapons(kind, name, R, L, c, wpn) {
   const out = [];
@@ -146,7 +167,12 @@ function frameWeapons(kind, name, R, L, c, wpn) {
   } else if (kind === 'archer') {
     const g = L.p.clone().lerp(L.f, 0.8).addScaledVector(L.z, 0.015);
     let limbs = L.x.clone().negate(), belly = L.y.clone(); // left thumb axis is mirrored; limbs leave the fist on the thumb side
-    if (name !== 'nocked' && !/^attack/.test(name)) { limbs = L.y.clone().negate().addScaledVector(L.x, -0.35); belly = L.x.clone().negate(); } // carried: hangs upright at the side
+    if(name!=='nocked'&&!/^attack/.test(name)){
+      // Carry vertically on the outside of the coat. The former horizontal
+      // crossbow pose put the lower limb through the archer's shoulder.
+      limbs=new THREE.Vector3(.08,1,.34).normalize();
+      belly=new THREE.Vector3(.4,0,1);
+    }
     const draw = /^attack[234]$/.test(name) || name === 'nocked';
     const side = new THREE.Vector3().crossVectors(limbs, belly).normalize();
     const forward = new THREE.Vector3().crossVectors(side, limbs).normalize();
@@ -164,14 +190,18 @@ function frameWeapons(kind, name, R, L, c, wpn) {
       out.push(place(tm, g, limbs, side));
       for (const sign of [-1, 1]) {
         const tip = g.clone().addScaledVector(limbs, sign * 0.307).addScaledVector(forward, -0.057);
-        const segment = tip.sub(nock), len = segment.length();
-        const line = new THREE.CylinderGeometry(0.0025, 0.0025, len, 4).translate(0, len / 2, 0);
-        out.push(place(part(line, c.leather), nock, segment, side));
+        out.push(bowstring(nock,tip,side));
       }
     } else for (const p of bow(c)) out.push(place(p, g, limbs, side));
     // Keep vertex correspondence during the draw. Hide the shaft in the
     // relaxed hand, and use the fully drawn key right up to projectile release.
     const aim = g.clone().sub(nock).normalize();
+    const arrow=toolMesh('arrow');
+    if(arrow){
+      if(!draw)arrow.scale(.0001,.0001,.0001);
+      out.push(place(arrow,nock,aim,side));
+      return out;
+    }
     const shaft = new THREE.CylinderGeometry(0.006, 0.006, 0.53, 6).translate(0, 0.265, 0);
     const tip = new THREE.ConeGeometry(0.016, 0.048, 5).translate(0, 0.554, 0);
     const vane = new THREE.BoxGeometry(0.004, 0.08, 0.032).translate(0, 0.06, 0);
@@ -202,10 +232,31 @@ const TWO = {
   rope: (c, L) => [part(new THREE.CylinderGeometry(0.008, 0.008, L + 1.0, 4, 1).translate(0, (L + 1.0) / 2 - 0.45, 0), c.straw)],
 };
 const grip = (h) => h.p.clone().lerp(h.f, 0.85).addScaledVector(h.z, 0.016);
+// The same braided rope passes through both hands. Keep the free ends
+// hanging down as they haul. Rotating a single long rod about one palm
+// used to miss the other palm by more than the width of the torso.
+function pullLine(g,a,b){
+  const top=a.y>b.y?a:b,bottom=a.y>b.y?b:a;
+  const p=g.attributes.position,q=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0);
+  const P=new THREE.Vector3(),axis=new THREE.Vector3(),next=new THREE.Vector3();
+  const lo=top.clone().setY(1.133),hi=bottom.clone().setY(.012);
+  const path=new THREE.CatmullRomCurve3([lo,top,bottom,hi]);
+  for(let i=0;i<p.count;i++){
+    const t=THREE.MathUtils.clamp((.69-p.getY(i))/1.14,0,1);
+    path.getPoint(t,P);
+    path.getPoint(Math.min(1,t+.002),next);
+    path.getPoint(Math.max(0,t-.002),axis);
+    q.setFromUnitVectors(Y,axis.sub(next).normalize());
+    next.set(p.getX(i),0,p.getZ(i)).applyQuaternion(q).add(P);
+    p.setXYZ(i,next.x,next.y,next.z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
 function peasantTool(tool, name, R, L, c) {
-  const gR = grip(R), gL = grip(L), out = [];
+  const gR = grip(R), gL = grip(L), out = [],forged=toolMesh(tool);
   if (TOOLS[tool]) { // one hand: the handle leaves the fist on the thumb side, the head points the way the knuckles do
-    for (const p of TOOLS[tool](c)) out.push(place(p, gR, R.x.clone(), R.y.clone()));
+    for (const p of forged?[forged]:TOOLS[tool](c)) out.push(place(p, gR, R.x.clone(), R.y.clone()));
     return out;
   }
   if (TWO[tool]) {
@@ -214,10 +265,21 @@ function peasantTool(tool, name, R, L, c) {
     else if (tool === 'rope') dir = new THREE.Vector3(0, -1, 0).lerp(dir.y < 0 ? dir : dir.clone().negate(), 0.3).normalize();
     else if (dir.dot(R.x) < 0) dir.negate();                         // the head is where the thumbs point
     const from = dir.dot(gL.clone().sub(gR)) > 0 ? gR : gL, lead = from === gR ? gL : gR, span = lead.clone().sub(from).dot(dir);
-    for (const p of TWO[tool](c, Math.max(tool === 'sledge' ? 0.42 : tool === 'shovel' ? 0.3 : 0.12, span + 0.1))) out.push(place(p, tool === 'rope' ? gR.clone().addScaledVector(dir, -0.5) : from, dir, R.y.clone()));
+    if(forged){
+      if(tool==='rope')return [pullLine(forged,gR,gL)];
+      // Slide the grips along the haft while preserving the rigid head.
+      return [place(forged,from,dir,R.y.clone())];
+    }
+    for(const p of TWO[tool](c,span))out.push(place(p,from,dir,R.y.clone()));
     return out;
   }
   const mid = gR.clone().add(gL).multiplyScalar(0.5);
+  if(forged){
+    const up=new THREE.Vector3(0,1,0),side=new THREE.Vector3(1,0,0);
+    if(tool==='bucket')return [place(forged,mid.setY(0),up,side)];
+    if(tool==='basket')return [place(forged,gL.addScaledVector(up,-.113),up,side)];
+    if(tool==='tray')return [place(forged,mid,up,gL.sub(gR).setY(0))];
+  }
   if (tool === 'bucket') { // stands on the ground between the knees
     const at = new THREE.Vector3(mid.x, 0.045, mid.z);
     out.push(place(part(new THREE.CylinderGeometry(0.06, 0.05, 0.09, 10, 1, true), c.wood), at, new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0)));
@@ -260,7 +322,12 @@ function merge(body, parts) {
 export function addWeapons(kind, raw, hands) {
   const H = hands && hands[kind], c = TEX[kind]; if (!H || !c) return;
   for (const name in raw) if (!raw[name].attributes.normal) raw[name].computeVertexNormals();
-  if (kind === 'peasant') { addPeasantTools(raw, H, c); return; }
+  if(kind==='peasant'){
+    addPeasantTools(raw,H,c);
+    for(const name in raw)withWcol(raw[name]);
+    return;
+  }
+  if(kind==='swordsman')fitCuirass(raw);
   const variants = WEAPON_VARIANTS[kind] || [null];
   if (kind === 'archer' && raw.attack5 && H.attack5) raw.nocked = raw.attack5.clone();
   for (const name of Object.keys(raw)) {

@@ -1,6 +1,14 @@
 // Studio setup for the army and recruitment panels. Frame each pose by its
 // projected silhouette, then crop the long shafts of polearms above the head.
 import * as T from 'three';
+import { loadJoinery } from '../src/render-joinery.js';
+import { loadForge } from '../src/forge.js';
+import { armour } from '../src/armour.js';
+import { loadWorkshop } from '../src/workshop.js';
+import { loadInlay } from '../src/render-workshop.js';
+import { loadSurfaces } from '../src/render-surfaces.js';
+import { fieldEngine } from '../src/render-engines.js';
+import { rigPlans } from '../src/engines.js';
 import { UNITS } from '../src/defs.js';
 import { GLTFLoader, MeshoptDecoder, ktx2Loader, UNIT_SPECS, units, parseModule, prepareUnit, slaveModel } from '../src/render-assets.js';
 
@@ -9,7 +17,7 @@ const shots={
   archer:['nocked',1.25], spearman:['attack2',.44],swordsman:['attack2',.44],
   dervish:['idle',-.27],hakim:['attack1',.74],halberdier:['idle',-.5],
   horsearcher:['attack3',.65],camelknight:['walk1',1.05],warelephant:['walk3',1.05],
-  ram:['idle',.78],catapult:['idle',1.08],siegetower:['idle',.83],trebuchet:['idle',1.02],
+  ram:['idle',1.04],catapult:['idle',1.11],siegetower:['idle',.91],trebuchet:['idle',1.05],
 };
 export async function studio() {
   const renderer=new T.WebGPURenderer({forceWebGL:true,antialias:true,alpha:true});
@@ -17,8 +25,10 @@ export async function studio() {
   const base='../assets/models/';
   const decoder=await ktx2Loader(renderer,base);
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(decoder);
+  const [kit]=await Promise.all([loadWorkshop('engines'),loadInlay(true),loadSurfaces(true),loadForge(),loadJoinery(true)]);
   for(const name of Object.keys(UNITS)) {
-    if(name==='slave')units.slave=slaveModel();
+    if(Object.hasOwn(rigPlans,name))units[name]=fieldEngine(name,kit);
+    else if(name==='slave')units.slave=slaveModel();
     else await parseModule(loader,base+UNIT_SPECS[name].file+'.js',glb=>prepareUnit(name,glb),name);
     if(!units[name])throw Error('Missing model '+name);
   }
@@ -60,7 +70,7 @@ export async function studio() {
     for(const light of [key,rim])light.target.position.copy(center);
     Object.assign(key.shadow.camera,{top:height,bottom:-height,left:-height,right:height,near:.01,far:10});
     key.shadow.camera.updateProjectionMatrix();
-    const mesh=new T.Mesh(geo,src.mat[0]);mesh.castShadow=mesh.receiveShadow=true;
+    const mesh=new T.Mesh(geo,armour(src.mat[0]));mesh.castShadow=mesh.receiveShadow=true;
     scene.add(mesh);renderer.render(scene,camera);
     ctx.drawImage(renderer.domElement,0,0,canvas.width,canvas.height);
     scene.remove(mesh);

@@ -2,7 +2,8 @@
 // Separate the free limbs once in the bind pose and bake a replacement rig
 // into the usual animation keys. +X is forward and +Z is the rider's right.
 import { Vector3, BufferAttribute, BufferGeometry, Color } from 'three';
-import { weaponMesh, place } from './unit-weapons.js';
+import { toolMesh } from './forge.js';
+import { weaponMesh,place,bowstring } from './unit-weapons.js';
 
 const v=(x=0,y=0,z=0)=>new Vector3(x,y,z);
 const lerp=(a,b,t)=>a.clone().lerp(b,t);
@@ -196,13 +197,19 @@ function equip(parts,weapon,horse,{grip,up,draw,nock}){
     const forward=side.clone().cross(up).normalize();
     for(const sign of [-1,1]){
       const tip=grip.clone().addScaledVector(up,.307*sign*scale).addScaledVector(forward,-.057*scale);
-      parts.link(nock,tip,.00125,0xdbbc80,4);
+      parts.copy(bowstring(nock,tip,side,scale));
     }
     const aim=grip.clone().sub(nock).normalize();
-    const length=draw?.31:.00005,r=draw?.0029:.000001;
-    const point=nock.clone().addScaledVector(aim,length);
-    parts.sweep(nock,point,[[0,r,hide],[.04,r*1.6,0x781c18],[.16,r*1.6,0xffdd97],
-      [.17,r,0x8c4f23],[.94,r,0x9a622e],[.94,r*2.7,iron],[1,0,0xb7b9b7]],6);
+    const arrow=toolMesh('arrow');
+    if(arrow){
+      const size=draw?.55:.00008;
+      parts.copy(place(arrow.scale(size,size,size),nock,aim,side));
+    }else{
+      const length=draw?.31:.00005,r=draw?.0029:.000001;
+      const point=nock.clone().addScaledVector(aim,length);
+      parts.sweep(nock,point,[[0,r,hide],[.04,r*1.6,0x781c18],[.16,r*1.6,0xffdd97],
+        [.17,r,0x8c4f23],[.94,r,0x9a622e],[.94,r*2.7,iron],[1,0,0xb7b9b7]],6);
+    }
   }
   parts.copy(place(blade.scale(scale,scale,scale),grip,up,side));
 }
