@@ -1,3 +1,6 @@
+import { pushGrip,gripTarget } from './siege-crew.js';
+import { rigPlans } from './engines.js';
+import { fieldEngine,mountedEngine } from './render-engines.js';
 import { precincts } from './precincts.js';
 import { buildPrecinct } from './render-precincts.js';
 import { loadSurfaces } from './render-surfaces.js';
@@ -777,8 +780,59 @@ function prepareHuman(kind, gltf) {
   } else raw = { idle: bake(idleC, 0) };
   if (!pole && walkC) for (let i = 0; i < 8; i++) raw['walk' + i] = bake(walkC, (walkC.duration * i) / 8);
   if (workC) { if (H.workAt) H.workAt.forEach((f, i) => { raw['work' + i] = bake(workC, workC.duration * f, null, true); }); else for (let i = 0; i < 8; i++) raw['work' + i] = bake(workC, (workC.duration * i) / 8); }
-  // pushing a siege engine: the walk with the body leaning in and both arms out in front on the frame
-  if (!pole && !H.bare && walkC) for (let i = 0; i < 8; i++) raw['push' + i] = bake(walkC, (walkC.duration * i) / 8, () => { turn('Spine', X, 0.42); turn('Spine1', X, 0.1); aim('RightArm', 'RightForeArm', new THREE.Vector3(0.12, -0.3, 1)); aim('LeftArm', 'LeftForeArm', new THREE.Vector3(-0.12, -0.3, 1)); aim('RightForeArm', 'RightHand', new THREE.Vector3(0.1, -0.05, 1)); aim('LeftForeArm', 'LeftHand', new THREE.Vector3(-0.1, -0.05, 1)); }, false, true);
+  if(kind==='engineer'&&walkC){
+    // Solve the arms in bind coordinates, keeping the contacts fixed
+    // while the legs and shoulders go through the walk cycle. Measure
+    // the floor in each pose before doing IK, just like snapToGround.
+    const box=new THREE.Box3(),body=raw.idle.attributes.position;
+    for(let i=0;i<n;i++)box.expandByPoint(v.fromBufferAttribute(body,i));
+    const centre=box.getCenter(new THREE.Vector3()),size=(box.max.y-box.min.y)/spec.height;
+    const floor=()=>{
+      scene.updateMatrixWorld(true);sk.skeleton.update();
+      let y=Infinity;
+      for(let i=0;i<n;i++){
+        v.fromBufferAttribute(src.attributes.position,i);
+        sk.applyBoneTransform(i,v);y=Math.min(y,v.applyMatrix4(sk.matrixWorld).y);
+      }
+      return y;
+    };
+    const contact=(side,step)=>{
+      const sign=side==='Right'?1:-1;
+      const [x,y,z]=step==null?[pushGrip.forward,pushGrip.height,sign*pushGrip.span]:gripTarget(step);
+      const target=new THREE.Vector3(centre.x-z*size,sole+y*size,centre.z+x*size);
+      const joint=side+'Hand',finger=joint+'Middle1';
+      const reachAxis=new THREE.Vector3(0,-.34,1).normalize();
+      const fingerLength=ws(joint).distanceTo(ws(finger));
+      target.addScaledVector(reachAxis,-.6*fingerLength);
+      reach(side,target,new THREE.Vector3(-sign*.78,-1,-.28));
+      aim(joint,finger,reachAxis);
+    };
+    let sole;
+    const pose=(clip,time,step)=>{
+      const g=bake(clip,time,()=>{
+        turn('Spine',X,step==null?.346:.348+.135*(1-Math.sin(step*2*Math.PI)));
+        turn('Spine1',X,.105);
+        turn('Neck',X,-.22);
+        sole=floor();
+        contact('Right',step);
+        if(step==null)contact('Left',step);
+        else{
+          aim('LeftArm','LeftForeArm',new THREE.Vector3(.26,-1,-.12));
+          aim('LeftForeArm','LeftHand',new THREE.Vector3(-.2,-.53,.39));
+        }
+      },false,true);
+      // Retain measured contact locations for rig diagnostics, independent
+      // of the GLB's object scale or the chosen camera.
+      g.userData.hands=(step==null?['Right','Left']:['Right']).map(side=>{
+        const p=gripAt(bones[side+'Hand'],bones[side+'HandMiddle1'],hr);
+        return [(p.z-centre.z)/size,(p.y-sole)/size,(centre.x-p.x)/size];
+      });
+      return g;
+    };
+    raw.brace=pose(idleC,0,null);
+    for(let i=0;i<8;i++)raw['push'+i]=pose(walkC,walkC.duration*i/8,null);
+    for(let i=0;i<12;i++)raw['winch'+i]=pose(idleC,0,i/12);
+  }
   // the melee swing: wind the hammer up over the right shoulder, cut down in front, recover (world axes: X = his left)
   if (!pole && !H.bare) [[-1.3, -1.3, -0.25, 0], [-2.5, -1.5, -0.4, -0.05], [-1.8, -0.7, -0.1, 0.05], [-0.9, -0.25, 0.25, 0.18], [-0.55, -0.35, 0.3, 0.2], [-0.9, -0.9, 0.05, 0.05]].forEach(([sh, el, tw, lean], i) => {
     raw['attack' + i] = bake(idleC, 0, () => { turn('Spine1', Y, tw); turn('Spine', X, lean); turn('RightArm', X, sh); turn('RightForeArm', X, el); });
@@ -795,7 +849,7 @@ function prepareHuman(kind, gltf) {
   const enemy = base.clone(); if (base.map) teamSwap(enemy);
   weaponShader(base); weaponShader(enemy);
   const work = group('work');
-  units[kind] = { sync: null, nv: 1, frames, mat: [base, enemy], height: spec.height, walk: group('walk'), attack: group('attack'), attackT: H.actT, work: work.length ? work : ['idle'], sets: { work, build: work, push: group('push') } };
+  units[kind] = { sync: null, nv: 1, frames, mat: [base, enemy], height: spec.height, walk: group('walk'), attack: group('attack'), attackT: H.actT, work: work.length ? work : ['idle'], sets: { work, build: work, push: group('push'),winch:group('winch') } };
 }
 // Feet on the ground in every pose. All frames of a unit were placed by the idle pose's lowest point, but a captured walk
 // or swing lifts or drops the body (up to ~7% of its height), so in those frames the feet hovered or sank. Each frame is
@@ -947,7 +1001,25 @@ async function ktx2Loader(renderer, baseUrl) {
 export async function loadModels(baseUrl = '../assets/models/', onMore = null, renderer = null, onUnits = null) {
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder); // models ship meshopt-compressed (EXT_meshopt_compression)
   if (renderer) { try { loader.setKTX2Loader(await ktx2Loader(renderer, baseUrl)); } catch (e) { console.warn('KTX2 transcoder unavailable', e); } }
-  const unitJob = (kind) => parseModule(loader, baseUrl + UNIT_SPECS[kind].file + '.js', (g) => prepareUnit(kind, g), kind);
+  let engineAssets;
+  const unitJob = async kind => {
+    if(Object.hasOwn(rigPlans,kind)){
+      engineAssets||=loadWorkshop('engines').catch(error=>{
+        console.warn('Using the original siege engines',error);return null;
+      });
+      const set=await engineAssets;
+      if(set){
+        try{
+          const unit=fieldEngine(kind,set);
+          const [near,,far]=unit.gear.counts;
+          units[kind]=unit;
+          LOD_STATS[kind]=[near,far];
+          return true;
+        }catch(error){console.warn('Using the original '+kind,error);}
+      }
+    }
+    return parseModule(loader,baseUrl+UNIT_SPECS[kind].file+'.js',g=>prepareUnit(kind,g),kind);
+  };
   const buildingJob = async type => {
     if(Object.hasOwn(precincts,type)){
       try {models[type]=await buildPrecinct(type,props,WIND);}
@@ -978,6 +1050,7 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
     // Meshy siege pieces. Both were modelled facing -X (siege tower: drawbridge; trebuchet: throwing side): turn them to +X,
     // the sim's facing. The tower trebuchet stands on a tower top (render.js); the siege tower is a unit with one frame.
     const tb = goodsSized('trebuchet', 1.45, NATURE_MESHES);
+    if(units.trebuchet?.gear)props.trebuchet=mountedEngine(units.trebuchet);
     if (units.trebuchet && !props.trebuchet) { // the tower trebuchet: the unit's frames (idle + throw cycle), a touch smaller
       const ut = units.trebuchet, k = 1.45 / 1.5, frames = {};
       for (const f in ut.frames) frames[f] = ut.frames[f].clone().scale(k, k, k);
@@ -1060,7 +1133,7 @@ export async function buildUnitLods() {
 export async function buildPropLods() {
   const S = await simplifier(); workT = performance.now();
   for (const n in props) {
-    const p = props[n]; if (p.lo !== undefined || !p.geo.index) continue;
+    const p = props[n]; if (p.gear || p.lo !== undefined || !p.geo.index) continue;
     // a tight error: palm fronds are thin, and a looser one visibly narrows them
     const idx = simplifyIndex(S, p.geo, 0.3, 0.005, 300); p.lo = idx ? loGeometry(p.geo, idx) : null;
     if (idx) LOD_STATS['prop:' + n] = [p.geo.index.count / 3, idx.length / 3];

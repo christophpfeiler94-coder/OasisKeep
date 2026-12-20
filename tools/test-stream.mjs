@@ -12,13 +12,13 @@ try{
     const response=await route.fetch();
     await route.fulfill({response,body:(await response.text()).replace('<meta name="oasis-binary-models" content="1">','')});
   });
-  if(wrapped)await ctx.route(/\/assets\/models\/(grove|workshop|madrasa)\.bin$/,route=>route.fulfill({
+  if(wrapped)await ctx.route(/\/assets\/models\/(grove|workshop|madrasa|engines)\.bin$/,route=>route.fulfill({
     contentType:'application/octet-stream',body:'incomplete'
   }));
   await ctx.addInitScript(()=>performance.setResourceTimingBufferSize(2048));
   ctx.on('console',e=>{
     if(e.type()!=='warning')return;
-    if(/^Using the original (trees|workshop props|madrasa)\b/.test(e.text()))fallback.push(e.text());
+    if(/^Using the original (trees|workshop props|madrasa|siege engines)\b/.test(e.text()))fallback.push(e.text());
     else if(/failed|unavailable|missing/i.test(e.text()))warnings.push(e.text().slice(0,200));
   });
   const {page,errors}=await testPage(ctx,game.url,{fast:false});
@@ -45,7 +45,40 @@ try{
       [!!tree?.geo,!!tree?.mid,!!tree?.lo];
   });
   assert.deepEqual(await treeStatus(),wrapped?[true,true,true]:[1024,512,true,true]);
-  assert.equal(fallback.length,wrapped?2:0);
+  assert.equal(fallback.length,wrapped?3:0);
+  const siege=await page.evaluate(async()=>{
+    const {pushGrip,gripTarget}=await import('./src/siege-crew.js');
+    const {rigPlans}=await import('./src/engines.js');
+    const names=Object.keys(rigPlans),engineer=A.getUnitModel('engineer');
+    const {sets,frames}=engineer;
+    let error=0,gap=0;
+    for(const key of ['brace',...sets.push,...sets.winch]){
+      const g=frames[key],p=g.attributes.position;
+      const push=key==='brace'||key.startsWith('push');
+      if(g.userData.hands?.length!==(push?2:1))throw Error('Missing contact '+key);
+      g.computeBoundingBox();
+      for(const [i,[x,y,z]] of g.userData.hands.entries()){
+        const [X,Y,Z]=push?[pushGrip.forward,pushGrip.height,(i?-1:1)*pushGrip.span]:gripTarget(+key.slice(5)/sets.winch.length);
+        error=Math.max(error,Math.hypot(X-x,Y-y,Z-z));
+        let near=Infinity;
+        for(let j=0;j<p.count;j++)if(g.attributes._wcol.getW(j)<.5){
+          const d=Math.hypot(p.getX(j)-X,p.getY(j)-g.boundingBox.min.y-Y,p.getZ(j)-Z);
+          near=Math.min(near,d);
+        }
+        gap=Math.max(gap,near);
+      }
+    }
+    const kit=A.getUnitModel('catapult').gear?.set;
+    return {poses:[sets.push.length,sets.winch.length],error,gap,
+      models:names.filter(k=>!!A.getUnitModel(k)?.gear).length,
+      fallback:names.filter(k=>!A.getUnitModel(k)?.gear&&!!A.getUnitModel(k)?.frames?.idle).length,
+      shared:!!kit&&names.every(k=>A.getUnitModel(k).gear?.set===kit)&&A.getProp('trebuchet')?.gear?.set===kit};
+  });
+  assert.deepEqual(siege.poses,[8,12]);
+  assert.ok(siege.error<.0005&&siege.gap<.012,JSON.stringify(siege));
+  assert.equal(siege.shared,!wrapped);assert.equal(siege.models,wrapped?0:5);
+  assert.equal(siege.fallback,wrapped?5:0);
+  console.log('Siege engines and fitted hand contacts',siege);
   const carried=await page.evaluate(async()=>{
     const {crown}=await import('./src/sockets.js');
     const porter=A.getUnitModel('peasant');

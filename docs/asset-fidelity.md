@@ -118,3 +118,27 @@ with the animal. Two zoom levels animate the necks and a third joins all
 five goats into one draw. The water material times its ripples to the
 drinking motion. `tests/herd.test.mjs` checks the feet, water line and
 clearance of the trough rim through the animation.
+
+## Siege engines
+
+`node tools/bake-engines.mjs` builds the ram, siege tower, catapult,
+trebuchet and packed wagon in `assets/models/engines.bin`. Together they
+use one set of indexed rigid components. The same throwing frame fits a
+bastion. Each wheel uses road distance divided by its radius. Rope slings,
+the counterweight, drawbridge cables and ammunition pivot in local space
+before the chassis follows the ground. That keeps UVs fixed on moving
+parts. The original GLBs remain a fallback.
+
+The model builder and game share dimensions in `src/engines.js` and
+`src/siege-crew.js`. Engineers have eight pushing poses and twelve
+winding poses. Inverse kinematics fits them to the rails and cranks.
+Ammunition leaves each launcher 0.22 seconds after the order to fire.
+The arm, missile and impact share the same simulation timing. No physics
+library or online service is required.
+
+- `node --test tests/engines.test.mjs` checks the UVs, bearings, hand
+  targets, tower cable ends, release positions, sling clearance and LODs.
+- `npm run test:stream` checks the hand sockets in the actual character
+  assets and exercises recovery with a deliberately broken engine batch.
+- `python3 tools/render-portraits.py` renders all recruitment miniatures
+  with the game models. Run from a checkout served on localhost port 8010.

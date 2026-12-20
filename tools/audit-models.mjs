@@ -126,7 +126,15 @@ try{
         return {node:'rail',geo:lods[0],lods,pivot:new T.Vector3()};
       })});
     for(const id of Object.keys(UNITS))if(!A.getUnitModel(id))throw Error('No unit for '+id);
+    const {snapshot}=await import('./src/engine-parts.js');
     for(const [id,m] of Object.entries(A.units)){
+      if(!include('units',id))continue;
+      if(m.gear){
+        const frames={attack:snapshot(m.gear,0,.209,0,1),walk:snapshot(m.gear,0,-1,-.632)};
+        add('units',id,{geo:m.frames.idle,mat:m.mat[0],mid:m.mid.idle,lo:m.lo.idle,distant:m.distant[0],
+          resolution:m.resolution,art:m.art,relief:m.relief,frames,attack:['attack'],walk:['idle','walk']});
+        continue;
+      }
       add('units',id,{geo:m.frames.idle,mat:armour(m.mat[0]),lo:m.lo?.idle,distant:m.mat[0],frames:m.frames,attack:m.attack,walk:m.walk});
     }
     for(const [id,m] of Object.entries(A.props)){

@@ -1,3 +1,4 @@
+import { launchDelay } from './engines.js';
 import { advanceOrders, dropOrders } from './waypoints.js';
 import { components } from './planning.js';
 import { plannedPath as findPath, anticipate, preparedComponents } from './planner.js';
@@ -542,11 +543,11 @@ function towerTrebuchets(state, mil, dt) {
     // a target the lord chose (right-click with the bastion selected): a soldier, a building or a spot on the ground
     const aim = trebTarget(state, b);
     if (aim) {
-      const d = hypot(aim.x - cx, aim.y - cy), fl = Math.max(0.6, d / 7) + 0.22;
+      const d = hypot(aim.x - cx, aim.y - cy), fl = Math.max(0.6, d / 7) + launchDelay;
       const tx = aim.x + (rand(state) - 0.5) * 0.8, ty = aim.y + (rand(state) - 0.5) * 0.8;
       consumeRound(state, b); tr.cd = T.cd; tr.aim = atan2(ty - cy, tx - cx); tr.fired = state.time;
       (mil.shots || (mil.shots = [])).push({ x: tx, y: ty, t: state.time + fl, owner: b.owner, bid: aim.bid || 0 });
-      emit(state, { type: 'boulder', from: [cx, cy], to: [tx, ty], owner: b.owner, treb: b.id });
+      emit(state, { type: 'boulder', from: [cx, cy], to: [tx, ty], owner: b.owner, treb: b.id, flight:fl-launchDelay, due:state.time+fl });
       continue;
     }
     const bx0 = Math.max(0, (cx - R) >> 2), bx1 = Math.min(NB - 1, (cx + R) >> 2), by0 = Math.max(0, (cy - R) >> 2), by1 = Math.min(NB - 1, (cy + R) >> 2);
@@ -562,11 +563,11 @@ function towerTrebuchets(state, mil, dt) {
       if (sc > bs) { bs = sc; best = t; }
     }
     // lead a walking target a little, and miss by up to half a tile
-    const d = hypot(best.x - cx, best.y - cy), fl = Math.max(0.6, d / 7) + 0.22;
+    const d = hypot(best.x - cx, best.y - cy), fl = Math.max(0.6, d / 7) + launchDelay;
     const tx = best.x + (rand(state) - 0.5), ty = best.y + (rand(state) - 0.5);
     consumeRound(state, b); tr.cd = T.cd; tr.aim = atan2(ty - cy, tx - cx); tr.fired = state.time;
     (mil.shots || (mil.shots = [])).push({ x: tx, y: ty, t: state.time + fl, owner: b.owner });
-    emit(state, { type: 'boulder', from: [cx, cy], to: [tx, ty], owner: b.owner, treb: b.id });
+    emit(state, { type: 'boulder', from: [cx, cy], to: [tx, ty], owner: b.owner, treb: b.id, flight:fl-launchDelay, due:state.time+fl });
   }
   if (!mil.shots || !mil.shots.length) return;
   for (let i = mil.shots.length - 1; i >= 0; i--) {
@@ -716,7 +717,7 @@ function engageBuilding(state, mil, u, def, dt) {
         if (def.ranged) {
           const to = [target.x + target.w / 2, target.y + target.h / 2], distance = dist(u.x, u.y, ...to);
           const flight = def.siege ? Math.max(0.6, distance / 7) : Math.max(0.18, distance / 16);
-          const due = state.time + flight + (def.siege ? 0.22 : 0);
+          const due = state.time + flight + (def.siege ? launchDelay : 0);
           (mil.projectiles ||= []).push({ due, building: target.id, damage: hurt, owner: u.owner, kind: u.kind });
           emit(state, { type: def.siege ? 'boulder' : 'arrow', source: u.id, from: [u.x, u.y], to, owner: u.owner, flight, due });
         } else {
@@ -806,9 +807,9 @@ function bombard(state, mil, u, def, dt) {
   u.anim = 'attack'; if (u.cd > 0) return;
   if (!consumeRound(state, u)) return;
   u.cd = def.cd; u.didT = state.time;
-  const fl = Math.max(0.6, d / 7) + 0.22, tx = t.x + (rand(state) - 0.5) * S.miss, ty = t.y + (rand(state) - 0.5) * S.miss;
+  const fl = Math.max(0.6, d / 7) + launchDelay, tx = t.x + (rand(state) - 0.5) * S.miss, ty = t.y + (rand(state) - 0.5) * S.miss;
   (mil.shots || (mil.shots = [])).push({ x: tx, y: ty, t: state.time + fl, owner: u.owner, dmg: S.dmg * (rlvl(state, u.owner, 'naphtha') ? 1.4 : 1), splash: S.splash });
-  emit(state, { type: 'boulder', from: [u.x, u.y], to: [tx, ty], owner: u.owner });
+  emit(state, { type: 'boulder', source:u.id, from: [u.x, u.y], to: [tx, ty], owner: u.owner, flight:fl-launchDelay, due:state.time+fl });
 }
 // horse archers keep their distance: between two arrows they ride away from any blade that comes close (not when told to
 // hold ground, never further than SKIRMISH.leash tiles from their post, and only until the horse is winded)
