@@ -1,7 +1,12 @@
 import * as T from 'three';
-import { attribute, texture, uv, vec3, vec4, float, mix, clamp, smoothstep } from 'three/tsl';
+import { attribute, texture, uv, vec2, vec3, vec4, float, mix, clamp, normalMap, smoothstep } from 'three/tsl';
 import { microNormal, rainAmount, surfaceQuality } from './building-detail.js';
 import { localLight, lamplight } from './light-field.js';
+import { sampleFinish,paintSurface,surfaceCavity } from './render-surfaces.js';
+import { inlayNodes } from './render-workshop.js';
+import { inlayId,finishes,finishId } from './surface-library.js';
+import { glossySky } from './render-reflections.js';
+import { gearTag } from './forge.js';
 
 // One tile carries linen, planished metal, brocade and hide in RGBA.
 // Linear, periodic microrelief. Its mip chain fades to the average weave.
@@ -56,17 +61,37 @@ export function armour(base){
   const hue=base.userData.team?mix(incoming,incoming.bgr.mul(vec3(1.22,.61,.7)),silk):incoming;
   const trimLight=smoothstep(.57,.84,h).mul(silk);
   const tone=mix(hue,vec3(.44,.232,.053),trimLight.mul(.82));
-  const diff=tone.mul(mix(float(1),h.sub(.5).mul(1.25).add(1),custom.mul(surfaceQuality)));
+  const legacy=tone.mul(mix(float(1),h.sub(.5).mul(1.25).add(1),custom.mul(surfaceQuality)));
+  const forged=tag.greaterThanEqual(gearTag);
+  const code=tag.floor().sub(gearTag).max(0),team=code.greaterThanEqual(32);
+  const id=team.select(code.sub(32),code);
+  const slice=id.greaterThanEqual(inlayId).select(id.sub(1),id);
+  const glaze=id.equal(inlayId),mail=id.equal(finishId(finishes.mail)).or(id.equal(finishId(finishes.lamellar)));
+  const metallic=id.equal(finishes.steel);
+  const swatch=sampleFinish(slice,uv());
+  const {tiles,relief}=inlayNodes();
+  let paint=glaze.select(w.rgb.mul(tiles.rgb),paintSurface(w.rgb,swatch,1.08));
+  if(base.userData.team){
+    const mask=smoothstep(.011,.09,paint.b.sub(paint.r)).mul(smoothstep(.003,.05,paint.b.sub(paint.g)));
+    paint=team.select(mix(paint,paint.bgr.mul(vec3(1.23,.52,.71)),mask),paint);
+  }
+  const diff=forged.select(paint.mul(1.08),legacy);
   const lum=incoming.dot(vec3(.21,.72,.07));
   const steel=band(1).mul(smoothstep(.12,.38,lum)).mul(smoothstep(.04,.26,incoming.r.sub(incoming.b).abs()).oneMinus());
   const hard=metal.max(steel);
   const {sky,bounce}=localLight();
   mat.colorNode=vec4(diff,1);
-  mat.normalNode=microNormal(h.sub(.5).mul(custom),.00031);
-  mat.metalnessNode=hard.mul(.55).add(trimLight.mul(.23));
-  mat.roughnessNode=clamp(float(.85).sub(hard.mul(.5)).sub(leather.mul(.23))
-    .sub(rainAmount.mul(.18)).add(h.sub(.5).mul(.29).mul(custom)),.23,.99);
-  mat.aoNode=sky;
+  const xy=glaze.select(relief.rg,swatch.gb);
+  const normal=normalMap(vec3(xy,1),vec2(metallic.select(.56,.88)));
+  mat.normalNode=forged.select(normal,microNormal(h.sub(.5).mul(custom),.00031));
+  const metalness=metallic.select(.83,mail.select(.61,glaze.select(relief.b.max(.32),0)));
+  mat.metalnessNode=forged.select(metalness,hard.mul(.55).add(trimLight.mul(.23)));
+  const finish=tag.fract().sub(.125).div(.75);
+  const rough=mix(finish,glaze.select(relief.a,swatch.a),metallic.select(.19,.32));
+  const fabric=float(.85).sub(hard.mul(.5)).sub(leather.mul(.23)).add(h.sub(.5).mul(.29).mul(custom));
+  mat.roughnessNode=clamp(forged.select(rough,fabric).sub(rainAmount.mul(.18)),.17,.99);
+  mat.aoNode=sky.mul(forged.select(surfaceCavity(swatch),1));
+  mat.envNode=glossySky();
   mat.emissiveNode=bounce.mul(diff).add(lamplight().mul(diff.add(.08)));
   detailed.set(base,mat);
   return mat;

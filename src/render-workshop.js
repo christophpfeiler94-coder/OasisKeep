@@ -18,6 +18,7 @@ relief.mergeable=false;
 const cache=new Map(),jobs=new Map(),retry=new Map();
 export const tileResolution=()=>tiles.value.image.width;
 export const reliefResolution=()=>relief.value.image.width;
+export const inlayNodes=()=>({tiles,relief});
 function loadRelief(high){
   const n=high?2048:512;
   if(reliefResolution()>=n||performance.now()<(retry.get(n)||0))return;

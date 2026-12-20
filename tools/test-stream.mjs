@@ -12,13 +12,13 @@ try{
     const response=await route.fetch();
     await route.fulfill({response,body:(await response.text()).replace('<meta name="oasis-binary-models" content="1">','')});
   });
-  if(wrapped)await ctx.route(/\/assets\/models\/(grove|workshop|madrasa|engines)\.bin$/,route=>route.fulfill({
+  if(wrapped)await ctx.route(/\/assets\/models\/(grove|workshop|madrasa|engines|forge)\.bin$/,route=>route.fulfill({
     contentType:'application/octet-stream',body:'incomplete'
   }));
   await ctx.addInitScript(()=>performance.setResourceTimingBufferSize(2048));
   ctx.on('console',e=>{
     if(e.type()!=='warning')return;
-    if(/^Using the original (trees|workshop props|madrasa|siege engines)\b/.test(e.text()))fallback.push(e.text());
+    if(/^Using the original (trees|workshop props|madrasa|siege engines|equipment)\b/.test(e.text()))fallback.push(e.text());
     else if(/failed|unavailable|missing/i.test(e.text()))warnings.push(e.text().slice(0,200));
   });
   const {page,errors}=await testPage(ctx,game.url,{fast:false});
@@ -45,7 +45,37 @@ try{
       [!!tree?.geo,!!tree?.mid,!!tree?.lo];
   });
   assert.deepEqual(await treeStatus(),wrapped?[true,true,true]:[1024,512,true,true]);
-  assert.equal(fallback.length,wrapped?3:0);
+  assert.equal(fallback.length,wrapped?4:0);
+  const equipment=await page.evaluate(async()=>{
+    const {finishId,finishes}=await import('./src/surface-library.js');
+    const {gearTag,forgeMeshes}=await import('./src/forge.js');
+    const {compatible}=await import('./src/render-poses.js');
+    const forged=forgeMeshes();
+    const gaps=[];
+    for(const [kind,action] of [['halberdier','attack'],['engineer','work']]){
+      const model=A.getUnitModel(kind);
+      for(const key of model[action])gaps.push(model.frames[key].userData.handleGap);
+    }
+    const items=['archer','spearman','swordsman','engineer','halberdier','dervish','horsearcher','camelknight'];
+    const armed=[];
+    for(const id of items){
+      const m=A.getUnitModel(id),g=m.frames.idle,w=g.attributes._wcol;
+      for(let i=0;i<w.count;i++)if(Math.floor(w.getW(i))===gearTag+finishId(finishes.steel)){
+        armed.push(id);break;
+      }
+      for(const key of [...m.walk,...m.attack])if(!compatible(g,m.frames[key]))throw Error('Pose mismatch '+id+' '+key);
+    }
+    const worker=A.getUnitModel('peasant');
+    const tasks=Object.keys(worker.sets).filter(key=>key.includes('@'));
+    return {assets:Object.keys(forged||{}).length,armed:armed.length,tasks:tasks.length,
+      contacts:gaps.length,maxGap:Math.max(...gaps)};
+  });
+  assert.equal(equipment.assets,wrapped?0:22);
+  assert.equal(equipment.armed,wrapped?0:8);
+  assert.equal(equipment.tasks,12);
+  assert.equal(equipment.contacts,18);
+  assert.ok(equipment.maxGap<.0005,'grip gap '+equipment.maxGap);
+  console.log('Fitted equipment',equipment);
   const siege=await page.evaluate(async()=>{
     const {pushGrip,gripTarget}=await import('./src/siege-crew.js');
     const {rigPlans}=await import('./src/engines.js');

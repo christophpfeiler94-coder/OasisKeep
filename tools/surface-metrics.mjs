@@ -25,12 +25,15 @@ export function surfaceMetrics(geo,width=0,height=width){
     if(normal&&!Number.isFinite(facing))metrics.invalid++;
     if(facing<-.9*size)reversed+=size;
     area+=size;
-    // Weapon vertices with explicit swatches do not sample the body UVs.
-    if(!width||!uv||(w&&w.getW(a)>.5&&w.getW(b)>.5&&w.getW(c)>.5))continue;
+    // The old vertex swatches do not sample a texture. New equipment
+    // uses the same channel for a packed workshop layer and roughness.
+    const tag=w?.getW(a)||0,gear=tag>=8;
+    if(!uv||(!width&&!gear)||(tag>.5&&!gear&&w.getW(b)>.5&&w.getW(c)>.5))continue;
     // Workshop panels use the separate 4K inlay sheet. Their UVs are
     // normalized to the whole sheet, not to the rectangular cut.
-    const trim=finish?.itemSize===4&&finish.normalized&&Math.round(finish.getX(a)*255)%32===16;
-    const W=trim?4096:width,H=trim?4096:height;
+    const trim=gear?(Math.floor(tag)-8)%32===16:
+      finish?.itemSize===4&&finish.normalized&&Math.round(finish.getX(a)*255)%32===16;
+    const W=trim?4096:gear?512:width,H=trim?4096:gear?512:height;
     const u=(uv.getX(b)-uv.getX(a))*W,v=(uv.getY(b)-uv.getY(a))*H;
     const s=(uv.getX(c)-uv.getX(a))*W,t=(uv.getY(c)-uv.getY(a))*H;
     const pixels=Math.abs(u*t-v*s);

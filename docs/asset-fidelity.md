@@ -142,3 +142,26 @@ library or online service is required.
   assets and exercises recovery with a deliberately broken engine batch.
 - `python3 tools/render-portraits.py` renders all recruitment miniatures
   with the game models. Run from a checkout served on localhost port 8010.
+
+## Equipment and armour
+
+`node tools/bake-forge.mjs` builds the 22 meshes in `forge.bin`. The
+articulated bowstrings and the hauling line keep the same UV pattern as
+the hands move. Blades, bows, heads, hafts, handles, baskets and the
+convex shield carry workshop surfaces or charted inlay. The moving
+figures use the same material IDs as the buildings. In a long shot
+the renderer uses the cheaper vertex swatches. If the file is absent,
+the original equipment remains available.
+
+The swordsman's second shield was fused to the shoulder. The replacement
+lining uses a 39-point sewing pattern and the backplate follows three
+axes derived from the torso. Scale is measured before attaching the
+weapons. The engineer and halberdier solve both hands against one rigid
+handle in their two-handed actions. The simulation's contact keys stay
+unchanged.
+
+- `node --test tests/forge.test.mjs` checks charts, material packing,
+  backplate rigidity, all three sword variants and twelve work loops.
+- `npm run test:stream` checks the actual grip positions and fallback.
+- `npm run audit:models -- ../poses --only=swordsman,engineer --views=back,front-attack3,front-work8`
+  renders individual keys as well as a view of the back.

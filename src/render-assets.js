@@ -1,3 +1,5 @@
+import { fitHandle, smithStrike, smithWork } from './polearm.js';
+import { loadForge,toolMesh } from './forge.js';
 import { pushGrip,gripTarget } from './siege-crew.js';
 import { rigPlans } from './engines.js';
 import { fieldEngine,mountedEngine } from './render-engines.js';
@@ -164,8 +166,8 @@ const UNIT_SPECS = {
   // Meshy engineer (Chris rigged it, Mixamo skeleton, faces +Z): frames baked from its clips at load (prepareHuman) — walk,
   // idle, the heavy hammer swing as his work loop — plus a one-handed melee swing posed here, a hammer in his right hand.
   // box = the source model's bounds (to map Meshy-space points into the quantized mesh)
-  engineer: { file: 'engineer', height: 0.6, human: { box: [[-0.45856, 0, -0.17947], [0.45856, 1.7, 0.17947]], idle: 'Idle_9', walk: 'Walking', work: 'Heavy_Hammer_Swing', workAt: [0.44, 0.53, 0.6, 0.66, 0.72, 0.78, 0.84, 0.9, 0.94, 0.84, 0.66, 0.53], // the swing polished into a loop: ready, raise, strike, hold, back up
-    grip: [-0.415, 0.897, 0.017], handle: [0, 0.15, 1], head: [0, 1, 0] } },
+  engineer: { file: 'engineer', height:.6, human:{
+    box:[[-.45856,0,-.17947],[.45856,1.7,.17947]],idle:'Idle_9',walk:'Walking'} },
   // Meshy halberdier (Chris rigged it, Mixamo skeleton, faces +Z): no idle clip — the bind pose with the arms brought down, the
   // halberd (weapons.js, built in Blender) upright beside him, butt on the ground; the walk keeps his right fist on the shaft;
   // the heavy two-handed swing is his attack, the shaft along the forearms and the axe blade leading the cut
@@ -650,6 +652,8 @@ function prepareMount(kind, gltf) {
 // ---------- rigged humans (Meshy + Mixamo skeleton) ----------
 // a plain hammer: handle along +Y from the grip, head across X at the top; its colour rides in _wcol (weaponShader)
 function hammerGeo() {
+  const forged=toolMesh('engineerHammer');
+  if(forged)return forged.toNonIndexed();
   const parts = [[new THREE.BoxGeometry(0.03, 0.36, 0.03).translate(0, 0.09, 0), [0.42, 0.27, 0.14]], [new THREE.BoxGeometry(0.15, 0.055, 0.06).translate(0.015, 0.265, 0), [0.2, 0.2, 0.22]],
     [new THREE.BoxGeometry(0.036, 0.05, 0.036).translate(0, -0.09, 0), [0.3, 0.19, 0.1]]];
   const gs = parts.map(([g, c]) => { g = g.toNonIndexed(); const n = g.attributes.position.count, w = new Float32Array(n * 4), uv = new Float32Array(n * 2).fill(0.5);
@@ -658,6 +662,8 @@ function hammerGeo() {
 }
 // the dervish's staff: grip at the origin, shaft along +Y (butt 0.56 below the grip), a brass knob and a turquoise band on top
 function staffGeo() {
+  const forged=toolMesh('staff');
+  if(forged)return forged;
   const C = (g, c) => { g = g.toNonIndexed(); const n = g.attributes.position.count, w = new Float32Array(n * 4), uv = new Float32Array(n * 2).fill(0.5);
     for (let i = 0; i < n; i++) w.set([c[0], c[1], c[2], 1], i * 4); g.setAttribute('_wcol', new THREE.BufferAttribute(w, 4)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.deleteAttribute('normal'); return g; };
   return mergeGeometries([C(new THREE.CylinderGeometry(0.011, 0.013, 0.9, 7).translate(0, -0.11, 0), [0.34, 0.2, 0.1]),
@@ -676,22 +682,23 @@ function prepareHuman(kind, gltf) {
   const hip0 = hips.position.clone(), q0 = new Map(); for (const b of sk.skeleton.bones) q0.set(b, b.quaternion.clone());
   // Meshy-space points -> the quantized mesh space the skinning comes out in (see prepareMount)
   const qb = new THREE.Box3(); for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); qb.expandByPoint(v.applyMatrix4(sk.matrixWorld)); }
-  const [rmin, rmax] = H.box, qs = (qb.max.y - qb.min.y) / (rmax[1] - rmin[1]), toQ = (p) => new THREE.Vector3(...p).sub(new THREE.Vector3(...rmin)).multiplyScalar(qs).add(qb.min);
-  const hand = bones.RightHand, handBind = hand.matrixWorld.clone().invert();
-  // a polearm (H.tool, a weapons.js mesh in hand space: grip at the origin, +Y shaft, blade +X) is placed per frame;
-  // the hammer rides the hand from a bind-pose placement
-  const pole = H.tool ? (() => { const g0 = H.tool === 'staff' ? staffGeo() : weaponMesh(H.tool), g = g0.index ? g0.toNonIndexed() : g0; g.deleteAttribute('normal'); const s = (H.toolScale || 1.7) * qs; return g.scale(s, s, s); })() : null;
-  if (pole) pole.computeBoundingBox();
-  const tool = pole ? pole.clone() : place(hammerGeo().scale(qs, qs, qs), toQ(H.grip || [0, 0, 0]), new THREE.Vector3(...(H.handle || [0, 1, 0])), new THREE.Vector3(...(H.head || [1, 0, 0]))), m = tool.attributes.position.count;
+  const [rmin,rmax]=H.box,qs=(qb.max.y-qb.min.y)/(rmax[1]-rmin[1]);
+  const hand=bones.RightHand;
+  const pole=!!H.tool;
+  const held=H.bare?null:H.tool==='staff'?staffGeo():pole?weaponMesh(H.tool):hammerGeo();
+  const tool=held?.index?held.toNonIndexed():held;
+  const scale=(pole?H.toolScale:1)*qs;
+  const m=tool?.attributes.position.count||0;
+  if(tool){tool.scale(scale,scale,scale);tool.computeBoundingBox();}
   const N = n + m, uv = new Float32Array(N * 2), wcol = new Float32Array(N * 4);
   const su = src.attributes.uv; for (let i = 0; i < n; i++) { uv[i * 2] = su.getX(i); uv[i * 2 + 1] = su.getY(i); }
-  uv.set(tool.attributes.uv.array, n * 2); wcol.set(tool.attributes._wcol.array, n * 4);
+  if(m){uv.set(tool.attributes.uv.array,n*2);wcol.set(tool.attributes._wcol.array,n*4);}
   const bi = src.index.array, idx = new Uint32Array(bi.length + m); idx.set(bi); for (let k = 0; k < m; k++) idx[bi.length + k] = n + k;
   const uvA = new THREE.BufferAttribute(uv, 2), wcA = new THREE.BufferAttribute(wcol, 4), ixA = new THREE.BufferAttribute(idx, 1);
   const mixer = new THREE.AnimationMixer(scene), clip = (nm) => gltf.animations.find((c) => c.name === nm);
-  const tq = new THREE.Quaternion(), pq = new THREE.Quaternion(), M = new THREE.Matrix4();
+  const tq = new THREE.Quaternion(), pq = new THREE.Quaternion();
   const turn = (name, axis, ang) => { const b = bones[name]; if (!b || !ang) return; b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(pq); tq.setFromAxisAngle(axis, ang); b.quaternion.premultiply(pq).premultiply(tq).premultiply(pq.invert()); };
-  const hammerQ = hammerGeo().scale(qs, qs, qs), hl = new THREE.Vector3(), hr = new THREE.Vector3(), tmp = new THREE.Vector3();
+  const hl = new THREE.Vector3(), hr = new THREE.Vector3(), tmp = new THREE.Vector3();
   const gripAt = (h, f, out) => out.setFromMatrixPosition(h.matrixWorld).lerp(tmp.setFromMatrixPosition(f.matrixWorld), 0.6);
   const bp = new THREE.Vector3(), cp = new THREE.Vector3(), rq = new THREE.Quaternion();
   const aim = (name, child, dir) => { // point a bone at a world direction (toward its child joint)
@@ -721,30 +728,47 @@ function prepareHuman(kind, gltf) {
     for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); v.applyMatrix4(sk.matrixWorld); pos.set([v.x, v.y, v.z], i * 3); }
     let dy = 0; // polearm men have no idle clip to match the walk's hip height: stand every frame on its lowest foot
     if (pole || H.bare) { let lo = Infinity; for (let i = 0; i < n; i++) lo = Math.min(lo, pos[i * 3 + 1]); dy = qb.min.y - lo; for (let i = 0; i < n; i++) pos[i * 3 + 1] += dy; }
-    let tp = tool.attributes.position; M.copy(hand.matrixWorld).multiply(handBind);
-    if (pole && twoHand === 'carry') { // polearm at rest: upright through the fist, butt on the ground, blade to the front
-      gripAt(hand, bones.RightHandMiddle1, hr); hr.y += dy; const up = new THREE.Vector3(0, 1, H.lean || 0).normalize();
-      const down = (hr.y - qb.min.y - (fn && fn.lift || 0) * qs) / up.y, butt = -pole.boundingBox.min.y; // fist -> ground, grip -> butt along the shaft
-      tp = place(pole.clone(), hr.clone().addScaledVector(up, butt - down), up, new THREE.Vector3(0, 0, 1)).attributes.position; M.identity();
-    } else if (pole && twoHand === 'thrust') { // levelled at the enemy: the shaft on the posed line through the rear (right) fist, blade down
-      gripAt(hand, bones.RightHandMiddle1, hr); hr.y += dy; const up = fn.dir.clone().normalize();
-      tp = place(pole.clone(), hr.clone().addScaledVector(up, (H.reach || 0.5) * qs), up, new THREE.Vector3(0, -1, 0)).attributes.position; M.identity();
-    } else if (pole && twoHand) { // swinging: the shaft runs along the forearm through the fist, the blade leading the cut
-      gripAt(hand, bones.RightHandMiddle1, hr); hl.setFromMatrixPosition(bones.RightForeArm.matrixWorld); hr.y += dy; hl.y += dy;
-      const up = hr.clone().sub(hl).normalize(), side = new THREE.Vector3().crossVectors(new THREE.Vector3(1, 0, 0), up); if (side.lengthSq() < 1e-4) side.set(0, 0, 1);
-      tp = place(pole.clone(), hr.clone().addScaledVector(up, (H.slide || 0) * qs), up, side).attributes.position; M.identity();
-    } else if (twoHand) { // swinging: the handle carries on the line of the forearm, the head out beyond the fist
-      gripAt(hand, bones.RightHandMiddle1, hr); hl.setFromMatrixPosition(bones.RightForeArm.matrixWorld);
-      const up = hr.clone().sub(hl).normalize(), side = new THREE.Vector3().crossVectors(up, new THREE.Vector3(1, 0, 0)); if (side.lengthSq() < 1e-4) side.set(0, 1, 0);
-      tp = place(hammerQ.clone(), hr, up, side).attributes.position; M.identity();
+    let contact;
+    if(tool&&!noTool){
+      gripAt(hand,bones.RightHandMiddle1,hr);hr.y+=dy;
+      const origin=hr.clone();
+      let up,side;
+      if(twoHand==='carry'){
+        up=new THREE.Vector3(0,1,H.lean||0).normalize();
+        const lift=(fn?.lift||0)*qs;
+        origin.addScaledVector(up,-tool.boundingBox.min.y-(hr.y-qb.min.y-lift)/up.y);
+        side=new THREE.Vector3(0,0,1);
+      }else if(fn?.dir){
+        up=fn.dir;
+        origin.addScaledVector(up,(pole?.48:.016)*qs);
+        side=new THREE.Vector3(0,-up.z,up.y);
+      }else if(pole){
+        hl.setFromMatrixPosition(bones.RightForeArm.matrixWorld);hl.y+=dy;
+        up=hr.clone().sub(hl).normalize();
+        origin.addScaledVector(up,(H.slide||0)*qs);
+        side=new THREE.Vector3(1,0,0).cross(up);
+        if(side.lengthSq()<1e-4)side.set(0,0,1);
+      }else{
+        // During the walk keep the head clear of the legs.
+        up=new THREE.Vector3(-.25,-.68,1).normalize();
+        side=new THREE.Vector3(0,1,0);
+      }
+      const tp=place(tool.clone(),origin,up,side).attributes.position;
+      pos.set(tp.array,n*3);
+      if(fn?.spacing){
+        gripAt(bones.LeftHand,bones.LeftHandMiddle1,hl);hl.y+=dy;
+        contact=hr.clone().addScaledVector(up,fn.spacing).distanceTo(hl)/qs;
+      }
+    }else if(m){
+      hr.setFromMatrixPosition(hand.matrixWorld);
+      for(let i=0;i<m;i++)pos.set([hr.x,hr.y,hr.z],(n+i)*3);
     }
-    if (noTool || H.bare) { hr.setFromMatrixPosition(hand.matrixWorld); for (let i = 0; i < m; i++) pos.set([hr.x, hr.y, hr.z], (n + i) * 3); } // hands busy: the hammer is tucked away (collapsed to nothing)
-    else for (let i = 0; i < m; i++) { v.fromBufferAttribute(tp, i).applyMatrix4(M); pos.set([v.x, v.y, v.z], (n + i) * 3); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', uvA); g.setAttribute('_wcol', wcA); g.setIndex(ixA); g.computeVertexNormals();
+    if(contact!==undefined)g.userData.handleGap=contact;
     return g;
   };
   const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
-  const idleC = clip(H.idle), walkC = clip(H.walk), workC = clip(H.work);
+  const idleC = clip(H.idle), walkC = clip(H.walk);
   let raw;
   if (pole) { // polearm infantry: no idle clip, so the bind pose with the arms brought down; the walk keeps the right arm on the shaft
     const carryArm = () => { aim('RightArm', 'RightForeArm', new THREE.Vector3(-0.22, -1, 0.06)); aim('RightForeArm', 'RightHand', new THREE.Vector3(-0.05, 0.3, 1)); };
@@ -768,10 +792,12 @@ function prepareHuman(kind, gltf) {
       .forEach(([lean, tw, rOff, dir], i) => {
         const f = () => {
           turn('Spine', X, lean * 0.6); turn('Spine1', X, lean * 0.4); turn('Spine1', Y, tw); scene.updateMatrixWorld(true);
-          const R = ws('RightArm').addScaledVector(rOff, qs), d = dir.clone().normalize();
-          reach('Right', R, P(-0.6, -1, -0.3)); reach('Left', R.clone().addScaledVector(d, (H.spacing || 0.4) * qs), P(0.5, -1, -0.2));
+          const goal=ws('RightArm').addScaledVector(rOff,qs);
+          // Keep the butt on the outside of the coat in the wind-up.
+          f.spacing=.328*qs;
+          f.dir=fitHandle(ws,reach,aim,goal,dir,f.spacing);
         };
-        f.dir = dir; raw['attack' + i] = bake(null, 0, f, 'thrust');
+        raw['attack'+i]=bake(null,0,f,'thrust');
       });
   } else if (H.bare) { // empty-handed (the hakim): bind pose with the arms down for idle, the walk, a clip as his act (heal)
     const restArms = () => { aim('RightArm', 'RightForeArm', new THREE.Vector3(-0.18, -1, 0.02)); aim('RightForeArm', 'RightHand', new THREE.Vector3(-0.08, -1, 0.25)); aim('LeftArm', 'LeftForeArm', new THREE.Vector3(0.18, -1, 0.02)); aim('LeftForeArm', 'LeftHand', new THREE.Vector3(0.08, -1, 0.25)); };
@@ -779,7 +805,28 @@ function prepareHuman(kind, gltf) {
     const actC = clip(H.act); if (actC) (H.actAt || [0.2, 0.35, 0.5, 0.65, 0.8, 0.95]).forEach((f, i) => { raw['attack' + i] = bake(actC, actC.duration * f); });
   } else raw = { idle: bake(idleC, 0) };
   if (!pole && walkC) for (let i = 0; i < 8; i++) raw['walk' + i] = bake(walkC, (walkC.duration * i) / 8);
-  if (workC) { if (H.workAt) H.workAt.forEach((f, i) => { raw['work' + i] = bake(workC, workC.duration * f, null, true); }); else for (let i = 0; i < 8; i++) raw['work' + i] = bake(workC, (workC.duration * i) / 8); }
+  if(kind==='engineer'){
+    const swing=(pose,pair)=>{
+      const [x,y,z,angle,lean,twist]=pose;
+      const f=()=>{
+        turn('Spine',X,.59*lean);turn('Spine1',X,.41*lean);
+        turn('Spine1',Y,twist);turn('Neck',X,-.48*lean);
+        scene.updateMatrixWorld(true);
+        const mid=ws('RightArm').lerp(ws('LeftArm'),.5);
+        const goal=mid.addScaledVector(new THREE.Vector3(x,y,z),qs);
+        const axis=new THREE.Vector3(.13,Math.cos(angle),Math.sin(angle));
+        f.spacing=pair?.127*qs:0;
+        f.dir=fitHandle(ws,reach,aim,goal,axis,f.spacing);
+        if(!pair){
+          aim('LeftArm','LeftForeArm',new THREE.Vector3(.43,-1,-.28));
+          aim('LeftForeArm','LeftHand',new THREE.Vector3(-.12,-.57,.61));
+        }
+      };
+      return bake(idleC,0,f,true);
+    };
+    smithStrike.forEach((pose,i)=>{raw['attack'+i]=swing(pose,false);});
+    smithWork.forEach((pose,i)=>{raw['work'+i]=swing(pose,true);});
+  }
   if(kind==='engineer'&&walkC){
     // Solve the arms in bind coordinates, keeping the contacts fixed
     // while the legs and shoulders go through the walk cycle. Measure
@@ -833,10 +880,6 @@ function prepareHuman(kind, gltf) {
     for(let i=0;i<8;i++)raw['push'+i]=pose(walkC,walkC.duration*i/8,null);
     for(let i=0;i<12;i++)raw['winch'+i]=pose(idleC,0,i/12);
   }
-  // the melee swing: wind the hammer up over the right shoulder, cut down in front, recover (world axes: X = his left)
-  if (!pole && !H.bare) [[-1.3, -1.3, -0.25, 0], [-2.5, -1.5, -0.4, -0.05], [-1.8, -0.7, -0.1, 0.05], [-0.9, -0.25, 0.25, 0.18], [-0.55, -0.35, 0.3, 0.2], [-0.9, -0.9, 0.05, 0.05]].forEach(([sh, el, tw, lean], i) => {
-    raw['attack' + i] = bake(idleC, 0, () => { turn('Spine1', Y, tw); turn('Spine', X, lean); turn('RightArm', X, sh); turn('RightForeArm', X, el); });
-  });
   mixer.stopAllAction(); for (const b of sk.skeleton.bones) b.quaternion.copy(q0.get(b)); hips.position.copy(hip0);
   for (const f in raw) raw[f].rotateY(Math.PI / 2); // faces +Z -> the sim's +X
   // size and centre from the body alone: a 2.2 m halberd must not shrink the man carrying it
@@ -905,6 +948,9 @@ function prepareUnit(kind, gltf) {
     const g = toFloat(o.geometry); g.applyMatrix4(o.matrixWorld);
     raw[name] = g; mat = mat || o.material;
   });
+  // Scale by the body before attaching weapons. A long spear rising
+  // above the helmet must not shrink or re-centre the soldier.
+  const bodyBox=!spec.static&&raw.idle?new THREE.Box3().setFromBufferAttribute(raw.idle.attributes.position):null;
   if (!spec.static) { // weapons go into the hands in bake space, then the whole frame turns: model faces +Z, sim units face +X
     try { nv = addWeapons(kind, raw, HANDS) || 1; } catch (e) { console.warn('weapons', kind, e); }
     for (const n in raw) raw[n].rotateY(Math.PI / 2);
@@ -912,7 +958,8 @@ function prepareUnit(kind, gltf) {
   if (spec.rig) Object.assign(raw, bakeRig(spec, rigParts));
   const idle = raw.idle; if (!idle) throw new Error('no idle frame');
   idle.computeBoundingBox();
-  const bb = idle.boundingBox.clone(), ctr = bb.getCenter(new THREE.Vector3()), k = spec.length ? spec.length / (bb.max.x - bb.min.x) : spec.height / (bb.max.y - bb.min.y);
+  const bb=bodyBox?bodyBox.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI/2)):idle.boundingBox.clone();
+  const ctr = bb.getCenter(new THREE.Vector3()), k = spec.length ? spec.length / (bb.max.x - bb.min.x) : spec.height / (bb.max.y - bb.min.y);
   const frames = {}, done = new Set();
   for (const f in raw) {
     const g = raw[f]; if (done.has(g)) continue; done.add(g);
@@ -1002,6 +1049,7 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder); // models ship meshopt-compressed (EXT_meshopt_compression)
   if (renderer) { try { loader.setKTX2Loader(await ktx2Loader(renderer, baseUrl)); } catch (e) { console.warn('KTX2 transcoder unavailable', e); } }
   let engineAssets;
+  const equipment=loadForge();
   const unitJob = async kind => {
     if(Object.hasOwn(rigPlans,kind)){
       engineAssets||=loadWorkshop('engines').catch(error=>{
@@ -1018,7 +1066,10 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
         }catch(error){console.warn('Using the original '+kind,error);}
       }
     }
-    return parseModule(loader,baseUrl+UNIT_SPECS[kind].file+'.js',g=>prepareUnit(kind,g),kind);
+    return parseModule(loader,baseUrl+UNIT_SPECS[kind].file+'.js',async g=>{
+      await equipment;
+      prepareUnit(kind,g);
+    },kind);
   };
   const buildingJob = async type => {
     if(Object.hasOwn(precincts,type)){

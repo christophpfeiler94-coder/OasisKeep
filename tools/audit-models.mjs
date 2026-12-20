@@ -144,7 +144,15 @@ try{
     for(const id of Object.keys(craft))if(!id.endsWith('Far')&&include('crafted',id)){
       add('crafted',id,{geo:crafted(id),lo:craft[id+'Far']?crafted(id+'Far'):null,mat:solid});
     }
-    for(const id of Object.keys(WEAPON_MESHES))if(include('weapons',id)){
+    const forge=(await import('./src/forge.js')).forgeMeshes();
+    const {workshopMaterial,tileResolution,reliefResolution}=await import('./src/render-workshop.js');
+    const {surfaceResolution}=await import('./src/render-surfaces.js');
+    for(const id of Object.keys(forge||WEAPON_MESHES))if(include('weapons',id)){
+      if(forge){
+        const mat=workshopMaterial({decorated:true,outdoors:false});
+        add('weapons',id,{geo:forge[id],mat,resolution:surfaceResolution,art:tileResolution,relief:reliefResolution});
+        continue;
+      }
       const geo=weaponMesh(id);
       if(geo.attributes._wcol){
         const w=geo.attributes._wcol,col=new Float32Array(w.count*3);
@@ -185,7 +193,12 @@ try{
       const m=subjects.get(name),play=view==='play',far=view==='far';
       const n=play||far?Math.min(size,220):size;
       if(n!==side){r.setSize(n,n);target?.setSize(n,n);side=n;}
-      const frame=m.frames&&(view==='attack'?m.attack?.[Math.floor(m.attack.length*.62)]:view==='walk'?m.walk?.[1]:null);
+      // Exact poses can be selected with --views=front-attack0,back-winch3.
+      const [angleName,...key]=view.split('-');
+      const pose=key.join('-');
+      if(pose&&!m.frames?.[pose])return null;
+      view=angleName;
+      const frame=pose||m.frames&&(view==='attack'?m.attack?.[Math.floor(m.attack.length*.62)]:view==='walk'?m.walk?.[1]:null);
       const geo=m.frames?.[frame]||((play||far)&&m.lo?(far?m.lo:m.mid||m.lo):m.geo);
       const mat=((far||play&&!m.mid)&&m.distant)?m.distant:m.mat;
       item.clear();
@@ -245,7 +258,7 @@ try{
       if(previous.has(name+'-'+view+'.webp'))continue;
       if(['attack','walk'].includes(view)&&!name.startsWith('units-'))continue;
       const data=await page.evaluate(([key,angle])=>window.renderAudit(key,angle),[name,view]);
-      await writeFile(join(out,name+'-'+view+'.webp'),Buffer.from(data,'base64'));
+      if(data)await writeFile(join(out,name+'-'+view+'.webp'),Buffer.from(data,'base64'));
     }
     await page.evaluate(name=>window.releaseAudit(name),name);
     console.log(name);
