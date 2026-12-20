@@ -213,7 +213,10 @@ try{
       box.setFromObject(item,true);
       box.getCenter(centre);box.getSize(extent);
       const unit=m.group==='units',profile=unit&&['camelknight','horsearcher','warelephant','ram','catapult','siegetower','trebuchet','trebuchet@packed'].includes(m.id);
-      const angle=(view==='square'?(unit?Math.PI/2:0):unit?(profile?.44:1.04):.48)+(view==='back'?Math.PI:0);
+      // Prepared soldiers face +X with their right hand towards +Z.
+      // Keep the oblique front/back views as well as straight elevations.
+      const elevation=unit?{square:Math.PI/2,left:Math.PI,right:0,rear:-Math.PI/2}[view]:undefined;
+      const angle=elevation??((view==='square'?0:unit?(profile?.44:1.04):.48)+(view==='back'?Math.PI:0));
       const tilt=view==='roof'?1.145:play||far?.88:unit?.115:view==='back'?.55:.335;
       const eye=new T.Vector3(Math.cos(tilt)*Math.sin(angle),Math.sin(tilt),Math.cos(tilt)*Math.cos(angle));
       camera.position.copy(centre).addScaledVector(eye,1);
