@@ -10,7 +10,9 @@ channels, date palms and cypresses. In the game it is the keep once upgraded to 
   blocks in large courses, thin dark joints, hairline cracks; the frieze is their navy band with a gold
   diamond lattice; banners are navy pennants with the gold palm.
 - `build.py` – the model as a modular kit (A gatehouse … H parapet, plus the gate tower) and the assembled
-  citadel. `OASIS_GAME=1` builds the game version with a shorter stair, so its foot stops short of the
+  citadel, its masonry stretched upward by `OASIS_VS` (default 2.2: walls ~2.7 tiles high in the game) while domes,
+  cupolas, merlons, trees and stairs keep their proportions. The
+  `OASIS_GAME=1` build is the game version, with a shorter stair, so its foot stops short of the
   campfire two tiles in front of the keep.
 - `bake.py` – joins the citadel, packs the architecture into one UV atlas at uniform texel density and bakes
   albedo, ambient occlusion and a tangent-space normal map. Vegetation shares four tiles in the top strip at

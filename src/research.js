@@ -97,6 +97,21 @@ export function arkInfo(state, owner = PLAYER) {
   if (owner === PLAYER && !has(state.res, cost)) return { ok: false, reason: 'Not enough resources', cost };
   return { ok: true, cost, plot };
 }
+// Once the keep is the Ark Citadel its entrance stair comes down where the campfire stood (two tiles in front of the
+// old keep): the fire moves out to the first clear tile in front of the citadel's plot, centred on the stair, so the
+// people gathering there stand at the foot of the stair instead of on it. The fire object is moved in place, so
+// state.fires (online games) follows it.
+export function moveCampfireForArk(state, k) {
+  const cf = k.owner === PLAYER ? state.campfire : null; if (!cf) return;
+  const wx = k.x + Math.floor(k.w / 2), wy = k.y + k.h + 2; // ~1.8 tiles past the stair foot: room for the ring of people
+  for (let r = 0; r <= 4; r++) for (let dy = 0; dy <= r; dy++) for (const dx of r ? [0, ...Array.from({ length: r }, (_, i) => [i + 1, -(i + 1)]).flat()] : [0]) {
+    if (Math.max(Math.abs(dx), dy) !== r) continue;
+    const x = wx + dx, y = wy + dy; if (!inBounds(x, y)) continue;
+    const i = idx(x, y), t = state.map.terrain[i];
+    if (state.map.occ[i] || t === TERRAIN.WATER || t === TERRAIN.ROCK) continue;
+    cf.x = x; cf.y = y; return;
+  }
+}
 export function upgradeKeep(state, owner = PLAYER) {
   const i = arkInfo(state, owner); if (!i.ok) return i;
   const k = keepOf(state, owner);
@@ -108,6 +123,7 @@ export function upgradeKeep(state, owner = PLAYER) {
     const t = idx(x, y); state.map.occ[t] = k.id;
     if (state.map.terrain[t] === TERRAIN.PALM) { state.map.terrain[t] = TERRAIN.SAND; state.map.trees[t] = 0; state.mapVersion++; }
   }
+  moveCampfireForArk(state, k);
   state.navVersion++; evictUnits(state, k);
   if (owner === PLAYER) pushMsg(state, 'Your keep rises as the Ark Citadel. Its bowmen now cover 9 tiles.', 'good');
   emit(state, { type: 'upgrade', id: k.id, what: 'ark', owner });

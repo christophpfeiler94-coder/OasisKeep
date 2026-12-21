@@ -12,6 +12,11 @@ TEX = os.path.join(D, "textures")
 OUT = os.path.join(D, "out")
 os.makedirs(OUT, exist_ok=True)
 random.seed(11)
+from contextlib import contextmanager
+# The citadel's masonry is stretched upward by VS (walls, bastions, towers, palace blocks). Pieces that must keep
+# their proportions (domes, cupolas, finials, merlons, trees, the pool, stairs) are built "rigid": unscaled, only
+# lifted so their base sits where it lands in the stretched build. UVs stay in true metres, so courses keep their shape.
+VS = float(os.environ.get("OASIS_VS", "2.2"))
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 I = Matrix.Identity(4)
@@ -116,15 +121,24 @@ def boxuv(pts):
 class MB:
     """Collects polygons (unshared verts, per-loop UV, material per face)."""
 
-    def __init__(self):
+    def __init__(self, S=None):
         self.v, self.f, self.uv, self.m = [], [], [], []
+        self.S = VS if S is None else S      # vertical stretch of this piece
+        self.anchor = None                   # set: rigid mode, the base height it is lifted from
+
+    def zmap(self, p):
+        if self.anchor is None:
+            return Vector((p.x, p.y, p.z * self.S))
+        return Vector((p.x, p.y, p.z + self.anchor * (self.S - 1)))
 
     def face(self, pts, mat, uvs=None):
-        pts = [Vector(p) for p in pts]
+        pts = [self.zmap(Vector(p)) for p in pts]
         if len(pts) < 3 or newell(pts).length < 1e-9:
             return
         if uvs is None:
             uvs = boxuv(pts)
+        elif mat not in NORM and self.anchor is None and self.S != 1:
+            uvs = [(u, v * self.S) for u, v in uvs]   # metre UVs that follow height stretch with it
         b = len(self.v)
         self.v.extend(pts)
         self.f.append(list(range(b, b + len(pts))))
@@ -165,6 +179,18 @@ class MB:
             pass
         me.validate()
         return me
+
+
+@contextmanager
+def rigid(mb, anchor):
+    """Build unstretched, lifted from `anchor` (an outer rigid block keeps its own anchor)."""
+    old = mb.anchor
+    if old is None:
+        mb.anchor = anchor
+    try:
+        yield
+    finally:
+        mb.anchor = old
 
 
 def rotz(deg):
@@ -359,20 +385,23 @@ def merlon_row(mb, x0, x1, y0, y1, z0, h, M=I, spacing=2.0, w=1.0, skip=None, ma
         x = off + i * spacing
         if skip and any(lo <= x <= hi for lo, hi in skip):
             continue
-        box(mb, x - w / 2, x + w / 2, y0, y1, z0, z0 + h, mat, M)
+        with rigid(mb, z0):
+            box(mb, x - w / 2, x + w / 2, y0, y1, z0, z0 + h, mat, M)
 
 
 def merlon_ring(mb, r, z0, h, M=I, spacing=2.0, w=1.0, d=0.6, mat="sandstone", phase=0.0):
     n = max(6, int(round(2 * math.pi * r / spacing)))
     for i in range(n):
         ang = 360.0 * i / n + phase
-        box(mb, -w / 2, w / 2, -d / 2, d / 2, z0, z0 + h, mat, M @ rotz(ang) @ T(0, r, 0) )
+        with rigid(mb, z0):
+            box(mb, -w / 2, w / 2, -d / 2, d / 2, z0, z0 + h, mat, M @ rotz(ang) @ T(0, r, 0))
 
 
 def finial(mb, z, M=I, s=1.0):
     prof = [(0, z), (0.22 * s, z + 0.05 * s), (0.12 * s, z + 0.22 * s), (0.27 * s, z + 0.42 * s),
             (0.27 * s, z + 0.5 * s), (0.11 * s, z + 0.68 * s), (0.05 * s, z + 1.05 * s), (0, z + 1.3 * s)]
-    lathe(mb, prof, "gold", 16, M)
+    with rigid(mb, z):
+        lathe(mb, prof, "gold", 16, M)
 
 
 def slit(mb, M):
@@ -442,7 +471,8 @@ def build_gate_tower():
     prof += [(rr(18.8), 18.8), (3.55, 18.9), (3.55, 19.3), (2.0, 19.3)]
     mats += ["sandstone", "stucco", "stucco", "paving"]
     lathe(mb, prof, mats, 40)
-    # belvedere: core + columns
+    # belvedere: core + columns (rigid: the cupola keeps its proportions on the stretched shaft)
+    bel = rigid(mb, 19.3); bel.__enter__()
     lathe(mb, [(2.0, 19.3), (2.0, 21.1)], "stucco_dark", 16)
     for i in range(8):
         ang = 2 * math.pi * i / 8 + math.pi / 8
@@ -454,6 +484,7 @@ def build_gate_tower():
     dome[-1] = (0, dome[-1][1])
     lathe(mb, dome, "sandstone_light", 40)
     finial(mb, 23.6)
+    bel.__exit__(None, None, None)
     # small arched windows in the upper shaft
     for i in range(6):
         ang = 60 * i + 30
@@ -503,7 +534,7 @@ def build_gatehouse():
 
 def build_loggia():
     """E. Upper loggia gallery (cedar posts, stucco balustrade, timber roof). Base z=0, back at y=0."""
-    mb = MB()
+    mb = MB(S=min(VS, 1.5))
     box(mb, -4.6, 4.6, -6.6, -0.4, 0, 0.25, "stucco", top="paving")
     box(mb, -4.6, 4.6, -1.0, -0.4, 0.25, 3.6, "brick")
     for x in (-2.8, 0, 2.8):
@@ -536,23 +567,26 @@ GAME = os.environ.get("OASIS_GAME") == "1"   # game bake: a shorter, steeper fli
 
 
 def build_ramp():
-    """F. Entry ramp & stairs. Top landing at +4.2 ends at y=0; steps run toward -y."""
-    nst, run, land = (18, 0.42, 1.5) if GAME else (24, 0.6, 2.0)
-    rise = 4.2 / nst
+    """F. Entry ramp & stairs, up to the gate threshold (the courtyard level, 4.2 m x VS); top landing ends at y=0,
+    steps run toward -y. Built unstretched (true step heights). Game: steeper and shorter, so its foot stays clear of
+    the campfire, which moves out in front when the keep is upgraded (research.js)."""
+    top = 4.2 * VS
+    nst, run, land = (30, 0.46, 1.5) if GAME else (40, 0.55, 2.0)
+    rise = top / nst
     yend = -land - nst * run
-    mb = MB()
-    box(mb, -3.5, 3.5, -land, 0, 0, 4.2, "sandstone", top="paving")
+    mb = MB(S=1.0)
+    box(mb, -3.5, 3.5, -land, 0, 0, top, "sandstone", top="paving")
     for k in range(nst):
         ytop = -land - k * run
-        z = 4.2 - (k + 1) * rise
+        z = top - (k + 1) * rise
         box(mb, -3.5, 3.5, ytop - run, ytop, 0, z, "sandstone", top="paving")
     for sx in (-1, 1):
         x0, x1 = (3.5, 4.2) if sx > 0 else (-4.2, -3.5)
-        prof = [(0.0, 0), (0.0, 5.3), (land, 5.3), (-yend - 0.7, 1.25), (-yend, 1.25), (-yend, 0)]
+        prof = [(0.0, 0), (0.0, top + 1.1), (land, top + 1.1), (-yend - 0.7, 1.25), (-yend, 1.25), (-yend, 0)]
         sweep_x(mb, [(-u, z) for u, z in prof], "sandstone", x0, x1, closed=True, caps="sandstone")
         box(mb, x0 - 0.06, x1 + 0.06, yend, yend + 0.75, 1.25, 1.4, "sandstone_light")   # coping at the foot
         for yy in (-land + 0.5, -0.5):
-            box(mb, x0, x1, yy - 0.3, yy + 0.3, 5.3, 6.2, "sandstone")
+            box(mb, x0, x1, yy - 0.3, yy + 0.3, top + 1.1, top + 2.0, "sandstone")
         box(mb, x0 - 0.15, x1 + 0.15, yend - 0.15, yend + 0.75, 0, 1.9, "sandstone_light")  # end post
     return mb
 
@@ -581,8 +615,9 @@ def build_pavilion():
         arch_decal(mb, 0.35, 6.55, 6.0, rotz(45 * i) @ T(0, -3.16, 0))
     dome = [(3.05, 7.42), (3.3, 7.8), (3.38, 8.3), (3.3, 8.9), (3.05, 9.6), (2.6, 10.3), (1.95, 10.9),
             (1.15, 11.4), (0.5, 11.72), (0, 11.82)]
-    lathe(mb, dome, "dome", 48)
-    finial(mb, 11.78, s=1.1)
+    with rigid(mb, 7.42):                 # the dome keeps its shape on the taller drum
+        lathe(mb, dome, "dome", 48)
+        finial(mb, 11.78, s=1.1)
     return mb
 
 
@@ -592,15 +627,16 @@ def build_turret():
     prof = [(1.5, 0), (1.38, 2.4), (1.46, 2.42), (1.46, 2.78), (1.36, 2.8), (1.3, 5.0), (1.55, 5.05),
             (1.55, 5.25), (0.75, 5.25)]
     lathe(mb, prof, ["sandstone", "sandstone", "trim", "sandstone", "sandstone", "stucco", "stucco", "paving"], 28)
-    lathe(mb, [(0.75, 5.25), (0.75, 6.45)], "stucco_dark", 12)
-    for i in range(6):
-        ang = 2 * math.pi * i / 6
-        lathe(mb, [(0.1, 5.25), (0.1, 6.45)], "stucco", 8, T(1.12 * math.cos(ang), 1.12 * math.sin(ang), 0))
-    lathe(mb, [(0.75, 6.45), (1.5, 6.45), (1.5, 6.7), (1.35, 6.72)], "stucco", 28)
-    dome = [(1.35 * math.cos(p), 6.72 + 1.05 * math.sin(p)) for p in [i * math.pi / 2 / 8 for i in range(9)]]
-    dome[-1] = (0, dome[-1][1])
-    lathe(mb, dome, "sandstone_light", 28)
-    finial(mb, 7.72, s=0.6)
+    with rigid(mb, 5.25):                 # open cupola keeps its proportions on the stretched shaft
+        lathe(mb, [(0.75, 5.25), (0.75, 6.45)], "stucco_dark", 12)
+        for i in range(6):
+            ang = 2 * math.pi * i / 6
+            lathe(mb, [(0.1, 5.25), (0.1, 6.45)], "stucco", 8, T(1.12 * math.cos(ang), 1.12 * math.sin(ang), 0))
+        lathe(mb, [(0.75, 6.45), (1.5, 6.45), (1.5, 6.7), (1.35, 6.72)], "stucco", 28)
+        dome = [(1.35 * math.cos(p), 6.72 + 1.05 * math.sin(p)) for p in [i * math.pi / 2 / 8 for i in range(9)]]
+        dome[-1] = (0, dome[-1][1])
+        lathe(mb, dome, "sandstone_light", 28)
+        finial(mb, 7.72, s=0.6)
     return mb
 
 
@@ -671,15 +707,16 @@ def build_inner():
         box(mb, min(sx * 17.0, sx * 17.35), max(sx * 17.0, sx * 17.35), yc - ylen / 2 - 0.2,
             yc + ylen / 2 + 0.2, 8.8, 9.4, "sandstone_light")
     # --- stairs up to the wall walk (front half of each side wall)
-    for sx in (-1, 1):
-        n, rise, run = 44, 8.8 / 44, 0.3
-        x0, x1 = sorted((sx * C, sx * (C - 2.2)))
-        for k in range(n):
-            y0 = -19.0 + k * run
-            box(mb, x0, x1, y0, y0 + run, 4.2, 4.2 + (k + 1) * rise, "sandstone", top="paving")
-        # inner balustrade
-        xr = sx * (C - 2.2)
-        # landing
+    # (rigid: true step heights from the stretched courtyard up to the stretched wall-walk)
+    z0, z1 = 4.2 * VS, 13.0 * VS
+    n = int(math.ceil((z1 - z0) / 0.3)); rise, run = (z1 - z0) / n, 18.9 / n
+    x0, x1 = sorted((C, C - 2.2))
+    with rigid(mb, 0.0):
+        for sx in (-1, 1):
+            xa, xb = sorted((sx * x0, sx * x1))
+            for k in range(n):
+                y0 = -21.3 + k * run
+                box(mb, xa, xb, y0, y0 + run, z0, z0 + (k + 1) * rise, "sandstone", top="paving")
     # inner face of the front gate
     box(mb, -3.4, 3.4, -C, -C + 0.35, 4.2, 4.2 + 7.0, "sandstone_light")  # frame slab behind decal
     arch_decal(mb, 2.2, 7.4, 4.2, T(0, -C + 0.36, 0) @ rotz(180), mat="door")
@@ -687,9 +724,10 @@ def build_inner():
 
 
 def build_garden():
-    """Courtyard: octagonal pool with fountain, planters."""
+    """Courtyard: octagonal pool with fountain, planters (rigid: true heights on the stretched courtyard floor)."""
     mb = MB()
     z = 4.2
+    court = rigid(mb, z); court.__enter__()
     oc = 1 / math.cos(math.pi / 8)
     lathe(mb, [(3.0 * oc, z), (3.0 * oc, z + 0.5), (2.55 * oc, z + 0.5), (2.55 * oc, z + 0.3), (0, z + 0.3)],
           ["stucco", "sandstone_light", "stucco", "water"], 8, T(0, -3.0, 0), a0=math.pi / 8,
@@ -706,8 +744,10 @@ def build_garden():
     for (x, y) in ((-8, -12), (8, -12), (-8, 6), (8, 6)):
         box(mb, x - 2.2, x + 2.2, y - 2.2, y + 2.2, z, z + 0.55, "stucco", top="sandstone_light")
         box(mb, x - 1.9, x + 1.9, y - 1.9, y + 1.9, z + 0.55, z + 0.58, "soil")
-    for (x, y) in ((-11, 16.0), (11, 16.0)):
-        box(mb, x - 1.0, x + 1.0, y - 0.9, y + 0.9, 10.5, 11.0, "stucco", top="soil")
+    court.__exit__(None, None, None)
+    with rigid(mb, 10.5):                  # roof planters on the rear range
+        for (x, y) in ((-11, 16.0), (11, 16.0)):
+            box(mb, x - 1.0, x + 1.0, y - 0.9, y + 0.9, 10.5, 11.0, "stucco", top="soil")
     return mb
 
 
@@ -737,6 +777,11 @@ ICO0_F = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), 
 
 def clump(mb, centre, radii, mat, jitter=0.22, flat=0.0, fine=True):
     """A lumpy foliage blob (icosahedron: 80 tris fine, 20 coarse) with per-vertex jitter."""
+    with rigid(mb, centre[2]):
+        _clump(mb, centre, radii, mat, jitter, flat, fine)
+
+
+def _clump(mb, centre, radii, mat, jitter, flat, fine):
     pts = []
     verts = ICO_V if fine else ICO_V[:12]
     for v in verts:
@@ -747,8 +792,13 @@ def clump(mb, centre, radii, mat, jitter=0.22, flat=0.0, fine=True):
         mb.face([pts[a], pts[b_], pts[c]], mat)
 
 
-def cypress(mb, x, y, z, h=8.0, r=1.0):
+def cypress(mb, x, y, z, h=8.0, r=1.0, anchor=None):
     """Mediterranean cypress: slim trunk inside a flame-shaped column of foliage clumps."""
+    with rigid(mb, z if anchor is None else anchor):
+        _cypress(mb, x, y, z, h, r)
+
+
+def _cypress(mb, x, y, z, h, r):
     lathe(mb, [(0.16, z), (0.12, z + h * 0.5)], "palmbark", 7, T(x, y, 0))
     n = int(70 + h * 7)
     for i in range(n):
@@ -766,7 +816,12 @@ def cypress(mb, x, y, z, h=8.0, r=1.0):
     clump(mb, (x, y, z + h - 0.25), (0.18, 0.18, 0.45), "foliage", 0.1)
 
 
-def bush(mb, x, y, z, r=1.0):
+def bush(mb, x, y, z, r=1.0, anchor=None):
+    with rigid(mb, z if anchor is None else anchor):
+        _bush(mb, x, y, z, r)
+
+
+def _bush(mb, x, y, z, r):
     for k in range(random.randint(5, 8)):
         ang = random.uniform(0, 2 * math.pi); d = random.uniform(0, 0.5) * r
         cr = r * random.uniform(0.45, 0.65)
@@ -825,8 +880,13 @@ def frond(mb, base, az, el, length, dry=False):
             _two_sided(mb, q, mat, [(0.5, 0), (1, 0.45), (0.5, 1), (0, 0.45)])
 
 
-def palm(mb, x, y, z, h=7.5, lean=(0.0, 0.0)):
+def palm(mb, x, y, z, h=7.5, lean=(0.0, 0.0), anchor=None):
     """Date palm: ringed, slightly bent trunk of leaf-base scales, a crown of ~24 green fronds and a skirt of dry ones."""
+    with rigid(mb, z if anchor is None else anchor):
+        _palm(mb, x, y, z, h, lean)
+
+
+def _palm(mb, x, y, z, h, lean):
     rings, segs = int(h / 0.28), 10
     bend = Vector((math.sin(lean[1]) * h * 0.18, -math.sin(lean[0]) * h * 0.18, 0))
     def ring(i):
@@ -860,16 +920,16 @@ def build_vegetation():
     mb = MB()
     z = 4.2
     for (x, y) in ((-8, -12), (8, -12), (-8, 6), (8, 6)):
-        cypress(mb, x, y, z + 0.55, h=random.uniform(7.5, 9.0), r=0.95)
+        cypress(mb, x, y, z + 0.55, h=random.uniform(11.0, 13.0), r=1.25, anchor=z)
         for a in range(3):
             ang = random.uniform(0, 2 * math.pi)
-            bush(mb, x + 1.4 * math.cos(ang), y + 1.4 * math.sin(ang), z + 0.55, r=random.uniform(0.45, 0.7))
+            bush(mb, x + 1.4 * math.cos(ang), y + 1.4 * math.sin(ang), z + 0.55, r=random.uniform(0.45, 0.7), anchor=z)
     for (x, y) in ((-11, 16.0), (11, 16.0)):
-        cypress(mb, x, y, 11.0, h=6.5, r=0.8)
-    palm(mb, -5.0, -6.0, z, h=8.0, lean=(0.05, -0.08))
-    palm(mb, 5.2, -0.5, z, h=7.0, lean=(-0.06, 0.07))
-    palm(mb, 14.5, -16.5, z, h=8.5, lean=(0.04, 0.05))
-    palm(mb, -14.0, -16.0, z, h=7.6, lean=(0.05, -0.05))
+        cypress(mb, x, y, 11.0, h=8.0, r=0.9, anchor=10.5)
+    palm(mb, -5.0, -6.0, z, h=12.0, lean=(0.05, -0.08))
+    palm(mb, 5.2, -0.5, z, h=10.5, lean=(-0.06, 0.07))
+    palm(mb, 14.5, -16.5, z, h=12.5, lean=(0.04, 0.05))
+    palm(mb, -14.0, -16.0, z, h=11.0, lean=(0.05, -0.05))
     for (x, y) in ((-15.5, -1.0), (-15.5, -6.5), (15.5, -0.5), (15.5, -6.0), (-14.5, 12.0), (14.5, 12.0),
                    (-4.5, 12.2), (4.5, 12.2), (-19.5, 14.5), (19.5, 14.5)):
         bush(mb, x, y, z, r=random.uniform(0.6, 1.1))
@@ -886,7 +946,7 @@ scene.collection.children.link(kit)
 
 def obj(name, me, coll, loc=(0, 0, 0), rot=0.0):
     o = bpy.data.objects.new(name, me)
-    o.location = loc
+    o.location = (loc[0], loc[1], loc[2] * VS)   # heights of placed pieces follow the stretch
     o.rotation_euler = (0, 0, math.radians(rot))
     coll.objects.link(o)
     return o

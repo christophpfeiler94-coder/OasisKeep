@@ -604,14 +604,14 @@ export function createRenderer(canvas,forceWebGL=false) {
   let mapVersionSeen = -1, stateSeen = null;
   const DIRS = [[1, 0, 0], [0, 1, -Math.PI / 2], [-1, 0, Math.PI], [0, -1, Math.PI / 2]]; // dx, dy(sim), yaw
   // Tripo models (loaded async). Until they arrive (or if they fail) the gray-box shapes are used.
-  let mWalls = null, towerTop = TOWER_TOP, watchTop = 3.1, bastionTop = 1.5, keepTop = 1.6, arkTop = 2.2, arkH = 0, arkWalk = 0, arkFlag = null; // watchtower: balcony floor; bastion: roof deck (both set from the model)
+  let mWalls = null, towerTop = TOWER_TOP, watchTop = 3.1, bastionTop = 1.5, keepTop = 1.6, arkTop = 2.2, arkH = 0, arkPosts = null, arkFlag = null; // watchtower: balcony floor; bastion: roof deck (both set from the model)
   const buildingModelsIn = () => { // heights and roof platforms of whichever building models have arrived
     for (const t in BUILDINGS) { const m = getModel(t); if (m) BUILDING_H[t] = m.height; }
     const tw = getModel('tower'); if (tw) towerTop = tw.platform;
     const wt = getModel('watchtower'); if (wt) watchTop = wt.platform;
     const bs = getModel('bastion'); if (bs) bastionTop = bs.platform;
     const kp = getModel('keep'); if (kp) keepTop = kp.platform;
-    const ak = getModel('arkkeep'); if (ak) { arkTop = ak.platform; arkH = ak.height; arkWalk = ak.walk || 0; arkFlag = ak.standard || null; setArkLamps(ak.lamps || null); }
+    const ak = getModel('arkkeep'); if (ak) { arkTop = ak.platform; arkH = ak.height; arkPosts = ak.posts || null; arkFlag = ak.standard || null; setArkLamps(ak.lamps || null); }
   };
   // second-wave building models: syncBuildings swaps each gray box for its model on the next frame (rec.real)
   const machines=enginePool(scene,Inst);
@@ -1496,6 +1496,21 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     fallen.length = count;
   }
+  // unit id -> [x, z, dir] for every man garrisoning an Ark Citadel, filling SPECS.arkkeep's posts in id order
+  const _arkMen = new Map(), _arkPostOf = new Map();
+  function wallPosts(state) {
+    _arkPostOf.clear(); _arkMen.clear();
+    for (const u of state.units.values()) { if (!u.tw) continue; const b = state.buildings.get(u.tw); if (b && b.type === 'keep' && b.ark) { let l = _arkMen.get(b); if (!l) _arkMen.set(b, l = []); l.push(u.id); } }
+    for (const [b, ids] of _arkMen) {
+      ids.sort((p, q) => p - q);
+      const a = (b.rot || 0) * Math.PI / 2, c = Math.cos(a), v = Math.sin(a), cx = b.x + b.w / 2, cz = b.y + b.h / 2, n = arkPosts.length;
+      ids.forEach((id, i) => {
+        const [u, z0, d] = arkPosts[i % n], k = 1 - 0.06 * Math.floor(i / n); // a second rank a step further in
+        _arkPostOf.set(id, [cx + (u * c + z0 * v) * k, cz + (z0 * c - u * v) * k, d - a]);
+      });
+    }
+    return _arkPostOf;
+  }
   function syncUnits(state, dt, fraction, animationTime) {
     vegetation.begin(cam,animationTime,lowQ||profile==='Low');
     for (const k in uInst) { uInst[k][0].begin(); uInst[k][1].begin(); }
@@ -1503,12 +1518,17 @@ export function createRenderer(canvas,forceWebGL=false) {
     carry.begin(); for (const k in carryP) carryP[k].begin(); rings.begin(); bars.begin(); discs.begin(); shadowBlobs.begin(); frameNo++;
     life.begin(state,animationTime,clock,camera,bRecs,atmosphere.hour.day,lowQ,lodScale);
     const a = Math.min(1, dt * 14);
+    // the Ark Citadel's garrison: each man at a post along the wall-walk (in order of joining: the front walls first),
+    // facing out over the parapet unless he is shooting
+    const postOf = arkPosts && wallPosts(state);
     for (const u of state.units.values()) {
       let r = uRecs.get(u.id);
       if (!r) { r = { x: u.x, y: u.y, h: unitH(state, u), phase: (u.id * 0.618) % 1 * 6.283, stamp: 0 }; uRecs.set(u.id, r); }
       const dx = u.x - r.x, dy = u.y - r.y;
       const def = UNITS[u.kind];
-      r.dir = turnTowards(r.dir ?? u.dir, u.dir, dt * (def.siege ? 3.5 : def.mounted ? 6.5 : u.anim === 'attack' ? 14 : 9));
+      const post = postOf && u.tw ? postOf.get(u.id) : null;
+      const wantDir = post && u.anim !== 'attack' ? post[2] : u.dir;
+      r.dir = turnTowards(r.dir ?? wantDir, wantDir, dt * (def.siege ? 3.5 : def.mounted ? 6.5 : u.anim === 'attack' ? 14 : 9));
       const distance = Math.min(.36, Math.hypot(dx, dy) * a);
       const gait = def.siege ? .9 : def.mounted ? 1.68 : 1.12;
       r.stride = ((r.stride ?? r.phase / 6.283) + distance / gait) % 1;
@@ -1519,7 +1539,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const packedLook = UNITS[u.kind].pack && (u.packT > 0 ? u.packTo === false : !!u.packed); // unpacking still shows the wagon, packing still the engine
       const own = state.team && state.team[u.owner] === state.team[PLAYER] ? 0 : 1, um = (packedLook && uModel[u.kind + '@packed']) || (u.lt && uModel[u.kind + '@torch']) || uModel[u.kind];
       let px = r.x, pz = r.y, py = r.h, sy = 1;
-      if (u.tw) { const wb = state.buildings.get(u.tw); if (wb && (wb.type === 'watchtower' || wb.type === 'bastion' || wb.type === 'keep')) { const cx = wb.x + wb.w / 2, cz = wb.y + wb.h / 2, k = wb.type === 'bastion' ? 0.68 : wb.type === 'keep' ? (wb.ark ? 0.7 : 0.55) : 0.5; if (wb.ark && arkWalk) { let dx = px - cx, dz = pz - cz; const m = Math.max(Math.abs(dx), Math.abs(dz)); if (m < 1e-3) { const a = u.id * 2.39996; dx = Math.cos(a); dz = Math.sin(a); } const s = arkWalk / Math.max(Math.abs(dx), Math.abs(dz)); px = cx + dx * s; pz = cz + dz * s; } else { px = cx + (px - cx) * k; pz = cz + (pz - cz) * k; } } } // the balcony is narrower than the 2x2 plot
+      if (u.tw) { const wb = state.buildings.get(u.tw); if (wb && (wb.type === 'watchtower' || wb.type === 'bastion' || wb.type === 'keep')) { const cx = wb.x + wb.w / 2, cz = wb.y + wb.h / 2, k = wb.type === 'bastion' ? 0.68 : wb.type === 'keep' ? (wb.ark ? 0.7 : 0.55) : 0.5; if (post) { px = post[0]; pz = post[1]; } else { px = cx + (px - cx) * k; pz = cz + (pz - cz) * k; } } } // the balcony is narrower than the 2x2 plot
       const an = u.anim, cd = hitStop(u,def,state.time+fraction,Math.max(0,(u.cd||0)-fraction));
       if(an==='walk' && animationTime>0 && !u.tw)vegetation.disturb(px,pz,r.dir,def.mounted||def.siege);
       const foot=Math.floor(r.stride*2);
