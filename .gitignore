@@ -3,3 +3,6 @@ artifacts/
 *.log
 .DS_Store
 __pycache__/
+tools/citadel/textures/
+tools/citadel/out/
+tools/citadel/game/

@@ -603,7 +603,7 @@ export function createUI(app) {
         });
       }
     } else if (b) {
-      const d = b.type === 'keep' && b.ark ? { ...BUILDINGS.keep, label: BUILDINGS.ark.label, desc: 'Your lord\'s seat, raised into the Ark of Bukhara. Lose it and the game is over.' } : BUILDINGS[b.type], own = b.owner === PLAYER;
+      const d = b.type === 'keep' && b.ark ? { ...BUILDINGS.keep, label: BUILDINGS.ark.label, desc: 'Your lord\'s seat, raised into the Ark Citadel. Lose it and the game is over.' } : BUILDINGS[b.type], own = b.owner === PLAYER;
       p.appendChild(el('h3', '', `${thumb('buildings', b.type === 'keep' && b.ark ? 'ark' : b.type).replace('<img', '<img style="width:38px;height:38px"')}${d.label} <span class="tag${own ? '' : ' enemy'}">${own ? 'Yours' : 'Enemy'}</span>`));
       p.appendChild(el('p', '', d.desc || ''));
       const hp = hpRow(); p.appendChild(hp.node);

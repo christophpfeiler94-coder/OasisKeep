@@ -55,7 +55,7 @@ map in `index.html`, so the first load needs internet access.
 - `assets/materials/` – texture atlases, relief maps, light probes and terrain layers
 - `assets/terrain/`, `assets/vfx/`, `assets/icons/`, `assets/audio/` – terrain, effects, icons, music, SFX and voices
 - `assets/video/` – lord portrait clips (`.webm`) and stills (`.webp`)
-- `tools/` – local server, test runners, procedural art tools and Blender scripts
+- `tools/` – local server, test runners, procedural art tools and Blender scripts (`tools/citadel/` builds the Ark Citadel)
 
 ## Notes
 

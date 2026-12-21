@@ -189,7 +189,7 @@ function standard(house,colour,achievement){
 export function standards(scene){
   const flags=new Map();
   let world=null;
-  function frame(s,dt,cam,low,deck,citadel){
+  function frame(s,dt,cam,low,deck,citadel,flagAt){ // flagAt: the citadel model's own banner spot (render-assets SPECS.arkkeep.standard)
     if(world!==s){
       for(const flag of flags.values())flag.dispose();
       world=s;flags.clear();
@@ -213,7 +213,8 @@ export function standards(scene){
         flags.set(o,flag);scene.add(flag.group);
         flag.cloth.advance(.1,1,o*1.1);flag.banner.geometry.computeVertexNormals();
       }
-      flag.group.position.set(x-.46,(keep.ark?citadel:deck)+.94,z-.37);
+      if(keep.ark&&flagAt)flag.group.position.set(x+flagAt[0],flagAt[1]+.94,z+flagAt[2]);
+      else flag.group.position.set(x-.46,(keep.ark?citadel:deck)+.94,z-.37);
       flag.group.rotation.y=-.23;
       if(low && (d2>900||cam.dist>50))continue;
       if(flag.cloth.advance(dt,windForce.value,o*1.1)){
