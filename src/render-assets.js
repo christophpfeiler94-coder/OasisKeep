@@ -88,8 +88,14 @@ const SPECS = {
   goatfarm:  { fit: 2.92 }, // The original fallback pen is procedural.
   bazaar:    { file: 'bazaar',    fit: 5.88 }, // Trading Domes (Tripo, from the ChatGPT concept)
   shahizinda: { file: 'shahizinda', fit: 5.88 }, // Shah-i-Zinda (Tripo, retopologised by Chris)
-  // Ark of Bukhara (Tripo): the keep once upgraded to the Ark Citadel (b.ark), on the keep's 3x3 plot, its mound spilling a little past it
-  arkkeep:   { file: 'ark',       fit: 7.5, platform: 0.47 }, // 2.5x the keep, on the 7x7 plot it takes when upgraded
+  // Ark Citadel (Chris's Oasis Keep citadel, built and baked in Blender: tools/citadel/): the keep once upgraded (b.ark).
+  // origin: centred on the walled square (the model's own origin), so the entrance ramp spills out to the front instead
+  // of pushing the fortress back off its plot. platform = the wall-walk (13 m of 24.9 m); walk = the wall-walk's
+  // distance from the centre in model metres, where the garrison stands (render.js). standard = where the lord's banner
+  // stands (the gate loggia's roof) and lamps = the two lamp posts at the foot of the stair, in model metres (x, [up,] z).
+  // fit 6.6 over the model's 76.7 m depth = 0.086 tiles a metre: the walled square spans ~5.9 of the 7x7 plot and the
+  // stair foot stops short of the campfire two tiles in front of the keep
+  arkkeep:   { file: 'citadel',   fit: 6.6, platform: 0.522, origin: true, walk: 24.6, standard: [-3.0, 19.35, 29.0], lamps: [[-5.3, 41.3], [5.3, 41.3]] }, // on the 7x7 plot it takes when upgraded
   observatory: { file: 'observatory', fit: 3.92 }, // Original fallback for the purpose-built observatory
   kalyan:    { file: 'kalyan',    fit: 5.88 }, // Kalyan Minaret, Bukhara (Tripo)
   madrasa:   { file: 'madrasa',   fit: 7.84 }, // Mir-i-Arab Madrasa, Bukhara (Tripo)
@@ -378,6 +384,7 @@ async function prepare(type, gltf) {
   if (spec.yaw) geo.rotateY(spec.yaw);
   geo.computeBoundingBox();
   const bb = geo.boundingBox, size = bb.getSize(new THREE.Vector3()), ctr = bb.getCenter(new THREE.Vector3()), minY = bb.min.y; // bb is updated in place below
+  if (spec.origin) { ctr.x = 0; ctr.z = 0; } // keep the model's own ground origin as the plot centre
   geo.translate(-ctr.x, -bb.min.y, -ctr.z);
   let sx, sy, sz;
   if (spec.fit) { sx = sz = spec.fit / Math.max(size.x, size.z); sy = spec.top ? spec.top / size.y : sx; }
@@ -421,7 +428,9 @@ async function prepare(type, gltf) {
     return { at: new THREE.Vector3((v.x - ctr.x) * sx, (v.y - bb.min.y) * sy, (v.z - ctr.z) * sz), kind };
   });
   const extent = geo.boundingBox.getSize(new THREE.Vector3());
-  const model = models[type] = { geo, mat: [base, enemy], height, platform: spec.platform ? height * spec.platform : 0,
+  const model = models[type] = { geo, mat: [base, enemy], height, platform: spec.platform ? height * spec.platform : 0, walk: spec.walk ? spec.walk * sx : 0,
+    standard: spec.standard ? [(spec.standard[0] - ctr.x) * sx, (spec.standard[1] - minY) * sy, (spec.standard[2] - ctr.z) * sz] : null,
+    lamps: spec.lamps ? spec.lamps.map(([x, z]) => [(x - ctr.x) * sx, (z - ctr.z) * sz]) : null,
     parts, smoke, extent: Math.max(extent.x, extent.y, extent.z), floor: spec.floor, kerb: spec.kerb };
   if (geo.index && geo.index.count > 24000 && geo.attributes.uv) queueBuildingLods(type, model);
 }

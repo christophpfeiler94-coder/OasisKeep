@@ -20,7 +20,7 @@ import { createOverlay } from './render-map.js';
 import { createPost } from './render-post.js';
 import { livingCity } from './render-life.js';
 import { assembly } from './render-build.js';
-import { createLighting } from './render-light.js';
+import { createLighting, setArkLamps } from './render-light.js';
 import { vegetation } from './foliage.js';
 import { createCivicView } from './render-civic.js';
 import { createSiegeView } from './render-siege.js';
@@ -482,7 +482,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     for (const c of cliffSites) { if (!cliffUp(c, occ)) continue; const n = c.h < 0.5 && flora.cliff2 ? 'cliff2' : 'cliff', k = 0.94 + (c.h * 7 % 1) * 0.14; put(n, c.x, -0.12, c.y, c.along + (c.h * 3 % 1 < 0.5 ? Math.PI : 0), k, k * (0.72 + (c.h * 5 % 1) * 0.3), k * 1.45); }
     for (const b of state.buildings.values()) {
-      const n = GOODS_AT[b.type]; if (!n) continue;
+      const n = b.ark ? 0 : GOODS_AT[b.type]; if (!n) continue; // the citadel keeps its stores inside its walls
       const w = b.w || BUILDINGS[b.type].w, h = b.h || BUILDINGS[b.type].h, spots = [];
       for (let k = 0; k < w; k++) { spots.push([b.x + k + 0.5, b.y - 0.3, Math.PI, b.x + k, b.y - 1], [b.x + k + 0.5, b.y + h + 0.3, 0, b.x + k, b.y + h]); }
       for (let k = 0; k < h; k++) { spots.push([b.x - 0.3, b.y + k + 0.5, -Math.PI / 2, b.x - 1, b.y + k], [b.x + w + 0.3, b.y + k + 0.5, Math.PI / 2, b.x + w, b.y + k]); }
@@ -603,14 +603,14 @@ export function createRenderer(canvas,forceWebGL=false) {
   let mapVersionSeen = -1, stateSeen = null;
   const DIRS = [[1, 0, 0], [0, 1, -Math.PI / 2], [-1, 0, Math.PI], [0, -1, Math.PI / 2]]; // dx, dy(sim), yaw
   // Tripo models (loaded async). Until they arrive (or if they fail) the gray-box shapes are used.
-  let mWalls = null, towerTop = TOWER_TOP, watchTop = 3.1, bastionTop = 1.5, keepTop = 1.6, arkTop = 2.2, arkH = 0; // watchtower: balcony floor; bastion: roof deck (both set from the model)
+  let mWalls = null, towerTop = TOWER_TOP, watchTop = 3.1, bastionTop = 1.5, keepTop = 1.6, arkTop = 2.2, arkH = 0, arkWalk = 0, arkFlag = null; // watchtower: balcony floor; bastion: roof deck (both set from the model)
   const buildingModelsIn = () => { // heights and roof platforms of whichever building models have arrived
     for (const t in BUILDINGS) { const m = getModel(t); if (m) BUILDING_H[t] = m.height; }
     const tw = getModel('tower'); if (tw) towerTop = tw.platform;
     const wt = getModel('watchtower'); if (wt) watchTop = wt.platform;
     const bs = getModel('bastion'); if (bs) bastionTop = bs.platform;
     const kp = getModel('keep'); if (kp) keepTop = kp.platform;
-    const ak = getModel('arkkeep'); if (ak) { arkTop = ak.platform; arkH = ak.height; }
+    const ak = getModel('arkkeep'); if (ak) { arkTop = ak.platform; arkH = ak.height; arkWalk = ak.walk || 0; arkFlag = ak.standard || null; setArkLamps(ak.lamps || null); }
   };
   // second-wave building models: syncBuildings swaps each gray box for its model on the next frame (rec.real)
   const machines=enginePool(scene,Inst);
@@ -1518,7 +1518,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const packedLook = UNITS[u.kind].pack && (u.packT > 0 ? u.packTo === false : !!u.packed); // unpacking still shows the wagon, packing still the engine
       const own = state.team && state.team[u.owner] === state.team[PLAYER] ? 0 : 1, um = (packedLook && uModel[u.kind + '@packed']) || (u.lt && uModel[u.kind + '@torch']) || uModel[u.kind];
       let px = r.x, pz = r.y, py = r.h, sy = 1;
-      if (u.tw) { const wb = state.buildings.get(u.tw); if (wb && (wb.type === 'watchtower' || wb.type === 'bastion' || wb.type === 'keep')) { const cx = wb.x + wb.w / 2, cz = wb.y + wb.h / 2, k = wb.type === 'bastion' ? 0.68 : wb.type === 'keep' ? (wb.ark ? 0.7 : 0.55) : 0.5; px = cx + (px - cx) * k; pz = cz + (pz - cz) * k; } } // the balcony is narrower than the 2x2 plot
+      if (u.tw) { const wb = state.buildings.get(u.tw); if (wb && (wb.type === 'watchtower' || wb.type === 'bastion' || wb.type === 'keep')) { const cx = wb.x + wb.w / 2, cz = wb.y + wb.h / 2, k = wb.type === 'bastion' ? 0.68 : wb.type === 'keep' ? (wb.ark ? 0.7 : 0.55) : 0.5; if (wb.ark && arkWalk) { let dx = px - cx, dz = pz - cz; const m = Math.max(Math.abs(dx), Math.abs(dz)); if (m < 1e-3) { const a = u.id * 2.39996; dx = Math.cos(a); dz = Math.sin(a); } const s = arkWalk / Math.max(Math.abs(dx), Math.abs(dz)); px = cx + dx * s; pz = cz + dz * s; } else { px = cx + (px - cx) * k; pz = cz + (pz - cz) * k; } } } // the balcony is narrower than the 2x2 plot
       const an = u.anim, cd = hitStop(u,def,state.time+fraction,Math.max(0,(u.cd||0)-fraction));
       if(an==='walk' && animationTime>0 && !u.tw)vegetation.disturb(px,pz,r.dir,def.mounted||def.siege);
       const foot=Math.floor(r.stride*2);
@@ -2175,7 +2175,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     const burning=plumes.frame(state,camera,clock,lowQ?'Low':profile,projectedHeight);
     siegeView.frame(state,dt,plumes.active);
     atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ,profile,sun,burning);
-    banners.frame(state,dt,cam,lowQ||profile==='Low',keepTop,arkTop);
+    banners.frame(state,dt,cam,lowQ||profile==='Low',keepTop,arkTop,arkFlag);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
     machines.begin(camera,detailMode==='max'?Infinity:projectedHeight*quality.lod,
       detailMode!=='max'&&(lowQ||profile==='Low'));

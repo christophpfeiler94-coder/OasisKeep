@@ -19,6 +19,9 @@ import { precipitation } from './render-precipitation.js';
 import { snowAt } from './snow.js';
 import { settledSnow, roofSnow, snowTint } from './render-snow.js';
 
+// lamp posts of the citadel (keep upgraded to the Ark): at the foot of its stair, not on the keep's 3x3 inside the walls
+let arkLamps = null;
+export function setArkLamps(spots) { arkLamps = spots; }
 const lit = new Set(['market','hovel','keep','barracks','chapel','chaikhana','bathhouse','garden','university',
   'observatory','cathedral','bazaar','kalyan','shahizinda','madrasa','mercpost','stables','reservoir','barracks']);
 const greens = new Set(['palm','palm2','palmcluster','shrub','shrub2','reeds','cattails','grass','drygrass','grassstrip','scrubpatch','teafield','clover']);
@@ -104,6 +107,14 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
       // Road lights go only on a verge, clear of the main walking line.
       if (road && points.some(p=>p.road && (p.x-b.x-.5)**2+(p.z-b.y-.5)**2 < 15)) continue;
       const a = (b.rot || 0)*Math.PI/2, c=Math.cos(a), v=Math.sin(a);
+      if (b.type === 'keep' && b.ark && arkLamps) {
+        for (const [u, z0] of arkLamps) {
+          const x=b.x+b.w*.5+u*c+z0*v, z=b.y+b.h*.5+z0*c-u*v;
+          lamp.put(lamp.next(),x,.014,z,a,1.18,1.18,1.18); glass.put(glass.next(),x,.014,z,a,1.18,1.18,1.18);
+          points.push({x,z,road:false,y:.615*1.18+.016,phase:tileHash(b.id,points.length)*12});
+        }
+        continue;
+      }
       const n = road ? 1 : b.w>2 ? 2 : 1;
       for (let i=0;i<n;i++) {
         const u=(i?-1:1)*(road ? .368:Math.min(b.w*.33,.79)), z0=road ? .364:b.h/2+.076;

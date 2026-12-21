@@ -81,6 +81,7 @@ export function createCivicView(scene, ChunkInst, clock) {
     }
   }
   function fittings(b, stage, work,house) {
+    if (b.type === 'keep' && b.ark) return; // the citadel model is complete: dressing on the keep's 3x3 would stand in its courtyard
     const x = b.x + b.w / 2, z = b.y + b.h / 2, def = BUILDINGS[b.type];
     const fort = def.cat === 'castle', commerce = def.workers || def.cat === 'industry' || b.type === 'market';
     const yaw = (b.rot || 0) * TURN;
