@@ -5,12 +5,16 @@ import { cityWalks, construction, frontage, camelLeg } from './street-life.js';
 import { samplePose, still } from './motion.js';
 import { incline } from './render-poses.js';
 import { tileHash } from './core.js';
+import { getProp } from './render-assets.js';
+import { caravanCamel, skinCamel } from './caravan-camel.js';
 
 const TAU=Math.PI*2;
 const {sin,cos}=Math;
 export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
   const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.83});
   const pools=new Map(), people=cityWalks(), key={};
+  const camelPool=[];
+  let camelGeo,camelCount=0;
   let s,clock,range,low,shown;
   const volume=new THREE.Frustum(), vp=new THREE.Matrix4(), bounds=new THREE.Sphere(), eye=new THREE.Vector3();
   function visible(x,y,z,far=1,r=1.5) {
@@ -53,6 +57,22 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
     const scale=1.17-.045*(id%2), h=height(x,z);
     if (!visible(x,.5,z,.74)) { part('packFar',x,h,z,dir,scale); return; }
     const c=cos(dir), sn=sin(dir), phase=(p.stride/(.46*scale)+id*.29)%1;
+    const model=getProp('caravanCamel');
+    if (model && !low) {
+      camelGeo ??= skinCamel(model.geo);
+      if (camelCount===camelPool.length) {
+        const animal=caravanCamel(camelGeo,model.mat);
+        scene.add(animal.mesh);
+        camelPool.push(animal);
+      }
+      const {mesh,pose}=camelPool[camelCount++];
+      mesh.visible=true;
+      mesh.position.set(x,h,z);
+      mesh.rotation.y=-dir;
+      mesh.scale.setScalar(scale);
+      pose(phase,walk,clock,id);
+      return;
+    }
     const bob=walk ? .011*sin(2*TAU*phase):.003*sin(clock*2.7+id);
     const X=(x0,z0=0)=>x+(c*x0-sn*z0)*scale, Z=(x0,z0=0)=>z+(sn*x0+c*z0)*scale;
     part('pack',x,h+bob*scale,z,dir,scale,0,walk ? .038*sin(phase*TAU):0);
@@ -123,16 +143,20 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
     volume.setFromProjectionMatrix(vp,camera.coordinateSystem);
     eye.copy(camera.position); range=(low?16:31)*lod;
     shown={people:0,builders:0,camels:0};
+    camelCount=0;
     for (const p of pools.values()) p.begin();
     people.frame(s,dt,day,low?1:3,draw);
     builders(state,records);
   }
-  function end() { for (const p of pools.values()) { p.end(); p.mesh.visible=!!p.n; } }
+  function end() {
+    for (const p of pools.values()) { p.end(); p.mesh.visible=!!p.n; }
+    for (let i=camelCount;i<camelPool.length;i++) camelPool[i].mesh.visible=false;
+  }
   function smith(x,h,z,dir,r) {
     const cycle=Math.floor(clock/.9+r.phase*.13+.48);
     if (cycle!==r.hammer && visible(x,h,z,.83)) FX.sparks(x+.24*cos(dir),h+.32,z+.24*sin(dir),6);
     r.hammer=cycle;
   }
   return {begin,end,smith,caravan:o=>people.caravan(o),clear:()=>people.clear(),
-    get activity(){return shown;}, get meshes(){return [...pools.values()].map(p=>p.mesh);} };
+    get activity(){return shown;}, get meshes(){return [...[...pools.values()].map(p=>p.mesh),...camelPool.map(c=>c.mesh)];} };
 }
