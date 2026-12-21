@@ -180,7 +180,7 @@ const UNIT_SPECS = {
   // a carved staff planted beside him at rest and on the walk, raised in his right hand while he whirls (his heal, act = Whirl,
   // one full turn per actT seconds); the robe flares as he turns. box = the model's own bounds (1.0 tall)
   dervish: { file: 'dervish', height: 0.66, human: { box: [[-0.275, 0, -0.16], [0.275, 1.0, 0.16]], walk: 'Walking', act: 'Whirl', actT: 1.2,
-    actAt: [0, 1 / 12, 2 / 12, 3 / 12, 4 / 12, 5 / 12, 6 / 12, 7 / 12, 8 / 12, 9 / 12, 10 / 12, 11 / 12], tool: 'staff', toolScale: 1, lean: 0.03, slide: 0.42 } },
+    actAt: [0, 1 / 12, 2 / 12, 3 / 12, 4 / 12, 5 / 12, 6 / 12, 7 / 12, 8 / 12, 9 / 12, 10 / 12, 11 / 12], tool: 'staff', toolScale: 1, lean: 0.03, slide: 0.3 } },
   hakim: { file: 'hakim', height: 0.6, human: { box: [[-0.4962, 0, -0.19765], [0.4962, 1.7, 0.19765]], walk: 'Walking', act: 'Charged_Spell_Cast', actAt: [0.85, 0.93, 0.3, 0.42, 0.55, 0.7], bare: true } },
   horsearcher: { file: 'horse', mount: { length: 1.0, rig: 'horse', weapon: 'bow' } },
   camelknight: { file: 'camel', mount: { length: 0.9, rig: 'camel', weapon: 'gilded' } },
@@ -682,7 +682,7 @@ function prepareHuman(kind, gltf) {
   // (idle without a clip included) from the rest pose the file loads in
   scene.updateMatrixWorld(true); sk.skeleton.update();
   const whirl=kind==='dervish';
-  const skin=whirl?fitDervish(sk):sk;
+  const fitted=whirl?fitDervish(sk):null,skin=fitted?.skin||sk;
   const hip0 = hips.position.clone(), q0 = new Map(); for (const b of sk.skeleton.bones) q0.set(b, b.quaternion.clone());
   // Meshy-space points -> the quantized mesh space the skinning comes out in (see prepareMount)
   const qb = new THREE.Box3(); for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); qb.expandByPoint(v.applyMatrix4(sk.matrixWorld)); }
@@ -739,6 +739,10 @@ function prepareHuman(kind, gltf) {
       let up,side;
       if(twoHand==='carry'){
         up=new THREE.Vector3(0,1,H.lean||0).normalize();
+        if(fitted){
+          hl.setFromMatrixPosition(bones.RightForeArm.matrixWorld);hl.y+=dy;
+          fitted.grip(pos,dy,up,hl,hr);origin.copy(hr);
+        }
         const lift=(fn?.lift||0)*qs;
         origin.addScaledVector(up,-tool.boundingBox.min.y-(hr.y-qb.min.y-lift)/up.y);
         side=new THREE.Vector3(0,0,1);
@@ -749,6 +753,10 @@ function prepareHuman(kind, gltf) {
       }else if(pole){
         hl.setFromMatrixPosition(bones.RightForeArm.matrixWorld);hl.y+=dy;
         up=hr.clone().sub(hl).normalize();
+        if(fitted){
+          up.set(.025,1,.26).normalize();
+          fitted.grip(pos,dy,up,hl,hr);origin.copy(hr);
+        }
         origin.addScaledVector(up,(H.slide||0)*qs);
         side=new THREE.Vector3(1,0,0).cross(up);
         if(side.lengthSq()<1e-4)side.set(0,0,1);

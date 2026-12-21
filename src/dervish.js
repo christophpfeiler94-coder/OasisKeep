@@ -79,7 +79,45 @@ export function fitDervish(mesh){
       set(i,'Spine2',side+'Arm',smooth(.067,.142,ax));
     }else weights.setXYZW(i,w.getX(i),w.getY(i),w.getZ(i),w.getW(i));
   }
-  return sk;
+  return {skin:sk,grip:staffGrip(rest,group,mesh.skeleton.bones[ids.RightHand])};
+}
+
+// The source hand is open, with no finger rig. Use the spread across
+// the knuckles for the shaft axis. Bend the fingertips around the haft
+// and keep the thumb on the other side. The bracelet stays on the wrist.
+function staffGrip(rest,group,hand){
+  const wrist=new Vector3().setFromMatrixPosition(hand.matrixWorld);
+  const along=new Vector3(-.59,-.76,.268).normalize();
+  const thick=along.clone().cross(new Vector3(-.75,.65,.29)).normalize();
+  const across=thick.clone().cross(along);
+  const palm=[],reach=.056,radius=.020;
+  for(let i=0;i<rest.length;i++){
+    if(group[i]!==2||rest[i].x>0)continue;
+    const d=rest[i].clone().sub(wrist),s=d.dot(along);
+    if(s<=.033)continue;
+    const a=d.dot(across),depth=d.dot(thick);
+    // Keep the hanging tassel and its knot separate from the fingers.
+    if(a<-.021||depth>.025)continue;
+    const angle=Math.max(0,s-reach)/radius;
+    const thumb=smooth(.013,.029,a)*smooth(.011,-.007,depth);
+    const r=radius+depth+.005;
+    const x=Math.min(s,reach)+Math.sin(angle)*r;
+    const z=Math.cos(angle)*r-radius;
+    palm.push({i,x:x*(1-thumb)+(.042+depth*.36)*thumb,
+      y:a,z:z*(1-thumb)+(.037-.85*s)*thumb,blend:smooth(.033,.06,s)});
+  }
+  return (pos,dy,shaft,elbow,grip)=>{
+    wrist.setFromMatrixPosition(hand.matrixWorld);wrist.y+=dy;
+    const forward=wrist.clone().sub(elbow);
+    forward.addScaledVector(shaft,-forward.dot(shaft)).normalize();
+    const out=forward.clone().cross(shaft);
+    grip.copy(wrist).addScaledVector(forward,reach).addScaledVector(out,-radius);
+    const point=new Vector3(),target=new Vector3();
+    for(const {i,x,y,z,blend} of palm){
+      target.copy(wrist).addScaledVector(forward,x).addScaledVector(shaft,y).addScaledVector(out,z);
+      point.fromArray(pos,i*3).lerp(target,blend).toArray(pos,i*3);
+    }
+  };
 }
 
 // The original root track crosses the quaternion seam at the half turn.

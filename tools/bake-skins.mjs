@@ -13,7 +13,10 @@ import { robe } from './robe-cloth.mjs';
 // through the sampler, even from a directory with the expected name.
 const originals={
   engineer:'1cb503cf2c725536c64f911af6e4a6f0d94a2176256207740242453c01180d7a',
-  hakim:'5bd5968c2f8a77507761b8fad7bd5c609f6ce5c4bd7727aa7e5fcc0b65836a09'
+  hakim:'5bd5968c2f8a77507761b8fad7bd5c609f6ce5c4bd7727aa7e5fcc0b65836a09',
+  dervish:'137c7c4e8ec3227c4ec0f888001cd7f4ecefd1e7fb97008cdac034369d2d0722',
+  horse:'8f563738aa7c83b1f0b2a92015d474e6f3a49c318576adfa5d61fd4e09dfbbce',
+  camel:'614e16608e2d8ff3487498405d51ffc0d0728d1d08d387aa49c86c2fae6a3392'
 };
 const [folder,...only]=process.argv.slice(2);
 if(!folder)throw Error('Provide the original model directory');
@@ -34,7 +37,7 @@ async function transfer(kind,{position,uv,indices,albedo},{chart,ix}){
     const a=3*(j*size+i),b=a+size*3;
     for(let k=0;k<3;k++)out[k]=(src[a+k]*(1-u)+src[a+k+3]*u)*(1-v)+(src[b+k]*(1-u)+src[b+k+3]*u)*v;
   }
-  const paint=kind==='engineer'||kind==='hakim';
+  const paint=kind!=='dervish';
   const rgb=[0,0,0];
   for(let f=0;f<ix.length;f+=3){
     const a=ix[f]*2,b=ix[f+1]*2,c=ix[f+2]*2;
