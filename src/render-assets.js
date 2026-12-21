@@ -1090,11 +1090,16 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
     }
     return ok&&!!models[type];
   };
+  const caravanJob=parseModule(loader,baseUrl+'caravan-camel.js',g=>{
+    const mesh=g.scene.getObjectByProperty('isMesh',true);
+    if (!mesh?.isMesh) throw Error('Missing caravan camel mesh');
+    props.caravanCamel={geo:mesh.geometry,mat:mesh.material};
+  },'caravan camel');
   const propJob=n=>parseModule(loader,baseUrl+PROP_SPECS[n].file+'.js',g=>prepareProp(n,g),n);
   const carryJob=n=>parseModule(loader,baseUrl+CARRY_GLB[n].file+'.js',g=>{carryGlb[n]=g;},CARRY_GLB[n].file);
   const jobs = Object.keys(SPECS).filter((t) => FIRST_WAVE.has(t)).map((type) => parseModule(loader, baseUrl + SPECS[type].file + '.js', (g) => prepare(type, g), type))
     .concat([...FIRST_UNITS].map(unitJob))
-    .concat(loadPlants(baseUrl),loadSurfaces(),loadJoinery())
+    .concat(loadPlants(baseUrl),loadSurfaces(),loadJoinery(),caravanJob)
     .concat(prepareWorkshop(propJob,carryJob),loadInlay())
     .concat(Object.keys(PROP_SPECS).filter(n=>!replacements.includes(n)).map(propJob));
   const unitsIn = () => { // the second wave: every other unit, and what is put together from them
