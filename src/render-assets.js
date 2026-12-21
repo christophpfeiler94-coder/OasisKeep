@@ -1,4 +1,5 @@
 import { loadJoinery } from './render-joinery.js';
+import { fitDervish,whirlAngle } from './dervish.js';
 import { fitHandle, smithStrike, smithWork } from './polearm.js';
 import { loadForge,toolMesh } from './forge.js';
 import { pushGrip,gripTarget } from './siege-crew.js';
@@ -680,6 +681,8 @@ function prepareHuman(kind, gltf) {
   // no skeleton.pose(): Meshy/Mixamo rigs bind ~15% larger than the rest pose their clips animate from, so bake everything
   // (idle without a clip included) from the rest pose the file loads in
   scene.updateMatrixWorld(true); sk.skeleton.update();
+  const whirl=kind==='dervish';
+  const skin=whirl?fitDervish(sk):sk;
   const hip0 = hips.position.clone(), q0 = new Map(); for (const b of sk.skeleton.bones) q0.set(b, b.quaternion.clone());
   // Meshy-space points -> the quantized mesh space the skinning comes out in (see prepareMount)
   const qb = new THREE.Box3(); for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); qb.expandByPoint(v.applyMatrix4(sk.matrixWorld)); }
@@ -726,7 +729,7 @@ function prepareHuman(kind, gltf) {
     if (fn) fn();
     scene.updateMatrixWorld(true); sk.skeleton.update();
     const pos = new Float32Array(N * 3);
-    for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); v.applyMatrix4(sk.matrixWorld); pos.set([v.x, v.y, v.z], i * 3); }
+    for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); skin.applyBoneTransform(i, v); v.applyMatrix4(sk.matrixWorld); pos.set([v.x, v.y, v.z], i * 3); }
     let dy = 0; // polearm men have no idle clip to match the walk's hip height: stand every frame on its lowest foot
     if (pole || H.bare) { let lo = Infinity; for (let i = 0; i < n; i++) lo = Math.min(lo, pos[i * 3 + 1]); dy = qb.min.y - lo; for (let i = 0; i < n; i++) pos[i * 3 + 1] += dy; }
     let contact;
@@ -778,7 +781,11 @@ function prepareHuman(kind, gltf) {
     raw = { idle: bake(idleC, 0, idleFn, 'carry') };
     if (walkC) for (let i = 0; i < 8; i++) { const f = () => carryArm(); f.lift = 0.04; raw['walk' + i] = bake(walkC, (walkC.duration * i) / 8, f, 'carry'); }
     const actC = H.act && clip(H.act);
-    if (actC) H.actAt.forEach((f, i) => { raw['attack' + i] = bake(actC, actC.duration * f, null, true); }); // a staff carrier's act from its clip, the staff raised along the forearm
+    if (actC) H.actAt.forEach((f,i)=>{
+      const pose=bake(actC,actC.duration*f,whirl?()=>hips.quaternion.copy(q0.get(hips)):null,true);
+      if(whirl)pose.userData.turn=whirlAngle(f,1);
+      raw['attack'+i]=pose;
+    });
     const P = (x, y, z) => new THREE.Vector3(x, y, z);
     if (!actC)
     // the attack, posed: frame 0 is the moment of the hit (render.js plays the set once per cooldown from the blow) —
