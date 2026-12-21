@@ -260,3 +260,39 @@ engineer triangles and 9,084 healer triangles, excluding attached gear.
   shows both sides and the rear under neutral daylight. The healer’s
   raised sleeves still stretch during the deepest overhead cast. The
   UV report for a relaxed pose is not a bound for animated poses.
+
+## Dervish and mounted troops
+
+The same bake accepts `dervish horse camel` as additional names in both
+the extraction loop and the final command above. These refer to the
+whirling healer, horse archer and camel knight. The civilian caravan
+camel has its own mesh. Start with the pinned files on every run. Do
+not use fresh output as input. The new charts share the original face
+artwork and cloth, with fabric colour repairs on the cloak and legs.
+
+The table compares the prepared near meshes against the first audit
+after the crew repair. Each value is the percentage of textured surface
+with over 8:1 directional stretch. The peak includes all sampled poses
+and the distance mesh. Changes to paint alone cannot lower these values.
+
+| Figure | Idle before | Idle after | Peak before | Peak after |
+| --- | ---: | ---: | ---: | ---: |
+| Dervish | 1.631 | 0.015 | 12.866 | 0.942 |
+| Horse archer | 0.620 | 0.005 | 0.874 | 0.069 |
+| Camel knight | 0.728 | 0.019 | 0.954 | 0.352 |
+
+The dervish’s source clip reverses near the half turn. The renderer
+takes rotation out of the stored poses and rotates the instance once
+per 1.2 seconds. This keeps the staff moving in an arc between keys.
+The feet and sleeves are separated from the skirt and waist by tracing
+connected surfaces in the rest pose. A temporary copy holds the corrected
+weights for the frame bake. The original skeleton and source weights
+remain available. The fingers curl as a group around the staff.
+
+- `node --test tests/dervish.test.mjs tests/crew-skins.test.mjs` checks
+  the two turns, contact with both sides of the staff, the animated
+  skin and the archived geometry, weights and clips.
+- `npm run test:crew` also checks the mounted keys, the dervish and the
+  actual instance heading between whirl keys.
+- `npm run audit:models -- artifacts/riders --only=dervish,horsearcher,camelknight --views=front,back,rear,front-attack0,front-attack7,front-walk3,far`
+  renders the poses using the same rotations as the game.

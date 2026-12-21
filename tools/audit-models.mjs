@@ -204,7 +204,9 @@ try{
       const geo=m.frames?.[frame]||((play||far)&&m.lo?(far?m.lo:m.mid||m.lo):m.geo);
       const mat=((far||play&&!m.mid)&&m.distant)?m.distant:m.mat;
       item.clear();
-      item.add(new T.Mesh(geo,mat));
+      const figure=new T.Mesh(geo,mat);
+      figure.rotation.y=geo.userData.turn||0;
+      item.add(figure);
       for(const p of m.parts||[]){
         if(far&&p.combinedFar)continue;
         const part=new T.Mesh((play?p.lods?.[1]:far?p.lods?.[2]:null)||p.geo,(far&&p.farMat?.[0])||p.mat?.[0]||mat);

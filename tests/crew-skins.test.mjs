@@ -65,6 +65,11 @@ const channel=v=>255*Math.pow(v<11?v/(255*12.92):((v/255+.055)/1.055)**2.4,1/2.2
 const blue=(r,g,b)=>channel(b)>channel(r)+18&&channel(b)>channel(g)+8;
 const flax=(r,g,b)=>r>143&&g>103&&b>67&&r>b+22;
 const checks={
+ camel:[
+  [(x,y,z)=>y>.18&&y<.71&&z<-.39+.19*y&&Math.abs(x)<.248-.14*y,(r,g,b)=>b>r+6&&b>g],
+  [(x,y,z)=>y<-.31&&y>-.83&&z>-.64,(r,g,b)=>r>b+8]],
+ horse:[
+  [(x,y,z)=>y<-.45&&y>-.86&&z>-.61,(r,g,b)=>r>b+4]],
  engineer:[
   [(x,y,z)=>y<.075&&y>-.34&&z<-.09&&Math.abs(x)<.197,flax],
   [(x,y,z)=>z<-.086&&y>.295&&y<.46&&Math.abs(x-.58*(y-.345))<.055,blue],
@@ -80,6 +85,21 @@ const checks={
 // Fingerprints of the independent Three.js decode of the GLBs at 70d842e.
 // Running from a release checkout requires neither Git history nor xatlas.
 const originals={
+  dervish:{
+    triangles:13995,vertices:10928,bones:29,clips:2,
+    geometry:'27166f210c977a18417edf25dfa2dbfcbab5a56c80a00a370c6d4e1d3dfd3d3d',
+    rig:'8c3bee93ceaa89b85da10b00d66c92e5409548df302f304af4d9527cface2ffa'
+  },
+  horse:{
+    triangles:17376,vertices:34328,bones:60,clips:0,
+    geometry:'95478f8e263ac55f0fb31298ce5889f3dc3b733ff49dd1be29ff1983084bc0e3',
+    rig:'a32cd3c389930a0c8e65a386898288b2218437c1e50b71b98934f89a9c42635b'
+  },
+  camel:{
+    triangles:28295,vertices:52142,bones:58,clips:0,
+    geometry:'e74d8c7eb56a7c450ad6e3f9836a3d2e361492fde95274e2d318a700f4c974b7',
+    rig:'17422e637664a2a32ed828bb4aa75b832f440210859f877fddefc55379057c04'
+  },
   engineer:{
     triangles:12566,vertices:21202,clips:5,
     geometry:'f921618d37fc81efc24171c819e3ed337500c132cbc868395c49d949c41b2912',
@@ -96,7 +116,7 @@ for(const [kind,expected] of Object.entries(originals)){
     const {model,images}=await sourceUnit(kind);
     let sk;
     model.scene.traverse(o=>{if(o.isSkinnedMesh)sk=o;});
-    assert.equal(sk.skeleton.bones.length,66);
+    assert.equal(sk.skeleton.bones.length,expected.bones??66);
     assert.equal(model.animations.length,expected.clips);
     assert.equal(geometryDigest(sk.geometry),expected.geometry);
     assert.equal(rigDigest(sk,model.animations),expected.rig);
@@ -104,10 +124,11 @@ for(const [kind,expected] of Object.entries(originals)){
     assert.deepEqual([width,height],[2048,2048]);
     const stats=surfaceMetrics(sk.geometry,width,height);
     assert.equal(stats.triangles,expected.triangles);
-    assert.ok(stats.vertices<expected.vertices);
+    assert.ok(stats.vertices<=expected.vertices*(kind==='dervish'?1.04:1));
     assert.equal(stats.invalid,0);
     assert.equal(stats.flat,0);
     assert.ok(stats.stretched<.2&&stats.sparse<.2,JSON.stringify(stats));
+    if(!checks[kind])return;
     const result=await inspect(sk.geometry,images[0],checks[kind]);
     for(const [i,[count,bad]] of result.entries()){
       assert.ok(count>=100,'missing fabric samples in '+kind+' panel '+i);

@@ -11,6 +11,7 @@ import { fitPart } from './precincts.js';
 import { loadSurfaces } from './render-surfaces.js';
 import { loadInlay } from './render-workshop.js';
 import { bridgeLevel,span,approach } from './crossing.js';
+import { whirlAngle } from './dervish.js';
 import { armour } from './armour.js';
 import { groundFrame, footCode, wheelAngles, duneHeight, seatAt } from './grounding.js';
 import { crests, standards } from './regalia.js';
@@ -1468,7 +1469,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     const rec = uRecs.get(e.id);
     if (fallen.length >= 72) fallen.shift();
     fallen.push({ x: rec?.x ?? e.x, y: rec?.y ?? e.y, height: rec?.h, kind: e.kind,
-      dir: rec?.dir ?? e.dir ?? 0, owner: e.owner, at: clock, mounted: !!def.mounted, regiment:rec?.regiment,
+      dir: rec?.poseDir ?? rec?.dir ?? e.dir ?? 0, owner: e.owner, at: clock, mounted: !!def.mounted, regiment:rec?.regiment,
       pose: rec?.f || 'idle', hit: e.hitDir ?? e.dir ?? 0, spin: (e.id & 1 ? 1 : -1), surrender: e.type === 'surrender' });
   }
   function drawFallen(state) {
@@ -1547,10 +1548,12 @@ export function createRenderer(canvas,forceWebGL=false) {
       const vehicle=def.mounted||def.siege;
       const graded=!u.tw && !u.wl && !u.floorH && support<=.001 &&
         (state.map.rise || targetH>0) && Math.abs(r.h-targetH)<.22;
+      const spin=def.whirl && um?.attackT && an==='attack' && !declined('anims',u.kind+'.attack');
+      const poseDir=spin?r.dir-whirlAngle(Math.max(0,def.cd-cd),um.attackT):r.dir;
       let pitch=0,roll=0,plant=0;
       if(graded)py=r.h=duneH(px,pz);
       if(near && graded){
-        groundFrame(footing,duneH,px,pz,r.dir,def.siege?.58:def.mounted?.37:.18);
+        groundFrame(footing,duneH,px,pz,poseDir,def.siege?.58:def.mounted?.37:.18);
         if(vehicle){
           wheelAngles(footing,footing.along,footing.across);
           pitch=footing.pitch;roll=footing.roll;
@@ -1606,10 +1609,10 @@ export function createRenderer(canvas,forceWebGL=false) {
         }
         const f = key.from;
         const breath = an === 'idle' && !def.siege && !def.mounted ? .006 * Math.sin(clock * 3.1 + r.phase) : 0;
-        drawKey(um, key, own, px, py, pz, r.dir, US, motion.twist, 0, motion.lean+pitch, roll, def.big || def.siege ? 0 : rank, breath,u.regiment,plant,u.carrying?loadPoint:null);
+        drawKey(um, key, own, px, py, pz, poseDir, US, motion.twist, 0, motion.lean+pitch, roll, def.big || def.siege ? 0 : rank, breath,u.regiment,plant,u.carrying?loadPoint:null);
         r.regiment=u.regiment;
         if (def.siege) drawCrew(u, r, px, py, pz, own, an,near && graded);
-        r.f = f;
+        r.f = f; r.poseDir=poseDir;
         if (um.rider) { // the rider sits on the saddle and shoots / swings from it
           const rd = um.rider, sx = um.mount.seatX * US;
           if (an === 'attack') strikePose(riderKey, u.kind, rd.attack, cd, def.cd);

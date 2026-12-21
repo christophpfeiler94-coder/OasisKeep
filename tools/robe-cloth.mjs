@@ -27,6 +27,27 @@ function panel(kind,x,y,z,r,g,b){
   const yarn=thread(36*a/tau+.8*y)*thread(87*v);
   const fold=thread(13*a/tau+y*.32)+.37*thread(27*a/tau-.3*y);
   const noise=thread(217*x+11*y)*thread(175*y-29*z);
+  if(kind==='horse'||kind==='camel'){
+    // Amber slivers in the knight's dark cloak came from the flanks of
+    // the camel. Work behind the saddle and above the embroidered edge.
+    const camel=kind==='camel';
+    if(camel&&y>.163&&y<.741&&z<-.38+.19*y&&ax<.266-.14*y){
+      const dye=smooth(-4,14,b-r);
+      const silk=1+.101*thread(19*x+1.6*y)+.06*thread(33*x+3*z)+.045*noise;
+      const shade=mix(.72,1.08,smooth(-.562,-.29,z));
+      return [23,31,57].map((c,i)=>mix(c*shade*silk,[r,g,b][i],dye*.87));
+    }
+    // A few polygons on the legs picked up the harness. Keep the
+    // tail, hooves and the subtle darker hair around the knees.
+    const leg=camel?y<-.282&&y>-.907&&z>-.678:y<-.39&&y>-.896&&z>-.632;
+    if(leg){
+      const ink=Math.max(smooth(-10,6,b-r),smooth(camel?114:69,37,r),
+        camel?0:smooth(43,76,r-b)*smooth(-.66,-.74,y));
+      const coat=camel?[205,154,103]:[178,154,131];
+      const fur=1+.067*noise+.04*thread(67*x+13*y)*thread(63*z+13*y)+.028*fold;
+      return [r,g,b].map((c,i)=>mix(c,coat[i]*fur,ink));
+    }
+  }
   if(kind==='engineer'){
     // The gold piping follows both edges of the diagonal strap. Work
     // inside it, leaving the edge, front emblem and tassels alone.
