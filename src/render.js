@@ -619,7 +619,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const kind in UNITS) {
       const um = getUnitModel(kind); if (!um || uModel[kind]) continue;
       if(um.gear){uModel[kind]={gear:um.gear,n:[]};continue;}
-      const fr = { sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], armour(um.mat[o]), 64, { cast: true, receive: true }));
+      const fr = { sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, howdah: um.howdah || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], armour(um.mat[o]), 64, { cast: true, receive: true }));
       uModel[kind] = fr;
       const rm = um.mount && getUnitModel(kind + '@rider'); // mounted kinds: the soldier riding it, drawn on the saddle
       if (rm) { const rr = { attack: rm.attack, n: Object.keys(rm.frames) }; for (const f in rm.frames) rr[f] = [0, 1].map((o) => new Inst(scene, rm.frames[f], rm.mat[o], 64, { cast: true })); fr.mount = um.mount; uModel[kind + '@rider'] = rr; fr.rider = rr; }
@@ -1229,8 +1229,9 @@ export function createRenderer(canvas,forceWebGL=false) {
   rallyLine.visible = false; scene.add(rallyLine);
   const US = 1.3; // unit model scale (readability at RTS zoom)
   const BIG = { ram: 1.25, siegetower: 1.75, trebuchet: 1.55, warelephant: 1.85 };
-  // the war elephant's howdah (model units: along the body, across it; floor height): where its archers stand
-  const HOWDAH_SEATS = [[-0.07, 0.15], [-0.07, -0.15], [-0.38, 0]], HOWDAH_Y = 0.8; // at the railing, clear of the canopy
+  // the war elephant's howdah: render-assets carries its seats (model units) through every pose frame of the rigged
+  // elephant (um.howdah); these fixed ones (along the body, across it; floor height) only serve a model without them
+  const HOWDAH_SEATS = [[-0.15, -0.04], [-0.15, 0.08], [-0.25, 0.02]], HOWDAH_Y = 0.905;
   const MARK = { warelephant: 2.4 }; // big beasts still get a ground mark, scaled up // big engines: health bar height, wide ring, no ground disc, easier to click
   // trebuchet beam frames (render-assets TREB): fire 0-3 as the boulder leaves, settle 4-5, rest, then wind back 6-9 and wait cocked
   const trebFrame = (seq, since, cd) => since < 0 ? 'idle' : since < 0.32 ? seq[Math.min(3, Math.floor(since / 0.32 * 4))] : since < 0.9 ? seq[4 + Math.min(1, Math.floor((since - 0.32) / 0.58 * 2))]
@@ -1623,16 +1624,23 @@ export function createRenderer(canvas,forceWebGL=false) {
           drawKey(rd,riderKey,own,seat.x,seat.y,seat.z,r.dir,US,0,0,pitch*.45,roll*.45);
         }
         if (u.howdah && uModel.archer) { // archers in the war elephant's howdah: stand on its floor, turn and loose at their target
-          const am = uModel.archer, snap = (um.snap && um.snap[f]) || 0, k = US * 0.72;
+          const am = uModel.archer, snap = (um.snap && um.snap[f]) || 0, k = US * 0.68; // a head under the dome
           const riders = state.mil.howdah?.[u.id]?.riders;
+          // the seats of the two frames being blended, placed with the elephant's own heading, slope and lean (drawKey above)
+          const deck = um.howdah, from = (deck?.[f] || deck?.idle)?.seats, to = deck?.[key.to]?.seats || from, mix = key.mix || 0;
+          const lean = motion.lean + pitch + (deck ? (deck[f] || deck.idle).tilt * (1 - mix) + (deck[key.to] || deck[f] || deck.idle).tilt * mix : 0);
           for (let j = 0; j < Math.min(HOWDAH_SEATS.length, u.howdah); j++) {
-            const [ox, oz] = HOWDAH_SEATS[j];
-            seatAt(seat,ox*US,(HOWDAH_Y+snap)*US,oz*US,px,py,pz,r.dir,pitch,roll);
+            let ox, oy, oz;
+            if (from) { const o = j * 3; ox = from[o] + (to[o] - from[o]) * mix; oy = from[o + 1] + (to[o + 1] - from[o + 1]) * mix; oz = from[o + 2] + (to[o + 2] - from[o + 2]) * mix; }
+            else { [ox, oz] = HOWDAH_SEATS[j]; oy = HOWDAH_Y + snap; }
+            seatAt(seat,ox*US,oy*US,oz*US,px,py,pz,poseDir,motion.lean+pitch,roll);
             const rider = riders?.[j], shooting = rider && state.time - (rider.shotAt ?? -9) < UNITS.archer.cd;
             const aim = shooting ? rider.aim : r.dir;
             if (shooting) strikePose(riderKey, 'archer', am.attack, rider.cd - fraction, UNITS.archer.cd);
             else still(riderKey);
-            drawKey(am,riderKey,own,seat.x,seat.y,seat.z,aim,k);
+            // tilt each archer with the floor: the elephant's pitch and roll, turned into the archer's own facing
+            const turn = aim - poseDir, c = Math.cos(turn), sn = Math.sin(turn);
+            drawKey(am,riderKey,own,seat.x,seat.y,seat.z,aim,k,0,0,lean*c-roll*sn,lean*sn+roll*c);
           }
         }
       } else {
@@ -1874,7 +1882,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           const shooter = state.units.get(e.source);
           if (!aKind[i] && shooter) {
             const seat = HOWDAH_SEATS[e.seat];
-            const h = seat ? HOWDAH_Y + 0.35 : shooter.kind === 'horsearcher' ? 0.78 : 0.48;
+            const h = seat ? HOWDAH_Y + 0.31 : shooter.kind === 'horsearcher' ? 0.78 : 0.48;
             aFrom[i * 3 + 1] = unitH(state, shooter) + h * US;
             if (seat) {
               const c = Math.cos(shooter.dir), s = Math.sin(shooter.dir);
