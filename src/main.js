@@ -1,4 +1,5 @@
 import { interfaceScale } from './ui-scale.js';
+import { interfaceStyle } from './ui-style.js';
 import { photoMode } from './ui-photo.js';
 // Bootstrap + game loop. Render agent.
 import { isKey, norm, paintKeys, fillKeys } from './keys.js';
@@ -172,6 +173,7 @@ async function boot() {
   let acc = 0;
   app.net = createNet(app);
   interfaceScale();
+  interfaceStyle();
   R.setSound(app.audio);
   app.ui = createUI(app);
   app.input = attachInput(app, canvas);
