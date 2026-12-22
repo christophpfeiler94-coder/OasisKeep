@@ -4,6 +4,7 @@ import { Fn, uniform, attribute, varying, texture, float, vec2, vec3, vec4, uv,
 import { MAP_W, MAP_H } from './defs.js';
 import { tileHash } from './core.js';
 import { precipitationMap } from './snow.js';
+import { windWay } from './light-field.js';
 
 // One quad buffer for both kinds of precipitation. Particle positions are
 // evaluated on the GPU. Wrapping a world grid around the camera keeps
@@ -31,8 +32,8 @@ export function precipitation(scene,heights){
     const speed=mix(r.x.mul(3.1).add(9.2),variant.mul(.74).add(.82),snow);
     const fall=r.z.add(time.mul(speed).div(10)).fract();
     const h=fall.oneMinus().mul(10);
-    const breeze=vec2(time.mul(.55).add(sin(a).mul(.21)),time.mul(.21).add(cos(a.mul(.76)).mul(.27)));
-    const motion=mix(vec2(time.mul(1.7),time.mul(.53)),breeze,snow);
+    const breeze=windWay.mul(time.mul(.59)).add(vec2(sin(a).mul(.21),cos(a.mul(.76)).mul(.27)));
+    const motion=mix(windWay.mul(time.mul(1.78)),breeze,snow);
     const offset=r.xy.add(motion.sub(centre).div(span)).add(.5).fract().sub(.5);
     const xz=offset.mul(span).add(centre);
     const sample=texture(roof,xz.div(vec2(MAP_W,MAP_H))).level(0).r.mul(255/32);

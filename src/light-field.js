@@ -47,6 +47,8 @@ export const impressions=Fn(([p,fine])=>{
 });
 export const lanternPower=uniform(0);
 export const windForce=uniform(1);
+// The way the map's one wind blows (dunes.js), a unit vector over the ground.
+export const windWay=uniform(new THREE.Vector2(.84,-.54));
 export const daylight=uniform(1);
 export const irradiancePower=uniform(0);
 const bounceTint=uniform(new THREE.Color(1,1,1));
