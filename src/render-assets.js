@@ -120,7 +120,9 @@ const SPECS = {
   teafarm:    { file: 'teafarm', fit: 1.96 },  // tea grower's hut in the middle 2x2; the tea rows around it are drawn by render.js
   chaikhana:  { file: 'chaikhana', fit: 3.92, yaw: Math.PI / 2 }, // turned so the open pavilion faces the default camera
   wheatfarm:  { file: 'wheatfarm', fit: 1.96 }, // farmhouse in the middle 2x2 of its 4x4 plot; the wheat fields around it are drawn by render.js
-  fishinghut: { file: 'fishinghut', fit: 1.96, parts: [{ node: 'boat', pivot: [-0.025, 0.07, 0.318], axis: [1, 0, 0], motion: 'bob', amp: 0.05, speed: 1.1 }] },
+  // Built and baked in code (tools/fishinghut/): modelled at 10 units a tile on its own origin, front row over the lake.
+  // The boat rocks about its keel line at the water's surface (axis = where the bow points); smoke rises from the oven.
+  fishinghut: { file: 'fishinghut', fit: 1.96, origin: true, smoke: [[7.0, 5.0, -7.1, 'smoke']], parts: [{ node: 'boat', pivot: [3.4, 0.16, 5.5], axis: [0.3907, 0, 0.9205], motion: 'bob', amp: 0.05, speed: 1.1 }] },
   // parts: moving pieces cut out by tools/split-parts.mjs (see PIPELINE.md). pivot/axis are in the GLB's world space.
   // motion: spin (turns while staffed) · swing/ring (bell) · sway (hanging things) · bob (boat on water) · slide (cart on rails)
   mill:       { file: 'mill', fit: 1.96, parts: [{ node: 'sails', pivot: [0.0092, 0.6601, 0.1654], axis: [-0.1723, 0.0747, 0.9822], motion: 'spin', speed: 1.2 }] },
@@ -186,6 +188,13 @@ const UNIT_SPECS = {
   // the heavy two-handed swing is his attack, the shaft along the forearms and the axe blade leading the cut
   halberdier: { file: 'halberdier', height: 0.65, human: { box: [[-0.44748, 0, -0.19165], [0.44748, 1.7, 0.19165]], walk: 'Walking', attack: 'Heavy_Hammer_Swing',
     attackAt: [0.42, 0.52, 0.6, 0.66, 0.72, 0.78, 0.84, 0.92], tool: 'halberd', toolScale: 1.7, lean: 0.04 } },
+  // The Immortal, built in code (tools/immortal/): pose frames with his spear, wicker shield, quiver and scale corslet already in
+  // them. authored = placed by the file itself (feet at 0, the man 1.0 tall), so a long spear neither shrinks nor shifts him.
+  // guard0 is the shield wall, knees bent behind a grounded shield (render.js)
+  immortal: { file: 'immortal', height: 0.66, authored: true },
+  // the war drummer, built the same way (tools/drummer/): drum, straps and mallets are part of his frames. work0-7 is one bar of
+  // the march, a stroke on every second frame (render.js plays it on the simulation's own clock, DRUM.beat)
+  drummer: { file: 'drummer', height: 0.64, authored: true },
   // Meshy hakim (Chris rigged it): a field healer, no weapon; his heal is the charged spell cast (render plays it as his 'attack' set)
   // Tripo Sufi dervish (Claude rigged it in Blender with Mixamo bone names and four skirt bones; clips 'Walking' and 'Whirl'):
   // a carved staff planted beside him at rest and on the walk, raised in his right hand while he whirls (his heal, act = Whirl,
@@ -1090,7 +1099,8 @@ function prepareUnit(kind, gltf) {
   const idle = raw.idle; if (!idle) throw new Error('no idle frame');
   idle.computeBoundingBox();
   const bb=bodyBox?bodyBox.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI/2)):idle.boundingBox.clone();
-  const ctr = bb.getCenter(new THREE.Vector3()), k = spec.length ? spec.length / (bb.max.x - bb.min.x) : spec.height / (bb.max.y - bb.min.y);
+  const ctr = bb.getCenter(new THREE.Vector3()), k = spec.authored ? spec.height : spec.length ? spec.length / (bb.max.x - bb.min.x) : spec.height / (bb.max.y - bb.min.y);
+  if (spec.authored) { ctr.set(0, 0, 0); bb.min.y = 0; idle.userData.crownWidth = 0.1; } // sockets.js: the spear tip beside him is not his helmet
   const frames = {}, done = new Set();
   for (const f in raw) {
     const g = raw[f]; if (done.has(g)) continue; done.add(g);
@@ -1147,6 +1157,15 @@ export function modelStats(){
   return {...stream.stats(),ready:Object.keys(models),units:Object.keys(units)};
 }
 let secondWave=Promise.resolve();
+// Units few battles see are not part of the start-up download. The renderer asks for them when a keep becomes the Ark Citadel,
+// (a barracks for the drummer), or when it first meets one on the map: kind -> the unit drawn if the file fails
+const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish' };
+const lateJobs = new Map(); let loadLate = null;
+export function wantUnit(kind) {
+  if (!loadLate || units[kind] || !Object.hasOwn(LATE_UNITS, kind)) return lateJobs.get(kind);
+  if (!lateJobs.has(kind)) { const job = loadLate(kind); lateJobs.set(kind, job); secondWave = Promise.all([secondWave, job]); }
+  return lateJobs.get(kind);
+}
 // A still capture must not freeze a placeholder into a 4K photograph.
 export async function finishBuildings(records,includeEngines=true){
   const kinds=new Set();
@@ -1275,8 +1294,15 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
     try { snapToGround(); } catch (e) { console.warn('ground snap', e); }
     stream.connect(buildingJob);
     secondWave=new Promise(resolve=>setTimeout(resolve,0)).then(()=>
-      Promise.all(Object.keys(UNIT_SPECS).filter(k=>!FIRST_UNITS.has(k)).map(unitJob))
-    ).then(unitsIn);
+      Promise.all(Object.keys(UNIT_SPECS).filter(k=>!FIRST_UNITS.has(k)&&!Object.hasOwn(LATE_UNITS,k)).map(unitJob))
+    ).then(unitsIn).then(()=>{
+      loadLate=async kind=>{
+        await unitJob(kind);
+        units[kind]||=units[LATE_UNITS[kind]];
+        try {snapToGround();} catch(e){console.warn('ground snap',e);}
+        if(onUnits)onUnits();
+      };
+    });
     return ready;
   });
 }

@@ -1,6 +1,7 @@
 """Bake a Blender collection into game form: one 4K atlas (albedo x soft occlusion, tangent normals), one material.
   python3 tools/bake-building.py <file.blend> <collection> <name> <outdir> [resolution]
 Objects with a custom property `node` become separate nodes of that name (moving parts), all others the node <name>.
+PACK=1 repacks many small charts more tightly.
 Faces nothing can see are dropped, so they cost neither triangles nor atlas. Vegetation shares small wrapped tiles."""
 import bpy, bmesh, math, os, sys, time, random
 import numpy as np, cv2
@@ -23,13 +24,13 @@ G = bpy.context.active_object; me = G.data
 # ---- drop what can't be seen
 bm = bmesh.new(); bm.from_mesh(me); bvh = BVHTree.FromBMesh(bm); random.seed(1)
 STEP = max(G.dimensions) / 50; dirs = []
-for i in range(56):
-    z = 1 - 1.02 * (i + .5) / 56; r = math.sqrt(max(0, 1 - z * z)); a = i * 2.399963; dirs.append(Vector((r * math.cos(a), r * math.sin(a), max(z, .01))).normalized())
+for i in range(180):
+    z = 1 - 1.02 * (i + .5) / 180; r = math.sqrt(max(0, 1 - z * z)); a = i * 2.399963; dirs.append(Vector((r * math.cos(a), r * math.sin(a), max(z, .01))).normalized())
 def seen(f):
-    n = f.normal; c = f.calc_center_median(); pts = [c]; k = len(f.verts)       # sample big faces densely: a wall seen through one arch must stay
+    n = f.normal; c = f.calc_center_median(); k = len(f.verts); pts = [c.lerp(v.co, .985) for v in f.verts] + [c]       # sample big faces densely: a wall seen through one arch must stay
     for i in range(k):
         a, b_ = f.verts[i - 1].co, f.verts[i].co; m = max(2, min(24, int(max((a - b_).length, (a - c).length) / STEP) + 1))
-        pts += [c.lerp(a.lerp(b_, (v + .5) / m), .97 * (u + .7) / m) for u in range(m) for v in range(m)]
+        pts += [c.lerp(a.lerp(b_, (v + .5) / m), .985 * (u + 1) / m) for u in range(m - 1, -1, -1) for v in range(m)]
     for p in pts:
         for d in dirs:
             if d.dot(n) > .02 and bvh.ray_cast(p + n * .004, d)[0] is None: return True
@@ -45,6 +46,7 @@ bpy.ops.object.mode_set(mode='EDIT'); bm = bmesh.from_edit_mesh(me)
 for f in bm.faces: f.select = f.material_index not in veg
 bmesh.update_edit_mesh(me)
 bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0009, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+if os.environ.get('PACK') == '1': bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='ADD', margin=.0007, shape_method='CONCAVE'); log('packed')
 bm = bmesh.from_edit_mesh(me); dst = bm.loops.layers.uv['atlas']; rat = []
 for f in bm.faces:
     if f.material_index in veg: continue
