@@ -127,4 +127,4 @@ def finish(coll_name, fn):
         o = bpy.data.objects.new(n_, mb.build(n_)); coll.objects.link(o)
         if n_ in nodes: o['node'] = nodes[n_]
     c = {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in coll.objects}; print('TRIS', sum(c.values()), c); hi = max(v.co.z for o in coll.objects for v in o.data.vertices); xs = [abs(v.co.x) for o in coll.objects for v in o.data.vertices]; ys = [abs(v.co.y) for o in coll.objects for v in o.data.vertices]; print('SIZE', round(max(xs), 2), round(max(ys), 2), round(hi, 2))
-    out = os.path.join(D, 'out'); os.makedirs(out, exist_ok=True); bpy.ops.file.pack_all(); bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, fn))
+    out = os.path.join(D, 'out'); os.makedirs(out, exist_ok=True); [bpy.data.materials.remove(m) for m in list(bpy.data.materials) if not m.users]; [bpy.data.images.remove(i) for i in list(bpy.data.images) if not i.users]; bpy.ops.file.pack_all(); bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, fn))

@@ -8,5 +8,5 @@ for n in ${1:-cathedral university}; do
   N="$(tr '[:lower:]' '[:upper:]' <<< "${n:0:1}")${n:1}"
   python3 $n.py | grep -E "TRIS|SIZE"
   PACK=1 CELL=5 python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n 4096 | grep BAKE
-  node ../pack-building.mjs game/$n/${n}_plain.glb ../../assets/models/$n.js 95
+  GAIN=1.3,1.19,1.08 node ../pack-building.mjs game/$n/${n}_plain.glb ../../assets/models/$n.js 130
 done
