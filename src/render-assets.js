@@ -23,6 +23,7 @@ import { colourMesh } from './crafted.js';
 import { repairAtlas } from './repair-uv.js';
 import { buildingColor, dressBuilding, masonryMaterial } from './building-detail.js';
 import { windForce } from './light-field.js';
+import { CLOTH, swayRegions } from './cloth-regions.js';
 // Loads the Tripo-generated GLB models and prepares them for the renderer.
 // Every model is normalised (centred, base on y=0) and scaled to its footprint in tiles.
 // The enemy variant swaps the blue banner cloth to red in a copy of the texture.
@@ -111,7 +112,7 @@ const SPECS = {
   quarry:     { file: 'quarry', fit: 1.96, parts: [{ node: 'wheel', pivot: [0.265, 0.447, -0.305], axis: [1, 0, 0], motion: 'spin', speed: 0.9, manned: true }] },
   stockpile:  { file: 'stockpile',  fit: 1.96 },
   siegeworks: { file: 'siegeworks', fit: 2.94 },
-  stables:    { file: 'stables', fit: 2.94 }, // Royal Stables v2 (Tripo, from the ChatGPT concept)
+  stables:    { file: 'stables', fit: 2.94, cloth: CLOTH.stables }, // Royal Stables v2 (Tripo, from the ChatGPT concept)
   ironmine:   { file: 'ironmine', fit: 1.96, parts: [{ node: 'cart', pivot: [-0.136, 0.12, 0.22], axis: [0, 0, 1], motion: 'slide', amp: 0.07, speed: 0.55 }] },
   granary:    { file: 'granary', fit: 1.96, parts: [{ node: 'sack', pivot: [0.02, 0.895, 0.39], axis: [1, 0, 0], motion: 'sway', amp: 0.09, speed: 1.3 }] },
   datefarm:   { file: 'datefarm', fit: 1.96 }, // the date farmer's shed in the middle 2x2; the grove palms around it are drawn by render.js
@@ -120,7 +121,7 @@ const SPECS = {
   wheatfarm:  { file: 'wheatfarm', fit: 1.96 }, // farmhouse in the middle 2x2 of its 4x4 plot; the wheat fields around it are drawn by render.js
   // Built and baked in code (tools/fishinghut/): modelled at 10 units a tile on its own origin, front row over the lake.
   // The boat rocks about its keel line at the water's surface (axis = where the bow points); smoke rises from the oven.
-  fishinghut: { file: 'fishinghut', fit: 1.96, origin: true, smoke: [[7.0, 5.0, -7.1, 'smoke']], parts: [{ node: 'boat', pivot: [3.4, 0.16, 5.5], axis: [0.3907, 0, 0.9205], motion: 'bob', amp: 0.05, speed: 1.1 }] },
+  fishinghut: { file: 'fishinghut', fit: 1.96, origin: true, cloth: CLOTH.fishinghut, smoke: [[7.0, 5.0, -7.1, 'smoke']], parts: [{ node: 'boat', pivot: [3.4, 0.16, 5.5], axis: [0.3907, 0, 0.9205], motion: 'bob', amp: 0.05, speed: 1.1 }] },
   // parts: moving pieces cut out by tools/split-parts.mjs (see PIPELINE.md). pivot/axis are in the GLB's world space.
   // motion: spin (turns while staffed) · swing/ring (bell) · sway (hanging things) · bob (boat on water) · slide (cart on rails)
   mill:       { file: 'mill', fit: 1.96, parts: [{ node: 'sails', pivot: [0.0092, 0.6601, 0.1654], axis: [-0.1723, 0.0747, 0.9822], motion: 'spin', speed: 1.2 }] },
@@ -407,6 +408,7 @@ async function prepare(type, gltf) {
   });
   const geo = toFloat(mesh.geometry); // handles quantized (KHR_mesh_quantization) exports too
   mesh.updateWorldMatrix(true, false); geo.applyMatrix4(mesh.matrixWorld);
+  if (spec.cloth && !geo.attributes._sway) geo.setAttribute('_sway', new THREE.BufferAttribute(swayRegions(geo.attributes.position.array, spec.cloth), 4));
   if (spec.yaw) geo.rotateY(spec.yaw);
   geo.computeBoundingBox();
   const bb = geo.boundingBox, size = bb.getSize(new THREE.Vector3()), ctr = bb.getCenter(new THREE.Vector3()), minY = bb.min.y; // bb is updated in place below
@@ -445,7 +447,7 @@ async function prepare(type, gltf) {
   if(type==='observatory')base.side=THREE.DoubleSide;
   if (base.map) dressBuilding(base);
   const enemy = base.clone(); if (base.map) teamSwap(enemy);
-  if (geo.getAttribute('_sway')) { clothShader(base); clothShader(enemy); for (const p of parts) if (!p.geo.getAttribute('_sway')) p.geo.setAttribute('_sway', geo.getAttribute('_sway')); }
+  if (geo.getAttribute('_sway')) { clothShader(base); clothShader(enemy); for (const p of parts) if (!p.geo.getAttribute('_sway')) p.geo.setAttribute('_sway', new THREE.BufferAttribute(new Float32Array(p.geo.attributes.position.count * 4).fill(-1), 4)); } // a part is no cloth unless it says so
   if(type==='chaikhana')parts.push(fitCanopy(geo,WIND));
   if(type==='observatory')parts.push(...await fitObservatory(geo,fromBase64,WIND));
   const height = geo.boundingBox.max.y;

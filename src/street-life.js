@@ -98,13 +98,29 @@ export function trafficCount(s,owner) {
   return Math.min(20,Math.floor(((p?.workers||0)+(p?.idle||0))/2));
 }
 
+// Where a worker is drawn at his bench, in the model's own frame like economy.js WORK_SPOTS: those decide the walk and
+// must not change with the picture; these put him in front of the anvil, on the rug, clear of the hanging block.
+const STANCES = {
+  fletcher:   { x: -.46, y: .42, dir: 1.05 },        // kneels on the rug beside the bench, carving
+  spearmaker: { x: -.14, y: .3, dir: Math.PI },      // facing the anvil
+  quarry:     { x: .01, y: -.12, dir: -Math.PI/2 },  // at the rock face, out from under the crane's load
+};
+export function stance(b,out) {
+  const p=b && STANCES[b.type];
+  if (!p) return false;
+  const a=(b.rot||0)*Math.PI/2, c=Math.cos(a), n=Math.sin(a);
+  out.x=b.x+b.w/2+p.x*c+p.y*n; out.y=b.y+b.h/2-p.x*n+p.y*c; out.dir=p.dir-a;
+  return true;
+}
+const paved=(s,x,y)=>s.buildings.get(s.map.occ[Math.floor(x)+MAP_W*Math.floor(y)])?.type==='road';
+// Three clear tiles in a row beside the house for a ball game, off the paving: the caravan comes along there.
 export function playSpace(s,b) {
-  const a=frontage(s,b);
-  if (!a) return;
-  for (const [dx,dy] of east) {
-    if (isWalkable(s,a.x+dx,a.y+dy,b.owner) && isWalkable(s,a.x+2*dx,a.y+2*dy,b.owner)) {
-      return {...a,dx,dy,owner:b.owner,site:b.id};
-    }
+  const open=(x,y)=>isWalkable(s,x,y,b.owner) && !paved(s,x,y);
+  for (let j=b.h;j>=-1;j--) for (let i=-1;i<=b.w;i++) {
+    if (i!==-1 && i!==b.w && j!==-1 && j!==b.h) continue;
+    const x=b.x+i+.5,y=b.y+j+.5;
+    if (!open(x,y)) continue;
+    for (const [dx,dy] of east) if (open(x+dx,y+dy) && open(x+2*dx,y+2*dy)) return {x,y,dx,dy,owner:b.owner,site:b.id};
   }
 }
 

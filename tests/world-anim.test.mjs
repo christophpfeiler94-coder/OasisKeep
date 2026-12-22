@@ -8,13 +8,15 @@ import { placeBuilding } from '../src/core.js';
 import { TERRAIN, MAP_W } from '../src/defs.js';
 import * as core from '../src/core.js';
 import { newGame, step, fingerprint } from '../src/game.js';
-import { traveller, streetRoute, henStep, circlePlace, CIRCLE, paced, gaitAt } from '../src/street-life.js';
+import { stance, playSpace, traveller, streetRoute, henStep, circlePlace, CIRCLE, paced, gaitAt } from '../src/street-life.js';
 import { skinCamel, caravanCamel } from '../src/caravan-camel.js';
 import { embers, CAPACITY } from '../src/combustion.js';
 import { assembly, courseHeight, fitted } from '../src/render-build.js';
 import { createSiegeView } from '../src/render-siege.js';
 import { breeze, approach } from '../src/light-field.js';
 import { flutter } from '../src/silk.js';
+import { CLOTH, swayRegions } from '../src/cloth-regions.js';
+import { WORK_SPOTS } from '../src/economy.js';
 import { buildTown } from '../tools/shot-world-anim.mjs';
 
 test('a stroller starts, stops and turns round without a jump, and his stride follows the ground',()=>{
@@ -150,4 +152,26 @@ test('the review town stands, works, and drawing plays no part in its outcome',(
   }
   for(const k of ['mill','bakery','blacksmith','fletcher','quarry','ironmine','fishinghut','woodcutter','wheatfarm','goatfarm'])assert.ok(seen.has(k),k+' never worked');
   assert.ok(Number.isInteger(fingerprint(s)));
+});
+test('children keep off the paving and craftsmen stand near the place they work from',()=>{
+  const s=arena(),home=placeBuilding(s,'hovel',60,80,0,{free:true});
+  for(let x=54;x<70;x++)placeBuilding(s,'road',x,82,0,{free:true});
+  const p=playSpace(s,home);
+  for(let k=0;k<3;k++)assert.notEqual(s.buildings.get(s.map.occ[Math.floor(p.x+k*p.dx)+MAP_W*Math.floor(p.y+k*p.dy)])?.type,'road');
+  const at={};
+  for(const type of ['fletcher','spearmaker','quarry'])for(let rot=0;rot<4;rot++){
+    const b={type,x:10,y:20,w:2,h:2,rot};
+    assert.ok(stance(b,at)&&at.x>10&&at.x<12&&at.y>20&&at.y<22);
+    const a=rot*Math.PI/2,q=WORK_SPOTS[type],x=11+q.x*Math.cos(a)+q.y*Math.sin(a),y=21-q.x*Math.sin(a)+q.y*Math.cos(a);
+    assert.ok(Math.hypot(at.x-x,at.y-y)<.45);
+  }
+  assert.equal(stance({type:'mill'},at),false);
+});
+test('named regions of a baked model sway, everything else stands still',()=>{
+  // on the mast, mid banner, the fly, the ground below; then along the awning from edge to edge
+  const p=[-13.3,15,-5.6, -10.3,15,-5.6, -7.55,15,-5.6, -10,1,-5.6, 10,4.2,9.7, 10,4.2,7.05, 10,4.2,4.4];
+  const w=swayRegions(Float32Array.from(p),CLOTH.stables);
+  assert.equal(w[0],-1);assert.ok(w[4]>.4&&w[4]<.6);assert.ok(w[8]>.98&&w[8]<1);assert.equal(w[12],-1);
+  assert.ok(w[16]-4<.01&&w[20]-4>.98&&w[24]-4<.01);
+  for(const list of Object.values(CLOTH))for(const r of list)for(let k=0;k<3;k++)assert.ok(r.box[k]<r.box[k+3]);
 });

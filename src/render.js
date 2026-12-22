@@ -20,6 +20,7 @@ import { photographer } from './render-photo.js';
 import { createOverlay } from './render-map.js';
 import { createPost } from './render-post.js';
 import { livingCity } from './render-life.js';
+import { stance } from './street-life.js';
 import { assembly } from './render-build.js';
 import { createLighting, setArkLamps } from './render-light.js';
 import { vegetation } from './foliage.js';
@@ -503,7 +504,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const cliffUp = (c, occ) => flora.cliff && !declined('props', 'cliff') && c.tiles.every((i) => !occ[i]);
   let floraBuildings = -1,flowers=null;
   function rebuildFlora(state) {
-    const t = state.map.terrain, tr = state.map.trees, occ = state.map.occ;
+    const t = state.map.terrain, tr = state.map.trees, occ = state.map.occ, cf = state.campfire;
     terrain.water.beginContacts();
     palms.begin(); rocks.begin(); if (flora) for (const k in flora) flora[k].begin();
     const at = (x, y) => (x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? t[y * MAP_W + x] : -1);
@@ -517,6 +518,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
       const i = y * MAP_W + x, h1 = hash(x, y), h2 = hash(y + 91, x + 17), h3 = hash(x * 3 + 7, y * 5 + 1);
       if (onDune.has(i) || state.map.rise?.[i]) continue;
+      if (cf && t[i] !== TERRAIN.PALM && Math.abs(x - cf.x) < 3 && Math.hypot(x - cf.x, y - cf.y) < 2.2) continue; // no shrub in the fire or among the people round it
       if (t[i] === TERRAIN.PALM) {
         const grow = 0.6 + 0.4 * Math.min(1, tr[i] / 24);
         if (flora) {
@@ -1439,7 +1441,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   };
   const eachUnitInst = (cb) => { for (const k in uModel) { const um = uModel[k]; for (const f of um.n) { cb(um[f][0]); cb(um[f][1]); } if (um.lo) for (const f in um.lo) { cb(um.lo[f][0]); cb(um.lo[f][1]); } } };
   const _uBegin = (I) => I.begin(), _uEnd = (I) => { I.end(); I.mesh.visible = I.n > 0; };
-  const poses = createPosePool(scene, Inst), key = {}, motion = {}, riderKey = {}, crewKey = {};
+  const poses = createPosePool(scene, Inst), key = {}, motion = {}, workplace = {}, riderKey = {}, crewKey = {};
   const fallen = [], fall = {}, fallenKey = {};
   const headpiece = new Inst(scene, new THREE.SphereGeometry(.027, 10, 5), new THREE.MeshLambertMaterial({ color: 0xf1ba48 }), 32);
   const feathers = new Inst(scene, new THREE.SphereGeometry(1, 8, 6), new THREE.MeshLambertMaterial(), 32, { color: true });
@@ -1537,15 +1539,17 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const u of state.units.values()) {
       let r = uRecs.get(u.id);
       if (!r) { r = { x: u.x, y: u.y, h: unitH(state, u), phase: (u.id * 0.618) % 1 * 6.283, stamp: 0 }; uRecs.set(u.id, r); }
-      const dx = u.x - r.x, dy = u.y - r.y;
+      // at his bench he stands where the model has it, not only where the path ended
+      const spot = u.inside && u.anim === 'work' && stance(state.buildings.get(u.inside), workplace) ? workplace : u;
+      const dx = spot.x - r.x, dy = spot.y - r.y;
       const def = UNITS[u.kind];
       const post = postOf && u.tw ? postOf.get(u.id) : null;
-      const wantDir = post && u.anim !== 'attack' ? post[2] : u.dir;
+      const wantDir = post && u.anim !== 'attack' ? post[2] : spot.dir;
       r.dir = turnTowards(r.dir ?? wantDir, wantDir, dt * (def.siege ? 3.5 : def.mounted ? 6.5 : u.anim === 'attack' ? 14 : 9));
       const distance = Math.min(.36, Math.hypot(dx, dy) * a);
       const gait = def.siege ? .9 : def.mounted ? 1.68 : 1.12;
       r.stride = ((r.stride ?? r.phase / 6.283) + distance / gait) % 1;
-      if (dx * dx + dy * dy > 9) { r.x = u.x; r.y = u.y; } else { r.x += dx * a; r.y += dy * a; }
+      if (dx * dx + dy * dy > 9) { r.x = spot.x; r.y = spot.y; } else { r.x += dx * a; r.y += dy * a; }
       const support=unitH0(state,u);
       const targetH=support>.001?support:duneH(r.x,r.y);
       r.h += (targetH - r.h) * Math.min(1, dt * 8); r.stamp = frameNo;
@@ -1697,7 +1701,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           carry.put(i,x,y+.08,z,-r.dir,1,1,1);carry.color(i,c.r,c.g,c.b);
         }
       }
-      if (!BIG[u.kind] || MARK[u.kind]) groundMark(px, r.h, pz, discCol(state, u.owner), MARK[u.kind] || 1);
+      if (!BIG[u.kind] || MARK[u.kind]) groundMark(px, r.h, pz, u.inside ? null : discCol(state, u.owner), MARK[u.kind] || 1);
       const sel = selUnits.has(u.id);
       if (sel) { const i = rings.next(); { const rs = BIG[u.kind] ? 2.6 : 1.25; rings.put(i, px, r.h + 0.04, pz, 0, rs, 1, rs);followGrade(rings,i,px,r.h,pz,rs); } if (u.routUntil) rings.color(i, 1, 0.55, 0.05); else if (u.owner === PLAYER) rings.color(i, 0.45, 1, 0.5); else rings.color(i, 1, 0.4, 0.3); }
       if (sel && def.drum) earshotOf(u, px, pz);
