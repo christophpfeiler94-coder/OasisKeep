@@ -65,7 +65,7 @@ const SPEED = UNITS.peasant.speed;
 export const WORK_SPOTS = {
   quarry:     { x: 0.15, y: -0.1, h: 0.148, dir: -Math.PI / 2 },  // on the quarry floor, facing the rock face
   ironmine:   { x: -0.05, y: 0.35, h: 0.131, dir: -Math.PI / 2 }, // at the shaft, between the ore carts
-  fishinghut: { x: -0.22, y: 0.5, h: 0.101, dir: Math.PI / 2 },   // end of the jetty, over the water
+  fishinghut: { x: -0.22, y: 0.5, h: 0.148, dir: Math.PI / 2 },   // end of the jetty, over the water
   mill:       { x: -0.45, y: 0.3, h: 0.0, dir: -Math.PI / 2 },    // at the millstone and flour sacks
   bakery:     { x: 0.12, y: 0.3, h: 0.108, dir: Math.PI },        // at the bread stall by the door
   fletcher:   { x: -0.15, y: 0.15, h: 0.092, dir: Math.PI / 2 },  // at the workbench under the awning

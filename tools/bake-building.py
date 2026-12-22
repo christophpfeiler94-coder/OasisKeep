@@ -1,6 +1,7 @@
 """Bake a Blender collection into game form: one 4K atlas (albedo x soft occlusion, tangent normals), one material.
   python3 tools/bake-building.py <file.blend> <collection> <name> <outdir> [resolution]
 Objects with a custom property `node` become separate nodes of that name (moving parts), all others the node <name>.
+PACK=1 repacks many small charts more tightly.
 Faces nothing can see are dropped, so they cost neither triangles nor atlas. Vegetation shares small wrapped tiles."""
 import bpy, bmesh, math, os, sys, time, random
 import numpy as np, cv2
@@ -22,11 +23,14 @@ bpy.ops.object.transform_apply(location=True, rotation=True, scale=True); bpy.op
 G = bpy.context.active_object; me = G.data
 # ---- drop what can't be seen
 bm = bmesh.new(); bm.from_mesh(me); bvh = BVHTree.FromBMesh(bm); random.seed(1)
-dirs = []
-for i in range(56):
-    z = 1 - 1.02 * (i + .5) / 56; r = math.sqrt(max(0, 1 - z * z)); a = i * 2.399963; dirs.append(Vector((r * math.cos(a), r * math.sin(a), max(z, .01))).normalized())
+STEP = max(G.dimensions) / 50; dirs = []
+for i in range(180):
+    z = 1 - 1.02 * (i + .5) / 180; r = math.sqrt(max(0, 1 - z * z)); a = i * 2.399963; dirs.append(Vector((r * math.cos(a), r * math.sin(a), max(z, .01))).normalized())
 def seen(f):
-    n = f.normal; c = f.calc_center_median(); pts = [c] + [c.lerp(v.co, .9) for v in f.verts] + [c.lerp((f.verts[i].co + f.verts[i - 1].co) / 2, .85) for i in range(len(f.verts))]
+    n = f.normal; c = f.calc_center_median(); k = len(f.verts); pts = [c.lerp(v.co, .985) for v in f.verts] + [c]       # sample big faces densely: a wall seen through one arch must stay
+    for i in range(k):
+        a, b_ = f.verts[i - 1].co, f.verts[i].co; m = max(2, min(24, int(max((a - b_).length, (a - c).length) / STEP) + 1))
+        pts += [c.lerp(a.lerp(b_, (v + .5) / m), .985 * (u + 1) / m) for u in range(m - 1, -1, -1) for v in range(m)]
     for p in pts:
         for d in dirs:
             if d.dot(n) > .02 and bvh.ray_cast(p + n * .004, d)[0] is None: return True
@@ -42,6 +46,7 @@ bpy.ops.object.mode_set(mode='EDIT'); bm = bmesh.from_edit_mesh(me)
 for f in bm.faces: f.select = f.material_index not in veg
 bmesh.update_edit_mesh(me)
 bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0009, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+if os.environ.get('PACK') == '1': bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='ADD', margin=.0007, shape_method='CONCAVE'); log('packed')
 bm = bmesh.from_edit_mesh(me); dst = bm.loops.layers.uv['atlas']; rat = []
 for f in bm.faces:
     if f.material_index in veg: continue
@@ -71,7 +76,7 @@ def bake(kind, res, spp, color=True, **kw):
 alb = bake('DIFFUSE', RES, 4, pass_filter={'COLOR'}).astype(np.float32)
 ao = cv2.medianBlur(bake('AO', RES // 2, 32, False), 3); nrm = bake('NORMAL', RES // 2, 4, False, normal_space='TANGENT')
 ao = (cv2.resize(ao, (RES, RES), interpolation=cv2.INTER_LINEAR).astype(np.float32) / 255) ** .8
-out = alb * (.5 + .5 * ao)
+out = alb * (.6 + .4 * ao)
 if veg:
     t, tn = RES // 16, RES // 32
     for k, n in enumerate(['foliage', 'palmleaf', 'palmdry', 'palmbark']):

@@ -117,7 +117,9 @@ const SPECS = {
   teafarm:    { file: 'teafarm', fit: 1.96 },  // tea grower's hut in the middle 2x2; the tea rows around it are drawn by render.js
   chaikhana:  { file: 'chaikhana', fit: 3.92, yaw: Math.PI / 2 }, // turned so the open pavilion faces the default camera
   wheatfarm:  { file: 'wheatfarm', fit: 1.96 }, // farmhouse in the middle 2x2 of its 4x4 plot; the wheat fields around it are drawn by render.js
-  fishinghut: { file: 'fishinghut', fit: 1.96, parts: [{ node: 'boat', pivot: [-0.025, 0.07, 0.318], axis: [1, 0, 0], motion: 'bob', amp: 0.05, speed: 1.1 }] },
+  // Built and baked in code (tools/fishinghut/): modelled at 10 units a tile on its own origin, front row over the lake.
+  // The boat rocks about its keel line at the water's surface (axis = where the bow points); smoke rises from the oven.
+  fishinghut: { file: 'fishinghut', fit: 1.96, origin: true, smoke: [[7.0, 5.0, -7.1, 'smoke']], parts: [{ node: 'boat', pivot: [3.4, 0.16, 5.5], axis: [0.3907, 0, 0.9205], motion: 'bob', amp: 0.05, speed: 1.1 }] },
   // parts: moving pieces cut out by tools/split-parts.mjs (see PIPELINE.md). pivot/axis are in the GLB's world space.
   // motion: spin (turns while staffed) · swing/ring (bell) · sway (hanging things) · bob (boat on water) · slide (cart on rails)
   mill:       { file: 'mill', fit: 1.96, parts: [{ node: 'sails', pivot: [0.0092, 0.6601, 0.1654], axis: [-0.1723, 0.0747, 0.9822], motion: 'spin', speed: 1.2 }] },
