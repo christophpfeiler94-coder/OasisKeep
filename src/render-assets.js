@@ -192,8 +192,11 @@ const UNIT_SPECS = {
   hakim: { file: 'hakim', height: 0.6, human: { box: [[-0.4962, 0, -0.19765], [0.4962, 1.7, 0.19765]], walk: 'Walking', act: 'Charged_Spell_Cast', actAt: [0.85, 0.93, 0.3, 0.42, 0.55, 0.7], bare: true } },
   horsearcher: { file: 'horse', mount: { length: 1.0, rig: 'horse', weapon: 'bow' } },
   camelknight: { file: 'camel', mount: { length: 0.9, rig: 'camel', weapon: 'gilded' } },
-  // Tripo war elephant, rigged in Blender (Claude): howdah and mahout ride on the body bone
-  warelephant: { file: 'warelephant', mount: { length: 1.35, rig: 'elephant' } },
+  // Tripo war elephant, rigged in Blender (Claude): howdah and mahout ride on the body bone. howdah = where up to three
+  // archers stand, on its floor (y 0.9) inside the railing, in the idle frame's model units (+X ahead, +Z across):
+  // two in front either side of the cushion, one behind them, all under the crown of the dome (its underside is
+  // 1.38-1.42 high there and falls to 1.24 at the eaves). The walls run z -0.10..0.14 and x -0.34..0.0
+  warelephant: { file: 'warelephant', mount: { length: 1.35, rig: 'elephant', howdah: [[-0.15, 0.905, -0.04], [-0.15, 0.905, 0.08], [-0.25, 0.905, 0.02]] } },
   catapult:  { file: 'catapult',  length: 1.15, yaw: Math.PI, static: true, // cup rests at the back and is flung up and over toward the target
     rig: { sync: 'throw', spokes: 8, parts: [ // throwing arm pivots on the A-frame; the chassis sits ~12 deg off-axis in the mesh, hence the axle direction
       { node: 'arm', pivot: [-0.08, 0.455, 0.025], axis: [0.204, 0, 0.979], role: 'throw' },
@@ -630,10 +633,12 @@ function prepareMount(kind, gltf) {
   const su=src.attributes.uv,uv=new Float32Array(n*2);
   for(let i=0;i<n;i++){uv[i*2]=su.getX(i);uv[i*2+1]=su.getY(i);}
   const uvA=new THREE.BufferAttribute(uv,2),wcA=new THREE.BufferAttribute(new Float32Array(n*4),4);
+  const body = spec.howdah && bones[rig.body];
   const bake = (fn,dy=0) => {
     for (const b of sk.skeleton.bones) b.quaternion.copy(q0[b.name]);
     if (fn) fn();
     scene.updateMatrixWorld(true); sk.skeleton.update();
+    const deck = body ? { m: body.matrixWorld.clone(), dy } : null;
     const pos = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); v.applyMatrix4(sk.matrixWorld); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y + dy; pos[i * 3 + 2] = v.z; }
     const g=new THREE.BufferGeometry();
@@ -641,6 +646,7 @@ function prepareMount(kind, gltf) {
     g.setAttribute('uv',uvA);g.setAttribute('_wcol',wcA);
     g.setIndex(src.index);
     if(!spec.weapon)g.computeVertexNormals();
+    g.userData.deck = deck;
     return g;
   };
   const raw = { idle: bake(null) };
@@ -664,6 +670,23 @@ function prepareMount(kind, gltf) {
   const idle = raw.idle; idle.computeBoundingBox(); const b2 = idle.boundingBox.clone(), ctr = b2.getCenter(new THREE.Vector3()), k = spec.length / (b2.max.x - b2.min.x);
   const frames = {};
   for (const f in raw) { const g = raw[f]; g.translate(-ctr.x, -b2.min.y, -ctr.z); g.scale(k, k, k); g.computeBoundingSphere(); frames[f] = g; }
+  // The howdah rides on the body bone. Carry its seats through every baked frame, so the archers keep their feet on its
+  // floor while the elephant bobs on the run and rears up to strike: seat = N * bob * T * Body_f * Body_idle^-1 * T^-1 * N^-1
+  // (T: skinning to model space, N: the turn, base and scale above). tilt = how far the floor pitches nose-up, in radians:
+  // the archers lean with it, or the canopy's front edge would cut through their heads when the elephant rears
+  let howdah = null;
+  if (body) {
+    const T = sk.matrixWorld.clone().multiply(sk.bindMatrixInverse), Ti = T.clone().invert();
+    const N = new THREE.Matrix4().makeScale(k, k, k).multiply(new THREE.Matrix4().makeTranslation(-ctr.x, -b2.min.y, -ctr.z)).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2));
+    const Ni = N.clone().invert(), rest = idle.userData.deck.m.clone().invert(), M = new THREE.Matrix4(), bob = new THREE.Matrix4(), p = new THREE.Vector3();
+    howdah = {};
+    for (const f in frames) {
+      const { m, dy } = frames[f].userData.deck;
+      M.copy(N).multiply(bob.makeTranslation(0, dy, 0)).multiply(T).multiply(m).multiply(rest).multiply(Ti).multiply(Ni);
+      const ahead = p.set(1, 0, 0).transformDirection(M), tilt = Math.atan2(ahead.y, ahead.x);
+      howdah[f] = { seats: spec.howdah.flatMap((s) => p.fromArray(s).applyMatrix4(M).toArray()), tilt };
+    }
+  }
   if(spec.weapon)rigRider(kind,frames);
   const group = (pre) => Object.keys(frames).filter((nm) => new RegExp('^' + pre + '\\d+$').test(nm)).sort((a, b) => parseInt(a.slice(pre.length)) - parseInt(b.slice(pre.length)));
   const mat = sk.material, base = new THREE.MeshLambertNodeMaterial({ map: mat.map || null, color: new THREE.Color(1.3, 1.26, 1.2) });
@@ -671,7 +694,7 @@ function prepareMount(kind, gltf) {
   const enemy = base.clone(); if (base.map) teamSwap(enemy);
   weaponShader(base); weaponShader(enemy);
   units[kind] = { sync: rig.strike ? 'strike' : null, nv: 1, frames, mat: [base, enemy], height: frames.idle.boundingSphere.radius, walk: group('walk'),
-    attack: group('attack'), work: ['idle'], sets: { rest: group('rest') }, mount: { built: true, walkT: rig.walkT } };
+    attack: group('attack'), work: ['idle'], sets: { rest: group('rest') }, mount: { built: true, walkT: rig.walkT }, howdah };
 }
 // ---------- rigged humans (Meshy + Mixamo skeleton) ----------
 // a plain hammer: handle along +Y from the grip, head across X at the top; its colour rides in _wcol (weaponShader)
