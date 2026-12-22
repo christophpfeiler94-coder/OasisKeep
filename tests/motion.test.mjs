@@ -38,7 +38,7 @@ test('turns follow the shortest arc, guard and recoil decay, falls settle', () =
   assert.ok(turnTowards(3.1, -3.1, .01) > 3.1);
   const u = { reactionAt: 1, reaction: 'block', anim: 'idle' };
   const at = combatMotion({}, u, UNITS.swordsman, 1.1, .5);
-  assert.ok(at.forward < 0 && at.lean < 0 && at.guard > 0);
+  assert.ok(at.sway < 0 && at.forward === 0 && at.lean < 0 && at.guard > 0);
   assert.equal(combatMotion({}, u, UNITS.swordsman, 2, .5).guard, 0);
   const gone = fallPose({}, 1);
   assert.ok(gone.angle > 1.5);
