@@ -134,6 +134,10 @@ export const UNITS = {
   dervish:   { label: 'Dervish',   hp: 60,  speed: 1.9, dmg: 0,  range: 0,   cd: 2.4, bdmg: 0,  cost: { gold: 50 }, healer: true, whirl: true, cathedral: true, armor: 'light' },
   hakim:     { label: 'Hakim',     hp: 45,  speed: 2.1, dmg: 0,  range: 0,   cd: 1.6, bdmg: 0,  cost: { gold: 35 }, healer: true, cathedral: true, armor: 'light' }, // trained at the cathedral (with the dervish)
   halberdier: { label: 'Halberdier', hp: 150, speed: 1.7, dmg: 21, range: 1.8, cd: 1.4, bdmg: 8, cost: { gold: 22, spears: 1, iron: 1 }, armor: 'heavy', brace: true },
+  // the royal guard (built in code, tools/immortal/): trained at the barracks once the keep is the Ark Citadel (ark: true). A tall
+  // wicker shield and a long spear: he locks shields like a swordsman and breaks charges like a spearman. Dear, and not quick.
+  // renewed: true = "the ten thousand", a fallen man's place is filled again (RENEW, military.js stepRenewals)
+  immortal:  { label: 'Immortal', hp: 250, speed: 1.55, dmg: 28, range: 1.6, cd: 1.25, bdmg: 12, cost: { gold: 60, spears: 1, iron: 2 }, armor: 'heavy', shield: true, brace: true, ark: true, renewed: true },
   // cavalry from the Royal Stables (stables: true): Meshy horse and camel, ridden by an archer / a swordsman
   horsearcher: { label: 'Horse Archer', hp: 75,  speed: 3.6, dmg: 12, range: 6,   cd: 1.5, bdmg: 1,  cost: { gold: 30, bows: 1 }, ranged: true, skirmish: true, armor: 'light', stables: true, mounted: true },
   camelknight: { label: 'Camel Knight', hp: 225, speed: 2.9, dmg: 26, range: 1.4, cd: 1.2, bdmg: 12, cost: { gold: 48, swords: 1 }, armor: 'heavy', stables: true, mounted: true },
@@ -154,31 +158,35 @@ export const UNITS = {
 // Spearmen are fast and cheap and run archers down; armoured swordsmen cut through spearmen; archers shoot the slow
 // swordsmen to pieces before they arrive. Pikes are also what burns down siege engines.
 export const DAMAGE_VS = {
-  archer:    { swordsman: 1.4, halberdier: 1.9, camelknight: 1.1, warelephant: 0.55, ram: 0.3, catapult: 0.5, siegetower: 0.3, trebuchet: 0.5 },
-  horsearcher: { archer: 0.8, spearman: 0.8, swordsman: 1.3, halberdier: 1.2, camelknight: 0.8, warelephant: 0.7, ram: 0.3, catapult: 0.5, siegetower: 0.3, trebuchet: 0.5 },
-  camelknight: { archer: 1.6, horsearcher: 1.6, spearman: 0.9, halberdier: 0.6, warelephant: 0.7, ram: 1.5, catapult: 1.8, siegetower: 1.5, trebuchet: 1.8 }, // rides down bowmen and crews
-  spearman:  { swordsman: 0.6, halberdier: 0.6, camelknight: 1.2, horsearcher: 1.3, warelephant: 1.5, ram: 2, catapult: 2, siegetower: 2, trebuchet: 2 },
+  archer:    { swordsman: 1.4, halberdier: 1.9, immortal: 1.15, camelknight: 1.1, warelephant: 0.55, ram: 0.3, catapult: 0.5, siegetower: 0.3, trebuchet: 0.5 },
+  horsearcher: { archer: 0.8, spearman: 0.8, swordsman: 1.3, halberdier: 1.2, immortal: 1.05, camelknight: 0.8, warelephant: 0.7, ram: 0.3, catapult: 0.5, siegetower: 0.3, trebuchet: 0.5 },
+  camelknight: { archer: 1.6, horsearcher: 1.6, spearman: 0.9, halberdier: 0.6, immortal: 0.7, warelephant: 0.7, ram: 1.5, catapult: 1.8, siegetower: 1.5, trebuchet: 1.8 }, // rides down bowmen and crews
+  spearman:  { swordsman: 0.6, halberdier: 0.6, immortal: 0.6, camelknight: 1.2, horsearcher: 1.3, warelephant: 1.5, ram: 2, catapult: 2, siegetower: 2, trebuchet: 2 },
   swordsman: { archer: 0.55, halberdier: 1.2, warelephant: 0.6, ram: 1.5, catapult: 1.5, siegetower: 1.5, trebuchet: 1.5 },
   halberdier: { camelknight: 2.2, horsearcher: 2.0, warelephant: 2.6, swordsman: 0.85, ram: 1.8, catapult: 1.8, siegetower: 1.8, trebuchet: 1.8 }, // riders impale themselves on the line
-  warelephant: { archer: 1.3, horsearcher: 1.5, spearman: 1.2, swordsman: 1.1, camelknight: 1.3, halberdier: 0.7, ram: 2, catapult: 2.5, siegetower: 1.6, trebuchet: 2.5 },
+  immortal:  { archer: 0.7, camelknight: 1.5, horsearcher: 1.4, warelephant: 1.7, ram: 1.6, catapult: 1.6, siegetower: 1.6, trebuchet: 1.6 }, // good against everyone, best against no one: halberds stop riders for less
+  warelephant: { archer: 1.3, horsearcher: 1.5, spearman: 1.2, swordsman: 1.1, camelknight: 1.3, halberdier: 0.7, immortal: 0.8, ram: 2, catapult: 2.5, siegetower: 1.6, trebuchet: 2.5 },
   keep:      { warelephant: 0.7, ram: 0.3, catapult: 0.5, siegetower: 0.3, trebuchet: 0.5 },   // the keep's own bowmen
 };
 export const dmgVs = (attacker, target) => { const t = DAMAGE_VS[attacker]; return (t && t[target]) ?? 1; };
 // Walls stop infantry: blades chip slowly at fortifications (walls, gates, towers, palisades); rams and catapults are
 // what bring them down. Multiplier on bdmg against fortifications, by attacker kind (siege engines: 1).
-export const FORT_DMG = { archer: 0, horsearcher: 0, spearman: 0.06, swordsman: 0.15, halberdier: 0.12, camelknight: 0.1, warelephant: 0.35 };
+export const FORT_DMG = { archer: 0, horsearcher: 0, spearman: 0.06, swordsman: 0.15, halberdier: 0.12, immortal: 0.12, camelknight: 0.1, warelephant: 0.35 };
 // gates: who batters them harder than other fortifications (multiplier on bdmg vs a gatehouse / great gate)
 export const GATE_DMG = { warelephant: 1.6 };
 // the war elephant: each blow also hits enemy foot soldiers within radius of its target (splash x its damage); walking,
 // it tramples every enemy foot soldier it passes over (walk damage every walkCd seconds within walkR)
 export const TRAMPLE = { radius: 1.1, splash: 0.6, walk: 14, walkR: 1.0, walkCd: 0.8 };
 // the keep is the objective: soldiers can hack at it, but its stone takes a while (multiplier on bdmg vs a keep)
-export const KEEP_DMG = { archer: 0, horsearcher: 0, spearman: 0.35, swordsman: 0.5, halberdier: 0.45, camelknight: 0.4, warelephant: 0.8, ram: 0.45, catapult: 0.6, siegetower: 0, trebuchet: 0.7 };
+export const KEEP_DMG = { archer: 0, horsearcher: 0, spearman: 0.35, swordsman: 0.5, halberdier: 0.45, immortal: 0.45, camelknight: 0.4, warelephant: 0.8, ram: 0.45, catapult: 0.6, siegetower: 0, trebuchet: 0.7 };
 // mercenary post: same troops, paid in gold only (dearer, but no weapon chain needed)
 // siege workshop: engineers are trained there for gold (and an idle peasant); engines are built for wood + gold and crewed
 // by SIEGE_CREW engineers, who climb aboard and stay with the engine (disbanding it gives them back)
 export const SIEGE_COST = { engineer: { gold: 20 }, ram: { wood: 40, gold: 60 }, catapult: { wood: 50, stone: 20, gold: 80 }, siegetower: { wood: 90, gold: 110 }, trebuchet: { wood: 90, stone: 30, gold: 120 } };
 export const MERC_COST = { archer: { gold: 40 }, spearman: { gold: 30 }, swordsman: { gold: 90 }, slave: { gold: 6 } };
+// "The ten thousand" (UNITS[k].renewed): delay seconds after an Immortal falls a recruit takes his place at the lord's barracks,
+// for this price and an idle peasant. While any of these is missing the place stays open, for at most wait seconds more
+export const RENEW = { delay: 40, wait: 120, cost: { gold: 30 } };
 export const HEAL = { range: 4.5, amount: 13, targets: 4 }; // the hakim: per pulse (UNITS.hakim.cd), the most hurt soldiers within range
 // battle rules (Rome: Total War / Stronghold): melee blows into a soldier's flank or back land harder; riders (and
 // elephants) that run at least chargeRun tiles before the first blow charge (x charge) unless spearmen or halberdiers stand
@@ -210,7 +218,7 @@ export const RESEARCH = {
   arrows:    { label: 'Steel Arrowheads', site: 'observatory', levels: 3, per: 0.15, cost: [{ wood: 40, gold: 100 }, { wood: 80, gold: 200 }, { wood: 120, iron: 20, gold: 320 }], time: [40, 60, 80],
     desc: 'Archers, horse archers and the keep\'s bowmen deal +15% damage per level.' },
   blades:    { label: 'Damascus Steel', site: 'observatory', levels: 3, per: 0.12, cost: [{ iron: 15, gold: 120 }, { iron: 30, gold: 220 }, { iron: 50, gold: 340 }], time: [40, 60, 80],
-    desc: 'Spearmen, swordsmen, halberdiers and camel knights deal +12% damage per level.' },
+    desc: 'Spearmen, swordsmen, halberdiers, Immortals and camel knights deal +12% damage per level.' },
   armour:    { label: 'Lamellar Armour', site: 'observatory', levels: 3, per: 0.10, cost: [{ iron: 15, gold: 120 }, { iron: 30, gold: 220 }, { iron: 50, gold: 340 }], time: [45, 65, 85],
     desc: 'All your soldiers take 10% less damage per level.' },
   astronomy: { label: 'Star Charts', site: 'observatory', levels: 2, per: 1, cost: [{ gold: 150 }, { gold: 300 }], time: [50, 70],

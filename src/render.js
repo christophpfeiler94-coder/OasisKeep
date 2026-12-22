@@ -44,7 +44,7 @@ import {
   buildingGeometry, unitGeometry, palmGeometry, rockGeometry, wallCoreGeometry, wallArmGeometry, palisadeCoreGeometry, palisadeArmGeometry,
   BUILDING_H, TOWER_TOP, WALL_TINT, TEAM,
 } from './render-models.js';
-import { loadModels, finishBuildings, getModel, getUnitModel, getProp, getCarry, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { loadModels, finishBuildings, getModel, getUnitModel, wantUnit, getProp, getCarry, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
 import { graze } from './herd.js';
 import { SolarLight } from './atmosphere.js';
@@ -968,6 +968,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         const view=eye||cam;
         const x=b.x+b.w*.5-view.x,y=b.y+b.h*.5-view.y;
         wantModel(requested,1+x*x+y*y);
+        if(requested==='arkkeep')wantUnit('immortal');
       }
       const mk = requested==='arkkeep'&&!getModel(requested)?'keep':requested;
       const old = bRecs.get(b.id);
@@ -1616,12 +1617,13 @@ export function createRenderer(canvas,forceWebGL=false) {
           const rest = um.sets.rest || um.attack;
           samplePose(key, rest, (clock / 4 + r.phase * .13) * rest.length);
         } else if (an === 'idle' && u.cohesion && (def.shield && u.form === 'shield' || def.brace && u.form === 'pike')) {
-          still(key, um.attack[def.shield ? 0 : u.kind === 'halberdier' ? 3 : 1]);
+          if (um.sets.guard) still(key, um.sets.guard[0]); // his own shield-wall stance
+          else still(key, um.attack[def.shield ? 0 : u.kind === 'halberdier' ? 3 : 1]);
         }
         // A shield faces its assailant. A parrying fighter brings the blade
         // up and meets the blow before completing the rest of the swing.
         if (motion.guard && (def.shield || def.brace) && um.attack.length > 1) {
-          key.to = um.attack[u.reaction === 'block' ? 0 : 1]; key.mix = motion.guard;
+          key.to = um.sets.guard?.[0] || um.attack[u.reaction === 'block' ? 0 : 1]; key.mix = motion.guard;
         }
         const rank = rankOf(u), wv = um.nv > 1 ? (rank ? (rank === 1 ? 2 : 0) : u.id % um.nv) : 0;
         if (wv) for (const field of ['from', 'to']) {
@@ -1664,6 +1666,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           }
         }
       } else {
+        wantUnit(u.kind);
         const inst = (uInst[u.kind] || uInst.peasant)[own];
         if (an === 'walk') py += Math.abs(Math.sin(clock * 9 + r.phase)) * (BIG[u.kind] ? 0.015 : 0.05);
         else if (an === 'work') sy = 0.9 + 0.1 * Math.abs(Math.sin(clock * 6 + r.phase));

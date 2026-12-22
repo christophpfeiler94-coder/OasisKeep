@@ -9,6 +9,7 @@ export const readOnly=s=>watching.has(s);
 export const spectator=s=>{watching.add(s);return s;};
 export function recordBattle(s,origin){
   if(s.time!==0 || readOnly(s))return s;
+  if(s.immortals)origin={...origin,immortals:1};
   s.journal={format:FORMAT,version:EDITION,origin:structuredClone(origin),orders:[],marks:[]};
   return s;
 }

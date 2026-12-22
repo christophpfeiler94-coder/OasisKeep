@@ -32,4 +32,6 @@ Use a JSON object of up to 32 KiB. Only the first three fields are required. The
 
 Omitting `weather` leaves random events enabled. An empty array keeps the weather clear. Turning off weather on the setup screen disables the schedule. The graphics preference only affects presentation.
 
+`army` and `health` accept `immortal`, the royal guard. In a normal battle he is trained at the barracks of an Ark Citadel for 60 gold, a spear and 2 iron. "The ten thousand": 40 seconds after an Immortal falls, a recruit takes his place at his lord's barracks for 30 gold and an idle peasant. If the lord lacks one of these the place stays open for up to two minutes more, then lapses. Immortals granted by a rules file are replaced in the same way, even without an Ark Citadel. Disbanded ones are not.
+
 The editor names each resource, unit and workplace. Export a file after changing a value to see its key. See [the full list](../src/mods.js) for spelling. Unspecified multipliers default to one.

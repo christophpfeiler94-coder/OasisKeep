@@ -11,6 +11,11 @@ import { spectator, HZ, FORMAT, EDITION, MAX_ORDERS, MAX_TICKS, MAX_BYTES, clock
 
 const integer=(n,max=0xffffffff)=>Number.isInteger(n) && n>=0 && n<=max;
 export function originOf(input){
+  const origin=setupFrom(input);
+  if(input.immortals===1)origin.immortals=1;
+  return origin;
+}
+function setupFrom(input){
   if(input?.mode==='campaign'){
     const m=missionById(input.id);
     if(!m)throw Error('This campaign battle is unavailable.');
@@ -32,6 +37,11 @@ export function originOf(input){
 }
 
 function newBattle(o){
+  const s=createBattle(o);
+  if(!o.immortals)delete s.immortals; // recorded before the rival lords had them
+  return s;
+}
+function createBattle(o){
   if(o.mode==='campaign')return createMissionGame(missionById(o.id),{replay:true,all:o.all});
   applyNames(null);
   if(o.mode==='online')return match(o).create();

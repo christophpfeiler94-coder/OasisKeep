@@ -11,7 +11,7 @@ import { declined } from './config.js';
 // Military: soldiers of both owners, combat, sieges, enemy castle + wave AI.
 // Pure sim module (node-safe, deterministic). Private data lives in state.mil and in extra fields on non-peasant units.
 import { IRR } from './irrigation.js';
-import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, dmgVs, FORT_DMG, KEEP_DMG, GATE_DMG, TRAMPLE, TREBUCHET, TOWER_RANGE_BONUS, TOWER_DAMAGE_TAKEN, WATCHTOWER_RANGE_BONUS, TOWERS, GARRISON, HEAL, DERVISH, COMBAT, SIEGE_SHOT, TREB_MOUNTS, GATES, WALL_RANGE_BONUS, WALL_DAMAGE_TAKEN, MERC_COST, SIEGE_COST, SIEGE_CREW, TREB_CREW, RESEARCH, MONUMENTS } from './defs.js';
+import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, dmgVs, FORT_DMG, KEEP_DMG, GATE_DMG, TRAMPLE, TREBUCHET, TOWER_RANGE_BONUS, TOWER_DAMAGE_TAKEN, WATCHTOWER_RANGE_BONUS, TOWERS, GARRISON, HEAL, DERVISH, COMBAT, RENEW, SIEGE_SHOT, TREB_MOUNTS, GATES, WALL_RANGE_BONUS, WALL_DAMAGE_TAKEN, MERC_COST, SIEGE_COST, SIEGE_CREW, TREB_CREW, RESEARCH, MONUMENTS } from './defs.js';
 import { rand, idx, inBounds, pushMsg, emit, evictUnits, canAfford, pay, placeBuilding, damageBuilding, removeBuilding, buildingAt, spawnUnit, removeUnit, damageUnit, tileCost, tileLevel, canClimb, foe, ally, rlvl, isHuman, joyOf, asHuman } from './core.js';
 import { lordName } from './enemy-ai.js';
 import { ignite, naphthaHit, FIRE, FLAMMABLE, TORCH, canBurn, FEAR, DESERT, storming } from './realm.js';
@@ -1259,6 +1259,7 @@ export function stepMilitary(state, dt) {
   stepDocks(state, mil);
   stepSiege(state);
   stepSiegeJobs(state, mil, dt);
+  stepRenewals(state, mil);
   springTraps(state);
   const list = G.list;
   for (let i = 0; i < list.length; i++) {
@@ -1441,7 +1442,7 @@ export function mountTrebuchet(state, b, owner = PLAYER) {
   takeEngineers(state, owner, TREB_CREW, b.x + b.w / 2, b.y + b.h / 2);
   return { ok: true };
 }
-const RECRUITABLE = { archer: 1, spearman: 1, swordsman: 1, halberdier: 1, hakim: 1, dervish: 1, slave: 1, horsearcher: 1, camelknight: 1, warelephant: 1 };
+const RECRUITABLE = { archer: 1, spearman: 1, swordsman: 1, halberdier: 1, immortal: 1, hakim: 1, dervish: 1, slave: 1, horsearcher: 1, camelknight: 1, warelephant: 1 };
 // source: false/'barracks' (weapons + gold), true/'merc' (mercenary post, gold only), 'siege' (siege workshop: rams, catapults)
 // fromId: the building the player recruited at (units appear there, not at the first one of its type);
 // if that building has a rally point the new unit walks to it.
@@ -1467,14 +1468,40 @@ export function rallySpot(state, b, u) {
   }
   return [rx, ry];
 }
-export function recruit(state, kind, source = false, fromId = 0) {
+// "The ten thousand": every fallen Immortal leaves an open place (core.damageUnit queues it, in the order they fell). Once it is
+// due the lord's barracks fills it like any other recruitment, only cheaper; a lord who cannot is asked again every second.
+function stepRenewals(state, mil) {
+  const q = mil.renewals; if (!q?.length) return;
+  const back = {}; let keep = 0;
+  for (const r of q) {
+    if (r.at > state.time) { q[keep++] = r; continue; }
+    if (renew(state, mil, r)) { back[r.owner] = (back[r.owner] || 0) + 1; continue; }
+    r.at = state.time + 1;
+    if (r.at <= r.until) q[keep++] = r;
+  }
+  q.length = keep;
+  if (back[PLAYER]) pushMsg(state, back[PLAYER] > 1 ? `${back[PLAYER]} Immortals take the places of the fallen.` : 'An Immortal takes the place of the fallen.', 'good');
+}
+function renew(state, mil, r) {
+  if (isHuman(state, r.owner)) return asHuman(state, r.owner, () => recruit(state, r.kind, false, 0, RENEW.cost).ok);
+  const ai = state.ais?.[r.owner]; if (!ai || ai.dead || !ai.home || (ai.idle || 0) < 1) return false;
+  for (const k in RENEW.cost) if ((ai.res[k] || 0) < RENEW.cost[k]) return false;
+  let br = null; for (const b of state.buildings.values()) if (b.owner === r.owner && b.type === 'barracks') { br = b; break; }
+  if (!br) return false;
+  for (const k in RENEW.cost) ai.res[k] -= RENEW.cost[k];
+  ai.idle--; ai.home.push(enemySpawn(state, r.kind, br).id);
+  return true;
+}
+export function openPlaces(state, owner) { let n = 0; for (const r of state.mil.renewals || []) if (r.owner === owner) n++; return n; }
+// price: a renewal's reduced cost (stepRenewals), never set by an order
+export function recruit(state, kind, source = false, fromId = 0, price = null) {
   ensureMil(state);
   const siege = source === 'siege', merc = source === true || source === 'merc', stab = source === 'stables', cath = source === 'cathedral';
   if (siege ? !SIEGE_COST[kind] : !RECRUITABLE[kind]) return { ok: false, reason: 'Cannot recruit that' };
   if (!!UNITS[kind].stables !== stab) return { ok: false, reason: stab ? 'The stables train only riders' : 'Riders are trained at the Royal Stables' };
   if (!siege && !merc && !!UNITS[kind].cathedral !== cath) return { ok: false, reason: cath ? 'The cathedral trains only healers' : 'Healers are trained at the cathedral' };
   if (kind === 'slave' && !merc) return { ok: false, reason: 'Slaves are bought at the mercenary post' };
-  if (UNITS[kind].ark && ![...state.buildings.values()].some(b => b.owner === PLAYER && b.type === 'keep' && b.ark)) return { ok: false, reason: 'Raise your keep to the Ark Citadel first' };
+  if (UNITS[kind].ark && !price && ![...state.buildings.values()].some(b => b.owner === PLAYER && b.type === 'keep' && b.ark)) return { ok: false, reason: 'Raise your keep to the Ark Citadel first' };
   if (declined('units', kind)) return { ok: false, reason: 'Switched off in the wiki' };
   const home = siege ? 'siegeworks' : merc ? 'mercpost' : stab ? 'stables' : cath ? 'cathedral' : 'barracks';
   let br = fromId ? state.buildings.get(fromId) : null;
@@ -1483,7 +1510,7 @@ export function recruit(state, kind, source = false, fromId = 0) {
   const crew = siege ? SIEGE_CREW[kind] || 0 : 0; // engines are crewed by engineers, not peasants
   if (!crew && state.pop.idle < 1) return { ok: false, reason: 'No idle peasants to recruit' };
   if (crew && engineersOf(state, PLAYER).length < crew) return { ok: false, reason: `Needs ${crew} engineers — train them at the siege workshop` };
-  const cost = siege ? SIEGE_COST[kind] : merc ? MERC_COST[kind] : UNITS[kind].cost;
+  const cost = price || (siege ? SIEGE_COST[kind] : merc ? MERC_COST[kind] : UNITS[kind].cost);
   if (!canAfford(state, cost)) {
     if ((state.res.gold || 0) < (cost.gold || 0)) return { ok: false, reason: 'Not enough gold' };
     if (cost.bows && (state.res.bows || 0) < cost.bows) return { ok: false, reason: 'No bows — build a fletcher' };
@@ -1530,8 +1557,8 @@ export const FORMATIONS = {
   line:   { label: 'Line',   tip: 'Wide line, three ranks deep', sp: 0.95 },
   deep:   { label: 'Column', tip: 'Narrow and deep — for gates and roads', sp: 0.9 },
   square: { label: 'Block',  tip: 'Compact square block', sp: 0.9 },
-  shield: { label: 'Shields', tip: 'Shield wall. Swordsmen in close ranks block frontal attacks and hold their posts.', sp: 0.69 },
-  pike:   { label: 'Pikes', tip: 'Spear line. Stationary spearmen and halberdiers gain reach and break charges in tandem.', sp: 0.78 },
+  shield: { label: 'Shields', tip: 'Shield wall. Swordsmen and Immortals in close ranks block frontal attacks and hold their posts.', sp: 0.69 },
+  pike:   { label: 'Pikes', tip: 'Spear line. Stationary spearmen, halberdiers and Immortals gain reach and break charges in tandem.', sp: 0.78 },
   wedge:  { label: 'Wedge',  tip: 'Mounted troops lead. Riders charging together deal 20% more impact damage.', sp: 0.95 },
   loose:  { label: 'Loose',  tip: 'Spread out — fewer losses to arrows and boulders', sp: 1.7 },
 };
