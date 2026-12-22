@@ -14,9 +14,9 @@ const mix=(a,b,t)=>a+(b-a)*t;
 export const strideFor=speed=>clamp(.93+.25*(speed-1.4),.7,1.22);
 
 const isBody=(w,i)=>!(w&&w.getW(i)>.5);
-export function footSets(idle,H){
+export function footSets(idle,H,gear){
   const p=idle.attributes.position,w=idle.attributes._wcol,sides=[[],[]];
-  for(let i=0;i<p.count;i++)if(isBody(w,i)&&p.getY(i)<.05*H)sides[p.getZ(i)>0?1:0].push(i);
+  for(let i=0;i<p.count;i++)if(isBody(w,i)&&!gear?.[i]&&p.getY(i)<.05*H)sides[p.getZ(i)>0?1:0].push(i);
   return sides;
 }
 const centre=(p,ids,out)=>{
@@ -40,17 +40,48 @@ export function groundTravel(list,idle,H){
   return steps.length?steps[steps.length>>1]:0;
 }
 
+// Spears, shields and drums modelled into the figure: pieces that keep their shape through the whole walk and are too long
+// or too far to the side to be a boot or a buckle. They stay with the hand that holds them.
+export function heldGear(list,idle,H){
+  const p=idle.attributes.position,n=p.count,ix=idle.index?.array,held=new Uint16Array(n);let count=0;
+  if(!ix)return held;
+  const root=new Int32Array(n).map((_,i)=>i),seen=new Map(),find=i=>{while(root[i]!==i)i=root[i]=root[root[i]];return i;};
+  for(let i=0;i<n;i++){ // seams split a surface into several vertices at one place
+    const key=Math.round(p.getX(i)*2e4)+','+Math.round(p.getY(i)*2e4)+','+Math.round(p.getZ(i)*2e4),j=seen.get(key);
+    if(j===undefined)seen.set(key,i);else root[find(i)]=find(j);
+  }
+  for(let t=0;t<ix.length;t+=3){root[find(ix[t+1])]=find(ix[t]);root[find(ix[t+2])]=find(ix[t]);}
+  const parts=new Map();
+  for(let i=0;i<n;i++){const r=find(i);let q=parts.get(r);if(!q)parts.set(r,q=[]);q.push(i);}
+  for(const ids of parts.values()){
+    let lo=Infinity,hi=-Infinity,near=Infinity,a=ids[0],far=ids[0],best=0;
+    for(const i of ids){
+      lo=Math.min(lo,p.getY(i));hi=Math.max(hi,p.getY(i));near=Math.min(near,Math.abs(p.getZ(i)));
+      const d=Math.hypot(p.getX(i)-p.getX(a),p.getY(i)-p.getY(a),p.getZ(i)-p.getZ(a));if(d>best){best=d;far=i;}
+    }
+    if(hi-lo<.25*H&&near<.115*H||lo>.5*H)continue;
+    const step=Math.max(1,Math.floor(ids.length/40));let rigid=true;
+    for(const g of list)for(let k=0;k<ids.length&&rigid;k+=step)for(const c of [a,far]){
+      const q=g.attributes.position,i=ids[k];
+      const d=Math.hypot(p.getX(i)-p.getX(c),p.getY(i)-p.getY(c),p.getZ(i)-p.getZ(c))-Math.hypot(q.getX(i)-q.getX(c),q.getY(i)-q.getY(c),q.getZ(i)-q.getZ(c));
+      if(Math.abs(d)>.006*H)rigid=false;
+    }
+    if(rigid){count++;for(const i of ids)held[i]=count;}
+  }
+  return held;
+}
+
 // Re-time and lengthen one walk of eight frames in place. `variants` are parallel lists holding the same body with
 // other weapons. Returns the ground covered by a cycle, in model units, or 0 if the set has no legible gait.
 export function fitWalk(lists,idle,H,travel,{lean=0,robe=1}={}){
   const list=lists[0];
   if(list.length!==KEYS)return 0;
-  const feet=footSets(idle,H);
+  const gear=heldGear(list,idle,H),feet=footSets(idle,H,gear);
   if(feet.some(ids=>ids.length<6))return 0;
   const base=idle.attributes.position,wc=idle.attributes._wcol,hips=[];
   for(let i=0;i<base.count;i++){
     const y=base.getY(i);
-    if(isBody(wc,i)&&y>.46*H&&y<.54*H&&Math.abs(base.getZ(i))<.12*H&&Math.abs(base.getX(i))<.12*H)hips.push(i);
+    if(isBody(wc,i)&&!gear[i]&&y>.46*H&&y<.54*H&&Math.abs(base.getZ(i))<.12*H&&Math.abs(base.getX(i))<.12*H)hips.push(i);
   }
   if(hips.length<6)return 0;
   // foot[side][key] and pelvis[key]
@@ -76,6 +107,7 @@ export function fitWalk(lists,idle,H,travel,{lean=0,robe=1}={}){
     const f=wrap(t)*KEYS,k=Math.floor(f)%KEYS,m=f-Math.floor(f),a=track[k],b=track[(k+1)%KEYS];
     out[0]=mix(a[0],b[0],m);out[1]=mix(a[1],b[1],m);return out;
   };
+  const drift=pelvis.reduce((a,p)=>a+p[0],0)/KEYS; // the coat about the hips swings: hold the foot, not the coat
   const plan=[0,1].map(()=>[]);
   for(let s=0;s<2;s++){
     const {strike,stance,mid}=cycle[s],start=strike+(stance-duty)/2,widen=reach/span;
@@ -83,15 +115,15 @@ export function fitWalk(lists,idle,H,travel,{lean=0,robe=1}={}){
     const middle=clamp(mid*.5,-.05*H,.02*H)-.012*H;
     const angle=(x,y)=>Math.atan2(x,-y),p=[0,0];
     const at=t=>strike+(t<duty?t*stance/duty:stance+(t-duty)*(1-stance)/(1-duty));
-    const planted=t=>{ // the turn that puts the foot where the ground carries it
+    const planted=(t,sway=0)=>{ // the turn that puts the foot where the ground carries it
       lerpTrack(foot[s],at(t),p);
-      const r=Math.hypot(p[0],p[1]),x=middle+reach*(.5-t/duty);
+      const r=Math.hypot(p[0],p[1]),x=middle+reach*(.5-t/duty)-sway;
       return Math.asin(clamp(x/r,-.92,.92))-angle(p[0],p[1]);
     };
     const e0=planted(duty),e1=planted(0);
     for(let k=0;k<KEYS;k++){
       const t=wrap(k/KEYS-start);let turn;
-      if(t<=duty+1e-6)turn=planted(t);
+      if(t<=duty+1e-6)turn=planted(t,pelvis[k][0]-drift);
       else{
         lerpTrack(foot[s],at(t),p);
         const u=(t-duty)/(1-duty),swing=Math.sin(Math.PI*u);
@@ -109,8 +141,8 @@ export function fitWalk(lists,idle,H,travel,{lean=0,robe=1}={}){
   const n=base.count,leg=new Float32Array(n),sole=new Float32Array(n),right=new Float32Array(n);
   for(let i=0;i<n;i++){
     const y=base.getY(i)/H,z=base.getZ(i)/H;
-    if(!isBody(wc,i))continue;
-    leg[i]=smooth(.5,.34,y)*(y>.3?1-smooth(.15,.2,Math.abs(z)):1);
+    if(!isBody(wc,i)||gear[i])continue;
+    leg[i]=smooth(.5,.34,y)*(y>.3?1-smooth(.15,.2,Math.abs(z)):1-smooth(.19,.23,Math.abs(z)));
     leg[i]*=mix(1,robe,smooth(.05,.12,y));
     sole[i]=smooth(.1,.055,y);
     right[i]=smooth(-.035,.035,z);
@@ -174,6 +206,13 @@ export function fitWalk(lists,idle,H,travel,{lean=0,robe=1}={}){
     const near=[shift[(k+7)%8].dy,shift[(k+1)%8].dy].filter(x=>x!=null);
     shift[k].dy=Math.max(.012*H-shift[k].lo,near.reduce((a,b)=>a+b,0)/(near.length||1)+.012*H);
   }
+  // A planted spear is carried a hand's breadth higher on the march, or its butt would plough the sand.
+  const low=[];
+  for(const g of lists[0]){
+    const pos=g.attributes.position.array,{dy}=shift[lists[0].indexOf(g)];
+    for(let i=0;i<n;i++)if(gear[i])low[gear[i]]=Math.min(low[gear[i]]??Infinity,pos[i*3+1]+dy);
+  }
+  const heft=low.map(y=>y<.06*H?Math.max(0,.045*H-y):0);
   for(const g of done){
     const k=lists.map(l=>l.indexOf(g)).find(i=>i>=0),{dy,feet:lo}=shift[k],pos=g.attributes.position.array;
     // The passing foot clears the ground: the leg draws up a little where the captured walk scuffed.
@@ -181,6 +220,7 @@ export function fitWalk(lists,idle,H,travel,{lean=0,robe=1}={}){
     for(let i=0;i<g.attributes.position.count;i++){
       let y=pos[i*3+1]+dy;
       if(i<n&&leg[i]>0&&y<hip)y+=(raise[1]*right[i]+raise[0]*(1-right[i]))*leg[i]*(1-Math.max(0,y)/hip);
+      if(i<n&&gear[i])y+=heft[gear[i]];
       pos[i*3+1]=y;
     }
     g.userData.grounded=true;
@@ -197,7 +237,7 @@ export function fitWalk(lists,idle,H,travel,{lean=0,robe=1}={}){
 // bob / pitch: rise and rocking of the trunk (fractions of the length, radians), sin of the cycle + their phase.
 export const GAITS={
   // a hand gallop: hind pair, fore pair, then a moment with all four feet in the air
-  horse:{beat:{LH:0,RH:.13,LF:.33,RF:.47},duty:.3,travel:1.29,lift:.085,fold:1.15,bob:.022,bobAt:.62,pitch:.05,pitchAt:.02,sink:.026,nod:.07},
+  horse:{beat:{LH:0,RH:.13,LF:.33,RF:.47},duty:.26,travel:1.29,lift:.085,fold:1.15,bob:.016,bobAt:.37,pitch:.045,pitchAt:.06,sink:.042,nod:.07},
   // camels pace: both legs of one side together
   camel:{beat:{LH:0,LF:.07,RH:.5,RF:.57},duty:.42,travel:1.2,lift:.07,fold:.95,bob:.014,bobAt:.3,double:true,pitch:.012,pitchAt:0,sink:.028,nod:.09},
   // the war elephant never has all feet off the ground, however it hurries
@@ -233,23 +273,15 @@ export function solveLeg(joints,bend,goal,curl){
     out[0]=y;out[1]=z;return out;
   };
   // Begin at the best of a coarse sweep: a straight leg folds equally well both ways, and only one of them is a horse's.
-  const p=[0,0],q=[0,0],e=1e-4;
+  const p=[0,0];
   let a=0,f=0,best=Infinity;
-  for(let i=-12;i<=12;i++)for(let k=0;k<=14;k++){
-    tip(i*.09,k*.13,p);
-    const d=Math.hypot(goal[0]-p[0],goal[1]-p[1])+.0005*k;
-    if(d<best){best=d;a=i*.09;f=k*.13;}
-  }
-  for(let i=0;i<40;i++){
-    tip(a,f,p);
-    const dy=goal[0]-p[0],dz=goal[1]-p[1];
-    if(Math.hypot(dy,dz)<1e-6)break;
-    tip(a+e,f,q);const ya=(q[0]-p[0])/e,za=(q[1]-p[1])/e;
-    tip(a,f+e,q);const yf=(q[0]-p[0])/e,zf=(q[1]-p[1])/e;
-    // damped least squares: a leg at full stretch reaches as far as it can and no further
-    const k=1e-4,g11=ya*ya+za*za+k,g12=ya*yf+za*zf,g22=yf*yf+zf*zf+k,b1=ya*dy+za*dz,b2=yf*dy+zf*dz,det=g11*g22-g12*g12;
-    a=clamp(a+clamp((g22*b1-g12*b2)/det,-.25,.25),-1.3,1.3);
-    f=clamp(f+clamp((g11*b2-g12*b1)/det,-.35,.35),0,2.4);
+  const test=(x,y)=>{tip(x,y,p);const d=Math.hypot(goal[0]-p[0],goal[1]-p[1])+.0002*y;if(d<best){best=d;a=x;f=y;return true;}return false;};
+  for(let i=-12;i<=12;i++)for(let k=0;k<=14;k++)test(i*.09,k*.13);
+  // Then close in on it. A leg at full stretch reaches as far as it can and no further, which defeats a Newton step.
+  for(let step=.06;step>1e-5;){
+    const x=a,y=f;let better=false;
+    for(let i=0;i<8;i++){const w=i*Math.PI/4;better=test(x+step*Math.cos(w),Math.max(0,y+1.6*step*Math.sin(w)))||better;}
+    if(!better)step*=.55;
   }
   tip(a,f,p);
   return {turns:[a,bend[0]*f,bend[1]*f,curl-(a+(bend[0]+bend[1])*f)],miss:Math.hypot(goal[0]-p[0],goal[1]-p[1])};

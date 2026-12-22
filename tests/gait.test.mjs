@@ -4,11 +4,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { unitBakes } from '../tools/unit-bakes.mjs';
 import { UNITS } from '../src/defs.js';
-import { UNIT_SCALE } from '../src/gait.js';
-import { fadeKeys, fadeLead, follow, samplePose, swingTo, strikePose, through, visibleAct } from '../src/motion.js';
+import { heldGear, UNIT_SCALE } from '../src/gait.js';
+import { fadeKeys, fadeLead, follow, leadWalk, samplePose, swingTo, strikePose, through, visibleAct } from '../src/motion.js';
 
 const units = await unitBakes();
-const foot = ['peasant', 'slave', 'engineer', 'archer', 'spearman', 'swordsman', 'halberdier', 'hakim', 'dervish'];
+const foot = ['peasant', 'slave', 'engineer', 'archer', 'spearman', 'swordsman', 'halberdier', 'hakim', 'dervish', 'immortal', 'drummer'];
 const beasts = ['horsearcher', 'camelknight', 'warelephant'];
 const body = u => { const w = u.frames.idle.attributes._wcol; return i => !(w && w.getW(i) > .5); };
 
@@ -16,7 +16,7 @@ const body = u => { const w = u.frames.idle.attributes._wcol; return i => !(w &&
 // A foot counts as touching while its sole is down at both ends of a key interval; a passing foot must clear the ground.
 function slip(u, keys = u.walk, gait = u.gait) {
   const I = u.frames.idle.attributes.position, quarter = i => (I.getZ(i) > 0 ? 1 : 0) + (u.mount && I.getX(i) > -.05 ? 2 : 0);
-  const n = keys.length, isBody = body(u), H = u.height, step = gait / UNIT_SCALE / n; let sum = 0, count = 0, low = 0, air = 0;
+  const n = keys.length, gear = u.mount ? [] : heldGear(keys.map(k => u.frames[k]), u.frames.idle, u.height), own = body(u), isBody = i => own(i) && !gear[i], H = u.height, step = gait / UNIT_SCALE / n; let sum = 0, count = 0, low = 0, air = 0;
   for (let k = 0; k < n; k++) {
     const a = u.frames[keys[k]].attributes.position, b = u.frames[keys[(k + 1) % n]].attributes.position; const touching = [0, 0, 0, 0], slid = [0, 0, 0, 0]; let any = false;
     for (let i = 0; i < a.count; i++) if (isBody(i)) {
@@ -32,10 +32,10 @@ function slip(u, keys = u.walk, gait = u.gait) {
 
 test('the planted foot of every man holds the ground as he marches', () => {
   for (const kind of foot) {
-    const u = units[kind], s = slip(u); if (process.env.GAIT) console.log(kind, u.gait.toFixed(2), s);
+    const u = units[kind], s = slip(u); 
     assert.ok(u.gait > .7 && u.gait < 1.25, kind + ' gait ' + u.gait);
     assert.ok(UNITS[kind].speed / u.gait < 2.6, kind + ' patters at ' + UNITS[kind].speed / u.gait);
-    assert.ok(process.env.GAIT || s.slip < .2, `${kind} slips ${(s.slip * 100).toFixed(0)}%`);
+    assert.ok(s.slip < .2, `${kind} slips ${(s.slip * 100).toFixed(0)}%`);
     assert.ok(s.low > -.008, kind + ' sinks ' + s.low);
   }
   const p = units.peasant; assert.ok(slip(p, p.sets.carry, p.gaits.carry).slip < .2);
@@ -43,8 +43,8 @@ test('the planted foot of every man holds the ground as he marches', () => {
 
 test('hooves stand still under the horse, the camel and the elephant', () => {
   for (const kind of beasts) {
-    const u = units[kind], s = slip(u); if (process.env.GAIT) console.log(kind, u.gait.toFixed(2), s);
-    assert.ok(process.env.GAIT || s.slip < .2, `${kind} slips ${(s.slip * 100).toFixed(0)}%`);
+    const u = units[kind], s = slip(u); 
+    assert.ok(s.slip < .2, `${kind} slips ${(s.slip * 100).toFixed(0)}%`);
     assert.ok(s.low > -.012, kind + ' sinks ' + s.low);
     if (kind === 'warelephant') assert.equal(s.air, 0, 'an elephant never leaves the ground');
   }
@@ -115,10 +115,10 @@ test('he keeps walking until his drawn body has arrived, and stands when he is h
 test('one act melts into the next: no frame moves a soldier further than a fast swing would', () => {
   for (const kind of ['spearman', 'swordsman', 'archer', 'hakim', 'horsearcher']) {
     const u = units[kind], def = UNITS[kind], r = {}, isBody = body(u), dt = 1 / 60, n = u.frames.idle.attributes.position.count;
-    let clock = 0, stride = .13, last = null, worst = 0, cut = 0;
+    let clock = 0, stride = .13, last = null, worst = 0;
     const show = (act, remaining) => {
       const key = { from: 'idle', to: 'idle', mix: 0 }, lead = fadeLead(r, act, clock, act === 'attack' ? .12 : .15);
-      if (act === 'walk') samplePose(key, u.walk, lead ? 2 * Math.round((stride + lead * def.speed / u.gait) * 4) : stride * 8);
+      if (act === 'walk') { if (lead) leadWalk(r, key, u.walk, stride, def.speed / u.gait * 8); else samplePose(key, u.walk, stride * 8); }
       if (act === 'attack') { strikePose(key, kind, u.attack, Math.max(0, remaining - lead), def.cd); through(key, u.between); }
       return fadeKeys(r, key, clock);
     };
@@ -128,9 +128,8 @@ test('one act melts into the next: no frame moves a soldier further than a fast 
     for (const [act, frames] of script) for (let i = 0; i < frames; i++) {
       clock += dt; if (act === 'walk') stride = (stride + def.speed * dt / u.gait) % 1;
       const p = place(show(act, Math.max(0, .3 - i * dt) || def.cd - ((i * dt - .3) % def.cd)));
-      if (last) { let d = 0; for (let j = 0; j < n; j++) d = Math.max(d, Math.abs(p[j] - last[j])); if (act !== before || i < 16) worst = Math.max(worst, d); }
+      if (last) { let d = 0; for (let j = 0; j < n; j++) d = Math.max(d, Math.abs(p[j] - last[j])); if (act !== before || i < 16) { if (process.env.GAIT && d > .1) console.log(kind, before, act, i, d.toFixed(3), JSON.stringify(r.shown)); worst = Math.max(worst, d); } }
       last = p; before = act;
-      const jump = Math.abs(u.frames[u.walk[2]].attributes.position.getX(0) - 0); cut = Math.max(cut, jump);
     }
     assert.ok(worst < (kind === 'horsearcher' ? .2 : .125), kind + ' ' + worst.toFixed(3));
   }

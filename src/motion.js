@@ -68,6 +68,12 @@ export function fadeLead(r, tag, clock, length) {
   r.fadeAt = clock; r.fade = length + (Math.abs(r.fadeEnd - s.mix) > .02 ? SETTLE : 0);
   return r.fade;
 }
+// The walk goes on under a fade: end it on an even key, at the moment the stride gets there. rate: keys a second.
+export function leadWalk(r, key, set, stride, rate) {
+  const pos = stride * set.length, k = 2 * Math.ceil((pos + r.fade * rate) / 2);
+  r.fade = Math.min(.4, (k - pos) / rate);
+  return samplePose(key, set, k);
+}
 export function fadeKeys(r, key, clock) {
   if (r.fade) {
     const t = clock - r.fadeAt, settle = Math.abs(r.fadeEnd - r.fadeM) > .02 ? SETTLE : 0;

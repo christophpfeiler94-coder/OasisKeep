@@ -39,7 +39,10 @@ export function unitBakes(only){
       const assets=await import('../src/render-assets.js');
       await assets.loadModels(new URL('../assets/models/',import.meta.url).href);
       const expect=Object.keys(UNITS).filter(k=>k!=='crossbowman'&&(!only||only.includes(k)));
-      for(let i=0;i<1200&&expect.some(k=>!assets.getUnitModel(k));i++)await new Promise(r=>setTimeout(r,50));
+      for(let i=0;i<1200&&expect.some(k=>!assets.getUnitModel(k));i++){
+        for(const k of expect)if(!assets.getUnitModel(k))assets.wantUnit(k); // the late ones come on request
+        await new Promise(r=>setTimeout(r,50));
+      }
       await new Promise(r=>setTimeout(r,100)); // riders and the final ground snap follow in the same task
       return Object.fromEntries([...expect,'slave@torch','trebuchet@packed'].map(k=>[k,assets.getUnitModel(k)]).filter(x=>x[1]));
     }finally{globalThis.fetch=real;console.warn=warn;}

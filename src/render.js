@@ -26,7 +26,7 @@ import { vegetation } from './foliage.js';
 import { createCivicView } from './render-civic.js';
 import { createSiegeView } from './render-siege.js';
 import { RAMPART, breachStage } from './siege.js';
-import { combatMotion, enginePose, fadeKeys, fadeLead, fallPose, follow, idleLife, samplePose, still, strikePose, swingTo, through, visibleAct } from './motion.js';
+import { combatMotion, enginePose, fadeKeys, fadeLead, fallPose, follow, idleLife, leadWalk, samplePose, still, strikePose, swingTo, through, visibleAct } from './motion.js';
 import { crown, headMatrix } from './sockets.js';
 import { createPosePool, incline } from './render-poses.js';
 import { rankOf } from './tactics.js';
@@ -1609,8 +1609,8 @@ export function createRenderer(canvas,forceWebGL=false) {
         } else if (an === 'walk') {
           r.dockT = null;
           const set = carrying ? um.sets.carry : um.walk;
-          // a fade ends on an even key, so look on to the one he will reach by then
-          samplePose(key, set, lead ? 2 * Math.round((r.stride + lead * def.speed / gait) * set.length / 2) : r.stride * set.length);
+          if (lead) leadWalk(r, key, set, r.stride, def.speed / gait * set.length);
+          else samplePose(key, set, r.stride * set.length);
         } else if (an === 'attack' && !declined('anims', u.kind + '.attack')) {
           if (um.sync) enginePose(key, um.sync, um.attack, def.cd - cd, def.cd);
           else {

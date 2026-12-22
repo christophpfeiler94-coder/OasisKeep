@@ -2,7 +2,7 @@
 // SHOTS=dir node tools/shot-anim.mjs walk:archer,spearman attack:swordsman fight:swordsman+spearman ...  (needs Chrome)
 // scenes: idle walk stop turn attack hit die fight climb group line.  FRAMES=12 COLS=6 CELL=230 VIEWS=side,front PREFIX=
 import { mkdir } from 'node:fs/promises';
-import { writeFile } from 'node:fs/promises';
+import sharp from 'sharp';
 import { hostGame } from './serve.mjs';
 import { browser, testPage } from './browser.mjs';
 const jobs=process.argv.slice(2).flatMap(a=>{const [scene,kinds]=a.split(':');return kinds.split(',').map(k=>[scene,k]);});
@@ -14,7 +14,7 @@ try{
   const {page,errors}=await testPage(ctx,game.url,{fast:false,viewport:{width:cell,height:cell}});
   page.setDefaultTimeout(300000);
   await page.evaluate(async()=>{window.assets=await import('./src/render-assets.js');});
-  await page.waitForFunction(()=>assets.modelsReady()&&assets.getUnitModel('warelephant')&&assets.getUnitModel('halberdier')&&assets.getUnitModel('siegetower')&&assets.getUnitModel('dervish')&&assets.getUnitModel('camelknight')&&assets.getUnitModel('horsearcher')&&assets.LOD_STATS.engineer);
+  await page.waitForFunction(()=>assets.modelsReady()&&assets.getUnitModel('warelephant')&&assets.getUnitModel('halberdier')&&assets.getUnitModel('siegetower')&&assets.getUnitModel('dervish')&&assets.getUnitModel('camelknight')&&assets.getUnitModel('horsearcher')&&[assets.wantUnit('immortal'),assets.wantUnit('drummer')]&&assets.getUnitModel('immortal')&&assets.getUnitModel('drummer')&&assets.LOD_STATS.engineer);
   await page.evaluate(async cell=>{
     const {app}=window,s=app.state,R=app.R,{TERRAIN,UNITS,MAP_W}=await import('./src/defs.js');
     const core=await import('./src/core.js'),mil=await import('./src/military.js');
@@ -72,32 +72,25 @@ try{
         mil.orderAttack(s,[t.id],u.id);mil.orderAttack(s,[u.id],t.id);
         event=()=>!s.units.has(u.id);gap=1/12;
       }
-      const c=document.createElement('canvas'),rows=Math.ceil(frames/cols)*views.length;
-      c.width=cell*cols;c.height=cell*rows;const g=c.getContext('2d');
-      g.fillStyle='#222';g.fillRect(0,0,c.width,c.height);g.font='12px sans-serif';
       const dt=1/30,at={x:52,y:52};
       const run=secs=>{for(let left=secs;left>1e-6;){const d=Math.min(dt,left);left-=d;const f=step(d);R.frame(s,d,d,f);}};
       R.setEye({x:52,y:56,h:1.5,yaw:0,pitch:.25,fov:30});
       if(typeof event==='function'){for(let i=0;i<400&&!event();i++){step(dt);R.frame(s,dt,dt,acc);}}
       else run(event??pre);
       if(scene==='turn')mil.orderMove(s,[u.id],52+def.speed*0,58);
-      const log=[];
-      for(let i=0;i<frames;i++){
+      window.advance=i=>{
         if(i)run(gap);
         const live=s.units.get(u.id);if(live){at.x=u.x;at.y=u.y;}
-        for(let v=0;v<views.length;v++){
-          const view=views[v];
-          const yaw={side:0,front:Math.PI/2,back:-Math.PI/2,far:.6,left:Math.PI,quarter:.8}[view],pitch={far:.75}[view]??.14;
-          const d=(view==='far'?9:2.15)*big*(t&&!def.siege?1.18:1)*(scene==='group'?2.4:1),h=(def.siege?.5:def.big?.75:.47)*(big>1?1.25:1);
-          const cx=at.x+(b?.5:0)-(scene==='group'?1.2:0),cz=at.y+(scene==='group'?.8:0);
-          R.setEye({x:cx+d*Math.sin(yaw)*Math.cos(pitch),y:cz+d*Math.cos(yaw)*Math.cos(pitch),h:h+d*Math.sin(pitch),yaw,pitch,fov:36});
-          R.frame(s,0,0,acc);
-          const X=(i%cols)*cell,Y=(Math.floor(i/cols)*views.length+v)*cell;
-          g.drawImage(canvas,X,Y,cell,cell);
-          g.fillStyle='#fff';g.fillText(`${i} ${(s.time%100).toFixed(2)} ${live?u.anim:'dead'} cd${(u.cd||0).toFixed(2)}`,X+4,Y+13);
-        }
-      }
-      return c.toDataURL('image/jpeg',.88);
+        const k=R._dbg.shown?.(u.id);
+        return `${i} t${(s.time+acc).toFixed(2)} ${live?u.anim:'dead'} cd${(u.cd||0).toFixed(2)}${k||''}`;
+      };
+      window.look=view=>{
+        const yaw={side:0,front:Math.PI/2,back:-Math.PI/2,far:.6,left:Math.PI,quarter:.8}[view],pitch={far:.75}[view]??.14;
+        const d=(view==='far'?9:2.15)*big*(t&&!def.siege?1.18:1)*(scene==='group'?2.4:1),h=(def.siege?.5:def.big?.75:.47)*(big>1?1.25:1);
+        const cx=at.x+(b?.5:0)-(scene==='group'?1.2:0),cz=at.y+(scene==='group'?.8:0);
+        R.setEye({x:cx+d*Math.sin(yaw)*Math.cos(pitch),y:cz+d*Math.cos(yaw)*Math.cos(pitch),h:h+d*Math.sin(pitch),yaw,pitch,fov:36});
+        R.frame(s,0,0,acc);
+      };
     };
   },cell);
   const until=Date.now()+1000*(process.env.LIMIT||480);
@@ -105,9 +98,19 @@ try{
     const t0=Date.now();
     if(t0>until){console.log('out of time before',scene,kind);break;}
     try{
-      const url=await page.evaluate(([scene,kind,o])=>sheet(scene,kind,o),[scene,kind,{frames,cols,views}]);
+      await page.evaluate(([scene,kind,o])=>sheet(scene,kind,o),[scene,kind,{frames,cols,views}]);
+      const parts=[],height=Math.ceil(frames/cols)*views.length*cell;
+      for(let i=0;i<frames;i++){
+        const label=await page.evaluate(i=>advance(i),i);
+        for(let v=0;v<views.length;v++){
+          await page.evaluate(v=>{look(v);return new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));},views[v]==='front'&&/attack|fight|hit|die/.test(scene)?'left':views[v]); // the enemy stands in front
+          const left=(i%cols)*cell,top=(Math.floor(i/cols)*views.length+v)*cell;
+          parts.push({input:await page.screenshot({type:'jpeg',quality:92}),left,top});
+          if(!v)parts.push({input:Buffer.from(`<svg width="${cell}" height="18"><text x="4" y="13" font-size="12" fill="#fff" stroke="#000" stroke-width=".4">${label}</text></svg>`),left,top});
+        }
+      }
       const file=`${out}/${process.env.PREFIX||''}${scene}-${kind}.jpg`;
-      await writeFile(file,Buffer.from(url.split(',')[1],'base64'));
+      await sharp({create:{width:cell*cols,height,channels:3,background:'#222'}}).composite(parts).jpeg({quality:88}).toFile(file);
       console.log(file,((Date.now()-t0)/1000).toFixed(1)+'s');
     }catch(e){console.log('FAILED',scene,kind,String(e).slice(0,400));}
   }
