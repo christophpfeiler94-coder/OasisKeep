@@ -52,7 +52,7 @@ export function createVFX(scene,camera){
     const q=t.rg.mul(2).sub(1),n=vec3(q,max(0,dot(q,q).oneMinus()).sqrt());
     const facing=dot(n,light).mul(.72).add(.28).max(0),deep=t.b.mul(.8).add(.5);
     const lit=tint.rgb.mul(skylight.mul(q.y.mul(.12).add(.94)).add(sunlight.mul(facing))).mul(deep);
-    const hot=t.b.mul(t.b),own=tint.rgb.mul(t.b.mul(.85).add(.3)).add(vec3(.9,.72,.34).mul(hot.mul(hot)).mul(tint.r.mul(.27)));
+    const hot=t.b.mul(t.b),own=tint.rgb.mul(t.b.mul(.85).add(.3)).add(vec3(.9,.56,.2).mul(hot.mul(hot)).mul(tint.r.mul(.27)));
     const haze=smoothstep(fogNear,fogFar,depth);
     const rgb=mix(mix(lit,fogColour,haze),own.mul(haze.oneMinus()),glow);
     return vec4(rgb.mul(a),a.mul(glow.mul(.6).oneMinus()));

@@ -9,9 +9,9 @@ import { browser, testPage } from './browser.mjs';
 // Each effect: at = [x, y, distance, yaw, pitch] of the camera, pre = seconds before the first picture, gap = seconds between
 // pictures, set = the scene (runs in the page: k = the kit below), sky = the light. tick(k, i) runs before picture i.
 const EFFECTS={
-  melee:{at:[60,60,6.5,.3,.62],pre:.9,gap:.09,set:k=>{for(let i=0;i<5;i++){k.hard(k.unit(i%2?'halberdier':'swordsman',0,59.3,58.4+i*.8));k.hard(k.unit(['swordsman','spearman','immortal','archer','swordsman'][i],1,60.6,58.4+i*.8));}}},
+  melee:{at:[60,60,6.5,.3,.62],pre:.82,gap:.034,set:k=>{for(let i=0;i<5;i++){k.hard(k.unit(i%2?'halberdier':'swordsman',0,59.3,58.4+i*.8));k.hard(k.unit(['swordsman','spearman','immortal','archer','swordsman'][i],1,60.6,58.4+i*.8));}}},
   arrows:{at:[60,60,9,0,.6],pre:1.2,gap:.13,set:k=>{for(let i=0;i<10;i++)k.unit('archer',0,56.6+(i>4?-.7:0),58+(i%5)*.9);for(let i=0;i<6;i++)k.hard(k.unit(i%2?'spearman':'swordsman',1,62.4,57.6+i*.9)).stance='hold';}},
-  arrowswall:{at:[60.6,60,8,.5,.6],pre:1,gap:.16,set:k=>{for(let y=57;y<63;y++)k.build('wall',62,y,1);const us=[];for(let i=0;i<8;i++)us.push(k.unit('archer',0,57.4+(i>3?-.7:0),58+(i%4)*.9));k.settle();k.attackBuilding(us,k.wall(62,60));}},
+  arrowswall:{at:[60.6,60,8,.5,.6],pre:.1,gap:.16,set:k=>{for(let y=57;y<63;y++)k.build('wall',62,y,1);k.settle();for(let i=0;i<9;i++)k.emit({type:'arrow',from:[56,57.4+i*.6],to:[62.5,57.4+i*.6],owner:0,flight:.45+.07*(i*5%9),due:k.s.time+.45+.07*(i*5%9)});}},
   charge:{at:[59.6,60,9,.2,.55],pre:1.75,gap:.16,set:k=>{const us=[];for(let i=0;i<8;i++)us.push(k.unit(i%3?'camelknight':'horsearcher',0,51.5-(i>3?1.4:0),58+(i%4)*1.2));for(let i=0;i<6;i++)k.hard(k.unit('swordsman',1,61.4,57.8+i*.9)).stance='hold';k.settle();k.mil.orderMove(k.s,us.map(u=>u.id),66,60);}},
   gallopgrass:{at:[59.4,60,9,.2,.55],pre:1.6,gap:.16,ground:1,set:k=>{const us=[];for(let i=0;i<8;i++)us.push(k.unit('horsearcher',0,51.5-(i>3?1.4:0),58+(i%4)*1.2));k.settle();k.mil.orderMove(k.s,us.map(u=>u.id),68,60);}},
   elephant:{at:[58.5,60,7,.2,.5],pre:1.6,gap:.2,set:k=>{const u=k.unit('warelephant',0,54.4,60);for(let i=0;i<5;i++)k.unit('spearman',1,60+(i%2)*.7,59+i*.5);k.settle();k.mil.orderMove(k.s,[u.id],66,60);}},
@@ -29,7 +29,7 @@ const EFFECTS={
   collapse:{at:[61,61,11,.5,.6],pre:.05,gap:.16,set:k=>{const t=k.build('bakery',60,60,1);k.settle();k.step();k.core.damageBuilding(k.s,t.id,1e6);}},
   mine:{at:[60.5,60.5,9,.6,.55],pre:.05,gap:.14,set:k=>{for(let y=57;y<64;y++)k.build('wall',60,y,1);k.settle();k.step();const w=k.wall(60,60);k.core.damageBuilding(k.s,w.id,1e6);k.emit({type:'mine',x:60.5,y:60.5,id:w.id,owner:0});}},
   naphtha:{at:[61,60.5,9,.3,.55],pre:0,gap:.14,skip:1.0,set:k=>{const h=k.build('hovel',61,60,1);k.settle();k.s.research=k.s.research||[];(k.s.research[0]||={}).naphtha=1;k.emit({type:'boulder',from:[50,60],to:[60,60.4],owner:0,flight:1.2,due:k.s.time+1.2+k.delay});},tick:(k,i)=>{if(i===1)k.realm.naphthaHit(k.s,0,[...k.s.buildings.values()][0]);}},
-  pitch:{at:[60,60.5,9,.2,.6],pre:.05,gap:.3,set:k=>{let f;for(let x=56;x<64;x++)f??=k.build('pitch',x,60,0);for(let i=0;i<5;i++)k.hard(k.unit('swordsman',1,57+i*1.4,60.4));k.settle();k.realm.lightPitch(k.s,f);}},
+  pitch:{at:[60,60.5,9,.2,.6],pre:.05,gap:.3,set:k=>{let f;for(let x=56;x<64;x++){const q=k.build('pitch',x,60,0);f??=q;}for(let i=0;i<5;i++)k.hard(k.unit('swordsman',1,57+i*1.4,60.4));k.settle();k.realm.lightPitch(k.s,f);}},
   pitchnight:{at:[60,60.5,9,.2,.6],pre:.05,gap:.3,sky:'Moonlight',set:k=>EFFECTS.pitch.set(k)},
   housefire:{at:[61,59,13,.4,.55],pre:0,gap:.7,set:k=>{const b=k.build('hovel',60,60,0);k.build('bakery',63,60,0);k.settle();k.step();k.realm.ignite(k.s,b);b.hp=1e5;b.maxHp=1e5;}},
   firenight:{at:[61,59,13,.4,.55],pre:2,gap:.5,sky:'Moonlight',set:k=>EFFECTS.housefire.set(k)},
@@ -98,7 +98,7 @@ try{
       s.mil.projectiles=[];s.mil.shots=[];s.mil.oil=[];s.mil.sites?.clear?.();s.research=[];s.fires=[];s.burning=0;s.storm=0;s.rainUntil=0;s.snowUntil=0;s.campfire=null;s.over=null;s.time=30;s.events.length=0;s.keepId=s.keepId.map(()=>0);
       Object.assign(s.lords[0],{x:60,y:50});s.navVersion++;s.mapVersion++;
       R.setProfile(o.profile);R.setResolution('native');R.setAO('Off');R.setShadows('on');setLighting(o.sky);
-      R.reset?.(s);R._dbg.vfx.clear();R._dbg.fallen.length=0;R._dbg.siegeView.clear();R.setSelection(new Set(),0);
+      R.reset?.(s);s.navVersion++;s.mapVersion++;R._dbg.vfx.clear();R._dbg.fallen.length=0;R._dbg.siegeView.clear();R.setSelection(new Set(),0);
       const [x,y,dist,yaw,pitch]=o.at;Object.assign(R.cam,{x,y,dist,yaw,pitch});window.dry=true;run(.1);
       src(k);if(o.skip)run(o.skip);if(o.pre)run(o.pre);window.dry=false;
     };

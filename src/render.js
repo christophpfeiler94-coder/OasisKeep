@@ -2255,7 +2255,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         if(plumes.active.has(b.id)){
           if(b.fire){
             const height=BUILDING_H[b.type]||1;
-            if(Math.random()<.8)FX.smoke(b.x+b.w*(.3+Math.random()*.4),height+.7,b.y+b.h*(.3+Math.random()*.4),true,.9+b.w*.26);
+            for(let k=b.w>1?2:1;k--;)if(Math.random()<.8)FX.smoke(b.x+b.w*(.3+Math.random()*.4),height+.7,b.y+b.h*(.3+Math.random()*.4),true,.8+b.w*.22);
             if(Math.random()<.35)FX.embers(b.x+b.w*.5,height*.8,b.y+b.h*.5,1,b.w*.7);
           }
           continue;

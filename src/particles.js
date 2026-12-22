@@ -22,7 +22,7 @@ export const MOOD=.55, PLAIN=.82, VITAL=1;
 const kind=(name,o)=>({name,frame:0,frames:1,grav:0,drag:0,wind:0,rise:0,fade:.08,glow:0,soft:0,mode:FACE,rank:PLAIN,keep:0,spin:0,long:0,bounce:0,...o});
 export const KINDS={
   smoke:  kind('smoke',{frame:FRAME.smoke,frames:8,drag:.9,wind:1,rise:.52,fade:.16,soft:1,spin:.35,rank:MOOD}),
-  soot:   kind('soot',{frame:FRAME.smoke,frames:8,drag:.9,wind:1,rise:.68,fade:.1,soft:1,spin:.5,keep:.3}),
+  soot:   kind('soot',{frame:FRAME.smoke,frames:8,drag:.9,wind:1,rise:.56,fade:.1,soft:1,spin:.5,keep:.3}),
   steam:  kind('steam',{frame:FRAME.dust,frames:4,drag:1.1,wind:.9,rise:.5,fade:.18,soft:1,spin:.5,rank:MOOD}),
   dust:   kind('dust',{frame:FRAME.dust,frames:4,drag:2.6,wind:.75,rise:.05,fade:.09,soft:1,spin:.6,keep:.25}),
   plume:  kind('plume',{frame:FRAME.smoke+2,frames:10,drag:2.1,wind:.85,rise:.1,fade:.05,soft:1,spin:.5,keep:.5,rank:VITAL}),
@@ -37,7 +37,7 @@ export const KINDS={
   ember:  kind('ember',{frame:FRAME.glow,grav:0,drag:1.1,wind:1.1,rise:.75,fade:.05,glow:1,rank:MOOD}),
   flash:  kind('flash',{frame:FRAME.glow,fade:0,glow:1,keep:1,rank:VITAL}),
   glint:  kind('glint',{frame:FRAME.glint,drag:.8,fade:.08,glow:1,spin:1.2,keep:.45,rank:VITAL}),
-  flame:  kind('flame',{frame:FRAME.flame,frames:4,drag:1.5,wind:.7,rise:.9,fade:.16,glow:1,keep:.5,spin:.12}),
+  flame:  kind('flame',{frame:FRAME.flame,frames:4,drag:2,wind:.6,rise:.38,fade:.16,glow:1,keep:.5,spin:.12}),
   drop:   kind('drop',{frame:FRAME.drop,grav:9.8,drag:.2,fade:0,glow:0,mode:ALONG,long:.03,bounce:-1,keep:.4}),
   crown:  kind('crown',{frame:FRAME.crown,grav:0,drag:3,fade:.12,keep:1,rank:VITAL}),
   ripple: kind('ripple',{frame:FRAME.ripple,fade:.05,mode:FLAT,keep:1}),
@@ -45,6 +45,7 @@ export const KINDS={
   wave:   kind('wave',{frame:FRAME.wave,fade:.04,mode:FLAT,keep:1,rank:VITAL}),
   scorch: kind('scorch',{frame:FRAME.scorch,fade:.03,mode:FLAT,keep:1}),
   crater: kind('crater',{frame:FRAME.crater,fade:.01,mode:FLAT,keep:1}),
+  shade:  kind('shade',{frame:FRAME.glow,fade:.12,mode:FLAT,keep:1,rank:VITAL}),
   halo:   kind('halo',{frame:FRAME.glow,fade:0,glow:1,mode:FLAT,keep:1}),
 };
 const LIST=Object.values(KINDS);LIST.forEach((k,i)=>{k.id=i;});

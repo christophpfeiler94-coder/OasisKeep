@@ -3,8 +3,8 @@
 // low and thin where men fight, so an effect tells what happened and never hides who is there.
 import { FRAME } from './vfx-atlas.js';
 
-export const SAND=[.86,.585,.345], STONE=[.8,.7,.56], MORTAR=[.84,.61,.4], WOOD=[.42,.27,.15], SOOT=[.085,.078,.075], PALE=[.8,.66,.49], WATER=[.62,.76,.8];
-const GOLD=[2.3,1.62,.5], HEAL=[.75,2.0,.85], STEEL=[3.4,2.6,1.5], FLAME=[2.5,.8,.13], OIL=[.05,.035,.025];
+export const SAND=[1.02,.76,.51], STONE=[.8,.7,.56], MORTAR=[1,.77,.55], WOOD=[.42,.27,.15], SOOT=[.085,.078,.075], PALE=[.8,.66,.49], WATER=[.62,.76,.8];
+const GOLD=[2.3,1.62,.5], HEAL=[.75,2.0,.85], STEEL=[3.4,2.6,1.5], FLAME=[2.7,.66,.08], OIL=[.05,.035,.025];
 // dust of the ground a foot, a hoof or a stone comes down on; how much of it there is
 export const GROUND={
   sand:{col:SAND,much:1}, grass:{col:[.56,.42,.24],much:.34,leaf:[.3,.36,.13]}, stone:{col:PALE,much:.4}, wood:{col:WOOD,much:.2},
@@ -26,7 +26,7 @@ export function createRecipes(P){
     // ---------- smoke and fire ----------
     smoke(x,y,z,dark=false,big=1){
       if(!near(x,z,1.35))return;
-      if(dark)put(K.soot,x+sway(.2*big),y,z+sway(.2*big),sway(.2),pick(.5,.9),sway(.2),pick(3.4,5.2),.3*big,pick(1.3,1.9)*big,.62,SOOT);
+      if(dark)put(K.soot,x+sway(.35*big),y,z+sway(.35*big),sway(.25),pick(.45,.8),sway(.25),pick(3.6,5.6),.5*big,pick(1.4,2.1)*big,.5,SOOT);
       else put(K.smoke,x,y,z,sway(.08),pick(.45,.7),sway(.08),pick(3.6,5.4),.13*big,pick(.85,1.25)*big,.36,PALE);
     },
     steam(x,y,z){if(near(x,z,1.2))put(K.steam,x,y,z,sway(.1),pick(.35,.5),sway(.1),pick(1.6,2.4),.14,.8,.36,[.88,.85,.8]);},
@@ -67,7 +67,7 @@ export function createRecipes(P){
     },
     debris(x,y,z,count=6,speed=2.5,col=STONE){lit(col[0]>1.35*col[2]&&col[2]<.36?K.splinter:K.chip,x,y,z,count,speed,3,col,.085,.95);},
     sparks(x,y,z,count=4,dx=0,dz=0){
-      for(let i=0;i<count;i++){const a=R()*TAU,s=pick(.8,2.6);put(K.spark,x,y,z,s*cos(a)+dx*1.8,pick(.4,2.4),s*sin(a)+dz*1.8,pick(.18,.42),.085*eye.mag,.03*eye.mag,1,STEEL);}
+      for(let i=0;i<count;i++){const a=R()*TAU,s=pick(.8,2.6);put(K.spark,x,y,z,s*cos(a)+dx*1.8,pick(.4,2.4),s*sin(a)+dz*1.8,pick(.22,.5),.095*eye.mag,.03*eye.mag,1,STEEL);}
     },
     ring(x,z,size=1.6,col=SAND){put(K.skirt,x,P.ground(x,z)+.06,z,0,0,0,.8,size*.45,size*1.5,.7,col);},
     dot(x,y,z,color,count=3){                            // goods set down: a few bits of them hop up
@@ -81,11 +81,11 @@ export function createRecipes(P){
       if(g.water){if(near(x,z,.8))fx.wade(x,z,heavy);return;}
       const far=eye.dist>26?.45:1,power=g.much*(heavy?1:.36)*min(1.3,pace/(heavy>1?1.1:heavy?2.6:2.1));
       if(R()>power*1.5*far||!near(x,z,.9))return;
-      const c=cos(dir),s=sin(dir),y=P.ground(x,z)+.05,n=heavy>1?3:heavy?(R()<.5?2:1):1;
+      const c=cos(dir),s=sin(dir),y=P.ground(x,z)+.05,n=heavy>1?4:heavy?2:1;
       for(let i=0;i<n;i++){
-        const side=sway(heavy>1?.5:.2),size=heavy>1?.62:heavy?.46:.2;
+        const side=sway(heavy>1?.5:.2),size=heavy>1?.8:heavy?.64:.24;
         put(K.scuff,x-side*s,y,z+side*c,-c*pace*pick(.1,.4)-side*s,pick(.12,.34)*(1+heavy*.4),-s*pace*pick(.1,.4)+side*c,
-          pick(.7,1.25)*(1+heavy*.25),size*.35,size*pick(1.1,1.9),(heavy?.62:.45)*min(1,.45+g.much),g.col);
+          pick(.8,1.4)*(1+heavy*.3),size*.4,size*pick(1.1,1.9),(heavy?.72:.5)*min(1,.45+g.much),g.col);
       }
       if(heavy===1&&R()<.4*g.much)put(K.grains,x,y+.05,z,-c*pace*.5,pick(.9,1.7),-s*pace*.5,.5,.2,.42,.9,g.col);
       if(heavy>1)for(let i=0;i<3;i++){const a=i*2.1+R();put(K.scuff,x,y,z,1.1*cos(a),.12,1.1*sin(a),.9,.24,.75,.55*g.much+.08,g.col);}
@@ -112,8 +112,8 @@ export function createRecipes(P){
       if(!near(x,z))return;
       const back=(k,n,speed,up,col,size,life)=>{size*=1.5*eye.mag;for(let i=0;i<n;i++)put(k,x,y,z,-dx*speed*pick(.3,1)+sway(speed),up*pick(.4,1.2),-dz*speed*pick(.3,1)+sway(speed),life*pick(.7,1.2),size*pick(.7,1.3),size*.8,1,col);};
       switch(what){
-        case 'steel':put(K.flash,x,y,z,0,0,0,.12,.5*eye.mag,.15,.95,STEEL);fx.sparks(x,y,z,ceil(8*force),-dx*.5,-dz*.5);break;
-        case 'mail':if(R()<.7)put(K.flash,x,y,z,0,0,0,.1,.3*eye.mag,.1,.85,STEEL);fx.sparks(x,y,z,ceil((2+R()*3)*force),-dx*.4,-dz*.4);break;
+        case 'steel':put(K.flash,x,y,z,0,0,0,.17,.55*eye.mag,.15,1,STEEL);fx.sparks(x,y,z,ceil(8*force),-dx*.5,-dz*.5);break;
+        case 'mail':if(R()<.7)put(K.flash,x,y,z,0,0,0,.14,.36*eye.mag,.1,1,STEEL);fx.sparks(x,y,z,ceil((2+R()*3)*force),-dx*.4,-dz*.4);break;
         case 'shield':back(K.splinter,ceil(1.6*force),1.2,1.5,WOOD,.075,.6);put(K.scuff,x,y,z,-dx*.6,.1,-dz*.6,.5,.12,.42,.6,[.7,.56,.4]);if(R()<.35)fx.sparks(x,y,z,1,-dx*.4,-dz*.4);break;
         case 'hide':put(K.scuff,x,y,z,-dx*.5,.1,-dz*.5,.7,.16,.5,.36,SAND);break;
         case 'stone':back(K.chip,ceil(2*force),1.5,1.5,STONE,.06*sqrt(force),.9);for(let i=0;i<ceil(force);i++)put(K.dust,x,y,z,-dx*.9+sway(.6),.2,-dz*.9+sway(.6),pick(.8,1.4),.14*force,.5*sqrt(force),.7,MORTAR);if(R()<.6)fx.sparks(x,y,z,2,-dx*.6,-dz*.6);break;
@@ -167,6 +167,7 @@ export function createRecipes(P){
         return;
       }
       if(!eye.calm)put(K.wave,x,y+.07,z,0,0,0,.34,.5,3.1*w,.5,col);                       // the shock runs over the ground first
+      put(K.shade,x+.35*w,y+.04,z-.1,0,0,0,1.9,1.4*w,3.2*w,.4*thick,SHADE);            // the cloud keeps the sun off the sand
       put(K.crater,x,y+.05,z,0,0,0,26,1.5*w,1.55*w,.62*min(1,.4+g.much),col.map(c=>c*.72));
       for(let i=0;i<8*w;i++)put(K.plume,x+sway(.3),y+.08,z+sway(.3),dx*.5+sway(1.2),pick(1.1,3.4)*sqrt(w),dz*.5+sway(1.2),pick(1.2,2.3),.34*w,pick(1,1.6)*w,.8*thick,col,R()*.05);
       for(let i=0;i<13*w;i++){const a=R()*TAU,s=pick(1.8,3.7)*sqrt(w);put(K.dust,x+.25*cos(a),y+.07,z+.25*sin(a),s*cos(a)+dx*.9,pick(.1,.4),s*sin(a)+dz*.9,pick(1.1,2.2),.4*w,pick(.95,1.5)*w,.78*thick,col,R()*.05);}
@@ -197,6 +198,7 @@ export function createRecipes(P){
     collapse(x,z,top=1,w=1,h=w,col=MORTAR,y=0){
       if(!near(x,z,1.5))return;
       const size=sqrt(w*h),big=.75+.3*size,edge=(w+h)*2;
+      put(K.shade,x+.5,y+.04,z-.15,0,0,0,4.2,size*2,size*3.2+1.2,.42,SHADE);
       put(K.skirt,x,y+.07,z,0,0,0,1.1,size*1.3,size*2.7+1,.6,col);
       for(let i=0;i<8+edge*2.6;i++){                       // out from the foot of each wall
         const s=R()<w/(w+h),e=R()<.5?-1:1,u=sway(1),ox=s?u*w:e*w*.5,oz=s?e*h*.5:u*h,l=hypot(ox,oz)||1,v=pick(1.1,3)*sqrt(.6+top*.3);
@@ -261,8 +263,8 @@ export function createRecipes(P){
     // the houses stay clean
     storm(rate=1){
       const r=eye.dist*.8+3,[wx,wz]=P.wind,v=5.5;
-      for(let i=0;i<11*rate;i++){const x=eye.x+sway(2*r)-wx*3,z=eye.y+sway(2*r)-wz*3,y=P.ground(x,z)+pick(.08,.5);if(eye.open&&!(eye.open(x,z)&&eye.open(x+wx*v,z+wz*v)))continue;put(K.drift,x,y,z,wx*v,0,wz*v,pick(.9,1.7),pick(.16,.3),pick(.4,.75),.5,SAND);}
-      for(let i=0;i<3*rate;i++){const x=eye.x+sway(2*r)-wx*3,z=eye.y+sway(2*r)-wz*3;if(eye.open&&!eye.open(x,z))continue;put(K.haze,x,P.ground(x,z)+pick(.4,1.6),z,wx*4,0,wz*4,pick(2,3.2),2,4.4,.2,SAND);}
+      for(let i=0;i<11*rate;i++){const x=eye.x+sway(2*r)-wx*3,z=eye.y+sway(2*r)-wz*3,y=P.ground(x,z)+pick(.08,.5);if(eye.open&&!(eye.open(x,z)&&eye.open(x+wx*v,z+wz*v)))continue;put(K.drift,x,y,z,wx*v,0,wz*v,pick(1,1.8),pick(.26,.5),pick(.6,1.1),.75,SAND);}
+      for(let i=0;i<3*rate;i++){const x=eye.x+sway(2*r)-wx*3,z=eye.y+sway(2*r)-wz*3;if(eye.open&&!eye.open(x,z))continue;put(K.haze,x,P.ground(x,z)+pick(.4,1.6),z,wx*4,0,wz*4,pick(2,3.2),2,4.4,.34,SAND);}
     },
     // men at their trade. what: 'stone' pick on rock · 'iron' · 'wood' axe · 'flour' the mill · 'earth' spades
     work(what,x,y,z,dir=0){
@@ -275,4 +277,4 @@ export function createRecipes(P){
   };
   return fx;
 }
-const FIRELIGHT=[1.5,.52,.1], TRAIL=[1.15,1.05,.9];
+const SHADE=[.1,.075,.06], FIRELIGHT=[1.25,.45,.1], TRAIL=[1.15,1.05,.9];
