@@ -4,7 +4,7 @@
 import { hostGame } from './serve.mjs';
 import { browser, testPage } from './browser.mjs';
 import { readFile } from 'node:fs/promises';
-const views=(process.env.VIEWS||'front,back,left,right,wide,close,boat,top').split(',');
+const views=(process.env.VIEWS??'front,back,left,right,wide,close,boat,top').split(',').filter(Boolean);
 // yaw, pitch, distance, dx, dz from the middle of the plot
 const V={front:[.35,.5,5.2,0,.2],back:[Math.PI+.5,.55,5.2,0,0],left:[-1.2,.45,5.2,0,.1],right:[1.35,.45,5.2,0,.1],wide:[.7,.8,13,0,0],game:[.7,.8,22,0,0],
   top:[.15,1.25,5.2,0,.2],close:[.3,.42,3,0,.35],jetty:[-.7,.4,2.6,-.2,.6],boat:[.75,.62,2,.45,.62],low:[.5,.16,3,.2,.6],bow:[1.7,.3,2,.45,.6],shop:[-.5,.4,2.6,-.1,0],yard:[2.4,.5,3,.3,-.3],stern:[-.5,.5,2,.45,.62],inside:[.75,1.1,1.6,.45,.62]};
@@ -36,6 +36,13 @@ try{
     await page.evaluate(a=>shot(...a),a);await page.waitForTimeout(700);await page.evaluate(a=>shot(...a),a);
     await page.screenshot({path:`${process.env.SHOTS||'.'}/${process.env.PREFIX||''}${name}.png`});};
   for(const v of views)await take(v,v);
-  if(process.env.BOB)for(let i=0;i<+process.env.BOB;i++){for(let k=0;k<12;k++)await page.evaluate(()=>shot(61.45,51.62,2,.75,.62,.06));await take(process.env.BOBVIEW||'bow','bob'+i);}
+  if(process.env.BOB){ // hold the camera still and let time run
+    const v=process.env.BOBVIEW||'bow',[yaw,pitch,d,dx,dz]=V[v],a=[61+dx,51+dz,d,yaw,pitch,.5];
+    for(let k=0;k<3;k++)await page.evaluate(a=>shot(...a),a);
+    for(let i=0;i<+process.env.BOB;i++){
+      await page.evaluate(a=>shot(...a),a);
+      console.log('boat',await page.evaluate(()=>{let q;const g=assets.getModel('fishinghut').parts[0].geo;app.R._dbg.scene.traverse(o=>{if(o.isMesh&&o.geometry===g)q=[...o.quaternion.toArray(),o.position.y].map(n=>+n.toFixed(4));});return q;}));
+      await page.screenshot({path:`${process.env.SHOTS||'.'}/${process.env.PREFIX||''}bob${i}.png`});}
+  }
   if(errors.length)console.log('errors',errors.slice(0,5));
 }finally{await b.close();await game.close();}
