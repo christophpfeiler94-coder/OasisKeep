@@ -322,7 +322,7 @@ function prepareProp(name, gltf) {
   props[name] = { geo, mat: plantMaterial(name,mat,geo,WIND) };
   if (loMesh) props[name].lo = loGeometry(geo, loMesh.geometry.index.array); // a lighter copy shipped in the file, for far off
   if (name === 'ruinpillar') { // the same pillar toppled, half sunk in the sand
-    const g = geo.clone(); g.rotateZ(Math.PI / 2); g.computeBoundingBox(); const b = g.boundingBox; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y - (b.max.y - b.min.y) * 0.3, 0); g.computeBoundingSphere(); props.ruinfallen = { geo: g, mat };
+    const g = geo.clone(); g.rotateZ(Math.PI / 2); g.computeBoundingBox(); const b = g.boundingBox; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y - (b.max.y - b.min.y) * 0.3, 0); g.computeBoundingSphere(); props.ruinfallen = { geo: g, mat: props[name].mat };
   }
 }
 

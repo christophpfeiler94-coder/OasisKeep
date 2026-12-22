@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { Fn, positionWorld, positionLocal, positionGeometry, normalWorldGeometry, vec3, abs,
-  sin, cos, dot, mix, smoothstep, clamp, normalize, cameraViewMatrix, vec4 } from 'three/tsl';
+  sin, cos, dot, mix, smoothstep, clamp, normalize, cameraViewMatrix, vec4, float } from 'three/tsl';
 import { windForce } from './light-field.js';
 import { crafted } from './crafted.js';
+import { screeMesh } from './planting.js';
 import { backlight, pushBlades } from './foliage.js';
 import { waves } from './render-water.js';
 import { attribute } from 'three/tsl';
@@ -28,6 +29,14 @@ function stoneMaterial(textures,time) {
   mat.roughnessNode=clamp(wet.mul(-.53).add(.84).add(mineral.sub(.36).mul(.23)),.22,.96);
   const grainSlope=grain.rg.sub(vec3(.43,.303,0).xy).mul(.115);
   mat.normalNode=normalize(cameraViewMatrix.mul(vec4(normalWorldGeometry.add(vec3(grainSlope.x,0,grainSlope.y)),0)).xyz);
+  return mat;
+}
+function screeMaterial(textures) {
+  const mat=new THREE.MeshLambertNodeMaterial(),p=positionWorld;
+  const grain=dot(textures.rock.sample(p.xz.add(p.y).mul(.9)).rgb,vec3(.3,.55,.15));
+  const stone=vec3(.52,.37,.245).mul(grain.mul(1.5).add(.55)).mul(attribute('color','vec3'));
+  const foot=smoothstep(.0,.05,positionGeometry.y).oneMinus();
+  mat.colorNode=snowTint(mix(stone,vec3(.56,.35,.17).mul(grain.add(.62)),foot.mul(.6)),roofSnow(grain,float(1)),grain);
   return mat;
 }
 function reedMaterial(time) {
@@ -62,6 +71,14 @@ export function createShore(scene,ChunkInst,textures,time,flora) {
     const rock=name.startsWith('bank');
     const material=rock?stone:name==='lotus'?lotus:reed;
     const mesh=flora[name]=new ChunkInst(scene,crafted(name),material,64,{cast:rock,receive:true});
-    mesh.setLod(crafted(name+'Far'),rock?19:25);
+    mesh.setLod(crafted(name+'Far'),rock?16:17);
   }
+  // Scree and shingle: the same stone in handfuls. Too low to be worth a shadow of its own.
+  const stones=([pos,col,idx])=>{
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+    g.setIndex(idx);const flat=g.toNonIndexed();flat.computeVertexNormals();flat.computeBoundingBox();flat.computeBoundingSphere();return flat;
+  };
+  const scree=flora.scree=new ChunkInst(scene,stones(screeMesh()),screeMaterial(textures),64,{cast:false,receive:true});
+  scree.setLod(stones(screeMesh(true)),24);
 }

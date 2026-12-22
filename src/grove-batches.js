@@ -19,7 +19,8 @@ export class GroveBatch {
     const p=this.sites[i]||={};
     if(p.x!==x||p.z!==z){
       const k=Math.sin(x*63.9+z*109.3);
-      p.red=1+.113*k;p.green=1+.04*k;p.blue=1-.14*k;
+      const [r,g,b]=this.tint||[1,1,1];
+      p.red=r*(1+.113*k);p.green=g*(1+.04*k);p.blue=b*(1-.14*k);
       p.level=undefined;p.mix=1;
     }
     p.x=x;p.y=y;p.z=z;p.yaw=yaw;p.sx=sx;p.sy=sy;p.sz=sz;

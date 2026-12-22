@@ -52,6 +52,7 @@ import { graze } from './herd.js';
 import { SolarLight } from './atmosphere.js';
 import { SunCascades } from './cascades.js';
 import { createShore } from './render-shore.js';
+import { plantings } from './planting.js';
 import { gpuMeter, distribution } from './frame-metrics.js';
 import { createTerrain } from './render-terrain.js';
 import { createDunes } from './render-dunes.js';
@@ -433,6 +434,10 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const r of ruinSites) {
       const c = Math.cos(r.yaw), s = Math.sin(r.yaw);
       for (const [n, dx, dz, yaw, k] of RUINS[r.kind]) { const x = r.x + dx * c + dz * s, z = r.y - dx * s + dz * c; if (free(Math.floor(x), Math.floor(z))) put(n, x, -0.04, z, r.yaw + yaw, k); }
+      for (let k = 0; k < 7; k++) { // what has come down lies round about, half blown over
+        const a = k * 0.9 + r.yaw, d = 0.5 + hash(Math.floor(r.x) + k * 5, Math.floor(r.y) + k) * 2.1, x = r.x + Math.cos(a) * d, z = r.y + Math.sin(a) * d;
+        if (free(Math.floor(x), Math.floor(z))) put('scree', x, 0, z, a * 7, 0.75 + (k % 3) * 0.3);
+      }
     }
     for (const c of cliffSites) { if (!cliffUp(c, occ)) continue; const n = c.h < 0.5 && flora.cliff2 ? 'cliff2' : 'cliff', k = 0.94 + (c.h * 7 % 1) * 0.14; put(n, c.x, -0.12, c.y, c.along + (c.h * 3 % 1 < 0.5 ? Math.PI : 0), k, k * (0.72 + (c.h * 5 % 1) * 0.3), k * 1.45); }
     for (const b of state.buildings.values()) {
@@ -454,7 +459,9 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
   }
   const cliffUp = (c, occ) => flora.cliff && !declined('props', 'cliff') && c.tiles.every((i) => !occ[i]);
-  let floraBuildings = -1,flowers=null;
+  let floraBuildings = -1,flowers=null,wild=null;
+  const DECLINE = { bank0: 'shorerocks', bank1: 'shorerocks', bank2: 'shorerocks', sedge0: 'reeds', sedge1: 'reeds', lotus: 'reeds', shrub2: 'shrub', scrubpatch: 'shrub', drygrass: 'grass', grassstrip: 'grass', scree: 'rock' }; // the switch each belongs to
+  const WET = { bank0: [.36, 1], bank1: [.36, 1], bank2: [.36, 1], sedge0: [.23, .57], sedge1: [.23, .57], lotus: [.24, .34] }, STONE = new Set(['rock', 'scree']); // how each darkens the water round its foot
   function rebuildFlora(state) {
     const t = state.map.terrain, tr = state.map.trees, occ = state.map.occ, cf = state.campfire;
     terrain.water.beginContacts();
@@ -462,7 +469,6 @@ export function createRenderer(canvas,forceWebGL=false) {
     const at = (x, y) => (x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? t[y * MAP_W + x] : -1);
     const palmsNear = (x, y) => { let n = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (at(x + dx, y + dy) === TERRAIN.PALM) n++; return n; };
     const freeAround = (x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const q = at(x + dx, y + dy); if (q !== TERRAIN.SAND && q !== TERRAIN.FERTILE || occ[(y + dy) * MAP_W + x + dx]) return false; } return true; };
-    const shore = (x, y) => { let land = 0, wet = 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = at(x + dx, y + dy); if (q === TERRAIN.WATER) wet++; else if (q >= 0) land++; } return land >= 1 && wet >= 1; };
     const wetNear = (x, y) => { for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (at(x + dx, y + dy) === TERRAIN.WATER) return true; return false; };
     const covered = new Set(); // rock tiles under a cliff's spine need no boulders of their own; they still gather round its foot
     if (flora && flora.ruinpillar) { if (sceneryFor !== state.map) planScenery(state); for (const c of cliffSites) if (cliffUp(c, occ)) for (const k of c.along ? [1, 4, 7] : [3, 4, 5]) covered.add(c.tiles[k]); dressScenery(state, at); }
@@ -478,9 +484,11 @@ export function createRenderer(canvas,forceWebGL=false) {
           const site=treeSite(x,y,MAP_W,MAP_H,occ,oasis,h3);
           const kind=palmKind(site.kind);
           if(kind){
-            const s=(.8+h1*.35)*grow,I=flora[kind],r=site.width*s;
+            const s=(.66+h1*.6)*grow,I=flora[kind],r=site.width*s; // young trees and old ones
             const [px,pz]=trunkAt(x,y);
             I.put(I.next(),px,0,pz,h2*6.283,r,s*(.92+h2*.16),r,1,site.leanX,site.leanZ);
+            if(oasis&&h3<.4&&flora.palm&&!declined('props','palm')&&!site.leanX&&!site.leanZ){ // offshoots round the foot of an old date palm
+              const a=h2*31,q=(.24+h3*.4)*grow;flora.palm.put(flora.palm.next(),px+Math.cos(a)*.3,-.42*q,pz+Math.sin(a)*.3,a*3,q,q*.8,q);}
           }
         } else {
           const s = (0.75 + h1 * 0.5) * grow;
@@ -489,47 +497,30 @@ export function createRenderer(canvas,forceWebGL=false) {
       } else if (t[i] === TERRAIN.ROCK && !occ[i] && !covered.has(i)) { // no outcrop prop under a quarry / iron mine
         if (flora && flora.rock) {
           if (flora.orenode && state.map.ore && state.map.ore[i]) { // iron ore deposit: where iron mines go
-            const s = 0.82 + h3 * 0.3, I = flora.orenode;
-            I.put(I.next(), x + 0.5 + (h2 - 0.5) * 0.2, -0.04, y + 0.5 + (h1 - 0.5) * 0.2, h1 * 6.283, s, s * (0.6 + h2 * 0.3), s);
-          } else if (flora.rock) {
-            const s = 0.75 + h3 * 0.6, I = flora.rock;
-            I.put(I.next(), x + 0.5 + (h2 - 0.5) * 0.3, -0.05, y + 0.5 + (h1 - 0.5) * 0.3, h1 * 6.283, s, s * (0.65 + h2 * 0.7), s);
+            const s = 0.84 + h3 * 0.36, I = flora.orenode; // veins breaking the surface, sunk into the bed of rock round them
+            I.put(I.next(), x + 0.5 + (h2 - 0.5) * 0.4, -0.04 - 0.05 * h1, y + 0.5 + (h1 - 0.5) * 0.4, h1 * 6.283, s, s * (0.62 + h2 * 0.36), s);
           }
         } else {
           const s = 0.9 + h1 * 0.7;
           rocks.put(rocks.next(), x + 0.35 + h2 * 0.3, 0, y + 0.35 + h1 * 0.3, h1 * 6.283, s, s * (0.7 + h2 * 0.8), s);
         }
-      } else if (flora && (t[i] === TERRAIN.FERTILE || t[i] === TERRAIN.SAND && wetNear(x, y)) && !occ[i] && h3 > 0.68 && !declined('props', 'grass')) { // grass tufts on the oasis ground and along the water
-        const strip = flora.grassstrip && h1 < 0.35, I = strip ? flora.grassstrip : flora.grass;
-        if (I) { const s = strip ? 0.75 + h2 * 0.35 : 0.8 + h2 * 0.55; I.put(I.next(), x + 0.2 + h2 * 0.6, 0, y + 0.2 + h1 * 0.6, h1 * 6.283, s, s * (strip ? 0.65 : 0.85 + h3 * 0.3), s); }
-      } else if (flora && t[i]===TERRAIN.WATER && !occ[i] && shore(x,y)) {
-        const px=x+.28+h2*.44, pz=y+.28+h1*.44, yaw=h2*6.283;
-        if (h3<.21 && !declined('props','shorerocks')) {
-          const I=flora['bank'+Math.min(2,Math.floor(h1*3))],s=.84+h2*.55;
-          I.put(I.next(),px,0,pz,yaw,s,s*(.74+.46*h1),s);
-          terrain.water.contact(px,pz,s*.36,1);
-        } else if (h3<.63 && !declined('props','reeds')) {
-          const I=flora[h1<.52?'sedge0':'sedge1'],s=.69+.54*h2;
-          I.put(I.next(),px,0,pz,yaw,s,s*(.85+.28*h1),s);
-          terrain.water.contact(px,pz,s*.23,.57);
-        } else if (h3>.92 && !declined('props','reeds')) {
-          const I=flora.lotus,s=.78+.38*h2;
-          I.put(I.next(),px,.027,pz,yaw,s,s,s);
-          terrain.water.contact(px,pz,s*.24,.34);
-        }
       } else if (flora && t[i] === TERRAIN.SAND && !occ[i] && h3 > 0.9 && h3 < 0.906 && !sand && !wetNear(x, y) && palmsNear(x, y) === 0 && freeAround(x, y)) { // now and then a dead tree or old bones on the open sand
         desertRelic(x + 0.5, y + 0.5, h1, h2);
-      } else if (flora && t[i] === TERRAIN.SAND && !occ[i] && h3 > 0.955 && !declined('props', 'shrub')) { // decorative desert scrub
-        if (flora.scrubpatch && h1 < 0.4) { // dry grass and saltbush
-          const s = 0.75 + h2 * 0.4, I = flora.scrubpatch; I.put(I.next(), x + 0.5, 0, y + 0.5, h2 * 6.283, s, s * (0.85 + h1 * 0.4), s);
-        } else if (flora.shrub) {
-          const s = 0.7 + h1 * 0.6, I = flora.drygrass && h2 < 0.3 ? flora.drygrass : flora.shrub2 && h2 > 0.65 ? flora.shrub2 : flora.shrub;
-          I.put(I.next(), x + 0.25 + h2 * 0.5, 0, y + 0.25 + h1 * 0.5, h2 * 6.283, s, s, s);
-        }
       } else if (flora && flora.palmlog && t[i] === TERRAIN.SAND && !occ[i] && h3 > 0.93 && h3 < 0.945 && palmsNear(x, y) >= 2 && freeAround(x, y)) { // a fallen palm at the edge of a grove: its stump and the trunk beside it
         const a = h2 * 6.283, k = 0.85 + h1 * 0.3, S = flora.palmstump, L = flora.palmlog;
         if (S) S.put(S.next(), x + 0.4, -0.02, y + 0.4, a, k, k * 1.7, k);
         L.put(L.next(), x + 0.4 + Math.cos(a) * 0.2 - Math.sin(a) * 0.4, 0, y + 0.4 - Math.sin(a) * 0.2 - Math.cos(a) * 0.4, a, 1, 0.55, 0.55);
+      }
+    }
+    if (flora) { // scrub, grass, reeds and stones (planting.js), worked out again only when the ground has changed
+      if (wild?.map !== state.map || wild.version !== state.mapVersion) wild = { map: state.map, version: state.mapVersion, list: plantings(state.map, terrain.cover) };
+      const trod = terrain.reader.trodden;
+      for (const p of wild.list) {
+        const I = flora[p.kind], stone = WET[p.kind] !== undefined || STONE.has(p.kind); if (!I || occ[p.i] || p.kind === 'rock' && covered.has(p.i) || declined('props', DECLINE[p.kind] || p.kind)) continue;
+        if (cf && Math.hypot(p.x - cf.x - .5, p.z - cf.y - .5) < 2.7) continue;        // nor in the fire or among the people round it
+        if (!stone && trod(p.x, p.z) > 0.3) continue;                                 // nothing grows where people walk
+        I.put(I.next(), p.x, (t[p.i] === TERRAIN.SAND ? duneH(p.x, p.z) : 0) - p.sink, p.z, p.yaw, p.s, p.sy, p.s);
+        if (WET[p.kind] && t[p.i] === TERRAIN.WATER) terrain.water.contact(p.x, p.z, p.s * WET[p.kind][0], WET[p.kind][1]);
       }
     }
     // world-edge rule: no scenery is placed past the edge of the world any more (outerScenery is kept but not called)
@@ -640,7 +631,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const flat = { shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, skeleton: 1 }; // too low to cast a shadow worth its cost
       for (const n of [...Object.keys(caps),'acacia','scrubpatch']) {
         const pr=getProp(n);if(!pr)continue;
-        if(pr.grove)flora[n]=new GroveBatch(scene,Inst,pr);
+        if(pr.grove){flora[n]=new GroveBatch(scene,Inst,pr);if(pr.small)flora[n].tint=[2.0,1.3,1.75];} // desert scrub is grey-olive, not garden green
         else flora[n]=new ChunkInst(scene,pr.geo,pr.mat,caps[n]||400,{cast:!flat[n],receive:true});
       }
       const ore = getProp('orenode'); if (ore) flora.orenode = new ChunkInst(scene, ore.geo, ore.mat, 256, { cast: true, receive: true }); // iron ore deposits (state.map.ore)
@@ -953,7 +944,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (bRecs.size !== state.buildings.size) {
       for (const [id, rec] of bRecs) if (!state.buildings.has(id)) { if (rec.mesh) scene.remove(rec.mesh); bRecs.delete(id); dirty = true; }
     }
-    if (dirty) { rebuildWalls(state); terrain.footprint.paint(bRecs); }
+    if (dirty) { rebuildWalls(state); terrain.footprint.paint(bRecs); if (terrain.trails(state)) floraBuildings = -1; }
   }
 
   // ---------- moving building parts (windmill sails, quarry wheel, bell, boat, cart, hanging sacks) ----------
