@@ -50,12 +50,12 @@ export function createVFX(scene,camera){
     const a=t.a.mul(tint.a).mul(soft).mul(lens);
     If(a.lessThan(.004),()=>{Discard();});
     const q=t.rg.mul(2).sub(1),n=vec3(q,max(0,dot(q,q).oneMinus()).sqrt());
-    const facing=dot(n,light).mul(.62).add(.38).max(0),deep=t.b.mul(.7).add(.55);
+    const facing=dot(n,light).mul(.72).add(.28).max(0),deep=t.b.mul(.8).add(.5);
     const lit=tint.rgb.mul(skylight.mul(q.y.mul(.12).add(.94)).add(sunlight.mul(facing))).mul(deep);
-    const hot=t.b.mul(t.b),own=tint.rgb.mul(t.b.mul(.85).add(.3)).add(vec3(.9,.72,.34).mul(hot.mul(hot)).mul(tint.r.mul(.4)));
+    const hot=t.b.mul(t.b),own=tint.rgb.mul(t.b.mul(.85).add(.3)).add(vec3(.9,.72,.34).mul(hot.mul(hot)).mul(tint.r.mul(.27)));
     const haze=smoothstep(fogNear,fogFar,depth);
     const rgb=mix(mix(lit,fogColour,haze),own.mul(haze.oneMinus()),glow);
-    return vec4(rgb.mul(a),a.mul(glow.mul(.9).oneMinus()));
+    return vec4(rgb.mul(a),a.mul(glow.mul(.6).oneMinus()));
   })();
   const mesh=new THREE.Mesh(geo,mat);mesh.frustumCulled=false;mesh.renderOrder=5;mesh.name='Effects';mesh.userData.vfx=true;mesh.userData.noMirror=true;
   mesh.visible=false;scene.add(mesh);
@@ -77,7 +77,7 @@ export function createVFX(scene,camera){
     if(n)for(const b of buffers){b.clearUpdateRanges();b.addUpdateRange(0,n*4);b.needsUpdate=true;}
   }
   return {fx,step,spawn:P.spawn,particles:P,mesh,
-    view(cam,calm=false){fx.eye.x=cam.x;fx.eye.y=cam.y;fx.eye.dist=cam.dist;fx.eye.calm=calm;},
+    view(cam,calm=false){fx.eye.x=cam.x;fx.eye.y=cam.y;fx.eye.dist=cam.dist;fx.eye.mag=Math.max(1,Math.min(1.7,cam.dist/11));fx.eye.calm=calm;},
     setGround:P.setGround,setTier:P.setTier,
     clear(){P.clear();geo.instanceCount=0;mesh.visible=false;},
     get count(){return P.count;}};

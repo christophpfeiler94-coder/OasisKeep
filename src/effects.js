@@ -3,7 +3,7 @@
 // there, foot(unit) of the soldier, surface(x, y) as in acoustics.js, top(building), burning(id)}.
 import { UNITS, BUILDINGS, GATES, TOWERS } from './defs.js';
 import { FLAMMABLE } from './realm.js';
-import { GROUND, SAND, STONE } from './vfx-recipes.js';
+import { GROUND, SAND, MORTAR } from './vfx-recipes.js';
 
 const heavy=kind=>{const d=UNITS[kind];return !d?0:d.big||d.siege?2:d.mounted?1:0;};
 export const armourOf=(kind,toss=.5)=>{
@@ -11,7 +11,7 @@ export const armourOf=(kind,toss=.5)=>{
   return d.siege?'wood':d.big?'hide':d.shield&&toss<.55?'shield':d.armor==='heavy'?'mail':'cloth';
 };
 export const wallOf=type=>GATES[type]||type==='palisade'||FLAMMABLE.has(type)?'wood':'stone';
-export const dustOf=type=>type==='palisade'||FLAMMABLE.has(type)?[.6,.49,.35]:STONE;
+export const dustOf=type=>type==='palisade'||FLAMMABLE.has(type)?[.76,.55,.36]:MORTAR;
 export const boulderWeight=(state,e)=>e.treb||state.units.get(e.source)?.kind==='trebuchet'?1.5:1;
 
 const plot=type=>BUILDINGS[type]||{w:1,h:1};
@@ -33,9 +33,9 @@ export const EFFECTS={
   destroyed(c,e){const p=plot(e.btype);c.fx.collapse(e.x,e.y,TOWERS[e.btype]||e.btype==='keep'?2.6:Math.max(.5,p.w*.55),p.w,p.h,dustOf(e.btype),c.ground(e.x,e.y));if(c.burning(e.id))c.fx.scorch(e.x,e.y,Math.max(p.w,p.h)*1.7,45);},
   demolish(c,e){const p=plot(e.btype);c.fx.collapse(e.x,e.y,p.w*.3,p.w*.8,p.h*.8,dustOf(e.btype),c.ground(e.x,e.y));},
   mine(c,e){c.fx.collapse(e.x,e.y,.9,1.4,1.4,SAND,0);c.fx.boulderImpact(e.x,.05,e.y,1.3,'sand');},
-  sapping(c,e){c.fx.dust(e.x,.1,e.y,6,1.1,.6);},ladder(c,e){c.fx.dust(e.x,.1,e.y,5,.9,.5);},resupply(c,e){c.fx.dust(e.x,.1,e.y,5,.9,.5,STONE);},
+  sapping(c,e){c.fx.dust(e.x,.1,e.y,6,1.1,.6);},ladder(c,e){c.fx.dust(e.x,.1,e.y,5,.9,.5);},resupply(c,e){c.fx.dust(e.x,.1,e.y,5,.9,.5,MORTAR);},
   dug(c,e){c.fx.dust(e.x+.5,.1,e.y+.5,4,.7,.5);},
-  dock(c,e){c.fx.dust(e.x,1.1,e.y,7,.9,.6,STONE);},
+  dock(c,e){c.fx.dust(e.x,1.1,e.y,7,.9,.6,MORTAR);},
   ignite(c,e){const b=c.building(e.id);c.fx.ignite(e.x,b?.type==='pitch'?.05:(b?c.top(b):1)*.55,e.y,b?Math.min(2.4,b.w):1);},
   doused(c,e){const b=c.at(e.x,e.y);c.fx.doused(e.x,e.y,b?.w||2,b?.h||2,b?c.top(b):1);},
   oil(c,e){const [x,y]=e.from||[e.x,e.y];c.fx.pour(x+(e.x-x)*.35,Math.max(.9,c.height(x,y))+.35,y+(e.y-y)*.35,e.x,e.y,c.ground(e.x,e.y));},

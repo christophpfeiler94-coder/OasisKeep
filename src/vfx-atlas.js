@@ -31,7 +31,7 @@ function smoke(n,k,wisp){
     let d=0,h=0;
     for(const [lx,ly,r] of lobes){const t=1-((wx-lx)**2+(wy-ly)**2)/(r*r);if(t>0){d+=t*(r>.3?.5:.16);h=Math.max(h,Math.sqrt(t)*r);}}
     const f=n.fbm(wx*4+k*11,wy*4+3,4),edge=1-step(.42,.99,Math.hypot(x,y)),t=clamp(d*(.62+.76*f))*edge;
-    o.a=(wisp?.78:1)*(1-Math.exp(-t*t*(wisp?3.2:5.2)))*step(.99,.72,Math.hypot(x,y));
+    o.a=(wisp?.82:1)*(1-Math.exp(-t*t*(wisp?3:3.1)))*step(.99,.72,Math.hypot(x,y));
     if(wisp)o.a*=clamp(.2+(n.fbm(wx*2.2+40,wy*3.4+k*3,4)-.3)*2.4);
     o.h=h*1.15+f*.09;o.b=clamp(.34+h*1.05+(f-.5)*.4);
   };

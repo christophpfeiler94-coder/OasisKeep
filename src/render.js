@@ -2280,7 +2280,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       } }
     vfx.view(cam, reducedMotion());
     stepArrows(state, dt, Math.min(.0499,fraction));
-    if (!lowQ && profile !== 'Low') { const dark = 1 - .8 * daylight.value; for (const p of burning) FX.glow(p.x, p.z, p.width * 4.2, p.amount * dark * .3 * (1 + .1 * Math.sin(clock * 11 + p.seed) + .07 * Math.sin(clock * 23))); }
+    if (!lowQ && profile !== 'Low') { const dark = Math.max(.07, 1 - daylight.value); for (const p of burning) FX.glow(p.x, p.z, p.width * 4.2, p.amount * dark * .3 * (1 + .1 * Math.sin(clock * 11 + p.seed) + .07 * Math.sin(clock * 23))); }
     vfx.step(dt, scene.fog, sun, skyLight); stepMarkers(perfDt);
     const sb = !eye && selBuilding && state.buildings.get(selBuilding);
     if (sb) { selBox.visible = true; frameBuilding(sb); selMat.color.setHex(sb.owner === PLAYER ? 0xffe27a : 0xff7a5a); } else selBox.visible = false;
