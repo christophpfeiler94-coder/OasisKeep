@@ -49,6 +49,10 @@ export const lanternPower=uniform(0);
 export const windForce=uniform(1);
 // The way the map's one wind blows (dunes.js), a unit vector over the ground.
 export const windWay=uniform(new THREE.Vector2(.84,-.54));
+// Slow gusts about a mean of 1. Everything the wind touches scales with windForce, so trees, flags, awnings, smoke and
+// flames freshen and slacken together.
+export const breeze=t=>1+.17*Math.sin(t*.41)+.1*Math.sin(t*1.07+1.3)+.05*Math.sin(t*2.3+.6);
+export const approach=(from,to,step)=>from<to?Math.min(to,from+step):Math.max(to,from-step);
 export const daylight=uniform(1);
 export const irradiancePower=uniform(0);
 const bounceTint=uniform(new THREE.Color(1,1,1));

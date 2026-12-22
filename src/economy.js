@@ -72,7 +72,7 @@ export const WORK_SPOTS = {
   fletcher:   { x: -0.15, y: 0.15, h: 0.092, dir: Math.PI / 2 },  // at the workbench under the awning
   spearmaker: { x: 0.05, y: 0.15, h: 0.107, dir: Math.PI / 2 },   // under the awning
   blacksmith: { x: 0.05, y: 0.4, h: 0.093, dir: 0 },              // at the anvil
-  chaikhana:  { x: 1.35, y: -0.62, h: 0.12, dir: -Math.PI / 2 },               // at the samovar counter
+  chaikhana:  { x: 1.35, y: -0.62, h: 0.16, dir: -Math.PI / 2 },               // at the samovar counter
 };
 export function workSpot(b) {
   const sp = WORK_SPOTS[b.type]; if (!sp) return null;

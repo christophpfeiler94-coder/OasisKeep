@@ -135,7 +135,7 @@ export function createMap(app) {
       if(t>=7)continue;
       const x=sig.x*k,y=sig.y*k,col=sig.type==='attack'?'#ff785c':sig.type==='defend'?'#69bfff':'#ffe574';
       ctx.save();ctx.globalAlpha=Math.min(1,7-t);ctx.lineWidth=2*pixel;
-      ctx.beginPath();ctx.arc(x,y,(5+9*((t*1.35)%1))*pixel,0,Math.PI*2);
+      ctx.beginPath();ctx.arc(x,y,(5+9*((t*.7)%1))*pixel,0,Math.PI*2);
       ctx.strokeStyle=col;ctx.shadowColor='#080c11';ctx.shadowBlur=3*pixel;ctx.stroke();
       ctx.beginPath();ctx.arc(x,y,3.8*pixel,0,Math.PI*2);ctx.strokeStyle='#191919';ctx.stroke();
       ctx.fillStyle=col;ctx.fill();ctx.restore();

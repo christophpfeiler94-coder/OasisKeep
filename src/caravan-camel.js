@@ -67,13 +67,15 @@ export function caravanCamel(geo,material) {
   });
   mesh.bind(new THREE.Skeleton(bones));
   function pose(phase,walk,clock,id) {
-    const bob=walk ? .008*Math.sin(4*Math.PI*phase):0;
+    // walk: 0 standing .. 1 at full pace. In between the stride shrinks into the standing pose.
+    walk=+walk;
+    const bob=walk*.008*Math.sin(4*Math.PI*phase);
     body.position.y=bob;
-    head.rotation.z=walk ? .043*Math.sin(2*Math.PI*phase):.022*Math.sin(clock*1.5+id);
+    head.rotation.z=walk*.043*Math.sin(2*Math.PI*phase)+(1-walk)*.022*Math.sin(clock*1.5+id);
     for (const leg of gait) {
       const {side,back,upper,lower,dx,dy,a,b,bend,rest,idle}=leg;
       const step=walk ? camelLeg(phase+(side===1?.5:0),back,true):idle;
-      const [hip,knee]=angles(dx+(step.x-idle.x)*.50,dy+bob-step.lift*.60,a,b,bend);
+      const [hip,knee]=angles(dx+(step.x-idle.x)*.50*walk,dy+bob-step.lift*.60*walk,a,b,bend);
       upper.rotation.z=hip-rest[0];
       lower.rotation.z=knee-rest[1];
     }

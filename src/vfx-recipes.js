@@ -15,7 +15,7 @@ const hex=h=>[((h>>16)&255)/255,((h>>8)&255)/255,(h&255)/255];
 
 export function createRecipes(P){
   const K=P.KINDS,R=P.random,put=P.spawn,sway=k=>(R()-.5)*k,pick=(a,b)=>a+R()*(b-a);
-  const eye={x:0,y:0,dist:20,calm:false};
+  const eye={x:0,y:0,dist:20,calm:false,open:null};      // open(x, z): no building stands there
   const near=(x,z,k=1)=>hypot(x-eye.x,z-eye.y)<(eye.dist*.95+5)*k;    // on screen, more or less
   const heat=new Map(),rgb=h=>heat.get(h)||(heat.set(h,hex(h)),heat.get(h));
   const lit=(k,x,y,z,count,speed,up,col,size,life)=>{
@@ -257,11 +257,12 @@ export function createRecipes(P){
       for(let i=0;i<26;i++){const a=i/26*TAU;put(K.glint,x+.3*cos(a),y+.08,z+.3*sin(a),1.25*reach*cos(a),.05,1.25*reach*sin(a),.95,.18,.08,.8,i%2?GOLD:HEAL);}
     },
     // ---------- weather and work ----------
-    // sand on the move in a storm: long low streaks down the wind, thin sheets of haze between them
+    // sand on the move in a storm: long low streaks down the wind, thin sheets of haze between them. Never against a building:
+    // the houses stay clean
     storm(rate=1){
       const r=eye.dist*.8+3,[wx,wz]=P.wind,v=5.5;
-      for(let i=0;i<11*rate;i++){const x=eye.x+sway(2*r)-wx*3,z=eye.y+sway(2*r)-wz*3,y=P.ground(x,z)+pick(.08,.5);put(K.drift,x,y,z,wx*v,0,wz*v,pick(1.1,2),pick(.24,.6),pick(.6,1.2),.24,SAND);}
-      for(let i=0;i<3*rate;i++){const x=eye.x+sway(2*r)-wx*3,z=eye.y+sway(2*r)-wz*3;put(K.haze,x,P.ground(x,z)+pick(.4,1.6),z,wx*4,0,wz*4,pick(2,3.2),1.6,3.6,.1,SAND);}
+      for(let i=0;i<11*rate;i++){const x=eye.x+sway(2*r)-wx*3,z=eye.y+sway(2*r)-wz*3,y=P.ground(x,z)+pick(.08,.5);if(eye.open&&!(eye.open(x,z)&&eye.open(x+wx*v,z+wz*v)))continue;put(K.drift,x,y,z,wx*v,0,wz*v,pick(1.1,2),pick(.24,.6),pick(.6,1.2),.24,SAND);}
+      for(let i=0;i<3*rate;i++){const x=eye.x+sway(2*r)-wx*3,z=eye.y+sway(2*r)-wz*3;if(eye.open&&!eye.open(x,z))continue;put(K.haze,x,P.ground(x,z)+pick(.4,1.6),z,wx*4,0,wz*4,pick(2,3.2),1.6,3.6,.1,SAND);}
     },
     // men at their trade. what: 'stone' pick on rock · 'iron' · 'wood' axe · 'flour' the mill · 'earth' spades
     work(what,x,y,z,dir=0){

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { unitBakes } from '../tools/unit-bakes.mjs';
 import { UNITS } from '../src/defs.js';
 import { heldGear, UNIT_SCALE } from '../src/gait.js';
-import { fadeKeys, fadeLead, follow, leadWalk, samplePose, swingTo, strikePose, through, visibleAct } from '../src/motion.js';
+import { fadeKeys, fadeLead, follow, stepAside, leadWalk, samplePose, swingTo, strikePose, through, visibleAct } from '../src/motion.js';
 
 const units = await unitBakes();
 const foot = ['peasant', 'slave', 'engineer', 'archer', 'spearman', 'swordsman', 'halberdier', 'hakim', 'dervish', 'immortal', 'drummer'];
@@ -141,4 +141,12 @@ test('turns ease in and out, take the short way round and never overshoot', () =
   for (let i = 0; i < 60; i++) { const d = swingTo(r, -3, dt, 13, 14); fastest = Math.max(fastest, d - prev); prev = d; assert.ok(d <= 2 * Math.PI - 3 + 1e-6); }
   assert.ok(Math.abs(r.dir - (2 * Math.PI - 3)) < 1e-3 && fastest > first);
   const s = { dir: 0 }; for (let i = 0; i < 5; i++) swingTo(s, 3, .05, 4, 3.5); assert.ok(s.dir < 3.5 * .25 + 1e-9);
+});
+
+test('a worker eases to his bench and back instead of jumping there', () => {
+  const r = {}; stepAside(r, 0, 0, 1 / 60, 6); let most = 0, was = 0;
+  for (let i = 0; i < 60; i++) { stepAside(r, .4, 0, 1 / 60, 6); most = Math.max(most, r.ox - was); was = r.ox; }
+  assert.ok(most < .05 && Math.abs(r.ox - .4) < .01);
+  for (let i = 0; i < 60; i++) stepAside(r, 0, 0, 1 / 60, 6);
+  assert.ok(Math.abs(r.ox) < .01);
 });
