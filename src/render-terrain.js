@@ -14,6 +14,8 @@ import * as THREE from 'three';
 import { attribute, Fn, If, int, dFdx, dFdy, normalize, cameraViewMatrix, uniform, texture, positionWorld, normalWorld, cameraPosition, vec2, vec3, vec4, float, mat2, mix, smoothstep, dot, length, max, sin, cos } from 'three/tsl';
 import { MAP_W, MAP_H, TERRAIN } from './defs.js';
 import { mapDef } from './maps.js';
+import { reader } from './planting.js';
+import { landCover, wear, wearsGround, tread, N as COVER, REACH } from './land-cover.js';
 
 function noiseTexture() { // value noise: random texels + linear filtering + repeat
   const N = 128, d = new Uint8Array(N * N * 4); let s = 9781;
@@ -85,8 +87,9 @@ function bezierDist(px, py, a, c, b) {
 // Three independent relief fields share an array binding. Repeat 128px
 // sources twice and halve their UVs so the footprint and every mip match.
 // The two free bindings fit an additional pair of shadow cascades.
+// Two more layers of the same size hold the land cover (land-cover.js), so it is filtered at a distance and costs no binding.
 function reliefBank(){
-  const N=256,bank=new Uint8Array(N*N*4*3);
+  const N=COVER,bank=new Uint8Array(N*N*4*5);
   const sources=[noiseTexture(),detailTexture(),duneTexture()];
   for(let i=0;i<3;i++){
     const {width:n,data}=sources[i].image;
@@ -96,12 +99,13 @@ function reliefBank(){
     }
     sources[i].dispose();
   }
-  const tx=new THREE.DataArrayTexture(bank,N,N,3);
+  const tx=new THREE.DataArrayTexture(bank,N,N,5);
   tx.wrapS=tx.wrapT=THREE.RepeatWrapping;
   tx.magFilter=THREE.LinearFilter;tx.minFilter=THREE.LinearMipmapLinearFilter;
   tx.anisotropy=4;tx.generateMipmaps=true;tx.needsUpdate=true;
   const sampler=texture(tx);
-  return sources.map((a,i)=>({sample:uv=>sampler.sample(uv.mul(a.image.width/N)).depth(int(i))}));
+  return {fields:sources.map((a,i)=>({sample:uv=>sampler.sample(uv.mul(a.image.width/N)).depth(int(i))})),
+    cover:bank.subarray(N*N*4*3),coverAt:(uv,i)=>sampler.sample(uv).depth(int(3+i)),upload:()=>{tx.needsUpdate=true;}};
 }
 export function createTerrain(scene) {
   const stride=MAP_W*MAP_H*4, raster=new Uint8Array(2*stride);
@@ -116,7 +120,7 @@ export function createTerrain(scene) {
   const materials=createMaterials(), T=materials.textures;
   const control=texture(splats);
   const banks={raster:splatB,sample:uv=>control.sample(uv).depth(int(1)),upload:()=>{splats.needsUpdate=true;}};
-  const [tNoise,tDetail,tDune]=reliefBank();
+  const land=reliefBank(),[tNoise,tDetail,tDune]=land.fields;
   const water=createWater(scene,uTime,banks,T.water,T.sand);
   const W=float(MAP_W), H=float(MAP_H);
   const p=positionWorld.xz, suv=p.div(vec2(W,H));
@@ -126,9 +130,21 @@ export function createTerrain(scene) {
   const damp=smoothstep(-.46,.01,B.a.sub(.5).mul(8).add(n.sub(.5).mul(.17)));
   const landW=smoothstep(.33,.69,A.a).oneMinus();
   const edge=w=>smoothstep(.31,.69,w.add(n.sub(.5).mul(.46)));
+  // The land cover (land-cover.js): how far it is to the green, the rock and the iron, and what lies on the ground there.
+  // Two sizes of unevenness carry the borders: bays and tongues about a tile wide, and a ragged rim within them.
+  const lump=tNoise.sample(p.mul(.0067)),rim=lump.r.sub(.5).mul(1.5).add(n.sub(.5).mul(.85));
+  const near=land.coverAt(suv,0),lie=land.coverAt(suv,1),tiles=v=>v.sub(128/255).mul(REACH);
+  const green=tiles(near.r).add(rim),stony=tiles(near.g).add(rim.mul(.6)),rusty=tiles(near.b).add(rim.mul(.8));
+  const trodden=smoothstep(.12,.62,lie.b.add(n.sub(.5).mul(.3)));
+  const lush=smoothstep(-.42,.34,green).mul(trodden.mul(.86).oneMinus());                // meadow
+  const dry=smoothstep(-2.5,-.1,green).mul(lush.oneMinus());                              // its yellowed skirt on the sand
+  const vast=tNoise.sample(p.mul(.0017));                                                 // regions of paler and redder sand
   const uvScale={sand:6,wadi:3.5,road:3,grass:1.58,mud:3,rock:3.5,farm:2.5};
-  const coats=[['wadi',edge(B.g)],['road',edge(B.r)],['grass',edge(A.r)],
-    ['mud',edge(A.b)],['rock',edge(A.g)]];
+  const shoreline=smoothstep(-1.3,-.3,tiles(near.a).add(rim.mul(.62)));                   // silt: here a wide flat, there grass down to the water
+  // A dry stream is a chain of clay pans in its own shingle; a road frays into the ground beside it.
+  const coats=[['wadi',smoothstep(.5,.74,B.g.mul(.66).add(lump.b.mul(.44)).add(n.sub(.5).mul(.36)))],
+    ['road',smoothstep(.24,.86,B.r.add(rim.mul(.16)).add(n.sub(.5).mul(.3)))],['grass',lush],
+    ['mud',edge(A.b).max(shoreline)],['rock',smoothstep(-.25,.3,stony)]];
   const sandW=coats.reduce((k,[,e])=>k.mul(e.oneMinus()),float(1)).mul(landW);
   // One prevailing wind per map (dunes.js) lays the swells, the ripples and the dunes alike.
   const wind=uniform(new THREE.Vector2(.84,-.54));
@@ -153,13 +169,34 @@ export function createTerrain(scene) {
   const clover=layer.x.equal(TERRAIN_LAYERS.indexOf('grass'));
   const relief=pattern.relief(materials,layer.x,layer.y,uRelief.mul(fine).mul(blend).mul(clover.select(.25,1)));
   const mixed=(key,shift)=>pattern.paint(uv=>T[key].sample(uv),uvScale[key],shift,key==='grass').rgb;
+  const shingle=T.water.sample(p.mul(.82)).rgb,packed=T.road.sample(p.mul(.29)).rgb;
   const desert=mixed('sand',relief).mul(vec3(1.025,1,.97));
   const detail=tDetail.sample(p.mul(.41));
   const powder=snowDrift(n,ridge.r,detail.r,B.r.max(B.b.mul(.49)),damp.max(landW.oneMinus()));
-  const sandColour=desert.mul(ridge.r.mul(.19).add(.915)).mul(ripple.mul(.059).add(1))
+  const region=mix(vec3(1.05,1.03,1.0),vec3(.97,.89,.80),smoothstep(.25,.75,vast.r.mul(.6).add(lump.g.mul(.4))));
+  const sandColour=desert.mul(region).mul(ridge.r.mul(.19).add(.915)).mul(ripple.mul(.059).add(1))
     .mul(detail.r.sub(.5).mul(.215).sub(detail.a.mul(.17)).mul(fine).add(1));
   // Collect water first in shallow, compacted hollows. Sloping ground
   // drains, unpaved dunes absorb more and the river already has its surface.
+  // Dry grass on the margins, litter under palms, scree and shingle, iron stains, trodden ways. The same on every quality.
+  function dressed(ground,shingle,packed){
+    const c=ground.toVar();
+    const tuft=smoothstep(.46,.72,n2.mul(.62).add(n1.mul(.38)).add(dry.mul(.34)).sub(.17)).mul(dry);
+    c.assign(mix(c,c.mul(vec3(.86,.82,.68)),dry.mul(.8)));                                // soil shows, held by roots
+    c.assign(mix(c,vec3(.31,.235,.082).mul(n2.mul(.5).add(.75)),tuft.mul(.62)));          // straw
+    c.mulAssign(mix(vec3(1),vec3(.74,.63,.49),smoothstep(.1,.8,lie.r.add(n.sub(.5).mul(.5))).mul(.75)));
+    const bed=smoothstep(.2,.8,lie.g.add(n.sub(.5).mul(.55)));
+    const chip=dot(shingle,vec3(.34,.5,.16));
+    const loose=smoothstep(.62,.9,bed.mul(.62).add(chip.mul(1.15)).add(bed.mul(bed).mul(.18)));
+    c.assign(mix(c,c.mul(vec3(.90,.85,.82)),bed.mul(.8)));
+    c.assign(mix(c,shingle.mul(vec3(1.02,.78,.58)),loose.mul(bed).mul(.72)));
+    const stain=smoothstep(-1.7,.5,rusty);
+    c.assign(mix(c,vec3(.235,.082,.043).mul(chip.mul(1.4).add(.62)),stain.mul(n2.mul(.5).add(.42)).mul(.86)));
+    c.assign(mix(c,packed.mul(vec3(.93,.90,.86)),trodden.mul(.74)));
+    return c;
+  }
+  // The meadow: deep green by the water, yellowing toward the sand, with patches of its own.
+  const meadowTone=mix(vec3(1.42,1.13,.80),vec3(.86,1.0,.86),smoothstep(.12,.92,lie.a.mul(.8).add(smoothstep(-.2,3.4,green).mul(.42)).add(n.sub(.5).mul(.3))));
   const pan=mix(n1,n2,.29).mul(.65).add(nm.mul(.18)).add(detail.r.mul(.17));
   const pooling=groundWetness.mul(.46).add(.17).add(A.b.max(B.r).mul(.12))
     .sub(ridge.r.mul(sandW).mul(.26)).sub(pan);
@@ -181,12 +218,15 @@ export function createTerrain(scene) {
   const trace=impressions(p,fine.mul(landW).mul(pool.oneMinus()));
   const groundColor=Fn(()=>{
     const c=sandColour.toVar();
-    for(const [key,e] of coats)If(e.greaterThan(.001),()=>{c.assign(mix(c,mixed(key,relief),e));});
+    c.assign(dressed(c,shingle,packed));
+    for(const [key,e] of coats)If(e.greaterThan(.001),()=>{
+      const coat=mixed(key,relief);
+      c.assign(mix(c,key==='grass'?coat.mul(meadowTone):coat,e));
+    });
     c.assign(snowTint(c,powder,detail.r));
     c.mulAssign(float(1).sub(trace.x.mul(powder.mul(.108).add(.18))).add(trace.y.mul(.087)));
     c.assign(footprint.shade(c,suv,n,landW));
-    const gravel=T.water.sample(p.mul(.82)).rgb;
-    c.assign(mix(c,mix(c.mul(.64),gravel.mul(.79),smoothstep(-.21,.06,B.a.sub(.5).mul(8))),damp));
+    c.assign(mix(c,mix(c.mul(.64),shingle.mul(.79),smoothstep(-.21,.06,B.a.sub(.5).mul(8))),damp));
     const shade=nm.mul(.24).add(.88).mul(groundWetness.mul(.22).oneMinus()).mul(pool.mul(.44).oneMinus());
     c.mulAssign(mix(float(1),shade,landW));
     const inset=p.x.min(W.sub(p.x)).min(p.y.min(H.sub(p.y)));
@@ -225,9 +265,9 @@ export function createTerrain(scene) {
     const grain=n1.mul(.18).add(nm.mul(.18)).add(.82);
     const drift=n2.sub(.5).mul(.028);
     const tap=key=>T[key].sample(p.div(uvScale[key]).add(drift)).rgb;
-    const c=tap('sand').mul(ridge.r.mul(.19).add(.92)).toVar();
-    for(const [key,e] of coats)c.assign(mix(c,tap(key),e));
-    const mud=mix(c.mul(.64),T.water.sample(p.mul(.82)).rgb.mul(.79),smoothstep(-.21,.06,B.a.sub(.5).mul(8)));
+    const c=dressed(tap('sand').mul(region).mul(ridge.r.mul(.19).add(.92)),shingle,packed);
+    for(const [key,e] of coats)c.assign(mix(c,key==='grass'?tap(key).mul(meadowTone):tap(key),e));
+    const mud=mix(c.mul(.64),shingle.mul(.79),smoothstep(-.21,.06,B.a.sub(.5).mul(8)));
     c.assign(mix(c,mud,damp));
     const frost=snowDrift(n,ridge.r,n2,B.r,damp.max(landW.oneMinus()));
     return vec4(footprint.shade(snowTint(c,frost,n2),suv,n,landW).mul(grain).mul(groundWetness.mul(.25).oneMinus()),1);
@@ -275,7 +315,7 @@ export function createTerrain(scene) {
   duneFull.aoNode=surface.a.mul(.65).add(.35).mul(sky).mul(slip.mul(dune.z).mul(.22).oneMinus());
   const dunePlain=new THREE.MeshLambertNodeMaterial();
   dunePlain.colorNode=Fn(()=>{
-    const c=T.sand.sample(p.div(uvScale.sand).add(n2.sub(.5).mul(.028))).rgb.mul(ridge.r.mul(.19).add(.92)).toVar();
+    const c=T.sand.sample(p.div(uvScale.sand).add(n2.sub(.5).mul(.028))).rgb.mul(region).mul(ridge.r.mul(.19).add(.92)).toVar();
     c.mulAssign(slip.mul(dune.z).mul(.1).oneMinus());
     const frost=snowDrift(n,ridge.r,n2,B.r,float(0));
     return vec4(footprint.shade(snowTint(c,frost,n2),suv,n,float(1)).mul(n1.mul(.18).add(nm.mul(.18)).add(.82)).mul(groundWetness.mul(.25).oneMinus()),1);
@@ -380,7 +420,7 @@ export function createTerrain(scene) {
       const grass = k === TERRAIN.FERTILE ? 1 : k === TERRAIN.PALM ? (nearFertile ? 1 : 0.55) : 0;
       a[i] = grass * 255;
       a[i + 1] = k === TERRAIN.ROCK ? 255 : 0;
-      a[i + 2] = k !== TERRAIN.WATER && nearWater ? 255 : 0;
+      a[i + 2] = k !== TERRAIN.WATER && nearWater ? 30 : 0; // a hint for the texture streaming; the silt follows the land cover
       a[i + 3] = k === TERRAIN.WATER ? 255 : 0;
       const open = k === TERRAIN.SAND || k === TERRAIN.FERTILE;
       let rdd = 99, wdd = 99;
@@ -392,7 +432,20 @@ export function createTerrain(scene) {
     }
     baseA = new Uint8Array(a); // the canals are painted over a copy of this (paintCanals)
     splats.needsUpdate=true;
+    land.cover.set(landCover(state.map,{roads,wadis}));trails(state,true);
     paintCanals(state);
+  }
+  // Beaten earth round the houses and along the ways to the keep: follows the buildings, not the map.
+  // A lord's ways are laid out again only when he has built or lost a house.
+  const ways=new Map();
+  function trails(state,fresh=false){
+    const now=new Map();
+    for(const b of state.buildings.values())if(wearsGround(b))now.set(b.owner,(now.get(b.owner)||'')+b.id+',');
+    if(fresh)ways.clear();
+    for(const owner of ways.keys())if(!now.has(owner)){ways.delete(owner);fresh=true;}
+    for(const [owner,key] of now)if(ways.get(owner)?.key!==key){ways.set(owner,{key,field:wear(state,owner)});fresh=true;}
+    if(!fresh)return false;
+    tread(land.cover,[...ways.values()].map(w=>w.field));land.upload();return true;
   }
   // irrigation canals in the ground's own textures: a dug trench is shoreline mud (deeper as it is dug), a watered canal
   // the water surface, with a muddy bank along it like the oasis shore. Cheap: only the canal tiles
@@ -431,7 +484,7 @@ export function createTerrain(scene) {
     }
     materials.stream(cam,height,low,ultra,splatA,splatB,now);
   }
-  return { water, materials, soilMat, stream, footprint, ground, skirt, dio, cliff, paint, paintCanals, shape, load,
+  return { water, materials, trails, cover:land.cover, reader:reader(land.cover), soilMat, stream, footprint, ground, skirt, dio, cliff, paint, paintCanals, shape, load,
     get duneMat(){return ground.material===mat?duneFull:dunePlain;},
     setWind(x,y){wind.value.set(x,y);},noise:uv=>tNoise.sample(uv),time:uTime,
     setTime(t){uTime.value=t;},setDetail(on,parallax=on){
