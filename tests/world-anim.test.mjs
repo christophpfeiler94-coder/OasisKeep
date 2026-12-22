@@ -194,8 +194,8 @@ test('nobody walks through the campfire, and stepping round it is no jump',()=>{
     const c=Math.cos(dir),n=Math.sin(dir);let last=null;
     for(let k=-1.2;k<1.2;k+=2.2/60){
       const u={x:10.5+k*c-miss*n,y:10.5+k*n+miss*c,dir},p=skirt(u,fire,out)?{...out}:u;
-      assert.ok(Math.hypot(p.x-10.5,p.y-10.5)>.6);
-      if(last)assert.ok(Math.hypot(p.x-last.x,p.y-last.y)<.26);
+      assert.ok(Math.hypot(p.x-10.5,p.y-10.5)>.74);
+      if(last)assert.ok(Math.hypot(p.x-last.x,p.y-last.y)<.3);
       last=p;
     }
   }

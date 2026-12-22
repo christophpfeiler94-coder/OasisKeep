@@ -128,7 +128,7 @@ export function stance(b,out,u) {
 }
 // The way to work or into town can lead straight over the campfire. Draw the walker on an arc round the stones instead:
 // his advance stays the same, he only steps aside, to the side he was already on.
-const PIT=.62;
+const PIT=.76;
 export function skirt(u,fire,out) {
   const ex=u.x-fire.x-.5, ey=u.y-fire.y-.5;
   if (ex*ex+ey*ey>=PIT*PIT) return false;
