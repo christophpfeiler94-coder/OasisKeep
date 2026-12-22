@@ -1,7 +1,8 @@
 """Bake a Blender collection into game form: one 4K atlas (albedo x soft occlusion, tangent normals), one material.
   python3 tools/bake-building.py <file.blend> <collection> <name> <outdir> [resolution]
 Objects with a custom property `node` become separate nodes of that name (moving parts), all others the node <name>.
-PACK=1 repacks many small charts more tightly.
+PACK=1 repacks many small charts more tightly. CELL=5 first cuts big flat quads into cells of that size, so that the parts of a
+floor or wall hidden behind something else are dropped too.
 Faces nothing can see are dropped, so they cost neither triangles nor atlas. Vegetation shares small wrapped tiles."""
 import bpy, bmesh, math, os, sys, time, random
 import numpy as np, cv2
@@ -22,6 +23,17 @@ bpy.context.view_layer.objects.active = obs[0]
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True); bpy.ops.object.join()
 G = bpy.context.active_object; me = G.data
 # ---- drop what can't be seen
+CELL = float(os.environ.get('CELL', 0))
+if CELL:
+    bm = bmesh.new(); bm.from_mesh(me); uvl = bm.loops.layers.uv.active; nl = bm.faces.layers.int['node']; big = [f for f in bm.faces if len(f.verts) == 4 and f.calc_area() > 2.2 * CELL * CELL]
+    for f in big:
+        P = [l.vert.co.copy() for l in f.loops]; U = [l[uvl].uv.copy() for l in f.loops]; n = max(1, round(max((P[1] - P[0]).length, (P[2] - P[3]).length) / CELL)); m = max(1, round(max((P[3] - P[0]).length, (P[2] - P[1]).length) / CELL))
+        q = lambda A, i, j: A[0].lerp(A[1], i / n).lerp(A[3].lerp(A[2], i / n), j / m); V_ = [[bm.verts.new(q(P, i, j)) for j in range(m + 1)] for i in range(n + 1)]
+        for i in range(n):
+            for j in range(m):
+                k = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]; h = bm.faces.new([V_[a][b_] for a, b_ in k]); h.material_index = f.material_index; h[nl] = f[nl]; h.smooth = f.smooth
+                for l, (a, b_) in zip(h.loops, k): l[uvl].uv = q(U, a, b_)
+    bmesh.ops.delete(bm, geom=big, context='FACES'); bm.normal_update(); bm.to_mesh(me); bm.free(); log('cut', len(big), 'big faces')
 bm = bmesh.new(); bm.from_mesh(me); bvh = BVHTree.FromBMesh(bm); random.seed(1)
 STEP = max(G.dimensions) / 50; dirs = []
 for i in range(180):
@@ -42,11 +54,13 @@ veg = {i: VEG.index(m.name) for i, m in enumerate(me.materials) if m and m.name 
 if not veg: S = 1.0
 at = me.uv_layers.new(name='atlas'); me.uv_layers.active = at
 for l in me.uv_layers: l.active_render = l.name == 'UVMap'
-bpy.ops.object.mode_set(mode='EDIT'); bm = bmesh.from_edit_mesh(me)
-for f in bm.faces: f.select = f.material_index not in veg
+bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_mode(type='FACE'); bm = bmesh.from_edit_mesh(me); at_ = bm.loops.layers.uv['atlas']
+for f in bm.faces:
+    f.select_set(f.material_index not in veg)
+    for l in f.loops: l[at_].uv = (0, 0)                          # plants stay out of the packing
 bmesh.update_edit_mesh(me)
 bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0009, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
-if os.environ.get('PACK') == '1': bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='ADD', margin=.0007, shape_method='CONCAVE'); log('packed')
+if os.environ.get('PACK') == '1': bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='ADD', margin=.0007, shape_method='CONCAVE'); log('packed')
 bm = bmesh.from_edit_mesh(me); dst = bm.loops.layers.uv['atlas']; rat = []
 for f in bm.faces:
     if f.material_index in veg: continue

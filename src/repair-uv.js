@@ -3,7 +3,7 @@ import { BufferAttribute } from 'three';
 // These exports welded corners across atlas islands. A single triangle can
 // then cross hundreds of unrelated texels. Densities are median UV units
 // per mesh unit before placement/scaling, measured on the shipped GLBs.
-const density = { cathedral: 0.205, university: 0.127, chaikhana: 0.091, teafarm: 0.161 };
+const density = { chaikhana: 0.091, teafarm: 0.161 };
 
 export function repairAtlas(type, geometry, placementScale) {
   const scale = density[type] / placementScale;
@@ -57,27 +57,6 @@ export function repairAtlas(type, geometry, placementScale) {
   }
   let remaining = pending;
   for (let pass = 0; pass < 4 && remaining.length; pass++) remaining = remaining.filter(i => !unfold(i, pass > 0));
-  // The cathedral's nave and entrance have large gaps between islands.
-  // Planar-project intact glazed tiles and sandstone from its own atlas.
-  if (type === 'cathedral') {
-    const mapped = new Map();
-    for (let i = 0; i < indices.length; i += 3) {
-      const corners = [0, 1, 2].map(k => geometry.index.getX(i + k));
-      const roof = corners.every(id => Math.abs(p.getX(id)) < 0.94 && p.getY(id) > 2.49 && p.getY(id) < 2.61 && Math.abs(p.getZ(id)) < 1.36);
-      const step = !roof && corners.every(id => Math.abs(p.getX(id)) < 0.55 && p.getY(id) < 0.56 && p.getZ(id) > 1.60 && p.getZ(id) < 1.99);
-      if (!roof && !step) continue;
-      for (let k = 0; k < 3; k++) {
-        const id = corners[k];
-        if (!mapped.has(id)) {
-          mapped.set(id, p.count + copies.length);
-          copies.push(id);
-          if (roof) coords.push(0.159 + p.getX(id) * 0.039, 0.253 - p.getZ(id) * 0.011);
-          else coords.push(0.867 - p.getX(id) * 0.029, Math.max(0.246, 0.3683 + p.getY(id) * 0.058 - p.getZ(id) * 0.0724));
-        }
-        indices[i + k] = mapped.get(id);
-      }
-    }
-  }
   if (!copies.length) return;
   for (const [key, attr] of Object.entries(geometry.attributes)) {
     const n = attr.itemSize, out = new Float32Array((p.count + copies.length) * n);

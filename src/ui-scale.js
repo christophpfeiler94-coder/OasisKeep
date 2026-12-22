@@ -39,14 +39,20 @@ export function interfaceScale(){
     for(const bar of [...bars,$('top')])resize.observe(bar);
   }
   const strip=$('items'),back=$('prevItems'),more=$('nextItems');
-  function paging() {
-    if(!strip.clientWidth)return;
-    const space=strip.clientWidth+back.offsetWidth+more.offsetWidth+
-      (back.offsetWidth ? 2*(parseFloat(getComputedStyle(strip.parentNode).gap)||0) : 0);
-    const overflow=strip.scrollWidth>space+1;
-    for(const b of [back,more])b.classList.toggle('hidden',!overflow);
+  function ends() {
     back.disabled=strip.scrollLeft<2;
     more.disabled=strip.scrollLeft+strip.clientWidth>=strip.scrollWidth-2;
+  }
+  // The arrows change the width of the strip, and with it this very question.
+  // Always ask it without them, or they can switch themselves on and off forever.
+  function paging() {
+    if(!strip.clientWidth)return;
+    const at=strip.scrollLeft;
+    for(const b of [back,more])b.classList.add('hidden');
+    const overflow=strip.scrollWidth>strip.clientWidth+1;
+    for(const b of [back,more])b.classList.toggle('hidden',!overflow);
+    if(strip.scrollLeft!==at)strip.scrollLeft=at;
+    ends();
   }
   for(const [b,step] of [[back,-1],[more,1]])b.onclick=()=>{
     const first=strip.firstElementChild;
@@ -55,7 +61,7 @@ export function interfaceScale(){
   };
   new MutationObserver(()=>{strip.scrollLeft=0;paging();}).observe(strip,{childList:true});
   if(typeof ResizeObserver!=='undefined')new ResizeObserver(paging).observe(strip);
-  strip.addEventListener('scroll',paging);
+  strip.addEventListener('scroll',ends);
   // Small windows show a real scrollbar, and the wheel can browse the strip.
   for(const strip of [$('items'),$('tabs'),$('recruit')]){
     strip.addEventListener('wheel',e=>{

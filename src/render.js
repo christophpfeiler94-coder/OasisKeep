@@ -4,9 +4,12 @@ import { enginePool,mountScale } from './render-engines.js';
 import { GroveBatch } from './grove-batches.js';
 import { treeSite } from './grove.js';
 import { hearth } from './hearth.js';
-import { trackField } from './light-field.js';
+import { trackField, windWay, daylight } from './light-field.js';
+import { showEvent, boulderWeight, wallOf } from './effects.js';
+import { surface } from './acoustics.js';
+import { construction } from './street-life.js';
 import { meadow } from './meadow.js';
-import { impactRig, hitStop } from './feedback.js';
+import { impactRig, hitStop, reducedMotion } from './feedback.js';
 import { fitPart } from './precincts.js';
 import { loadSurfaces } from './render-surfaces.js';
 import { loadInlay } from './render-workshop.js';
@@ -20,13 +23,15 @@ import { photographer } from './render-photo.js';
 import { createOverlay } from './render-map.js';
 import { createPost } from './render-post.js';
 import { livingCity } from './render-life.js';
+import { stance, skirt } from './street-life.js';
+import { flutter } from './silk.js';
 import { assembly } from './render-build.js';
 import { createLighting, setArkLamps } from './render-light.js';
 import { vegetation } from './foliage.js';
 import { createCivicView } from './render-civic.js';
 import { createSiegeView } from './render-siege.js';
 import { RAMPART, breachStage } from './siege.js';
-import { combatMotion, enginePose, fadeKeys, fadeLead, fallPose, follow, idleLife, leadWalk, samplePose, still, strikePose, swingTo, through, visibleAct } from './motion.js';
+import { combatMotion, enginePose, fadeKeys, fadeLead, fallPose, follow, stepAside, idleLife, leadWalk, samplePose, still, strikePose, swingTo, through, visibleAct } from './motion.js';
 import { crown, headMatrix } from './sockets.js';
 import { createPosePool, incline } from './render-poses.js';
 import { rankOf } from './tactics.js';
@@ -50,11 +55,12 @@ import { graze } from './herd.js';
 import { SolarLight } from './atmosphere.js';
 import { SunCascades } from './cascades.js';
 import { createShore } from './render-shore.js';
+import { plantings } from './planting.js';
 import { gpuMeter, distribution } from './frame-metrics.js';
 import { createTerrain } from './render-terrain.js';
 import { createDunes } from './render-dunes.js';
 import { world } from './dunes.js';
-import { weatherFx } from './fxprefs.js';
+import { weatherFx, particleMode } from './fxprefs.js';
 import { createVFX } from './render-vfx.js';
 import { createFire } from './render-fire.js';
 
@@ -431,6 +437,10 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const r of ruinSites) {
       const c = Math.cos(r.yaw), s = Math.sin(r.yaw);
       for (const [n, dx, dz, yaw, k] of RUINS[r.kind]) { const x = r.x + dx * c + dz * s, z = r.y - dx * s + dz * c; if (free(Math.floor(x), Math.floor(z))) put(n, x, -0.04, z, r.yaw + yaw, k); }
+      for (let k = 0; k < 7; k++) { // what has come down lies round about, half blown over
+        const a = k * 0.9 + r.yaw, d = 0.5 + hash(Math.floor(r.x) + k * 5, Math.floor(r.y) + k) * 2.1, x = r.x + Math.cos(a) * d, z = r.y + Math.sin(a) * d;
+        if (free(Math.floor(x), Math.floor(z))) put('scree', x, 0, z, a * 7, 0.75 + (k % 3) * 0.3);
+      }
     }
     for (const c of cliffSites) { if (!cliffUp(c, occ)) continue; const n = c.h < 0.5 && flora.cliff2 ? 'cliff2' : 'cliff', k = 0.94 + (c.h * 7 % 1) * 0.14; put(n, c.x, -0.12, c.y, c.along + (c.h * 3 % 1 < 0.5 ? Math.PI : 0), k, k * (0.72 + (c.h * 5 % 1) * 0.3), k * 1.45); }
     for (const b of state.buildings.values()) {
@@ -452,15 +462,16 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
   }
   const cliffUp = (c, occ) => flora.cliff && !declined('props', 'cliff') && c.tiles.every((i) => !occ[i]);
-  let floraBuildings = -1,flowers=null;
+  let floraBuildings = -1,flowers=null,wild=null;
+  const DECLINE = { bank0: 'shorerocks', bank1: 'shorerocks', bank2: 'shorerocks', sedge0: 'reeds', sedge1: 'reeds', lotus: 'reeds', shrub2: 'shrub', scrubpatch: 'shrub', drygrass: 'grass', grassstrip: 'grass', scree: 'rock' }; // the switch each belongs to
+  const WET = { bank0: [.36, 1], bank1: [.36, 1], bank2: [.36, 1], sedge0: [.23, .57], sedge1: [.23, .57], lotus: [.24, .34] }, STONE = new Set(['rock', 'scree']); // how each darkens the water round its foot
   function rebuildFlora(state) {
-    const t = state.map.terrain, tr = state.map.trees, occ = state.map.occ;
+    const t = state.map.terrain, tr = state.map.trees, occ = state.map.occ, cf = state.campfire;
     terrain.water.beginContacts();
     palms.begin(); rocks.begin(); if (flora) for (const k in flora) flora[k].begin();
     const at = (x, y) => (x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? t[y * MAP_W + x] : -1);
     const palmsNear = (x, y) => { let n = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (at(x + dx, y + dy) === TERRAIN.PALM) n++; return n; };
     const freeAround = (x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const q = at(x + dx, y + dy); if (q !== TERRAIN.SAND && q !== TERRAIN.FERTILE || occ[(y + dy) * MAP_W + x + dx]) return false; } return true; };
-    const shore = (x, y) => { let land = 0, wet = 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = at(x + dx, y + dy); if (q === TERRAIN.WATER) wet++; else if (q >= 0) land++; } return land >= 1 && wet >= 1; };
     const wetNear = (x, y) => { for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (at(x + dx, y + dy) === TERRAIN.WATER) return true; return false; };
     const covered = new Set(); // rock tiles under a cliff's spine need no boulders of their own; they still gather round its foot
     if (flora && flora.ruinpillar) { if (sceneryFor !== state.map) planScenery(state); for (const c of cliffSites) if (cliffUp(c, occ)) for (const k of c.along ? [1, 4, 7] : [3, 4, 5]) covered.add(c.tiles[k]); dressScenery(state, at); }
@@ -468,6 +479,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
       const i = y * MAP_W + x, h1 = hash(x, y), h2 = hash(y + 91, x + 17), h3 = hash(x * 3 + 7, y * 5 + 1);
       const sand = t[i] === TERRAIN.SAND ? duneH(x + .5, y + .5) : 0; if (sand > .3) continue; // nothing grows on a dune's body; scrub roots in its foot
+      if (cf && t[i] !== TERRAIN.PALM && Math.abs(x - cf.x) < 3 && Math.hypot(x - cf.x, y - cf.y) < 2.2) continue; // no shrub in the fire or among the people round it
       if (t[i] === TERRAIN.PALM) {
         const grow = 0.6 + 0.4 * Math.min(1, tr[i] / 24);
         if (flora) {
@@ -475,9 +487,11 @@ export function createRenderer(canvas,forceWebGL=false) {
           const site=treeSite(x,y,MAP_W,MAP_H,occ,oasis,h3);
           const kind=palmKind(site.kind);
           if(kind){
-            const s=(.8+h1*.35)*grow,I=flora[kind],r=site.width*s;
+            const s=(.66+h1*.6)*grow,I=flora[kind],r=site.width*s; // young trees and old ones
             const [px,pz]=trunkAt(x,y);
             I.put(I.next(),px,0,pz,h2*6.283,r,s*(.92+h2*.16),r,1,site.leanX,site.leanZ);
+            if(oasis&&h3<.4&&flora.palm&&!declined('props','palm')&&!site.leanX&&!site.leanZ){ // offshoots round the foot of an old date palm
+              const a=h2*31,q=(.24+h3*.4)*grow;flora.palm.put(flora.palm.next(),px+Math.cos(a)*.3,-.42*q,pz+Math.sin(a)*.3,a*3,q,q*.8,q);}
           }
         } else {
           const s = (0.75 + h1 * 0.5) * grow;
@@ -486,47 +500,30 @@ export function createRenderer(canvas,forceWebGL=false) {
       } else if (t[i] === TERRAIN.ROCK && !occ[i] && !covered.has(i)) { // no outcrop prop under a quarry / iron mine
         if (flora && flora.rock) {
           if (flora.orenode && state.map.ore && state.map.ore[i]) { // iron ore deposit: where iron mines go
-            const s = 0.82 + h3 * 0.3, I = flora.orenode;
-            I.put(I.next(), x + 0.5 + (h2 - 0.5) * 0.2, -0.04, y + 0.5 + (h1 - 0.5) * 0.2, h1 * 6.283, s, s * (0.6 + h2 * 0.3), s);
-          } else if (flora.rock) {
-            const s = 0.75 + h3 * 0.6, I = flora.rock;
-            I.put(I.next(), x + 0.5 + (h2 - 0.5) * 0.3, -0.05, y + 0.5 + (h1 - 0.5) * 0.3, h1 * 6.283, s, s * (0.65 + h2 * 0.7), s);
+            const s = 0.84 + h3 * 0.36, I = flora.orenode; // veins breaking the surface, sunk into the bed of rock round them
+            I.put(I.next(), x + 0.5 + (h2 - 0.5) * 0.4, -0.04 - 0.05 * h1, y + 0.5 + (h1 - 0.5) * 0.4, h1 * 6.283, s, s * (0.62 + h2 * 0.36), s);
           }
         } else {
           const s = 0.9 + h1 * 0.7;
           rocks.put(rocks.next(), x + 0.35 + h2 * 0.3, 0, y + 0.35 + h1 * 0.3, h1 * 6.283, s, s * (0.7 + h2 * 0.8), s);
         }
-      } else if (flora && (t[i] === TERRAIN.FERTILE || t[i] === TERRAIN.SAND && wetNear(x, y)) && !occ[i] && h3 > 0.68 && !declined('props', 'grass')) { // grass tufts on the oasis ground and along the water
-        const strip = flora.grassstrip && h1 < 0.35, I = strip ? flora.grassstrip : flora.grass;
-        if (I) { const s = strip ? 0.75 + h2 * 0.35 : 0.8 + h2 * 0.55; I.put(I.next(), x + 0.2 + h2 * 0.6, 0, y + 0.2 + h1 * 0.6, h1 * 6.283, s, s * (strip ? 0.65 : 0.85 + h3 * 0.3), s); }
-      } else if (flora && t[i]===TERRAIN.WATER && !occ[i] && shore(x,y)) {
-        const px=x+.28+h2*.44, pz=y+.28+h1*.44, yaw=h2*6.283;
-        if (h3<.21 && !declined('props','shorerocks')) {
-          const I=flora['bank'+Math.min(2,Math.floor(h1*3))],s=.84+h2*.55;
-          I.put(I.next(),px,0,pz,yaw,s,s*(.74+.46*h1),s);
-          terrain.water.contact(px,pz,s*.36,1);
-        } else if (h3<.63 && !declined('props','reeds')) {
-          const I=flora[h1<.52?'sedge0':'sedge1'],s=.69+.54*h2;
-          I.put(I.next(),px,0,pz,yaw,s,s*(.85+.28*h1),s);
-          terrain.water.contact(px,pz,s*.23,.57);
-        } else if (h3>.92 && !declined('props','reeds')) {
-          const I=flora.lotus,s=.78+.38*h2;
-          I.put(I.next(),px,.027,pz,yaw,s,s,s);
-          terrain.water.contact(px,pz,s*.24,.34);
-        }
       } else if (flora && t[i] === TERRAIN.SAND && !occ[i] && h3 > 0.9 && h3 < 0.906 && !sand && !wetNear(x, y) && palmsNear(x, y) === 0 && freeAround(x, y)) { // now and then a dead tree or old bones on the open sand
         desertRelic(x + 0.5, y + 0.5, h1, h2);
-      } else if (flora && t[i] === TERRAIN.SAND && !occ[i] && h3 > 0.955 && !declined('props', 'shrub')) { // decorative desert scrub
-        if (flora.scrubpatch && h1 < 0.4) { // dry grass and saltbush
-          const s = 0.75 + h2 * 0.4, I = flora.scrubpatch; I.put(I.next(), x + 0.5, 0, y + 0.5, h2 * 6.283, s, s * (0.85 + h1 * 0.4), s);
-        } else if (flora.shrub) {
-          const s = 0.7 + h1 * 0.6, I = flora.drygrass && h2 < 0.3 ? flora.drygrass : flora.shrub2 && h2 > 0.65 ? flora.shrub2 : flora.shrub;
-          I.put(I.next(), x + 0.25 + h2 * 0.5, 0, y + 0.25 + h1 * 0.5, h2 * 6.283, s, s, s);
-        }
       } else if (flora && flora.palmlog && t[i] === TERRAIN.SAND && !occ[i] && h3 > 0.93 && h3 < 0.945 && palmsNear(x, y) >= 2 && freeAround(x, y)) { // a fallen palm at the edge of a grove: its stump and the trunk beside it
         const a = h2 * 6.283, k = 0.85 + h1 * 0.3, S = flora.palmstump, L = flora.palmlog;
         if (S) S.put(S.next(), x + 0.4, -0.02, y + 0.4, a, k, k * 1.7, k);
         L.put(L.next(), x + 0.4 + Math.cos(a) * 0.2 - Math.sin(a) * 0.4, 0, y + 0.4 - Math.sin(a) * 0.2 - Math.cos(a) * 0.4, a, 1, 0.55, 0.55);
+      }
+    }
+    if (flora) { // scrub, grass, reeds and stones (planting.js), worked out again only when the ground has changed
+      if (wild?.map !== state.map || wild.version !== state.mapVersion) wild = { map: state.map, version: state.mapVersion, list: plantings(state.map, terrain.cover) };
+      const trod = terrain.reader.trodden;
+      for (const p of wild.list) {
+        const I = flora[p.kind], stone = WET[p.kind] !== undefined || STONE.has(p.kind); if (!I || occ[p.i] || p.kind === 'rock' && covered.has(p.i) || declined('props', DECLINE[p.kind] || p.kind)) continue;
+        if (cf && Math.hypot(p.x - cf.x - .5, p.z - cf.y - .5) < 2.7) continue;        // nor in the fire or among the people round it
+        if (!stone && trod(p.x, p.z) > 0.3) continue;                                 // nothing grows where people walk
+        I.put(I.next(), p.x, (t[p.i] === TERRAIN.SAND ? duneH(p.x, p.z) : 0) - p.sink, p.z, p.yaw, p.s, p.sy, p.s);
+        if (WET[p.kind] && t[p.i] === TERRAIN.WATER) terrain.water.contact(p.x, p.z, p.s * WET[p.kind][0], WET[p.kind][1]);
       }
     }
     // world-edge rule: no scenery is placed past the edge of the world any more (outerScenery is kept but not called)
@@ -637,7 +634,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const flat = { shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, skeleton: 1 }; // too low to cast a shadow worth its cost
       for (const n of [...Object.keys(caps),'acacia','scrubpatch']) {
         const pr=getProp(n);if(!pr)continue;
-        if(pr.grove)flora[n]=new GroveBatch(scene,Inst,pr);
+        if(pr.grove){flora[n]=new GroveBatch(scene,Inst,pr);if(pr.small)flora[n].tint=[2.0,1.3,1.75];} // desert scrub is grey-olive, not garden green
         else flora[n]=new ChunkInst(scene,pr.geo,pr.mat,caps[n]||400,{cast:!flat[n],receive:true});
       }
       const ore = getProp('orenode'); if (ore) flora.orenode = new ChunkInst(scene, ore.geo, ore.mat, 256, { cast: true, receive: true }); // iron ore deposits (state.map.ore)
@@ -950,7 +947,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (bRecs.size !== state.buildings.size) {
       for (const [id, rec] of bRecs) if (!state.buildings.has(id)) { if (rec.mesh) scene.remove(rec.mesh); bRecs.delete(id); dirty = true; }
     }
-    if (dirty) { rebuildWalls(state); terrain.footprint.paint(bRecs); }
+    if (dirty) { rebuildWalls(state); terrain.footprint.paint(bRecs); if (terrain.trails(state)) floraBuildings = -1; }
   }
 
   // ---------- moving building parts (windmill sails, quarry wheel, bell, boat, cart, hanging sacks) ----------
@@ -960,7 +957,9 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const rec of bRecs.values()) {
       if (!rec.parts || !rec.parts.length) continue;
       const b = rec.b, def = BUILDINGS[b.type];
-      const busy = b.owner !== PLAYER ? true : def.workers ? !!(b.worker && state.units.has(b.worker)) : true; // enemy and worker-less buildings always run
+      const hand = b.worker && state.units.get(b.worker);
+      const at = b.owner !== PLAYER || hand?.anim === 'work'; // the hands on the wheel, the cart being pushed
+      const busy = b.owner !== PLAYER ? true : def.workers ? !!hand : true; // enemy and worker-less buildings always run
       for (const p of rec.parts) {
         const sp = p.sp, m = p.m;
         if (sp.motion==='drink'){
@@ -972,10 +971,10 @@ export function createRenderer(canvas,forceWebGL=false) {
           // same phase even if the observatory model loaded much later.
           m.quaternion.setFromAxisAngle(sp.axis,-(state.time+4)*Math.PI/180);
         } else if (sp.motion === 'spin') { // ease between full speed (staffed) and a slow drift
-          p.rate += ((busy ? 1 : 0.2) * sp.speed - p.rate) * Math.min(1, dt * 0.8); p.t += p.rate * dt;
+          p.rate += ((sp.manned ? at ? 1 : 0 : busy ? 1 : 0.2) * sp.speed - p.rate) * Math.min(1, dt * 0.8); p.t += p.rate * dt;
           m.quaternion.setFromAxisAngle(sp.axis, p.t);
         } else if (sp.motion === 'slide') { // there and back along the rails while staffed, parked otherwise
-          p.rate += ((busy ? 1 : 0) - p.rate) * Math.min(1, dt * 0.6); p.t += dt * sp.speed * (busy ? 1 : 0);
+          p.rate += ((at ? 1 : 0) - p.rate) * Math.min(1, dt * 0.6); p.t += dt * sp.speed * p.rate;
           const k = (0.5 - 0.5 * Math.cos(p.t)) * p.rate; m.position.copy(sp.pivot).addScaledVector(sp.axis, sp.amp * k);
         } else if (sp.motion === 'ring') { // the bell rings for a few seconds every half minute
           p.t += dt; const c = p.t % 30, env = c < 6 ? Math.sin(Math.PI * c / 6) : 0;
@@ -1180,7 +1179,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const rallyFlag = (() => {
     const g = new THREE.Group(), wood = new THREE.MeshLambertMaterial({ color: 0x6b4a2a }), cloth = new THREE.MeshLambertMaterial({ color: 0x2f62b8, side: THREE.DoubleSide });
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.1, 6), wood); pole.position.y = 0.55;
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.28, 4, 1), cloth); flag.position.set(0.22, 0.92, 0);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.28, 8, 2).translate(0.21, 0, 0), cloth); flag.position.set(0.01, 0.92, 0); flag.rotation.y = -0.43;
     const ring = new THREE.Mesh((() => { const r = new THREE.RingGeometry(0.28, 0.36, 20); r.rotateX(-Math.PI / 2); return r; })(), new THREE.MeshBasicMaterial({ color: 0x8fc4ff, transparent: true, opacity: 0.8, depthWrite: false }));
     ring.position.y = 0.05; g.add(pole, flag, ring); g.visible = false; scene.add(g); g.userData.flag = flag; return g;
   })();
@@ -1387,7 +1386,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   };
   const eachUnitInst = (cb) => { for (const k in uModel) { const um = uModel[k]; for (const f of um.n) { cb(um[f][0]); cb(um[f][1]); } if (um.lo) for (const f in um.lo) { cb(um.lo[f][0]); cb(um.lo[f][1]); } } };
   const _uBegin = (I) => I.begin(), _uEnd = (I) => { I.end(); I.mesh.visible = I.n > 0; };
-  const poses = createPosePool(scene, Inst), key = {}, motion = {}, life1 = {}, riderKey = {}, crewKey = {};
+  const poses = createPosePool(scene, Inst), key = {}, motion = {}, life1 = {}, workplace = {}, riderKey = {}, crewKey = {};
   const fallen = [], fall = {}, fallenKey = {};
   const headpiece = new Inst(scene, new THREE.SphereGeometry(.027, 10, 5), new THREE.MeshLambertMaterial({ color: 0xf1ba48 }), 32);
   const feathers = new Inst(scene, new THREE.SphereGeometry(1, 8, 6), new THREE.MeshLambertMaterial(), 32, { color: true });
@@ -1484,13 +1483,17 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const u of state.units.values()) {
       let r = uRecs.get(u.id);
       if (!r) { r = { x: u.x, y: u.y, h: unitH(state, u), phase: (u.id * 0.618) % 1 * 6.283, stamp: 0 }; uRecs.set(u.id, r); }
+      // at his bench he stands where the model has it, not only where the path ended; and he walks round the campfire
+      const settled = u.kind === 'peasant' && u.anim === 'work' && u.job && stance(state.buildings.get(u.job), workplace, u);
+      const round = !settled && u.kind === 'peasant' && state.campfire && skirt(u, state.campfire, workplace), spot = settled || round ? workplace : u;
+      stepAside(r, spot.x - u.x, spot.y - u.y, dt, round ? 14 : 6);
       const def = UNITS[u.kind];
       const post = postOf && u.tw ? postOf.get(u.id) : null;
-      const wantDir = post && u.anim !== 'attack' ? post[2] : u.dir;
+      const wantDir = post && u.anim !== 'attack' ? post[2] : spot.dir;
       swingTo(r, wantDir, dt, def.siege ? 4 : def.big ? 6 : def.mounted ? 9 : u.anim === 'attack' ? 19 : 13, def.siege ? 3.5 : def.mounted ? 7 : 14);
       const packedLook = UNITS[u.kind].pack && (u.packT > 0 ? u.packTo === false : !!u.packed); // unpacking still shows the wagon, packing still the engine
       const own = state.team && state.team[u.owner] === state.team[PLAYER] ? 0 : 1, um = (packedLook && uModel[u.kind + '@packed']) || (u.lt && uModel[u.kind + '@torch']) || uModel[u.kind];
-      const distance = follow(r, u.x, u.y, state.time, fraction, dt), pushing = def.siege && uModel.engineer?.gaits?.push;
+      const distance = follow(r, u.x + r.ox, u.y + r.oy, state.time, fraction, dt), pushing = def.siege && uModel.engineer?.gaits?.push;
       const carrying = u.carrying && um?.sets.carry && !declined('anims', u.kind + '.carry');
       const gait = pushing || um?.gaits?.[carrying ? 'carry' : 'walk'] || (def.siege ? .9 : def.mounted ? 1.68 : 1.12); // ground covered by two steps (gait.js)
       r.stride = ((r.stride ?? r.phase / 6.283) + distance / gait) % 1;
@@ -1515,6 +1518,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       if (walking&&r.wakeStride!==undefined&&r.wakeStride!==foot) {
         if(py<.08)terrain.water.splash(px,pz,def.mounted?.045:.023);
         if(!def.siege)audio?.footstep(state,px,py,pz,!!def.mounted);
+        if(!u.tw&&!u.wl&&!u.floorH&&support<=.03&&(def.mounted||def.siege||cam.dist<20))FX.footfall(surface(state,px,pz,weatherFx()),px,pz,r.dir,def.big||def.siege?2:def.mounted?1:0,def.speed);
         if(canPrint&&!def.siege){
           const overshoot=(r.stride-.5*foot)*gait;
           tracks.contact(state,px-overshoot*Math.cos(r.dir),pz-overshoot*Math.sin(r.dir),r.dir,foot,
@@ -1650,7 +1654,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           carry.put(i,x,y+.08,z,-r.dir,1,1,1);carry.color(i,c.r,c.g,c.b);
         }
       }
-      if (!BIG[u.kind] || MARK[u.kind]) groundMark(px, r.h, pz, discCol(state, u.owner), MARK[u.kind] || 1);
+      if (!BIG[u.kind] || MARK[u.kind]) groundMark(px, r.h, pz, u.inside ? null : discCol(state, u.owner), MARK[u.kind] || 1);
       const sel = selUnits.has(u.id);
       if (sel) { const i = rings.next(); { const rs = BIG[u.kind] ? 2.6 : 1.25; rings.put(i, px, r.h + 0.04, pz, 0, rs, 1, rs);followGrade(rings,i,px,r.h,pz,rs); } if (u.routUntil) rings.color(i, 1, 0.55, 0.05); else if (u.owner === PLAYER) rings.color(i, 0.45, 1, 0.5); else rings.color(i, 1, 0.4, 0.3); }
       if (sel && def.drum) earshotOf(u, px, pz);
@@ -1663,17 +1667,8 @@ export function createRenderer(canvas,forceWebGL=false) {
       if (b.hp < b.maxHp || b.id === selBuilding) putBar(b.x + b.w / 2, (b.ark && arkH ? arkH : BUILDING_H[b.type] || 1.2) + (b.type === 'wall' ? 1.03 : .35), b.y + b.h / 2, 0.5 + b.w * 0.3, Math.max(0, b.hp / b.maxHp), b.owner === PLAYER);
     }
     // idle people gather around the campfire (Stronghold style): drawn from the idle pool, facing the fire
-    const cf = state.campfire, idle = cf ? Math.min(18, Math.floor(state.pop.idle || 0)) : 0;
-    for (let i = 0; i < idle; i++) {
-      const ring = i < 9 ? 0 : 1, nOn = ring ? Math.min(9, idle - 9) : Math.min(9, idle);
-      const a = ((i % 9) + ring * 0.5) / nOn * Math.PI * 2 + 0.3, rr = 0.95 + ring * 0.45;
-      const px = cf.x + 0.5 + Math.cos(a) * rr, pz = cf.y + 0.5 + Math.sin(a) * rr, dir = Math.atan2(-Math.sin(a), -Math.cos(a));
-      const um = uModel.peasant, warm = Math.sin(clock * 0.7 + i * 1.7) > 0.85; // now and then someone warms their hands
-      const inst = um ? uPick(um, warm ? um.work[0] : 'idle', 0, px, 0, pz) : uInst.peasant[0];
-      const height=duneH(px,pz);
-      inst.put(inst.next(), px, height, pz, -dir, US, US, US);
-      groundMark(px,height,pz,null);
-    }
+    const cf = state.campfire;
+    if (cf) life.circle(cf, Math.floor(state.pop.idle || 0), US, groundMark);
     { // a mounted trebuchet's two engineers stand on the tower top either side of it, working it after each throw
       const em = uModel.engineer;
       if (em) for (const b of state.buildings.values()) {
@@ -1737,11 +1732,16 @@ export function createRenderer(canvas,forceWebGL=false) {
 
   // ---------- effects (sprite particles, see render-vfx.js) ----------
   const vfx = createVFX(scene, camera), FX = vfx.fx;
+  vfx.setGround((x, z) => duneH(x, z));
+  FX.eye.open = (x, z) => x >= 0 && z >= 0 && x < MAP_W && z < MAP_H && !stateSeen?.map.occ[(z | 0) * MAP_W + (x | 0)];
+  let budgetMode = '';
   function applyBudget() {
-    vfx.setBudget(lowQ?Math.min(.5,quality.particles):quality.particles);
+    const mode = budgetMode = particleMode();
+    vfx.setTier(mode === 'Off' ? 'off' : mode === 'Few' || lowQ || quality.particles < .6 ? 'low' : quality.particles < 1 ? 'medium' : 'high');
     terrain.setDetail(!lowQ && (profile!=='Low' || detailMode==='max'),
       profile==='Ultra'||profile==='Cinematic'||detailMode==='max');
   }
+  const TRADES = { quarry: 'stone', ironmine: 'iron', mill: 'flour', woodcutter: 'wood', blacksmith: 'iron' };
   const life = livingCity(scene,Inst,(s,x,z)=>standH(s,x,z)||duneH(x,z),FX,drawKey,uModel);
   const siegeView = createSiegeView(scene, Inst, FX, duneH, wallShape);
   // legacy helper: a small dust/colour burst (kept for any caller not yet on a named effect)
@@ -1750,7 +1750,29 @@ export function createRenderer(canvas,forceWebGL=false) {
   const NA = 256, aFrom = new Float32Array(NA * 3), aTo = new Float32Array(NA * 3), aT = new Float32Array(NA), aDur = new Float32Array(NA), aKind = new Uint8Array(NA); // kind 1 = catapult stone, 2 = burning naphtha pot
   const aTarget = new Uint32Array(NA), aDue = new Float64Array(NA), aScale = new Float32Array(NA);
   let aN = 0;
-  const aStone = new Uint8Array(NA); // arrow will land on masonry (sparks + chips) rather than sand
+  const aWall = new Uint8Array(NA), aWhole = new Uint32Array(NA), aLoosed = new Uint8Array(NA); // what it strikes: 0 the ground or a man, 1 masonry, 2 timber; whose wall; the engine has let go
+  const aHeft = new Float32Array(NA), aBase = new Float32Array(NA * 3);                        // weight of a stone; where its engine stands
+  // Arrows left standing in the sand and the walls for a few seconds after a volley.
+  const NS = 96, stuck = Array.from({ length: NS }, () => ({ at: -99, x: 0, y: 0, z: 0, tx: 1, ty: 0, tz: 0, wall: 0 })); let stuckNext = 0;
+  const STAY = 11;
+  function stickArrow(x, y, z, tx, ty, tz, wall) {
+    const a = stuck[stuckNext++ % (lowQ ? NS >> 2 : NS)]; a.at = clock; a.x = x + tx * .05; a.y = y + ty * .05; a.z = z + tz * .05; a.tx = tx; a.ty = ty; a.tz = tz; a.wall = wall;
+  }
+  function putArrow(x, y, z, tx, ty, tz) {
+    let sx = -tz, sz = tx; const sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl; // side = tangent x up (normalised), up' = side x tangent
+    const ux = -sz * ty, uy = sz * tx - sx * tz, uz = sx * ty, j = arrows.next(), M = arrows.M, o = j * 16;
+    M[o] = tx; M[o + 1] = ty; M[o + 2] = tz; M[o + 3] = 0; M[o + 4] = ux; M[o + 5] = uy; M[o + 6] = uz; M[o + 7] = 0;
+    M[o + 8] = sx; M[o + 9] = 0; M[o + 10] = sz; M[o + 11] = 0; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1;
+  }
+  // Shots at a building are aimed at its middle: where do they meet the wall? {x, z, b} or null for open ground.
+  const facing = { x: 0, z: 0, b: null };
+  function facade(state, fx, fz, tx, tz) {
+    const at = (x, z) => x >= 0 && z >= 0 && x < MAP_W && z < MAP_H ? state.map.occ[(z | 0) * MAP_W + (x | 0)] : 0;
+    const id = at(tx, tz), b = id && state.buildings.get(id); if (!b || (BUILDING_H[b.type] || 1) < .45 || BUILDINGS[b.type].passable === 'all') return null;
+    const l = Math.hypot(tx - fx, tz - fz) || 1, dx = (tx - fx) / l, dz = (tz - fz) / l; let s = 0;
+    while (s < Math.min(l - .3, 5) && at(tx - dx * s, tz - dz * s) === id) s += .06;
+    facing.x = tx - dx * s; facing.z = tz - dz * s; facing.b = b; return facing;
+  }
   const arrowGeo = (() => { // shaft + iron head + fletching, pointing along +X with the head at the origin
     const parts = [[0.44, 0.022, 0.022, -0.24, 0x7a5532], [0.07, 0.04, 0.04, -0.005, 0x9a9890], [0.09, 0.05, 0.006, -0.42, 0xf2ece0], [0.09, 0.006, 0.05, -0.42, 0xf2ece0]];
     const pos = [], colr = [], idx = []; const c = new THREE.Color();
@@ -1761,7 +1783,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3)); g.setIndex(idx); return g;
   })();
-  const arrows = new Inst(scene, arrowGeo, new THREE.MeshBasicMaterial({ vertexColors: true }), NA, {});
+  const arrows = new Inst(scene, arrowGeo, new THREE.MeshLambertMaterial({ vertexColors: true }), NA + NS, {});
   let stones = new Inst(scene, new THREE.IcosahedronGeometry(0.13, 0), new THREE.MeshLambertMaterial({ color: 0x8d867b, flatShading: true }), 32, { cast: true });
   let pots = null; // naphtha pots (research): the Tripo jar, tumbling and on fire
   let trailT = 0;
@@ -1777,17 +1799,29 @@ export function createRenderer(canvas,forceWebGL=false) {
         aT[i] = 1 - (aDue[i] - state.time - fraction) / aDur[i];
       } else aT[i] += dt / aDur[i];
       if (aT[i] >= 1) {
-        if (aTo[i*3+1] < .35) terrain.water.splash(aTo[i*3],aTo[i*3+2],aKind[i]?.09:.023,aKind[i]?2.1:1);
+        const ax = aTo[i * 3], ay = aTo[i * 3 + 1], az = aTo[i * 3 + 2], hx = ax - aFrom[i * 3], hz = az - aFrom[i * 3 + 2], hl = Math.hypot(hx, hz) || 1, ux = hx / hl, uz = hz / hl;
+        const wall = aWall[i], on = wall ? wall === 2 ? 'wood' : 'stone' : surface(state, ax, az, weatherFx());
+        if (ay < .35) terrain.water.splash(ax,az,aKind[i]?.09:.023,aKind[i]?2.1:1);
         if (aKind[i]) {
-          if(!eye)impacts.event('impact',aTo[i*3],aTo[i*3+2],cam);
-          audio?.impact(aTo[i*3],aTo[i*3+2],aTo[i*3+1]);
-          FX.boulderImpact(aTo[i * 3], aTo[i * 3 + 2]); if (aKind[i] === 2) FX.naphthaBurst(aTo[i * 3], aTo[i * 3 + 1], aTo[i * 3 + 2]);
+          if(!eye)impacts.event('impact',ax,az,cam);
+          audio?.impact(ax,az,ay);
+          const w = aHeft[i], g = duneH(ax, az);
+          FX.boulderImpact(ax, wall ? ay : g, az, w, on, ux, uz, !!wall); if (aKind[i] === 2) FX.naphthaBurst(ax - ux * .1, wall ? ay * .6 : g, az - uz * .1, w);
+          if (on !== 'water' && !lowQ) siegeView.breakApart(ax - ux * .15, az - uz * .15, Math.floor(clock * 997) + i, 'wall', wall ? ay : .2, Math.round((wall ? 6 : 4) * w), true);
+        } else {
+          const pitch = wall ? .12 : .75, len = Math.hypot(1, pitch), dy = duneH(ax, az);
+          FX.arrowLand(ax, wall ? ay : dy, az, aTarget[i] ? 'body' : on, ux, uz);
+          if (wall) stickArrow(ax, ay, az, ux / len, -pitch / len, uz / len, aWhole[i]);
+          else if (on !== 'water' && on !== 'stone' && (!aTarget[i] || Math.random() < .3)) { // some pass the man by and stand in the sand behind him
+            const past = aTarget[i] ? .25 + Math.random() * .5 : 0, off = aTarget[i] ? (Math.random() - .5) * .7 : 0, x = ax + ux * past - uz * off, z = az + uz * past + ux * off, steep = .75 + Math.random() * .5, m = Math.hypot(1, steep);
+            if (!state.map.occ[(z | 0) * MAP_W + (x | 0)]) stickArrow(x, duneH(x, z), z, ux / m, -steep / m, uz / m, 0);
+          }
         }
-        else FX.arrowLand(aTo[i * 3], aTo[i * 3 + 1], aTo[i * 3 + 2], aStone[i]);
-        const l = --aN; if (l !== i) { for (let k = 0; k < 3; k++) { aFrom[i * 3 + k] = aFrom[l * 3 + k]; aTo[i * 3 + k] = aTo[l * 3 + k]; } aT[i] = aT[l]; aDur[i] = aDur[l]; aKind[i] = aKind[l]; aStone[i] = aStone[l]; aTarget[i] = aTarget[l]; aDue[i] = aDue[l]; aScale[i]=aScale[l]; }
+        const l = --aN; if (l !== i) { for (let k = 0; k < 3; k++) { aFrom[i * 3 + k] = aFrom[l * 3 + k]; aTo[i * 3 + k] = aTo[l * 3 + k]; } aT[i] = aT[l]; aDur[i] = aDur[l]; for (let k = 0; k < 3; k++) aBase[i * 3 + k] = aBase[l * 3 + k]; aHeft[i] = aHeft[l]; aLoosed[i] = aLoosed[l]; aWhole[i] = aWhole[l]; aKind[i] = aKind[l]; aWall[i] = aWall[l]; aTarget[i] = aTarget[l]; aDue[i] = aDue[l]; aScale[i]=aScale[l]; }
         continue;
       }
       if (aT[i] < 0) { i++; continue; } // boulder still in the cup: the catapult arm is mid-swing
+      if (aKind[i] && !aLoosed[i]) { aLoosed[i] = 1; const l = Math.hypot(aTo[i * 3] - aFrom[i * 3], aTo[i * 3 + 2] - aFrom[i * 3 + 2]) || 1; FX.launch(aBase[i * 3], aBase[i * 3 + 1], aBase[i * 3 + 2], (aTo[i * 3] - aFrom[i * 3]) / l, (aTo[i * 3 + 2] - aFrom[i * 3 + 2]) / l, aHeft[i]); }
       const t = aT[i], fx = aFrom[i * 3], fy = aFrom[i * 3 + 1], fz = aFrom[i * 3 + 2], dx = aTo[i * 3] - fx, dy = aTo[i * 3 + 1] - fy, dz = aTo[i * 3 + 2] - fz;
       const len = Math.hypot(dx, dz), arc = aKind[i] ? 1.5 + len * 0.35 : 0.5 + len * 0.16;
       const x = fx + dx * t, y = fy + dy * t + arc * 4 * t * (1 - t), z = fz + dz * t;
@@ -1802,17 +1836,17 @@ export function createRenderer(canvas,forceWebGL=false) {
         const wick=size===1?.2:.095*size;
         if (trail) { FX.torch(x + hx * s * wick, y + c * wick, z + hz * s * wick); FX.boulderTrail(x, y, z); } i++; continue;
       }
-      if (aKind[i]) { const j = stones.next(); stones.put(j, x, y, z, t * 9, size, size, size); if (trail) FX.boulderTrail(x, y, z); i++; continue; }
+      if (aKind[i]) { const j = stones.next(); stones.put(j, x, y, z, t * 9, size, size, size); if (trail) FX.boulderTrail(x, y, z, aHeft[i]); i++; continue; }
       // tangent
       let tx = dx, ty = dy + arc * 4 * (1 - 2 * t), tz = dz; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
-      // side = tangent x up (normalised), up' = side x tangent
-      let sx = -tz, sz = tx; const sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl;
-      const ux = -sz * ty, uy = sz * tx - sx * tz, uz = sx * ty;
-      const j = arrows.next(), M = arrows.M, o = j * 16;
-      M[o] = tx; M[o + 1] = ty; M[o + 2] = tz; M[o + 3] = 0; M[o + 4] = ux; M[o + 5] = uy; M[o + 6] = uz; M[o + 7] = 0;
-      M[o + 8] = sx; M[o + 9] = 0; M[o + 10] = sz; M[o + 11] = 0; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1;
-      FX.streak(x - tx * 0.3, y - ty * 0.3, z - tz * 0.3, tx, ty, tz);
+      putArrow(x, y, z, tx, ty, tz);
+      FX.streak(x - tx * 0.62, y - ty * 0.62, z - tz * 0.62, tx, ty, tz);
       i++;
+    }
+    for (const a of stuck) {
+      const age = clock - a.at; if (age >= STAY || a.wall && !state.buildings.has(a.wall)) continue;
+      const gone = Math.max(0, age - STAY + 1.5) * .3; // at last the sand has them
+      putArrow(a.x + a.tx * gone, a.y + a.ty * gone, a.z + a.tz * gone, a.tx, a.ty, a.tz);
     }
     arrows.end(); stones.end(); if (pots) pots.end();
   }
@@ -1825,50 +1859,36 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (let i = 0; i < mN;) {
       const o = i * 5; mk[o + 2] += dt * 2;
       if (mk[o + 2] >= 1) { const l = --mN; if (l !== i) for (let k = 0; k < 5; k++) mk[o + k] = mk[l * 5 + k]; continue; }
-      const s = 2.4 - mk[o + 2] * 1.8, j = markers.next(); markers.put(j, mk[o], 0.06 + duneH(mk[o], mk[o + 1]), mk[o + 1], 0, s, 1, s); drape(markers, j, mk[o], mk[o + 1], s);
+      const left = 1 - mk[o + 2], s = (.55 + 1.85 * left * left) * Math.min(1, left * 5), j = markers.next(); // closes fast, settles, then draws shut
+      markers.put(j, mk[o], duneH(mk[o], mk[o + 1]) + 0.06, mk[o + 1], 0, s, 1, s); drape(markers, j, mk[o], mk[o + 1], s);
       if (mk[o + 3]) markers.color(j, 1, 0.3, 0.2); else markers.color(j, 0.5, 1, 0.55);
       i++;
     }
     markers.end();
   }
 
+  const shown = { state: null, fx: FX, unit: id => shown.state.units.get(id), building: id => shown.state.buildings.get(id), ground: (x, y) => duneH(x, y),
+    at: (x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? shown.state.buildings.get(shown.state.map.occ[(y | 0) * MAP_W + (x | 0)]) : null,
+    height: (x, y) => standH(shown.state, x, y) || duneH(x, y), foot: u => unitH(shown.state, u), surface: (x, y) => surface(shown.state, x, y, weatherFx()),
+    top: b => b.ark && arkH ? arkH : BUILDING_H[b.type] || 1.2, colour: r => RES_COLOR[r] || 0xffffff, burning: id => !!bRecs.get(id)?.b.fire };
   function handleEvents(state) {
-    const evs = state.events;
+    const evs = state.events; shown.state = state;
     for (let k = 0; k < evs.length; k++) {
       const e = evs[k];
       if(!eye)impacts.event(e.type,e.x,e.y,cam);
+      showEvent(shown, e);
       switch (e.type) {
-        case 'build': FX.construct(e.x, e.y); break;
-        case 'destroyed': siegeView.destroyed(e, bRecs.get(e.id)); FX.collapse(e.x, e.y, TOWERS[e.btype] ? 2.4 : 1); break;
-        case 'sapping': case 'ladder': case 'resupply': FX.dust(e.x, .1, e.y, 6, 1.35, .72); break;
-        case 'mine': siegeView.breakApart(e.x, e.y, e.id, 'wall', .55, 22, true); FX.collapse(e.x, e.y, .6); break;
-        case 'oil': FX.fire(e.x, .2, e.y); FX.smoke(e.x, .5, e.y, true, .8); break;
-        case 'doused': for (let k = 0; k < 4; k++) FX.steam(e.x + (k % 2 - 0.5), 0.8, e.y + ((k >> 1) - 0.5)); break;
-        case 'repair': FX.dust(e.x, 0.3, e.y, 5, 1, 0.6); break;
-        case 'demolish': FX.dust(e.x, 0.2, e.y, 10, 2, 1); FX.debris(e.x, 0.3, e.y, 6, 2, [0.6, 0.45, 0.3]); break;
-        case 'death': rememberFall(e); FX.death(e.x, e.y); break;
-        case 'surrender': rememberFall(e); break;
-        case 'hit': {
-          const target = state.units.get(e.target);
-          FX.meleeHit(e.x, (target ? unitH(state, target) : duneH(e.x, e.y)) + 0.45, e.y);
-          break;
-        }
-        case 'charge': FX.dust(e.x, 0.08, e.y, 5, 1.3, 0.5); FX.sparks(e.x, 0.45, e.y, 4); break; // a rider's charge going home
-        case 'horn': FX.dot(e.x, standH(state, e.x, e.y) + 1, e.y, 0x94ffba, 8); break;
-        case 'promoted': FX.dot(e.x, standH(state, e.x, e.y) + 0.9, e.y, 0xffcd6a, 4); break;
-        case 'block': case 'parry': FX.sparks(e.x, standH(state, e.x, e.y) + 0.55, e.y, 3); break;
-        case 'brace': FX.sparks(e.x, 0.5, e.y, 5); FX.debris(e.x, 0.4, e.y, 3, 2, [0.45, 0.32, 0.2]); break; // a charge broken on braced pikes
-        case 'deliver': FX.dot(e.x, 0.5, e.y, RES_COLOR[e.res] || 0xffffff, 3); break;
-        case 'pack': { const pu = state.units.get(e.id); if (pu) FX.dust(pu.x, 0.2, pu.y, 6, 1.2, 0.8); break; } // the crew at work: dust round the engine
-        case 'caravan': life.caravan(e.owner ?? PLAYER); for (let k = 0; k < 6; k++) FX.dot(e.x + (k % 3 - 1) * 0.9, 1.4 + (k >> 1) * 0.35, e.y + ((k + 1) % 3 - 1) * 0.9, 0xf0cf7a, 4); break; // gold for the caravan's goods
-        case 'heal': FX.healMote(e.at[0], standH(state, e.at[0], e.at[1]), e.at[1]); if (e.from) FX.tend(e.from[0], standH(state, e.from[0], e.from[1]), e.from[1]); break; // a healer's care
-        case 'whirl': FX.whirl(e.x, standH(state, e.x, e.y), e.y, e.r); break; // the dervish's whirl rolling out
+        // what the scene itself does (the effects of every event: effects.js)
+        case 'destroyed': case 'demolish': siegeView.destroyed(e, bRecs.get(e.id)); break;
+        case 'mine': siegeView.breakApart(e.x, e.y, e.id, 'wall', .55, 22, true); break;
+        case 'death': case 'surrender': rememberFall(e); break;
+        case 'caravan': life.caravan(e.owner ?? PLAYER); break;
         case 'arrow': case 'boulder': {
           if (aN >= NA || !e.from || !e.to) break;
           const i = aN++, d = Math.hypot(e.to[0] - e.from[0], e.to[1] - e.from[1]); aKind[i] = e.type !== 'boulder' ? 0 : rlvl(state, e.owner, 'naphtha') ? 2 : 1;
           aFrom[i * 3] = e.from[0]; aFrom[i * 3 + 1] = standH(state, e.from[0], e.from[1]) + 0.45; aFrom[i * 3 + 2] = e.from[1];
           aTo[i * 3] = e.to[0]; aTo[i * 3 + 1] = standH(state, e.to[0], e.to[1]) + 0.3; aTo[i * 3 + 2] = e.to[1];
-          aTarget[i] = e.target || 0; aDue[i] = e.due || 0; aScale[i]=1;
+          aTarget[i] = e.target || 0; aDue[i] = e.due || 0; aScale[i]=1; aLoosed[i] = 0; aHeft[i] = boulderWeight(state, e);
           aT[i] = 0; aDur[i] = e.flight || (aKind[i] ? Math.max(0.6, d / 7) : Math.max(0.18, d / 16));
           const shooter = state.units.get(e.source);
           if (!aKind[i] && shooter) {
@@ -1888,7 +1908,11 @@ export function createRenderer(canvas,forceWebGL=false) {
               aFrom[i * 3 + 2] += (s * seat[0] + c * seat[1]) * US;
             }
           }
-          { const tx = Math.floor(e.to[0]), ty = Math.floor(e.to[1]), bid = tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H ? state.map.occ[ty * MAP_W + tx] : 0; aStone[i] = bid ? 1 : 0; }
+          const wall = e.target ? null : facade(state, e.from[0], e.from[1], e.to[0], e.to[1]);
+          aWall[i] = wall ? wallOf(wall.b.type) === 'wood' ? 2 : 1 : 0; aWhole[i] = wall ? wall.b.id : 0;
+          if (wall) { aTo[i * 3] = wall.x; aTo[i * 3 + 2] = wall.z; aTo[i * 3 + 1] = Math.min(1.7, BUILDING_H[wall.b.type] || 1.2) * (aKind[i] ? .55 : .3 + .55 * Math.random()); }
+          else if (!e.target) aTo[i * 3 + 1] = standH(state, e.to[0], e.to[1]) || duneH(e.to[0], e.to[1]);
+          aBase[i * 3] = e.from[0]; aBase[i * 3 + 1] = standH(state, e.from[0], e.from[1]) || duneH(e.from[0], e.from[1]); aBase[i * 3 + 2] = e.from[1];
           if (aKind[i] && d > 0.01) { // released at the top of the swing: a moment after the shot, from above the catapult's front
             const ux = (e.to[0] - e.from[0]) / d, uy = (e.to[1] - e.from[1]) / d;
             const tower=e.treb&&state.buildings.get(e.treb);
@@ -1969,7 +1993,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     tracks.reset();
     vegetation.clear();
     for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
-    bRecs.clear(); uRecs.clear(); fallen.length = 0; siegeView.clear(); life.clear(); vfx.clear(); aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
+    bRecs.clear(); uRecs.clear(); fallen.length = 0; siegeView.clear(); life.clear(); vfx.clear(); for (const a of stuck) a.at = -99; aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
     canalSeen='';canalPaintT=0;
     selUnits = new Set(); selBuilding = 0; setGhost(null); shapeGround(state);
   }
@@ -2163,6 +2187,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (state !== stateSeen) reset(state);
     if (state.team) TEAMS = state.team;
     const t0 = performance.now(); clock += dt;
+    if (dunes.data) windWay.value.set(...dunes.data.wind); // smoke, dust, flames and rain all go down the map's one wind
     if (dunes.shape(state)) { mapVersionSeen = -1; sun.shadow.needsUpdate = true; }
     if (state.mapVersion !== mapVersionSeen) { mapVersionSeen = state.mapVersion; paintTerrain(state); rebuildFlora(state); }
     else if (flora && state.buildings.size !== floraBuildings) rebuildFlora(state); // shrubs clear out of new buildings
@@ -2219,9 +2244,10 @@ export function createRenderer(canvas,forceWebGL=false) {
       }
       for (const b of state.buildings.values()) { // buildings on fire, and burning pitch (realm.js)
         if(plumes.active.has(b.id)){
-          if(b.fire&&Math.random()<.54){
+          if(b.fire){
             const height=BUILDING_H[b.type]||1;
-            FX.smoke(b.x+b.w*.5,height+.75,b.y+b.h*.5,true,1+b.w*.34);
+            for(let k=b.w>1?2:1;k--;)if(Math.random()<.8)FX.smoke(b.x+b.w*(.3+Math.random()*.4),height+.7,b.y+b.h*(.3+Math.random()*.4),true,.8+b.w*.22);
+            if(Math.random()<.35)FX.embers(b.x+b.w*.5,height*.8,b.y+b.h*.5,1,b.w*.7);
           }
           continue;
         }
@@ -2231,18 +2257,30 @@ export function createRenderer(canvas,forceWebGL=false) {
         FX.smoke(b.x + b.w * (0.3 + Math.random() * 0.4), H, b.y + b.h * (0.3 + Math.random() * 0.4), true, 1 + b.w * 0.2);
       }
       for (const u of state.units.values()) if (u.lt) { const r = uRecs.get(u.id); if (r) { const [x, y, z] = torchPos(u, r.f, r.x, r.h, r.y); FX.torch(x, y, z); } }
-      if (state.aflame > state.time) for (const u of state.units.values()) if (u.burn > state.time) FX.fire(u.x, unitH(state,u)+.4, u.y);
-      if (state.storm > state.time && weatherFx()) for (let k = 0; k < 14; k++) FX.dust(cam.x + (Math.random() - 0.5) * cam.dist * 1.3, 0.4 + Math.random() * 2, cam.y + (Math.random() - 0.5) * cam.dist * 1.3, 1, 3, 3); // a sandstorm sweeping through the view
+      if (state.aflame > state.time) for (const u of state.units.values()) if (u.burn > state.time) FX.fire(u.x, unitH(state,u)+.2, u.y, .7);
+      if (state.storm > state.time && weatherFx()) FX.storm(reducedMotion() ? .4 : 1); // sand on the move through the view
+      for (const rec of bRecs.values()) { // the last course is laid · men at their trade · pitch burnt into the ground
+        const b = rec.b, rising = construction(b, state.time) < 1;
+        if (rec.rising && !rising && b.type !== 'road' && b.type !== 'canal') FX.complete(b.x + b.w / 2, b.y + b.h / 2, b.w, b.h, shown.top(b));
+        rec.rising = rising;
+        if (b.lit && b.lit <= state.time && !rec.charred) { rec.charred = true; FX.scorch(b.x + .5, b.y + .5, 1.5, 30); }
+        const trade = TRADES[b.type], hand = trade && b.worker && state.units.get(b.worker);
+        if (hand && hand.anim === 'work' && Math.random() < .45) FX.work(trade, hand.x, unitH(state, hand) + (trade === 'flour' ? .5 : .1), hand.y, hand.dir);
+      }
       for (const b of state.buildings.values()) if (!plumes.active.has(b.id) && b.hp < b.maxHp * 0.5 && Math.random() < 0.6) { // damaged: smoke, and fire once badly hurt
         const x = b.x + 0.2 + Math.random() * (b.w - 0.4), y = (BUILDING_H[b.type] || 1) * (0.5 + Math.random() * 0.3), z = b.y + 0.2 + Math.random() * (b.h - 0.4);
         FX.smoke(x, y, z, true, 0.8 + b.w * 0.15); if (b.hp < b.maxHp * 0.25) { FX.fire(x, y - 0.1, z); FX.fire(x + 0.15, y - 0.15, z - 0.1); }
       } }
-    vfx.step(dt, scene.fog); stepArrows(state, dt, Math.min(.0499,fraction)); stepMarkers(perfDt);
+    if (budgetMode !== particleMode()) applyBudget();
+    vfx.view(cam, reducedMotion());
+    stepArrows(state, dt, Math.min(.0499,fraction));
+    if (!lowQ && profile !== 'Low') { const dark = Math.max(.07, 1 - daylight.value); for (const p of burning) FX.glow(p.x, p.z, p.width * 4.2, p.amount * dark * .3 * (1 + .1 * Math.sin(clock * 11 + p.seed) + .07 * Math.sin(clock * 23))); }
+    vfx.step(dt, scene.fog, sun, skyLight); stepMarkers(perfDt);
     const sb = !eye && selBuilding && state.buildings.get(selBuilding);
     if (sb) { selBox.visible = true; frameBuilding(sb); selMat.color.setHex(sb.owner === PLAYER ? 0xffe27a : 0xff7a5a); } else selBox.visible = false;
     if (sb && sb.rally) { // rally flag + dashed line from the building
-      rallyFlag.visible = rallyLine.visible = true; rallyFlag.position.set(sb.rally[0], 0, sb.rally[1]);
-      const fl = rallyFlag.userData.flag; fl.rotation.y = Math.sin(clock * 2.2) * 0.25;
+      rallyFlag.visible = rallyLine.visible = true; rallyFlag.position.set(sb.rally[0], duneH(sb.rally[0], sb.rally[1]), sb.rally[1]);
+      flutter(rallyFlag.userData.flag.geometry, clock);
       const P = rallyLine.geometry.attributes.position; P.setXYZ(0, sb.x + sb.w / 2, 0.08, sb.y + sb.h / 2); P.setXYZ(1, sb.rally[0], 0.08, sb.rally[1]); P.needsUpdate = true; rallyLine.computeLineDistances();
     } else rallyFlag.visible = rallyLine.visible = false;
     prevRings.begin();

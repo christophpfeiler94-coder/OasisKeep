@@ -4,6 +4,9 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { BUILDINGS, TOWERS } from './defs.js';
 import { breachStage, RAMPART, SAPPER } from './siege.js';
 import { tileHash } from './core.js';
+import { BUILDING_H } from './dimensions.js';
+
+const LAID = { road: 1, canal: 1, pitch: 1, killingpit: 1 }; // flat on the ground: nothing to come down
 
 function woodwork(ladder) {
   const parts = [];
@@ -32,6 +35,16 @@ function woodwork(ladder) {
   return mergeGeometries(parts);
 }
 
+function puddle() { // oil soaking into the sand: runs out in uneven tongues, no drawn edge
+  const n = 64, data = new Uint8Array(n * n * 4);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = (i + .5) / n * 2 - 1, y = (j + .5) / n * 2 - 1, a = Math.atan2(y, x), at = (j * n + i) * 4;
+    const rim = .74 + .07 * Math.sin(a * 3 + 1) + .05 * Math.sin(a * 7 + 2) + .035 * Math.sin(a * 13), k = Math.max(0, Math.min(1, (rim - Math.hypot(x, y)) / .2));
+    data[at] = 36; data[at + 1] = 16; data[at + 2] = 8; data[at + 3] = Math.round(255 * k * k * (3 - 2 * k));
+  }
+  const map = new T.DataTexture(data, n, n); map.colorSpace = T.SRGBColorSpace; map.magFilter = map.minFilter = T.LinearFilter; map.needsUpdate = true; return map;
+}
+
 export function createSiegeView(scene, Inst, fx, ground, wallShape) {
   const stone = new T.MeshLambertMaterial({ color: 0xffffff });
   const wood = new T.MeshLambertMaterial({ vertexColors: true });
@@ -39,8 +52,8 @@ export function createSiegeView(scene, Inst, fx, ground, wallShape) {
   const clods = new Inst(scene, new T.DodecahedronGeometry(1, 0), stone, 64, { color: true, cast: true });
   const ladders = new Inst(scene, woodwork(true), wood, 12, { cast: true, receive: true });
   const shoring = new Inst(scene, woodwork(false), wood, 12, { cast: true });
-  const pools = new Inst(scene, new T.CircleGeometry(1, 16).rotateX(-Math.PI / 2),
-    new T.MeshLambertMaterial({ color: 0x240e06, opacity: .8, transparent: true, depthWrite: false }), 8);
+  const pools = new Inst(scene, new T.PlaneGeometry(2.3, 2.3).rotateX(-Math.PI / 2),
+    new T.MeshLambertMaterial({ map: puddle(), opacity: .85, transparent: true, depthWrite: false }), 8);
   const debris = [], falling = [], q = new T.Quaternion(), matrix = new T.Matrix4(), rotation = new T.Euler();
   const pos = new T.Vector3(), dims = new T.Vector3(), colour = new T.Color();
   const batches = [chunks, clods, ladders, shoring, pools];
@@ -67,14 +80,16 @@ export function createSiegeView(scene, Inst, fx, ground, wallShape) {
   }
   function destroyed(e, rec) {
     const { x, y: z, id, btype: type } = e;
-    if (!RAMPART({ type }) && type !== 'keep') return;
-    const isTower = TOWERS[type] || type === 'keep', h = isTower ? 2.8 : 1.2;
-    breakApart(x, z, id, type, h, isTower ? 42 : 14);
-    if (!rec?.mesh || !isTower || falling.length >= 8) return;
+    const razed = e.type !== 'demolish', width = BUILDINGS[type]?.w || 1;
+    const isTower = TOWERS[type] || type === 'keep', fort = RAMPART({ type }) || type === 'keep';
+    if (!fort && (width < 2 || LAID[type])) return;
+    const h = isTower ? 2.8 : fort ? 1.2 : Math.max(.7, (BUILDING_H[type] || 1.2) * .8);
+    if (razed || !fort) breakApart(x, z, id, type, h, !razed ? 3 * width : isTower ? 42 : fort ? 14 : 8 * width);
+    if (!rec?.mesh || width < 2 || falling.length >= 8) return;
     // Keep the real roof and masonry visible during the first half second.
     const shell = rec.mesh.clone(false);
     scene.add(shell);
-    falling.push({ shell, t: 0, h, dir: id % 2 ? .18 : -.18 });
+    falling.push({ shell, t: 0, h: isTower ? h : rec.mesh.geometry.boundingBox?.max.y || h, dir: (id % 2 ? 1 : -1) * (isTower ? .18 : razed ? .1 : .03) });
   }
   function scars(b, stage, state) {
     const x = b.x + b.w * .5, z = b.y + b.h * .5;
@@ -130,7 +145,7 @@ export function createSiegeView(scene, Inst, fx, ground, wallShape) {
     for (let i = falling.length - 1; i >= 0; i--) {
       const f = falling[i], m = f.shell;
       f.t += dt;
-      const t = Math.min(1, f.t / .72);
+      const t = Math.min(1, f.t / (.6 + .16 * f.h)); // the taller, the longer it takes
       m.position.y = -t * t * f.h;
       m.rotation.z = t * t * f.dir;
       m.scale.y = 1 - .63 * t * t;

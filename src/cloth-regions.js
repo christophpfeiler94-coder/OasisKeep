@@ -1,0 +1,30 @@
+// Baked models without the _SWAY channel of tools/add-sway.mjs: their cloth is named by region in SPECS instead.
+// Each region is { kind, box, dir, ramp, arch }: kind 0 flag, 1 hanging banner, 2 awning; box [x0,y0,z0, x1,y1,z1] in the
+// GLB's own space; dir the way the cloth moves; ramp [axis, held, free] runs from 0 at the held edge to 1 at the free
+// one, or with arch from 0 over 1 back to 0 for a canvas held along both edges. Returns the _sway attribute's array:
+// x = -1 for everything that stands still, else 2*kind + weight, then the direction.
+export function swayRegions(position,regions){
+  const n=position.length/3,out=new Float32Array(n*4);
+  for(let i=0;i<n;i++){
+    out[i*4]=-1;
+    for(const {kind,box,dir,ramp:[axis,held,free],arch} of regions){
+      let inside=true;
+      for(let k=0;k<3;k++)if(position[i*3+k]<box[k]||position[i*3+k]>box[k+3]){inside=false;break;}
+      if(!inside)continue;
+      const t=Math.max(0,Math.min(1,(position[i*3+axis]-held)/(free-held)));
+      out[i*4]=2*kind+Math.min(.999,arch?Math.sin(Math.PI*t):t);
+      out.set(dir,i*4+1);
+      break;
+    }
+  }
+  return out;
+}
+export const CLOTH={
+  stables: [ // the horse banner on its mast, the farrier's striped awning
+    { kind: 0, box: [-13.09, 13, -6.3, -7.3, 17.8, -4.9], dir: [0, 0, 1], ramp: [0, -13.15, -7.55] },
+    { kind: 2, box: [6.5, 3.4, 4.3, 13.2, 5.6, 9.8], dir: [0, 1, 0], ramp: [2, 9.7, 4.4], arch: true }],
+  fishinghut: [ // the palm banner on the gable, the awning's scallops, its canvas
+    { kind: 1, box: [-9.1, 1.9, -6.8, -8.45, 7.02, -4.6], dir: [-1, 0, 0], ramp: [1, 7.0, 2.05] },
+    { kind: 1, box: [5.98, 4.3, -8.2, 6.25, 5.3, -2.6], dir: [1, 0, 0], ramp: [1, 5.3, 4.5] },
+    { kind: 2, box: [1.9, 4.8, -8.2, 6.2, 7.3, -2.6], dir: [0, 1, 0], ramp: [0, 1.92, 6.1], arch: true }],
+};
