@@ -1,6 +1,7 @@
 """Bake a Blender collection into game form: one 4K atlas (albedo x soft occlusion, tangent normals), one material.
   python3 tools/bake-building.py <file.blend> <collection> <name> <outdir> [resolution]
 Objects with a custom property `node` become separate nodes of that name (moving parts), all others the node <name>.
+PACK=1 repacks many small charts more tightly.
 Faces nothing can see are dropped, so they cost neither triangles nor atlas. Vegetation shares small wrapped tiles."""
 import bpy, bmesh, math, os, sys, time, random
 import numpy as np, cv2
@@ -45,6 +46,7 @@ bpy.ops.object.mode_set(mode='EDIT'); bm = bmesh.from_edit_mesh(me)
 for f in bm.faces: f.select = f.material_index not in veg
 bmesh.update_edit_mesh(me)
 bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0009, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+if os.environ.get('PACK') == '1': bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='ADD', margin=.0007, shape_method='CONCAVE'); log('packed')
 bm = bmesh.from_edit_mesh(me); dst = bm.loops.layers.uv['atlas']; rat = []
 for f in bm.faces:
     if f.material_index in veg: continue
