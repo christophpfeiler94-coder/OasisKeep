@@ -23,13 +23,13 @@ G = bpy.context.active_object; me = G.data
 # ---- drop what can't be seen
 bm = bmesh.new(); bm.from_mesh(me); bvh = BVHTree.FromBMesh(bm); random.seed(1)
 STEP = max(G.dimensions) / 50; dirs = []
-for i in range(56):
-    z = 1 - 1.02 * (i + .5) / 56; r = math.sqrt(max(0, 1 - z * z)); a = i * 2.399963; dirs.append(Vector((r * math.cos(a), r * math.sin(a), max(z, .01))).normalized())
+for i in range(180):
+    z = 1 - 1.02 * (i + .5) / 180; r = math.sqrt(max(0, 1 - z * z)); a = i * 2.399963; dirs.append(Vector((r * math.cos(a), r * math.sin(a), max(z, .01))).normalized())
 def seen(f):
-    n = f.normal; c = f.calc_center_median(); pts = [c]; k = len(f.verts)       # sample big faces densely: a wall seen through one arch must stay
+    n = f.normal; c = f.calc_center_median(); k = len(f.verts); pts = [c.lerp(v.co, .985) for v in f.verts] + [c]       # sample big faces densely: a wall seen through one arch must stay
     for i in range(k):
         a, b_ = f.verts[i - 1].co, f.verts[i].co; m = max(2, min(24, int(max((a - b_).length, (a - c).length) / STEP) + 1))
-        pts += [c.lerp(a.lerp(b_, (v + .5) / m), .97 * (u + .7) / m) for u in range(m) for v in range(m)]
+        pts += [c.lerp(a.lerp(b_, (v + .5) / m), .985 * (u + 1) / m) for u in range(m - 1, -1, -1) for v in range(m)]
     for p in pts:
         for d in dirs:
             if d.dot(n) > .02 and bvh.ray_cast(p + n * .004, d)[0] is None: return True
