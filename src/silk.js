@@ -64,3 +64,14 @@ export function silk(width=1.13,height=.68,cols=16,rows=9){
   }
   return {advance,points,cols,rows,dx,dy};
 }
+
+// A small pennant held at x = 0: a wave runs out from the pole and grows towards the fly. For markers too small for silk().
+export function flutter(geo,t){
+  const p=geo.attributes.position,rest=geo.userData.rest||=p.array.slice();
+  for(let i=0;i<p.count;i++){
+    const x=rest[3*i],y=rest[3*i+1],w=x/.42;
+    p.setXYZ(i,x*(.97+.02*Math.cos(6*t-9*x)),y-.035*w*w+.012*w*Math.sin(4.3*t-7*x),
+      w*(.055*Math.sin(7.1*t-11*x+2*y)+.02*Math.sin(3.7*t-5*x)));
+  }
+  p.needsUpdate=true;geo.computeVertexNormals();
+}

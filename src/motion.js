@@ -26,6 +26,13 @@ export function follow(r, x, y, now, fraction, dt) {
   return Math.hypot(dx, dy);
 }
 
+// Where he is drawn beside his true place: at his bench, or round the campfire. Eased, so neither arriving nor leaving is a jump.
+export function stepAside(r, x, y, dt, rate) {
+  if (r.ox === undefined) { r.ox = x; r.oy = y; return; }
+  const a = 1 - Math.exp(-dt * rate);
+  r.ox += (x - r.ox) * a; r.oy += (y - r.oy) * a;
+}
+
 // Which way the man is seen to act. The order flips the moment he arrives, a step before his drawn body does; and a
 // crowd pushes standing men about, or holds marching ones up. The feet follow what the eye sees.
 export function visibleAct(r, act, distance, dt, speed, busy) {
