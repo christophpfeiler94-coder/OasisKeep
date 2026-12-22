@@ -6,6 +6,7 @@ const strikes = {
   swordsman:   { windup: 0.30, contact: 3, reach: 0.14 },
   spearman:    { windup: 0.25, contact: 3, reach: 0.10 },
   halberdier:  { windup: 0.35, contact: 0, reach: 0.11 },
+  immortal:    { windup: 0.30, contact: 0, reach: 0.10 },
   archer:      { windup: 0.45, contact: 5, reach: -0.025 },
   horsearcher: { windup: 0.30, contact: 3, reach: -0.02 },
   camelknight: { windup: 0.30, contact: 4, reach: 0.12 },

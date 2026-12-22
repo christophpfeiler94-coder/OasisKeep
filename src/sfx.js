@@ -66,6 +66,14 @@ export function createSfx(ctx, out) {
     thud: [0.07, (o, t) => { noise(o, t, { type: 'lowpass', f: j(900), f1: 200, g: 0.5, d: 0.09 }); return tone(o, t, { f: j(150), f1: 60, g: 0.5, d: 0.11 }); }],
     bow: [0.05, (o, t) => { tone(o, t, { type: 'triangle', f: j(210), f1: 110, g: 0.22, d: 0.07 }); return noise(o, t, { f: j(2600), f1: 900, q: 1.6, g: 0.22, a: 0.01, d: 0.2, w: 0.02 }); }],
     throw: [0.12, (o, t) => { noise(o, t, { type: 'lowpass', f: 600, f1: 160, g: 0.6, d: 0.22 }); tone(o, t, { type: 'sawtooth', f: j(95), f1: 48, g: 0.22, d: 0.25 }); return noise(o, t, { f: 700, f1: 260, q: 0.8, g: 0.25, a: 0.12, d: 0.6, w: 0.12 }); }],
+    // a big two-headed drum: the heavy mallet's low boom on strokes 0 and 2, the lighter one's shorter, higher answer
+    drum: [0.15, (o, t, s) => {
+      const heavy = !((s?.stroke || 0) % 2), base = heavy ? j(74, .03) : j(112, .03);
+      noise(o, t, { type: 'lowpass', f: heavy ? 1500 : 2300, f1: 160, g: heavy ? .34 : .3, a: .001, d: .045 });           // felt on hide
+      tone(o, t, { f: base * 1.7, f1: base, g: .8, a: .003, d: heavy ? .16 : .1 });                                    // the skin gives
+      tone(o, t, { f: base * 1.59, f1: base * 1.5, g: .22, a: .004, d: heavy ? .22 : .14 });                           // its first overtone
+      return tone(o, t, { f: base, f1: base * .86, g: heavy ? .55 : .3, a: .012, d: heavy ? .52 : .26 });              // the body rings on
+    }],
     impact: [0.1, (o, t) => { tone(o, t, { f: 110, f1: 32, g: 0.9, d: 0.4 }); noise(o, t, { type: 'lowpass', f: 2400, f1: 180, g: 0.8, d: 0.4 }); let m = 0; for (let i = 0; i < 5; i++) m = noise(o, t, { f: j(1500, 0.5), q: 3, g: 0.16, d: 0.05, w: 0.1 + i * 0.07 + R() * 0.05 }); return m; }],
     collapse: [0.25, (o, t) => { tone(o, t, { f: 80, f1: 28, g: 0.9, d: 0.9 }); noise(o, t, { type: 'lowpass', f: 1800, f1: 120, g: 0.85, a: 0.03, d: 1.3 }); for (let i = 0; i < 12; i++) noise(o, t, { f: j(900, 0.6), q: 2.5, g: 0.22, d: 0.07, w: 0.08 + R() * 0.9 }); return 1.4; }],
     death: [0.1, (o, t) => { tone(o, t, { type: 'sawtooth', f: j(190, 0.2), f1: 85, g: 0.1, a: 0.02, d: 0.24 }); noise(o, t, { f: j(800), f1: 400, q: 2, g: 0.2, a: 0.02, d: 0.2 }); return noise(o, t, { type: 'lowpass', f: 420, f1: 110, g: 0.5, d: 0.13, w: 0.24 }); }],
@@ -92,7 +100,7 @@ export function createSfx(ctx, out) {
     click: [0.04, (o, t) => tone(o, t, { type: 'triangle', f: 620, f1: 420, g: 0.1, d: 0.035 })],
   };
   // measured peaks evened out (offline render), so that a saw or a hoof carries as well as a blow
-  const MAKE = { clash: 1.7, thud: 1.1, bow: 2.2, throw: 1.6, impact: 0.8, collapse: 0.9, death: 4, place: 1.6, tear: 3, coin: 3.2, drop: 5, pick: 2.4, anvil: 1.2, saw: 5, scythe: 3, goat: 3.5, fire: 3, whoosh: 3, hiss: 1.8, horn: 1.8, gallop: 5, heal: 2.4, chime: 1.8, letter: 2, swarm: 1.6, rain: 1.6, click: 1.6 };
+  const MAKE = { clash: 1.7, thud: 1.1, bow: 2.2, throw: 1.6, drum: 0.9, impact: 0.8, collapse: 0.9, death: 4, place: 1.6, tear: 3, coin: 3.2, drop: 5, pick: 2.4, anvil: 1.2, saw: 5, scythe: 3, goat: 3.5, fire: 3, whoosh: 3, hiss: 1.8, horn: 1.8, gallop: 5, heal: 2.4, chime: 1.8, letter: 2, swarm: 1.6, rain: 1.6, click: 1.6 };
   // recorded takes: name -> decoded buffers. LEVEL brings each to the loudness of its made-up twin; TUNED ones keep their pitch
   const takes = {}, lastTake = {}, LEVEL = {}, TUNED = { horn: 1, chime: 1, heal: 1 }, GAP = { fire: 1.2, gallop: 0.7, saw: 0.9 };
   async function load(files, level = {}) {

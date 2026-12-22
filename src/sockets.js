@@ -8,7 +8,8 @@ function helmet(base) {
   let ref=reference.get(base);
   if(ref)return ref;
   const {position:p,_wcol:w}=base.attributes;
-  const body=i=>Math.abs(p.getZ(i))<.18 && !(w && w.getW(i)>.5);
+  const wide=base.userData.crownWidth||.18; // a unit holding a long shaft upright names a narrower band
+  const body=i=>Math.abs(p.getZ(i))<wide && !(w && w.getW(i)>.5);
   let top=0;
   for(let i=0;i<p.count;i++)if(body(i))top=Math.max(top,p.getY(i));
   // Compensate for asymmetrical vertex density at seams and hard edges.

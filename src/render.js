@@ -39,12 +39,12 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { TORCH_TIP } from '../assets/models/slave.js';
 import WHEAT_TOP from '../assets/icons/wheat.js';
 import { tileHash, rlvl, trunkAt } from './core.js';
-import { MAP_W, MAP_H, TERRAIN, PLAYER, BUILDINGS, UNITS, STORES, TREBUCHET, TOWERS, TREB_MOUNTS, GATES, SIEGE_CREW } from './defs.js';
+import { MAP_W, MAP_H, TERRAIN, PLAYER, BUILDINGS, UNITS, DRUM, STORES, TREBUCHET, TOWERS, TREB_MOUNTS, GATES, SIEGE_CREW } from './defs.js';
 import {
   buildingGeometry, unitGeometry, palmGeometry, rockGeometry, wallCoreGeometry, wallArmGeometry, palisadeCoreGeometry, palisadeArmGeometry,
   BUILDING_H, TOWER_TOP, WALL_TINT, TEAM,
 } from './render-models.js';
-import { loadModels, finishBuildings, getModel, getUnitModel, getProp, getCarry, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { loadModels, finishBuildings, getModel, getUnitModel, wantUnit, getProp, getCarry, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
 import { graze } from './herd.js';
 import { SolarLight } from './atmosphere.js';
@@ -968,6 +968,8 @@ export function createRenderer(canvas,forceWebGL=false) {
         const view=eye||cam;
         const x=b.x+b.w*.5-view.x,y=b.y+b.h*.5-view.y;
         wantModel(requested,1+x*x+y*y);
+        if(requested==='arkkeep')wantUnit('immortal');
+        if(requested==='barracks'&&b.owner===PLAYER)wantUnit('drummer');
       }
       const mk = requested==='arkkeep'&&!getModel(requested)?'keep':requested;
       const old = bRecs.get(b.id);
@@ -1185,6 +1187,13 @@ export function createRenderer(canvas,forceWebGL=false) {
   const torchPos = (u, f, x, y, z) => { const t = TORCH_TIP[f] || TORCH_TIP.idle, k = 0.6 * US, c = Math.cos(u.dir), s = Math.sin(u.dir); return [x + (c * t[2] + s * t[0]) * k, y + t[1] * k, z + (s * t[2] - c * t[0]) * k]; };
   const rings = new Inst(scene, (() => { const g = new THREE.RingGeometry(0.26, 0.34, 18); g.rotateX(-Math.PI / 2); return g; })(),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false, fog: false }), 128, { color: true });
+  // how far a selected drummer is heard: a circle of small gold marks that lie on the ground, the soldiers he heartens ringed in gold
+  const earshot = new Inst(scene, flatStud(), new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.62, depthWrite: false, fog: false }), 128, { order: 4 });
+  function flatStud() { const g = new THREE.CircleGeometry(0.075, 4); g.rotateX(-Math.PI / 2); return g; }
+  const drumsOn = [];
+  function earshotOf(u, x, z) {
+    for (let i = 0; i < 48; i++) { const a = (i + clock * .25) / 48 * Math.PI * 2, px = x + Math.cos(a) * DRUM.range, pz = z + Math.sin(a) * DRUM.range, k = u.drumming ? 1 : .6; earshot.put(earshot.next(), px, duneH(px, pz) + .03, pz, a, k, 1, k); }
+  }
   const bars = new Inst(scene, new THREE.PlaneGeometry(1, 1), basicI, 256, { color: true, order: 20 });
   // under every unit: a soft dark contact shadow that grounds the feet on the sand, and a faint team-coloured halo for
   // ownership at RTS zoom. Both lie flat on the ground (they used to be a bright unlit plate 3 cm up, which covered the
@@ -1515,6 +1524,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   function syncUnits(state, dt, fraction, animationTime) {
     vegetation.begin(cam,animationTime,lowQ||profile==='Low');
     for (const k in uInst) { uInst[k][0].begin(); uInst[k][1].begin(); }
+    earshot.begin(); drumsOn.length = 0; for (const id of selUnits) { const d = state.units.get(id); if (d?.drumming) drumsOn.push(d); }
     eachUnitInst(_uBegin); poses.begin(); headpiece.begin(); feathers.begin();regalia.begin();
     carry.begin(); for (const k in carryP) carryP[k].begin(); rings.begin(); bars.begin(); discs.begin(); shadowBlobs.begin(); frameNo++;
     life.begin(state,animationTime,clock,camera,bRecs,atmosphere.hour.day,lowQ,lodScale);
@@ -1610,18 +1620,20 @@ export function createRenderer(canvas,forceWebGL=false) {
           }
         } else if (an === 'work') {
           const job = u.job && state.buildings.get(u.job), js = job && JOB_ANIM[job.type];
-          const set = js ? !declined('anims', u.kind + '.' + js[0]) && ((js[2] && um.sets[js[0] + '@' + js[2]]) || um.sets[js[0]]) : um.work;
+          if (def.drum) samplePose(key, um.work, (state.time + fraction) / (DRUM.beat * 4) * um.work.length); // in time with every other drum, and with its sound
+          const set = def.drum ? null : js ? !declined('anims', u.kind + '.' + js[0]) && ((js[2] && um.sets[js[0] + '@' + js[2]]) || um.sets[js[0]]) : um.work;
           if (set) samplePose(key, set, (clock / (js ? js[1] : 1.2) + r.phase * .13) * set.length);
         } else if (um.mount && an === 'idle') {
           const rest = um.sets.rest || um.attack;
           samplePose(key, rest, (clock / 4 + r.phase * .13) * rest.length);
         } else if (an === 'idle' && u.cohesion && (def.shield && u.form === 'shield' || def.brace && u.form === 'pike')) {
-          still(key, um.attack[def.shield ? 0 : u.kind === 'halberdier' ? 3 : 1]);
+          if (um.sets.guard) still(key, um.sets.guard[0]); // his own shield-wall stance
+          else still(key, um.attack[def.shield ? 0 : u.kind === 'halberdier' ? 3 : 1]);
         }
         // A shield faces its assailant. A parrying fighter brings the blade
         // up and meets the blow before completing the rest of the swing.
         if (motion.guard && (def.shield || def.brace) && um.attack.length > 1) {
-          key.to = um.attack[u.reaction === 'block' ? 0 : 1]; key.mix = motion.guard;
+          key.to = um.sets.guard?.[0] || um.attack[u.reaction === 'block' ? 0 : 1]; key.mix = motion.guard;
         }
         const rank = rankOf(u), wv = um.nv > 1 ? (rank ? (rank === 1 ? 2 : 0) : u.id % um.nv) : 0;
         if (wv) for (const field of ['from', 'to']) {
@@ -1664,6 +1676,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           }
         }
       } else {
+        wantUnit(u.kind);
         const inst = (uInst[u.kind] || uInst.peasant)[own];
         if (an === 'walk') py += Math.abs(Math.sin(clock * 9 + r.phase)) * (BIG[u.kind] ? 0.015 : 0.05);
         else if (an === 'work') sy = 0.9 + 0.1 * Math.abs(Math.sin(clock * 6 + r.phase));
@@ -1685,9 +1698,11 @@ export function createRenderer(canvas,forceWebGL=false) {
       if (!BIG[u.kind] || MARK[u.kind]) groundMark(px, r.h, pz, discCol(state, u.owner), MARK[u.kind] || 1);
       const sel = selUnits.has(u.id);
       if (sel) { const i = rings.next(); { const rs = BIG[u.kind] ? 2.6 : 1.25; rings.put(i, px, r.h + 0.04, pz, 0, rs, 1, rs);followGrade(rings,i,px,r.h,pz,rs); } if (u.routUntil) rings.color(i, 1, 0.55, 0.05); else if (u.owner === PLAYER) rings.color(i, 0.45, 1, 0.5); else rings.color(i, 1, 0.4, 0.3); }
+      if (sel && def.drum) earshotOf(u, px, pz);
+      else if (drumsOn.length && !def.siege && drumsOn.some((d) => state.team[d.owner] === state.team[u.owner] && (d.x - u.x) ** 2 + (d.y - u.y) ** 2 <= DRUM.range ** 2)) { const i = rings.next(); rings.put(i, px, r.h + .035, pz, 0, .92, 1, .92); followGrade(rings, i, px, r.h, pz, .92); rings.color(i, 1, .8, .3); }
       if (sel || u.hp < u.maxHp) putBar(r.x, py + (BIG[u.kind] || 0.95), r.y, BIG[u.kind] ? 0.9 : 0.5, Math.max(0, u.hp / u.maxHp), u.owner === PLAYER);
     }
-    drawFallen(state);
+    earshot.end(); drawFallen(state);
     if (uRecs.size !== state.units.size) for (const [id, r] of uRecs) if (r.stamp !== frameNo) uRecs.delete(id);
     for (const b of state.buildings.values()) {
       if (b.hp < b.maxHp || b.id === selBuilding) putBar(b.x + b.w / 2, (b.ark && arkH ? arkH : BUILDING_H[b.type] || 1.2) + (b.type === 'wall' ? 1.03 : .35), b.y + b.h / 2, 0.5 + b.w * 0.3, Math.max(0, b.hp / b.maxHp), b.owner === PLAYER);

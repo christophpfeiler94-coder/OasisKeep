@@ -15,18 +15,19 @@ import { GLTFLoader, MeshoptDecoder, ktx2Loader, UNIT_SPECS, units, parseModule,
 const shots={
   peasant:['harvest@sickle1',-.52],slave:['walk0',-.48],engineer:['attack2',-.24],
   archer:['nocked',1.25], spearman:['attack2',.44],swordsman:['attack2',.44],
-  dervish:['idle',-.27],hakim:['attack1',.74],halberdier:['idle',-.5],
+  dervish:['idle',-.27],hakim:['attack1',.74],halberdier:['idle',-.5],immortal:['attack3',.5],drummer:['work3',.42],
   horsearcher:['attack3',.65],camelknight:['walk1',1.05],warelephant:['walk3',1.05],
   ram:['idle',1.04],catapult:['idle',1.11],siegetower:['idle',.91],trebuchet:['idle',1.05],
 };
-export async function studio() {
+// only: load and draw just these units
+export async function studio(only=Object.keys(UNITS)) {
   const renderer=new T.WebGPURenderer({forceWebGL:true,antialias:true,alpha:true});
   await renderer.init();
   const base='../assets/models/';
   const decoder=await ktx2Loader(renderer,base);
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(decoder);
   const [kit]=await Promise.all([loadWorkshop('engines'),loadInlay(true),loadSurfaces(true),loadForge(),loadJoinery(true)]);
-  for(const name of Object.keys(UNITS)) {
+  for(const name of only) {
     if(Object.hasOwn(rigPlans,name))units[name]=fieldEngine(name,kit);
     else if(name==='slave')units.slave=slaveModel();
     else await parseModule(loader,base+UNIT_SPECS[name].file+'.js',glb=>prepareUnit(name,glb),name);
@@ -76,5 +77,5 @@ export async function studio() {
     scene.remove(mesh);
     return canvas.toDataURL('image/webp',.94);
   }
-  return {draw,frames:Object.fromEntries(Object.keys(UNITS).map(k=>[k,Object.keys(units[k].frames)]))};
+  return {draw,frames:Object.fromEntries(only.map(k=>[k,Object.keys(units[k].frames)]))};
 }
