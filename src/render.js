@@ -20,7 +20,7 @@ import { photographer } from './render-photo.js';
 import { createOverlay } from './render-map.js';
 import { createPost } from './render-post.js';
 import { livingCity } from './render-life.js';
-import { stance } from './street-life.js';
+import { stance, skirt } from './street-life.js';
 import { flutter } from './silk.js';
 import { assembly } from './render-build.js';
 import { createLighting, setArkLamps } from './render-light.js';
@@ -1541,7 +1541,8 @@ export function createRenderer(canvas,forceWebGL=false) {
       let r = uRecs.get(u.id);
       if (!r) { r = { x: u.x, y: u.y, h: unitH(state, u), phase: (u.id * 0.618) % 1 * 6.283, stamp: 0 }; uRecs.set(u.id, r); }
       // at his bench he stands where the model has it, not only where the path ended
-      const spot = u.inside && u.anim === 'work' && stance(state.buildings.get(u.inside), workplace) ? workplace : u;
+      const settled = u.kind === 'peasant' && u.anim === 'work' && u.job && stance(state.buildings.get(u.job), workplace, u), spot = settled ||
+        u.kind === 'peasant' && state.campfire && skirt(u, state.campfire, workplace) ? workplace : u;
       const dx = spot.x - r.x, dy = spot.y - r.y;
       const def = UNITS[u.kind];
       const post = postOf && u.tw ? postOf.get(u.id) : null;
@@ -1550,7 +1551,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const distance = Math.min(.36, Math.hypot(dx, dy) * a);
       const gait = def.siege ? .9 : def.mounted ? 1.68 : 1.12;
       r.stride = ((r.stride ?? r.phase / 6.283) + distance / gait) % 1;
-      if (dx * dx + dy * dy > 9) { r.x = spot.x; r.y = spot.y; } else { r.x += dx * a; r.y += dy * a; }
+      if (dx * dx + dy * dy > 9) { r.x = spot.x; r.y = spot.y; } else { const k = settled ? a * .3 : a; r.x += dx * k; r.y += dy * k; }
       const support=unitH0(state,u);
       const targetH=support>.001?support:duneH(r.x,r.y);
       r.h += (targetH - r.h) * Math.min(1, dt * 8); r.stamp = frameNo;

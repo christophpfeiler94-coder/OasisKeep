@@ -32,7 +32,7 @@ function siteMaterial(base){
     const row=floor(p.y), brick=vec2(p.x.add(row.mod(2).mul(.5)),p.y), id=floor(brick), at=fract(brick);
     const joint=step(.07,at.x).mul(step(at.x,.93)).mul(step(.12,at.y)).mul(step(at.y,.88));
     const shade=fract(sin(id.x.mul(41.3).add(id.y.mul(17.7))).mul(9137.13)).mul(.24).add(.84);
-    return mix(vec3(.17,.105,.058),vec3(.31,.2,.108).mul(shade),joint);
+    return mix(vec3(.18,.1,.048),vec3(.36,.205,.095).mul(shade),joint);
   })();
   const fresh=smoothstep(COURSE*1.6,0,level.sub(positionWorld.y)).mul(.2);
   const own=base.colorNode;

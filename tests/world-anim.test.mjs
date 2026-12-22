@@ -8,7 +8,7 @@ import { placeBuilding } from '../src/core.js';
 import { TERRAIN, MAP_W } from '../src/defs.js';
 import * as core from '../src/core.js';
 import { newGame, step, fingerprint } from '../src/game.js';
-import { stance, playSpace, traveller, streetRoute, henStep, circlePlace, CIRCLE, paced, gaitAt } from '../src/street-life.js';
+import { stance, skirt, playSpace, traveller, streetRoute, henStep, circlePlace, CIRCLE, paced, gaitAt } from '../src/street-life.js';
 import { skinCamel, caravanCamel } from '../src/caravan-camel.js';
 import { embers, CAPACITY } from '../src/combustion.js';
 import { assembly, courseHeight, fitted } from '../src/render-build.js';
@@ -16,6 +16,7 @@ import { createSiegeView } from '../src/render-siege.js';
 import { breeze, approach } from '../src/light-field.js';
 import { flutter } from '../src/silk.js';
 import { CLOTH, swayRegions } from '../src/cloth-regions.js';
+import { herd } from '../src/herd.js';
 import { WORK_SPOTS } from '../src/economy.js';
 import { buildTown } from '../tools/shot-world-anim.mjs';
 
@@ -166,6 +167,18 @@ test('children keep off the paving and craftsmen stand near the place they work 
     assert.ok(Math.hypot(at.x-x,at.y-y)<.45);
   }
   assert.equal(stance({type:'mill'},at),false);
+  for(let rot=0;rot<4;rot++){ // the milker beside a goat, turned to her, wherever in the yard his work takes him
+    const b={type:'goatfarm',x:10,y:20,w:3,h:3,rot},a=rot*Math.PI/2;
+    for(let i=0;i<9;i++){
+      const u={x:10.5+i%3,y:20.5+Math.floor(i/3)};
+      if(!stance(b,at,u))continue;
+      const near=Math.min(...herd.map(g=>{
+        const x=11.5+g.x*Math.cos(a)+g.z*Math.sin(a)-at.x,y=21.5-g.x*Math.sin(a)+g.z*Math.cos(a)-at.y,d=Math.hypot(x,y);
+        return d<.37&&(x*Math.cos(at.dir)+y*Math.sin(at.dir))/d>.99?d:9;
+      }));
+      assert.ok(near>.35&&near<.37);assert.ok(Math.hypot(at.x-u.x,at.y-u.y)<1.2);
+    }
+  }
 });
 test('named regions of a baked model sway, everything else stands still',()=>{
   // on the mast, mid banner, the fly, the ground below; then along the awning from edge to edge
@@ -174,4 +187,16 @@ test('named regions of a baked model sway, everything else stands still',()=>{
   assert.equal(w[0],-1);assert.ok(w[4]>.4&&w[4]<.6);assert.ok(w[8]>.98&&w[8]<1);assert.equal(w[12],-1);
   assert.ok(w[16]-4<.01&&w[20]-4>.98&&w[24]-4<.01);
   for(const list of Object.values(CLOTH))for(const r of list)for(let k=0;k<3;k++)assert.ok(r.box[k]<r.box[k+3]);
+});
+test('nobody walks through the campfire, and stepping round it is no jump',()=>{
+  const fire={x:10,y:10},out={};
+  for(const miss of [.02,-.3,.55])for(const dir of [0,.8,2.5]){
+    const c=Math.cos(dir),n=Math.sin(dir);let last=null;
+    for(let k=-1.2;k<1.2;k+=2.2/60){
+      const u={x:10.5+k*c-miss*n,y:10.5+k*n+miss*c,dir},p=skirt(u,fire,out)?{...out}:u;
+      assert.ok(Math.hypot(p.x-10.5,p.y-10.5)>.6);
+      if(last)assert.ok(Math.hypot(p.x-last.x,p.y-last.y)<.26);
+      last=p;
+    }
+  }
 });

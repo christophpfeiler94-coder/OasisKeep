@@ -3,6 +3,7 @@
 // change household counts or consume the simulation's random stream.
 import { PLAYER, MAP_W } from './defs.js';
 import { findPath, isWalkable, isHuman, purseOf, tileHash, foe } from './core.js';
+import { herd } from './herd.js';
 
 const SERVICES = new Set(['market','bathhouse','garden','chapel','chaikhana','cathedral','university','madrasa','well','bazaar','shahizinda','kalyan']);
 const STOPS = new Set(['stockpile','granary','stables','mercpost','greatgate','gatehouse','keep']);
@@ -106,11 +107,34 @@ const STANCES = {
   chaikhana:  { x: 1.08, y: -.4, dir: Math.PI/2 },   // on the walk before the teahouse wall, serving the pavilion
   quarry:     { x: .01, y: -.12, dir: -Math.PI/2 },  // at the rock face, out from under the crane's load
 };
-export function stance(b,out) {
-  const p=b && STANCES[b.type];
+// The milker squats at the flank of the nearest goat, on the side he came from, instead of inside her.
+const milking={};
+function milker(b,u) {
+  const a=(b.rot||0)*Math.PI/2, c=Math.cos(a), n=Math.sin(a), dx=u.x-b.x-b.w/2, dy=u.y-b.y-b.h/2;
+  const x=dx*c-dy*n, y=dx*n+dy*c;
+  let best=null, d=.8;
+  for (const g of herd) { const r=Math.hypot(g.x-x,g.z-y); if (r<d) { d=r; best=g; } }
+  if (!best) return null;
+  const px=Math.cos(best.yaw), pz=-Math.sin(best.yaw), k=((x-best.x)*px+(y-best.z)*pz<0?-1:1)*.36;
+  milking.x=best.x+px*k; milking.y=best.z+pz*k; milking.dir=Math.atan2(-pz*k,-px*k);
+  return milking;
+}
+export function stance(b,out,u) {
+  const p=b && (b.type==='goatfarm' && u ? milker(b,u) : STANCES[b.type]);
   if (!p) return false;
   const a=(b.rot||0)*Math.PI/2, c=Math.cos(a), n=Math.sin(a);
   out.x=b.x+b.w/2+p.x*c+p.y*n; out.y=b.y+b.h/2-p.x*n+p.y*c; out.dir=p.dir-a;
+  return true;
+}
+// The way to work or into town can lead straight over the campfire. Draw the walker on an arc round the stones instead:
+// his advance stays the same, he only steps aside, to the side he was already on.
+const PIT=.62;
+export function skirt(u,fire,out) {
+  const ex=u.x-fire.x-.5, ey=u.y-fire.y-.5;
+  if (ex*ex+ey*ey>=PIT*PIT) return false;
+  const c=Math.cos(u.dir), n=Math.sin(u.dir), ahead=ex*c+ey*n, side=ey*c-ex*n;
+  const wide=(side<0?-1:1)*Math.sqrt(PIT*PIT-ahead*ahead);
+  out.x=fire.x+.5+ahead*c-wide*n; out.y=fire.y+.5+ahead*n+wide*c; out.dir=u.dir;
   return true;
 }
 const paved=(s,x,y)=>s.buildings.get(s.map.occ[Math.floor(x)+MAP_W*Math.floor(y)])?.type==='road';
