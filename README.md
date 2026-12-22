@@ -72,7 +72,7 @@ projected size. Max keeps the original meshes at every distance.
 Building meshes above 8,000 triangles get two simplified index buffers from
 a background worker using the same free meshoptimizer package as unit LODs.
 If workers or the CDN are unavailable, buildings retain their full geometry.
-The cathedral, university, tea farm and chaikhana receive UV repairs at load
+The tea farm and chaikhana receive UV repairs at load
 time. The atlas measurements in `src/repair-uv.js` are specific to those
 exports and should be checked when replacing their GLBs.
 

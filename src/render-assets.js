@@ -107,8 +107,9 @@ const SPECS = {
   observatory: { file: 'observatory', fit: 3.92 }, // Original fallback for the purpose-built observatory
   kalyan:    { file: 'kalyan',    fit: 5.88 }, // Kalyan Minaret, Bukhara (Tripo)
   madrasa:   { file: 'madrasa',   fit: 7.84 }, // Mir-i-Arab Madrasa, Bukhara (Tripo)
-  cathedral: { file: 'cathedral', fit: 5.88 }, // oasis cathedral (Tripo, from Chris's ChatGPT concept)
-  university: { file: 'university', fit: 3.92 }, // sandstone university with its library tower (Tripo, from Chris's ChatGPT concept)
+  // Both built and baked in code (tools/civic/) from the observatory's own stone and tile, 10 units a tile.
+  cathedral: { file: 'cathedral', fit: 5.88, origin: true, parts: [{ node: 'bellL', pivot: [-12, 28.5, 8.9], axis: [1, 0, 0], motion: 'ring', amp: 0.42, speed: 2.7 }, { node: 'bellR', pivot: [12, 28.5, 8.9], axis: [1, 0, 0], motion: 'ring', amp: 0.42, speed: 2.45 }] },
+  university: { file: 'university', fit: 3.92, origin: true, parts: [{ node: 'sphere', pivot: [-12.6, 18.86, -1.6], axis: [0, 1, 0], motion: 'spin', speed: 0.22 }] },
   // economy (Anno-style concepts, 2x2 footprints; the model's own ground base fills the plot)
   hovel:      { file: 'hovel',      fit: 1.96 },
   woodcutter: { file: 'woodcutter', fit: 1.96 },
@@ -321,7 +322,7 @@ function prepareProp(name, gltf) {
   props[name] = { geo, mat: plantMaterial(name,mat,geo,WIND) };
   if (loMesh) props[name].lo = loGeometry(geo, loMesh.geometry.index.array); // a lighter copy shipped in the file, for far off
   if (name === 'ruinpillar') { // the same pillar toppled, half sunk in the sand
-    const g = geo.clone(); g.rotateZ(Math.PI / 2); g.computeBoundingBox(); const b = g.boundingBox; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y - (b.max.y - b.min.y) * 0.3, 0); g.computeBoundingSphere(); props.ruinfallen = { geo: g, mat };
+    const g = geo.clone(); g.rotateZ(Math.PI / 2); g.computeBoundingBox(); const b = g.boundingBox; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y - (b.max.y - b.min.y) * 0.3, 0); g.computeBoundingSphere(); props.ruinfallen = { geo: g, mat: props[name].mat };
   }
 }
 
