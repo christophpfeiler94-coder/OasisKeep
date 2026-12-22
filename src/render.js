@@ -26,7 +26,7 @@ import { vegetation } from './foliage.js';
 import { createCivicView } from './render-civic.js';
 import { createSiegeView } from './render-siege.js';
 import { RAMPART, breachStage } from './siege.js';
-import { combatMotion, enginePose, fallPose, samplePose, still, strikePose, turnTowards } from './motion.js';
+import { combatMotion, enginePose, fadeKeys, fadeLead, fallPose, follow, idleLife, leadWalk, samplePose, still, strikePose, swingTo, through, visibleAct } from './motion.js';
 import { crown, headMatrix } from './sockets.js';
 import { createPosePool, incline } from './render-poses.js';
 import { rankOf } from './tactics.js';
@@ -570,7 +570,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const kind in UNITS) {
       const um = getUnitModel(kind); if (!um || uModel[kind]) continue;
       if(um.gear){uModel[kind]={gear:um.gear,n:[]};continue;}
-      const fr = { sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, howdah: um.howdah || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], armour(um.mat[o]), 64, { cast: true, receive: true }));
+      const fr = { sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, howdah: um.howdah || null, gaits: um.gaits || null, muzzle: um.muzzle || null, bulk: um.bulk, between: um.between || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], armour(um.mat[o]), 64, { cast: true, receive: true }));
       uModel[kind] = fr;
       const rm = um.mount && getUnitModel(kind + '@rider'); // mounted kinds: the soldier riding it, drawn on the saddle
       if (rm) { const rr = { attack: rm.attack, n: Object.keys(rm.frames) }; for (const f in rm.frames) rr[f] = [0, 1].map((o) => new Inst(scene, rm.frames[f], rm.mat[o], 64, { cast: true })); fr.mount = um.mount; uModel[kind + '@rider'] = rr; fr.rider = rr; }
@@ -583,7 +583,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       if(pm?.gear)uModel['trebuchet@packed']={gear:pm.gear,n:[]};
       else if (pm) { const fr = { sync: null, nv: 1, walk: pm.walk, attack: pm.attack, work: pm.work, sets: pm.sets || {}, mount: null, snap: null, n: Object.keys(pm.frames) }; for (const f in pm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, pm.frames[f], pm.mat[o], 32, { cast: true })); uModel['trebuchet@packed'] = fr; }
       const tm = getUnitModel('slave@torch'); // a slave running with a torch
-      if (tm) { const fr = { sync: null, nv: 1, walk: tm.walk, attack: tm.attack, work: tm.work, sets: {}, mount: null, snap: tm.snap || null, n: Object.keys(tm.frames) }; for (const f in tm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, tm.frames[f], tm.mat[o], 32, { cast: true })); uModel['slave@torch'] = fr; }
+      if (tm) { const fr = { sync: null, nv: 1, walk: tm.walk, attack: tm.attack, work: tm.work, sets: {}, mount: null, snap: tm.snap || null, gaits: tm.gaits || null, n: Object.keys(tm.frames) }; for (const f in tm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, tm.frames[f], tm.mat[o], 32, { cast: true })); uModel['slave@torch'] = fr; }
     }
     const gear=getUnitModel('catapult')?.gear||getUnitModel('trebuchet')?.gear;
     if(gear){
@@ -1387,7 +1387,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   };
   const eachUnitInst = (cb) => { for (const k in uModel) { const um = uModel[k]; for (const f of um.n) { cb(um[f][0]); cb(um[f][1]); } if (um.lo) for (const f in um.lo) { cb(um.lo[f][0]); cb(um.lo[f][1]); } } };
   const _uBegin = (I) => I.begin(), _uEnd = (I) => { I.end(); I.mesh.visible = I.n > 0; };
-  const poses = createPosePool(scene, Inst), key = {}, motion = {}, riderKey = {}, crewKey = {};
+  const poses = createPosePool(scene, Inst), key = {}, motion = {}, life1 = {}, riderKey = {}, crewKey = {};
   const fallen = [], fall = {}, fallenKey = {};
   const headpiece = new Inst(scene, new THREE.SphereGeometry(.027, 10, 5), new THREE.MeshLambertMaterial({ color: 0xf1ba48 }), 32);
   const feathers = new Inst(scene, new THREE.SphereGeometry(1, 8, 6), new THREE.MeshLambertMaterial(), 32, { color: true });
@@ -1441,7 +1441,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const um = uModel[f.kind]; if (!um) continue;
       const own = state.team[f.owner] === state.team[PLAYER] ? 0 : 1;
       const ground = standH(state, f.x, f.y) || duneH(f.x, f.y);
-      fallPose(fall, age, f.mounted, f.surrender);
+      fallPose(fall, age, f.mounted, f.surrender, um.bulk);
       const h = Math.max(ground, (f.height ?? ground) - 4.9 * age * age) + fall.lift;
       const fade = Math.min(1, (ttl - age) / 1.2);
       still(fallenKey, f.pose);
@@ -1450,7 +1450,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const side = Math.sin(f.hit - f.dir), back = Math.cos(f.hit - f.dir);
       const roll = f.mounted ? f.spin : -side + .1 * f.spin;
       const pitch = f.mounted ? 0 : back * fall.angle;
-      drawKey(um, fallenKey, own, f.x, h - (1 - fade) * .5, f.y, f.dir, US, 0,
+      drawKey(um, fallenKey, own, f.x, h - (1 - fade) * .5, f.y, f.dir, US, fall.twist * f.spin,
         f.mounted ? 0 : fall.knee, pitch, fall.angle * roll,0,0,f.regiment);
       shadowBlobs.put(shadowBlobs.next(), f.x, ground + .005, f.y, -f.dir, 1.9 * fade, 1, fade);
     }
@@ -1478,33 +1478,32 @@ export function createRenderer(canvas,forceWebGL=false) {
     eachUnitInst(_uBegin); poses.begin(); headpiece.begin(); feathers.begin();regalia.begin();
     carry.begin(); for (const k in carryP) carryP[k].begin(); rings.begin(); bars.begin(); discs.begin(); shadowBlobs.begin(); frameNo++;
     life.begin(state,animationTime,clock,camera,bRecs,atmosphere.hour.day,lowQ,lodScale);
-    const a = Math.min(1, dt * 14);
     // the Ark Citadel's garrison: each man at a post along the wall-walk (in order of joining: the front walls first),
     // facing out over the parapet unless he is shooting
     const postOf = arkPosts && wallPosts(state);
     for (const u of state.units.values()) {
       let r = uRecs.get(u.id);
       if (!r) { r = { x: u.x, y: u.y, h: unitH(state, u), phase: (u.id * 0.618) % 1 * 6.283, stamp: 0 }; uRecs.set(u.id, r); }
-      const dx = u.x - r.x, dy = u.y - r.y;
       const def = UNITS[u.kind];
       const post = postOf && u.tw ? postOf.get(u.id) : null;
       const wantDir = post && u.anim !== 'attack' ? post[2] : u.dir;
-      r.dir = turnTowards(r.dir ?? wantDir, wantDir, dt * (def.siege ? 3.5 : def.mounted ? 6.5 : u.anim === 'attack' ? 14 : 9));
-      const distance = Math.min(.36, Math.hypot(dx, dy) * a);
-      const gait = def.siege ? .9 : def.mounted ? 1.68 : 1.12;
+      swingTo(r, wantDir, dt, def.siege ? 4 : def.big ? 6 : def.mounted ? 9 : u.anim === 'attack' ? 19 : 13, def.siege ? 3.5 : def.mounted ? 7 : 14);
+      const packedLook = UNITS[u.kind].pack && (u.packT > 0 ? u.packTo === false : !!u.packed); // unpacking still shows the wagon, packing still the engine
+      const own = state.team && state.team[u.owner] === state.team[PLAYER] ? 0 : 1, um = (packedLook && uModel[u.kind + '@packed']) || (u.lt && uModel[u.kind + '@torch']) || uModel[u.kind];
+      const distance = follow(r, u.x, u.y, state.time, fraction, dt), pushing = def.siege && uModel.engineer?.gaits?.push;
+      const carrying = u.carrying && um?.sets.carry && !declined('anims', u.kind + '.carry');
+      const gait = pushing || um?.gaits?.[carrying ? 'carry' : 'walk'] || (def.siege ? .9 : def.mounted ? 1.68 : 1.12); // ground covered by two steps (gait.js)
       r.stride = ((r.stride ?? r.phase / 6.283) + distance / gait) % 1;
-      if (dx * dx + dy * dy > 9) { r.x = u.x; r.y = u.y; } else { r.x += dx * a; r.y += dy * a; }
       const support=unitH0(state,u);
       const targetH=support>.001?support:duneH(r.x,r.y);
       r.h += (targetH - r.h) * Math.min(1, dt * 8); r.stamp = frameNo;
-      const packedLook = UNITS[u.kind].pack && (u.packT > 0 ? u.packTo === false : !!u.packed); // unpacking still shows the wagon, packing still the engine
-      const own = state.team && state.team[u.owner] === state.team[PLAYER] ? 0 : 1, um = (packedLook && uModel[u.kind + '@packed']) || (u.lt && uModel[u.kind + '@torch']) || uModel[u.kind];
       let px = r.x, pz = r.y, py = r.h, sy = 1;
       if (u.tw) { const wb = state.buildings.get(u.tw); if (wb && (wb.type === 'watchtower' || wb.type === 'bastion' || wb.type === 'keep')) { const cx = wb.x + wb.w / 2, cz = wb.y + wb.h / 2, k = wb.type === 'bastion' ? 0.68 : wb.type === 'keep' ? (wb.ark ? 0.7 : 0.55) : 0.5; if (post) { px = post[0]; pz = post[1]; } else { px = cx + (px - cx) * k; pz = cz + (pz - cz) * k; } } } // the balcony is narrower than the 2x2 plot
-      const an = u.anim, cd = hitStop(u,def,state.time+fraction,Math.max(0,(u.cd||0)-fraction));
+      const an = visibleAct(r, u.anim, distance, animationTime, def.speed, def.ranged || state.time - (u.didT ?? -9) < .35 || (u.cd || 0) < .12);
+      const cd = hitStop(u,def,state.time+fraction,Math.max(0,(u.cd||0)-fraction));
       if(an==='walk' && animationTime>0 && !u.tw)vegetation.disturb(px,pz,r.dir,def.mounted||def.siege);
       const foot=Math.floor(r.stride*2);
-      const walking=an==='walk'&&animationTime>0&&distance>.0001&&dx*dx+dy*dy<=9;
+      const walking=an==='walk'&&animationTime>0&&distance>.0001;
       const canPrint=walking&&!u.tw&&!u.wl&&!u.floorH&&support<=.001&&cam.dist<24;
       if(canPrint&&def.siege){
         r.wheel=(r.wheel||0)+distance;
@@ -1553,20 +1552,22 @@ export function createRenderer(canvas,forceWebGL=false) {
           r.stride,an==='walk',near&&graded);
       }else if (um) {
         still(key);
+        const lead = def.siege ? 0 : fadeLead(r, carrying && an === 'walk' ? 'carry' : an, clock, cam.dist < 34 * lodScale ? an === 'attack' ? .12 : .15 : 0);
         if (um.sync === 'dock' && u.docked) {
           if (r.dockT == null) r.dockT = clock;
           samplePose(key, um.attack, (clock - r.dockT) / .9 * (um.attack.length - 1), false);
         } else if (an === 'walk') {
           r.dockT = null;
-          const carrying = u.carrying && um.sets.carry && !declined('anims', u.kind + '.carry');
           const set = carrying ? um.sets.carry : um.walk;
-          samplePose(key, set, r.stride * set.length);
+          if (lead) leadWalk(r, key, set, r.stride, def.speed / gait * set.length);
+          else samplePose(key, set, r.stride * set.length);
         } else if (an === 'attack' && !declined('anims', u.kind + '.attack')) {
           if (um.sync) enginePose(key, um.sync, um.attack, def.cd - cd, def.cd);
           else {
             const duration = um.attackT || def.cd;
             const remaining = um.attackT ? duration - ((def.cd - cd) % duration) : cd;
-            strikePose(key, u.kind, um.attack, remaining, duration);
+            strikePose(key, u.kind, um.attack, Math.max(0, remaining - lead), duration);
+            through(key, um.between);
           }
         } else if (an === 'work') {
           const job = u.job && state.buildings.get(u.job), js = job && JOB_ANIM[job.type];
@@ -1582,7 +1583,9 @@ export function createRenderer(canvas,forceWebGL=false) {
         }
         // A shield faces its assailant. A parrying fighter brings the blade
         // up and meets the blow before completing the rest of the swing.
-        if (motion.guard && (def.shield || def.brace) && um.attack.length > 1) {
+        fadeKeys(r, key, clock);
+        if (motion.guard && !r.fade && (def.shield || def.brace) && um.attack.length > 1) {
+          if (key.mix > .5) key.from = key.to;
           key.to = um.sets.guard?.[0] || um.attack[u.reaction === 'block' ? 0 : 1]; key.mix = motion.guard;
         }
         const rank = rankOf(u), wv = um.nv > 1 ? (rank ? (rank === 1 ? 2 : 0) : u.id % um.nv) : 0;
@@ -1590,9 +1593,11 @@ export function createRenderer(canvas,forceWebGL=false) {
           const variant = key[field] + '~' + wv;
           if (um[variant]) key[field] = variant;
         }
-        const f = key.from;
-        const breath = an === 'idle' && !def.siege && !def.mounted ? .006 * Math.sin(clock * 3.1 + r.phase) : 0;
-        drawKey(um, key, own, px, py, pz, poseDir, US, motion.twist, 0, motion.lean+pitch, roll, def.big || def.siege ? 0 : rank, breath,u.regiment,plant,u.carrying?loadPoint:null);
+        const f = key.mix > .5 && !um.mount ? key.to : key.from;
+        life1.sway = life1.twist = 0;
+        if (near && an === 'idle' && !def.siege && !def.mounted) idleLife(life1, clock, r.phase);
+        if (def.mounted && !def.big) roll -= Math.max(-.11, Math.min(.11, (r.turn || 0) * .02 * Math.min(1, (r.v || 0) / 2))); // lean into the bend
+        drawKey(um, key, own, px, py, pz, poseDir, US, motion.twist + life1.twist, 0, motion.lean+pitch, roll, def.big || def.siege ? 0 : rank, life1.sway + motion.sway / US,u.regiment,plant,u.carrying?loadPoint:null);
         r.regiment=u.regiment;
         if (def.siege) drawCrew(u, r, px, py, pz, own, an,near && graded);
         r.f = f; r.poseDir=poseDir;
@@ -1613,7 +1618,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           const lean = motion.lean + pitch + (deck ? (deck[f] || deck.idle).tilt * (1 - mix) + (deck[key.to] || deck[f] || deck.idle).tilt * mix : 0);
           for (let j = 0; j < Math.min(HOWDAH_SEATS.length, u.howdah); j++) {
             let ox, oy, oz;
-            if (from) { const o = j * 3; ox = from[o] + (to[o] - from[o]) * mix; oy = from[o + 1] + (to[o + 1] - from[o + 1]) * mix; oz = from[o + 2] + (to[o + 2] - from[o + 2]) * mix; }
+            if (from) { const o = j * 3; ox = from[o] + (to[o] - from[o]) * mix; oy = from[o + 1] + (to[o + 1] - from[o + 1]) * mix; oz = from[o + 2] + (to[o + 2] - from[o + 2]) * mix; oy += (um.snap?.[f] || 0) * (1 - mix) + (um.snap?.[key.to] || 0) * mix; }
             else { [ox, oz] = HOWDAH_SEATS[j]; oy = HOWDAH_Y + snap; }
             seatAt(seat,ox*US,oy*US,oz*US,px,py,pz,poseDir,motion.lean+pitch,roll);
             const rider = riders?.[j], shooting = rider && state.time - (rider.shotAt ?? -9) < UNITS.archer.cd;
@@ -1870,8 +1875,15 @@ export function createRenderer(canvas,forceWebGL=false) {
             const seat = HOWDAH_SEATS[e.seat];
             const h = seat ? HOWDAH_Y + 0.31 : shooter.kind === 'horsearcher' ? 0.78 : 0.48;
             aFrom[i * 3 + 1] = unitH(state, shooter) + h * US;
+            const head = !seat && uModel[shooter.kind]?.muzzle, view = uRecs.get(shooter.id);
+            if (head) { // from the head of the drawn arrow, so it leaves the bow and not his belt
+              const c = Math.cos(shooter.dir) * US, s = Math.sin(shooter.dir) * US;
+              if (!shooter.tw && view) { aFrom[i * 3] = view.x; aFrom[i * 3 + 2] = view.y; }
+              aFrom[i * 3] += c * head[0] - s * head[2]; aFrom[i * 3 + 1] = unitH(state, shooter) + head[1] * US; aFrom[i * 3 + 2] += s * head[0] + c * head[2];
+            }
             if (seat) {
-              const c = Math.cos(shooter.dir), s = Math.sin(shooter.dir);
+              const c = Math.cos(shooter.dir), s = Math.sin(shooter.dir), L = d || 1, ahead = .26 * US; // ahead: the draw length of a man at two thirds size
+              aFrom[i * 3] += (e.to[0] - e.from[0]) / L * ahead; aFrom[i * 3 + 2] += (e.to[1] - e.from[1]) / L * ahead;
               aFrom[i * 3] += (c * seat[0] - s * seat[1]) * US;
               aFrom[i * 3 + 2] += (s * seat[0] + c * seat[1]) * US;
             }
