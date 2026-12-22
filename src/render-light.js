@@ -6,7 +6,7 @@ import { hotAir } from './render-exposure.js';
 import { seasonIndex } from './town.js';
 import { rotateReflections } from './render-reflections.js';
 import { dayLightColour, lampColour, createHorizon } from './render-sky.js';
-import { daylight, lanternPower, paintLights, windForce, cityProbes, irradiancePower } from './light-field.js';
+import { daylight, lanternPower, paintLights, windForce, breeze, approach, cityProbes, irradiancePower } from './light-field.js';
 import { lightProbe, temperature } from './sky-probe.js';
 import { BUILDING_H } from './render-models.js';
 import { updateAir } from './atmosphere.js';
@@ -128,15 +128,19 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
     }
     lamp.end(); glass.end(); paintLights(points); lastState=s; nav=s.navVersion;
   }
+  // Weather builds up and dies down over a few seconds instead of switching (t stops while the game is paused).
+  let seen=-1, gale=0, soaked=0, sky0=null;
   function frame(s,cam,camera,t,range,low,quality='Auto',activeSun=sun,burning=[]) {
     sun=activeSun;
     if (s !== lastState || nav !== s.navVersion) refresh(s);
     hour = skyAt(s.time, angleOverride || lighting());
-    const storm=weatherFx() && s.storm>s.time ? 1 : 0;
-    const wet=weatherFx() && s.rainUntil>s.time ? Math.min(1,(s.rainUntil-s.time)/5) : 0;
+    const lapse=sky0===s?Math.min(.25,Math.max(0,t-seen)):1e3;
+    sky0=s; seen=t;
+    const storm=gale=approach(gale,weatherFx() && s.storm>s.time ? 1 : 0,lapse/3.2);
+    const wet=soaked=approach(soaked,weatherFx() && s.rainUntil>s.time ? Math.min(1,(s.rainUntil-s.time)/5) : 0,lapse/2.4);
     const snow=snowAt(s,weatherFx()),overcast=Math.max(wet,snow.sky*.8);
     settledSnow.value=snow.depth;
-    rainAmount.value=wet; dustAmount.value=(.16+.55*storm)*(1-snow.depth); windForce.value=1+1.55*storm+overcast*.6;
+    rainAmount.value=wet; dustAmount.value=(.16+.55*storm)*(1-snow.depth); windForce.value=(1+1.55*storm+overcast*.6)*breeze(t);
     groundWetness.value=moisture(s.time,s.rainUntil,weatherFx());
     hotAir.value.set(risingHeat(hour,seasonIndex(s),groundWetness.value,overcast,storm,snow.depth),t);
     const {day, warm, lamps, azimuth, height} = hour;
@@ -196,7 +200,7 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
       } else light.intensity=0;
     }
     fall.frame(s,cam,t,wet,snow.sky,day,low?'Low':quality);
-    const key=[angleOverride || lighting(),storm,overcast>0].join();
+    const key=[angleOverride || lighting(),storm>0,overcast>0].join();
     if (key !== previous) { previous=key; sun.shadow.needsUpdate=true; }
   }
   return { frame, lamp, glass, halo, lights, globe, probes, get hour() { return hour; },

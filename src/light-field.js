@@ -47,6 +47,10 @@ export const impressions=Fn(([p,fine])=>{
 });
 export const lanternPower=uniform(0);
 export const windForce=uniform(1);
+// Slow gusts about a mean of 1. Everything the wind touches scales with windForce, so trees, flags, awnings, smoke and
+// flames freshen and slacken together. The direction is the same everywhere: +X with a little +Z.
+export const breeze=t=>1+.17*Math.sin(t*.41)+.1*Math.sin(t*1.07+1.3)+.05*Math.sin(t*2.3+.6);
+export const approach=(from,to,step)=>from<to?Math.min(to,from+step):Math.max(to,from-step);
 export const daylight=uniform(1);
 export const irradiancePower=uniform(0);
 const bounceTint=uniform(new THREE.Color(1,1,1));

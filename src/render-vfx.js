@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { Fn, uniform, texture, attribute, varying, positionGeometry, uv, cameraViewMatrix, cameraProjectionMatrix, vec2, vec3, vec4, float, sin, cos, mod, floor, select, smoothstep, mix, Discard, If } from 'three/tsl';
 import ATLAS from '../assets/vfx/atlas.js';
+import { windForce } from './light-field.js';
 
 const N = 2400;
 const WIND_X = 0.22, WIND_Z = 0.1;           // gentle desert breeze, tiles/s
@@ -169,6 +170,7 @@ export function createVFX(scene, camera) {
   function step(dt, fog) {
     if (fog) { fogColor.value.copy(fog.color); fogNear.value = fog.near; fogFar.value = fog.far; }
     const P = iPos.array, C = iCol.array, M = iMisc.array;
+    const wx = WIND_X * windForce.value, wz = WIND_Z * windForce.value; // smoke leans with the same gusts as trees and flags
     let m = 0;
     for (let i = 0; i < n;) {
       life[i] -= dt;
@@ -183,7 +185,7 @@ export function createVFX(scene, camera) {
       }
       const k3 = i * 3, dk = Math.max(0, 1 - drag[i] * dt);
       vel[k3 + 1] -= grav[i] * dt; vel[k3] *= dk; vel[k3 + 1] *= grav[i] ? 1 : dk; vel[k3 + 2] *= dk;
-      pos[k3] += (vel[k3] + WIND_X * wind[i]) * dt; pos[k3 + 1] += vel[k3 + 1] * dt; pos[k3 + 2] += (vel[k3 + 2] + WIND_Z * wind[i]) * dt;
+      pos[k3] += (vel[k3] + wx * wind[i]) * dt; pos[k3 + 1] += vel[k3 + 1] * dt; pos[k3 + 2] += (vel[k3 + 2] + wz * wind[i]) * dt;
       if (grav[i] && pos[k3 + 1] < 0.04) { pos[k3 + 1] = 0.04; vel[k3 + 1] *= -0.25; vel[k3] *= 0.5; vel[k3 + 2] *= 0.5; }
       rot[i] += rotV[i] * dt;
       const t = 1 - life[i] / max[i];                                         // 0 -> 1 over the life

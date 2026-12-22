@@ -7,7 +7,7 @@ import { Fn, uniform, attribute, varying, texture3D, positionGeometry, vec2, vec
   If, Discard } from 'three/tsl';
 import { daylight, windForce } from './light-field.js';
 import { BUILDING_H } from './dimensions.js';
-import { WIDTH, HEIGHT, ROW, FRAMES, FPS, VOLUME, CAPACITY, plumeBudget, plumeSources, decodePlume } from './combustion.js';
+import { WIDTH, HEIGHT, ROW, FRAMES, FPS, VOLUME, CAPACITY, plumeBudget, plumeSources, embers, decodePlume } from './combustion.js';
 
 const ratio=HEIGHT/WIDTH;
 const LAYERS=40,SPARKS=14;
@@ -124,7 +124,7 @@ export function fireSurface(records) {
       const hit=caster.intersectObject(mesh,false)[0];
       entry.heights[slot]=Math.max(.018,(hit?.point.y||0)-.107);
     }
-    return entry.heights[slot];
+    return Math.min(entry.heights[slot],Math.max(.018,(mesh.userData.rise??1e3)-.107)); // no higher than the masons have built
   };
 }
 export function createFire(scene,ground,records){
@@ -132,7 +132,7 @@ export function createFire(scene,ground,records){
   const origin=new T.InstancedBufferAttribute(new Float32Array(CAPACITY*4),4).setUsage(T.DynamicDrawUsage);
   const source=new T.InstancedBufferAttribute(new Float32Array(CAPACITY*4),4).setUsage(T.DynamicDrawUsage);
   const clock=uniform(0),span=uniform(new T.Vector3()),step=uniform(1/LAYERS);
-  const active=new Set(),eye=new T.Vector3(),meshes=[];
+  const active=new Set(),eye=new T.Vector3(),meshes=[],kindled=embers();
   let loading,ready=false,air,coals;
   function load(){
     return loading??=(async()=>{
@@ -164,7 +164,7 @@ export function createFire(scene,ground,records){
       const pixels=width*height*.5*projection[5]/Math.max(depth,.15);
       if(pixels>=budget.min)return {depth,pixels};
     }
-    const list=plumeSources(s,BUILDING_H,ground,project,budget.sources);
+    const list=kindled(plumeSources(s,BUILDING_H,ground,project,budget.sources),s,t,project);
     if(!list.length)return [];
     if(!ready){load();return [];}
     clock.value=t;
@@ -178,6 +178,7 @@ export function createFire(scene,ground,records){
     for(let i=0;i<list.length;i++){
       const p=list[i],seed=(p.seed*.61803398875)%1;
       if(p.building)p.y=roof(p.building,p.x,p.z,p.slot);
+      if(p.shown)p.shown.y=p.y;
       active.add(p.id);
       origin.setXYZW(i,p.x,p.y,p.z,p.width);
       source.setXYZW(i,p.amount,p.smoke,seed*FRAMES,.93+seed*.24);
