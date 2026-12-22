@@ -91,12 +91,14 @@ const SPECS = {
   shahizinda: { file: 'shahizinda', fit: 5.88 }, // Shah-i-Zinda (Tripo, retopologised by Chris)
   // Ark Citadel (Chris's Oasis Keep citadel, built and baked in Blender: tools/citadel/): the keep once upgraded (b.ark).
   // origin: centred on the walled square (the model's own origin), so the entrance ramp spills out to the front instead
-  // of pushing the fortress back off its plot. platform = the wall-walk (13 m of 24.9 m); walk = the wall-walk's
-  // distance from the centre in model metres, where the garrison stands (render.js). standard = where the lord's banner
-  // stands (the gate loggia's roof) and lamps = the two lamp posts at the foot of the stair, in model metres (x, [up,] z).
-  // fit 6.6 over the model's 76.7 m depth = 0.086 tiles a metre: the walled square spans ~5.9 of the 7x7 plot and the
-  // stair foot stops short of the campfire two tiles in front of the keep
-  arkkeep:   { file: 'citadel',   fit: 6.6, platform: 0.522, origin: true, walk: 24.6, standard: [-3.0, 19.35, 29.0], lamps: [[-5.3, 41.3], [5.3, 41.3]] }, // on the 7x7 plot it takes when upgraded
+  // of pushing the fortress back off its plot. platform = the wall-walk (28.6 m of 48.1 m). walk = the wall-walk's
+  // distance from the centre and gate = half the gate front left clear (towers and loggia), in model metres: the
+  // garrison stands at posts along the wall-walk (render.js). standard = where the lord's banner stands (the gate
+  // loggia's roof) and lamps = the two lamp posts at the foot of the stair, in model metres (x, [up,] z).
+  // fit 7.13 over the model's 82.9 m depth = 0.086 tiles a metre: the walled square spans ~5.9 of the 7x7 plot, the
+  // walls stand ~2.7 tiles high, and the stair foot ends short of the campfire, which moves out when the keep is
+  // upgraded (research.js moveCampfireForArk)
+  arkkeep:   { file: 'citadel',   fit: 7.13, platform: 0.595, origin: true, walk: 24.6, gate: 12.5, standard: [-3.0, 39.67, 29.0], lamps: [[-5.3, 47.5], [5.3, 47.5]] }, // on the 7x7 plot it takes when upgraded
   observatory: { file: 'observatory', fit: 3.92 }, // Original fallback for the purpose-built observatory
   kalyan:    { file: 'kalyan',    fit: 5.88 }, // Kalyan Minaret, Bukhara (Tripo)
   madrasa:   { file: 'madrasa',   fit: 7.84 }, // Mir-i-Arab Madrasa, Bukhara (Tripo)
@@ -372,6 +374,16 @@ export const WIND = uniform(0); // the cloth clock (render.js advances WIND.valu
 // Each building GLB carries a per-vertex _SWAY (tools/add-sway.mjs): banners, flags and awnings wave (refreshNodes)
 function clothShader(mat) { mat.userData.cloth = true; refreshNodes(mat); }
 
+// Posts along a square wall-walk (half-size W, model metres; the gate is on the +z side) in the order a garrison fills
+// them: the front wall either side of the gate first (nearest the gate first), then the side walls from the front back,
+// then the rear. Each post is [x, z, dir], dir facing out over the parapet (render convention: cos/sin in x/z).
+function wallPosts(W, gate, step = 4.4) {
+  const out = [], n = Math.max(1, Math.floor((2 * W) / step));
+  for (let x = gate + step / 2; x <= W - step / 2; x += step) out.push([x, W, Math.PI / 2], [-x, W, Math.PI / 2]);
+  for (let i = 0; i <= n; i++) { const z = W - (2 * W * i) / n; out.push([W, z, 0], [-W, z, Math.PI]); }
+  const rear = []; for (let x = 0; x <= W - step / 2; x += step) rear.push(...(x ? [[x, -W, -Math.PI / 2], [-x, -W, -Math.PI / 2]] : [[0, -W, -Math.PI / 2]]));
+  return out.concat(rear);
+}
 async function prepare(type, gltf) {
   const spec = SPECS[type];
   let mesh = null; const found = {}, partNames = new Set((spec.parts || []).map((p) => p.node)); gltf.scene.updateMatrixWorld(true);
@@ -432,6 +444,7 @@ async function prepare(type, gltf) {
   const model = models[type] = { geo, mat: [base, enemy], height, platform: spec.platform ? height * spec.platform : 0, walk: spec.walk ? spec.walk * sx : 0,
     standard: spec.standard ? [(spec.standard[0] - ctr.x) * sx, (spec.standard[1] - minY) * sy, (spec.standard[2] - ctr.z) * sz] : null,
     lamps: spec.lamps ? spec.lamps.map(([x, z]) => [(x - ctr.x) * sx, (z - ctr.z) * sz]) : null,
+    posts: spec.walk ? wallPosts(spec.walk, spec.gate || 0).map(([x, z, d]) => [(x - ctr.x) * sx, (z - ctr.z) * sz, d]) : null,
     parts, smoke, extent: Math.max(extent.x, extent.y, extent.z), floor: spec.floor, kerb: spec.kerb };
   if (geo.index && geo.index.count > 24000 && geo.attributes.uv) queueBuildingLods(type, model);
 }
