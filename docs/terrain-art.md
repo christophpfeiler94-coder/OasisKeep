@@ -87,3 +87,11 @@ The observatory's specular probe uses the same two HDR inputs. Run `node tools/b
 `src/dunes.js` describes the dunes of a map as crest lines across one prevailing wind, for the rules and the picture alike (see [the rules](rules.md#dunes)). `src/render-dunes.js` turns each crest line into its own strip of mesh, with vertices on the crest and separate normals for the windward slope and the slip face. The whole map takes 45,000 to 71,000 triangles in at most nine draw calls. The sand is the ground's own shader, so a dune's foot has no seam. It adds large wind ripples that fade out before they could shimmer, a smooth slip face with slide marks and coarser sand at its foot. The ripples of the flat desert follow the same wind.
 
 Sand smoking off the tall crests is one more transparent mesh. It is hidden on Low, at wide zoom, in rain and snow, and when weather effects are off. `node tools/shot-dunes.mjs` photographs the dunes in the real renderer.
+
+## Land cover and planting
+
+The tiles stay the rule; the picture is drawn from distances to them. `src/land-cover.js` reads the map into eight soft fields at half a tile: distance to the green, the rock, the iron and the water, then palm litter, gravel, trodden earth and richness of the grass. They are two more layers of the ground's relief texture, so they cost no extra binding and are filtered at a distance. The ground's shader breaks each border with two sizes of noise: meadow, a hem of dry grass and bare soil, silt of varying width at the water, scree round the rock, a rust stain over iron. Wind ripples stop where grass, stones or feet hold the sand.
+
+`src/planting.js` places everything that lies or grows on that ground: thickets on the margins of an oasis, in washes and in the lee of dunes, reeds in beds, boulders along the strike of their rock field and scree falling away from it. It depends on the map alone, so nothing moves when a house is built; the house only clears its own tile. Ways are worn from every house to its lord's keep and join up on the way.
+
+All of it is scenery. No rule, save or replay reads it (`tests/landscape.test.mjs`). `node tools/shot-landscape.mjs` photographs every map and the fixed spots.

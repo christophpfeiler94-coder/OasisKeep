@@ -517,6 +517,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const trod = terrain.reader.trodden;
       for (const p of wild.list) {
         const I = flora[p.kind], stone = WET[p.kind] !== undefined || STONE.has(p.kind); if (!I || occ[p.i] || p.kind === 'rock' && covered.has(p.i) || declined('props', DECLINE[p.kind] || p.kind)) continue;
+        if (cf && Math.hypot(p.x - cf.x - .5, p.z - cf.y - .5) < 2.7) continue;        // nor in the fire or among the people round it
         if (!stone && trod(p.x, p.z) > 0.3) continue;                                 // nothing grows where people walk
         I.put(I.next(), p.x, (t[p.i] === TERRAIN.SAND ? duneH(p.x, p.z) : 0) - p.sink, p.z, p.yaw, p.s, p.sy, p.s);
         if (WET[p.kind] && t[p.i] === TERRAIN.WATER) terrain.water.contact(p.x, p.z, p.s * WET[p.kind][0], WET[p.kind][1]);

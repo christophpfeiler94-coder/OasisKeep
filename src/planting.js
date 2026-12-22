@@ -33,7 +33,7 @@ export function plantings(map,cover){
       let wet=0,land=0;for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){const q=at(x+a,y+b);if(q===WATER)wet++;else if(q>=0)land++;}
       if(!land||!wet)continue;
       const bed=lumps(x/2.9,y/2.9,11),stones=lumps(x/2.3,y/2.3,12);
-      if(bed>.52){for(let j=0;j<(bed>.68?3:2);j++)put(h(10+j)<.55?'sedge0':'sedge1',.62+h(14+j)*.58,(.62+h(14+j)*.58)*(.85+.3*h(18+j)),{spread:.86});}
+      if(bed>.52){for(let j=0;j<(bed>.66?2:1);j++)put(h(10+j)<.55?'sedge0':'sedge1',.7+h(14+j)*.58,(.7+h(14+j)*.58)*(.85+.3*h(18+j)),{spread:.86});}
       else if(stones>.6)for(let j=0;j<1+(h(22)<.4);j++){const s=(j?.42:.7)+h(23+j)*.6;put('bank'+Math.min(2,Math.floor(h(26+j)*3)),s,s*(.7+.45*h(29+j)),{spread:.6});}
       if(bed>.4&&bed<.6&&h(32)<.42)put('lotus',.78+.38*h(33),undefined,{spread:.4,sink:-.027});
       continue;
@@ -42,14 +42,14 @@ export function plantings(map,cover){
     const cx=x+.5,cz=y+.5,wet=F.water(cx,cz);
     if(k===FERTILE||at(x+1,y)===WATER||at(x-1,y)===WATER||at(x,y+1)===WATER||at(x,y-1)===WATER){
       const thick=lumps(x/3.1,y/3.1,13)+Math.max(0,1.6+wet)*.12;
-      if(wet>-1.35&&lumps(x/2.9,y/2.9,11)>.56&&h(34)<.6)put(h(35)<.5?'sedge0':'sedge1',.55+h(36)*.35,undefined,{spread:.8});
+      if(wet>-1.35&&lumps(x/2.9,y/2.9,11)>.56&&h(34)<.38)put(h(35)<.5?'sedge0':'sedge1',.55+h(36)*.35,undefined,{spread:.8});
       if(thick>.56){for(let j=0;j<(thick>.74?2:1);j++){const s=.72+h(40+j)*.6;put(h(43+j)<.3?'grassstrip':'grass',s,s*(.7+.35*h(46+j)));}}
       continue;
     }
     if(dune&&dune[i]>20)continue;                              // nothing roots in moving sand
     const green=F.green(cx,cz),gravel=F.gravel(cx,cz),rock=F.rock(cx,cz);
     // dry grass hems the oasis
-    if(green>-2.2&&h(50)<.75*(1+green/2.2)*Math.max(0,lumps(x/3.3,y/3.3,15)-.28)*1.6){const s=.62+h(51)*.55;put('drygrass',s,s*(.75+h(52)*.4));}
+    if(green>-2.2&&h(50)<.58*(1+green/2.2)*Math.max(0,lumps(x/3.3,y/3.3,15)-.28)*1.6){const s=.62+h(51)*.55;put('drygrass',s,s*(.75+h(52)*.4));}
     // scree: dense against the rock, then single stones; shingle in the washes
     if(rock>-2.3){if(h(53)<.95+rock*.38)put('scree',.65+h(54)*.6+Math.max(0,1+rock)*.25,.7+h(55)*.5);if(rock>-1.3&&h(56)<.3){const s=.24+h(57)*.3;put('rock',s,s*(.6+h(58)*.4),{sink:.05});}}
     else if(gravel>.3&&h(53)<gravel*.34)put('scree',.55+h(54)*.45,.6+h(55)*.4);

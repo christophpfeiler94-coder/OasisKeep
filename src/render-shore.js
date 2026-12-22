@@ -71,7 +71,7 @@ export function createShore(scene,ChunkInst,textures,time,flora) {
     const rock=name.startsWith('bank');
     const material=rock?stone:name==='lotus'?lotus:reed;
     const mesh=flora[name]=new ChunkInst(scene,crafted(name),material,64,{cast:rock,receive:true});
-    mesh.setLod(crafted(name+'Far'),rock?19:25);
+    mesh.setLod(crafted(name+'Far'),rock?16:17);
   }
   // Scree and shingle: the same stone in handfuls. Too low to be worth a shadow of its own.
   const stones=([pos,col,idx])=>{
