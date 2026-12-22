@@ -187,6 +187,9 @@ const UNIT_SPECS = {
   // them. authored = placed by the file itself (feet at 0, the man 1.0 tall), so a long spear neither shrinks nor shifts him.
   // guard0 is the shield wall, knees bent behind a grounded shield (render.js)
   immortal: { file: 'immortal', height: 0.66, authored: true },
+  // the war drummer, built the same way (tools/drummer/): drum, straps and mallets are part of his frames. work0-7 is one bar of
+  // the march, a stroke on every second frame (render.js plays it on the simulation's own clock, DRUM.beat)
+  drummer: { file: 'drummer', height: 0.64, authored: true },
   // Meshy hakim (Chris rigged it): a field healer, no weapon; his heal is the charged spell cast (render plays it as his 'attack' set)
   // Tripo Sufi dervish (Claude rigged it in Blender with Mixamo bone names and four skirt bones; clips 'Walking' and 'Whirl'):
   // a carved staff planted beside him at rest and on the walk, raised in his right hand while he whirls (his heal, act = Whirl,
@@ -1083,8 +1086,8 @@ export function modelStats(){
 }
 let secondWave=Promise.resolve();
 // Units few battles see are not part of the start-up download. The renderer asks for them when a keep becomes the Ark Citadel,
-// or when it first meets one on the map (a rules file can grant them from the start): kind -> the unit drawn if the file fails
-const LATE_UNITS = { immortal: 'halberdier' };
+// (a barracks for the drummer), or when it first meets one on the map: kind -> the unit drawn if the file fails
+const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish' };
 const lateJobs = new Map(); let loadLate = null;
 export function wantUnit(kind) {
   if (!loadLate || units[kind] || !Object.hasOwn(LATE_UNITS, kind)) return lateJobs.get(kind);

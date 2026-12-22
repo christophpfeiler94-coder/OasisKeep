@@ -323,8 +323,13 @@ function recruitOne(state, ai, D) {
   // soldiers: a mix that counters the player's army, among what the weapon stock allows
   const w = counterWeights(state, ai.target, sight?.troops), options = [], likes = state.mission ? {} : traitOf(ai).w; for (const k in likes) if (w[k]) w[k] *= likes[k];
   if (drafted) for (const k of ['swordsman', 'archer', 'spearman', 'halberdier']) if (!declined('units', k) && affordable(res, UNITS[k].cost)) options.push([k, w[k]]);
+  // a drummer for every score of men, once there is a company to drum for
+  if (drafted && state.roster && !state.mission && soldiersHome >= 8 && !declined('units', 'drummer') && affordable(res, { gold: UNITS.drummer.cost.gold + 30 })) {
+    let n = 0; for (const id of home) if (state.units.get(id)?.kind === 'drummer') n++;
+    if (n < Math.min(3, 1 + Math.floor(soldiersHome / 20))) options.push(['drummer', 0.3]);
+  }
   // his royal guard, once his keep is the Ark: a core of a few, not the whole army
-  if (drafted && state.immortals && !state.mission && hasArk(state, ai.owner) && !declined('units', 'immortal') && affordable(res, { ...UNITS.immortal.cost, gold: UNITS.immortal.cost.gold + 40 })) {
+  if (drafted && state.roster && !state.mission && hasArk(state, ai.owner) && !declined('units', 'immortal') && affordable(res, { ...UNITS.immortal.cost, gold: UNITS.immortal.cost.gold + 40 })) {
     let n = 0; for (const id of home) if (state.units.get(id)?.kind === 'immortal') n++;
     if (n < 3 + 2 * ai.attacks && n < 12) options.push(['immortal', 0.45]);
   }
@@ -430,7 +435,7 @@ function checkRetreat(state, ai) {
 
 // ---------- attacking ----------
 export function attackTarget(state, ai = state.ai) { const D = getDifficulty(state, ai); return Math.min(D.cap-2, D.first + D.step * (ai ? ai.attacks : 0)); }
-const follower = (u) => UNITS[u.kind].siege || UNITS[u.kind].torch; // engines and torch-bearers go along but don't count as soldiers
+const follower = (u) => UNITS[u.kind].siege || UNITS[u.kind].torch || UNITS[u.kind].drum; // engines, torch-bearers and drummers go along but don't count as soldiers
 function soldierCount(state, ids) { let n = 0; for (const id of ids) { const u = state.units.get(id); if (u && !follower(u)) n++; } return n; }
 // from his siegeFrom-th attack on, a lord with a mercenary post buys a few slaves with torches for the march
 function torchBearers(state, ai, D) {

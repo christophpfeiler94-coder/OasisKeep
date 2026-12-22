@@ -138,6 +138,9 @@ export const UNITS = {
   // wicker shield and a long spear: he locks shields like a swordsman and breaks charges like a spearman. Dear, and not quick.
   // renewed: true = "the ten thousand", a fallen man's place is filled again (RENEW, military.js stepRenewals)
   immortal:  { label: 'Immortal', hp: 250, speed: 1.55, dmg: 28, range: 1.6, cd: 1.25, bdmg: 12, cost: { gold: 60, spears: 1, iron: 2 }, armor: 'heavy', shield: true, brace: true, ark: true, renewed: true },
+  // the war drummer (built in code, tools/drummer/): unarmed. While he stands and drums (drum: true, DRUM; military.js) every friendly
+  // soldier in earshot strikes harder and keeps his nerve
+  drummer:   { label: 'War Drummer', hp: 80,  speed: 2.0, dmg: 0,  range: 0,   cd: 1,   bdmg: 0,  cost: { gold: 45 }, drum: true, armor: 'light' },
   // cavalry from the Royal Stables (stables: true): Meshy horse and camel, ridden by an archer / a swordsman
   horsearcher: { label: 'Horse Archer', hp: 75,  speed: 3.6, dmg: 12, range: 6,   cd: 1.5, bdmg: 1,  cost: { gold: 30, bows: 1 }, ranged: true, skirmish: true, armor: 'light', stables: true, mounted: true },
   camelknight: { label: 'Camel Knight', hp: 225, speed: 2.9, dmg: 26, range: 1.4, cd: 1.2, bdmg: 12, cost: { gold: 48, swords: 1 }, armor: 'heavy', stables: true, mounted: true },
@@ -193,6 +196,10 @@ export const HEAL = { range: 4.5, amount: 13, targets: 4 }; // the hakim: per pu
 // braced against them (holding still, facing the charge: the charge breaks and the rider takes the pikes, x brace of their
 // damage); shield-bearers turn arrows that come at their front. Angles: flankA / rearA radians off the target's facing.
 export const COMBAT = { flank: 1.3, rear: 1.6, flankA: 1.15, rearA: 2.3, charge: 1.8, chargeRun: 2.5, brace: 1.5, shield: 0.7 };
+// The war drum: friendly soldiers within range (tiles) of a drummer who is beating it deal power more damage, and their courage
+// returns as beside a healer; several drums add nothing. He drums by himself, standing, while comrades in earshot fight or at
+// least troop of them march. beat: seconds between strokes, four to a bar; every drum in the land keeps the same time
+export const DRUM = { range: 6, power: 0.20, troop: 3, linger: 1.2, beat: 0.4 };
 export const DERVISH = { range: 5, amount: 6, ward: 0.15, wardT: 3 }; // per whirl (UNITS.dervish.cd): heal everyone in range, and they take 15% less damage for wardT s
 // catapults and trebuchets told to shoot at soldiers: damage at the centre of the splash, splash radius, closest range, scatter
 export const SIEGE_SHOT = { catapult: { dmg: 34, splash: 1.3, min: 2.5, miss: 0.8 }, trebuchet: { dmg: 55, splash: 1.6, min: 5, miss: 1.1 } };

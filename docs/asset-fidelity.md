@@ -216,6 +216,9 @@ quiver round its joints, and `pack.mjs` writes 16 pose frames which share
 one UV set. It prints the clearance of shaft, head, quiver, robe and
 shield in every pose. Only his eyes, hands and boots come from the
 halberdier. `_wcol.a = -3` marks metal painted in a unit's own atlas.
+The war drummer (`tools/drummer/make.sh`) uses the same method. Its build
+prints how far each mallet is from the skin in every frame: 0.001 of his
+height on the four strokes.
 `node tools/render-portrait.mjs immortal` redraws his portrait alone and
 `tools/shot-units.mjs` photographs units in the real renderer.
 

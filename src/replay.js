@@ -12,7 +12,7 @@ import { spectator, HZ, FORMAT, EDITION, MAX_ORDERS, MAX_TICKS, MAX_BYTES, clock
 const integer=(n,max=0xffffffff)=>Number.isInteger(n) && n>=0 && n<=max;
 export function originOf(input){
   const origin=setupFrom(input);
-  if(input.immortals===1)origin.immortals=1;
+  if(input.roster===1)origin.roster=1;
   return origin;
 }
 function setupFrom(input){
@@ -38,7 +38,7 @@ function setupFrom(input){
 
 function newBattle(o){
   const s=createBattle(o);
-  if(!o.immortals)delete s.immortals; // recorded before the rival lords had them
+  if(!o.roster)delete s.roster; // recorded before the rival lords had Immortals and drummers
   return s;
 }
 function createBattle(o){

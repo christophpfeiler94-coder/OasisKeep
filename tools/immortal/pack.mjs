@@ -1,4 +1,4 @@
-// build.py's GLB -> assets/models/immortal.js: KTX2 colour, quantized and meshopt-packed pose frames that share one UV set and
+// build.py's GLB -> assets/models/<unit>.js: KTX2 colour, quantized and meshopt-packed pose frames that share one UV set and
 // one triangle list. node tools/immortal/pack.mjs <in.glb> <out.js> [quality 1-255]
 // Needs: npm i --no-save ktx2-encoder @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions
 import { NodeIO } from '@gltf-transform/core';import { ALL_EXTENSIONS, EXTMeshoptCompression, KHRTextureBasisu } from '@gltf-transform/extensions';import { quantize } from '@gltf-transform/functions';

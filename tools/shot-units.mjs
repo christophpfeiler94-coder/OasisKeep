@@ -29,6 +29,9 @@ try{
     march:[(k,o)=>{for(let i=0;i<8;i++)put(k,i>>2,58.2+(i%4)*1.15,59.4+(i>>2)*1.6,.9,{anim:'walk'});},[60,60,7,.35,.5]],
     back:[(k,o)=>{[k,k,...o].forEach((q,i,a)=>put(q,i===1?1:0,60+(i-(a.length-1)/2)*.95,60,-1.5));},[60,59.7,5.4,0,.5]],
     wall:[(k,o)=>{for(let i=0;i<9;i++)put(k,0,57.6+i*.6,60.6,1.57,{form:'shield',cohesion:true});for(let i=0;i<9;i++)put(o[0]||k,1,57.6+i*.6,62.6,-1.57,{form:'shield',cohesion:true});},[60,60.9,7.4,.5,.5]],
+    drum:[(k,o)=>{app.state.time=30.4;const d=put(k,0,60,60.6,1.4,{anim:'work',drumming:true});put(k,1,63.4,60.9,1.75,{anim:'work',drumming:true});
+      for(let i=0;i<6;i++)put(o[0]||'swordsman',0,57+i*1.15,62.4,1.5,{anim:'attack',cd:.2*i});for(let i=0;i<5;i++)put(o[1]||'spearman',0,55.4+i*1.6,57.6,1.4);app.R.setSelection(new Set([d.id]),0);},[60,60.4,13,.1,.75]],
+    beat:[(k,o)=>{for(let i=0;i<5;i++)put(k,i%2,57.8+i*1.1,60,[1.5,1.2,1.9,-1.2,.6][i],{anim:'work',drumming:true});},[60,59.7,5.4,0,.42]],
   };
   for(const v of views){
     if(v==='panel'){
