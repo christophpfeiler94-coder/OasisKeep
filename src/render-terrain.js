@@ -1,6 +1,5 @@
 import { createMaterials } from './terrain-stream.js';
 import { terrainPattern } from './terrain-relief.js';
-import { heightGrid, elevation } from './elevation.js';
 import { normalWorldGeometry } from 'three/tsl';
 import { snowTint, drift as snowDrift } from './render-snow.js';
 import { TERRAIN_LAYERS } from './render-quality.js';
@@ -12,7 +11,7 @@ import { createFootprint } from './render-ground.js';
 // Sand is the base; grass, rock, shoreline mud, water bed, road and wadi are painted over it with
 // noise-broken soft edges so the tile grid never reads as a chessboard.
 import * as THREE from 'three';
-import { Fn, If, int, dFdx, dFdy, normalize, cameraViewMatrix, uniform, texture, positionWorld, normalWorld, cameraPosition, vec2, vec3, vec4, float, mat2, mix, smoothstep, dot, length, max, sin, cos } from 'three/tsl';
+import { attribute, Fn, If, int, dFdx, dFdy, normalize, cameraViewMatrix, uniform, texture, positionWorld, normalWorld, cameraPosition, vec2, vec3, vec4, float, mat2, mix, smoothstep, dot, length, max, sin, cos } from 'three/tsl';
 import { MAP_W, MAP_H, TERRAIN } from './defs.js';
 import { mapDef } from './maps.js';
 
@@ -131,9 +130,12 @@ export function createTerrain(scene) {
   const coats=[['wadi',edge(B.g)],['road',edge(B.r)],['grass',edge(A.r)],
     ['mud',edge(A.b)],['rock',edge(A.g)]];
   const sandW=coats.reduce((k,[,e])=>k.mul(e.oneMinus()),float(1)).mul(landW);
-  const ridge=tDune.sample(vec2(p.x.mul(.022).add(p.y.mul(.004)),p.y.mul(.046).sub(p.x.mul(.003))));
-  const ripplePhase=p.x.mul(12.4).add(p.y.mul(21.3)).add(sin(p.x.mul(4.2).sub(p.y.mul(1.7))).mul(.73))
-    .add(sin(p.x.mul(1.1).add(p.y.mul(.63))).mul(2.4)).add(ridge.r.mul(4.1));
+  // One prevailing wind per map (dunes.js) lays the swells, the ripples and the dunes alike.
+  const wind=uniform(new THREE.Vector2(.84,-.54));
+  const downwind=dot(p,wind),crosswind=p.y.mul(wind.x).sub(p.x.mul(wind.y));
+  const ridge=tDune.sample(vec2(crosswind.mul(.022),downwind.mul(.046)));
+  const ripplePhase=downwind.mul(24.6).add(sin(crosswind.mul(4.5)).mul(.73))
+    .add(sin(crosswind.mul(1.2).add(downwind.mul(.4))).mul(2.4)).add(ridge.r.mul(4.1));
   const fine=smoothstep(.016,.073,max(length(dFdx(p)),length(dFdy(p)))).oneMinus().mul(uDetail);
   const windward=smoothstep(.25,.78,ridge.r).mul(fine);
   const ripple=sin(ripplePhase).mul(.73).add(sin(ripplePhase.mul(2)).mul(.27)).mul(windward);
@@ -196,9 +198,10 @@ export function createTerrain(scene) {
   // This keeps the shadowed shader within WebGL 2's 16-sampler minimum.
   const surface=pattern.paint(uv=>materials.props(int(layer.x),uv),layer.y,relief,clover);
   const mapN=surface.rg.sub(128/255).mul(.94);
-  const swells=ridge.gb.sub(.5).mul(vec2(-.21,-.37));
+  const lean=ridge.gb.sub(.5).mul(vec2(-.21,-.37));
+  const swells=wind.mul(lean.y).add(vec2(wind.y.negate(),wind.x).mul(lean.x));
   const engraving=detail.gb.sub(.5).mul(fine).mul(-.14);
-  const crest=cos(ripplePhase).mul(windward).mul(vec2(-.033,-.055));
+  const crest=wind.mul(cos(ripplePhase).mul(windward).mul(-.064));
   const slope=mix(mapN.mul(blend).add(swells.add(engraving).add(crest).mul(sandW)).mul(uDetail),rings,pool);
   const mat=new THREE.MeshStandardNodeMaterial({roughness:.89});
   const {sky,bounce}=localLight();
@@ -231,11 +234,54 @@ export function createTerrain(scene) {
   })();
   plain.emissiveNode=lamplight().mul(.68);
 
-  // The foot of a dune meets exactly the same world-space sand pattern.
-  const duneMat=new THREE.MeshStandardNodeMaterial({roughness:.9});
-  duneMat.colorNode=snowTint(sandColour,powder,detail.r).mul(nm.mul(.24).add(.88)).mul(rainAmount.mul(.18).oneMinus());
-  duneMat.emissiveNode=duneMat.colorNode.rgb.mul(float(1).sub(normalWorld.y)).mul(vec3(1.04,.97,.88))
-    .mul(daylight.mul(.85).add(.15));
+  // Dunes (render-dunes.js): the same sand in the same places, so the foot runs into the ground without a seam. On top of
+  // it: large wind ripples up the windward slope, a smooth slip face with tongues where the sand has slid, coarser and
+  // darker sand in the hollows. dune = height, 1 on the slip face, how far down that face, height of the crest above.
+  const dune=attribute('dune','vec4');
+  const deep=smoothstep(.02,.34,dune.x),slip=dune.y.mul(smoothstep(.12,.5,dune.w)).mul(smoothstep(.01,.09,dune.x));
+  const pixel=max(length(dFdx(p)),length(dFdy(p)));
+  const swellFade=smoothstep(.035,.11,pixel).oneMinus().mul(uDetail);
+  const swellPhase=downwind.mul(11.3).add(sin(crosswind.mul(1.31).add(downwind.mul(.4))).mul(1.5))
+    .add(sin(crosswind.mul(.47).sub(downwind.mul(.21))).mul(2.2)).add(n2.mul(2.3));
+  const rippled=deep.mul(dune.y.oneMinus()).mul(n1.mul(.75).add(.5));
+  const swellSlope=cos(swellPhase).add(cos(swellPhase.mul(2).add(.8)).mul(.34)).mul(rippled).mul(swellFade);
+  const swellTone=sin(swellPhase).mul(rippled).mul(swellFade);
+  // tongues: each runs down from the crest and stops where the noise along the crest says
+  const lane=tNoise.sample(vec2(crosswind.mul(.021),.37)),reach=lane.r.mul(.9).add(tNoise.sample(vec2(crosswind.mul(.083),.71)).g.mul(.35)).sub(.12);
+  const lip=reach.sub(dune.z);
+  const tongue=smoothstep(-.03,.05,lip).mul(slip).mul(swellFade);
+  const rill=tNoise.sample(vec2(crosswind.mul(.31),downwind.mul(.024))).b.sub(.5).mul(slip).mul(swellFade);
+  const crease=smoothstep(.09,0,lip.abs()).mul(slip).mul(swellFade);
+  const duneSand=Fn(()=>{
+    const c=sandColour.mul(ripple.mul(deep).mul(.05).add(1)).toVar();
+    c.mulAssign(swellTone.mul(.052).add(1));
+    c.mulAssign(deep.mul(smoothstep(.1,1.5,dune.x)).mul(.075).add(1));                 // clean blown sand up high
+    c.mulAssign(slip.mul(dune.z).mul(.1).oneMinus());                                   // coarse grains gather at the foot
+    c.mulAssign(tongue.mul(.045).add(rill.mul(.13)).sub(crease.mul(.085)).add(1));
+    c.assign(snowTint(c,powder,detail.r));
+    c.mulAssign(float(1).sub(trace.x.mul(powder.mul(.108).add(.18))).add(trace.y.mul(.087)));
+    c.assign(footprint.shade(c,suv,n,float(1)));
+    return vec4(c.mul(nm.mul(.24).add(.88)).mul(groundWetness.mul(.22).oneMinus()),1);
+  });
+  const duneFull=new THREE.MeshStandardNodeMaterial({roughness:.89});
+  duneFull.colorNode=duneSand();
+  duneFull.emissiveNode=lamplight().mul(.68).add(bounce.mul(vec3(.31,.22,.13)))
+    .add(duneSand().rgb.mul(normalWorldGeometry.y.oneMinus()).mul(vec3(.2,.21,.25)).mul(daylight.mul(.85).add(.15)));
+  const face=mapN.mul(slip.mul(.6).oneMinus()).add(swells.mul(deep.mul(.6).oneMinus())).add(engraving).add(crest.mul(slip.oneMinus())
+    .mul(deep.mul(.9).add(1))).mul(uDetail)
+    .add(wind.mul(swellSlope.mul(-.17))).add(vec2(wind.y.negate(),wind.x).mul(rill.mul(.62))).add(wind.mul(crease.mul(.16)))
+    .mul(powder.mul(.6).oneMinus()).add(trace.zw.mul(.235));
+  duneFull.normalNode=normalize(cameraViewMatrix.mul(vec4(normalWorldGeometry.add(vec3(face.x,0,face.y)),0)).xyz);
+  duneFull.roughnessNode=mix(surface.b.mul(.48).add(.49),float(.45),groundWetness.mul(.6));
+  duneFull.aoNode=surface.a.mul(.65).add(.35).mul(sky).mul(slip.mul(dune.z).mul(.22).oneMinus());
+  const dunePlain=new THREE.MeshLambertNodeMaterial();
+  dunePlain.colorNode=Fn(()=>{
+    const c=T.sand.sample(p.div(uvScale.sand).add(n2.sub(.5).mul(.028))).rgb.mul(ridge.r.mul(.19).add(.92)).toVar();
+    c.mulAssign(slip.mul(dune.z).mul(.1).oneMinus());
+    const frost=snowDrift(n,ridge.r,n2,B.r,float(0));
+    return vec4(footprint.shade(snowTint(c,frost,n2),suv,n,float(1)).mul(n1.mul(.18).add(nm.mul(.18)).add(.82)).mul(groundWetness.mul(.25).oneMinus()),1);
+  })();
+  dunePlain.emissiveNode=lamplight().mul(.68);
   const soilMat=new THREE.MeshStandardNodeMaterial();
   const soil=pattern.paint(uv=>materials.props('farm',uv),uvScale.farm);
   const furrow=p.y.mul(Math.PI*16).add(detail.r.mul(.9));
@@ -245,7 +291,7 @@ export function createTerrain(scene) {
   soilMat.roughnessNode=soil.b.mul(.6).add(.22);
   soilMat.aoNode=soil.a;
 
-  const geo = new THREE.PlaneGeometry(MAP_W, MAP_H, MAP_W, MAP_H); geo.rotateX(-Math.PI / 2); geo.translate(MAP_W / 2, 0, MAP_H / 2);
+  const geo = new THREE.PlaneGeometry(MAP_W, MAP_H, 16, 16); geo.rotateX(-Math.PI / 2); geo.translate(MAP_W / 2, 0, MAP_H / 2);
   const ground = new THREE.Mesh(geo, mat); ground.receiveShadow = true; scene.add(ground);
 
   // ---------- the diorama around the map ----------
@@ -366,21 +412,9 @@ export function createTerrain(scene) {
     splats.needsUpdate=true; water.track(a);
   }
 
-  let grid=null,gradeVersion=-1;
-  const gradeAt=(x,z)=>elevation(grid,x,z);
-  function grade(state){
-    if(gradeVersion===state.navVersion || (!grid && !state.map.rise))return;
-    gradeVersion=state.navVersion;
-    grid=heightGrid(state.map);
-    const pos=geo.attributes.position;
-    for(let i=0;i<pos.count;i++)pos.setY(i,grid?grid[i]:0);
-    pos.needsUpdate=true;
-    geo.computeVertexNormals();geo.computeBoundingSphere();
+  function shape() {
+    water.reset();fieldKey='';
   }
-  function shape(state) {
-    water.reset();fieldKey='';gradeVersion=-1;grade(state);
-  }
-
 
   async function load(baseUrl='../assets/terrain/') {
     loadDiorama(baseUrl);
@@ -398,7 +432,9 @@ export function createTerrain(scene) {
     }
     materials.stream(cam,height,low,ultra,splatA,splatB,now);
   }
-  return { water, materials, soilMat, stream, footprint, ground, skirt, dio, cliff, duneMat, paint, paintCanals, shape, grade, gradeAt, load,
+  return { water, materials, soilMat, stream, footprint, ground, skirt, dio, cliff, paint, paintCanals, shape, load,
+    get duneMat(){return ground.material===mat?duneFull:dunePlain;},
+    setWind(x,y){wind.value.set(x,y);},noise:uv=>tNoise.sample(uv),time:uTime,
     setTime(t){uTime.value=t;},setDetail(on,parallax=on){
       ground.material=on?mat:plain;
       water.setDetail(on);

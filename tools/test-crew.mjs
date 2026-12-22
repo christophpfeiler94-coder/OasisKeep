@@ -55,7 +55,7 @@ try{
     }
     app.start();
     s.units.clear();s.buildings.clear();s.map.occ.fill(0);
-    s.map.terrain.fill(TERRAIN.SAND);s.map.trees.fill(0);s.map.ore.fill(0);delete s.map.rise;
+    s.map.terrain.fill(TERRAIN.SAND);s.map.trees.fill(0);s.map.ore.fill(0);delete s.map.rise;delete s.map.dune;
     s.navVersion++;s.mapVersion++;s.time=30;
     // Keep procedural dunes away from the test actors.
     Object.assign(s.lords[0],{x:60,y:50});

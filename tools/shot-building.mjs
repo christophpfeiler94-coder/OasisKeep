@@ -14,7 +14,7 @@ try{
   await page.evaluate(async()=>{
     const {app}=window,s=app.state,R=app.R;const {TERRAIN}=await import('./src/defs.js');
     window.core=await import('./src/core.js');app.start();
-    s.units.clear();s.buildings.clear();s.map.occ.fill(0);s.map.terrain.fill(TERRAIN.SAND);s.map.trees.fill(0);s.map.ore.fill(0);delete s.map.rise;
+    s.units.clear();s.buildings.clear();s.map.occ.fill(0);s.map.terrain.fill(TERRAIN.SAND);s.map.trees.fill(0);s.map.ore.fill(0);delete s.map.rise;delete s.map.dune;
     s.navVersion++;s.mapVersion++;s.time=30;s.fires=[];
     R.setProfile('High');R.setResolution('native');R.setShadows('on');
     const c=R._dbg.renderer.domElement;document.body.replaceChildren(c);Object.assign(c.style,{position:'fixed',inset:'0'});

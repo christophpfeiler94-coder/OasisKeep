@@ -417,13 +417,13 @@ function siteNear(s, type) {
   }
   return null;
 }
-export function createMissionGame(m,{replay=false,all=unlockAll()}={}) {
+export function createMissionGame(m,{replay=false,all=unlockAll(),dunes}={}) {
   if(!replay)selectCampaign(campaignOf(m).id);
   applyNames(m);
   const diffs = m.lords.map((_, i) => registerAI(m, i));
   const teams = [0, ...m.lords.map((L) => (L.ally ? 0 : 1))];
   const names = [null, ...m.lords.map((L) => L.name)];
-  const s = newGame(m.seed, diffs, { map: m.map, teams, names });
+  const s = newGame(m.seed, diffs, { map: m.map, teams, names, dunes });
   s.colors = m.lords.some((L) => L.color) ? [null, ...m.lords.map((L) => L.color || null)] : null;
   m.lords.forEach((L, i) => { const ai = s.ais[i + 1]; if (!ai) return; if (L.hold) ai.hold = true; if (L.focus !== undefined) ai.focus = L.focus; if (L.build || L.army) prebuild(s, i + 1, L.build, L.army); if (L.keepHp) { const k = s.buildings.get(s.keepId[i + 1]); if (k) { k.hp = k.maxHp = L.keepHp; } } });
   const st = m.start || {};

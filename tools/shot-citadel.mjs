@@ -19,7 +19,7 @@ try{
     const {TERRAIN,MAP_W}=await import('./src/defs.js');
     app.start();
     s.units.clear();s.buildings.clear();s.map.occ.fill(0);
-    s.map.terrain.fill(TERRAIN.SAND);s.map.trees.fill(0);s.map.ore.fill(0);delete s.map.rise;
+    s.map.terrain.fill(TERRAIN.SAND);s.map.trees.fill(0);s.map.ore.fill(0);delete s.map.rise;delete s.map.dune;
     s.navVersion++;s.mapVersion++;s.time=0;
     s.lords[0].house='samanid'; s.lords[0].x=60; s.lords[0].y=50; s.keepId[0]=0; const k=placeBuilding(s,'keep',60,50,0,{free:true}); s.keepId[0]=k.id; s.campfire={x:61,y:55}; s.fires=[s.campfire]; const {upgradeKeep}=await import('./src/research.js'); const {spawnUnit}=await import('./src/core.js'); if(s.allow)s.allow.add('ark'); Object.assign(s.res,{stone:9999,wood:9999,gold:99999}); const up=upgradeKeep(s,0); if(up&&up.ok===false)throw new Error(up.reason); for(let i=0;i<(+window.__archers||14);i++){const u=spawnUnit(s,'archer',0,k.x+3+(i%3)*.3,k.y+3+(i/3|0)*.2); u.tw=k.id;}
     placeBuilding(s,'watchtower',52,52,0,{free:true});

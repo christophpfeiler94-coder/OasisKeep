@@ -1,7 +1,8 @@
 import { routeSketch, paintRoute } from './ui-waypoints.js';
 import { BUILDINGS, MAP_W, MAP_H, PLAYER } from './defs.js';
 import { lordColor, idx } from './core.js';
-import { LAYERS, tacticalField, terrainColors, oreColor, mapPoint, paintField } from './atlas.js';
+import { LAYERS, tacticalField, tileColor, mapPoint, paintField } from './atlas.js';
+import { duneBody } from './dunes.js';
 
 const $=id=>document.getElementById(id);
 const keys=Object.keys(LAYERS);
@@ -27,7 +28,7 @@ function sectorGrid(ctx,size,pixel) {
   ctx.restore();
 }
 const instructions={
-  terrain:'Drag to travel. Diamonds mark the keeps.',
+  terrain:'Drag to travel. Diamonds mark the keeps, shaded ridges are dunes.',
   pressure:'Wells feed nearby homes. Extend their reach with aqueducts.',
   roads:'Lay continuous roads to a keep, store or market.',
   farm:'Wet canals gradually turn nearby sand into fertile land.',
@@ -57,7 +58,7 @@ export function createMap(app) {
       detail=value+'% pressure';
     }
     if(layer==='homes' && own && b.quality!=null) detail+=' · '+b.quality+'/100';
-    const name=b?BUILDINGS[b.type].label:s.map.ore?.[i]?'Iron ore':tiles[s.map.terrain[i]];
+    const name=b?BUILDINGS[b.type].label:s.map.ore?.[i]?'Iron ore':duneBody(s.map,i)?'Dune · slow to climb, no building':tiles[s.map.terrain[i]];
     const sector=letter(Math.floor(8*x/MAP_W))+(1+Math.floor(8*y/MAP_H));
     readout.textContent=[sector,x+', '+y,name,detail].filter(Boolean).join('  ·  ');
   }
@@ -67,9 +68,8 @@ export function createMap(app) {
     const remake=s!==state || rev!==s.mapVersion;
     if(remake) {
       rev=s.mapVersion; state=s;
-      const t=s.map.terrain, ore=s.map.ore;
-      for(let i=0;i<t.length;i++) {
-        base.fillStyle=ore?.[i]?oreColor:terrainColors[t[i]]||terrainColors[0];
+      for(let i=0;i<MAP_W*MAP_H;i++) {
+        base.fillStyle=tileColor(s.map,i);
         base.fillRect(i%MAP_W,Math.floor(i/MAP_W),1,1);
       }
     }

@@ -5,7 +5,7 @@ import { newGame } from '../src/game.js';
 import { findPath } from '../src/core.js';
 
 test('320 recorded routes keep the same tiles, order and tie breaks with the pooled A* heap',()=>{
-  const s=newGame(323,'normal');
+  const s=newGame(323,'normal',{dunes:false});
   const paths=Array.from({length:320},(_,i)=>findPath(s,(i*37)%120+4,(i*113)%119+4,
     (i*41)%126+1,(i*19)%120+3,{owner:i%2,climb:i%5>1,adjacent:i%4===0,breach:i%3===0,
       building:i%7?null:s.buildings.get(s.keepId[i%2?0:1])}));

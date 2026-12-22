@@ -86,7 +86,7 @@ export function rankAttack(ai){
 // Keys use the exact integer tiles passed into A*, including approach side,
 // legal access and whether destroying a blocking building is allowed.
 export function routeKey(q){
-  return [q.owner,q.sx,q.sy,q.tx,q.ty,q.id,+q.climb,+q.adjacent,+q.breach].join('/');
+  return [q.owner,q.sx,q.sy,q.tx,q.ty,q.id,+q.climb,+q.adjacent,+q.breach,q.gait||0].join('/');
 }
 export function navRevision(s){
   // Catch a truce expiring between diplomacy ticks, and a dock whose crew
@@ -107,7 +107,7 @@ export function navSnapshot(s){
     if(dock && s.units.has(dock.id))units.add(dock.id);
   }
   // Structured clone copies these on postMessage. Never transfer live map buffers.
-  return {map:{terrain:s.map.terrain,occ:s.map.occ},team:s.team,cease:s.cease,time:s.time,
+  return {map:{terrain:s.map.terrain,occ:s.map.occ,dune:s.map.dune},team:s.team,cease:s.cease,time:s.time,
     buildings,units,mil:{assault:s.mil.assault}};
 }
 export function solveBatch(world,{generation,routes,regions,plans}){
@@ -116,7 +116,7 @@ export function solveBatch(world,{generation,routes,regions,plans}){
     const building=q.id?world.buildings.get(q.id):undefined;
     if(q.id&&!building)continue;
     const solve=breach=>findPath(world,q.sx,q.sy,q.tx,q.ty,{owner:q.owner,climb:q.climb,
-      adjacent:q.adjacent,building,breach});
+      adjacent:q.adjacent,building,breach,gait:q.gait});
     const result=solve(q.breach);
     paths.push([routeKey(q),result]);
     if(building && !result && !q.breach)paths.push([routeKey({...q,breach:true}),solve(true)]);

@@ -13,7 +13,7 @@ import { loadInlay } from './render-workshop.js';
 import { bridgeLevel,span,approach } from './crossing.js';
 import { whirlAngle } from './dervish.js';
 import { armour } from './armour.js';
-import { groundFrame, footCode, wheelAngles, duneHeight, seatAt } from './grounding.js';
+import { groundFrame, footCode, wheelAngles, seatAt } from './grounding.js';
 import { crests, standards } from './regalia.js';
 import { focusOf } from './flight.js';
 import { photographer } from './render-photo.js';
@@ -52,6 +52,8 @@ import { SunCascades } from './cascades.js';
 import { createShore } from './render-shore.js';
 import { gpuMeter, distribution } from './frame-metrics.js';
 import { createTerrain } from './render-terrain.js';
+import { createDunes } from './render-dunes.js';
+import { world } from './dunes.js';
 import { weatherFx } from './fxprefs.js';
 import { createVFX } from './render-vfx.js';
 import { createFire } from './render-fire.js';
@@ -357,8 +359,8 @@ export function createRenderer(canvas,forceWebGL=false) {
       } else if (cell < 0.07 && h3 < 0.45 * fade) { // a boulder field
         if (flora.rock) { const s = 0.7 + h2 * 0.7, I = flora.rock; I.put(I.next(), x + 0.5, -0.05, y + 0.5, h1 * 6.283, s, s * (0.6 + h2 * 0.7), s); }
       } else if (h3 > 1 - 0.05 * fade && !declined('props', 'shrub')) {
-        if (flora.scrubpatch && h1 < 0.4) { const s = 0.75 + h2 * 0.4, I = flora.scrubpatch; I.put(I.next(), x + 0.5, 0, y + 0.5, h2 * 6.283, s, s * (0.85 + h1 * 0.4), s); }
-        else if (flora.shrub) { const s = 0.7 + h1 * 0.6, I = flora.shrub; I.put(I.next(), x + 0.25 + h2 * 0.5, 0, y + 0.25 + h1 * 0.5, h2 * 6.283, s, s, s); }
+        if (flora.scrubpatch && h1 < 0.4) { const s = 0.75 + h2 * 0.4, I = flora.scrubpatch; I.put(I.next(), x + 0.5, sand, y + 0.5, h2 * 6.283, s, s * (0.85 + h1 * 0.4), s); }
+        else if (flora.shrub) { const s = 0.7 + h1 * 0.6, I = flora.shrub; I.put(I.next(), x + 0.25 + h2 * 0.5, sand && duneH(x + 0.25 + h2 * 0.5, y + 0.25 + h1 * 0.5), y + 0.25 + h1 * 0.5, h2 * 6.283, s, s, s); }
       } else if (cell > 0.3 && cell < 0.36 && h3 > 0.5 && h3 < 0.5 + 0.012 * fade) { // a dead tree or old bones out in the open desert
         desertRelic(x + 0.5, y + 0.5, h1, h2);
       } else if (flora.deadpalm && cell > 0.8 && h3 > 0.3 && h3 < 0.06 * fade + 0.3) { // a fallen palm among the outer groves
@@ -389,38 +391,15 @@ export function createRenderer(canvas,forceWebGL=false) {
     [['ruinpillar', -1.7, -0.6, 0, 1], ['ruinpillar', -0.5, -0.7, 1.6, 0.92], ['ruinpillar', 0.75, -0.6, 3.1, 1.04], ['ruinfallen', 0.5, 0.9, 1.1, 1], ['ruinwall', -1.5, 1, 0.2, 1]],
     [['ruinstairs', 0, 0, 0, 1.15], ['ruinwall', -1.4, -0.9, 0, 1.1], ['ruinwall', 1.4, -0.9, -Math.PI / 2, 1.1], ['ruinpillar', -1.1, 1.1, 0.8, 0.9], ['ruinfallen', 1.3, 1.2, 2.2, 0.9]],
   ];
-  let sceneryFor = null, ruinSites = [], cliffSites = [], duneSites = []; const onDune = new Set(); // tiles under a standing dune: no grass or scrub poking through
-  const DHR = 4, duneHF = new Float32Array(MAP_W * DHR * MAP_H * DHR); // the dunes' height, 4 samples a tile: units walk over them (drawing only)
-  const duneH = (x,y) => Math.max(duneHeight(duneHF,MAP_W,MAP_H,x,y,DHR),terrain.gradeAt(x,y));
-  // Dunes, sculpted here: a sand ridge across the wind with a long gentle windward slope, a sharp crest and a short steep
-  // slip face on the lee; a crescent's horns trail downwind. The rim runs out to nothing, so the foot meets the ground.
-  // [half length, half breadth, height, horn bend] in tiles; the footprint test in planScenery uses the first two
-  const DUNE = { dune: [3.2, 2.4, 1.15, 0.45], dune2: [4.4, 2.0, 0.9, 0.12], dune3: [1.9, 1.6, 0.62, 0.3] };
-  const DUNE_SEED = { dune: 1, dune2: 3.7, dune3: 6.4 };
-  // height of a dune at (u, v), both -1..1 along its length and across it, as a share of its full height
-  function duneProfile([, , , bend], seed, u, v) {
-    const wob = (x) => Math.sin(x * 5.1 + seed) * 0.5 + Math.sin(x * 11.7 + seed * 2.3) * 0.25;
-    const vc = 0.4 + bend * u * u * 0.45 + wob(u) * 0.04; // the crest line, bent downwind at the ends
-    const amp = Math.pow(Math.max(0, 1 - u * u), 1.25) * (1 + wob(u * 0.7 + 1.3) * 0.12);
-    if (v < vc) { const t = (v + 1) / (vc + 1); return amp * (0.5 * t * t * (3 - 2 * t) + 0.5 * Math.pow(t, 1.3)); } // windward: a long rise to a sharp crest
-    const t = (v - vc) / (1 - vc); return amp * Math.pow(1 - t, 1.25) * (1 - 0.25 * t * (1 - t)); // lee: a short, straight slip face
-  }
-  function duneGeometry(D, seed) {
-    const [hl, hb, H] = D, NX = 48, NZ = 30, pos = new Float32Array((NX + 1) * (NZ + 1) * 3), idx = [];
-    for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
-      const u = -1 + 2 * i / NX, v = -1 + 2 * j / NZ, k = (j * (NX + 1) + i) * 3;
-      pos[k] = u * hl; pos[k + 1] = H * duneProfile(D, seed, u, v); pos[k + 2] = v * hb;
-    }
-    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere(); return g;
-  }
+  let sceneryFor = null, ruinSites = [], cliffSites = [];
+  const dunes = createDunes(scene, terrain), duneH = dunes.height; // the dunes (dunes.js): their mesh, and the height underfoot
   function planScenery(state) {
-    const t = state.map.terrain, ore = state.map.ore; sceneryFor = state.map; ruinSites = []; cliffSites = []; duneSites = [];
+    const t = state.map.terrain, ore = state.map.ore; sceneryFor = state.map; ruinSites = []; cliffSites = [];
     const at = (x, y) => (x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? t[y * MAP_W + x] : -1), C = 17;
     for (let cy = 0; cy * C < MAP_H; cy++) for (let cx = 0; cx * C < MAP_W; cx++) for (let k = 0; k < 7; k++) {
       const x = cx * C + Math.floor(hash(cx * 7 + k * 31 + 3, cy * 11 + 5) * C), y = cy * C + Math.floor(hash(cy * 13 + k * 17 + 9, cx * 5 + 2) * C);
       let ok = (state.lords || []).every((l) => Math.hypot(l.x - x, l.y - y) > 12);
-      for (let dy = -3; ok && dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (at(x + dx, y + dy) !== TERRAIN.SAND || state.map.rise?.[(y+dy)*MAP_W+x+dx]) { ok = false; break; }
+      for (let dy = -3; ok && dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (at(x + dx, y + dy) !== TERRAIN.SAND || duneH(x + dx + .5, y + dy + .5) > .03) { ok = false; break; }
       if (!ok || ruinSites.some((r) => Math.hypot(r.x - x, r.y - y) < 12)) continue;
       const h = hash(x + 5, y + 8); ruinSites.push({ x: x + 0.5, y: y + 0.5, kind: Math.floor(h * 2.999), yaw: hash(y + 2, x + 6) * 6.283 }); break;
     }
@@ -438,22 +417,6 @@ export function createRenderer(canvas,forceWebGL=false) {
       const run = (ax, ay) => { let n = 0; for (const s of [1, -1]) for (let k = 2; k < 6 && at(x + ax * k * s, y + ay * k * s) === TERRAIN.ROCK; k++) n++; return n; };
       cliffSites.push({ x: x + 0.5, y: y + 0.5, tiles, along: run(1, 0) >= run(0, 1) ? 0 : Math.PI / 2, h: hash(x + 21, y + 33) });
     }
-    // dunes: open sand only, clear of the lords' homes, the ruins and anything wet or green; all laid along one wind
-    const wind = 2.16 + (hash(MAP_W + 3, MAP_H + 7) - 0.5) * 0.4, D = 13; // the windward slopes face the sun (see applyCamera), the slip faces lie in shade
-    for (let cy = 0; cy * D < MAP_H; cy++) for (let cx = 0; cx * D < MAP_W; cx++) for (let k = 0, got = 0; k < 6 && got < 2; k++) {
-      const x = cx * D + Math.floor(hash(cx * 19 + k * 7 + 41, cy * 3 + 77) * D), y = cy * D + Math.floor(hash(cy * 23 + k * 11 + 13, cx * 29 + 4) * D);
-      const h = hash(x + 61, y + 19), kind = h < 0.45 ? 'dune' : h < 0.75 ? 'dune2' : 'dune3', sc = 0.85 + hash(y + 3, x + 71) * 0.4;
-      const yaw = wind + (hash(x + 9, y + 99) - 0.5) * 0.45, [hl, hb] = DUNE[kind], c = Math.cos(yaw), s = Math.sin(yaw);
-      if ((state.lords || []).some((l) => Math.hypot(l.x - x, l.y - y) < 13) || ruinSites.some((r) => Math.hypot(r.x - x, r.y - y) < 7) || duneSites.some((d) => Math.hypot(d.x - x, d.y - y) < 5.5)) continue;
-      const tiles = []; let ok = true;
-      for (let dy = -5; ok && dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) {
-        const u = (dx * c - dy * s) / (hl * sc + 0.9), v = (dx * s + dy * c) / (hb * sc + 0.9); if (u * u + v * v > 1) continue; // the footprint plus a tile of sand round it
-        const q = at(x + dx, y + dy); if (q !== TERRAIN.SAND || state.map.rise?.[(y+dy)*MAP_W+x+dx] || ore && ore[(y + dy) * MAP_W + x + dx]) { ok = false; break; }
-        if ((dx * c - dy * s) ** 2 / (hl * sc) ** 2 + (dx * s + dy * c) ** 2 / (hb * sc) ** 2 <= 1) tiles.push((y + dy) * MAP_W + x + dx);
-      }
-      if (!ok || !tiles.length) continue;
-      duneSites.push({ x: x + 0.5, y: y + 0.5, kind, yaw, sc, rise: 0.8 + hash(x + 5, y + 55) * 0.4, tiles }); got++;
-    }
   }
   const GOODS_SETS = [ // [prop, dx, dz, y, yaw, scale] round a spot beside the building
     [['bzrug', 0, 0, 0.004, 0, 1], ['bzpot', -0.2, -0.08, 0.02, 0, 0.9], ['bzbasket', 0.04, 0.06, 0.02, 1, 1], ['bzlamp', 0.24, -0.08, 0.02, 0, 0.8]],
@@ -468,18 +431,6 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const r of ruinSites) {
       const c = Math.cos(r.yaw), s = Math.sin(r.yaw);
       for (const [n, dx, dz, yaw, k] of RUINS[r.kind]) { const x = r.x + dx * c + dz * s, z = r.y - dx * s + dz * c; if (free(Math.floor(x), Math.floor(z))) put(n, x, -0.04, z, r.yaw + yaw, k); }
-    }
-    onDune.clear(); duneHF.fill(0);
-    for (const d of duneSites) if (flora[d.kind] && d.tiles.every((i) => !occ[i])) for (const i of d.tiles) onDune.add(i);
-    for (const d of duneSites) if (d.tiles.every((i) => !occ[i])) {
-      put(d.kind, d.x, -0.015, d.y, d.yaw, d.sc, d.sc * d.rise, d.sc);
-      if (!flora[d.kind]) continue;
-      const D = DUNE[d.kind], [hl, hb, H] = D, c = Math.cos(d.yaw), sn = Math.sin(d.yaw), r = Math.hypot(hl, hb) * d.sc;
-      for (let gy = Math.max(0, Math.floor((d.y - r) * DHR)); gy <= Math.min(MAP_H * DHR - 1, Math.ceil((d.y + r) * DHR)); gy++) for (let gx = Math.max(0, Math.floor((d.x - r) * DHR)); gx <= Math.min(MAP_W * DHR - 1, Math.ceil((d.x + r) * DHR)); gx++) {
-        const wx = (gx + 0.5) / DHR - d.x, wz = (gy + 0.5) / DHR - d.y, u = (c * wx - sn * wz) / (hl * d.sc), v = (sn * wx + c * wz) / (hb * d.sc);
-        if (u <= -1 || u >= 1 || v <= -1 || v >= 1) continue;
-        const h = H * d.sc * d.rise * duneProfile(D, DUNE_SEED[d.kind], u, v) - 0.015, i = gy * MAP_W * DHR + gx; if (h > duneHF[i]) duneHF[i] = h;
-      }
     }
     for (const c of cliffSites) { if (!cliffUp(c, occ)) continue; const n = c.h < 0.5 && flora.cliff2 ? 'cliff2' : 'cliff', k = 0.94 + (c.h * 7 % 1) * 0.14; put(n, c.x, -0.12, c.y, c.along + (c.h * 3 % 1 < 0.5 ? Math.PI : 0), k, k * (0.72 + (c.h * 5 % 1) * 0.3), k * 1.45); }
     for (const b of state.buildings.values()) {
@@ -516,7 +467,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     const fert = (x, y) => { for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const q = t[(y + dy) * MAP_W + (x + dx)]; if (q === TERRAIN.FERTILE || q === TERRAIN.WATER) return true; } return false; };
     for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
       const i = y * MAP_W + x, h1 = hash(x, y), h2 = hash(y + 91, x + 17), h3 = hash(x * 3 + 7, y * 5 + 1);
-      if (onDune.has(i) || state.map.rise?.[i]) continue;
+      const sand = t[i] === TERRAIN.SAND ? duneH(x + .5, y + .5) : 0; if (sand > .3) continue; // nothing grows on a dune's body; scrub roots in its foot
       if (t[i] === TERRAIN.PALM) {
         const grow = 0.6 + 0.4 * Math.min(1, tr[i] / 24);
         if (flora) {
@@ -563,7 +514,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           I.put(I.next(),px,.027,pz,yaw,s,s,s);
           terrain.water.contact(px,pz,s*.24,.34);
         }
-      } else if (flora && t[i] === TERRAIN.SAND && !occ[i] && h3 > 0.9 && h3 < 0.906 && !wetNear(x, y) && palmsNear(x, y) === 0 && freeAround(x, y)) { // now and then a dead tree or old bones on the open sand
+      } else if (flora && t[i] === TERRAIN.SAND && !occ[i] && h3 > 0.9 && h3 < 0.906 && !sand && !wetNear(x, y) && palmsNear(x, y) === 0 && freeAround(x, y)) { // now and then a dead tree or old bones on the open sand
         desertRelic(x + 0.5, y + 0.5, h1, h2);
       } else if (flora && t[i] === TERRAIN.SAND && !occ[i] && h3 > 0.955 && !declined('props', 'shrub')) { // decorative desert scrub
         if (flora.scrubpatch && h1 < 0.4) { // dry grass and saltbush
@@ -696,7 +647,6 @@ export function createRenderer(canvas,forceWebGL=false) {
       for (const n of ['ruinarch', 'ruinpillar', 'ruinfallen', 'ruinstairs', 'ruinwall', 'cliff', 'cliff2', 'bzpot', 'bzrug', 'bzbasket', 'bzcrate', 'bzsack', 'bzlamp', 'palmstump', 'palmlog']) {
         const pr = getProp(n); if (pr) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, n.startsWith('palm') ? 256 : 64, { cast: n !== 'bzrug', receive: true });
       }
-      if (terrain.duneMat && !declined('props', 'dune')) Object.keys(DUNE).forEach((n) => { flora[n] = new ChunkInst(scene, duneGeometry(DUNE[n], DUNE_SEED[n]), terrain.duneMat, 200, { cast: false, receive: true }); });
       mapVersionSeen = -1; // repaint flora with the new props
       // thin-leaved plants lose some frond width when simplified, so they switch only far off, where they are a few pixels
       const FOLIAGE = { palm: 1, palm2: 1, palmcluster: 1, shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, deadtree: 1, scrubpatch: 1, deadpalm: 1 };
@@ -1197,7 +1147,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const discs = new Inst(scene, flatDisc(0.26), new THREE.MeshBasicMaterial({ map: radial([[0, 0], [0.5, 0.06], [0.74, 0.55], [0.86, 0.32], [1, 0]]), transparent: true, opacity: 0.8, depthWrite: false, fog: false,
     polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 256, { color: true, order: 3 });
   function followGrade(inst,i,x,h,z,k) {
-    if((!stateSeen?.map.rise && h<.001) || Math.abs(duneH(x,z)-h)>.16)return;
+    if(h<.001 || Math.abs(duneH(x,z)-h)>.16)return;
     const r=.22*k;
     inst.M[i*16+1]=(duneH(x+r,z)-duneH(x-r,z))/.44;
     inst.M[i*16+9]=(duneH(x,z+r)-duneH(x,z-r))/.44;
@@ -1568,7 +1518,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const near=detailMode==='max' || cam.dist<26*lodScale;
       const vehicle=def.mounted||def.siege;
       const graded=!u.tw && !u.wl && !u.floorH && support<=.001 &&
-        (state.map.rise || targetH>0) && Math.abs(r.h-targetH)<.22;
+        targetH>0 && Math.abs(r.h-targetH)<.22;
       const spin=def.whirl && um?.attackT && an==='attack' && !declined('anims',u.kind+'.attack');
       const poseDir=spin?r.dir-whirlAngle(Math.max(0,def.cd-cd),um.attackT):r.dir;
       let pitch=0,roll=0,plant=0;
@@ -1745,13 +1695,14 @@ export function createRenderer(canvas,forceWebGL=false) {
   const ghostMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false, color: 0x66ff88, fog: false });
   const ghostMesh = new THREE.Mesh(buildingGeometry('hovel', 0), ghostMat); ghostMesh.visible = false; ghostMesh.renderOrder = 6; scene.add(ghostMesh);
   // g: null | {type, x, y, ok, drag, tiles:[{x,y,ok}]}
+  const drape = (inst, i, x, y, k = 1) => { inst.M[i * 16 + 1] = k * (duneH(x + .5, y) - duneH(x - .5, y)); inst.M[i * 16 + 9] = k * (duneH(x, y + .5) - duneH(x, y - .5)); }; // tilt a flat tile onto the sand
   function setGhost(g) {
     ghostTiles.begin(); ghostBoxes.begin(); ghostMesh.visible = false;
     if (g) {
       for (const t of g.tiles) {
-        const i = ghostTiles.next(); ghostTiles.put(i, t.x + 0.5, 0.05, t.y + 0.5, 0, 1, 1, 1);
+        const i = ghostTiles.next(); ghostTiles.put(i, t.x + 0.5, 0.05 + duneH(t.x + 0.5, t.y + 0.5), t.y + 0.5, 0, 1, 1, 1); drape(ghostTiles, i, t.x + 0.5, t.y + 0.5);
         if (t.ok) ghostTiles.color(i, 0.25, 1, 0.4); else ghostTiles.color(i, 1, 0.22, 0.16);
-        if (g.drag) { const j = ghostBoxes.next(); ghostBoxes.put(j, t.x + 0.5, 0.6, t.y + 0.5, 0, 1, 1, 1); if (t.ok) ghostBoxes.color(j, 0.4, 1, 0.5); else ghostBoxes.color(j, 1, 0.3, 0.2); }
+        if (g.drag) { const j = ghostBoxes.next(); ghostBoxes.put(j, t.x + 0.5, 0.6 + duneH(t.x + 0.5, t.y + 0.5), t.y + 0.5, 0, 1, 1, 1); if (t.ok) ghostBoxes.color(j, 0.4, 1, 0.5); else ghostBoxes.color(j, 1, 0.3, 0.2); }
       }
       if (!g.drag) {
         const d = BUILDINGS[g.type], tp = d.needs === 'onTower' ? getProp('trebuchet') : d.needs === 'onCanal' ? getProp('bridge') : null;
@@ -1854,7 +1805,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (let i = 0; i < mN;) {
       const o = i * 5; mk[o + 2] += dt * 2;
       if (mk[o + 2] >= 1) { const l = --mN; if (l !== i) for (let k = 0; k < 5; k++) mk[o + k] = mk[l * 5 + k]; continue; }
-      const s = 2.4 - mk[o + 2] * 1.8, j = markers.next(); markers.put(j, mk[o], 0.06, mk[o + 1], 0, s, 1, s);
+      const s = 2.4 - mk[o + 2] * 1.8, j = markers.next(); markers.put(j, mk[o], 0.06 + duneH(mk[o], mk[o + 1]), mk[o + 1], 0, s, 1, s); drape(markers, j, mk[o], mk[o + 1], s);
       if (mk[o + 3]) markers.color(j, 1, 0.3, 0.2); else markers.color(j, 0.5, 1, 0.55);
       i++;
     }
@@ -1938,7 +1889,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   function setRay(cx, cy) { const r = canvas.getBoundingClientRect(); ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); return ray.ray; }
   function pickGround(cx, cy) {
     const r = setRay(cx, cy); if (r.direction.y >= -1e-4) return null;
-    const t=stateSeen?.map.rise?hitSurface(r.origin,r.direction,terrain.gradeAt):-r.origin.y/r.direction.y;
+    const t=dunes.top?hitSurface(r.origin,r.direction,duneH,dunes.top):-r.origin.y/r.direction.y;
     return { x:r.origin.x+r.direction.x*t, y:r.origin.z+r.direction.z*t };
   }
   function pickBuilding(state, cx, cy) {
@@ -2185,7 +2136,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (state !== stateSeen) reset(state);
     if (state.team) TEAMS = state.team;
     const t0 = performance.now(); clock += dt;
-    terrain.grade(state);
+    if (dunes.shape(state)) { mapVersionSeen = -1; sun.shadow.needsUpdate = true; }
     if (state.mapVersion !== mapVersionSeen) { mapVersionSeen = state.mapVersion; paintTerrain(state); rebuildFlora(state); }
     else if (flora && state.buildings.size !== floraBuildings) rebuildFlora(state); // shrubs clear out of new buildings
     syncBuildings(state);
@@ -2268,13 +2219,14 @@ export function createRenderer(canvas,forceWebGL=false) {
       const P = rallyLine.geometry.attributes.position; P.setXYZ(0, sb.x + sb.w / 2, 0.08, sb.y + sb.h / 2); P.setXYZ(1, sb.rally[0], 0.08, sb.rally[1]); P.needsUpdate = true; rallyLine.computeLineDistances();
     } else rallyFlag.visible = rallyLine.visible = false;
     prevRings.begin();
-    if (preview) { for (const [x, y] of preview) prevRings.put(prevRings.next(), x, 0.07, y, 0, 1, 1, 1);
+    if (preview) { for (const [x, y] of preview) { const j = prevRings.next(); prevRings.put(j, x, 0.07 + duneH(x, y), y, 0, 1, 1, 1); drape(prevRings, j, x, y); }
       let cx = 0, cy = 0; for (const [x, y] of preview) { cx += x; cy += y; } cx /= preview.length; cy /= preview.length;
-      prevArrow.visible = true; prevArrow.position.set(cx + Math.cos(previewFace) * 0.9, 0.08, cy + Math.sin(previewFace) * 0.9); prevArrow.rotation.y = -previewFace - Math.PI / 2;
+      prevArrow.visible = true; prevArrow.position.set(cx + Math.cos(previewFace) * 0.9, 0.08 + duneH(cx, cy), cy + Math.sin(previewFace) * 0.9); prevArrow.rotation.y = -previewFace - Math.PI / 2;
     } else prevArrow.visible = false;
     prevRings.end();
     discs.mesh.visible=rings.mesh.visible=bars.mesh.visible=markers.mesh.visible=!eye;
     canalWaterTime.value = clock; if (terrain.setTime) terrain.setTime(clock);
+    dunes.frame(cam, { weather: weatherFx(), low: !!lowQ || profile === 'Low', wet: state.rainUntil > state.time || state.snowUntil > state.time ? 1 : 0, photo: !!eye });
     storeView(state);
     fieldsView(state);
     if(grovePalm instanceof GroveBatch)grovePalm.frame(camera,treePixels,compact,allowance,scene.fog.far,fadeTime);
@@ -2375,7 +2327,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   }
   const instOf = (...xs) => xs.flatMap((x) => (!x ? [] : x instanceof Inst ? [x.mesh] : x instanceof ChunkInst || x instanceof GroveBatch ? x.meshes : Array.isArray(x) ? x.flatMap((y) => instOf(y)) : typeof x === 'object' && !x.isObject3D ? Object.values(x).flatMap((y) => instOf(y)) : [x]));
   function parts(group) {
-    if(group==='terrain')return [terrain.ground,terrain.skirt,terrain.dio,terrain.cliff,water];
+    if(group==='terrain')return [...dunes.meshes,terrain.ground,terrain.skirt,terrain.dio,terrain.cliff,water];
     if(group==='nature')return instOf(palms,rocks,flora);
     if(group==='buildings')return [...bRecs.values()].map(r=>r.mesh).concat(civic.meshes,banners.meshes,
       instOf(atmosphere.lamp,atmosphere.glass,atmosphere.halo,walls,arms,palCore,palArm,wallFloor,
@@ -2442,10 +2394,11 @@ export function createRenderer(canvas,forceWebGL=false) {
     setHoverStore(id) { hoverStore = id || 0; },
     setPreview(slots, face) { preview = slots && slots.length ? slots : null; previewFace = face || 0; },
     lightOverride: atmosphere.setOverride,
-    get scenery() { return { ruinSites, cliffSites, duneSites }; },
+    get scenery() { const d=dunes.data;
+      return { ruinSites, cliffSites, duneSites: d ? d.sites.map((q) => { let i = 0; q.h.forEach((h, k) => { if (h > q.h[i]) i = k; }); const [x, y] = world(d.wind, q.s[i] / 256, q.t0 + i * .5); return { x, y, w: q.h[i] / 256 * q.s.length / 14 }; }) : [] }; },
     pan(right, fwd) { cam.x += Math.cos(cam.yaw) * right - Math.sin(cam.yaw) * fwd; cam.y += -Math.sin(cam.yaw) * right - Math.cos(cam.yaw) * fwd; },
     lookAt(x, y) { cam.x = x; cam.y = y; },
-    projectGround(x,y,out){return toScreen(x,terrain.gradeAt(x,y)+.12,y,out);},
+    projectGround(x,y,out){return toScreen(x,duneH(x,y)+.12,y,out);},
     toScreen(x, y, h = 0) { // tile coords -> client pixels (play-testing / tutorials)
       const v = new THREE.Vector3(x, h, y).project(camera), r = canvas.getBoundingClientRect();
       return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height, visible: v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 };

@@ -25,7 +25,7 @@ try{
     const {TERRAIN,MAP_W}=await import('./src/defs.js');
     app.start();
     s.units.clear();s.buildings.clear();s.map.occ.fill(0);
-    s.map.terrain.fill(TERRAIN.SAND);s.map.trees.fill(0);s.map.ore.fill(0);delete s.map.rise;
+    s.map.terrain.fill(TERRAIN.SAND);s.map.trees.fill(0);s.map.ore.fill(0);delete s.map.rise;delete s.map.dune;
     s.navVersion++;s.mapVersion++;s.time=0;
     for(let y=53;y<62;y++)for(let x=54;x<71;x++)
       s.map.terrain[y*MAP_W+x]=x>=62?TERRAIN.WATER:TERRAIN.FERTILE;

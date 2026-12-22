@@ -30,5 +30,5 @@ export function match(origin){
   const houses=teams.map((_,i)=>houseId(origin.houses?.[i]));
   const rules={wonder:cfg.wonder,desert:cfg.desert};
   const opts={map:cfg.map,humans,me,teams,houses,names:names.concat(lords.map(()=>null)),rules};
-  return {names,humans,lords,coop,setup:{...cfg,lords},houses,create:()=>newGame(origin.seed>>>0,lords,opts)};
+  return {names,humans,lords,coop,setup:{...cfg,lords},houses,create:(more)=>newGame(origin.seed>>>0,lords,{...opts,...more})};
 }

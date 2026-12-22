@@ -31,11 +31,13 @@ export function originOf(input){
   throw Error('Unknown type of battle.');
 }
 
-function newBattle(o){
-  if(o.mode==='campaign')return createMissionGame(missionById(o.id),{replay:true,all:o.all});
+// Recordings from before the dunes (edition 1) replay on the bare sand they were fought on.
+function newBattle(o,edition){
+  const dunes=edition>1;
+  if(o.mode==='campaign')return createMissionGame(missionById(o.id),{replay:true,all:o.all,dunes});
   applyNames(null);
-  if(o.mode==='online')return match(o).create();
-  return newGame(o.seed,o.setup.rivals,gameOptions(o.setup));
+  if(o.mode==='online')return match(o).create({dunes});
+  return newGame(o.seed,o.setup.rivals,{...gameOptions(o.setup),dunes});
 }
 
 export function readReplay(value){
@@ -43,7 +45,7 @@ export function readReplay(value){
     if(value.length>MAX_BYTES)throw Error('This recording is too large.');
     try{value=JSON.parse(value);}catch{throw Error('Choose a valid Oasis Keep replay file.');}
   }
-  if(value?.format!==FORMAT||value.version!==EDITION)throw Error('This recording uses a different version of Oasis Keep.');
+  if(value?.format!==FORMAT||!integer(value.version,EDITION)||!value.version)throw Error('This recording uses a different version of Oasis Keep.');
   if(!integer(value.ticks,MAX_TICKS)||!integer(value.result)||!Array.isArray(value.orders)||
     value.orders.length>MAX_ORDERS||!Array.isArray(value.marks)||value.marks.length>Math.floor(value.ticks/(30*HZ)))
     throw Error('Invalid recording length.');
@@ -64,7 +66,7 @@ export function readReplay(value){
       throw Error('Invalid replay checkpoint.');
     return row.slice();
   });
-  return {format:FORMAT,version:EDITION,origin,ticks:value.ticks,orders,marks,result:value.result};
+  return {format:FORMAT,version:value.version,origin,ticks:value.ticks,orders,marks,result:value.result};
 }
 
 export function recording(s){
@@ -109,7 +111,7 @@ export function playback(input){
     signature();
   }
   function reset(){
-    s=spectator(newBattle(tape.origin));cursor=at=0;verified=false;
+    s=spectator(newBattle(tape.origin,tape.version));cursor=at=0;verified=false;
     dispatch();
   }
   function advance(){
