@@ -969,7 +969,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         const x=b.x+b.w*.5-view.x,y=b.y+b.h*.5-view.y;
         wantModel(requested,1+x*x+y*y);
         if(requested==='arkkeep')wantUnit('immortal');
-        if(requested==='barracks')wantUnit('drummer');
+        if(requested==='barracks'&&b.owner===PLAYER)wantUnit('drummer');
       }
       const mk = requested==='arkkeep'&&!getModel(requested)?'keep':requested;
       const old = bRecs.get(b.id);
