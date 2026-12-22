@@ -43,7 +43,7 @@ export function chooseScout(s,ai){
 }
 
 export const SUPPLIES = { well: 14, reservoir: 13, aqueduct: 6, granary: 11, stockpile: 9, wheatfarm: 8,
-  datefarm: 8, goatfarm: 8, mill: 7, bakery: 8, woodcutter: 6, market: 8, armoury: 10, blacksmith: 10, siegeworks: 11 };
+  datefarm: 8, goatfarm: 8, mill: 7, bakery: 8, woodcutter: 6, market: 8, armoury: 10, tannery: 9, blacksmith: 10, siegeworks: 11 };
 const distance = (a,b) => hypot(a.x-b.x,a.y-b.y);
 
 // Leave report times out. Refreshing a sighting without a change of position,

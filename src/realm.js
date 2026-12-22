@@ -16,7 +16,7 @@ const rectD = (x, y, b) => hypot(Math.max(b.x - x, 0, x - (b.x + b.w)), Math.max
 // Soldiers who attack a wooden building set it alight sooner or later, and so do siege stones once Naphtha is researched.
 // A fire burns FIRE.life seconds, eats FIRE.dps of the building's health a second and can leap to a neighbour. Wells
 // nearby put it out: each one counts (up to three).
-export const FLAMMABLE = new Set(['hovel', 'woodcutter', 'granary', 'datefarm', 'wheatfarm', 'teafarm', 'goatfarm', 'fishinghut', 'mill', 'bakery', 'stockpile', 'market', 'chaikhana', 'fletcher', 'spearmaker', 'blacksmith', 'armoury', 'barracks', 'mercpost', 'stables', 'siegeworks', 'palisade']);
+export const FLAMMABLE = new Set(['hovel', 'woodcutter', 'granary', 'datefarm', 'wheatfarm', 'teafarm', 'goatfarm', 'fishinghut', 'mill', 'bakery', 'stockpile', 'market', 'chaikhana', 'fletcher', 'tannery', 'spearmaker', 'blacksmith', 'armoury', 'barracks', 'mercpost', 'stables', 'siegeworks', 'palisade']);
 export const FIRE = { life: 40, dps: 0.027, spread: 0.022, gap: 1, wellR: 10, well: 2.5, torch: 0.05, wet: 25 };
 export function ignite(state, b, by = -1) {
   if (!b || !FLAMMABLE.has(b.type) || b.fire || (b.wetT || 0) > state.time) return false;

@@ -1,6 +1,6 @@
 // Baked GLB (tools/bake-building.py) -> assets/models/<name>.js: KTX2 (ETC1S) colour that stays compressed on the graphics
 // card, WebP normals, quantized + meshopt geometry. node tools/pack-building.mjs <plain.glb> <out.js> [quality 1-255]
-// Needs: npm i --no-save ktx2-encoder @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions
+// Needs: npm i --no-save ktx2-encoder@0.5.4 (0.6 refuses 4096 px sheets) @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression, EXTTextureWebP, KHRTextureBasisu } from '@gltf-transform/extensions';
 import { quantize, reorder, weld, dedup, prune } from '@gltf-transform/functions';

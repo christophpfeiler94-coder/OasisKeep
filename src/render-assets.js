@@ -138,7 +138,9 @@ const SPECS = {
   pitch:      { file: 'pitch', fit: 1.0 }, // one straight, mirrored trench tile along X (Tripo); render.js pitchKit cuts it into sectors so runs, corners and ends join up
   killingpit: { file: 'killingpit', fit: 0.98 }, // stakes under a thatch mat (Tripo); its floor is lifted to ground level so the stakes show
   well:       { file: 'well', fit: 0.98 }, // Meshy well (Chris, from the wiki concept): tiled roof on posts over a stone shaft, 1x1
-  barracks:   { file: 'barracks', fit: 2.94 },
+  // Built and baked in code like the university (tools/civic/): a brick caserne with an iwan gate, drill yard and watch turret; the tanner's yard
+  barracks:   { file: 'barracks', fit: 2.94, origin: true, cloth: CLOTH.barracks },
+  tannery:    { file: 'tannery', fit: 1.94, origin: true },
   fletcher:   { file: 'fletcher', fit: 1.96 },
   spearmaker: { file: 'spearmaker', fit: 1.96 },
   blacksmith: { file: 'blacksmith', fit: 1.96, smoke: [[0.103, 0.85, -0.28, 'smoke']] },
@@ -198,6 +200,7 @@ const UNIT_SPECS = {
   // the war drummer, built the same way (tools/drummer/): drum, straps and mallets are part of his frames. work0-7 is one bar of
   // the march, a stroke on every second frame (render.js plays it on the simulation's own clock, DRUM.beat)
   drummer: { file: 'drummer', height: 0.64, authored: true },
+  crossbowman: { file: 'crossbowman', height: 0.64, authored: true },
   // Meshy hakim (Chris rigged it): a field healer, no weapon; his heal is the charged spell cast (render plays it as his 'attack' set)
   // Tripo Sufi dervish (Claude rigged it in Blender with Mixamo bone names and four skirt bones; clips 'Walking' and 'Whirl'):
   // a carved staff planted beside him at rest and on the walk, raised in his right hand while he whirls (his heal, act = Whirl,
@@ -1012,6 +1015,7 @@ function prepareHuman(kind, gltf) {
 // saddle comes along (render.js).
 const SIEGE_KINDS = new Set(['ram', 'catapult', 'trebuchet', 'siegetower', 'mantlet']);
 // Match every walk to the ground it covers (gait.js). u.gait / u.gaits[set]: tiles per two steps, for render.js strides.
+const MUZZLE = [0.372, 0.829, 0.04]; // crossbowman, attack7, in heights of the man (tools/crossbowman/build.py prints it)
 function fitGaits() {
   for (const kind in units) {
     const u = units[kind], def = UNITS[kind.split('@')[0]];
@@ -1021,6 +1025,7 @@ function fitGaits() {
       for (let i = 1; i < p.count; i++) if (w.getW(i) > .5 && (p.getX(i) > p.getX(k) || !(w.getW(k) > .5))) k = i;
       u.muzzle = [p.getX(k), p.getY(k), p.getZ(k)];
     }
+    if (kind === 'crossbowman') u.muzzle = MUZZLE.map((v) => v * u.height); // the head of the bolt as he looses it
     if (u.mount) { // how deep he lies when he has fallen on his side
       const p = u.frames.idle.attributes.position, z = []; for (let i = 0; i < p.count; i += 3) z.push(Math.abs(p.getZ(i)));
       u.bulk = z.sort((a, b) => a - b)[Math.floor(z.length * .97)] * UNIT_SCALE;
@@ -1163,7 +1168,7 @@ export function modelStats(){
 let secondWave=Promise.resolve();
 // Units few battles see are not part of the start-up download. The renderer asks for them when a keep becomes the Ark Citadel,
 // (a barracks for the drummer), or when it first meets one on the map: kind -> the unit drawn if the file fails
-const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish' };
+const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish', crossbowman: 'archer' };
 const lateJobs = new Map(); let loadLate = null;
 export function wantUnit(kind) {
   if (!loadLate || units[kind] || !Object.hasOwn(LATE_UNITS, kind)) return lateJobs.get(kind);
@@ -1469,6 +1474,15 @@ function buildCarry(spec) {
   const bows = []; for (let i = 0; i < 3; i++) { const g = new THREE.TorusGeometry(0.2, 0.011, 4, 14, 1.9); g.rotateZ(-0.95 + Math.PI / 2); g.rotateX(Math.PI / 2); g.translate(0, 0.02 + i * 0.016, (i - 1) * 0.02 - 0.1); bows.push([g, 0x7a4e26]); }
   bows.push([box(0.02, 0.07, 0.09, 0, 0.035, 0.07), 0x5a3a1c]);
   carry.bows = { geo: lowPoly(bows), mat: vc };
+  const xbows = []; for (let i = 0; i < 2; i++) { const y = 0.02 + i * 0.035, z = (i - 0.5) * 0.07; const g = new THREE.TorusGeometry(0.13, 0.011, 4, 10, 1.7); g.rotateZ(-0.85); g.rotateX(Math.PI / 2); g.translate(0.06, y + 0.015, z);
+    xbows.push([box(0.36, 0.028, 0.03, 0, y, z), 0x7a4a26], [g, 0x3f4f86], [box(0.02, 0.012, 0.05, 0.19, y + 0.014, z), 0x8a8f98]); }
+  carry.crossbows = { geo: lowPoly(xbows), mat: vc };
+  const hides = []; for (let i = 0; i < 4; i++) hides.push([box(0.3 - i * 0.02, 0.018, 0.2 - (i % 2) * 0.03, (i % 2) * 0.012, 0.012 + i * 0.02, 0), [0xa8713f, 0xc49a6a, 0x8f5a30, 0xb78552][i]]);
+  hides.push([box(0.016, 0.09, 0.21, 0.07, 0.044, 0), 0xd9c79a], [box(0.016, 0.09, 0.21, -0.07, 0.044, 0), 0xd9c79a]);
+  carry.leather = { geo: lowPoly(hides), mat: vc };
+  const coat = []; for (let i = 0; i < 5; i++) coat.push([box(0.2 + (i < 2 ? 0.05 : 0), 0.034, 0.12, 0, 0.02 + i * 0.03, (i % 2) * 0.006), i % 2 ? 0x8a5229 : 0x9c6235]);
+  coat.push([box(0.09, 0.045, 0.1, 0.13, 0.155, 0), 0x7a4722], [box(0.09, 0.045, 0.1, -0.13, 0.155, 0), 0x7a4722], [box(0.21, 0.016, 0.125, 0, 0.075, 0.002), 0x2f4a8c]);
+  carry.armour = { geo: lowPoly(coat), mat: vc };
   const swords = crate.slice(); for (const z of [-0.04, 0, 0.04]) swords.push([box(0.012, 0.06, 0.012, 0.0, 0.16, z), 0x4a2e18], [box(0.06, 0.012, 0.014, 0.0, 0.135, z), 0x6d6f74]); // hilts stick out of the lid
   carry.swords = { geo: lowPoly(swords), mat: vc };
   carry.cheese = { geo: lowPoly([[cyl(0.1, 0.1, 0.07, 0.035, 12), 0xe6c766], [cyl(0.101, 0.101, 0.012, 0.072, 12), 0xd8b24c]]), mat: vc };

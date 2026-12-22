@@ -65,7 +65,7 @@ import { createVFX } from './render-vfx.js';
 import { createFire } from './render-fire.js';
 
 const SKY = 0xeed9b4; // the haze colour too: a pale, warm dust the distance fades into
-const RES_COLOR = { wood: 0x8a5a2b, stone: 0xb8b0a2, wheat: 0xe0b83a, flour: 0xf1ead8, bread: 0xc98a4a, dates: 0x8a2f2a, gold: 0xe6b422, bows: 0x5e3b1a, spears: 0x70747c };
+const RES_COLOR = { wood: 0x8a5a2b, stone: 0xb8b0a2, wheat: 0xe0b83a, flour: 0xf1ead8, bread: 0xc98a4a, dates: 0x8a2f2a, gold: 0xe6b422, bows: 0x5e3b1a, spears: 0x70747c, crossbows: 0x5e3b1a, leather: 0xa8713f, armour: 0x8a5229 };
 const CONNECTS = { wall: 1, palisade: 1, gatehouse: 1, greatgate: 1, tower: 1, watchtower: 1, bastion: 1, keep: 1 };
 const LINEAR = { wall: 1, palisade: 1, canal: 1, road: 1, aqueduct: 1, reservoir: 1 }; // walls: rebuildWalls; canals: syncCanals — not one mesh per building
 // workplace -> [peasant animation set, seconds per loop, tool in hand (unit-weapons.js bakes <set>@<tool> frames)]
@@ -73,7 +73,7 @@ const JOB_ANIM = {
   woodcutter: ['chop', 1.1, 'axe'], quarry: ['smash', 1.3, 'sledge'], ironmine: ['dig', 2.4, 'shovel'],
   datefarm: ['pick', 2.4, 'basket'], wheatfarm: ['harvest', 1.6, 'sickle'], teafarm: ['pick', 2.0, 'basket'], chaikhana: ['lift', 2.6, 'tray'], goatfarm: ['milk', 2.2, 'bucket'],
   fishinghut: ['fish', 6.0, 'rod'], mill: ['rope', 2.8, 'rope'], bakery: ['lift', 2.6, 'tray'],
-  fletcher: ['craft', 2.0, 'knife'], spearmaker: ['bang', 1.2, 'hammer'], blacksmith: ['mine', 0.9, 'hammer'],
+  fletcher: ['craft', 2.0, 'knife'], spearmaker: ['bang', 1.2, 'hammer'], tannery: ['craft', 1.7, 'knife'], blacksmith: ['mine', 0.9, 'hammer'],
   saltpan: ['harvest', 1.8], granary: ['lift', 2.6], market: ['craft', 2.0],
 };
 const hash = tileHash;
@@ -916,7 +916,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         const x=b.x+b.w*.5-view.x,y=b.y+b.h*.5-view.y;
         wantModel(requested,1+x*x+y*y);
         if(requested==='arkkeep')wantUnit('immortal');
-        if(requested==='barracks'&&b.owner===PLAYER)wantUnit('drummer');
+        if(requested==='barracks'&&b.owner===PLAYER){wantUnit('drummer');wantUnit('crossbowman');}
       }
       const mk = requested==='arkkeep'&&!getModel(requested)?'keep':requested;
       const old = bRecs.get(b.id);

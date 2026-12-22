@@ -8,7 +8,7 @@
 
 const ECON = ['wall', 'tower', 'watchtower', 'gatehouse', 'stairs', 'stockpile', 'woodcutter', 'quarry', 'granary', 'datefarm', 'hovel', 'chapel', 'well', 'market'];
 const BREAD = ['wheatfarm', 'mill', 'bakery', 'goatfarm'];
-const ARMS = ['barracks', 'armoury', 'fletcher', 'spearmaker'];
+const ARMS = ['barracks', 'armoury', 'fletcher', 'spearmaker', 'tannery'];
 const WATER = ['canal', 'bridge', 'fishinghut', 'garden'];
 const IRON = ['ironmine', 'blacksmith', 'mercpost'];
 const SIEGE = ['siegeworks', 'greatgate', 'pitch', 'killingpit', 'bastion'];

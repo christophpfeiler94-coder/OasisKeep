@@ -2,7 +2,7 @@
 // by a player is imported as JS, assigned onto shared definitions or fetched.
 import { BUILDINGS, UNITS } from './defs.js';
 export const RULE_FORMAT='oasis-keep-rules',RULE_VERSION=1,MAX_RULE_BYTES=32*1024;
-export const goods=['gold','wood','stone','iron','bread','dates','fish','cheese','bows','spears','swords'];
+export const goods=['gold','wood','stone','iron','bread','dates','fish','cheese','bows','spears','swords','leather','crossbows','armour'];
 export const troops=Object.keys(UNITS).filter(k=>k!=='peasant'&&!UNITS[k].siege);
 export const workshops=Object.keys(BUILDINGS).filter(k=>BUILDINGS[k].workers||BUILDINGS[k].fields);
 export const seasons=['spring','summer','autumn','winter'];

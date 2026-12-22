@@ -16,15 +16,15 @@ export const ENEMY = 1;
 export const LORD_COLORS = ['#2f6fd0', '#c23a2e', '#d6962a', '#8a4fc4'];
 export const MONTH_SECONDS = 20; // one game month at 1x speed
 
-export const RESOURCES = ['wood', 'stone', 'iron', 'wheat', 'flour', 'tea', 'bread', 'dates', 'cheese', 'fish', 'gold', 'bows', 'spears', 'swords'];
+export const RESOURCES = ['wood', 'stone', 'iron', 'wheat', 'flour', 'tea', 'bread', 'dates', 'cheese', 'fish', 'gold', 'leather', 'bows', 'crossbows', 'spears', 'swords', 'armour'];
 // shown in the top bar only once the player has some (keeps the bar short early on)
-export const LATE_RESOURCES = ['iron', 'tea', 'cheese', 'fish', 'swords'];
+export const LATE_RESOURCES = ['iron', 'tea', 'cheese', 'fish', 'swords', 'leather', 'crossbows', 'armour'];
 export const FOODS = ['bread', 'dates', 'cheese', 'fish'];
 // what each store holds and how much one building of it takes (Stronghold: build more to store more)
-export const STORES = { stockpile: { cap: 400, goods: ['wood', 'stone', 'iron', 'wheat', 'flour', 'tea'] }, granary: { cap: 400, goods: FOODS },
-  armoury: { cap: 200, goods: ['bows', 'spears', 'swords'] } }; // weapons are kept in armouries only (Stronghold): no armoury, nowhere to put them
-export const WEAPONS = ['bows', 'spears', 'swords'];
-export const START_RES = { wood: 120, stone: 60, iron: 0, wheat: 0, flour: 0, tea: 0, bread: 30, dates: 30, cheese: 0, fish: 0, gold: 150, bows: 0, spears: 0, swords: 0 };
+export const STORES = { stockpile: { cap: 400, goods: ['wood', 'stone', 'iron', 'wheat', 'flour', 'tea', 'leather'] }, granary: { cap: 400, goods: FOODS },
+  armoury: { cap: 200, goods: ['bows', 'crossbows', 'spears', 'swords', 'armour'] } }; // weapons and armour are kept in armouries only (Stronghold): no armoury, nowhere to put them
+export const WEAPONS = ['bows', 'crossbows', 'spears', 'swords', 'armour']; // what the armoury keeps; armour = the tanner's leather coats
+export const START_RES = { wood: 120, stone: 60, iron: 0, wheat: 0, flour: 0, tea: 0, bread: 30, dates: 30, cheese: 0, fish: 0, gold: 150, bows: 0, spears: 0, swords: 0, leather: 0, crossbows: 0, armour: 0 };
 // market prices per 5 units: [buy, sell]
 export const BAZAAR_TRADE = { buy: 0.8, sell: 1.25, caravan: 0.35, caravanEvery: 3 }; // price factors while you own the Trading Domes; caravan: share of your surplus (beyond 60 of each good) a caravan buys, one every caravanEvery months
 // the four monuments (one per lord), each its own road to victory:
@@ -35,7 +35,7 @@ export const MONUMENTS = {
   kalyan: { range: 11, dmg: 9, cd: 0.8, highRange: 1 }, // the muezzin's watch: arrows from the minaret; +1 range for archers on towers and walls
   madrasa: { speed: 1.35, cost: 0.7 },                // research 35% faster, 30% cheaper, and tier III without the Ark Citadel
 };
-export const PRICES = { wood: [10, 5], stone: [14, 7], iron: [30, 15], wheat: [16, 8], flour: [22, 11], tea: [26, 13], bread: [24, 12], dates: [20, 10], cheese: [20, 10], fish: [20, 10], bows: [60, 30], spears: [40, 20], swords: [80, 40] };
+export const PRICES = { wood: [10, 5], stone: [14, 7], iron: [30, 15], wheat: [16, 8], flour: [22, 11], tea: [26, 13], bread: [24, 12], dates: [20, 10], cheese: [20, 10], fish: [20, 10], bows: [60, 30], spears: [40, 20], swords: [80, 40], leather: [24, 12], crossbows: [90, 45], armour: [70, 35] };
 
 // passable: 'all' = anyone can walk over it, 'owner' = only owner's units, undefined = blocks
 // needs: 'canal' = sand or fertile soil, no palm (irrigation canal); 'onRock' = every tile ROCK (quarry); 'onOre' = every tile an iron ore deposit (iron mine; deposits sit inside the rock fields, see maps.js placeOre); 'fertile' = every tile fertile; 'nearRock' = a ROCK tile within 1 of footprint; 'nearPalm' = PALM within 6; 'nearWater' = WATER within 1
@@ -55,7 +55,7 @@ export const BUILDINGS = {
   killingpit: { label: 'Killing Pit', cat: 'castle',   w: 1, h: 1, hp: 60,   cost: { wood: 6 }, passable: 'all', trap: 120, desc: 'A hidden spiked pit. The first enemy to step in takes heavy damage.' },
   pitch:      { label: 'Pitch Trench', cat: 'castle',   w: 1, h: 1, hp: 80,   cost: { wood: 1, gold: 4 }, passable: 'all', drag: true, desc: 'A ditch filled with pitch. When enemies step in and one of your bowmen (or the keep) is near, it goes up in flames along its whole length and burns everyone in it. One use. Your own people cross it unharmed.' },
   stairs:     { label: 'Stairs',      cat: 'castle',   w: 1, h: 1, hp: 300,  cost: { stone: 6 }, passable: 'owner', needs: 'wallSide', desc: 'Lets your soldiers climb onto walls and towers. Place it against a wall.' },
-  stockpile:  { label: 'Stockpile',   cat: 'industry', w: 2, h: 2, hp: 400,  cost: { wood: 5 }, needs: 'stockpileChain', desc: 'Stores wood, stone, iron, wheat and flour (weapons go to the armoury). Every new stockpile must be built against an existing one (Stronghold style).' },
+  stockpile:  { label: 'Stockpile',   cat: 'industry', w: 2, h: 2, hp: 400,  cost: { wood: 5 }, needs: 'stockpileChain', desc: 'Stores wood, stone, iron, wheat, flour and leather (weapons go to the armoury). Every new stockpile must be built against an existing one (Stronghold style).' },
   woodcutter: { label: 'Woodcutter',  cat: 'industry', w: 2, h: 2, hp: 200,  cost: { wood: 5 }, workers: 1, needs: 'nearPalm', desc: 'Fells palms for wood.' },
   quarry:     { label: 'Quarry',      cat: 'industry', w: 2, h: 2, hp: 300,  cost: { wood: 20 }, workers: 1, needs: 'onRock', desc: 'Cuts stone. Must be built on a stone outcrop.' },
   ironmine:   { label: 'Iron Mine',   cat: 'industry', w: 2, h: 2, hp: 300,  cost: { wood: 20 }, workers: 1, needs: 'onOre', desc: 'Digs iron ore out of the rock. Must be built on an iron ore deposit inside a rock field.' },
@@ -64,7 +64,7 @@ export const BUILDINGS = {
   datefarm:   { label: 'Date Grove',  cat: 'food',     w: 4, h: 4, hp: 150,  cost: { wood: 10 }, workers: 1, needs: 'fertile', passable: 'all', fields: true, desc: 'A date farmer\'s shed in the middle of twelve date palms, on oasis soil. The dates swell from green to amber; the farmer climbs the ripe palms, picks them and the palms bear again.' },
   teafarm:    { label: 'Tea Garden',  cat: 'food',     w: 4, h: 4, hp: 150,  cost: { wood: 15, gold: 20 }, workers: 1, needs: 'fertile', passable: 'all', fields: true, desc: 'A tea grower\'s hut with rows of tea bushes all around it, on oasis soil. The grower plucks the young leaves and carries the tea to the stockpile; the bushes flush again.' },
   wheatfarm:  { label: 'Wheat Farm',  cat: 'food',     w: 4, h: 4, hp: 150,  cost: { wood: 15 }, workers: 1, needs: 'fertile', passable: 'all', fields: true, desc: 'A small farmhouse with wheat fields all around it, on oasis soil. The farmer cuts the ripe wheat and the fields grow back.' },
-  goatfarm:   { label: 'Goat Farm',   cat: 'food',     w: 3, h: 3, hp: 150,  cost: { wood: 15 }, workers: 1, passable: 'all', desc: 'Goats graze the scrub and give cheese. No oasis soil needed.' },
+  goatfarm:   { label: 'Goat Farm',   cat: 'food',     w: 3, h: 3, hp: 150,  cost: { wood: 15 }, workers: 1, passable: 'all', desc: 'Goats graze the scrub and give cheese. No oasis soil needed. Once you own a tannery, every third load is goat leather for the stockpile.' },
   fishinghut: { label: 'Fishing Hut', cat: 'food',     w: 2, h: 2, hp: 150,  cost: { wood: 10 }, workers: 1, needs: 'shore', desc: 'Catches fish in the oasis. Its jetty must reach out over the water; it turns to face the water by itself.' },
   mill:       { label: 'Mill',        cat: 'food',     w: 2, h: 2, hp: 250,  cost: { wood: 20 }, workers: 1, desc: 'Grinds wheat into flour.' },
   bakery:     { label: 'Bakery',      cat: 'food',     w: 2, h: 2, hp: 250,  cost: { wood: 10 }, workers: 1, desc: 'Bakes flour into bread.' },
@@ -99,10 +99,11 @@ export const BUILDINGS = {
   ark:        { label: 'Ark Citadel', cat: 'castle', w: 3, h: 3, hp: 0, cost: { stone: 160, wood: 40, gold: 400 }, buildable: false, upgrade: 'keep', desc: 'Raise your keep into the citadel of the oasis: battered sandstone walls between four round bastions, a tiled gate flanked by domed towers, and a turquoise-domed palace around a palm courtyard. Needs a clear 7x7 plot around the keep. +2000 health, its stone shrugs off a third of every blow, a garrison of bowmen shoots at every enemy within 9 tiles, and the observatory can research the third tier of upgrades.' },
   // the observatory (Meshy, after Ulugh Beg's in Samarkand): research upgrades for the army and the economy (research.js), WC3 style
   observatory: { label: 'Observatory', cat: 'military', w: 4, h: 4, hp: 900, cost: { stone: 60, wood: 30, gold: 150 }, unique: true, desc: 'The astronomers of the court research for your army: better arrows, blades and armour, and star charts for longer bow range. One research at a time; the third tier needs the Ark Citadel.' },
-  // weapons store (Stronghold armoury): the only place bows, spears and swords can be kept
-  armoury:    { label: 'Armoury',     cat: 'military', w: 2, h: 2, hp: 400,  cost: { wood: 10, stone: 5 }, desc: 'The only store for weapons: holds up to 200 bows, spears and swords. Fletchers, spearmakers and blacksmiths bring their work here, and wait when it is full.' },
+  // weapons store (Stronghold armoury): the only place weapons and leather armour can be kept
+  armoury:    { label: 'Armoury',     cat: 'military', w: 2, h: 2, hp: 400,  cost: { wood: 10, stone: 5 }, desc: 'The only store for weapons: holds up to 200 bows, crossbows, spears, swords and leather coats. Fletchers, spearmakers, blacksmiths and tanners bring their work here, and wait when it is full.' },
   barracks:   { label: 'Barracks',    cat: 'military', w: 3, h: 3, hp: 600,  cost: { stone: 15 }, desc: 'Recruit troops here.' },
-  fletcher:   { label: 'Fletcher',    cat: 'military', w: 2, h: 2, hp: 250,  cost: { wood: 20, gold: 30 }, workers: 1, desc: 'Turns wood into bows.' },
+  fletcher:   { label: 'Fletcher',    cat: 'military', w: 2, h: 2, hp: 250,  cost: { wood: 20, gold: 30 }, workers: 1, desc: 'Turns wood into bows or, when you tell him to, into crossbows: slower work and more wood.' },
+  tannery:    { label: 'Tannery',     cat: 'military', w: 2, h: 2, hp: 250,  cost: { wood: 20, gold: 30 }, workers: 1, desc: 'Turns goat leather into leather armour for crossbowmen. The hides come from your goat farms, which set them aside once a tannery stands.' },
   spearmaker: { label: 'Spearmaker',  cat: 'military', w: 2, h: 2, hp: 250,  cost: { wood: 10, gold: 20 }, workers: 1, desc: 'Turns wood into spears.' },
   blacksmith: { label: 'Blacksmith',  cat: 'military', w: 2, h: 2, hp: 300,  cost: { wood: 20, gold: 40 }, workers: 1, desc: 'Forges iron into swords.' },
   mercpost:   { label: 'Mercenary Post', cat: 'military', w: 2, h: 2, hp: 400, cost: { wood: 20, stone: 10 }, desc: 'Hire desert mercenaries for gold alone — no weapons needed — and buy slaves to dig irrigation canals or set enemy buildings on fire.' },
@@ -124,6 +125,9 @@ export const UNITS = {
   // siege crews trained at the siege workshop: every siege engine (and a bastion trebuchet) needs a crew of them (SIEGE_CREW)
   engineer:  { label: 'Engineer',  hp: 30,  speed: 2.2, dmg: 3,  range: 1.2, cd: 1.4, bdmg: 2,  cost: {}, engineer: true, armor: 'light' },
   archer:    { label: 'Archer',    hp: 40,  speed: 2.2, dmg: 10, range: 7,   cd: 1.4, bdmg: 1,  cost: { gold: 12, bows: 1 }, ranged: true, armor: 'light' },
+  // the crossbowman (built in code, tools/crossbowman/): a fletcher's crossbow and a tanner's goat-leather coat. One bolt in the time an
+  // archer looses two, but it goes through plate (DAMAGE_VS); a little shorter in reach, and slow on his feet
+  crossbowman: { label: 'Crossbowman', hp: 75, speed: 1.9, dmg: 30, range: 6.5, cd: 3.2, bdmg: 1, cost: { gold: 18, crossbows: 1, armour: 1 }, ranged: true, armor: 'light' },
   spearman:  { label: 'Spearman',  hp: 70,  speed: 2.4, dmg: 11, range: 1.3, cd: 1.0, bdmg: 6,  cost: { gold: 8, spears: 1 }, armor: 'light', brace: true },
   swordsman: { label: 'Swordsman', hp: 160, speed: 1.4, dmg: 24, range: 1.3, cd: 1.2, bdmg: 12, cost: { gold: 25, swords: 1 }, armor: 'heavy', shield: true },
   // heavy pike infantry (Mamluk-style halberd, lamellar armour): slow and dear, the hard counter to riders (DAMAGE_VS); a spear
@@ -162,26 +166,27 @@ export const UNITS = {
 // swordsmen to pieces before they arrive. Pikes are also what burns down siege engines.
 export const DAMAGE_VS = {
   archer:    { swordsman: 1.4, halberdier: 1.9, immortal: 1.15, camelknight: 1.1, warelephant: 0.55, ram: 0.3, catapult: 0.5, siegetower: 0.3, trebuchet: 0.5 },
-  horsearcher: { archer: 0.8, spearman: 0.8, swordsman: 1.3, halberdier: 1.2, immortal: 1.05, camelknight: 0.8, warelephant: 0.7, ram: 0.3, catapult: 0.5, siegetower: 0.3, trebuchet: 0.5 },
-  camelknight: { archer: 1.6, horsearcher: 1.6, spearman: 0.9, halberdier: 0.6, immortal: 0.7, warelephant: 0.7, ram: 1.5, catapult: 1.8, siegetower: 1.5, trebuchet: 1.8 }, // rides down bowmen and crews
+  crossbowman: { archer: 0.75, spearman: 0.75, horsearcher: 0.75, swordsman: 1.6, halberdier: 1.7, immortal: 1.45, camelknight: 1.35, warelephant: 0.75, ram: 0.3, catapult: 0.5, siegetower: 0.3, trebuchet: 0.5 }, // a bolt goes through plate
+  horsearcher: { crossbowman: 0.8, archer: 0.8, spearman: 0.8, swordsman: 1.3, halberdier: 1.2, immortal: 1.05, camelknight: 0.8, warelephant: 0.7, ram: 0.3, catapult: 0.5, siegetower: 0.3, trebuchet: 0.5 },
+  camelknight: { crossbowman: 1.5, archer: 1.6, horsearcher: 1.6, spearman: 0.9, halberdier: 0.6, immortal: 0.7, warelephant: 0.7, ram: 1.5, catapult: 1.8, siegetower: 1.5, trebuchet: 1.8 }, // rides down bowmen and crews
   spearman:  { swordsman: 0.6, halberdier: 0.6, immortal: 0.6, camelknight: 1.2, horsearcher: 1.3, warelephant: 1.5, ram: 2, catapult: 2, siegetower: 2, trebuchet: 2 },
-  swordsman: { archer: 0.55, halberdier: 1.2, warelephant: 0.6, ram: 1.5, catapult: 1.5, siegetower: 1.5, trebuchet: 1.5 },
+  swordsman: { crossbowman: 0.65, archer: 0.55, halberdier: 1.2, warelephant: 0.6, ram: 1.5, catapult: 1.5, siegetower: 1.5, trebuchet: 1.5 },
   halberdier: { camelknight: 2.2, horsearcher: 2.0, warelephant: 2.6, swordsman: 0.85, ram: 1.8, catapult: 1.8, siegetower: 1.8, trebuchet: 1.8 }, // riders impale themselves on the line
-  immortal:  { archer: 0.7, camelknight: 1.5, horsearcher: 1.4, warelephant: 1.7, ram: 1.6, catapult: 1.6, siegetower: 1.6, trebuchet: 1.6 }, // good against everyone, best against no one: halberds stop riders for less
-  warelephant: { archer: 1.3, horsearcher: 1.5, spearman: 1.2, swordsman: 1.1, camelknight: 1.3, halberdier: 0.7, immortal: 0.8, ram: 2, catapult: 2.5, siegetower: 1.6, trebuchet: 2.5 },
+  immortal:  { crossbowman: 0.75, archer: 0.7, camelknight: 1.5, horsearcher: 1.4, warelephant: 1.7, ram: 1.6, catapult: 1.6, siegetower: 1.6, trebuchet: 1.6 }, // good against everyone, best against no one: halberds stop riders for less
+  warelephant: { crossbowman: 1.3, archer: 1.3, horsearcher: 1.5, spearman: 1.2, swordsman: 1.1, camelknight: 1.3, halberdier: 0.7, immortal: 0.8, ram: 2, catapult: 2.5, siegetower: 1.6, trebuchet: 2.5 },
   keep:      { warelephant: 0.7, ram: 0.3, catapult: 0.5, siegetower: 0.3, trebuchet: 0.5 },   // the keep's own bowmen
 };
 export const dmgVs = (attacker, target) => { const t = DAMAGE_VS[attacker]; return (t && t[target]) ?? 1; };
 // Walls stop infantry: blades chip slowly at fortifications (walls, gates, towers, palisades); rams and catapults are
 // what bring them down. Multiplier on bdmg against fortifications, by attacker kind (siege engines: 1).
-export const FORT_DMG = { archer: 0, horsearcher: 0, spearman: 0.06, swordsman: 0.15, halberdier: 0.12, immortal: 0.12, camelknight: 0.1, warelephant: 0.35 };
+export const FORT_DMG = { archer: 0, crossbowman: 0, horsearcher: 0, spearman: 0.06, swordsman: 0.15, halberdier: 0.12, immortal: 0.12, camelknight: 0.1, warelephant: 0.35 };
 // gates: who batters them harder than other fortifications (multiplier on bdmg vs a gatehouse / great gate)
 export const GATE_DMG = { warelephant: 1.6 };
 // the war elephant: each blow also hits enemy foot soldiers within radius of its target (splash x its damage); walking,
 // it tramples every enemy foot soldier it passes over (walk damage every walkCd seconds within walkR)
 export const TRAMPLE = { radius: 1.1, splash: 0.6, walk: 14, walkR: 1.0, walkCd: 0.8 };
 // the keep is the objective: soldiers can hack at it, but its stone takes a while (multiplier on bdmg vs a keep)
-export const KEEP_DMG = { archer: 0, horsearcher: 0, spearman: 0.35, swordsman: 0.5, halberdier: 0.45, immortal: 0.45, camelknight: 0.4, warelephant: 0.8, ram: 0.45, catapult: 0.6, siegetower: 0, trebuchet: 0.7 };
+export const KEEP_DMG = { archer: 0, crossbowman: 0, horsearcher: 0, spearman: 0.35, swordsman: 0.5, halberdier: 0.45, immortal: 0.45, camelknight: 0.4, warelephant: 0.8, ram: 0.45, catapult: 0.6, siegetower: 0, trebuchet: 0.7 };
 // mercenary post: same troops, paid in gold only (dearer, but no weapon chain needed)
 // siege workshop: engineers are trained there for gold (and an idle peasant); engines are built for wood + gold and crewed
 // by SIEGE_CREW engineers, who climb aboard and stay with the engine (disbanding it gives them back)
@@ -223,13 +228,13 @@ export const ARK_KEEP = { hp: 2000, taken: 0.67, size: 7 }; // the citadel needs
 export const RESEARCH = {
   // observatory (astronomers, the army)
   arrows:    { label: 'Steel Arrowheads', site: 'observatory', levels: 3, per: 0.15, cost: [{ wood: 40, gold: 100 }, { wood: 80, gold: 200 }, { wood: 120, iron: 20, gold: 320 }], time: [40, 60, 80],
-    desc: 'Archers, horse archers and the keep\'s bowmen deal +15% damage per level.' },
+    desc: 'Archers, crossbowmen, horse archers and the keep\'s bowmen deal +15% damage per level.' },
   blades:    { label: 'Damascus Steel', site: 'observatory', levels: 3, per: 0.12, cost: [{ iron: 15, gold: 120 }, { iron: 30, gold: 220 }, { iron: 50, gold: 340 }], time: [40, 60, 80],
     desc: 'Spearmen, swordsmen, halberdiers, Immortals and camel knights deal +12% damage per level.' },
   armour:    { label: 'Lamellar Armour', site: 'observatory', levels: 3, per: 0.10, cost: [{ iron: 15, gold: 120 }, { iron: 30, gold: 220 }, { iron: 50, gold: 340 }], time: [45, 65, 85],
     desc: 'All your soldiers take 10% less damage per level.' },
   astronomy: { label: 'Star Charts', site: 'observatory', levels: 2, per: 1, cost: [{ gold: 150 }, { gold: 300 }], time: [50, 70],
-    desc: 'The astronomers teach your bowmen to judge distance: +1 range per level for archers, horse archers and the keep.' },
+    desc: 'The astronomers teach your bowmen to judge distance: +1 range per level for archers, crossbowmen, horse archers and the keep.' },
   naphtha:   { label: 'Naphtha Pots', site: 'observatory', levels: 1, per: 1, cost: [{ iron: 10, gold: 250 }], time: [60],
     desc: 'Catapults and trebuchets throw burning naphtha: the wooden buildings they hit catch fire, and their shots hurt soldiers 40% more.' },
   // university (scholars, the town)
@@ -246,7 +251,7 @@ export const RESEARCH = {
   vaults:    { label: 'Grain Vaults', site: 'university', store: 'granary', levels: 2, per: 0.25, cost: [{ stone: 40, gold: 90 }, { stone: 80, gold: 180 }], time: [35, 50],
     desc: 'Cool, sealed vaults under the granaries: each granary holds 25% more food per level.' },
   racks:     { label: 'Weapon Racks', site: 'university', store: 'armoury', levels: 2, per: 0.5, cost: [{ wood: 40, iron: 10, gold: 100 }, { wood: 80, iron: 20, gold: 200 }], time: [35, 50],
-    desc: 'The armouries are fitted with racks and chests: each holds 50% more bows, spears and swords per level.' },
+    desc: 'The armouries are fitted with racks and chests: each holds 50% more weapons and armour per level.' },
   hydraulics: { label: 'Hydraulic Engineering', site: 'university', requires: 'masonry', levels: 2, per: .12, cost: [{ stone: 35, gold: 105 }, { stone: 60, iron: 10, gold: 200 }], time: [40, 65],
     desc: 'Each level increases well and intake capacity by 12% and reduces pressure loss along aqueducts.' },
   rotation: { label: 'Crop Rotation', site: 'university', requires: 'farming', levels: 2, per: .35, cost: [{ wheat: 12, gold: 85 }, { wheat: 25, gold: 150 }], time: [35, 55],
@@ -257,4 +262,4 @@ export const RESEARCH = {
     desc: 'Ibn Sina\'s Canon is taught to your healers: hakims and dervishes heal 30% more per level.' },
 };
 export const RESEARCH_FOOD = { datefarm: 1, wheatfarm: 1, teafarm: 1, goatfarm: 1, fishinghut: 1, mill: 1, bakery: 1 };
-export const RESEARCH_TOOLS = { woodcutter: 1, quarry: 1, ironmine: 1, fletcher: 1, spearmaker: 1, blacksmith: 1 };
+export const RESEARCH_TOOLS = { woodcutter: 1, quarry: 1, ironmine: 1, fletcher: 1, spearmaker: 1, blacksmith: 1, tannery: 1 };

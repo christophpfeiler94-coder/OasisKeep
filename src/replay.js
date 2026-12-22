@@ -12,7 +12,7 @@ import { spectator, HZ, FORMAT, EDITION, MAX_ORDERS, MAX_TICKS, MAX_BYTES, clock
 const integer=(n,max=0xffffffff)=>Number.isInteger(n) && n>=0 && n<=max;
 export function originOf(input){
   const origin=setupFrom(input);
-  if(input.roster===1)origin.roster=1;
+  if(input.roster===1||input.roster===2)origin.roster=input.roster;
   return origin;
 }
 function setupFrom(input){
@@ -39,6 +39,7 @@ function setupFrom(input){
 function newBattle(o,edition){
   const s=createBattle(o,edition);
   if(!o.roster)delete s.roster; // recorded before the rival lords had Immortals and drummers
+  else s.roster=o.roster; // 1: before they had crossbowmen
   return s;
 }
 // Recordings from before the dunes (edition 1) replay on the bare sand they were fought on.

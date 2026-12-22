@@ -219,11 +219,21 @@ halberdier. `_wcol.a = -3` marks metal painted in a unit's own atlas.
 The war drummer (`tools/drummer/make.sh`) uses the same method. Its build
 prints how far each mallet is from the skin in every frame: 0.001 of his
 height on the four strokes.
+The crossbowman (`tools/crossbowman/make.sh`) wears two Tripo H3.5 models,
+man and crossbow, each made from one picture of the figure `build.py` draws
+in code. So they share the skeleton's proportions and need no rig of their
+own: `tripo.py` ties every vertex to bones, to the hull of cloth round the
+legs or to the quiver, and moves it through the poses of `build.py`. Fists,
+string and bolt stay in code, because a grip and a drawn string must be
+exact. `source/` holds both models reduced to 13,500 and 2,600 triangles.
+`DRAFT=1` reuses the last atlas while poses are being worked on.
 `node tools/render-portrait.mjs immortal` redraws his portrait alone and
 `tools/shot-units.mjs` photographs units in the real renderer.
 
 - `node --test tests/immortals.test.mjs` covers his cost, replacements,
   saves, network seats and older recordings.
+- `node --test tests/crossbowman.test.mjs` covers the goods chain, the
+  fletcher's order, the shot and its phases, rivals, saves and recordings.
 - `node --test tests/forge.test.mjs` checks charts, material packing,
   backplate rigidity, all three sword variants and twelve work loops.
 - `npm run test:stream` checks the actual grip positions and fallback.

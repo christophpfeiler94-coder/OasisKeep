@@ -21,7 +21,7 @@ export const ECO = {
   datefarm:   { time: 2, spots: 3, out: 'dates', amount: 14, dest: 'granary', grow: 44 }, // picks 3 ripe palms (2 s each), then hauls; one grove feeds ~10 people
   teafarm:    { time: 2, spots: 3, out: 'tea', amount: 10, dest: 'stockpile', grow: 36 },  // plucks 3 tea rows, then hauls
   wheatfarm:  { time: 2, spots: 3, out: 'wheat', amount: 12, dest: 'stockpile' },
-  goatfarm:   { time: 3, spots: 3, out: 'cheese', amount: 10, dest: 'granary' },        // anywhere, a little slower than dates
+  goatfarm:   { time: 3, spots: 3, out: 'cheese', amount: 10, dest: 'granary', hides: { every: 3, out: 'leather', amount: 6, dest: 'stockpile' } }, // anywhere, a little slower than dates; hides: goatLoad()
   ironmine:   { time: 8, out: 'iron', amount: 4, dest: 'stockpile', atBuilding: true },
   saltpan:    { time: 6, out: 'salt', amount: 5, dest: 'stockpile', atBuilding: true },
   fishinghut: { time: 5, out: 'fish', amount: 8, dest: 'granary', atBuilding: true },
@@ -29,6 +29,7 @@ export const ECO = {
   mill:       { time: 3, in: 'wheat', inPer: 1, outPer: 1, batch: 8, out: 'flour', src: 'stockpile', dest: 'stockpile' },
   bakery:     { time: 4, in: 'flour', inPer: 1, outPer: 2, batch: 4, out: 'bread', src: 'stockpile', dest: 'granary' },
   fletcher:   { time: 32, in: 'wood', inPer: 2, outPer: 1, batch: 4, out: 'bows', src: 'stockpile', dest: 'stockpile' },   // ~3.5 bows a minute
+  tannery:    { time: 30, in: 'leather', inPer: 2, outPer: 1, batch: 4, out: 'armour', src: 'stockpile', dest: 'stockpile' }, // ~3.5 coats a minute while the hides last
   spearmaker: { time: 22, in: 'wood', inPer: 1, outPer: 1, batch: 2, out: 'spears', src: 'stockpile', dest: 'stockpile' }, // ~5 spears a minute
   chaikhana:  { in: 'tea', batch: 10, src: 'stockpile', cap: 30, serves: 25, perGuest: 0.2, pop: 6 }, // the keeper's tea run; monthly service in teaService()
   blacksmith: { time: 44, in: 'iron', inPer: 2, outPer: 1, batch: 4, out: 'swords', src: 'stockpile', dest: 'stockpile' }, // ~2.5 swords a minute
@@ -58,6 +59,13 @@ export const ECO = {
   emiSlow: 6, emiFast: 2,              // seconds between departures at popularity 49 / 0
   retry: 2.5,                          // base seconds a blocked worker waits before re-pathing
 };
+// What the fletcher makes is the lord's choice (b.make, setProduct): bows unless told otherwise.
+export const PRODUCTS = { fletcher: { bows: ECO.fletcher, crossbows: { ...ECO.fletcher, time: 46, inPer: 3, batch: 6, out: 'crossbows' } } }; // ~2.3 crossbows a minute
+export const jobOf = (b) => (b.make && PRODUCTS[b.type]?.[b.make]) || ECO[b.type];
+export function setProduct(state, b, make) {
+  if (!b || !PRODUCTS[b.type] || !Object.hasOwn(PRODUCTS[b.type], make)) return { ok: false, reason: 'Cannot make that here' };
+  b.make = make; return { ok: true };
+}
 const SPEED = UNITS.peasant.speed;
 // Where the worker stands while working, inside the footprint: tiles from the building centre in the model's own frame
 // (before b.rot), the floor height there (render only) and which way he faces (sim angle, 0 = +x, PI/2 = +y).
@@ -71,6 +79,7 @@ export const WORK_SPOTS = {
   bakery:     { x: 0.12, y: 0.3, h: 0.108, dir: Math.PI },        // at the bread stall by the door
   fletcher:   { x: -0.15, y: 0.15, h: 0.092, dir: Math.PI / 2 },  // at the workbench under the awning
   spearmaker: { x: 0.05, y: 0.15, h: 0.107, dir: Math.PI / 2 },   // under the awning
+  tannery:    { x: -0.42, y: 0.5, h: 0.02, dir: Math.PI / 2 },    // at the scraper's beam in the yard
   blacksmith: { x: 0.05, y: 0.4, h: 0.093, dir: 0 },              // at the anvil
   chaikhana:  { x: 1.35, y: -0.62, h: 0.16, dir: -Math.PI / 2 },               // at the samovar counter
 };
@@ -296,6 +305,7 @@ function haul(state, u, dt, destType, next) {
   }
   if (!goType(state, u, dt, destType)) return;
   if (OWN === PLAYER && STORES[destType] && u.load > 0 && storeUsed(state, destType) + u.load > storeCap(state, destType)) { // full: wait with the load
+    if (u.carrying === 'leather') { u.load = 0; u.carrying = null; setSt(u, next); return; } // but a full stockpile must not stop the goats' cheese: the hides are left to spoil
     u.wait = 2; u.anim = 'idle';
     advise(state, 'full' + destType, destType === 'granary' ? 'The granary is full! Build another granary.' : destType === 'armoury' ? 'The armoury is full! Build another armoury.' : 'The stockpile is full! Build another stockpile next to it.', 'warn', 40);
     return;
@@ -317,9 +327,17 @@ function pickTree(state, u, b) {
 }
 
 // ---------------------------------------------------------------- worker state machines
+// A goatherd whose lord keeps a tannery flays as well as milks: every third load is hides, and they go to the stockpile.
+function goatLoad(state, u, b, cfg) {
+  const h = cfg.hides; let tannery = false;
+  if (h) for (const o of state.buildings.values()) if (o.owner === b.owner && o.type === 'tannery') { tannery = true; break; }
+  if (tannery) b.trips = (b.trips || 0) + 1;
+  const room = tannery && (OWN !== PLAYER || storeUsed(state, h.dest) + h.amount <= storeCap(state, h.dest));
+  const good = room && b.trips % h.every === 0 ? h : cfg; u.carrying = good.out; u.load = good.amount;
+}
 function stepGatherer(state, u, b, dt) {
   const cfg = ECO[b.type];
-  if (u.st === 'haul') { haul(state, u, dt, cfg.dest, 'start'); return; }
+  if (u.st === 'haul') { haul(state, u, dt, cfg.hides && u.carrying === cfg.hides.out ? cfg.hides.dest : cfg.dest, 'start'); return; }
   if (b.type === 'woodcutter') {
     const { terrain, trees } = state.map;
     if (u.st === 'work') {
@@ -393,7 +411,7 @@ function stepGatherer(state, u, b, dt) {
     u.anim = 'work'; u.t += dt;
     if (u.t >= cfg.time / workSpeed(state, b)) {
       u.spot = (u.spot || 0) + 1;
-      if (u.spot >= cfg.spots) { u.spot = 0; u.carrying = cfg.out; u.load = cfg.amount; setSt(u, 'haul'); }
+      if (u.spot >= cfg.spots) { u.spot = 0; goatLoad(state, u, b, cfg); setSt(u, 'haul'); }
       else { setSt(u, 'start'); u.fx = undefined; }
     }
     return;
@@ -444,7 +462,9 @@ function teaService(state, n, drink) {
 }
 
 function stepProcessor(state, u, b, dt) {
-  const cfg = ECO[b.type];
+  let cfg = jobOf(b);
+  if (u.st === 'bring' || u.st === 'work') cfg = PRODUCTS[b.type]?.[u.making] || ECO[b.type]; // a change of orders waits until the wood in hand is used up
+  else if (PRODUCTS[b.type] && u.st !== 'haul' && (b.make || u.making)) u.making = cfg.out;
   switch (u.st) {
     case 'haul': haul(state, u, dt, cfg.dest, 'start'); return;
     case 'bring':

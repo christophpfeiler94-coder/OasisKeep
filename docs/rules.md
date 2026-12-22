@@ -36,6 +36,8 @@ Omitting `weather` leaves random events enabled. An empty array keeps the weathe
 
 `drummer` is the war drummer, trained at any barracks for 45 gold. He is unarmed. While he stands and drums, friendly soldiers within 6 tiles deal 20% more damage and recover their courage as they do beside a healer. This covers foot soldiers, riders, and men on walls and towers, and the soldiers of allied lords. Siege engines, archers in a howdah and the keep's own bowmen gain nothing. Several drummers do not add up. He starts by himself when a comrade in earshot fights or at least three march past, and stops when he walks, routs or dies. Told to attack, he follows the nearest comrade a few paces behind.
 
+`crossbowman` is trained at any barracks for 18 gold, a crossbow and a leather armour. His bolt does 30 damage, more to swordsmen, halberdiers, Immortals and camel knights, less to archers, spearmen and war elephants, and he shoots every 3.2 seconds. Crossbows (`crossbows`) come from the fletcher, whose panel chooses between bows and crossbows. A new order takes effect after the batch on the bench. Leather armour (`armour`) comes from the tannery, two hides (`leather`) each. While a lord has a tannery, every third load his goatherds bring is hides for the stockpile instead of cheese. If the stockpile has no room it stays cheese. Computer lords field crossbowmen in battles begun since he was added, not in campaign missions or older saves and recordings.
+
 The editor names each resource, unit and workplace. Export a file after changing a value to see its key. See [the full list](../src/mods.js) for spelling. Unspecified multipliers default to one.
 
 # Dunes

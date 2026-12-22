@@ -54,6 +54,7 @@ const RUN = {
   reply(s, id, yes) { return diplomacy.respond(s,id,yes); },
   answer(s, yes) { return s.humans?null:realm.answer(s,yes); },
   levy(s, group, n) { return town.setLevy(s, group, n); },
+  make(s, id, k) { return eco.setProduct(s, house(s, id), k); },
   develop(s, id) { return town.develop(s, house(s, id)); },
   merchant(s, turn) { return town.merchantDeal(s, turn); },
   dunes(s) { core.settleDunes(s); }, // only in a journal: a save from before the dunes was opened here (save.js)
@@ -127,6 +128,7 @@ export const recruit = (s, kind, src, id) => go(s,['recruit', kind, src || 0, id
 export const sendEnvoy = (s, to, kind) => go(s,['envoy',to,kind],OK,()=>diplomacy.sendEnvoy(s,to,kind));
 export const respond = (s, id, yes) => go(s,['reply',id,yes],OK,()=>diplomacy.respond(s,id,yes));
 export const answer = (s,yes) => go(s,['answer',yes],OK,()=>realm.answer(s,yes));
+export const setProduct = (s, b, k) => go(s, ['make', b.id, k], OK, () => eco.setProduct(s, b, k));
 export const setLevy = (s, group, n) => go(s,['levy', group, n], OK, () => town.setLevy(s, group, n));
 export const develop = (s, id) => go(s,['develop', id], OK, () => town.develop(s, house(s, id)));
 export const acceptMerchant = (s, turn) => go(s,['merchant', turn], OK, () => town.merchantDeal(s, turn));

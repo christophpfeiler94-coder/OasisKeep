@@ -2,7 +2,7 @@ import { sitePhase } from './civilizations.js';
 // Town records are projections of the fixed-step simulation. An open panel
 // must never change a price, run a census or change multiplayer state.
 import { BUILDINGS, PLAYER, WEAPONS, STORES, MONTH_SECONDS } from './defs.js';
-import { workSpeed, ECO } from './economy.js';
+import { workSpeed, ECO, jobOf } from './economy.js';
 import { storeCap, storeUsed } from './core.js';
 import { season, merchant, commerceRate, taxes, CLASSES, LEVELS, canDevelop,
   developmentInfo, stageOf, climate, societyOf } from './town.js';
@@ -53,7 +53,7 @@ function cityWater(w) {
 const LINES = [
   ['wheatfarm', 'mill', 'bakery', 'granary'], ['datefarm', 'granary'], ['goatfarm', 'granary'], ['fishinghut', 'granary'],
   ['teafarm', 'chaikhana'], ['ironmine', 'blacksmith', 'armoury'], ['woodcutter', 'fletcher', 'armoury'],
-  ['woodcutter', 'spearmaker', 'armoury'], ['quarry', 'stockpile'],
+  ['woodcutter', 'spearmaker', 'armoury'], ['goatfarm', 'tannery', 'armoury'], ['quarry', 'stockpile'],
 ];
 
 export function townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON }) {
@@ -116,13 +116,15 @@ export function townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON })
     const panel = el('details', 'subpanel', '<summary>Production routes</summary>'); p.append(panel);
     panel.open = lines.length === 1;
     const steps = [];
+    // what a stop sends down this route: the goat farm sends hides to the tannery, the fletcher whatever he is set to make
+    const goodsOf = (k, line) => line.includes('tannery') && ECO[k]?.hides ? ECO[k].hides.out : k === b.type ? jobOf(S().buildings.get(b.id) || b)?.out : ECO[k]?.out;
     for (const line of lines) {
       const group = el('div', 'chain'); panel.append(group);
       for (const k of line) {
         if (group.childElementCount) group.append(el('span', '', '›'));
-        const cfg = ECO[k], label = BUILDINGS[k].label;
-        const btn = el('button', 'routeStop', thumb('buildings', k) + '<span>' + (cfg?.out || label) + '</span><b></b>');
-        const step = { k, label, btn, qty: btn.querySelector('b') }; steps.push(step);
+        const label = BUILDINGS[k].label;
+        const btn = el('button', 'routeStop', thumb('buildings', k) + '<span>' + (goodsOf(k, line) || label) + '</span><b></b>');
+        const step = { k, line, label, btn, name: btn.querySelector('span'), qty: btn.querySelector('b') }; steps.push(step);
         btn.onclick = () => {
           if (!step.nearest) { toast('Build a ' + label + ' to complete this route.', 'info'); return; }
           const dest = step.nearest;
@@ -137,7 +139,7 @@ export function townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON })
       if (!panel.open) return;
       const s = S();
       for (const step of steps) {
-        const { k, label, btn, qty } = step;
+        const { k, line, label, btn, name, qty } = step;
         let n = 0, nearest = null, dist = Infinity;
         for (const candidate of s.buildings.values()) if (candidate.owner === PLAYER && candidate.type === k) {
           n++;
@@ -148,10 +150,11 @@ export function townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON })
         btn.classList.toggle('missing', !nearest);
         btn.classList.toggle('here', nearest?.id === b.id);
         btn.title = label + (nearest ? ' · ' + n + ' built' : ' needed');
-        const product = ECO[k]?.out;
+        const product = goodsOf(k, line);
+        if (name.textContent !== (product || label)) name.textContent = product || label;
         qty.textContent = !n ? 'Needed' : product ? Math.floor(s.res[product] || 0) : STORES[k] ? storeUsed(s, k) + '/' + storeCap(s, k) : '×' + n;
       }
-      const c = ECO[b.type];
+      const c = jobOf(s.buildings.get(b.id) || b);
       const txt = c?.in && c.out ? `${c.inPer} ${c.in} → ${c.outPer} ${c.out} per batch unit. ` : '';
       const dest = WEAPONS.includes(c?.out) ? 'armoury' : c?.dest;
       note.textContent = txt + (dest ? 'Deliver to ' + BUILDINGS[dest].label + '. ' : '') + 'Select a stop to visit it. Numbers show goods in store.';

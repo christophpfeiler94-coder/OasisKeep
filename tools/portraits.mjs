@@ -14,7 +14,7 @@ import { GLTFLoader, MeshoptDecoder, ktx2Loader, UNIT_SPECS, units, parseModule,
 
 const shots={
   peasant:['harvest@sickle1',-.52],slave:['walk0',-.48],engineer:['attack2',-.24],
-  archer:['nocked',1.25], spearman:['attack2',.44],swordsman:['attack2',.44],
+  archer:['nocked',1.25],crossbowman:['idle',.35], spearman:['attack2',.44],swordsman:['attack2',.44],
   dervish:['idle',-.27],hakim:['attack1',.74],halberdier:['idle',-.5],immortal:['attack3',.5],drummer:['work3',.42],
   horsearcher:['attack3',.65],camelknight:['walk1',1.05],warelephant:['walk3',1.05],
   ram:['idle',1.04],catapult:['idle',1.11],siegetower:['idle',.91],trebuchet:['idle',1.05],

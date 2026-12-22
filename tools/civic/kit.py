@@ -3,14 +3,15 @@ with cream voussoirs over star tile, glazed friezes, turquoise domes. 10 units =
 Uses the mesh kit of tools/citadel/build.py."""
 import os, math, random
 os.environ['OASIS_VS'] = '1'
-D = os.path.dirname(os.path.abspath(__file__)); CIT = os.path.join(D, '..', 'citadel'); src = open(os.path.join(CIT, 'build.py')).read()
+D = os.path.dirname(os.path.abspath(__file__)); CIT = os.path.join(D, '..', 'citadel'); src = open(os.path.join(CIT, 'build.py')).read().replace('"keepstone', '"sandstone')   # the keep's own stone is not used here
 g = {'__file__': os.path.join(CIT, 'build.py'), '__name__': 'kit'}
 exec(compile(src[:src.index('# ------------------------------------------------------------------ modules')], 'kit', 'exec'), g)
 exec(compile(src[src.index('def _ico():'):src.index('def build_vegetation')], 'kit2', 'exec'), g)
 globals().update({k: v for k, v in g.items() if not k.startswith('__') and k not in ('D', 'OUT')})
 g['TEX'] = os.path.join(D, 'textures')
 for n, t, r in (('blocks', 6.4, .9), ('brick', 5.6, .9), ('limestone', 6, .9), ('field', 3.0, .3), ('vine', 3.0, .3), ('cedar', 4, .8), ('brass', 2, .4), ('turquoise', 3.2, .25), ('lapis', 3.2, .3), ('slate', 4, 1), ('flags', 9, .9), ('roofglaze', 6.5, .3),
-                ('gate', 1, .7), ('screen', 1, .8), ('shutter', 1, .8), ('sun', 1, .3), ('compass', 1, .4), ('glass', 1, .2), ('glass_low', 1, .2), ('rose', 1, .3), ('books', 1, .8), ('carpet', 1, 1), ('frieze', 1, .3), ('flowers', 1, .3), ('braid', 1, .3), ('chain', 1, .3), ('wedge', 1, .8)):
+                ('gate', 1, .7), ('screen', 1, .8), ('shutter', 1, .8), ('sun', 1, .3), ('compass', 1, .4), ('glass', 1, .2), ('glass_low', 1, .2), ('rose', 1, .3), ('books', 1, .8), ('carpet', 1, 1), ('frieze', 1, .3), ('flowers', 1, .3), ('braid', 1, .3), ('chain', 1, .3), ('wedge', 1, .8),
+                ('straw', 1.6, 1), ('target', 1, .95), ('shield', 1, .45), ('steel', 3, .4), ('leather', 3, .7), ('hide', 4, .95), ('liquor', 3, .15), ('canvas', 1, .95), ('pennant', 1, .95), ('crest', 1, .95)):
     TILE[n] = t; MAT[n] = g['make_mat'](n, dict(tex=n, rough=r))
 RATIO = dict(frieze=3, flowers=3, braid=8, chain=8, wedge=8)      # length of one repeat over its height
 V = Vector; RX = lambda d: Matrix.Rotation(math.radians(d), 4, 'X'); RY = lambda d: Matrix.Rotation(math.radians(d), 4, 'Y'); parts = {}; nodes = {}
@@ -121,6 +122,37 @@ def pot(mb, x, y, z, s=1.0, mat='turquoise', plant=False):
 def hanging(mb, M, w, h, mat='banner'):
     """The town's palm banner on its rod, hung against a wall."""
     p = [(-w / 2, h * .25), (0, 0), (w / 2, h * .25), (w / 2, h), (-w / 2, h)]; mb.face_o([M @ V((x, -.12, z)) for x, z in p], mat, dirv(M, (0, -1, 0)), [(x / w + .5, z / h) for x, z in p]); box(mb, -w / 2 - .3, w / 2 + .3, -.22, -.08, h - .06, h + .12, 'brass', M, bottom=True)
+def beam(mb, a, b_, w, mat='cedar', h=None):
+    """Squared timber from a to b."""
+    a, b_ = V(a), V(b_); d = b_ - a; h = h or w; box(mb, 0, d.length, -w / 2, w / 2, -h / 2, h / 2, mat, T(*a) @ d.to_track_quat('X', 'Z').to_matrix().to_4x4(), bottom=True)
+def rod(mb, a, b_, r, mat='cedar', seg=6, r1=None):
+    a, b_ = V(a), V(b_); d = b_ - a; lathe(mb, [(0, 0), (r, 0), (r if r1 is None else r1, d.length), (0, d.length)], mat, seg, T(*a) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4())
+def merlons(mb, M, L, z, h=1.5, gap=1.9, w=.55, mat='limestone', cap='turquoise', skip=None):
+    """Battlements in the Persian manner: pointed merlons with a glazed diamond, along x, standing on z."""
+    n = max(1, round(L / gap)); st = L / n; q = st * .37
+    for i in range(n):
+        x = -L / 2 + st * (i + .5)
+        if skip and skip[0] < x < skip[1]: continue
+        N = M @ T(x, w / 2, z); slab(mb, [(-q, 0), (q, 0), (q, h * .56), (0, h), (-q, h * .56)], w, N, mat); d = q * .46
+        if cap: mb.face_o([N @ V(p) for p in ((-d, -w / 2 - .03, h * .47), (0, -w / 2 - .03, h * .47 - d), (d, -w / 2 - .03, h * .47), (0, -w / 2 - .03, h * .47 + d))], cap, dirv(N, (0, -1, 0)))
+def battlement(mb, x0, x1, y0, y1, z, sides='fblr', M=I, h=1.5, tile='chain', base=.85, w=.55, gap=1.9, skip=None):
+    """A parapet with a tile strip and pointed merlons round a flat roof."""
+    for s in sides:
+        L = x1 - x0 if s in 'fb' else y1 - y0; N = M @ {'f': T((x0 + x1) / 2, y0, 0), 'b': T((x0 + x1) / 2, y1, 0) @ rotz(180), 'l': T(x0, (y0 + y1) / 2, 0) @ rotz(-90), 'r': T(x1, (y0 + y1) / 2, 0) @ rotz(90)}[s]
+        e = 0 if s in 'fb' else .012; box(mb, -L / 2 + e, L / 2 - e, -e, w - e, z, z + base - e, 'limestone', N); band(mb, N, -L / 2, L / 2, z + base * .16, z + base * .84, tile, -.03); merlons(mb, N, L, z + base, h, gap, w, skip=skip if s == 'f' else None)
+def spear(mb, a, b_, r=.07, head=.62):
+    """Ash shaft with a leaf blade at b."""
+    a, b_ = V(a), V(b_); d = (b_ - a).normalized(); rod(mb, a, b_, r, 'cedar', 5); lathe(mb, [(r * 1.5, 0), (r * 1.3, head * .25), (r * 2.4, head * .45), (0, head * 1.5)], ['brass', 'steel', 'steel'], 4, T(*b_) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4())
+def shield(mb, M, r=.8):
+    """Round shield facing -y."""
+    seg = 18; N = M @ RX(90); lathe(mb, [(r, -.02), (r * 1.03, .06), (r * .98, .1)], 'brass', seg, N); p = [(math.cos(2 * math.pi * i / seg), math.sin(2 * math.pi * i / seg)) for i in range(seg)]; f = dirv(M, (0, -1, 0))
+    for i in range(seg): (a, b_), (c, d) = p[i], p[(i + 1) % seg]; mb.face_o([M @ V((a * r, -.09, b_ * r)), M @ V((c * r, -.09, d * r)), M @ V((c * r * .3, -.24, d * r * .3)), M @ V((a * r * .3, -.24, b_ * r * .3))], 'shield', f, [(.5 + .49 * a, .5 + .49 * b_), (.5 + .49 * c, .5 + .49 * d), (.5 + .15 * c, .5 + .15 * d), (.5 + .15 * a, .5 + .15 * b_)])
+    lathe(mb, [(r * .3, .22), (r * .2, .36), (0, .42)], 'brass', 10, N); mb.face_o([M @ V((a * r, .0, b_ * r)) for a, b_ in p], 'cedar', -f)
+def crossbow(mb, M, s=1.0):
+    """Stock along y (muzzle at -y), prod across x, string drawn to the nut."""
+    box(mb, -.09 * s, .09 * s, -1.0 * s, 1.0 * s, -.1 * s, .08 * s, 'cedar', M, bottom=True); P = [(-1.05, -.45), (-.6, -.78), (0, -.9), (.6, -.78), (1.05, -.45)]
+    for (a, b_), (c, d) in zip(P, P[1:]): beam(mb, M @ V((a * s, b_ * s, .1 * s)), M @ V((c * s, d * s, .1 * s)), .1 * s, 'steel', .16 * s)
+    for a in (-1.05, 1.05): rod(mb, M @ V((a * s, -.45 * s, .12 * s)), M @ V((0, .1 * s, .13 * s)), .025 * s, 'limestone', 4)
 def finish(coll_name, fn):
     scene = bpy.context.scene; coll = bpy.data.collections.new(coll_name); scene.collection.children.link(coll)
     for n_, mb in parts.items():

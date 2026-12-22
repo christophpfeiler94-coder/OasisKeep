@@ -17,6 +17,8 @@ const views={
   mausoleum:[.47,.38],
   cathedral:[.46,.5],
   university:[.4,.56],
+  barracks:[.42,.56],
+  tannery:[.46,.6],
 };
 const types=process.argv.length>2?process.argv.slice(2):Object.keys(views);
 for(const type of types)assert.ok(Object.hasOwn(views,type));
