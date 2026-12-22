@@ -8,6 +8,7 @@ export function arena() {
   s.units.clear();
   s.map.terrain.fill(TERRAIN.SAND);
   s.map.trees.fill(0);
+  delete s.map.dune;
   s.navVersion++;
   s.events.length = 0;
   return s;

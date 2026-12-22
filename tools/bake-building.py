@@ -1,0 +1,100 @@
+"""Bake a Blender collection into game form: one 4K atlas (albedo x soft occlusion, tangent normals), one material.
+  python3 tools/bake-building.py <file.blend> <collection> <name> <outdir> [resolution]
+Objects with a custom property `node` become separate nodes of that name (moving parts), all others the node <name>.
+PACK=1 repacks many small charts more tightly.
+Faces nothing can see are dropped, so they cost neither triangles nor atlas. Vegetation shares small wrapped tiles."""
+import bpy, bmesh, math, os, sys, time, random
+import numpy as np, cv2
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+blend, coll, name, OUT = sys.argv[1:5]; RES = int(sys.argv[5]) if len(sys.argv) > 5 else 4096
+os.makedirs(OUT, exist_ok=True); t0 = time.time(); log = lambda *a: print('BAKE', *a, round(time.time() - t0, 1), 's', flush=True)
+bpy.ops.wm.open_mainfile(filepath=blend); sc = bpy.context.scene
+obs = list(bpy.data.collections[coll].objects); nodes = [name] + sorted({o['node'] for o in obs if 'node' in o})
+for o in list(sc.objects):
+    if o not in obs: bpy.data.objects.remove(o)
+bpy.ops.object.select_all(action='DESELECT')
+for o in obs:
+    o.data = o.data.copy(); a = o.data.attributes.new('node', 'INT', 'FACE'); a.data.foreach_set('value', [nodes.index(o.get('node', name))] * len(o.data.polygons))
+    for u in list(o.data.uv_layers)[1:]: o.data.uv_layers.remove(u)
+    o.data.uv_layers[0].name = 'UVMap'; o.select_set(True)
+bpy.context.view_layer.objects.active = obs[0]
+bpy.ops.object.transform_apply(location=True, rotation=True, scale=True); bpy.ops.object.join()
+G = bpy.context.active_object; me = G.data
+# ---- drop what can't be seen
+bm = bmesh.new(); bm.from_mesh(me); bvh = BVHTree.FromBMesh(bm); random.seed(1)
+STEP = max(G.dimensions) / 50; dirs = []
+for i in range(180):
+    z = 1 - 1.02 * (i + .5) / 180; r = math.sqrt(max(0, 1 - z * z)); a = i * 2.399963; dirs.append(Vector((r * math.cos(a), r * math.sin(a), max(z, .01))).normalized())
+def seen(f):
+    n = f.normal; c = f.calc_center_median(); k = len(f.verts); pts = [c.lerp(v.co, .985) for v in f.verts] + [c]       # sample big faces densely: a wall seen through one arch must stay
+    for i in range(k):
+        a, b_ = f.verts[i - 1].co, f.verts[i].co; m = max(2, min(24, int(max((a - b_).length, (a - c).length) / STEP) + 1))
+        pts += [c.lerp(a.lerp(b_, (v + .5) / m), .985 * (u + 1) / m) for u in range(m - 1, -1, -1) for v in range(m)]
+    for p in pts:
+        for d in dirs:
+            if d.dot(n) > .02 and bvh.ray_cast(p + n * .004, d)[0] is None: return True
+    return False
+kill = [f for f in bm.faces if not seen(f)]; n0 = len(bm.faces); bmesh.ops.delete(bm, geom=kill, context='FACES'); bm.to_mesh(me); bm.free(); log('hidden faces dropped', len(kill), 'of', n0)
+# ---- atlas
+VEG = ['OK_foliage', 'OK_palmleaf', 'OK_palmdry', 'OK_palmbark']; S = 15 / 16
+veg = {i: VEG.index(m.name) for i, m in enumerate(me.materials) if m and m.name in VEG}
+if not veg: S = 1.0
+at = me.uv_layers.new(name='atlas'); me.uv_layers.active = at
+for l in me.uv_layers: l.active_render = l.name == 'UVMap'
+bpy.ops.object.mode_set(mode='EDIT'); bm = bmesh.from_edit_mesh(me)
+for f in bm.faces: f.select = f.material_index not in veg
+bmesh.update_edit_mesh(me)
+bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0009, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+if os.environ.get('PACK') == '1': bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='ADD', margin=.0007, shape_method='CONCAVE'); log('packed')
+bm = bmesh.from_edit_mesh(me); dst = bm.loops.layers.uv['atlas']; rat = []
+for f in bm.faces:
+    if f.material_index in veg: continue
+    for l in f.loops:
+        w = l.edge.calc_length()
+        if w > .02: rat.append((l[dst].uv - l.link_loop_next[dst].uv).length * S / w)
+rat.sort(); DENS = rat[len(rat) // 2]; log('texels per unit', round(DENS * RES, 1))
+for f in bm.faces:
+    if f.material_index in veg:
+        k = veg[f.material_index]; ax = max(range(3), key=lambda i: abs(f.normal[i])); P = [l.vert.co for l in f.loops]
+        uv = [((p.y, p.z) if ax == 0 else (p.x, p.z) if ax == 1 else (p.x, p.y)) for p in P]; uv = [(u * DENS, v * DENS) for u, v in uv]
+        pad = 3 / 4096; ts = 1 / 16 - 2 * pad; mu, mv = min(u for u, _ in uv), min(v for _, v in uv); ou, ov = math.floor(mu / ts) * ts, math.floor(mv / ts) * ts
+        sp = max(max(u for u, _ in uv) - ou, max(v for _, v in uv) - ov); q = min(1, ts / sp) if sp > 0 else 1
+        for l, (u, v) in zip(f.loops, uv): l[dst].uv = (k / 16 + pad + (u - ou) * q, S + pad + (v - ov) * q)
+    else:
+        for l in f.loops: l[dst].uv = l[dst].uv * S
+bmesh.update_edit_mesh(me); bpy.ops.object.mode_set(mode='OBJECT'); log('atlas')
+sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.render.bake.margin = 8; sc.render.bake.use_clear = True; sc.world = sc.world or bpy.data.worlds.new('W')
+def bake(kind, res, spp, color=True, **kw):
+    img = bpy.data.images.new(kind, res, res, alpha=False); sc.cycles.samples = spp
+    if not color: img.colorspace_settings.name = 'Non-Color'
+    for m in me.materials:
+        nt = m.node_tree; n = nt.nodes.get('BAKE') or nt.nodes.new('ShaderNodeTexImage'); n.name = 'BAKE'; n.image = img
+        for x in nt.nodes: x.select = False
+        n.select = True; nt.nodes.active = n
+    bpy.ops.object.bake(type=kind, **kw); fn = os.path.join(OUT, kind.lower() + '.png'); img.filepath_raw = fn; img.file_format = 'PNG'; img.save(); log(kind); return cv2.imread(fn)
+alb = bake('DIFFUSE', RES, 4, pass_filter={'COLOR'}).astype(np.float32)
+ao = cv2.medianBlur(bake('AO', RES // 2, 32, False), 3); nrm = bake('NORMAL', RES // 2, 4, False, normal_space='TANGENT')
+ao = (cv2.resize(ao, (RES, RES), interpolation=cv2.INTER_LINEAR).astype(np.float32) / 255) ** .8
+out = alb * (.6 + .4 * ao)
+if veg:
+    t, tn = RES // 16, RES // 32
+    for k, n in enumerate(['foliage', 'palmleaf', 'palmdry', 'palmbark']):
+        T = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'citadel', 'textures', n)
+        out[:t, k * t:(k + 1) * t] = cv2.resize(cv2.imread(T + '.png'), (t, t), interpolation=cv2.INTER_AREA); nrm[:tn, k * tn:(k + 1) * tn] = cv2.resize(cv2.imread(T + '_nrm.png'), (tn, tn), interpolation=cv2.INTER_AREA)
+cv2.imwrite(f'{OUT}/basecolor.png', np.clip(out, 0, 255).astype(np.uint8)); cv2.imwrite(f'{OUT}/normal.png', nrm)
+# ---- one material, one mesh a node
+me.uv_layers.remove(me.uv_layers['UVMap']); me.uv_layers['atlas'].name = 'UVMap'
+m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; b = nt.nodes['Principled BSDF']; b.inputs['Roughness'].default_value = .88; b.inputs['Metallic'].default_value = 0
+it = nt.nodes.new('ShaderNodeTexImage'); it.image = bpy.data.images.load(f'{OUT}/basecolor.png'); nt.links.new(it.outputs[0], b.inputs['Base Color'])
+nn = nt.nodes.new('ShaderNodeTexImage'); nn.image = bpy.data.images.load(f'{OUT}/normal.png'); nn.image.colorspace_settings.name = 'Non-Color'
+nm = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(nn.outputs[0], nm.inputs['Color']); nt.links.new(nm.outputs[0], b.inputs['Normal'])
+me.materials.clear(); me.materials.append(m); me.polygons.foreach_set('material_index', [0] * len(me.polygons))
+ids = [a.value for a in me.attributes['node'].data]; outobs = []
+for i, n in enumerate(nodes):
+    o = G.copy(); o.data = me.copy(); sc.collection.objects.link(o); bm = bmesh.new(); bm.from_mesh(o.data); bm.faces.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if ids[f.index] != i], context='FACES'); bm.to_mesh(o.data); bm.free(); o.data.attributes.remove(o.data.attributes['node']); outobs.append(o)
+bpy.data.objects.remove(G); bpy.ops.object.select_all(action='DESELECT')
+for o, n in zip(outobs, nodes): o.name = o.data.name = n; o.select_set(True); log('node', n, 'tris', sum(len(p.vertices) - 2 for p in o.data.polygons))
+bpy.context.view_layer.objects.active = outobs[0]
+bpy.ops.export_scene.gltf(filepath=f'{OUT}/{name}_plain.glb', export_format='GLB', use_selection=True, export_apply=True, export_yup=True, export_tangents=False); log('done')

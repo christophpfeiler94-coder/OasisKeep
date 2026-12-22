@@ -1,0 +1,51 @@
+// Photograph soldiers in the real renderer: SHOTS=dir node tools/shot-units.mjs immortal swordsman halberdier spearman
+// The first kind is the star. VIEWS=close,line,normal,both,attack,march,back,wall,panel picks the scenes; PREFIX names the files.
+import { hostGame } from './serve.mjs';
+import { browser, testPage } from './browser.mjs';
+const kinds=process.argv.slice(2),views=(process.env.VIEWS||'close,line,normal,both,attack,march,back,wall,panel').split(',');
+const [star,...others]=kinds,game=await hostGame({port:0}),b=await browser(),ctx=await b.newContext();
+const name=v=>`${process.env.SHOTS||'.'}/${process.env.PREFIX||''}${star}-${v}.png`;
+try{
+  const {page,errors}=await testPage(ctx,game.url,{fast:false,viewport:{width:1280,height:800}});
+  page.setDefaultTimeout(400000);
+  page.on('console',e=>{if(e.type()==='warning')console.log('warn:',e.text().slice(0,200));});
+  await page.evaluate(async()=>{window.assets=await import('./src/render-assets.js');});
+  await page.waitForFunction(k=>assets.modelsReady()&&k.every(x=>{assets.wantUnit(x);return assets.getUnitModel(x);}),kinds);
+  await page.evaluate(async()=>{
+    const {app}=window,s=app.state,R=app.R;const {TERRAIN}=await import('./src/defs.js');
+    window.core=await import('./src/core.js');app.start();
+    s.map.terrain.fill(TERRAIN.SAND);s.map.trees.fill(0);s.map.ore.fill(0);delete s.map.rise;delete s.map.dune;s.units.clear();s.navVersion++;s.mapVersion++;s.time=30;s.fires=[];
+    R.setProfile('High');R.setResolution('native');R.setShadows('on');
+    window.put=(kind,own,x,y,dir,o={})=>{const u=core.spawnUnit(s,kind,own,x,y);Object.assign(u,{dir,ord:0,hx:x,hy:y},o);return u;};
+    window.shot=(x,z,d,yaw,pitch)=>{Object.assign(R.cam,{x,y:z,dist:d,yaw,pitch});R.frame(s,.0001,0);R.frame(s,.0001,0);};
+  });
+  const canvas=()=>page.evaluate(()=>{const c=app.R._dbg.renderer.domElement;window.stage||=[...document.body.children];document.body.replaceChildren(c);Object.assign(c.style,{position:'fixed',inset:'0'});});
+  const scenes={ // [setup, camera x y dist yaw pitch]; the sim is not running, poses are set by hand
+    close:[(k,o)=>{put(k,0,59.5,60,1.35);put(k,1,60.5,60,1.75);},[60,59.55,2.7,0,.3]],
+    line:[(k,o)=>{[k,...o,k].forEach((q,i,a)=>put(q,0,60+(i-(a.length-1)/2)*.95,60,1.5));},[60,59.7,5.2,0,.42]],
+    normal:[(k,o)=>{[k,...o].forEach((q,j)=>{for(let i=0;i<8;i++)put(q,i<4?0:1,54.5+j*3.6+(i%2)*.85,57+(i>>1)*1.1+(i>3?2.2:0),i<4?1.5:-1.5);});},[60,60.3,18,0,.9]],
+    both:[(k,o)=>{for(let i=0;i<5;i++){put(k,0,58+i*1,59,1.2+.15*i);put(k,1,58+i*1,61,1.2+.15*i);}},[60,60,8,.2,.6]],
+    attack:[(k,o)=>{[0,.3,.65,.95,1.2].forEach((cd,i)=>{put(k,0,57.6+i*1.15,60,.15,{anim:'attack',cd});put(k,1,57.6+i*1.15,61.6,2.9,{anim:'attack',cd});});},[60,60.6,7.2,.15,.45]],
+    march:[(k,o)=>{for(let i=0;i<8;i++)put(k,i>>2,58.2+(i%4)*1.15,59.4+(i>>2)*1.6,.9,{anim:'walk'});},[60,60,7,.35,.5]],
+    back:[(k,o)=>{[k,k,...o].forEach((q,i,a)=>put(q,i===1?1:0,60+(i-(a.length-1)/2)*.95,60,-1.5));},[60,59.7,5.4,0,.5]],
+    wall:[(k,o)=>{for(let i=0;i<9;i++)put(k,0,57.6+i*.6,60.6,1.57,{form:'shield',cohesion:true});for(let i=0;i<9;i++)put(o[0]||k,1,57.6+i*.6,62.6,-1.57,{form:'shield',cohesion:true});},[60,60.9,7.4,.5,.5]],
+    drum:[(k,o)=>{app.state.time=30.4;const d=put(k,0,60,60.6,1.4,{anim:'work',drumming:true});put(k,1,63.4,60.9,1.75,{anim:'work',drumming:true});
+      for(let i=0;i<6;i++)put(o[0]||'swordsman',0,57+i*1.15,62.4,1.5,{anim:'attack',cd:.2*i});for(let i=0;i<5;i++)put(o[1]||'spearman',0,55.4+i*1.6,57.6,1.4);app.R.setSelection(new Set([d.id]),0);},[60,60.4,13,.1,.75]],
+    beat:[(k,o)=>{for(let i=0;i<5;i++)put(k,i%2,57.8+i*1.1,60,[1.5,1.2,1.9,-1.2,.6][i],{anim:'work',drumming:true});},[60,59.7,5.4,0,.42]],
+  };
+  for(const v of views){
+    if(v==='panel'){
+      await page.evaluate(()=>{const s=app.state;if(window.stage)document.body.replaceChildren(...stage);s.units.clear();
+        const keep=s.buildings.get(s.keepId[0]);keep.ark=true;Object.assign(s.res,{gold:900,spears:12,bows:9,swords:8,iron:20});s.pop.idle=9;let br=null;
+        for(let r=3;r<14&&!br;r++)for(let y=keep.y-r;y<=keep.y+r&&!br;y++)for(let x=keep.x-r;x<=keep.x+r;x++)if(core.canPlace(s,'barracks',x,y,0,{free:true}).ok){br=core.placeBuilding(s,'barracks',x,y,0,{free:true});break;}
+        document.getElementById('gate')?.remove();app.menu.close?.();app.menu.hide?.();document.querySelectorAll('#menu,.overlay').forEach(e=>e.classList.add('hidden'));app.select(null,br.id);window.brk=br;shot(br.x,br.y,20,0,.9);});
+      await page.waitForTimeout(400);await page.evaluate(k=>{const n=[...document.querySelectorAll('#recruit .niche')].find(e=>e.textContent.includes(k));n?.dispatchEvent(new MouseEvent('mouseenter'));n?.onmouseenter?.();},star[0].toUpperCase()+star.slice(1));
+      await page.waitForTimeout(300);await page.screenshot({path:name(v)});continue;
+    }
+    await canvas();const [set,cam]=scenes[v];
+    await page.evaluate(([src,k,o])=>{app.state.units.clear();(0,eval)('('+src+')')(k,o);},[set.toString(),star,others]);
+    await page.evaluate(a=>shot(...a),cam);await page.waitForTimeout(1200);await page.evaluate(a=>shot(...a),cam);
+    await page.screenshot({path:name(v)});console.log(v);
+  }
+  if(errors.length)console.log('errors',errors.slice(0,5));
+}finally{await b.close();await game.close();}

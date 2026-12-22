@@ -1,9 +1,19 @@
-// A sand rise is cosmetic, like the wind-blown dunes. Grade a flat pad
-// beneath occupied plots and keep water, rock and farm margins at datum.
+// Height of the sand per tile and at tile corners, for what falls on it, shades it or carries sound over it. Dunes have
+// rules and a shape of their own (dunes.js); this reads their table. Only recordings from before the dunes still use the
+// chart's raw rises: there a flat pad lies beneath occupied plots, and water, rock and farm margins stay at datum.
 import { MAP_W as W, MAP_H as H, TERRAIN } from './defs.js';
 const stride=W+1;
 export const MAX_RISE=2.1;
+export const sandHeight=(map,i)=>map.dune?map.dune.h[i]/64:(map.rise?.[i]||0)*.14;
 export function heightGrid(map){
+  if(map.dune){
+    const heights=new Float32Array(stride*(H+1)),h=map.dune.h,at=i=>map.occ[i]?0:h[i];
+    for(let y=1;y<H;y++)for(let x=1;x<W;x++){
+      const i=y*W+x;
+      heights[y*stride+x]=(at(i)+at(i-1)+at(i-W)+at(i-W-1))/256;
+    }
+    return heights;
+  }
   if(!map.rise)return null;
   const heights=new Float32Array(stride*(H+1));
   const free=new Uint8Array(W*H);
@@ -27,8 +37,8 @@ export function elevation(grid,x,y){
   const p=grid[i+1],q=grid[i+stride];
   return a+b<=1?grid[i]*(1-a-b)+p*a+q*b:grid[i+stride+1]*(a+b-1)+p*(1-b)+q*(1-a);
 }
-export function hitSurface(origin,dir,sample){
-  const end=-origin.y/dir.y,begin=Math.max(0,(MAX_RISE+.02-origin.y)/dir.y);
+export function hitSurface(origin,dir,sample,top=MAX_RISE){
+  const end=-origin.y/dir.y,begin=Math.max(0,(top+.02-origin.y)/dir.y);
   const gap=t=>origin.y+dir.y*t-sample(origin.x+dir.x*t,origin.z+dir.z*t);
   for(let t=begin;t<end;t+=.15){
     let high=Math.min(end,t+.15);

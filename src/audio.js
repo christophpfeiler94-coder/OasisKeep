@@ -13,7 +13,7 @@ export const CHANNELS = {
   landscape:['Oasis','Moving water, palm leaves, birds and crickets','sfx','bird'],
   work: ['Workers', 'Chopping, mining, anvils, saws, goats, goods dropped off', 'sfx', 'chop'],
   build: ['Building', 'Placing, repairing and demolishing', 'sfx', 'place'],
-  battle: ['Battle', 'Swords, bows, siege engines, falling walls', 'sfx', 'clash'],
+  battle: ['Battle', 'Swords, bows, war drums, siege engines, falling walls', 'sfx', 'clash'],
   nature: ['Fire and weather', 'Flames, wind, rain, locusts', 'sfx', 'fire'],
   notice: ['Signals', 'War horn, coins, letters, finished research', 'sfx', 'chime'],
   click: ['Button clicks', '', 'sfx', 'click'],
@@ -136,11 +136,18 @@ export function createAudio() {
   }
   // ---- sound effects: louder the nearer the camera looks at the spot, panned left or right of it ----
   let cam=null,world=null,room=0,birdTime=0,nextBed=0,nextStep=0,nextFly=0;
-  function at(name, x, y, k = 1, h=.44) {
+  function at(name, x, y, k = 1, h=.44, stroke) {
     if (!sfx || prefs.muted || !cam || !world) return;
     k *= level(CH[name] || 'battle'); if (!k) return;
     const path=soundPath(world,cam,x,y,h,prefs.spatial,room);
+    if(path&&stroke!==undefined)path.stroke=stroke;
     if(path)sfx.play(name,k*path.gain,path.pan,path);
+  }
+  // All drums keep the same time, so one stroke is heard for all of them: the nearest to the camera.
+  function nearestDrum(events){
+    let best=null,bd=Infinity;
+    for(const e of events)if(e.type==='drum'){const d=cam?(e.x-cam.x)**2+(e.y-cam.y)**2:0;if(d<bd||best&&e.stroke!==best.stroke){bd=d;best=e;}}
+    return best;
   }
   // Called on the rendered stride boundary. No timer guessing a walk rate
   // and no new events or random numbers in the deterministic simulation.
@@ -176,6 +183,7 @@ export function createAudio() {
   function sounds(state, e) {
     switch (e.type) {
       case 'hit': at(Math.random() < 0.6 ? 'clash' : 'thud', e.x, e.y, 0.5); break;
+      case 'drum': at('drum', e.x, e.y, [1, .62, .84, .62][e.stroke], .55, e.stroke); break;
       case 'arrow': at('bow', e.from[0], e.from[1], 0.4); break;
       case 'boulder': at('throw',e.from[0],e.from[1],.8);break;
       case 'death': if (e.kind !== 'peasant' && UNITS[e.kind] && UNITS[e.kind].siege) at('collapse', e.x, e.y, 0.5); else at('death', e.x, e.y, 0.5); break;
@@ -229,7 +237,8 @@ export function createAudio() {
   }
   function handleEvents(state, events) {
     world=state;
-    for (const e of events) sounds(state, e);
+    const drum=nearestDrum(events);
+    for (const e of events) if (e.type !== 'drum' || e === drum) sounds(state, e);
     for (const e of events) {
       if (e.type === 'build') { const b = state.buildings.get(e.id); if (b && b.owner === PLAYER && state.time > 2 && self.onBuild) self.onBuild(b.type); }
       else if (e.type === 'wave') advisor('wave', true);

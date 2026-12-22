@@ -6,6 +6,7 @@
 // fertile soil (you can then plant date groves and wheat there), and farms that touch a watered canal grow faster.
 import { MAP_W, MAP_H, TERRAIN, BUILDINGS } from './defs.js';
 import { idx, inBounds, emit, pushMsg, rand } from './core.js';
+import { duneBody } from './dunes.js';
 
 export const IRR = {
   digTime: 12,        // seconds for one slave to dig one canal tile (two slaves: half)
@@ -58,7 +59,7 @@ export function greenDesert(state) {
     if (b.type !== 'canal' || !b.wet) continue;
     for (let dy = -IRR.greenR; dy <= IRR.greenR; dy++) for (let dx = -IRR.greenR; dx <= IRR.greenR; dx++) {
       const x = b.x + dx, y = b.y + dy; if (!inBounds(x, y)) continue;
-      const i = idx(x, y); if (terrain[i] !== TERRAIN.SAND) continue;
+      const i = idx(x, y); if (terrain[i] !== TERRAIN.SAND || duneBody(state.map, i)) continue; // water does not climb a dune
       const o = occ[i] && state.buildings.get(occ[i]); if (o && o.type !== 'canal' && !BUILDINGS[o.type].passable) continue; // not under houses
       const d = Math.max(Math.abs(dx), Math.abs(dy)); if (rand(state) < (IRR.greenP[d - 1] || 0)) { terrain[i] = TERRAIN.FERTILE; n++; }
     }

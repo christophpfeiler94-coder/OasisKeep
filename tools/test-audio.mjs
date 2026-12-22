@@ -47,6 +47,18 @@ try{
   assert.ok(result.court[0].late>.00005&&result.court[0].late>result.desert[0].late*5);
   assert.ok(result.simple[0].late<1e-8);
   assert.ok(result.binaural[0].dry>result.binaural[1].dry*2);
+  // Two bars of the war drum beaten by six men at once: one stroke is heard per beat, never six, and it stays below full scale.
+  const drum=await page.evaluate(async()=>{
+    const {createSfx}=await import('./src/sfx.js'),{DRUM}=await import('./src/defs.js');
+    const sr=44100,ctx=new OfflineAudioContext(1,sr*4,sr);let t=0,played=0;
+    Object.defineProperty(ctx,'state',{get:()=>'running'});Object.defineProperty(ctx,'currentTime',{get:()=>t});
+    const fx=createSfx(ctx,ctx.destination);
+    for(let k=0;k<8;k++)for(let man=0;man<6;man++){t=k*DRUM.beat;if(fx.play('drum',[1,.62,.84,.62][k%4],0,{mode:'Simple',pan:0,stroke:k%4}))played++;}
+    const d=(await ctx.startRendering()).getChannelData(0),peak=(a,b)=>d.subarray(a*sr,b*sr).reduce((m,x)=>Math.max(m,Math.abs(x)),0);
+    return {played,strokes:Array.from({length:8},(_,k)=>+peak(k*DRUM.beat,k*DRUM.beat+.12).toFixed(3)),rest:+peak(3.7,4).toFixed(4)};
+  });
+  console.log('War drum',drum);
+  assert.equal(drum.played,8);assert.ok(drum.strokes.every(p=>p>.1&&p<.98));assert.ok(drum.strokes[0]>drum.strokes[1]);assert.ok(drum.rest<.01);
   await page.selectOption('#oSpace','Simple');await page.click('#oSndReset');
   assert.equal(await page.evaluate(()=>app.audio.spatial),'Speakers');
   assert.deepEqual(errors,[]);

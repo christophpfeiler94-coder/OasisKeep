@@ -16,6 +16,9 @@ import { createObservatory, fitObservatory, fitTimurid } from './observatory.js'
 import { fitCanopy } from './textiles.js';
 import { modelStream, unwrapModel } from './model-stream.js';
 import { rigRider } from './rider-rig.js';
+import { bodyMotion, fitWalk, GAITS, groundTravel, hoofPath, solveLeg, strideFor, UNIT_SCALE } from './gait.js';
+import { bridgeKeys } from './inbetween.js';
+import { UNITS } from './defs.js';
 import { LANDMARKS } from './civilizations.js';
 import { stoneLayers } from './landmarks.js';
 import { plantMaterial } from './render-light.js';
@@ -117,7 +120,9 @@ const SPECS = {
   teafarm:    { file: 'teafarm', fit: 1.96 },  // tea grower's hut in the middle 2x2; the tea rows around it are drawn by render.js
   chaikhana:  { file: 'chaikhana', fit: 3.92, yaw: Math.PI / 2 }, // turned so the open pavilion faces the default camera
   wheatfarm:  { file: 'wheatfarm', fit: 1.96 }, // farmhouse in the middle 2x2 of its 4x4 plot; the wheat fields around it are drawn by render.js
-  fishinghut: { file: 'fishinghut', fit: 1.96, parts: [{ node: 'boat', pivot: [-0.025, 0.07, 0.318], axis: [1, 0, 0], motion: 'bob', amp: 0.05, speed: 1.1 }] },
+  // Built and baked in code (tools/fishinghut/): modelled at 10 units a tile on its own origin, front row over the lake.
+  // The boat rocks about its keel line at the water's surface (axis = where the bow points); smoke rises from the oven.
+  fishinghut: { file: 'fishinghut', fit: 1.96, origin: true, smoke: [[7.0, 5.0, -7.1, 'smoke']], parts: [{ node: 'boat', pivot: [3.4, 0.16, 5.5], axis: [0.3907, 0, 0.9205], motion: 'bob', amp: 0.05, speed: 1.1 }] },
   // parts: moving pieces cut out by tools/split-parts.mjs (see PIPELINE.md). pivot/axis are in the GLB's world space.
   // motion: spin (turns while staffed) · swing/ring (bell) · sway (hanging things) · bob (boat on water) · slide (cart on rails)
   mill:       { file: 'mill', fit: 1.96, parts: [{ node: 'sails', pivot: [0.0092, 0.6601, 0.1654], axis: [-0.1723, 0.0747, 0.9822], motion: 'spin', speed: 1.2 }] },
@@ -183,6 +188,13 @@ const UNIT_SPECS = {
   // the heavy two-handed swing is his attack, the shaft along the forearms and the axe blade leading the cut
   halberdier: { file: 'halberdier', height: 0.65, human: { box: [[-0.44748, 0, -0.19165], [0.44748, 1.7, 0.19165]], walk: 'Walking', attack: 'Heavy_Hammer_Swing',
     attackAt: [0.42, 0.52, 0.6, 0.66, 0.72, 0.78, 0.84, 0.92], tool: 'halberd', toolScale: 1.7, lean: 0.04 } },
+  // The Immortal, built in code (tools/immortal/): pose frames with his spear, wicker shield, quiver and scale corslet already in
+  // them. authored = placed by the file itself (feet at 0, the man 1.0 tall), so a long spear neither shrinks nor shifts him.
+  // guard0 is the shield wall, knees bent behind a grounded shield (render.js)
+  immortal: { file: 'immortal', height: 0.66, authored: true },
+  // the war drummer, built the same way (tools/drummer/): drum, straps and mallets are part of his frames. work0-7 is one bar of
+  // the march, a stroke on every second frame (render.js plays it on the simulation's own clock, DRUM.beat)
+  drummer: { file: 'drummer', height: 0.64, authored: true },
   // Meshy hakim (Chris rigged it): a field healer, no weapon; his heal is the charged spell cast (render plays it as his 'attack' set)
   // Tripo Sufi dervish (Claude rigged it in Blender with Mixamo bone names and four skirt bones; clips 'Walking' and 'Whirl'):
   // a carved staff planted beside him at rest and on the walk, raised in his right hand while he whirls (his heal, act = Whirl,
@@ -615,14 +627,30 @@ function prepareMount(kind, gltf) {
   const tq = new THREE.Quaternion(), tp = new THREE.Quaternion();
   // rotate a bone about a world axis (in the bind frame); turns down a chain add up, as the axes stay put
   const turn = (name, axis, ang) => { const b = bones[name]; if (!b || !ang) return; tp.copy(qp[name]); tq.setFromAxisAngle(axis, ang); b.quaternion.premultiply(tp).premultiply(tq).premultiply(tp.invert()); };
-  const legs = (g, t) => {
+  // The hooves lead and the legs are solved for them (gait.js), so a planted hoof keeps its place on the ground.
+  const gait = GAITS[spec.rig], hoof = {}, bends = { F: [-0.25, 1.25], H: [-0.5, 0.95] };
+  const setHooves = () => { // joints and soles in the bind pose, in the plane the legs swing in
+    const at = new THREE.Vector3(), out = sk.matrixWorld.clone().multiply(sk.bindMatrixInverse), p = sk.geometry.attributes.position, si = sk.geometry.attributes.skinIndex, sw = sk.geometry.attributes.skinWeight;
     for (const leg in rig.legs) {
-      const c = rig.legs[leg], s = 2 * Math.PI * (t + g[leg]), lift = Math.max(0, Math.cos(s)), front = leg[1] === 'F';
-      turn(c[0], AX.x, -g.amp * Math.sin(s)); // + swings the hoof back
-      const bd = rig.bend ? rig.bend[front ? 'F' : 'H'] : front ? [-0.25, 1.25, 0.5] : [-0.5, 0.95, 0.5];
-      turn(c[1], AX.x, bd[0] * g.flex * lift);
-      turn(c[2], AX.x, bd[1] * g.flex * lift);
-      turn(c[3], AX.x, bd[2] * g.flex * lift);
+      const last = rig.legs[leg].slice(2).map((nm) => sk.skeleton.bones.indexOf(bones[nm])), pts = [];
+      for (let i = 0; i < p.count; i++) for (let k = 0; k < 4; k++) if (last.includes(si.getComponent(i, k)) && sw.getComponent(i, k) > .4) { at.fromBufferAttribute(p, i); sk.applyBoneTransform(i, at); at.applyMatrix4(sk.matrixWorld); pts.push([at.y, at.z]); break; }
+      const lo = pts.reduce((a, q) => Math.min(a, q[0]), Infinity), size = pts.reduce((a, q) => Math.max(a, q[0]), -Infinity) - lo, sole = pts.filter((q) => q[0] < lo + size * .15);
+      const joints = rig.legs[leg].map((nm) => { at.setFromMatrixPosition(bones[nm].matrixWorld).applyMatrix4(out); return [at.y, at.z]; }); // the skin comes out in the mesh's own space
+      joints.push([lo, sole.reduce((a, q) => a + q[1], 0) / sole.length]);
+      hoof[leg] = joints;
+    }
+  };
+  setHooves();
+  const srcBox = new THREE.Box3().setFromObject(sk), bodyLen = srcBox.max.z - srcBox.min.z, midY = hoof.LF[0][0], path = [0, 0, 0], move = {};
+  const legs = (t) => {
+    bodyMotion(gait, t, bodyLen, move);
+    const c = Math.cos(-move.pitch), s = Math.sin(-move.pitch);
+    for (const leg in rig.legs) {
+      hoofPath(gait, leg, t, bodyLen, path);
+      const j = hoof[leg], y = j[4][0] + path[1] - move.dy - midY, z = j[4][1] + path[0]; // into the moving trunk's frame
+      const bend = (rig.bend || bends)[leg[1] === 'F' ? 'F' : 'H'];
+      const { turns } = solveLeg(j, bend, [y * c - z * s + midY, y * s + z * c], path[2] - move.pitch);
+      turns.forEach((a, i) => turn(rig.legs[leg][i], AX.x, a));
     }
   };
   const nod = (a) => turn(rig.neck[0], AX.x, a), swish = (a) => { turn(rig.tail[0], AX.y, a); turn(rig.tail[1], AX.y, a * 0.6); };
@@ -634,13 +662,13 @@ function prepareMount(kind, gltf) {
   for(let i=0;i<n;i++){uv[i*2]=su.getX(i);uv[i*2+1]=su.getY(i);}
   const uvA=new THREE.BufferAttribute(uv,2),wcA=new THREE.BufferAttribute(new Float32Array(n*4),4);
   const body = spec.howdah && bones[rig.body];
-  const bake = (fn,dy=0) => {
+  const bake = (fn,dy=0,pitch=0) => {
     for (const b of sk.skeleton.bones) b.quaternion.copy(q0[b.name]);
     if (fn) fn();
     scene.updateMatrixWorld(true); sk.skeleton.update();
     const deck = body ? { m: body.matrixWorld.clone(), dy } : null;
     const pos = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); v.applyMatrix4(sk.matrixWorld); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y + dy; pos[i * 3 + 2] = v.z; }
+    for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); v.applyMatrix4(sk.matrixWorld); if (pitch) { const y = v.y - midY, c = Math.cos(pitch), s = Math.sin(pitch); v.y = y * c - v.z * s + midY; v.z = y * s + v.z * c; } pos[i * 3] = v.x; pos[i * 3 + 1] = v.y + dy; pos[i * 3 + 2] = v.z; }
     const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.BufferAttribute(pos,3));
     g.setAttribute('uv',uvA);g.setAttribute('_wcol',wcA);
@@ -650,8 +678,10 @@ function prepareMount(kind, gltf) {
     return g;
   };
   const raw = { idle: bake(null) };
-  for (let i = 0; i < 8; i++) { const t = i / 8, s = 2 * Math.PI * t; // run cycle (what the sim shows while moving)
-    raw['walk' + i] = bake(() => { legs(rig.run, t); nod((rig.trunk ? 0.04 : 0.1) * Math.sin(s)); swish(0.18 * Math.sin(s)); curl(0.06 * Math.sin(s + 1), 0.05 * Math.sin(s)); for (const r of rig.rider) turn(r, AX.x, 0.04 * Math.sin(s)); }, rig.run.bob * Math.max(0, Math.sin(s)));
+  for (let i = 0; i < 8; i++) { const t = i / 8, s = 2 * Math.PI * t; // gait cycle (what the sim shows while moving)
+    bodyMotion(gait, t, bodyLen, move); const { dy, pitch } = move;
+    raw['walk' + i] = bake(() => { legs(t); nod(gait.nod * Math.sin(s * (gait.double ? 2 : 1) + 1.2) - pitch * .7); swish(0.18 * Math.sin(s)); curl(0.06 * Math.sin(s + 1), 0.05 * Math.sin(s)); for (const r of rig.rider) turn(r, AX.x, 0.05 * Math.sin(s + 2) - pitch * .8); }, dy, pitch);
+    raw['walk' + i].userData.grounded = true;
   }
   for (let i = 0; i < 4; i++) { const s = 2 * Math.PI * i / 4; raw['rest' + i] = bake(() => { nod(0.05 * Math.sin(s)); swish(0.28 * Math.sin(s + 1)); curl(-0.12 * Math.max(0, Math.sin(s + 0.5)), 0.08 * Math.sin(s)); }); }
   if(spec.weapon)[0,.5,1,1,.6,.2].forEach((amount,i)=>{
@@ -688,13 +718,14 @@ function prepareMount(kind, gltf) {
     }
   }
   if(spec.weapon)rigRider(kind,frames);
+  for (let i = 0; i < 8; i++) frames['walk' + i].userData.grounded = true; // a gallop has a moment in the air: no snapping down
   const group = (pre) => Object.keys(frames).filter((nm) => new RegExp('^' + pre + '\\d+$').test(nm)).sort((a, b) => parseInt(a.slice(pre.length)) - parseInt(b.slice(pre.length)));
   const mat = sk.material, base = new THREE.MeshLambertNodeMaterial({ map: mat.map || null, color: new THREE.Color(1.3, 1.26, 1.2) });
   if (base.map) { base.map.colorSpace = THREE.SRGBColorSpace; base.map.anisotropy = ANISO; }
   const enemy = base.clone(); if (base.map) teamSwap(enemy);
   weaponShader(base); weaponShader(enemy);
   units[kind] = { sync: rig.strike ? 'strike' : null, nv: 1, frames, mat: [base, enemy], height: frames.idle.boundingSphere.radius, walk: group('walk'),
-    attack: group('attack'), work: ['idle'], sets: { rest: group('rest') }, mount: { built: true, walkT: rig.walkT }, howdah };
+    attack: group('attack'), work: ['idle'], sets: { rest: group('rest') }, mount: { built: true, gait: gait.travel * spec.length * UNIT_SCALE }, howdah };
 }
 // ---------- rigged humans (Meshy + Mixamo skeleton) ----------
 // a plain hammer: handle along +Y from the grip, head across X at the top; its colour rides in _wcol (weaponShader)
@@ -766,6 +797,16 @@ function prepareHuman(kind, gltf) {
     const E = S.clone().addScaledVector(u, a * ca).addScaledVector(p, a * sa);
     aim(side + 'Arm', side + 'ForeArm', E.clone().sub(S)); scene.updateMatrixWorld(true);
     aim(side + 'ForeArm', side + 'Hand', S.clone().addScaledVector(u, D).sub(ws(side + 'ForeArm')));
+  };
+  // The same for a leg. The sole keeps the slant it has in the rest pose.
+  const step = (side, ankle, rest) => {
+    scene.updateMatrixWorld(true);
+    const S = ws(side + 'UpLeg'), a = S.distanceTo(ws(side + 'Leg')), b = ws(side + 'Leg').distanceTo(ws(side + 'Foot'));
+    const to = ankle.clone().sub(S), D = Math.min(a + b - 1e-4, to.length()), u = to.normalize(), ca = (a * a + D * D - b * b) / (2 * a * D);
+    const p = new THREE.Vector3(side === 'Left' ? .25 : -.25, 0, 1); p.addScaledVector(u, -p.dot(u)).normalize();
+    aim(side + 'UpLeg', side + 'Leg', u.clone().multiplyScalar(ca).addScaledVector(p, Math.sqrt(Math.max(0, 1 - ca * ca)))); scene.updateMatrixWorld(true);
+    aim(side + 'Leg', side + 'Foot', S.addScaledVector(u, D).sub(ws(side + 'Leg'))); scene.updateMatrixWorld(true);
+    const foot = bones[side + 'Foot']; foot.quaternion.copy(foot.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(rest));
   };
   const bake = (c, t, fn, twoHand, noTool) => {
     mixer.stopAllAction(); for (const b of sk.skeleton.bones) b.quaternion.copy(q0.get(b)); hips.position.copy(hip0);
@@ -840,18 +881,23 @@ function prepareHuman(kind, gltf) {
       raw['attack'+i]=pose;
     });
     const P = (x, y, z) => new THREE.Vector3(x, y, z);
+    for (const b of sk.skeleton.bones) b.quaternion.copy(q0.get(b)); hips.position.copy(hip0); scene.updateMatrixWorld(true);
+    const wq = (nm) => bones[nm].getWorldQuaternion(new THREE.Quaternion()), stance = { hips: ws('Hips'), Left: ws('LeftFoot'), Right: ws('RightFoot'), LeftQ: wq('LeftFoot'), RightQ: wq('RightFoot') };
     if (!actC)
     // the attack, posed: frame 0 is the moment of the hit (render.js plays the set once per cooldown from the blow) —
     // thrust home, hold, draw back to guard, wind back for the next thrust. [lean, right upper arm, right forearm, left upper arm, left forearm, twist]
-    // [lean, twist, right fist from the right shoulder (raw metres: +X his left, +Y up, +Z ahead), shaft direction]
-    [[0.36, 0.24, P(0.06, -0.18, 0.5), P(0.04, -0.1, 1)],    // thrust home
-     [0.32, 0.22, P(0.05, -0.2, 0.45), P(0.04, -0.09, 1)],  // hold
-     [0.14, 0.05, P(0.02, -0.3, 0.18), P(0.06, 0.02, 1)],   // draw back
-     [0.06, -0.08, P(0, -0.36, 0.06), P(0.08, 0.14, 1)],    // guard
-     [0.0, -0.22, P(-0.04, -0.33, -0.15), P(0.1, 0.16, 1)],  // wind back
-     [-0.04, -0.3, P(-0.05, -0.32, -0.22), P(0.1, 0.14, 1)]] // coiled
-      .forEach(([lean, tw, rOff, dir], i) => {
+    // [lean, twist, right fist from the right shoulder (raw metres: +X his left, +Y up, +Z ahead), shaft direction, hips ahead, hips down]
+    [[0.36, 0.24, P(0.06, -0.18, 0.5), P(0.04, -0.1, 1), .15, .13],    // thrust home
+     [0.32, 0.22, P(0.05, -0.2, 0.45), P(0.04, -0.09, 1), .13, .125],  // hold
+     [0.14, 0.05, P(0.02, -0.3, 0.18), P(0.06, 0.02, 1), .05, .085],   // draw back
+     [0.06, -0.08, P(0, -0.36, 0.06), P(0.08, 0.14, 1), -.01, .07],    // guard
+     [0.0, -0.22, P(-0.04, -0.33, -0.15), P(0.1, 0.16, 1), -.07, .08],  // wind back
+     [-0.04, -0.3, P(-0.05, -0.32, -0.22), P(0.1, 0.14, 1), -.09, .095]] // coiled
+      .forEach(([lean, tw, rOff, dir, ahead, sink], i) => {
         const f = () => {
+          // Feet planted in a long guard, left foot leading; the hips carry his weight into the thrust and back out of it.
+          const at = stance.hips.clone().add(P(0, -sink * qs, ahead * qs)); hips.position.copy(hips.parent.worldToLocal(at)); turn('Hips', Y, -.22 + tw * .3);
+          step('Left', stance.Left.clone().add(P(.02, 0, .3).multiplyScalar(qs)), stance.LeftQ); step('Right', stance.Right.clone().add(P(-.06, 0, -.25).multiplyScalar(qs)), stance.RightQ);
           turn('Spine', X, lean * 0.6); turn('Spine1', X, lean * 0.4); turn('Spine1', Y, tw); scene.updateMatrixWorld(true);
           const goal=ws('RightArm').addScaledVector(rOff,qs);
           // Keep the butt on the outside of the coat in the wind-up.
@@ -961,13 +1007,46 @@ function prepareHuman(kind, gltf) {
 // Siege engines and the half-body riders keep their placement; for a mount, the shift is kept in .snap so the rider's
 // saddle comes along (render.js).
 const SIEGE_KINDS = new Set(['ram', 'catapult', 'trebuchet', 'siegetower', 'mantlet']);
+// Match every walk to the ground it covers (gait.js). u.gait / u.gaits[set]: tiles per two steps, for render.js strides.
+function fitGaits() {
+  for (const kind in units) {
+    const u = units[kind], def = UNITS[kind.split('@')[0]];
+    if (u.gaits || !def || def.siege || !u.frames.idle?.attributes.normal) continue;
+    if (u.frames.nocked) { // where the drawn arrow's head is as it leaves the string: render.js looses it from there
+      const p = u.frames.nocked.attributes.position, w = u.frames.nocked.attributes._wcol; let k = 0;
+      for (let i = 1; i < p.count; i++) if (w.getW(i) > .5 && (p.getX(i) > p.getX(k) || !(w.getW(k) > .5))) k = i;
+      u.muzzle = [p.getX(k), p.getY(k), p.getZ(k)];
+    }
+    if (u.mount) { // how deep he lies when he has fallen on his side
+      const p = u.frames.idle.attributes.position, z = []; for (let i = 0; i < p.count; i += 3) z.push(Math.abs(p.getZ(i)));
+      u.bulk = z.sort((a, b) => a - b)[Math.floor(z.length * .97)] * UNIT_SCALE;
+    }
+    if (u.mount) { if (u.mount.gait) { u.gait = u.mount.gait; u.gaits = { walk: u.gait }; } continue; }
+    const H = u.height || 0.6, idle = u.frames.idle, lists = (keys) => {
+      const all = [keys.map((k) => u.frames[k])];
+      for (let v = 1; v < u.nv; v++) if (keys.every((k) => u.frames[k + '~' + v])) all.push(keys.map((k) => u.frames[k + '~' + v]));
+      return all;
+    };
+    const gaits = {};
+    for (const [set, keys] of [['walk', u.walk], ['carry', u.sets.carry], ['push', u.sets.push]]) {
+      if (!keys || keys.length < 4) continue;
+      const robe = def.whirl ? .5 : 1, want = strideFor(def.speed) * (robe < 1 ? .72 : 1) / UNIT_SCALE; // the dervish glides in short steps under his skirt
+      const fitted = set !== 'push' && fitWalk(lists(keys), idle, H, want, { robe, lean: set === 'carry' ? 0 : Math.max(0, .05 * (def.speed - 1.2)) });
+      gaits[set] = (fitted || Math.max(.35, groundTravel(keys.map((k) => u.frames[k]), idle, H))) * UNIT_SCALE;
+    }
+    u.gaits = gaits; if (gaits.walk) u.gait = gaits.walk;
+    if (!def.whirl) u.between = bridgeKeys(u.frames, u.attack, H, u.nv || 1);
+  }
+}
 function snapToGround() {
+  try { fitGaits(); } catch (e) { console.warn('gaits', e); }
   for (const kind in units) {
     if (kind.includes('@') || SIEGE_KINDS.has(kind) || (UNIT_SPECS[kind] && UNIT_SPECS[kind].static)) continue;
     const u = units[kind], snap = {}, done = new Map();
     for (const f in u.frames) {
       const g = u.frames[f];
       let dy = done.get(g);
+      if (dy === undefined && g.userData.grounded) done.set(g, dy = 0); // the gait already stands on its planted feet
       if (dy === undefined) {
         const p = g.attributes.position, w = g.getAttribute('_wcol'); let lo = Infinity;
         for (let i = 0; i < p.count; i++) { if (w && w.getW(i) > 0.5) continue; const y = p.getY(i); if (y < lo) lo = y; }
@@ -1020,7 +1099,8 @@ function prepareUnit(kind, gltf) {
   const idle = raw.idle; if (!idle) throw new Error('no idle frame');
   idle.computeBoundingBox();
   const bb=bodyBox?bodyBox.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI/2)):idle.boundingBox.clone();
-  const ctr = bb.getCenter(new THREE.Vector3()), k = spec.length ? spec.length / (bb.max.x - bb.min.x) : spec.height / (bb.max.y - bb.min.y);
+  const ctr = bb.getCenter(new THREE.Vector3()), k = spec.authored ? spec.height : spec.length ? spec.length / (bb.max.x - bb.min.x) : spec.height / (bb.max.y - bb.min.y);
+  if (spec.authored) { ctr.set(0, 0, 0); bb.min.y = 0; idle.userData.crownWidth = 0.1; } // sockets.js: the spear tip beside him is not his helmet
   const frames = {}, done = new Set();
   for (const f in raw) {
     const g = raw[f]; if (done.has(g)) continue; done.add(g);
@@ -1077,6 +1157,15 @@ export function modelStats(){
   return {...stream.stats(),ready:Object.keys(models),units:Object.keys(units)};
 }
 let secondWave=Promise.resolve();
+// Units few battles see are not part of the start-up download. The renderer asks for them when a keep becomes the Ark Citadel,
+// (a barracks for the drummer), or when it first meets one on the map: kind -> the unit drawn if the file fails
+const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish' };
+const lateJobs = new Map(); let loadLate = null;
+export function wantUnit(kind) {
+  if (!loadLate || units[kind] || !Object.hasOwn(LATE_UNITS, kind)) return lateJobs.get(kind);
+  if (!lateJobs.has(kind)) { const job = loadLate(kind); lateJobs.set(kind, job); secondWave = Promise.all([secondWave, job]); }
+  return lateJobs.get(kind);
+}
 // A still capture must not freeze a placeholder into a 4K photograph.
 export async function finishBuildings(records,includeEngines=true){
   const kinds=new Set();
@@ -1205,8 +1294,15 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
     try { snapToGround(); } catch (e) { console.warn('ground snap', e); }
     stream.connect(buildingJob);
     secondWave=new Promise(resolve=>setTimeout(resolve,0)).then(()=>
-      Promise.all(Object.keys(UNIT_SPECS).filter(k=>!FIRST_UNITS.has(k)).map(unitJob))
-    ).then(unitsIn);
+      Promise.all(Object.keys(UNIT_SPECS).filter(k=>!FIRST_UNITS.has(k)&&!Object.hasOwn(LATE_UNITS,k)).map(unitJob))
+    ).then(unitsIn).then(()=>{
+      loadLate=async kind=>{
+        await unitJob(kind);
+        units[kind]||=units[LATE_UNITS[kind]];
+        try {snapToGround();} catch(e){console.warn('ground snap',e);}
+        if(onUnits)onUnits();
+      };
+    });
     return ready;
   });
 }

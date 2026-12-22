@@ -22,14 +22,16 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 I = Matrix.Identity(4)
 
 # ------------------------------------------------------------------ materials
-TILE = dict(sandstone=14, sandstone_light=13, brick=9, paving=10, trim=1, dome=3, mosaic=1.6,
+KEEP = 20.9      # metres one repeat of the keep's stone spans, so its blocks are as large as on the level 1 keep
+TILE = dict(sandstone=KEEP, sandstone_light=KEEP, brick=KEEP * .8, capstone=13, paving=10, trim=1, dome=3, mosaic=1.6,
             cedar=2, door=1, banner=1, foliage=1.5, stucco=2, stucco_dark=2, sand=10,
             gold=1, dark=1, water=4, soil=2, iron=1, palmleaf=1, palmdry=1, palmbark=2.5)
 NORM = {"trim", "door", "banner"}          # builders emit final (0..1) UVs for these
 MATDEF = {
-    "sandstone": dict(tex="sandstone", rough=0.9),
-    "sandstone_light": dict(tex="sandstone_light", rough=0.88),
-    "brick": dict(tex="brick_aged", rough=0.9),
+    "sandstone": dict(tex="keepstone", rough=0.9),
+    "sandstone_light": dict(tex="keepstone_light", rough=0.9),
+    "capstone": dict(tex="sandstone_light", rough=0.9),
+    "brick": dict(tex="keepstone_light", rough=0.9),
     "paving": dict(tex="paving", rough=0.85),
     "trim": dict(tex="trim_band", rough=0.8),
     "dome": dict(tex="dome_tile", rough=0.22),
@@ -482,7 +484,7 @@ def build_gate_tower():
     lathe(mb, [(2.0, 21.1), (3.1, 21.1), (3.1, 21.6), (2.85, 21.65)], "stucco", 40)
     dome = [(2.85 * math.cos(p), 21.65 + 2.0 * math.sin(p)) for p in [i * math.pi / 2 / 10 for i in range(11)]]
     dome[-1] = (0, dome[-1][1])
-    lathe(mb, dome, "sandstone_light", 40)
+    lathe(mb, dome, "capstone", 40)
     finial(mb, 23.6)
     bel.__exit__(None, None, None)
     # small arched windows in the upper shaft
@@ -635,7 +637,7 @@ def build_turret():
         lathe(mb, [(0.75, 6.45), (1.5, 6.45), (1.5, 6.7), (1.35, 6.72)], "stucco", 28)
         dome = [(1.35 * math.cos(p), 6.72 + 1.05 * math.sin(p)) for p in [i * math.pi / 2 / 8 for i in range(9)]]
         dome[-1] = (0, dome[-1][1])
-        lathe(mb, dome, "sandstone_light", 28)
+        lathe(mb, dome, "capstone", 28)
         finial(mb, 7.72, s=0.6)
     return mb
 

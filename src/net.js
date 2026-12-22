@@ -7,17 +7,17 @@ import { houseId, HOUSES } from './civilizations.js';
 import { transport, transportHint, socketChannel, tabsChannel } from './rooms.js';
 import { CODE as ABC, codeOf, point } from './wire.js';
 import { alive, removeBuilding, pushMsg } from './core.js';
-import { setPlayer, BUILDINGS, UNITS, RESEARCH, START_RES } from './defs.js';
+import { setPlayer, BUILDINGS, UNITS, RENEW, DRUM, RESEARCH, START_RES } from './defs.js';
 import { cleanName, match, slots, lobbyRules as sane } from './matches.js';
 import { tick, checksum } from './battle.js';
 import { logOrder, recordBattle } from './journal.js';
 export { LORDS, cleanName } from './matches.js';
-import * as M1 from './military.js'; import * as M2 from './economy.js'; import * as M3 from './realm.js'; import * as M4 from './core.js'; import * as M5 from './enemy-ai.js'; import * as M6 from './orders.js';
+import * as M1 from './military.js'; import * as M2 from './economy.js'; import * as M3 from './realm.js'; import * as M4 from './core.js'; import * as M5 from './enemy-ai.js'; import * as M6 from './orders.js'; import * as M7 from './dunes.js';
 
 const TICKS=TURN/50;
 export const cleanCode=codeOf;
 // players must run the same version of the game: a fingerprint of its rules and code
-const VERSION = (() => { let h = 5381; const add = (s) => { for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) | 0; }; add(JSON.stringify([BUILDINGS, UNITS, RESEARCH, START_RES, HOUSES, checksum.toString(), 2])); for (const m of [M1, M2, M3, M4, M5, M6]) for (const k of Object.keys(m).sort()) if (typeof m[k] === 'function') add(m[k].toString()); add(step.toString()); return (h >>> 0).toString(36); })();
+const VERSION = (() => { let h = 5381; const add = (s) => { for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) | 0; }; add(JSON.stringify([BUILDINGS, UNITS, RENEW, DRUM, RESEARCH, START_RES, HOUSES, checksum.toString(), 2])); for (const m of [M1, M2, M3, M4, M5, M6, M7]) for (const k of Object.keys(m).sort()) if (typeof m[k] === 'function') add(m[k].toString()); add(step.toString()); return (h >>> 0).toString(36); })();
 
 // ---------- the channel ----------
 // open(code) -> { me, put(patch), peers() -> [{ id, p }], alive(), leave() }. Everyone's object p reaches everyone, latest wins.

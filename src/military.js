@@ -1,6 +1,7 @@
 import { launchDelay } from './engines.js';
 import { advanceOrders, dropOrders } from './waypoints.js';
 import { components } from './planning.js';
+import { gaitOf, duneSpeed, acrossDune, onCrest, DUNE } from './dunes.js';
 import { plannedPath as findPath, anticipate, preparedComponents } from './planner.js';
 import { readySite } from './civilizations.js';
 import { sap, stepSiege, tendEngine, consumeRound } from './siege.js';
@@ -11,7 +12,7 @@ import { declined } from './config.js';
 // Military: soldiers of both owners, combat, sieges, enemy castle + wave AI.
 // Pure sim module (node-safe, deterministic). Private data lives in state.mil and in extra fields on non-peasant units.
 import { IRR } from './irrigation.js';
-import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, dmgVs, FORT_DMG, KEEP_DMG, GATE_DMG, TRAMPLE, TREBUCHET, TOWER_RANGE_BONUS, TOWER_DAMAGE_TAKEN, WATCHTOWER_RANGE_BONUS, TOWERS, GARRISON, HEAL, DERVISH, COMBAT, SIEGE_SHOT, TREB_MOUNTS, GATES, WALL_RANGE_BONUS, WALL_DAMAGE_TAKEN, MERC_COST, SIEGE_COST, SIEGE_CREW, TREB_CREW, RESEARCH, MONUMENTS } from './defs.js';
+import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, dmgVs, FORT_DMG, KEEP_DMG, GATE_DMG, TRAMPLE, TREBUCHET, TOWER_RANGE_BONUS, TOWER_DAMAGE_TAKEN, WATCHTOWER_RANGE_BONUS, TOWERS, GARRISON, HEAL, DERVISH, DRUM, COMBAT, RENEW, SIEGE_SHOT, TREB_MOUNTS, GATES, WALL_RANGE_BONUS, WALL_DAMAGE_TAKEN, MERC_COST, SIEGE_COST, SIEGE_CREW, TREB_CREW, RESEARCH, MONUMENTS } from './defs.js';
 import { rand, idx, inBounds, pushMsg, emit, evictUnits, canAfford, pay, placeBuilding, damageBuilding, removeBuilding, buildingAt, spawnUnit, removeUnit, damageUnit, tileCost, tileLevel, canClimb, foe, ally, rlvl, isHuman, joyOf, asHuman } from './core.js';
 import { lordName } from './enemy-ai.js';
 import { ignite, naphthaHit, FIRE, FLAMMABLE, TORCH, canBurn, FEAR, DESERT, storming } from './realm.js';
@@ -37,7 +38,7 @@ const ARK_FIRE = { range: 9, dmg: 11, cd: 0.7 };  // the Ark citadel: a bigger g
 // ---------- per-step scratch (rebuilt every step, never stored in state) ----------
 const NB = Math.ceil(Math.max(MAP_W, MAP_H) / 4); // coarse buckets of 4x4 tiles covering the whole map (margins included)
 const MAX_LORDS = 4;
-const G = { sold: [], peas: [], list: [], head: new Int32Array(MAP_W * MAP_H), next: [], sep: [], foes: [] };
+const G = { sold: [], peas: [], list: [], drums: [], head: new Int32Array(MAP_W * MAP_H), next: [], sep: [], foes: [] };
 for (let o = 0; o < MAX_LORDS; o++) { G.sold.push([]); G.peas.push([]); for (let i = 0; i < NB * NB; i++) { G.sold[o].push([]); G.peas[o].push([]); } }
 
 const dist = (ax, ay, bx, by) => hypot(ax - bx, ay - by);
@@ -46,6 +47,9 @@ const walk = (state, x, y, owner, climb = true) => tileCost(state, x, y, owner, 
 // soldiers use stairs and wall-walks; siege engines stay on the ground
 const climbs = (u) => !UNITS[u.kind].siege && !UNITS[u.kind].mounted; // riders stay on the ground: no stairs, towers or walls on horseback
 // may unit u move from tile (ax,ay) into tile (bx,by)?
+// how he takes a dune (dunes.js GAITS); always 0 on a map without them, so old recordings share routes as they did
+const gait = (state, u) => (state.map.dune ? gaitOf(u.kind) : 0);
+const sandPace = (state, u, dx, dy) => (state.map.dune && !u.tw && !u.wl ? duneSpeed(state.map, u.x, u.y, dx, dy, gaitOf(u.kind)) : 1);
 const passStep = (state, u, ax, ay, bx, by) => { const c = climbs(u); return walk(state, bx, by, u.owner, c) && (!c || canClimb(state, ax, ay, bx, by, u.owner)); };
 
 export function ensureMilReady(state) { return ensureMil(state); }
@@ -164,7 +168,7 @@ function nearestEnemy(state, u, R, soldiers, melee, leash) {
 function stepToward(state, u, gx, gy, step) {
   const dx = gx - u.x, dy = gy - u.y, d = hypot(dx, dy);
   if (d < 1e-4) return true;
-  const s = Math.min(step, d), nx = u.x + dx / d * s, ny = u.y + dy / d * s;
+  const s = Math.min(step * sandPace(state, u, dx, dy), d), nx = u.x + dx / d * s, ny = u.y + dy / d * s;
   const cx = Math.floor(u.x), cy = Math.floor(u.y), tx = Math.floor(nx), ty = Math.floor(ny);
   u.dir = atan2(dy, dx); u.anim = 'walk';
   const free = !walk(state, cx, cy, u.owner, climbs(u)); // standing inside something: allowed to walk out
@@ -195,7 +199,7 @@ function lineClear(state, u, x0, y0, x1, y1) {
 // follow u.path with per-waypoint walkability validation. 0 moving, 1 arrived, -1 blocked (path dropped)
 function follow(state, u, dt, speed) {
   if (!u.path || u.pathI >= u.path.length) { u.path = null; return 1; }
-  let left = speed * dt;
+  const to = u.path[u.pathI]; let left = speed * dt * sandPace(state, u, to[0] - u.x, to[1] - u.y);
   while (left > 0 && u.pathI < u.path.length) {
     const p = u.path[u.pathI];
     if (!walk(state, Math.floor(p[0]), Math.floor(p[1]), u.owner, climbs(u))) { u.path = null; return -1; }
@@ -230,18 +234,18 @@ function goTo(state, mil, u, dt, gx, gy, key, adjacent, speed) {
   if (d < 0.12) return 1;
   if (state.time >= u.dirT) {
     u.dirT = state.time + 0.5;
-    u.direct = lineClear(state, u, u.x, u.y, gx, gy);
+    u.direct = lineClear(state, u, u.x, u.y, gx, gy) && (d < 2 || !acrossDune(state.map, u.x, u.y, gx, gy)); // over a dune: let the pathfinder weigh the way round
     if (u.direct) u.path = null;
   }
   if (!u.path) {
     if (u.direct) { if (stepToward(state, u, gx, gy, speed * dt)) return 0; u.direct = false; }
     if (!canReachTile(state, u.owner, u.x, u.y, gx, gy, adjacent, climbs(u))) return -1;
     if (mil.budget <= 0 || state.time < u.repT) {
-      if (state.time + .2 >= u.repT) anticipate(state,u.x,u.y,gx,gy,{owner:u.owner,adjacent,climb:climbs(u)});
+      if (state.time + .2 >= u.repT) anticipate(state,u.x,u.y,gx,gy,{owner:u.owner,adjacent,climb:climbs(u),gait:gait(state,u)});
       return 0;
     }
     mil.budget--; u.repT = state.time + 0.6 + (u.id % 5) * 0.05;
-    const p = findPath(state, u.x, u.y, gx, gy, { owner: u.owner, adjacent, climb: climbs(u) });
+    const p = findPath(state, u.x, u.y, gx, gy, { owner: u.owner, adjacent, climb: climbs(u), gait: gait(state, u) });
     if (!p || !p.length) return -1;
     u.path = p; u.pathI = 0; u.pgx = gx; u.pgy = gy;
   }
@@ -255,21 +259,21 @@ function goTo(state, mil, u, dt, gx, gy, key, adjacent, speed) {
 // Returns {path, blk} (blk = id of first hostile building in the way when no open path exists), {fail:true}, or null (budget spent, retry).
 function getRoute(state, mil, u, b) {
   if (mil.routeNav !== state.navVersion) { mil.routes.clear(); mil.routeNav = state.navVersion; }
-  const key = (u.owner * 100000 + b.id) * 4096 + (climbs(u) ? 2048 : 0) + ((u.x / 3) | 0) + ((u.y / 3) | 0) * 43; // 43 x 43 cells of 3 tiles on the 128-tile map; climbers and engines route differently
+  const key = ((u.owner * 100000 + b.id) * 4 + gait(state, u)) * 4096 + (climbs(u) ? 2048 : 0) + ((u.x / 3) | 0) + ((u.y / 3) | 0) * 43; // 43 x 43 cells of 3 tiles on the 128-tile map; climbers and engines route differently
   let r = mil.routes.get(key); if (r) return r;
   if (mil.budget <= 0) {
-    anticipate(state,u.x,u.y,0,0,{owner:u.owner,building:b,climb:climbs(u)});
+    anticipate(state,u.x,u.y,0,0,{owner:u.owner,building:b,climb:climbs(u),gait:gait(state,u)});
     return null;
   }
   mil.budget--;
-  r = computeRoute(state, u.owner, u.x, u.y, b, climbs(u));
+  r = computeRoute(state, u.owner, u.x, u.y, b, climbs(u), gait(state, u));
   mil.routes.set(key, r);
   return r;
 }
-function computeRoute(state, owner, x, y, b, climb = false) {
-  let path = canReachBuilding(state, owner, x, y, b) ? findPath(state, x, y, 0, 0, { owner, building: b, climb }) : null;
+function computeRoute(state, owner, x, y, b, climb = false, gait = 0) {
+  let path = canReachBuilding(state, owner, x, y, b) ? findPath(state, x, y, 0, 0, { owner, building: b, climb, gait }) : null;
   if (path) return { path, blk: 0 };
-  const bp = findPath(state, x, y, 0, 0, { owner, building: b, breach: true, climb });
+  const bp = findPath(state, x, y, 0, 0, { owner, building: b, breach: true, climb, gait });
   if (!bp) return { fail: true };
   for (let i = 0; i < bp.length; i++) {
     const tx = Math.floor(bp[i][0]), ty = Math.floor(bp[i][1]);
@@ -357,12 +361,61 @@ export function unitRange(state, u, def) {
     if(u.regiment==='timurid' && u.aimTime>=1)r+=.75;
     if(readySite(state,u.owner,'ulughbeg'))r+=.5;
   }
+  if(def.ranged && !def.siege && !u.tw && !u.wl && onCrest(state.map,u.x,u.y))r+=DUNE.range; // high ground
   return def.ranged && !def.siege && storming(state) ? Math.max(2,r*DESERT.stormRange) : r;
 }
 function unitRange0(state, u, def) { return def.range + (def.ranged && !def.siege && onHigh(state, u) && monumentOf(state, u.owner, 'kalyan') ? MONUMENTS.kalyan.highRange : 0) + (def.ranged && !def.siege ? RESEARCH.astronomy.per * rlvl(state, u.owner, 'astronomy') : 0) + (def.ranged && !def.siege ? (onTower(state, u) ? (state.buildings.get(u.tw).type === 'watchtower' ? WATCHTOWER_RANGE_BONUS : TOWER_RANGE_BONUS) : onWall(state, u) ? WALL_RANGE_BONUS : 0) : 0); }
 
+// ---------- the war drum ----------
+// G.drums is rebuilt every tick from the drummers themselves (u.drumming), so the effect needs no mark on the soldiers and stops
+// the moment a drummer falls, moves or is routed. Archers and spearmen on walls and towers hear it, riders too; engines, the
+// archers in a howdah and the keep's own bowmen shoot as always.
+export function drummed(state, u) {
+  for (const d of G.drums) if (d.drumming && d.hp > 0 && state.units.has(d.id) && state.team[d.owner] === state.team[u.owner] && sq(d.x - u.x) + sq(d.y - u.y) <= DRUM.range * DRUM.range) return true;
+  return false;
+}
+const drumPower = (state, u) => (G.drums.length && drummed(state, u) ? 1 + DRUM.power : 1);
+const fighter = (t) => { const d = UNITS[t.kind]; return t.hp > 0 && !d.healer && !d.drum && !d.siege && !d.dig && !d.engineer; };
+// a few times a second (scan): is anyone in earshot fighting, or a troop on the march?
+function heed(state, u) {
+  const R = DRUM.range, bx0 = Math.max(0, (u.x - R) >> 2), bx1 = Math.min(NB - 1, (u.x + R) >> 2), by0 = Math.max(0, (u.y - R) >> 2), by1 = Math.min(NB - 1, (u.y + R) >> 2);
+  let marching = 0;
+  for (const L of state.lords) if (state.team[L.owner] === state.team[u.owner]) for (let by = by0; by <= by1; by++) for (let bx = bx0; bx <= bx1; bx++) for (const t of G.sold[L.owner][bx + by * NB]) {
+    if (!fighter(t) || sq(t.x - u.x) + sq(t.y - u.y) > R * R) continue;
+    if (t.anim === 'attack' || state.time - (t.lastHit ?? -99) < 3 || t.anim === 'walk' && ++marching >= DRUM.troop) { u.call = state.time + DRUM.linger; return; }
+  }
+}
+// told to attack, he stays with the men who do it: a few paces behind the nearest comrade. On an attack-move he halts to drum
+// as soon as they are fighting. Returns true when the tick is spent
+function accompany(state, mil, u, def, dt) {
+  if (u.ord === MOVE) return !!u.amove && (u.call || 0) > state.time && !u.kin;
+  if (u.ord !== ATKB && u.ord !== ATKU) return false;
+  const human = isHuman(state, u.owner);
+  if (human && !(u.ord === ATKB ? state.buildings.has(u.ob) : state.units.has(u.ou))) { holdHere(u); return true; }
+  let lead = state.units.get(u.lead);
+  if (!lead || lead.hp <= 0 || state.time >= (u.leadT || 0)) {
+    u.leadT = state.time + 2; lead = null; let bd = 16 * 16;
+    for (let by = Math.max(0, (u.y >> 2) - 4); by <= Math.min(NB - 1, (u.y >> 2) + 4); by++) for (let bx = Math.max(0, (u.x >> 2) - 4); bx <= Math.min(NB - 1, (u.x >> 2) + 4); bx++) for (const t of G.sold[u.owner][bx + by * NB]) {
+      if (!fighter(t) || t.garr) continue; const d2 = sq(t.x - u.x) + sq(t.y - u.y); if (d2 < bd) { bd = d2; lead = t; }
+    }
+    u.lead = lead ? lead.id : 0;
+  }
+  if (!lead) { if (human || !u.wave) holdHere(u); return true; }
+  if (dist(u.x, u.y, lead.x, lead.y) > 2.8) goTo(state, mil, u, dt, lead.x, lead.y, 5000000 + lead.id, true, moveSpeed(u, def));
+  else { u.path = null; u.pk = 0; if (lead.anim === 'attack') u.dir = lead.dir; }
+  return true;
+}
+function beatDrum(state, u, dt) {
+  u.drumming = u.anim === 'idle' && (u.call || 0) > state.time;
+  if (!u.drumming) return;
+  u.anim = 'work';
+  const n = Math.floor((state.time + dt) / DRUM.beat + 1e-6);
+  if (n !== Math.floor(state.time / DRUM.beat + 1e-6)) emit(state, { type: 'drum', x: u.x, y: u.y, owner: u.owner, stroke: n % 4 });
+}
+
 function scan(state, mil, u, def) {
   refreshTower(state, u);
+  if (def.drum) { heed(state, u); u.tu = 0; return; }
   if (!def.dmg) { u.tu = 0; return; }
   if (u.lt) { u.tu = 0; return; } // a slave on his way with a torch runs past everyone
   if (u.ord === ATKU) { if (state.units.has(u.ou) && foe(state,u.owner,state.units.get(u.ou).owner)) { u.tu = u.ou; return; } }
@@ -390,7 +443,7 @@ function scan(state, mil, u, def) {
 function battleMult(state, u, def, t) {
   const td = UNITS[t.kind], charging = canCharge(u);
   u.run = 0;
-  let k = strikePower(u);
+  let k = strikePower(u) * (def.siege ? 1 : drumPower(state, u));
   if (def.ranged || td.siege || onHigh(state, t) || onTower(state, u)) return k;
   const off = bearingOffset(t, u.x, u.y);
   if (off > COMBAT.rearA) k *= COMBAT.rear;
@@ -711,7 +764,7 @@ function engageBuilding(state, mil, u, def, dt) {
     if (u.cd <= 0) {
       if (SIEGE_SHOT[u.kind] && !consumeRound(state, u)) return;
       u.cd = def.cd;
-      const hurt = strikePower(u) * def.bdmg * (target.type === 'keep' ? KEEP_DMG[u.kind] ?? 1 : GATES[target.type] && GATE_DMG[u.kind] !== undefined ? GATE_DMG[u.kind] : isFort(target) && FORT_DMG[u.kind] !== undefined ? FORT_DMG[u.kind] : 1);
+      const hurt = strikePower(u) * (def.siege ? 1 : drumPower(state, u)) * def.bdmg * (target.type === 'keep' ? KEEP_DMG[u.kind] ?? 1 : GATES[target.type] && GATE_DMG[u.kind] !== undefined ? GATE_DMG[u.kind] : isFort(target) && FORT_DMG[u.kind] !== undefined ? FORT_DMG[u.kind] : 1);
       if (hurt > 0) {
         u.didT = state.time;
         if (def.ranged) {
@@ -791,6 +844,7 @@ function stepUnit(state, mil, u, dt) {
     return;
   }
   stepUnit0(state, mil, u, dt, def);
+  if (def.drum) beatDrum(state, u, dt);
 }
 // a catapult or trebuchet ordered to attack soldiers: it rolls into range, sets up and lobs stones that hurt everyone
 // around the spot where they land (SIEGE_SHOT). A target that walks a little out of reach is waited for, not chased.
@@ -842,7 +896,7 @@ function stepUnit0(state, mil, u, dt, def) {
       u.anim = 'attack'; u.dir = atan2(target.y - u.y, target.x - u.x);
       u.cd = Math.max(0, u.volley.due - state.time);
       if (state.time + 1e-8 >= u.volley.due) {
-        looseArrow(state, [u.x, u.y], target, u.owner, u.kind, def.dmg * 1.55 * strikePower(u), u.id);
+        looseArrow(state, [u.x, u.y], target, u.owner, u.kind, def.dmg * 1.55 * strikePower(u) * drumPower(state, u), u.id);
         u.didT = state.time; u.cd = def.cd; u.volley = null;
       }
       return;
@@ -853,6 +907,7 @@ function stepUnit0(state, mil, u, dt, def) {
   if (u.ord === ATKU && SIEGE_SHOT[u.kind]) { bombard(state, mil, u, def, dt); return; } // a catapult or trebuchet told to shoot at troops
   u.scanT -= dt;
   if (u.scanT <= 0) { u.scanT += SCAN_EVERY; if (u.scanT < 0) u.scanT = SCAN_EVERY; scan(state, mil, u, def); }
+  if (def.drum && accompany(state, mil, u, def, dt)) return;
   if (def.skirmish && u.stance !== 'hold' && u.ord !== ATKB && skirmish(state, u, def, dt)) return;
   if (u.tu) {
     const t = state.units.get(u.tu);
@@ -1259,14 +1314,17 @@ export function stepMilitary(state, dt) {
   stepDocks(state, mil);
   stepSiege(state);
   stepSiegeJobs(state, mil, dt);
+  stepRenewals(state, mil);
   springTraps(state);
   const list = G.list;
+  G.drums.length = 0; for (const u of list) if (u.drumming) G.drums.push(u);
   for (let i = 0; i < list.length; i++) {
     const u = list[i]; if (!(u.hp > 0 && state.units.has(u.id))) continue;
     if (SIEGE_SHOT[u.kind]) tendEngine(state, u);
     if (!UNITS[u.kind].siege && (u.pressure == null || u.id % 4 === mil.lineTick)) readLine(state, u, G.sold, NB);
+    if (G.drums.length && !u.inspired && drummed(state, u)) u.inspired = true;
     stepReadiness(state, u, dt);
-    if (rout(state, mil, u, dt)) continue;
+    if (rout(state, mil, u, dt)) { u.drumming = false; continue; }
     const x0 = u.x, y0 = u.y; stepUnit(state, mil, u, dt);
     if (u.strikeTarget && u.anim !== 'attack') u.strikeTarget = 0;
     // ground covered at a run since the last blow (a charge needs a run-up); standing about lets it fade
@@ -1441,7 +1499,7 @@ export function mountTrebuchet(state, b, owner = PLAYER) {
   takeEngineers(state, owner, TREB_CREW, b.x + b.w / 2, b.y + b.h / 2);
   return { ok: true };
 }
-const RECRUITABLE = { archer: 1, spearman: 1, swordsman: 1, halberdier: 1, hakim: 1, dervish: 1, slave: 1, horsearcher: 1, camelknight: 1, warelephant: 1 };
+const RECRUITABLE = { archer: 1, spearman: 1, swordsman: 1, halberdier: 1, immortal: 1, drummer: 1, hakim: 1, dervish: 1, slave: 1, horsearcher: 1, camelknight: 1, warelephant: 1 };
 // source: false/'barracks' (weapons + gold), true/'merc' (mercenary post, gold only), 'siege' (siege workshop: rams, catapults)
 // fromId: the building the player recruited at (units appear there, not at the first one of its type);
 // if that building has a rally point the new unit walks to it.
@@ -1467,14 +1525,40 @@ export function rallySpot(state, b, u) {
   }
   return [rx, ry];
 }
-export function recruit(state, kind, source = false, fromId = 0) {
+// "The ten thousand": every fallen Immortal leaves an open place (core.damageUnit queues it, in the order they fell). Once it is
+// due the lord's barracks fills it like any other recruitment, only cheaper; a lord who cannot is asked again every second.
+function stepRenewals(state, mil) {
+  const q = mil.renewals; if (!q?.length) return;
+  const back = {}; let keep = 0;
+  for (const r of q) {
+    if (r.at > state.time) { q[keep++] = r; continue; }
+    if (renew(state, mil, r)) { back[r.owner] = (back[r.owner] || 0) + 1; continue; }
+    r.at = state.time + 1;
+    if (r.at <= r.until) q[keep++] = r;
+  }
+  q.length = keep;
+  if (back[PLAYER]) pushMsg(state, back[PLAYER] > 1 ? `${back[PLAYER]} Immortals take the places of the fallen.` : 'An Immortal takes the place of the fallen.', 'good');
+}
+function renew(state, mil, r) {
+  if (isHuman(state, r.owner)) return asHuman(state, r.owner, () => recruit(state, r.kind, false, 0, RENEW.cost).ok);
+  const ai = state.ais?.[r.owner]; if (!ai || ai.dead || !ai.home || (ai.idle || 0) < 1) return false;
+  for (const k in RENEW.cost) if ((ai.res[k] || 0) < RENEW.cost[k]) return false;
+  let br = null; for (const b of state.buildings.values()) if (b.owner === r.owner && b.type === 'barracks') { br = b; break; }
+  if (!br) return false;
+  for (const k in RENEW.cost) ai.res[k] -= RENEW.cost[k];
+  ai.idle--; ai.home.push(enemySpawn(state, r.kind, br).id);
+  return true;
+}
+export function openPlaces(state, owner) { let n = 0; for (const r of state.mil.renewals || []) if (r.owner === owner) n++; return n; }
+// price: a renewal's reduced cost (stepRenewals), never set by an order
+export function recruit(state, kind, source = false, fromId = 0, price = null) {
   ensureMil(state);
   const siege = source === 'siege', merc = source === true || source === 'merc', stab = source === 'stables', cath = source === 'cathedral';
   if (siege ? !SIEGE_COST[kind] : !RECRUITABLE[kind]) return { ok: false, reason: 'Cannot recruit that' };
   if (!!UNITS[kind].stables !== stab) return { ok: false, reason: stab ? 'The stables train only riders' : 'Riders are trained at the Royal Stables' };
   if (!siege && !merc && !!UNITS[kind].cathedral !== cath) return { ok: false, reason: cath ? 'The cathedral trains only healers' : 'Healers are trained at the cathedral' };
   if (kind === 'slave' && !merc) return { ok: false, reason: 'Slaves are bought at the mercenary post' };
-  if (UNITS[kind].ark && ![...state.buildings.values()].some(b => b.owner === PLAYER && b.type === 'keep' && b.ark)) return { ok: false, reason: 'Raise your keep to the Ark Citadel first' };
+  if (UNITS[kind].ark && !price && ![...state.buildings.values()].some(b => b.owner === PLAYER && b.type === 'keep' && b.ark)) return { ok: false, reason: 'Raise your keep to the Ark Citadel first' };
   if (declined('units', kind)) return { ok: false, reason: 'Switched off in the wiki' };
   const home = siege ? 'siegeworks' : merc ? 'mercpost' : stab ? 'stables' : cath ? 'cathedral' : 'barracks';
   let br = fromId ? state.buildings.get(fromId) : null;
@@ -1483,7 +1567,7 @@ export function recruit(state, kind, source = false, fromId = 0) {
   const crew = siege ? SIEGE_CREW[kind] || 0 : 0; // engines are crewed by engineers, not peasants
   if (!crew && state.pop.idle < 1) return { ok: false, reason: 'No idle peasants to recruit' };
   if (crew && engineersOf(state, PLAYER).length < crew) return { ok: false, reason: `Needs ${crew} engineers — train them at the siege workshop` };
-  const cost = siege ? SIEGE_COST[kind] : merc ? MERC_COST[kind] : UNITS[kind].cost;
+  const cost = price || (siege ? SIEGE_COST[kind] : merc ? MERC_COST[kind] : UNITS[kind].cost);
   if (!canAfford(state, cost)) {
     if ((state.res.gold || 0) < (cost.gold || 0)) return { ok: false, reason: 'Not enough gold' };
     if (cost.bows && (state.res.bows || 0) < cost.bows) return { ok: false, reason: 'No bows — build a fletcher' };
@@ -1530,8 +1614,8 @@ export const FORMATIONS = {
   line:   { label: 'Line',   tip: 'Wide line, three ranks deep', sp: 0.95 },
   deep:   { label: 'Column', tip: 'Narrow and deep — for gates and roads', sp: 0.9 },
   square: { label: 'Block',  tip: 'Compact square block', sp: 0.9 },
-  shield: { label: 'Shields', tip: 'Shield wall. Swordsmen in close ranks block frontal attacks and hold their posts.', sp: 0.69 },
-  pike:   { label: 'Pikes', tip: 'Spear line. Stationary spearmen and halberdiers gain reach and break charges in tandem.', sp: 0.78 },
+  shield: { label: 'Shields', tip: 'Shield wall. Swordsmen and Immortals in close ranks block frontal attacks and hold their posts.', sp: 0.69 },
+  pike:   { label: 'Pikes', tip: 'Spear line. Stationary spearmen, halberdiers and Immortals gain reach and break charges in tandem.', sp: 0.78 },
   wedge:  { label: 'Wedge',  tip: 'Mounted troops lead. Riders charging together deal 20% more impact damage.', sp: 0.95 },
   loose:  { label: 'Loose',  tip: 'Spread out — fewer losses to arrows and boulders', sp: 1.7 },
 };
@@ -1645,7 +1729,7 @@ function planFormation(state, units, x, y, form, face, width) {
     const def = UNITS[u.kind];
     if (def.siege) return 4;
     if (form === 'shield' && def.shield || form === 'pike' && def.brace || form === 'wedge' && def.mounted && !def.ranged) return 0;
-    return def.healer ? 3 : def.ranged ? 2 : 1;
+    return def.healer || def.drum ? 3 : def.ranged ? 2 : 1;
   };
   const order = units.slice().sort((a, b) => rank(a) - rank(b) || (a.x - b.x) * rx + (a.y - b.y) * ry || a.id - b.id);
   const loc = formationSlots(order.length, form, width);
@@ -1738,7 +1822,7 @@ export function orderAttack(state, unitIds, targetId, queued = false) {
   const replace=!queued&&state.mil.pendingOrders?.length?[]:null;
   for (const u of units) {
     if (!foe(state, (tu || tb).owner, u.owner)) continue;
-    if (tu && !UNITS[u.kind].dmg && !SIEGE_SHOT[u.kind]) { cannot.push(u.kind); continue; }
+    if (tu && !UNITS[u.kind].dmg && !SIEGE_SHOT[u.kind] && !UNITS[u.kind].drum) { cannot.push(u.kind); continue; }
     if(replace)replace.push(u.id);
     clearOrders(u); u.repT = state.time + (i++ % 10) * 0.01;
     if (tu) { u.ord = ATKU; u.ou = tu.id; u.tu = tu.id; }

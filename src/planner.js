@@ -2,11 +2,12 @@
 // the number of paths permitted per tick, or put callbacks into a saved game.
 // Only consume exact answers. The main thread always has the same solver.
 import { findPath } from './core.js';
+import { gaitOf } from './dunes.js';
 import { routeKey, navRevision, navSnapshot, rankAttack, intelligence, chooseScout } from './planning.js';
 
 const sessions=new WeakMap();
 const query=(owner,x,y,tx,ty,opts)=>({owner,sx:Math.floor(x),sy:Math.floor(y),tx:Math.floor(tx),
-  ty:Math.floor(ty),id:opts.building?.id||0,climb:!!opts.climb,adjacent:!!opts.adjacent,breach:!!opts.breach});
+  ty:Math.floor(ty),id:opts.building?.id||0,climb:!!opts.climb,adjacent:!!opts.adjacent,breach:!!opts.breach,gait:opts.gait||0});
 const valid=(s,c)=>c && c.revision===navRevision(s);
 
 export function anticipate(s,x,y,tx,ty,opts){
@@ -66,7 +67,7 @@ function forecast(s,c){
       const scout=chooseScout(s,ai);
       if(!scout)continue;
       const {u,target}=scout, building=s.buildings.get(s.keepId[target]);
-      if(building)anticipate(s,u.x,u.y,0,0,{owner:u.owner,building,breach:true});
+      if(building)anticipate(s,u.x,u.y,0,0,{owner:u.owner,building,breach:true,gait:s.map.dune?gaitOf(u.kind):0});
     }
   }
   return plans;

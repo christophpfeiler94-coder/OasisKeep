@@ -1,4 +1,5 @@
 import { chooseScout, SUPPLIES } from './planning.js';
+import { gaitOf } from './dunes.js';
 import { plannedPath as findPath, plannedAttack } from './planner.js';
 // Information about enemy armies comes from the ground. Keep coordinates are
 // public, but a building report is a snapshot, not a live reference.
@@ -50,7 +51,7 @@ export function observe(s, ai) {
 function lookout(s,u,target) {
   const keep=s.buildings.get(s.keepId[target]);
   if (!keep) return;
-  const path=findPath(s,u.x,u.y,0,0,{owner:u.owner,building:keep,breach:true});
+  const path=findPath(s,u.x,u.y,0,0,{owner:u.owner,building:keep,breach:true,gait:s.map.dune?gaitOf(u.kind):0});
   if (!path) return;
   let i=0;
   while (i<path.length && tileCost(s,Math.floor(path[i][0]),Math.floor(path[i][1]),u.owner)) i++;

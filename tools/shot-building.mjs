@@ -1,0 +1,35 @@
+// Photograph buildings in the real renderer: SHOTS=dir node tools/shot-building.mjs stables barracks ... (needs Chrome).
+// VIEWS=front,back,wide,left picks the angles; PREFIX names the files; NEIGHBOURS=1 stands others beside it.
+import { hostGame } from './serve.mjs';
+import { browser, testPage } from './browser.mjs';
+const types=process.argv.slice(2),views=(process.env.VIEWS||'front,back').split(',');
+const V={front:[.3,.5,1],back:[Math.PI+.5,.55,1],left:[-1.2,.5,1],right:[1.5,.5,1],wide:[.75,.8,2.2],top:[.3,1.2,1.1],close:[.3,.4,.6],court:[.12,.85,.75],stalls:[.05,.62,.5]};
+const game=await hostGame({port:0}),b=await browser(),ctx=await b.newContext();
+try{
+  const {page,errors}=await testPage(ctx,game.url,{fast:false,viewport:{width:1000,height:750}});
+  page.setDefaultTimeout(240000);
+  page.on('console',e=>{if(e.type()==='warning')console.log('warn:',e.text().slice(0,200));});
+  await page.evaluate(async t=>{window.assets=await import('./src/render-assets.js');for(const k of t)assets.wantModel(k);},types);
+  await page.waitForFunction(t=>assets.modelsReady()&&t.every(k=>assets.getModel(k)),types);
+  await page.evaluate(async()=>{
+    const {app}=window,s=app.state,R=app.R;const {TERRAIN}=await import('./src/defs.js');
+    window.core=await import('./src/core.js');app.start();
+    s.units.clear();s.buildings.clear();s.map.occ.fill(0);s.map.terrain.fill(TERRAIN.SAND);s.map.trees.fill(0);s.map.ore.fill(0);delete s.map.rise;delete s.map.dune;
+    s.navVersion++;s.mapVersion++;s.time=30;s.fires=[];
+    R.setProfile('High');R.setResolution('native');R.setShadows('on');
+    const c=R._dbg.renderer.domElement;document.body.replaceChildren(c);Object.assign(c.style,{position:'fixed',inset:'0'});
+    window.shot=(x,z,d,yaw,pitch)=>{Object.assign(R.cam,{x,y:z,dist:d,yaw,pitch});R.frame(s,.04,.05);R.frame(s,.04,.05);};
+  });
+  for(const t of types){
+    const at=await page.evaluate(([t,near])=>{const s=app.state;s.buildings.clear();s.map.occ.fill(0);s.navVersion++;s.mapVersion++;
+      const b=core.placeBuilding(s,t,60,50,0,{free:true});b.raisedAt=null;b.works=1;
+      if(near){core.placeBuilding(s,'barracks',55,50,0,{free:true});core.placeBuilding(s,'market',64,50,0,{free:true});core.placeBuilding(s,'watchtower',57,46,0,{free:true});core.placeBuilding(s,'hovel',61,46,0,{free:true});}
+      const m=assets.getModel(t);
+      return {x:60+b.w/2,z:50+b.h/2,w:b.w,tris:m.geo?.index?.count/3,height:m.height};},[t,!!process.env.NEIGHBOURS]);
+    console.log(t,at);
+    for(const v of views){const [yaw,pitch,k]=V[v],a=[at.x-(+process.env.UP||.55)*Math.sin(yaw),at.z-(+process.env.UP||.55)*(Math.cos(yaw)),(at.w*1.5+2.2)*k,yaw,pitch];
+      await page.evaluate(a=>shot(...a),a);await page.waitForTimeout(900);await page.evaluate(a=>shot(...a),a);
+      await page.screenshot({path:`${process.env.SHOTS||'.'}/${process.env.PREFIX||''}${t}-${v}.png`});}
+  }
+  if(errors.length)console.log('errors',errors.slice(0,5));
+}finally{await b.close();await game.close();}

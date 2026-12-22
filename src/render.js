@@ -13,7 +13,7 @@ import { loadInlay } from './render-workshop.js';
 import { bridgeLevel,span,approach } from './crossing.js';
 import { whirlAngle } from './dervish.js';
 import { armour } from './armour.js';
-import { groundFrame, footCode, wheelAngles, duneHeight, seatAt } from './grounding.js';
+import { groundFrame, footCode, wheelAngles, seatAt } from './grounding.js';
 import { crests, standards } from './regalia.js';
 import { focusOf } from './flight.js';
 import { photographer } from './render-photo.js';
@@ -26,7 +26,7 @@ import { vegetation } from './foliage.js';
 import { createCivicView } from './render-civic.js';
 import { createSiegeView } from './render-siege.js';
 import { RAMPART, breachStage } from './siege.js';
-import { combatMotion, enginePose, fallPose, samplePose, still, strikePose, turnTowards } from './motion.js';
+import { combatMotion, enginePose, fadeKeys, fadeLead, fallPose, follow, idleLife, leadWalk, samplePose, still, strikePose, swingTo, through, visibleAct } from './motion.js';
 import { crown, headMatrix } from './sockets.js';
 import { createPosePool, incline } from './render-poses.js';
 import { rankOf } from './tactics.js';
@@ -39,12 +39,12 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { TORCH_TIP } from '../assets/models/slave.js';
 import WHEAT_TOP from '../assets/icons/wheat.js';
 import { tileHash, rlvl, trunkAt } from './core.js';
-import { MAP_W, MAP_H, TERRAIN, PLAYER, BUILDINGS, UNITS, STORES, TREBUCHET, TOWERS, TREB_MOUNTS, GATES, SIEGE_CREW } from './defs.js';
+import { MAP_W, MAP_H, TERRAIN, PLAYER, BUILDINGS, UNITS, DRUM, STORES, TREBUCHET, TOWERS, TREB_MOUNTS, GATES, SIEGE_CREW } from './defs.js';
 import {
   buildingGeometry, unitGeometry, palmGeometry, rockGeometry, wallCoreGeometry, wallArmGeometry, palisadeCoreGeometry, palisadeArmGeometry,
   BUILDING_H, TOWER_TOP, WALL_TINT, TEAM,
 } from './render-models.js';
-import { loadModels, finishBuildings, getModel, getUnitModel, getProp, getCarry, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { loadModels, finishBuildings, getModel, getUnitModel, wantUnit, getProp, getCarry, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
 import { graze } from './herd.js';
 import { SolarLight } from './atmosphere.js';
@@ -52,6 +52,8 @@ import { SunCascades } from './cascades.js';
 import { createShore } from './render-shore.js';
 import { gpuMeter, distribution } from './frame-metrics.js';
 import { createTerrain } from './render-terrain.js';
+import { createDunes } from './render-dunes.js';
+import { world } from './dunes.js';
 import { weatherFx } from './fxprefs.js';
 import { createVFX } from './render-vfx.js';
 import { createFire } from './render-fire.js';
@@ -357,8 +359,8 @@ export function createRenderer(canvas,forceWebGL=false) {
       } else if (cell < 0.07 && h3 < 0.45 * fade) { // a boulder field
         if (flora.rock) { const s = 0.7 + h2 * 0.7, I = flora.rock; I.put(I.next(), x + 0.5, -0.05, y + 0.5, h1 * 6.283, s, s * (0.6 + h2 * 0.7), s); }
       } else if (h3 > 1 - 0.05 * fade && !declined('props', 'shrub')) {
-        if (flora.scrubpatch && h1 < 0.4) { const s = 0.75 + h2 * 0.4, I = flora.scrubpatch; I.put(I.next(), x + 0.5, 0, y + 0.5, h2 * 6.283, s, s * (0.85 + h1 * 0.4), s); }
-        else if (flora.shrub) { const s = 0.7 + h1 * 0.6, I = flora.shrub; I.put(I.next(), x + 0.25 + h2 * 0.5, 0, y + 0.25 + h1 * 0.5, h2 * 6.283, s, s, s); }
+        if (flora.scrubpatch && h1 < 0.4) { const s = 0.75 + h2 * 0.4, I = flora.scrubpatch; I.put(I.next(), x + 0.5, sand, y + 0.5, h2 * 6.283, s, s * (0.85 + h1 * 0.4), s); }
+        else if (flora.shrub) { const s = 0.7 + h1 * 0.6, I = flora.shrub; I.put(I.next(), x + 0.25 + h2 * 0.5, sand && duneH(x + 0.25 + h2 * 0.5, y + 0.25 + h1 * 0.5), y + 0.25 + h1 * 0.5, h2 * 6.283, s, s, s); }
       } else if (cell > 0.3 && cell < 0.36 && h3 > 0.5 && h3 < 0.5 + 0.012 * fade) { // a dead tree or old bones out in the open desert
         desertRelic(x + 0.5, y + 0.5, h1, h2);
       } else if (flora.deadpalm && cell > 0.8 && h3 > 0.3 && h3 < 0.06 * fade + 0.3) { // a fallen palm among the outer groves
@@ -389,38 +391,15 @@ export function createRenderer(canvas,forceWebGL=false) {
     [['ruinpillar', -1.7, -0.6, 0, 1], ['ruinpillar', -0.5, -0.7, 1.6, 0.92], ['ruinpillar', 0.75, -0.6, 3.1, 1.04], ['ruinfallen', 0.5, 0.9, 1.1, 1], ['ruinwall', -1.5, 1, 0.2, 1]],
     [['ruinstairs', 0, 0, 0, 1.15], ['ruinwall', -1.4, -0.9, 0, 1.1], ['ruinwall', 1.4, -0.9, -Math.PI / 2, 1.1], ['ruinpillar', -1.1, 1.1, 0.8, 0.9], ['ruinfallen', 1.3, 1.2, 2.2, 0.9]],
   ];
-  let sceneryFor = null, ruinSites = [], cliffSites = [], duneSites = []; const onDune = new Set(); // tiles under a standing dune: no grass or scrub poking through
-  const DHR = 4, duneHF = new Float32Array(MAP_W * DHR * MAP_H * DHR); // the dunes' height, 4 samples a tile: units walk over them (drawing only)
-  const duneH = (x,y) => Math.max(duneHeight(duneHF,MAP_W,MAP_H,x,y,DHR),terrain.gradeAt(x,y));
-  // Dunes, sculpted here: a sand ridge across the wind with a long gentle windward slope, a sharp crest and a short steep
-  // slip face on the lee; a crescent's horns trail downwind. The rim runs out to nothing, so the foot meets the ground.
-  // [half length, half breadth, height, horn bend] in tiles; the footprint test in planScenery uses the first two
-  const DUNE = { dune: [3.2, 2.4, 1.15, 0.45], dune2: [4.4, 2.0, 0.9, 0.12], dune3: [1.9, 1.6, 0.62, 0.3] };
-  const DUNE_SEED = { dune: 1, dune2: 3.7, dune3: 6.4 };
-  // height of a dune at (u, v), both -1..1 along its length and across it, as a share of its full height
-  function duneProfile([, , , bend], seed, u, v) {
-    const wob = (x) => Math.sin(x * 5.1 + seed) * 0.5 + Math.sin(x * 11.7 + seed * 2.3) * 0.25;
-    const vc = 0.4 + bend * u * u * 0.45 + wob(u) * 0.04; // the crest line, bent downwind at the ends
-    const amp = Math.pow(Math.max(0, 1 - u * u), 1.25) * (1 + wob(u * 0.7 + 1.3) * 0.12);
-    if (v < vc) { const t = (v + 1) / (vc + 1); return amp * (0.5 * t * t * (3 - 2 * t) + 0.5 * Math.pow(t, 1.3)); } // windward: a long rise to a sharp crest
-    const t = (v - vc) / (1 - vc); return amp * Math.pow(1 - t, 1.25) * (1 - 0.25 * t * (1 - t)); // lee: a short, straight slip face
-  }
-  function duneGeometry(D, seed) {
-    const [hl, hb, H] = D, NX = 48, NZ = 30, pos = new Float32Array((NX + 1) * (NZ + 1) * 3), idx = [];
-    for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
-      const u = -1 + 2 * i / NX, v = -1 + 2 * j / NZ, k = (j * (NX + 1) + i) * 3;
-      pos[k] = u * hl; pos[k + 1] = H * duneProfile(D, seed, u, v); pos[k + 2] = v * hb;
-    }
-    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere(); return g;
-  }
+  let sceneryFor = null, ruinSites = [], cliffSites = [];
+  const dunes = createDunes(scene, terrain), duneH = dunes.height; // the dunes (dunes.js): their mesh, and the height underfoot
   function planScenery(state) {
-    const t = state.map.terrain, ore = state.map.ore; sceneryFor = state.map; ruinSites = []; cliffSites = []; duneSites = [];
+    const t = state.map.terrain, ore = state.map.ore; sceneryFor = state.map; ruinSites = []; cliffSites = [];
     const at = (x, y) => (x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? t[y * MAP_W + x] : -1), C = 17;
     for (let cy = 0; cy * C < MAP_H; cy++) for (let cx = 0; cx * C < MAP_W; cx++) for (let k = 0; k < 7; k++) {
       const x = cx * C + Math.floor(hash(cx * 7 + k * 31 + 3, cy * 11 + 5) * C), y = cy * C + Math.floor(hash(cy * 13 + k * 17 + 9, cx * 5 + 2) * C);
       let ok = (state.lords || []).every((l) => Math.hypot(l.x - x, l.y - y) > 12);
-      for (let dy = -3; ok && dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (at(x + dx, y + dy) !== TERRAIN.SAND || state.map.rise?.[(y+dy)*MAP_W+x+dx]) { ok = false; break; }
+      for (let dy = -3; ok && dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (at(x + dx, y + dy) !== TERRAIN.SAND || duneH(x + dx + .5, y + dy + .5) > .03) { ok = false; break; }
       if (!ok || ruinSites.some((r) => Math.hypot(r.x - x, r.y - y) < 12)) continue;
       const h = hash(x + 5, y + 8); ruinSites.push({ x: x + 0.5, y: y + 0.5, kind: Math.floor(h * 2.999), yaw: hash(y + 2, x + 6) * 6.283 }); break;
     }
@@ -438,22 +417,6 @@ export function createRenderer(canvas,forceWebGL=false) {
       const run = (ax, ay) => { let n = 0; for (const s of [1, -1]) for (let k = 2; k < 6 && at(x + ax * k * s, y + ay * k * s) === TERRAIN.ROCK; k++) n++; return n; };
       cliffSites.push({ x: x + 0.5, y: y + 0.5, tiles, along: run(1, 0) >= run(0, 1) ? 0 : Math.PI / 2, h: hash(x + 21, y + 33) });
     }
-    // dunes: open sand only, clear of the lords' homes, the ruins and anything wet or green; all laid along one wind
-    const wind = 2.16 + (hash(MAP_W + 3, MAP_H + 7) - 0.5) * 0.4, D = 13; // the windward slopes face the sun (see applyCamera), the slip faces lie in shade
-    for (let cy = 0; cy * D < MAP_H; cy++) for (let cx = 0; cx * D < MAP_W; cx++) for (let k = 0, got = 0; k < 6 && got < 2; k++) {
-      const x = cx * D + Math.floor(hash(cx * 19 + k * 7 + 41, cy * 3 + 77) * D), y = cy * D + Math.floor(hash(cy * 23 + k * 11 + 13, cx * 29 + 4) * D);
-      const h = hash(x + 61, y + 19), kind = h < 0.45 ? 'dune' : h < 0.75 ? 'dune2' : 'dune3', sc = 0.85 + hash(y + 3, x + 71) * 0.4;
-      const yaw = wind + (hash(x + 9, y + 99) - 0.5) * 0.45, [hl, hb] = DUNE[kind], c = Math.cos(yaw), s = Math.sin(yaw);
-      if ((state.lords || []).some((l) => Math.hypot(l.x - x, l.y - y) < 13) || ruinSites.some((r) => Math.hypot(r.x - x, r.y - y) < 7) || duneSites.some((d) => Math.hypot(d.x - x, d.y - y) < 5.5)) continue;
-      const tiles = []; let ok = true;
-      for (let dy = -5; ok && dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) {
-        const u = (dx * c - dy * s) / (hl * sc + 0.9), v = (dx * s + dy * c) / (hb * sc + 0.9); if (u * u + v * v > 1) continue; // the footprint plus a tile of sand round it
-        const q = at(x + dx, y + dy); if (q !== TERRAIN.SAND || state.map.rise?.[(y+dy)*MAP_W+x+dx] || ore && ore[(y + dy) * MAP_W + x + dx]) { ok = false; break; }
-        if ((dx * c - dy * s) ** 2 / (hl * sc) ** 2 + (dx * s + dy * c) ** 2 / (hb * sc) ** 2 <= 1) tiles.push((y + dy) * MAP_W + x + dx);
-      }
-      if (!ok || !tiles.length) continue;
-      duneSites.push({ x: x + 0.5, y: y + 0.5, kind, yaw, sc, rise: 0.8 + hash(x + 5, y + 55) * 0.4, tiles }); got++;
-    }
   }
   const GOODS_SETS = [ // [prop, dx, dz, y, yaw, scale] round a spot beside the building
     [['bzrug', 0, 0, 0.004, 0, 1], ['bzpot', -0.2, -0.08, 0.02, 0, 0.9], ['bzbasket', 0.04, 0.06, 0.02, 1, 1], ['bzlamp', 0.24, -0.08, 0.02, 0, 0.8]],
@@ -468,18 +431,6 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const r of ruinSites) {
       const c = Math.cos(r.yaw), s = Math.sin(r.yaw);
       for (const [n, dx, dz, yaw, k] of RUINS[r.kind]) { const x = r.x + dx * c + dz * s, z = r.y - dx * s + dz * c; if (free(Math.floor(x), Math.floor(z))) put(n, x, -0.04, z, r.yaw + yaw, k); }
-    }
-    onDune.clear(); duneHF.fill(0);
-    for (const d of duneSites) if (flora[d.kind] && d.tiles.every((i) => !occ[i])) for (const i of d.tiles) onDune.add(i);
-    for (const d of duneSites) if (d.tiles.every((i) => !occ[i])) {
-      put(d.kind, d.x, -0.015, d.y, d.yaw, d.sc, d.sc * d.rise, d.sc);
-      if (!flora[d.kind]) continue;
-      const D = DUNE[d.kind], [hl, hb, H] = D, c = Math.cos(d.yaw), sn = Math.sin(d.yaw), r = Math.hypot(hl, hb) * d.sc;
-      for (let gy = Math.max(0, Math.floor((d.y - r) * DHR)); gy <= Math.min(MAP_H * DHR - 1, Math.ceil((d.y + r) * DHR)); gy++) for (let gx = Math.max(0, Math.floor((d.x - r) * DHR)); gx <= Math.min(MAP_W * DHR - 1, Math.ceil((d.x + r) * DHR)); gx++) {
-        const wx = (gx + 0.5) / DHR - d.x, wz = (gy + 0.5) / DHR - d.y, u = (c * wx - sn * wz) / (hl * d.sc), v = (sn * wx + c * wz) / (hb * d.sc);
-        if (u <= -1 || u >= 1 || v <= -1 || v >= 1) continue;
-        const h = H * d.sc * d.rise * duneProfile(D, DUNE_SEED[d.kind], u, v) - 0.015, i = gy * MAP_W * DHR + gx; if (h > duneHF[i]) duneHF[i] = h;
-      }
     }
     for (const c of cliffSites) { if (!cliffUp(c, occ)) continue; const n = c.h < 0.5 && flora.cliff2 ? 'cliff2' : 'cliff', k = 0.94 + (c.h * 7 % 1) * 0.14; put(n, c.x, -0.12, c.y, c.along + (c.h * 3 % 1 < 0.5 ? Math.PI : 0), k, k * (0.72 + (c.h * 5 % 1) * 0.3), k * 1.45); }
     for (const b of state.buildings.values()) {
@@ -516,7 +467,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     const fert = (x, y) => { for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const q = t[(y + dy) * MAP_W + (x + dx)]; if (q === TERRAIN.FERTILE || q === TERRAIN.WATER) return true; } return false; };
     for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
       const i = y * MAP_W + x, h1 = hash(x, y), h2 = hash(y + 91, x + 17), h3 = hash(x * 3 + 7, y * 5 + 1);
-      if (onDune.has(i) || state.map.rise?.[i]) continue;
+      const sand = t[i] === TERRAIN.SAND ? duneH(x + .5, y + .5) : 0; if (sand > .3) continue; // nothing grows on a dune's body; scrub roots in its foot
       if (t[i] === TERRAIN.PALM) {
         const grow = 0.6 + 0.4 * Math.min(1, tr[i] / 24);
         if (flora) {
@@ -563,7 +514,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           I.put(I.next(),px,.027,pz,yaw,s,s,s);
           terrain.water.contact(px,pz,s*.24,.34);
         }
-      } else if (flora && t[i] === TERRAIN.SAND && !occ[i] && h3 > 0.9 && h3 < 0.906 && !wetNear(x, y) && palmsNear(x, y) === 0 && freeAround(x, y)) { // now and then a dead tree or old bones on the open sand
+      } else if (flora && t[i] === TERRAIN.SAND && !occ[i] && h3 > 0.9 && h3 < 0.906 && !sand && !wetNear(x, y) && palmsNear(x, y) === 0 && freeAround(x, y)) { // now and then a dead tree or old bones on the open sand
         desertRelic(x + 0.5, y + 0.5, h1, h2);
       } else if (flora && t[i] === TERRAIN.SAND && !occ[i] && h3 > 0.955 && !declined('props', 'shrub')) { // decorative desert scrub
         if (flora.scrubpatch && h1 < 0.4) { // dry grass and saltbush
@@ -619,7 +570,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const kind in UNITS) {
       const um = getUnitModel(kind); if (!um || uModel[kind]) continue;
       if(um.gear){uModel[kind]={gear:um.gear,n:[]};continue;}
-      const fr = { sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, howdah: um.howdah || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], armour(um.mat[o]), 64, { cast: true, receive: true }));
+      const fr = { sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, howdah: um.howdah || null, gaits: um.gaits || null, muzzle: um.muzzle || null, bulk: um.bulk, between: um.between || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], armour(um.mat[o]), 64, { cast: true, receive: true }));
       uModel[kind] = fr;
       const rm = um.mount && getUnitModel(kind + '@rider'); // mounted kinds: the soldier riding it, drawn on the saddle
       if (rm) { const rr = { attack: rm.attack, n: Object.keys(rm.frames) }; for (const f in rm.frames) rr[f] = [0, 1].map((o) => new Inst(scene, rm.frames[f], rm.mat[o], 64, { cast: true })); fr.mount = um.mount; uModel[kind + '@rider'] = rr; fr.rider = rr; }
@@ -632,7 +583,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       if(pm?.gear)uModel['trebuchet@packed']={gear:pm.gear,n:[]};
       else if (pm) { const fr = { sync: null, nv: 1, walk: pm.walk, attack: pm.attack, work: pm.work, sets: pm.sets || {}, mount: null, snap: null, n: Object.keys(pm.frames) }; for (const f in pm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, pm.frames[f], pm.mat[o], 32, { cast: true })); uModel['trebuchet@packed'] = fr; }
       const tm = getUnitModel('slave@torch'); // a slave running with a torch
-      if (tm) { const fr = { sync: null, nv: 1, walk: tm.walk, attack: tm.attack, work: tm.work, sets: {}, mount: null, snap: tm.snap || null, n: Object.keys(tm.frames) }; for (const f in tm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, tm.frames[f], tm.mat[o], 32, { cast: true })); uModel['slave@torch'] = fr; }
+      if (tm) { const fr = { sync: null, nv: 1, walk: tm.walk, attack: tm.attack, work: tm.work, sets: {}, mount: null, snap: tm.snap || null, gaits: tm.gaits || null, n: Object.keys(tm.frames) }; for (const f in tm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, tm.frames[f], tm.mat[o], 32, { cast: true })); uModel['slave@torch'] = fr; }
     }
     const gear=getUnitModel('catapult')?.gear||getUnitModel('trebuchet')?.gear;
     if(gear){
@@ -696,7 +647,6 @@ export function createRenderer(canvas,forceWebGL=false) {
       for (const n of ['ruinarch', 'ruinpillar', 'ruinfallen', 'ruinstairs', 'ruinwall', 'cliff', 'cliff2', 'bzpot', 'bzrug', 'bzbasket', 'bzcrate', 'bzsack', 'bzlamp', 'palmstump', 'palmlog']) {
         const pr = getProp(n); if (pr) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, n.startsWith('palm') ? 256 : 64, { cast: n !== 'bzrug', receive: true });
       }
-      if (terrain.duneMat && !declined('props', 'dune')) Object.keys(DUNE).forEach((n) => { flora[n] = new ChunkInst(scene, duneGeometry(DUNE[n], DUNE_SEED[n]), terrain.duneMat, 200, { cast: false, receive: true }); });
       mapVersionSeen = -1; // repaint flora with the new props
       // thin-leaved plants lose some frond width when simplified, so they switch only far off, where they are a few pixels
       const FOLIAGE = { palm: 1, palm2: 1, palmcluster: 1, shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, deadtree: 1, scrubpatch: 1, deadpalm: 1 };
@@ -968,6 +918,8 @@ export function createRenderer(canvas,forceWebGL=false) {
         const view=eye||cam;
         const x=b.x+b.w*.5-view.x,y=b.y+b.h*.5-view.y;
         wantModel(requested,1+x*x+y*y);
+        if(requested==='arkkeep')wantUnit('immortal');
+        if(requested==='barracks'&&b.owner===PLAYER)wantUnit('drummer');
       }
       const mk = requested==='arkkeep'&&!getModel(requested)?'keep':requested;
       const old = bRecs.get(b.id);
@@ -1185,6 +1137,13 @@ export function createRenderer(canvas,forceWebGL=false) {
   const torchPos = (u, f, x, y, z) => { const t = TORCH_TIP[f] || TORCH_TIP.idle, k = 0.6 * US, c = Math.cos(u.dir), s = Math.sin(u.dir); return [x + (c * t[2] + s * t[0]) * k, y + t[1] * k, z + (s * t[2] - c * t[0]) * k]; };
   const rings = new Inst(scene, (() => { const g = new THREE.RingGeometry(0.26, 0.34, 18); g.rotateX(-Math.PI / 2); return g; })(),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false, fog: false }), 128, { color: true });
+  // how far a selected drummer is heard: a circle of small gold marks that lie on the ground, the soldiers he heartens ringed in gold
+  const earshot = new Inst(scene, flatStud(), new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.62, depthWrite: false, fog: false }), 128, { order: 4 });
+  function flatStud() { const g = new THREE.CircleGeometry(0.075, 4); g.rotateX(-Math.PI / 2); return g; }
+  const drumsOn = [];
+  function earshotOf(u, x, z) {
+    for (let i = 0; i < 48; i++) { const a = (i + clock * .25) / 48 * Math.PI * 2, px = x + Math.cos(a) * DRUM.range, pz = z + Math.sin(a) * DRUM.range, k = u.drumming ? 1 : .6; earshot.put(earshot.next(), px, duneH(px, pz) + .03, pz, a, k, 1, k); }
+  }
   const bars = new Inst(scene, new THREE.PlaneGeometry(1, 1), basicI, 256, { color: true, order: 20 });
   // under every unit: a soft dark contact shadow that grounds the feet on the sand, and a faint team-coloured halo for
   // ownership at RTS zoom. Both lie flat on the ground (they used to be a bright unlit plate 3 cm up, which covered the
@@ -1197,7 +1156,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const discs = new Inst(scene, flatDisc(0.26), new THREE.MeshBasicMaterial({ map: radial([[0, 0], [0.5, 0.06], [0.74, 0.55], [0.86, 0.32], [1, 0]]), transparent: true, opacity: 0.8, depthWrite: false, fog: false,
     polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 256, { color: true, order: 3 });
   function followGrade(inst,i,x,h,z,k) {
-    if((!stateSeen?.map.rise && h<.001) || Math.abs(duneH(x,z)-h)>.16)return;
+    if(h<.001 || Math.abs(duneH(x,z)-h)>.16)return;
     const r=.22*k;
     inst.M[i*16+1]=(duneH(x+r,z)-duneH(x-r,z))/.44;
     inst.M[i*16+9]=(duneH(x,z+r)-duneH(x,z-r))/.44;
@@ -1428,7 +1387,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   };
   const eachUnitInst = (cb) => { for (const k in uModel) { const um = uModel[k]; for (const f of um.n) { cb(um[f][0]); cb(um[f][1]); } if (um.lo) for (const f in um.lo) { cb(um.lo[f][0]); cb(um.lo[f][1]); } } };
   const _uBegin = (I) => I.begin(), _uEnd = (I) => { I.end(); I.mesh.visible = I.n > 0; };
-  const poses = createPosePool(scene, Inst), key = {}, motion = {}, riderKey = {}, crewKey = {};
+  const poses = createPosePool(scene, Inst), key = {}, motion = {}, life1 = {}, riderKey = {}, crewKey = {};
   const fallen = [], fall = {}, fallenKey = {};
   const headpiece = new Inst(scene, new THREE.SphereGeometry(.027, 10, 5), new THREE.MeshLambertMaterial({ color: 0xf1ba48 }), 32);
   const feathers = new Inst(scene, new THREE.SphereGeometry(1, 8, 6), new THREE.MeshLambertMaterial(), 32, { color: true });
@@ -1482,7 +1441,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const um = uModel[f.kind]; if (!um) continue;
       const own = state.team[f.owner] === state.team[PLAYER] ? 0 : 1;
       const ground = standH(state, f.x, f.y) || duneH(f.x, f.y);
-      fallPose(fall, age, f.mounted, f.surrender);
+      fallPose(fall, age, f.mounted, f.surrender, um.bulk);
       const h = Math.max(ground, (f.height ?? ground) - 4.9 * age * age) + fall.lift;
       const fade = Math.min(1, (ttl - age) / 1.2);
       still(fallenKey, f.pose);
@@ -1491,7 +1450,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const side = Math.sin(f.hit - f.dir), back = Math.cos(f.hit - f.dir);
       const roll = f.mounted ? f.spin : -side + .1 * f.spin;
       const pitch = f.mounted ? 0 : back * fall.angle;
-      drawKey(um, fallenKey, own, f.x, h - (1 - fade) * .5, f.y, f.dir, US, 0,
+      drawKey(um, fallenKey, own, f.x, h - (1 - fade) * .5, f.y, f.dir, US, fall.twist * f.spin,
         f.mounted ? 0 : fall.knee, pitch, fall.angle * roll,0,0,f.regiment);
       shadowBlobs.put(shadowBlobs.next(), f.x, ground + .005, f.y, -f.dir, 1.9 * fade, 1, fade);
     }
@@ -1515,36 +1474,36 @@ export function createRenderer(canvas,forceWebGL=false) {
   function syncUnits(state, dt, fraction, animationTime) {
     vegetation.begin(cam,animationTime,lowQ||profile==='Low');
     for (const k in uInst) { uInst[k][0].begin(); uInst[k][1].begin(); }
+    earshot.begin(); drumsOn.length = 0; for (const id of selUnits) { const d = state.units.get(id); if (d?.drumming) drumsOn.push(d); }
     eachUnitInst(_uBegin); poses.begin(); headpiece.begin(); feathers.begin();regalia.begin();
     carry.begin(); for (const k in carryP) carryP[k].begin(); rings.begin(); bars.begin(); discs.begin(); shadowBlobs.begin(); frameNo++;
     life.begin(state,animationTime,clock,camera,bRecs,atmosphere.hour.day,lowQ,lodScale);
-    const a = Math.min(1, dt * 14);
     // the Ark Citadel's garrison: each man at a post along the wall-walk (in order of joining: the front walls first),
     // facing out over the parapet unless he is shooting
     const postOf = arkPosts && wallPosts(state);
     for (const u of state.units.values()) {
       let r = uRecs.get(u.id);
       if (!r) { r = { x: u.x, y: u.y, h: unitH(state, u), phase: (u.id * 0.618) % 1 * 6.283, stamp: 0 }; uRecs.set(u.id, r); }
-      const dx = u.x - r.x, dy = u.y - r.y;
       const def = UNITS[u.kind];
       const post = postOf && u.tw ? postOf.get(u.id) : null;
       const wantDir = post && u.anim !== 'attack' ? post[2] : u.dir;
-      r.dir = turnTowards(r.dir ?? wantDir, wantDir, dt * (def.siege ? 3.5 : def.mounted ? 6.5 : u.anim === 'attack' ? 14 : 9));
-      const distance = Math.min(.36, Math.hypot(dx, dy) * a);
-      const gait = def.siege ? .9 : def.mounted ? 1.68 : 1.12;
+      swingTo(r, wantDir, dt, def.siege ? 4 : def.big ? 6 : def.mounted ? 9 : u.anim === 'attack' ? 19 : 13, def.siege ? 3.5 : def.mounted ? 7 : 14);
+      const packedLook = UNITS[u.kind].pack && (u.packT > 0 ? u.packTo === false : !!u.packed); // unpacking still shows the wagon, packing still the engine
+      const own = state.team && state.team[u.owner] === state.team[PLAYER] ? 0 : 1, um = (packedLook && uModel[u.kind + '@packed']) || (u.lt && uModel[u.kind + '@torch']) || uModel[u.kind];
+      const distance = follow(r, u.x, u.y, state.time, fraction, dt), pushing = def.siege && uModel.engineer?.gaits?.push;
+      const carrying = u.carrying && um?.sets.carry && !declined('anims', u.kind + '.carry');
+      const gait = pushing || um?.gaits?.[carrying ? 'carry' : 'walk'] || (def.siege ? .9 : def.mounted ? 1.68 : 1.12); // ground covered by two steps (gait.js)
       r.stride = ((r.stride ?? r.phase / 6.283) + distance / gait) % 1;
-      if (dx * dx + dy * dy > 9) { r.x = u.x; r.y = u.y; } else { r.x += dx * a; r.y += dy * a; }
       const support=unitH0(state,u);
       const targetH=support>.001?support:duneH(r.x,r.y);
       r.h += (targetH - r.h) * Math.min(1, dt * 8); r.stamp = frameNo;
-      const packedLook = UNITS[u.kind].pack && (u.packT > 0 ? u.packTo === false : !!u.packed); // unpacking still shows the wagon, packing still the engine
-      const own = state.team && state.team[u.owner] === state.team[PLAYER] ? 0 : 1, um = (packedLook && uModel[u.kind + '@packed']) || (u.lt && uModel[u.kind + '@torch']) || uModel[u.kind];
       let px = r.x, pz = r.y, py = r.h, sy = 1;
       if (u.tw) { const wb = state.buildings.get(u.tw); if (wb && (wb.type === 'watchtower' || wb.type === 'bastion' || wb.type === 'keep')) { const cx = wb.x + wb.w / 2, cz = wb.y + wb.h / 2, k = wb.type === 'bastion' ? 0.68 : wb.type === 'keep' ? (wb.ark ? 0.7 : 0.55) : 0.5; if (post) { px = post[0]; pz = post[1]; } else { px = cx + (px - cx) * k; pz = cz + (pz - cz) * k; } } } // the balcony is narrower than the 2x2 plot
-      const an = u.anim, cd = hitStop(u,def,state.time+fraction,Math.max(0,(u.cd||0)-fraction));
+      const an = visibleAct(r, u.anim, distance, animationTime, def.speed, def.ranged || state.time - (u.didT ?? -9) < .35 || (u.cd || 0) < .12);
+      const cd = hitStop(u,def,state.time+fraction,Math.max(0,(u.cd||0)-fraction));
       if(an==='walk' && animationTime>0 && !u.tw)vegetation.disturb(px,pz,r.dir,def.mounted||def.siege);
       const foot=Math.floor(r.stride*2);
-      const walking=an==='walk'&&animationTime>0&&distance>.0001&&dx*dx+dy*dy<=9;
+      const walking=an==='walk'&&animationTime>0&&distance>.0001;
       const canPrint=walking&&!u.tw&&!u.wl&&!u.floorH&&support<=.001&&cam.dist<24;
       if(canPrint&&def.siege){
         r.wheel=(r.wheel||0)+distance;
@@ -1568,7 +1527,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const near=detailMode==='max' || cam.dist<26*lodScale;
       const vehicle=def.mounted||def.siege;
       const graded=!u.tw && !u.wl && !u.floorH && support<=.001 &&
-        (state.map.rise || targetH>0) && Math.abs(r.h-targetH)<.22;
+        targetH>0 && Math.abs(r.h-targetH)<.22;
       const spin=def.whirl && um?.attackT && an==='attack' && !declined('anims',u.kind+'.attack');
       const poseDir=spin?r.dir-whirlAngle(Math.max(0,def.cd-cd),um.attackT):r.dir;
       let pitch=0,roll=0,plant=0;
@@ -1593,44 +1552,52 @@ export function createRenderer(canvas,forceWebGL=false) {
           r.stride,an==='walk',near&&graded);
       }else if (um) {
         still(key);
+        const lead = def.siege ? 0 : fadeLead(r, carrying && an === 'walk' ? 'carry' : an, clock, cam.dist < 34 * lodScale ? an === 'attack' ? .12 : .15 : 0);
         if (um.sync === 'dock' && u.docked) {
           if (r.dockT == null) r.dockT = clock;
           samplePose(key, um.attack, (clock - r.dockT) / .9 * (um.attack.length - 1), false);
         } else if (an === 'walk') {
           r.dockT = null;
-          const carrying = u.carrying && um.sets.carry && !declined('anims', u.kind + '.carry');
           const set = carrying ? um.sets.carry : um.walk;
-          samplePose(key, set, r.stride * set.length);
+          if (lead) leadWalk(r, key, set, r.stride, def.speed / gait * set.length);
+          else samplePose(key, set, r.stride * set.length);
         } else if (an === 'attack' && !declined('anims', u.kind + '.attack')) {
           if (um.sync) enginePose(key, um.sync, um.attack, def.cd - cd, def.cd);
           else {
             const duration = um.attackT || def.cd;
             const remaining = um.attackT ? duration - ((def.cd - cd) % duration) : cd;
-            strikePose(key, u.kind, um.attack, remaining, duration);
+            strikePose(key, u.kind, um.attack, Math.max(0, remaining - lead), duration);
+            through(key, um.between);
           }
         } else if (an === 'work') {
           const job = u.job && state.buildings.get(u.job), js = job && JOB_ANIM[job.type];
-          const set = js ? !declined('anims', u.kind + '.' + js[0]) && ((js[2] && um.sets[js[0] + '@' + js[2]]) || um.sets[js[0]]) : um.work;
+          if (def.drum) samplePose(key, um.work, (state.time + fraction) / (DRUM.beat * 4) * um.work.length); // in time with every other drum, and with its sound
+          const set = def.drum ? null : js ? !declined('anims', u.kind + '.' + js[0]) && ((js[2] && um.sets[js[0] + '@' + js[2]]) || um.sets[js[0]]) : um.work;
           if (set) samplePose(key, set, (clock / (js ? js[1] : 1.2) + r.phase * .13) * set.length);
         } else if (um.mount && an === 'idle') {
           const rest = um.sets.rest || um.attack;
           samplePose(key, rest, (clock / 4 + r.phase * .13) * rest.length);
         } else if (an === 'idle' && u.cohesion && (def.shield && u.form === 'shield' || def.brace && u.form === 'pike')) {
-          still(key, um.attack[def.shield ? 0 : u.kind === 'halberdier' ? 3 : 1]);
+          if (um.sets.guard) still(key, um.sets.guard[0]); // his own shield-wall stance
+          else still(key, um.attack[def.shield ? 0 : u.kind === 'halberdier' ? 3 : 1]);
         }
         // A shield faces its assailant. A parrying fighter brings the blade
         // up and meets the blow before completing the rest of the swing.
-        if (motion.guard && (def.shield || def.brace) && um.attack.length > 1) {
-          key.to = um.attack[u.reaction === 'block' ? 0 : 1]; key.mix = motion.guard;
+        fadeKeys(r, key, clock);
+        if (motion.guard && !r.fade && (def.shield || def.brace) && um.attack.length > 1) {
+          if (key.mix > .5) key.from = key.to;
+          key.to = um.sets.guard?.[0] || um.attack[u.reaction === 'block' ? 0 : 1]; key.mix = motion.guard;
         }
         const rank = rankOf(u), wv = um.nv > 1 ? (rank ? (rank === 1 ? 2 : 0) : u.id % um.nv) : 0;
         if (wv) for (const field of ['from', 'to']) {
           const variant = key[field] + '~' + wv;
           if (um[variant]) key[field] = variant;
         }
-        const f = key.from;
-        const breath = an === 'idle' && !def.siege && !def.mounted ? .006 * Math.sin(clock * 3.1 + r.phase) : 0;
-        drawKey(um, key, own, px, py, pz, poseDir, US, motion.twist, 0, motion.lean+pitch, roll, def.big || def.siege ? 0 : rank, breath,u.regiment,plant,u.carrying?loadPoint:null);
+        const f = key.mix > .5 && !um.mount ? key.to : key.from;
+        life1.sway = life1.twist = 0;
+        if (near && an === 'idle' && !def.siege && !def.mounted) idleLife(life1, clock, r.phase);
+        if (def.mounted && !def.big) roll -= Math.max(-.11, Math.min(.11, (r.turn || 0) * .02 * Math.min(1, (r.v || 0) / 2))); // lean into the bend
+        drawKey(um, key, own, px, py, pz, poseDir, US, motion.twist + life1.twist, 0, motion.lean+pitch, roll, def.big || def.siege ? 0 : rank, life1.sway + motion.sway / US,u.regiment,plant,u.carrying?loadPoint:null);
         r.regiment=u.regiment;
         if (def.siege) drawCrew(u, r, px, py, pz, own, an,near && graded);
         r.f = f; r.poseDir=poseDir;
@@ -1651,7 +1618,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           const lean = motion.lean + pitch + (deck ? (deck[f] || deck.idle).tilt * (1 - mix) + (deck[key.to] || deck[f] || deck.idle).tilt * mix : 0);
           for (let j = 0; j < Math.min(HOWDAH_SEATS.length, u.howdah); j++) {
             let ox, oy, oz;
-            if (from) { const o = j * 3; ox = from[o] + (to[o] - from[o]) * mix; oy = from[o + 1] + (to[o + 1] - from[o + 1]) * mix; oz = from[o + 2] + (to[o + 2] - from[o + 2]) * mix; }
+            if (from) { const o = j * 3; ox = from[o] + (to[o] - from[o]) * mix; oy = from[o + 1] + (to[o + 1] - from[o + 1]) * mix; oz = from[o + 2] + (to[o + 2] - from[o + 2]) * mix; oy += (um.snap?.[f] || 0) * (1 - mix) + (um.snap?.[key.to] || 0) * mix; }
             else { [ox, oz] = HOWDAH_SEATS[j]; oy = HOWDAH_Y + snap; }
             seatAt(seat,ox*US,oy*US,oz*US,px,py,pz,poseDir,motion.lean+pitch,roll);
             const rider = riders?.[j], shooting = rider && state.time - (rider.shotAt ?? -9) < UNITS.archer.cd;
@@ -1664,6 +1631,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           }
         }
       } else {
+        wantUnit(u.kind);
         const inst = (uInst[u.kind] || uInst.peasant)[own];
         if (an === 'walk') py += Math.abs(Math.sin(clock * 9 + r.phase)) * (BIG[u.kind] ? 0.015 : 0.05);
         else if (an === 'work') sy = 0.9 + 0.1 * Math.abs(Math.sin(clock * 6 + r.phase));
@@ -1685,9 +1653,11 @@ export function createRenderer(canvas,forceWebGL=false) {
       if (!BIG[u.kind] || MARK[u.kind]) groundMark(px, r.h, pz, discCol(state, u.owner), MARK[u.kind] || 1);
       const sel = selUnits.has(u.id);
       if (sel) { const i = rings.next(); { const rs = BIG[u.kind] ? 2.6 : 1.25; rings.put(i, px, r.h + 0.04, pz, 0, rs, 1, rs);followGrade(rings,i,px,r.h,pz,rs); } if (u.routUntil) rings.color(i, 1, 0.55, 0.05); else if (u.owner === PLAYER) rings.color(i, 0.45, 1, 0.5); else rings.color(i, 1, 0.4, 0.3); }
+      if (sel && def.drum) earshotOf(u, px, pz);
+      else if (drumsOn.length && !def.siege && drumsOn.some((d) => state.team[d.owner] === state.team[u.owner] && (d.x - u.x) ** 2 + (d.y - u.y) ** 2 <= DRUM.range ** 2)) { const i = rings.next(); rings.put(i, px, r.h + .035, pz, 0, .92, 1, .92); followGrade(rings, i, px, r.h, pz, .92); rings.color(i, 1, .8, .3); }
       if (sel || u.hp < u.maxHp) putBar(r.x, py + (BIG[u.kind] || 0.95), r.y, BIG[u.kind] ? 0.9 : 0.5, Math.max(0, u.hp / u.maxHp), u.owner === PLAYER);
     }
-    drawFallen(state);
+    earshot.end(); drawFallen(state);
     if (uRecs.size !== state.units.size) for (const [id, r] of uRecs) if (r.stamp !== frameNo) uRecs.delete(id);
     for (const b of state.buildings.values()) {
       if (b.hp < b.maxHp || b.id === selBuilding) putBar(b.x + b.w / 2, (b.ark && arkH ? arkH : BUILDING_H[b.type] || 1.2) + (b.type === 'wall' ? 1.03 : .35), b.y + b.h / 2, 0.5 + b.w * 0.3, Math.max(0, b.hp / b.maxHp), b.owner === PLAYER);
@@ -1745,13 +1715,14 @@ export function createRenderer(canvas,forceWebGL=false) {
   const ghostMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false, color: 0x66ff88, fog: false });
   const ghostMesh = new THREE.Mesh(buildingGeometry('hovel', 0), ghostMat); ghostMesh.visible = false; ghostMesh.renderOrder = 6; scene.add(ghostMesh);
   // g: null | {type, x, y, ok, drag, tiles:[{x,y,ok}]}
+  const drape = (inst, i, x, y, k = 1) => { inst.M[i * 16 + 1] = k * (duneH(x + .5, y) - duneH(x - .5, y)); inst.M[i * 16 + 9] = k * (duneH(x, y + .5) - duneH(x, y - .5)); }; // tilt a flat tile onto the sand
   function setGhost(g) {
     ghostTiles.begin(); ghostBoxes.begin(); ghostMesh.visible = false;
     if (g) {
       for (const t of g.tiles) {
-        const i = ghostTiles.next(); ghostTiles.put(i, t.x + 0.5, 0.05, t.y + 0.5, 0, 1, 1, 1);
+        const i = ghostTiles.next(); ghostTiles.put(i, t.x + 0.5, 0.05 + duneH(t.x + 0.5, t.y + 0.5), t.y + 0.5, 0, 1, 1, 1); drape(ghostTiles, i, t.x + 0.5, t.y + 0.5);
         if (t.ok) ghostTiles.color(i, 0.25, 1, 0.4); else ghostTiles.color(i, 1, 0.22, 0.16);
-        if (g.drag) { const j = ghostBoxes.next(); ghostBoxes.put(j, t.x + 0.5, 0.6, t.y + 0.5, 0, 1, 1, 1); if (t.ok) ghostBoxes.color(j, 0.4, 1, 0.5); else ghostBoxes.color(j, 1, 0.3, 0.2); }
+        if (g.drag) { const j = ghostBoxes.next(); ghostBoxes.put(j, t.x + 0.5, 0.6 + duneH(t.x + 0.5, t.y + 0.5), t.y + 0.5, 0, 1, 1, 1); if (t.ok) ghostBoxes.color(j, 0.4, 1, 0.5); else ghostBoxes.color(j, 1, 0.3, 0.2); }
       }
       if (!g.drag) {
         const d = BUILDINGS[g.type], tp = d.needs === 'onTower' ? getProp('trebuchet') : d.needs === 'onCanal' ? getProp('bridge') : null;
@@ -1854,7 +1825,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (let i = 0; i < mN;) {
       const o = i * 5; mk[o + 2] += dt * 2;
       if (mk[o + 2] >= 1) { const l = --mN; if (l !== i) for (let k = 0; k < 5; k++) mk[o + k] = mk[l * 5 + k]; continue; }
-      const s = 2.4 - mk[o + 2] * 1.8, j = markers.next(); markers.put(j, mk[o], 0.06, mk[o + 1], 0, s, 1, s);
+      const s = 2.4 - mk[o + 2] * 1.8, j = markers.next(); markers.put(j, mk[o], 0.06 + duneH(mk[o], mk[o + 1]), mk[o + 1], 0, s, 1, s); drape(markers, j, mk[o], mk[o + 1], s);
       if (mk[o + 3]) markers.color(j, 1, 0.3, 0.2); else markers.color(j, 0.5, 1, 0.55);
       i++;
     }
@@ -1904,8 +1875,15 @@ export function createRenderer(canvas,forceWebGL=false) {
             const seat = HOWDAH_SEATS[e.seat];
             const h = seat ? HOWDAH_Y + 0.31 : shooter.kind === 'horsearcher' ? 0.78 : 0.48;
             aFrom[i * 3 + 1] = unitH(state, shooter) + h * US;
+            const head = !seat && uModel[shooter.kind]?.muzzle, view = uRecs.get(shooter.id);
+            if (head) { // from the head of the drawn arrow, so it leaves the bow and not his belt
+              const c = Math.cos(shooter.dir) * US, s = Math.sin(shooter.dir) * US;
+              if (!shooter.tw && view) { aFrom[i * 3] = view.x; aFrom[i * 3 + 2] = view.y; }
+              aFrom[i * 3] += c * head[0] - s * head[2]; aFrom[i * 3 + 1] = unitH(state, shooter) + head[1] * US; aFrom[i * 3 + 2] += s * head[0] + c * head[2];
+            }
             if (seat) {
-              const c = Math.cos(shooter.dir), s = Math.sin(shooter.dir);
+              const c = Math.cos(shooter.dir), s = Math.sin(shooter.dir), L = d || 1, ahead = .26 * US; // ahead: the draw length of a man at two thirds size
+              aFrom[i * 3] += (e.to[0] - e.from[0]) / L * ahead; aFrom[i * 3 + 2] += (e.to[1] - e.from[1]) / L * ahead;
               aFrom[i * 3] += (c * seat[0] - s * seat[1]) * US;
               aFrom[i * 3 + 2] += (s * seat[0] + c * seat[1]) * US;
             }
@@ -1938,7 +1916,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   function setRay(cx, cy) { const r = canvas.getBoundingClientRect(); ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); return ray.ray; }
   function pickGround(cx, cy) {
     const r = setRay(cx, cy); if (r.direction.y >= -1e-4) return null;
-    const t=stateSeen?.map.rise?hitSurface(r.origin,r.direction,terrain.gradeAt):-r.origin.y/r.direction.y;
+    const t=dunes.top?hitSurface(r.origin,r.direction,duneH,dunes.top):-r.origin.y/r.direction.y;
     return { x:r.origin.x+r.direction.x*t, y:r.origin.z+r.direction.z*t };
   }
   function pickBuilding(state, cx, cy) {
@@ -2185,7 +2163,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (state !== stateSeen) reset(state);
     if (state.team) TEAMS = state.team;
     const t0 = performance.now(); clock += dt;
-    terrain.grade(state);
+    if (dunes.shape(state)) { mapVersionSeen = -1; sun.shadow.needsUpdate = true; }
     if (state.mapVersion !== mapVersionSeen) { mapVersionSeen = state.mapVersion; paintTerrain(state); rebuildFlora(state); }
     else if (flora && state.buildings.size !== floraBuildings) rebuildFlora(state); // shrubs clear out of new buildings
     syncBuildings(state);
@@ -2268,13 +2246,14 @@ export function createRenderer(canvas,forceWebGL=false) {
       const P = rallyLine.geometry.attributes.position; P.setXYZ(0, sb.x + sb.w / 2, 0.08, sb.y + sb.h / 2); P.setXYZ(1, sb.rally[0], 0.08, sb.rally[1]); P.needsUpdate = true; rallyLine.computeLineDistances();
     } else rallyFlag.visible = rallyLine.visible = false;
     prevRings.begin();
-    if (preview) { for (const [x, y] of preview) prevRings.put(prevRings.next(), x, 0.07, y, 0, 1, 1, 1);
+    if (preview) { for (const [x, y] of preview) { const j = prevRings.next(); prevRings.put(j, x, 0.07 + duneH(x, y), y, 0, 1, 1, 1); drape(prevRings, j, x, y); }
       let cx = 0, cy = 0; for (const [x, y] of preview) { cx += x; cy += y; } cx /= preview.length; cy /= preview.length;
-      prevArrow.visible = true; prevArrow.position.set(cx + Math.cos(previewFace) * 0.9, 0.08, cy + Math.sin(previewFace) * 0.9); prevArrow.rotation.y = -previewFace - Math.PI / 2;
+      prevArrow.visible = true; prevArrow.position.set(cx + Math.cos(previewFace) * 0.9, 0.08 + duneH(cx, cy), cy + Math.sin(previewFace) * 0.9); prevArrow.rotation.y = -previewFace - Math.PI / 2;
     } else prevArrow.visible = false;
     prevRings.end();
     discs.mesh.visible=rings.mesh.visible=bars.mesh.visible=markers.mesh.visible=!eye;
     canalWaterTime.value = clock; if (terrain.setTime) terrain.setTime(clock);
+    dunes.frame(cam, { weather: weatherFx(), low: !!lowQ || profile === 'Low', wet: state.rainUntil > state.time || state.snowUntil > state.time ? 1 : 0, photo: !!eye });
     storeView(state);
     fieldsView(state);
     if(grovePalm instanceof GroveBatch)grovePalm.frame(camera,treePixels,compact,allowance,scene.fog.far,fadeTime);
@@ -2375,7 +2354,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   }
   const instOf = (...xs) => xs.flatMap((x) => (!x ? [] : x instanceof Inst ? [x.mesh] : x instanceof ChunkInst || x instanceof GroveBatch ? x.meshes : Array.isArray(x) ? x.flatMap((y) => instOf(y)) : typeof x === 'object' && !x.isObject3D ? Object.values(x).flatMap((y) => instOf(y)) : [x]));
   function parts(group) {
-    if(group==='terrain')return [terrain.ground,terrain.skirt,terrain.dio,terrain.cliff,water];
+    if(group==='terrain')return [...dunes.meshes,terrain.ground,terrain.skirt,terrain.dio,terrain.cliff,water];
     if(group==='nature')return instOf(palms,rocks,flora);
     if(group==='buildings')return [...bRecs.values()].map(r=>r.mesh).concat(civic.meshes,banners.meshes,
       instOf(atmosphere.lamp,atmosphere.glass,atmosphere.halo,walls,arms,palCore,palArm,wallFloor,
@@ -2442,10 +2421,11 @@ export function createRenderer(canvas,forceWebGL=false) {
     setHoverStore(id) { hoverStore = id || 0; },
     setPreview(slots, face) { preview = slots && slots.length ? slots : null; previewFace = face || 0; },
     lightOverride: atmosphere.setOverride,
-    get scenery() { return { ruinSites, cliffSites, duneSites }; },
+    get scenery() { const d=dunes.data;
+      return { ruinSites, cliffSites, duneSites: d ? d.sites.map((q) => { let i = 0; q.h.forEach((h, k) => { if (h > q.h[i]) i = k; }); const [x, y] = world(d.wind, q.s[i] / 256, q.t0 + i * .5); return { x, y, w: q.h[i] / 256 * q.s.length / 14 }; }) : [] }; },
     pan(right, fwd) { cam.x += Math.cos(cam.yaw) * right - Math.sin(cam.yaw) * fwd; cam.y += -Math.sin(cam.yaw) * right - Math.cos(cam.yaw) * fwd; },
     lookAt(x, y) { cam.x = x; cam.y = y; },
-    projectGround(x,y,out){return toScreen(x,terrain.gradeAt(x,y)+.12,y,out);},
+    projectGround(x,y,out){return toScreen(x,duneH(x,y)+.12,y,out);},
     toScreen(x, y, h = 0) { // tile coords -> client pixels (play-testing / tutorials)
       const v = new THREE.Vector3(x, h, y).project(camera), r = canvas.getBoundingClientRect();
       return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height, visible: v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 };

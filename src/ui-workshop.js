@@ -1,5 +1,5 @@
 import { MAP_W as W, MAP_H as H, LORD_COLORS } from './defs.js';
-import { blankChart, chartOf, copyChart, brush, moveKeep, encodeChart, decodeChart, survey, TOOLS, CHART_BYTES } from './cartography.js';
+import { blankChart, chartOf, traceDunes, copyChart, brush, moveKeep, encodeChart, decodeChart, survey, TOOLS, CHART_BYTES } from './cartography.js';
 import { frontier, REGIONS } from './frontier.js';
 import { terrainColors, oreColor } from './atlas.js';
 
@@ -7,7 +7,7 @@ const inks=[...terrainColors,oreColor];
 const descriptions=[
   'Erase terrain and reset its height.','Farms need a clear patch of fertile soil.','Draw rivers or lakes. Leave a land crossing.',
   'Leave a two-by-two face with an open side for a quarry.','Plant a grove near a woodcutter.',
-  'Mines need two by two tiles and a clear side.','Drag over sand to raise a ridge. Repeat to build height.',
+  'Mines need two by two tiles and a clear side.','Drag over sand to raise a dune; the wind shapes it. Nobody builds on it and soldiers climb it slowly.',
   'Lower a sandy slope one stroke at a time.','Return raised sand to ground level.'
 ];
 const ui=`<header><div><span class="kicker">SKIRMISH &nbsp; / &nbsp; CARTOGRAPHY</span><h2 id="landHeading">Map workshop</h2></div>
@@ -53,7 +53,7 @@ export function workshop(app,onUse) {
   const layer=document.createElement('canvas');layer.width=canvas.width;layer.height=canvas.height;
   const art=layer.getContext('2d');
   const sk=app.skirmish;
-  let d=sk.map==='workshop'?decodeChart(sk.chart):chartOf(app.state,app.state.mapName||'New valley',app.seed>>>0);
+  let d=sk.map==='workshop'?decodeChart(sk.chart):traceDunes(chartOf(app.state,app.state.mapName||'New valley',app.seed>>>0),app.state.map);
   let tool=1,seat=-1,point=null,drag=null,valid=true;
   const undo=[],redo=[];
   const message=(text,status='')=>{el('notice').textContent=text;el('notice').className=status;};

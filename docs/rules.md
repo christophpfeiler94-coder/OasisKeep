@@ -32,4 +32,32 @@ Use a JSON object of up to 32 KiB. Only the first three fields are required. The
 
 Omitting `weather` leaves random events enabled. An empty array keeps the weather clear. Turning off weather on the setup screen disables the schedule. The graphics preference only affects presentation.
 
+`army` and `health` accept `immortal`, the royal guard. In a normal battle he is trained at the barracks of an Ark Citadel for 60 gold, a spear and 2 iron. "The ten thousand": 40 seconds after an Immortal falls, a recruit takes his place at his lord's barracks for 30 gold and an idle peasant. If the lord lacks one of these the place stays open for up to two minutes more, then lapses. Immortals granted by a rules file are replaced in the same way, even without an Ark Citadel. Disbanded ones are not.
+
+`drummer` is the war drummer, trained at any barracks for 45 gold. He is unarmed. While he stands and drums, friendly soldiers within 6 tiles deal 20% more damage and recover their courage as they do beside a healer. This covers foot soldiers, riders, and men on walls and towers, and the soldiers of allied lords. Siege engines, archers in a howdah and the keep's own bowmen gain nothing. Several drummers do not add up. He starts by himself when a comrade in earshot fights or at least three march past, and stops when he walks, routs or dies. Told to attack, he follows the nearest comrade a few paces behind.
+
 The editor names each resource, unit and workplace. Export a file after changing a value to see its key. See [the full list](../src/mods.js) for spelling. Unspecified multipliers default to one.
+
+# Dunes
+
+Every battlefield has one prevailing wind and dunes laid across it: crescents on the open flats, and winding ridges where more sand has gathered. Their gentle side faces the wind, their steep slip face looks away from it. The layout follows from the map and the seed, so every player in a battle has the same dunes.
+
+- **No building.** Wherever the sand lies deeper than 0.22 tiles, nothing can be built: no houses, roads, walls or canals ("Cannot build on a dune"). The thin sand at a dune's foot is ordinary ground. Rival lords obey the same rule, and irrigation does not turn a dune green.
+- **Slow to climb.** The pace drops with the slope in the direction of travel. Walking along a crest or coming down costs little or nothing.
+- **Routes know it.** Soldiers, engines, workers and carriers weigh the climb and go round when that is quicker.
+- **High ground.** A bowman standing on sand 0.8 tiles high or more shoots 1 tile further. An own wall gives 2, towers more. He gets no cover.
+
+| | Speed lost per 10% of slope | Never slower than | On loose level sand | Downhill |
+| --- | ---: | ---: | ---: | --- |
+| On foot, elephants | 9.5% | 55% | 94% | up to 8% faster |
+| Horses | 7% | 66% | 96% | up to 8% faster |
+| Camels | 3.5% | 82% | 100% | up to 8% faster |
+| Siege engines | 15% | 33% | 80% | no gain |
+
+The windward side of a tall dune slopes by 20 to 35%, a slip face by up to 64% (33 degrees). A spearman needs about 1.4 times as long up the windward side as on the flat and 1.6 times up the slip face, a camel 1.1 and 1.2 times, a ram 2.1 and 2.6 times.
+
+Dunes keep away from what matters. None lies within 17 tiles of a keep, or on water, rock, ore, palms, fertile soil, roads, or the shortest way between two lords, which engines can always take. At most 2.5% of the ground within 18 tiles of a keep and 4.5% within 24 is under a dune, and a strip along the edge of the world stays open. `node tools/check-dunes.mjs` checks this for every map, campaign battle and many seeds.
+
+In the map workshop **Raise** makes a dune, which the wind shapes, and **Lower** and **Level** take it away. A map you paint may put dunes anywhere outside the castle plots.
+
+A game saved before dunes had rules gets them when it is opened, laid round every building that stands. Older recordings still play on bare sand, as they were fought.
