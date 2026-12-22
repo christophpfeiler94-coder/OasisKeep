@@ -3,7 +3,7 @@ import { recordWound, rankOf } from './tactics.js';
 import { atan2, hypot, sq } from './dmath.js';
 import { declined } from './config.js';
 // Foundation: state creation, map generation, placement, pathfinding, shared helpers.
-import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, START_RES, STORES, LORD_COLORS, WEAPONS, GATES, setPlayer, TREB_MOUNTS, RESEARCH, ARK_KEEP, DERVISH, TORCH_DUCK } from './defs.js';
+import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, RENEW, START_RES, STORES, LORD_COLORS, WEAPONS, GATES, setPlayer, TREB_MOUNTS, RESEARCH, ARK_KEEP, DERVISH, TORCH_DUCK } from './defs.js';
 import { genMapInto, battleMap } from './maps.js';
 import { installChart } from './cartography.js';
 
@@ -366,7 +366,8 @@ export function damageUnit(state, u, amount, source = null) {
   amount *= 1 - rankOf(u) * 0.045;
   recordWound(state, u, amount);
   u.hp -= amount; u.lastHit = state.time;
-  if (u.hp <= 0) { state.units.delete(u.id); emit(state, { type: 'death', id: u.id, kind: u.kind, owner: u.owner, x: u.x, y: u.y, dir: u.dir, hitDir: source && Number.isFinite(source.x) ? atan2(source.y - u.y, source.x - u.x) : u.dir, tower: u.tw, mounted: !!UNITS[u.kind].mounted }); return true; }
+  if (u.hp <= 0) { if (UNITS[u.kind].renewed) (state.mil.renewals ||= []).push({ owner: u.owner, kind: u.kind, at: state.time + RENEW.delay, until: state.time + RENEW.delay + RENEW.wait });
+    state.units.delete(u.id); emit(state, { type: 'death', id: u.id, kind: u.kind, owner: u.owner, x: u.x, y: u.y, dir: u.dir, hitDir: source && Number.isFinite(source.x) ? atan2(source.y - u.y, source.x - u.x) : u.dir, tower: u.tw, mounted: !!UNITS[u.kind].mounted }); return true; }
   return false;
 }
 // Advance a unit along u.path (array of [x,y] world points). Returns true when arrived / no path.

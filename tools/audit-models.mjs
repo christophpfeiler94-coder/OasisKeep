@@ -127,7 +127,7 @@ try{
         const lods=[geo,arm?.mid||geo,arm?.lo||geo].map(g=>g.clone().rotateY(i*Math.PI/2));
         return {node:'rail',geo:lods[0],lods,pivot:new T.Vector3()};
       })});
-    for(const id of Object.keys(UNITS))if(!A.getUnitModel(id))throw Error('No unit for '+id);
+    for(const id of Object.keys(UNITS)){await A.wantUnit(id);if(!A.getUnitModel(id))throw Error('No unit for '+id);}
     const {snapshot}=await import('./src/engine-parts.js');
     for(const [id,m] of Object.entries(A.units)){
       if(!include('units',id))continue;

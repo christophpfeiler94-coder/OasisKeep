@@ -22,6 +22,7 @@ export function checksum(s){
     label(o?.formation);put(o?.face==null?-1:o.face*1e4);put(o?.width*1e4);put(o?.single);
     put(job.readyAt*1e3);
   }
+  for(const r of s.mil.renewals||[]){label(r.kind);put(r.owner);put(r.at*1e3);}
   for(const b of s.buildings.values()){
     label(b.type);put(b.x);put(b.y);put(b.stage);put(b.pressure);put(b.works*1e5);put(b.stored*1e3);
   }

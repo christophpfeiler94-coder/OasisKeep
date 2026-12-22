@@ -323,6 +323,16 @@ function recruitOne(state, ai, D) {
   // soldiers: a mix that counters the player's army, among what the weapon stock allows
   const w = counterWeights(state, ai.target, sight?.troops), options = [], likes = state.mission ? {} : traitOf(ai).w; for (const k in likes) if (w[k]) w[k] *= likes[k];
   if (drafted) for (const k of ['swordsman', 'archer', 'spearman', 'halberdier']) if (!declined('units', k) && affordable(res, UNITS[k].cost)) options.push([k, w[k]]);
+  // a drummer for every score of men, once there is a company to drum for
+  if (drafted && state.roster && !state.mission && soldiersHome >= 8 && !declined('units', 'drummer') && affordable(res, { gold: UNITS.drummer.cost.gold + 30 })) {
+    let n = 0; for (const id of home) if (state.units.get(id)?.kind === 'drummer') n++;
+    if (n < Math.min(3, 1 + Math.floor(soldiersHome / 20))) options.push(['drummer', 0.3]);
+  }
+  // his royal guard, once his keep is the Ark: a core of a few, not the whole army
+  if (drafted && state.roster && !state.mission && hasArk(state, ai.owner) && !declined('units', 'immortal') && affordable(res, { ...UNITS.immortal.cost, gold: UNITS.immortal.cost.gold + 40 })) {
+    let n = 0; for (const id of home) if (state.units.get(id)?.kind === 'immortal') n++;
+    if (n < 3 + 2 * ai.attacks && n < 12) options.push(['immortal', 0.45]);
+  }
   // riders from his Royal Stables, and Timur's elephants once his keep is the Ark (a few: they are dear)
   const stables = first(state, ai, 'stables');
   if (drafted && stables) {
@@ -347,10 +357,10 @@ function recruitOne(state, ai, D) {
 
 // archers beat slow melee blobs, armoured swordsmen walk through arrows, cheap spearmen fill the ranks
 export function counterWeights(state, vs = PLAYER, observed=null) {
-  const n = { archer: 0, spearman: 0, swordsman: 0, halberdier: 0, horsearcher: 0, camelknight: 0, warelephant: 0 }; let tot = 0;
+  const n = { archer: 0, spearman: 0, swordsman: 0, halberdier: 0, immortal: 0, horsearcher: 0, camelknight: 0, warelephant: 0 }; let tot = 0;
   for (const u of observed || state.units.values()) if (u.owner === vs && n[u.kind] !== undefined) { const w = u.kind === 'warelephant' ? 4 : 1; n[u.kind] += w; tot += w; } // an elephant weighs like four men
   if (!tot) return { swordsman: 0.3, archer: 0.35, spearman: 0.45, halberdier: 0.05, horsearcher: 0.25, camelknight: 0.25 };
-  const fa = n.archer / tot, fm = (n.spearman + n.swordsman + n.halberdier) / tot, fr = (n.horsearcher + n.camelknight + n.warelephant) / tot; // riders call for halberds
+  const fa = n.archer / tot, fm = (n.spearman + n.swordsman + n.halberdier + n.immortal) / tot, fr = (n.horsearcher + n.camelknight + n.warelephant) / tot; // riders call for halberds
   return { swordsman: 0.2 + 0.7 * fa, archer: 0.2 + 0.6 * fm + 0.3 * (n.halberdier / tot), spearman: 0.35 + 0.2 * (n.swordsman / tot), halberdier: 0.05 + 1.2 * fr,
     horsearcher: 0.15 + 0.5 * fm, camelknight: 0.15 + 0.8 * fa };
 }
@@ -425,7 +435,7 @@ function checkRetreat(state, ai) {
 
 // ---------- attacking ----------
 export function attackTarget(state, ai = state.ai) { const D = getDifficulty(state, ai); return Math.min(D.cap-2, D.first + D.step * (ai ? ai.attacks : 0)); }
-const follower = (u) => UNITS[u.kind].siege || UNITS[u.kind].torch; // engines and torch-bearers go along but don't count as soldiers
+const follower = (u) => UNITS[u.kind].siege || UNITS[u.kind].torch || UNITS[u.kind].drum; // engines, torch-bearers and drummers go along but don't count as soldiers
 function soldierCount(state, ids) { let n = 0; for (const id of ids) { const u = state.units.get(id); if (u && !follower(u)) n++; } return n; }
 // from his siegeFrom-th attack on, a lord with a mercenary post buys a few slaves with torches for the march
 function torchBearers(state, ai, D) {

@@ -53,7 +53,8 @@ export function armour(base){
   const mat=new T.MeshStandardNodeMaterial({map:base.map});
   const w=attribute('_wcol','vec4'), tag=w.a;
   const band=n=>smoothstep(.2,.82,tag.sub(n).abs()).oneMinus();
-  const metal=band(3),silk=band(4),leather=band(5);
+  // -3: metal painted in the unit's own atlas (the Immortal's scales, helmet and mail)
+  const metal=band(3).max(band(-3)),silk=band(4),leather=band(5);
   const custom=smoothstep(1.25,1.84,tag);
   const tex=texture(pattern(),uv());
   const h=mix(mix(mix(tex.r,tex.g,metal),tex.b,silk),tex.a,leather);
