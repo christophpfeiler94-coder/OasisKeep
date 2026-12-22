@@ -21,6 +21,7 @@ import { createOverlay } from './render-map.js';
 import { createPost } from './render-post.js';
 import { livingCity } from './render-life.js';
 import { stance } from './street-life.js';
+import { flutter } from './silk.js';
 import { assembly } from './render-build.js';
 import { createLighting, setArkLamps } from './render-light.js';
 import { vegetation } from './foliage.js';

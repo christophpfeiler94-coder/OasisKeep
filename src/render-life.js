@@ -149,7 +149,7 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
   }
   // Idle people round the campfire: breathing, looking about, now and then holding their hands to the fire.
   function circle(cf,idle,size,mark) {
-    const model=uModel.peasant, warm=model?.sets.lift||model?.work;
+    const model=uModel.peasant, warm=model?.sets.pick; // the picker's raised hand, held out to the fire
     if (!model) return;
     for (let i=0;i<Math.min(idle,CIRCLE);i++) {
       const {dx,dz,dir}=circlePlace(place,i), x=cf.x+.5+dx, z=cf.y+.5+dz;
@@ -157,7 +157,7 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
       const h=height(x,z), f=(clock/(9+3*tileHash(i,7))+tileHash(i,3))%1;
       const reach=f<.34 ? Math.min(1,sin(Math.PI*f/.34)*2.4) : 0;
       still(key);
-      if (reach>.01 && warm?.length) { key.to=warm[0]; key.mix=reach*reach*(3-2*reach); }
+      if (reach>.01 && warm?.length) { key.to=warm[2%warm.length]; key.mix=reach*reach*(3-2*reach); }
       const look=.16*sin(clock*.43+i*2.1)*sin(clock*.19+i);
       drawKey(model,key,0,x,h,z,dir,size,look*(1-reach),0,0,0,0,.005*sin(clock*1.9+i*1.3));
       mark(x,h,z,null);

@@ -6,7 +6,7 @@ import { hotAir } from './render-exposure.js';
 import { seasonIndex } from './town.js';
 import { rotateReflections } from './render-reflections.js';
 import { dayLightColour, lampColour, createHorizon } from './render-sky.js';
-import { daylight, lanternPower, paintLights, windForce, cityProbes, irradiancePower } from './light-field.js';
+import { daylight, lanternPower, paintLights, windForce, breeze, approach, cityProbes, irradiancePower } from './light-field.js';
 import { lightProbe, temperature } from './sky-probe.js';
 import { BUILDING_H } from './render-models.js';
 import { updateAir } from './atmosphere.js';

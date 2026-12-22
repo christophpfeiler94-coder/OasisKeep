@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Fn, uniform, frontFacing, positionWorld, cameraPosition, cameraViewMatrix, materialNormal,
+import { Fn, uniform, frontFacing, positionWorld, normalWorldGeometry, cameraPosition, cameraViewMatrix, materialNormal,
   vec2, vec3, vec4, float, mix, smoothstep, step, clamp, fract, floor, sin } from 'three/tsl';
 import { construction } from './street-life.js';
 import { daylight } from './light-field.js';
@@ -19,7 +19,8 @@ function siteMaterial(base){
   m=base.clone();
   m.side=THREE.DoubleSide;
   const cell=floor(positionWorld.xz.div(CELL));
-  const tooth=fract(sin(cell.x.mul(12.9898).add(cell.y.mul(78.233))).mul(43758.5453)).mul(3).floor().mul(COURSE);
+  const tooth=fract(sin(cell.x.mul(12.9898).add(cell.y.mul(78.233))).mul(43758.5453)).mul(3).floor().mul(COURSE)
+    .mul(step(normalWorldGeometry.y.abs(),.6)); // only walls are toothed; a floor or a terrace is laid in one go
   const level=reach.sub(tooth), under=positionWorld.y.lessThan(level);
   m.maskNode=base.maskNode?base.maskNode.and(under):under;
   const day=daylight.mul(.8).add(.12);
@@ -31,7 +32,7 @@ function siteMaterial(base){
     const row=floor(p.y), brick=vec2(p.x.add(row.mod(2).mul(.5)),p.y), id=floor(brick), at=fract(brick);
     const joint=step(.07,at.x).mul(step(at.x,.93)).mul(step(.12,at.y)).mul(step(at.y,.88));
     const shade=fract(sin(id.x.mul(41.3).add(id.y.mul(17.7))).mul(9137.13)).mul(.24).add(.84);
-    return mix(vec3(.30,.20,.115),vec3(.50,.345,.19).mul(shade),joint);
+    return mix(vec3(.17,.105,.058),vec3(.31,.2,.108).mul(shade),joint);
   })();
   const fresh=smoothstep(COURSE*1.6,0,level.sub(positionWorld.y)).mul(.2);
   const own=base.colorNode;

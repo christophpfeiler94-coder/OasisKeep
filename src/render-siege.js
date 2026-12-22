@@ -135,7 +135,7 @@ export function createSiegeView(scene, Inst, fx, ground, wallShape) {
     for (let i = falling.length - 1; i >= 0; i--) {
       const f = falling[i], m = f.shell;
       f.t += dt;
-      const t = Math.min(1, f.t / .72);
+      const t = Math.min(1, f.t / (.6 + .16 * f.h)); // the taller, the longer it takes
       m.position.y = -t * t * f.h;
       m.rotation.z = t * t * f.dir;
       m.scale.y = 1 - .63 * t * t;

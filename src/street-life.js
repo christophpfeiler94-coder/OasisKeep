@@ -102,7 +102,8 @@ export function trafficCount(s,owner) {
 // must not change with the picture; these put him in front of the anvil, on the rug, clear of the hanging block.
 const STANCES = {
   fletcher:   { x: -.46, y: .42, dir: 1.05 },        // kneels on the rug beside the bench, carving
-  spearmaker: { x: -.14, y: .3, dir: Math.PI },      // facing the anvil
+  spearmaker: { x: -.05, y: .3, dir: Math.PI },      // facing the anvil
+  chaikhana:  { x: 1.08, y: -.4, dir: Math.PI/2 },   // on the walk before the teahouse wall, serving the pavilion
   quarry:     { x: .01, y: -.12, dir: -Math.PI/2 },  // at the rock face, out from under the crane's load
 };
 export function stance(b,out) {
