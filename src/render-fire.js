@@ -5,7 +5,7 @@ import * as T from 'three';
 import { Fn, uniform, attribute, varying, texture3D, positionGeometry, vec2, vec3, vec4,
   mix, smoothstep, sin, cos, exp, cameraViewMatrix, cameraWorldMatrix, cameraProjectionMatrix,
   If, Discard } from 'three/tsl';
-import { daylight, windForce } from './light-field.js';
+import { daylight, windForce, windWay } from './light-field.js';
 import { BUILDING_H } from './dimensions.js';
 import { WIDTH, HEIGHT, ROW, FRAMES, FPS, VOLUME, CAPACITY, plumeBudget, plumeSources, embers, decodePlume } from './combustion.js';
 
@@ -52,8 +52,8 @@ function layers(tex,clock,span,step){
   };
   mat.colorNode=Fn(()=>{
     const rise=coord.y;
-    const gust=rise.mul(rise).mul(windForce).mul(.122);
-    const p=coord.sub(vec3(gust,0,gust.mul(.44))).toVar();
+    const gust=rise.mul(rise).mul(windForce).mul(.133);
+    const p=coord.sub(vec3(gust.mul(windWay.x),0,gust.mul(windWay.y))).toVar();
     const d=p.sub(.5).abs();
     If(d.x.max(d.y).max(d.z).greaterThan(.5),()=>{Discard();});
     // Interpolate within each brick and then in time. Keep a faint,
@@ -92,8 +92,8 @@ function sparks(clock){
   const phase=clock.mul(seed.mul(.68).add(.91)).add(pg.z.mul(.37)).add(config.z);
   const age=phase.fract(),spin=seed.mul(78.1).add(age.mul(5.7));
   const y=age.mul(seed.mul(.91).add(.6)).add(.16);
-  const x=sin(spin).mul(.16).add(windForce.mul(.23).mul(age));
-  const z=cos(spin.mul(.73)).mul(.18);
+  const x=sin(spin).mul(.16).add(windForce.mul(.23).mul(age).mul(windWay.x));
+  const z=cos(spin.mul(.73)).mul(.18).add(windForce.mul(.23).mul(age).mul(windWay.y));
   const v=cameraViewMatrix.mul(vec4(origin.xyz.add(vec3(x,y,z).mul(origin.w)),1));
   const size=origin.w.mul(vec2(.012,.036)).mul(seed.mul(.63).add(.47));
   const delta=cameraViewMatrix.mul(vec4(.22,1,.04,0)).xy;

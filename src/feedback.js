@@ -3,6 +3,7 @@
 export const IMPACTS=['Gentle','Strong','Off'];
 const env=globalThis;
 const reduced=()=>!!env.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+export const reducedMotion=reduced;
 const stored=k=>{try{return localStorage.getItem('oasiskeep.'+k);}catch{return null;}};
 const keep=(k,v)=>{try{localStorage.setItem('oasiskeep.'+k,v);}catch{}};
 let shake=stored('impact'),rumble=stored('haptics')==='on',smooth=stored('smooth')!=='off';

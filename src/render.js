@@ -4,9 +4,12 @@ import { enginePool,mountScale } from './render-engines.js';
 import { GroveBatch } from './grove-batches.js';
 import { treeSite } from './grove.js';
 import { hearth } from './hearth.js';
-import { trackField } from './light-field.js';
+import { trackField, windWay, daylight } from './light-field.js';
+import { showEvent, boulderWeight, wallOf } from './effects.js';
+import { surface } from './acoustics.js';
+import { construction } from './street-life.js';
 import { meadow } from './meadow.js';
-import { impactRig, hitStop } from './feedback.js';
+import { impactRig, hitStop, reducedMotion } from './feedback.js';
 import { fitPart } from './precincts.js';
 import { loadSurfaces } from './render-surfaces.js';
 import { loadInlay } from './render-workshop.js';
@@ -57,7 +60,7 @@ import { gpuMeter, distribution } from './frame-metrics.js';
 import { createTerrain } from './render-terrain.js';
 import { createDunes } from './render-dunes.js';
 import { world } from './dunes.js';
-import { weatherFx } from './fxprefs.js';
+import { weatherFx, particleMode } from './fxprefs.js';
 import { createVFX } from './render-vfx.js';
 import { createFire } from './render-fire.js';
 
@@ -1515,6 +1518,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       if (walking&&r.wakeStride!==undefined&&r.wakeStride!==foot) {
         if(py<.08)terrain.water.splash(px,pz,def.mounted?.045:.023);
         if(!def.siege)audio?.footstep(state,px,py,pz,!!def.mounted);
+        if(!u.tw&&!u.wl&&!u.floorH&&support<=.03&&(def.mounted||def.siege||cam.dist<20))FX.footfall(surface(state,px,pz,weatherFx()),px,pz,r.dir,def.big||def.siege?2:def.mounted?1:0,def.speed);
         if(canPrint&&!def.siege){
           const overshoot=(r.stride-.5*foot)*gait;
           tracks.contact(state,px-overshoot*Math.cos(r.dir),pz-overshoot*Math.sin(r.dir),r.dir,foot,
@@ -1728,11 +1732,16 @@ export function createRenderer(canvas,forceWebGL=false) {
 
   // ---------- effects (sprite particles, see render-vfx.js) ----------
   const vfx = createVFX(scene, camera), FX = vfx.fx;
+  vfx.setGround((x, z) => duneH(x, z));
+  FX.eye.open = (x, z) => x >= 0 && z >= 0 && x < MAP_W && z < MAP_H && !stateSeen?.map.occ[(z | 0) * MAP_W + (x | 0)];
+  let budgetMode = '';
   function applyBudget() {
-    vfx.setBudget(lowQ?Math.min(.5,quality.particles):quality.particles);
+    const mode = budgetMode = particleMode();
+    vfx.setTier(mode === 'Off' ? 'off' : mode === 'Few' || lowQ || quality.particles < .6 ? 'low' : quality.particles < 1 ? 'medium' : 'high');
     terrain.setDetail(!lowQ && (profile!=='Low' || detailMode==='max'),
       profile==='Ultra'||profile==='Cinematic'||detailMode==='max');
   }
+  const TRADES = { quarry: 'stone', ironmine: 'iron', mill: 'flour', woodcutter: 'wood', blacksmith: 'iron' };
   const life = livingCity(scene,Inst,(s,x,z)=>standH(s,x,z)||duneH(x,z),FX,drawKey,uModel);
   const siegeView = createSiegeView(scene, Inst, FX, duneH, wallShape);
   // legacy helper: a small dust/colour burst (kept for any caller not yet on a named effect)
@@ -1741,7 +1750,29 @@ export function createRenderer(canvas,forceWebGL=false) {
   const NA = 256, aFrom = new Float32Array(NA * 3), aTo = new Float32Array(NA * 3), aT = new Float32Array(NA), aDur = new Float32Array(NA), aKind = new Uint8Array(NA); // kind 1 = catapult stone, 2 = burning naphtha pot
   const aTarget = new Uint32Array(NA), aDue = new Float64Array(NA), aScale = new Float32Array(NA);
   let aN = 0;
-  const aStone = new Uint8Array(NA); // arrow will land on masonry (sparks + chips) rather than sand
+  const aWall = new Uint8Array(NA), aWhole = new Uint32Array(NA), aLoosed = new Uint8Array(NA); // what it strikes: 0 the ground or a man, 1 masonry, 2 timber; whose wall; the engine has let go
+  const aHeft = new Float32Array(NA), aBase = new Float32Array(NA * 3);                        // weight of a stone; where its engine stands
+  // Arrows left standing in the sand and the walls for a few seconds after a volley.
+  const NS = 96, stuck = Array.from({ length: NS }, () => ({ at: -99, x: 0, y: 0, z: 0, tx: 1, ty: 0, tz: 0, wall: 0 })); let stuckNext = 0;
+  const STAY = 11;
+  function stickArrow(x, y, z, tx, ty, tz, wall) {
+    const a = stuck[stuckNext++ % (lowQ ? NS >> 2 : NS)]; a.at = clock; a.x = x + tx * .05; a.y = y + ty * .05; a.z = z + tz * .05; a.tx = tx; a.ty = ty; a.tz = tz; a.wall = wall;
+  }
+  function putArrow(x, y, z, tx, ty, tz) {
+    let sx = -tz, sz = tx; const sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl; // side = tangent x up (normalised), up' = side x tangent
+    const ux = -sz * ty, uy = sz * tx - sx * tz, uz = sx * ty, j = arrows.next(), M = arrows.M, o = j * 16;
+    M[o] = tx; M[o + 1] = ty; M[o + 2] = tz; M[o + 3] = 0; M[o + 4] = ux; M[o + 5] = uy; M[o + 6] = uz; M[o + 7] = 0;
+    M[o + 8] = sx; M[o + 9] = 0; M[o + 10] = sz; M[o + 11] = 0; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1;
+  }
+  // Shots at a building are aimed at its middle: where do they meet the wall? {x, z, b} or null for open ground.
+  const facing = { x: 0, z: 0, b: null };
+  function facade(state, fx, fz, tx, tz) {
+    const at = (x, z) => x >= 0 && z >= 0 && x < MAP_W && z < MAP_H ? state.map.occ[(z | 0) * MAP_W + (x | 0)] : 0;
+    const id = at(tx, tz), b = id && state.buildings.get(id); if (!b || (BUILDING_H[b.type] || 1) < .45 || BUILDINGS[b.type].passable === 'all') return null;
+    const l = Math.hypot(tx - fx, tz - fz) || 1, dx = (tx - fx) / l, dz = (tz - fz) / l; let s = 0;
+    while (s < Math.min(l - .3, 5) && at(tx - dx * s, tz - dz * s) === id) s += .06;
+    facing.x = tx - dx * s; facing.z = tz - dz * s; facing.b = b; return facing;
+  }
   const arrowGeo = (() => { // shaft + iron head + fletching, pointing along +X with the head at the origin
     const parts = [[0.44, 0.022, 0.022, -0.24, 0x7a5532], [0.07, 0.04, 0.04, -0.005, 0x9a9890], [0.09, 0.05, 0.006, -0.42, 0xf2ece0], [0.09, 0.006, 0.05, -0.42, 0xf2ece0]];
     const pos = [], colr = [], idx = []; const c = new THREE.Color();
@@ -1752,7 +1783,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3)); g.setIndex(idx); return g;
   })();
-  const arrows = new Inst(scene, arrowGeo, new THREE.MeshBasicMaterial({ vertexColors: true }), NA, {});
+  const arrows = new Inst(scene, arrowGeo, new THREE.MeshLambertMaterial({ vertexColors: true }), NA + NS, {});
   let stones = new Inst(scene, new THREE.IcosahedronGeometry(0.13, 0), new THREE.MeshLambertMaterial({ color: 0x8d867b, flatShading: true }), 32, { cast: true });
   let pots = null; // naphtha pots (research): the Tripo jar, tumbling and on fire
   let trailT = 0;
@@ -1768,17 +1799,29 @@ export function createRenderer(canvas,forceWebGL=false) {
         aT[i] = 1 - (aDue[i] - state.time - fraction) / aDur[i];
       } else aT[i] += dt / aDur[i];
       if (aT[i] >= 1) {
-        if (aTo[i*3+1] < .35) terrain.water.splash(aTo[i*3],aTo[i*3+2],aKind[i]?.09:.023,aKind[i]?2.1:1);
+        const ax = aTo[i * 3], ay = aTo[i * 3 + 1], az = aTo[i * 3 + 2], hx = ax - aFrom[i * 3], hz = az - aFrom[i * 3 + 2], hl = Math.hypot(hx, hz) || 1, ux = hx / hl, uz = hz / hl;
+        const wall = aWall[i], on = wall ? wall === 2 ? 'wood' : 'stone' : surface(state, ax, az, weatherFx());
+        if (ay < .35) terrain.water.splash(ax,az,aKind[i]?.09:.023,aKind[i]?2.1:1);
         if (aKind[i]) {
-          if(!eye)impacts.event('impact',aTo[i*3],aTo[i*3+2],cam);
-          audio?.impact(aTo[i*3],aTo[i*3+2],aTo[i*3+1]);
-          FX.boulderImpact(aTo[i * 3], aTo[i * 3 + 2]); if (aKind[i] === 2) FX.naphthaBurst(aTo[i * 3], aTo[i * 3 + 1], aTo[i * 3 + 2]);
+          if(!eye)impacts.event('impact',ax,az,cam);
+          audio?.impact(ax,az,ay);
+          const w = aHeft[i], g = duneH(ax, az);
+          FX.boulderImpact(ax, wall ? ay : g, az, w, on, ux, uz, !!wall); if (aKind[i] === 2) FX.naphthaBurst(ax - ux * .1, wall ? ay * .6 : g, az - uz * .1, w);
+          if (on !== 'water' && !lowQ) siegeView.breakApart(ax - ux * .15, az - uz * .15, Math.floor(clock * 997) + i, 'wall', wall ? ay : .2, Math.round((wall ? 6 : 4) * w), true);
+        } else {
+          const pitch = wall ? .12 : .75, len = Math.hypot(1, pitch), dy = duneH(ax, az);
+          FX.arrowLand(ax, wall ? ay : dy, az, aTarget[i] ? 'body' : on, ux, uz);
+          if (wall) stickArrow(ax, ay, az, ux / len, -pitch / len, uz / len, aWhole[i]);
+          else if (on !== 'water' && on !== 'stone' && (!aTarget[i] || Math.random() < .3)) { // some pass the man by and stand in the sand behind him
+            const past = aTarget[i] ? .25 + Math.random() * .5 : 0, off = aTarget[i] ? (Math.random() - .5) * .7 : 0, x = ax + ux * past - uz * off, z = az + uz * past + ux * off, steep = .75 + Math.random() * .5, m = Math.hypot(1, steep);
+            if (!state.map.occ[(z | 0) * MAP_W + (x | 0)]) stickArrow(x, duneH(x, z), z, ux / m, -steep / m, uz / m, 0);
+          }
         }
-        else FX.arrowLand(aTo[i * 3], aTo[i * 3 + 1], aTo[i * 3 + 2], aStone[i]);
-        const l = --aN; if (l !== i) { for (let k = 0; k < 3; k++) { aFrom[i * 3 + k] = aFrom[l * 3 + k]; aTo[i * 3 + k] = aTo[l * 3 + k]; } aT[i] = aT[l]; aDur[i] = aDur[l]; aKind[i] = aKind[l]; aStone[i] = aStone[l]; aTarget[i] = aTarget[l]; aDue[i] = aDue[l]; aScale[i]=aScale[l]; }
+        const l = --aN; if (l !== i) { for (let k = 0; k < 3; k++) { aFrom[i * 3 + k] = aFrom[l * 3 + k]; aTo[i * 3 + k] = aTo[l * 3 + k]; } aT[i] = aT[l]; aDur[i] = aDur[l]; for (let k = 0; k < 3; k++) aBase[i * 3 + k] = aBase[l * 3 + k]; aHeft[i] = aHeft[l]; aLoosed[i] = aLoosed[l]; aWhole[i] = aWhole[l]; aKind[i] = aKind[l]; aWall[i] = aWall[l]; aTarget[i] = aTarget[l]; aDue[i] = aDue[l]; aScale[i]=aScale[l]; }
         continue;
       }
       if (aT[i] < 0) { i++; continue; } // boulder still in the cup: the catapult arm is mid-swing
+      if (aKind[i] && !aLoosed[i]) { aLoosed[i] = 1; const l = Math.hypot(aTo[i * 3] - aFrom[i * 3], aTo[i * 3 + 2] - aFrom[i * 3 + 2]) || 1; FX.launch(aBase[i * 3], aBase[i * 3 + 1], aBase[i * 3 + 2], (aTo[i * 3] - aFrom[i * 3]) / l, (aTo[i * 3 + 2] - aFrom[i * 3 + 2]) / l, aHeft[i]); }
       const t = aT[i], fx = aFrom[i * 3], fy = aFrom[i * 3 + 1], fz = aFrom[i * 3 + 2], dx = aTo[i * 3] - fx, dy = aTo[i * 3 + 1] - fy, dz = aTo[i * 3 + 2] - fz;
       const len = Math.hypot(dx, dz), arc = aKind[i] ? 1.5 + len * 0.35 : 0.5 + len * 0.16;
       const x = fx + dx * t, y = fy + dy * t + arc * 4 * t * (1 - t), z = fz + dz * t;
@@ -1793,17 +1836,17 @@ export function createRenderer(canvas,forceWebGL=false) {
         const wick=size===1?.2:.095*size;
         if (trail) { FX.torch(x + hx * s * wick, y + c * wick, z + hz * s * wick); FX.boulderTrail(x, y, z); } i++; continue;
       }
-      if (aKind[i]) { const j = stones.next(); stones.put(j, x, y, z, t * 9, size, size, size); if (trail) FX.boulderTrail(x, y, z); i++; continue; }
+      if (aKind[i]) { const j = stones.next(); stones.put(j, x, y, z, t * 9, size, size, size); if (trail) FX.boulderTrail(x, y, z, aHeft[i]); i++; continue; }
       // tangent
       let tx = dx, ty = dy + arc * 4 * (1 - 2 * t), tz = dz; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
-      // side = tangent x up (normalised), up' = side x tangent
-      let sx = -tz, sz = tx; const sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl;
-      const ux = -sz * ty, uy = sz * tx - sx * tz, uz = sx * ty;
-      const j = arrows.next(), M = arrows.M, o = j * 16;
-      M[o] = tx; M[o + 1] = ty; M[o + 2] = tz; M[o + 3] = 0; M[o + 4] = ux; M[o + 5] = uy; M[o + 6] = uz; M[o + 7] = 0;
-      M[o + 8] = sx; M[o + 9] = 0; M[o + 10] = sz; M[o + 11] = 0; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1;
-      FX.streak(x - tx * 0.3, y - ty * 0.3, z - tz * 0.3, tx, ty, tz);
+      putArrow(x, y, z, tx, ty, tz);
+      FX.streak(x - tx * 0.62, y - ty * 0.62, z - tz * 0.62, tx, ty, tz);
       i++;
+    }
+    for (const a of stuck) {
+      const age = clock - a.at; if (age >= STAY || a.wall && !state.buildings.has(a.wall)) continue;
+      const gone = Math.max(0, age - STAY + 1.5) * .3; // at last the sand has them
+      putArrow(a.x + a.tx * gone, a.y + a.ty * gone, a.z + a.tz * gone, a.tx, a.ty, a.tz);
     }
     arrows.end(); stones.end(); if (pots) pots.end();
   }
@@ -1824,44 +1867,28 @@ export function createRenderer(canvas,forceWebGL=false) {
     markers.end();
   }
 
+  const shown = { state: null, fx: FX, unit: id => shown.state.units.get(id), building: id => shown.state.buildings.get(id), ground: (x, y) => duneH(x, y),
+    at: (x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? shown.state.buildings.get(shown.state.map.occ[(y | 0) * MAP_W + (x | 0)]) : null,
+    height: (x, y) => standH(shown.state, x, y) || duneH(x, y), foot: u => unitH(shown.state, u), surface: (x, y) => surface(shown.state, x, y, weatherFx()),
+    top: b => b.ark && arkH ? arkH : BUILDING_H[b.type] || 1.2, colour: r => RES_COLOR[r] || 0xffffff, burning: id => !!bRecs.get(id)?.b.fire };
   function handleEvents(state) {
-    const evs = state.events;
+    const evs = state.events; shown.state = state;
     for (let k = 0; k < evs.length; k++) {
       const e = evs[k];
       if(!eye)impacts.event(e.type,e.x,e.y,cam);
+      showEvent(shown, e);
       switch (e.type) {
-        case 'build': FX.construct(e.x, e.y); break;
-        case 'destroyed': siegeView.destroyed(e, bRecs.get(e.id)); FX.collapse(e.x, e.y, TOWERS[e.btype] ? 2.4 : 1); break;
-        case 'sapping': case 'ladder': case 'resupply': FX.dust(e.x, .1, e.y, 6, 1.35, .72); break;
-        case 'mine': siegeView.breakApart(e.x, e.y, e.id, 'wall', .55, 22, true); FX.collapse(e.x, e.y, .6); break;
-        case 'oil': FX.fire(e.x, .2, e.y); FX.smoke(e.x, .5, e.y, true, .8); break;
-        case 'doused': for (let k = 0; k < 4; k++) FX.steam(e.x + (k % 2 - 0.5), 0.8, e.y + ((k >> 1) - 0.5)); break;
-        case 'repair': FX.dust(e.x, 0.3, e.y, 5, 1, 0.6); break;
-        case 'developed': FX.construct(e.x, e.y); break;
-        case 'demolish': siegeView.destroyed(e, bRecs.get(e.id)); FX.dust(e.x, 0.2, e.y, 10, 2, 1); FX.debris(e.x, 0.3, e.y, 6, 2, [0.6, 0.45, 0.3]); break;
-        case 'death': rememberFall(e); FX.death(e.x, e.y); break;
-        case 'surrender': rememberFall(e); break;
-        case 'hit': {
-          const target = state.units.get(e.target);
-          FX.meleeHit(e.x, (target ? unitH(state, target) : duneH(e.x, e.y)) + 0.45, e.y);
-          break;
-        }
-        case 'charge': FX.dust(e.x, 0.08, e.y, 5, 1.3, 0.5); FX.sparks(e.x, 0.45, e.y, 4); break; // a rider's charge going home
-        case 'horn': FX.dot(e.x, standH(state, e.x, e.y) + 1, e.y, 0x94ffba, 8); break;
-        case 'promoted': FX.dot(e.x, standH(state, e.x, e.y) + 0.9, e.y, 0xffcd6a, 4); break;
-        case 'block': case 'parry': FX.sparks(e.x, standH(state, e.x, e.y) + 0.55, e.y, 3); break;
-        case 'brace': FX.sparks(e.x, 0.5, e.y, 5); FX.debris(e.x, 0.4, e.y, 3, 2, [0.45, 0.32, 0.2]); break; // a charge broken on braced pikes
-        case 'deliver': FX.dot(e.x, 0.5, e.y, RES_COLOR[e.res] || 0xffffff, 3); break;
-        case 'pack': { const pu = state.units.get(e.id); if (pu) FX.dust(pu.x, 0.2, pu.y, 6, 1.2, 0.8); break; } // the crew at work: dust round the engine
-        case 'caravan': life.caravan(e.owner ?? PLAYER); for (let k = 0; k < 6; k++) FX.dot(e.x + (k % 3 - 1) * 0.9, 1.4 + (k >> 1) * 0.35, e.y + ((k + 1) % 3 - 1) * 0.9, 0xf0cf7a, 4); break; // gold for the caravan's goods
-        case 'heal': FX.healMote(e.at[0], standH(state, e.at[0], e.at[1]), e.at[1]); if (e.from) FX.tend(e.from[0], standH(state, e.from[0], e.from[1]), e.from[1]); break; // a healer's care
-        case 'whirl': FX.whirl(e.x, standH(state, e.x, e.y), e.y, e.r); break; // the dervish's whirl rolling out
+        // what the scene itself does (the effects of every event: effects.js)
+        case 'destroyed': case 'demolish': siegeView.destroyed(e, bRecs.get(e.id)); break;
+        case 'mine': siegeView.breakApart(e.x, e.y, e.id, 'wall', .55, 22, true); break;
+        case 'death': case 'surrender': rememberFall(e); break;
+        case 'caravan': life.caravan(e.owner ?? PLAYER); break;
         case 'arrow': case 'boulder': {
           if (aN >= NA || !e.from || !e.to) break;
           const i = aN++, d = Math.hypot(e.to[0] - e.from[0], e.to[1] - e.from[1]); aKind[i] = e.type !== 'boulder' ? 0 : rlvl(state, e.owner, 'naphtha') ? 2 : 1;
           aFrom[i * 3] = e.from[0]; aFrom[i * 3 + 1] = standH(state, e.from[0], e.from[1]) + 0.45; aFrom[i * 3 + 2] = e.from[1];
           aTo[i * 3] = e.to[0]; aTo[i * 3 + 1] = standH(state, e.to[0], e.to[1]) + 0.3; aTo[i * 3 + 2] = e.to[1];
-          aTarget[i] = e.target || 0; aDue[i] = e.due || 0; aScale[i]=1;
+          aTarget[i] = e.target || 0; aDue[i] = e.due || 0; aScale[i]=1; aLoosed[i] = 0; aHeft[i] = boulderWeight(state, e);
           aT[i] = 0; aDur[i] = e.flight || (aKind[i] ? Math.max(0.6, d / 7) : Math.max(0.18, d / 16));
           const shooter = state.units.get(e.source);
           if (!aKind[i] && shooter) {
@@ -1881,7 +1908,11 @@ export function createRenderer(canvas,forceWebGL=false) {
               aFrom[i * 3 + 2] += (s * seat[0] + c * seat[1]) * US;
             }
           }
-          { const tx = Math.floor(e.to[0]), ty = Math.floor(e.to[1]), bid = tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H ? state.map.occ[ty * MAP_W + tx] : 0; aStone[i] = bid ? 1 : 0; }
+          const wall = e.target ? null : facade(state, e.from[0], e.from[1], e.to[0], e.to[1]);
+          aWall[i] = wall ? wallOf(wall.b.type) === 'wood' ? 2 : 1 : 0; aWhole[i] = wall ? wall.b.id : 0;
+          if (wall) { aTo[i * 3] = wall.x; aTo[i * 3 + 2] = wall.z; aTo[i * 3 + 1] = Math.min(1.7, BUILDING_H[wall.b.type] || 1.2) * (aKind[i] ? .55 : .3 + .55 * Math.random()); }
+          else if (!e.target) aTo[i * 3 + 1] = standH(state, e.to[0], e.to[1]) || duneH(e.to[0], e.to[1]);
+          aBase[i * 3] = e.from[0]; aBase[i * 3 + 1] = standH(state, e.from[0], e.from[1]) || duneH(e.from[0], e.from[1]); aBase[i * 3 + 2] = e.from[1];
           if (aKind[i] && d > 0.01) { // released at the top of the swing: a moment after the shot, from above the catapult's front
             const ux = (e.to[0] - e.from[0]) / d, uy = (e.to[1] - e.from[1]) / d;
             const tower=e.treb&&state.buildings.get(e.treb);
@@ -1962,7 +1993,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     tracks.reset();
     vegetation.clear();
     for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
-    bRecs.clear(); uRecs.clear(); fallen.length = 0; siegeView.clear(); life.clear(); vfx.clear(); aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
+    bRecs.clear(); uRecs.clear(); fallen.length = 0; siegeView.clear(); life.clear(); vfx.clear(); for (const a of stuck) a.at = -99; aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
     canalSeen='';canalPaintT=0;
     selUnits = new Set(); selBuilding = 0; setGhost(null); shapeGround(state);
   }
@@ -2156,6 +2187,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (state !== stateSeen) reset(state);
     if (state.team) TEAMS = state.team;
     const t0 = performance.now(); clock += dt;
+    if (dunes.data) windWay.value.set(...dunes.data.wind); // smoke, dust, flames and rain all go down the map's one wind
     if (dunes.shape(state)) { mapVersionSeen = -1; sun.shadow.needsUpdate = true; }
     if (state.mapVersion !== mapVersionSeen) { mapVersionSeen = state.mapVersion; paintTerrain(state); rebuildFlora(state); }
     else if (flora && state.buildings.size !== floraBuildings) rebuildFlora(state); // shrubs clear out of new buildings
@@ -2212,9 +2244,10 @@ export function createRenderer(canvas,forceWebGL=false) {
       }
       for (const b of state.buildings.values()) { // buildings on fire, and burning pitch (realm.js)
         if(plumes.active.has(b.id)){
-          if(b.fire&&Math.random()<.54){
+          if(b.fire){
             const height=BUILDING_H[b.type]||1;
-            FX.smoke(b.x+b.w*.5,height+.75,b.y+b.h*.5,true,1+b.w*.34);
+            for(let k=b.w>1?2:1;k--;)if(Math.random()<.8)FX.smoke(b.x+b.w*(.3+Math.random()*.4),height+.7,b.y+b.h*(.3+Math.random()*.4),true,.8+b.w*.22);
+            if(Math.random()<.35)FX.embers(b.x+b.w*.5,height*.8,b.y+b.h*.5,1,b.w*.7);
           }
           continue;
         }
@@ -2224,13 +2257,25 @@ export function createRenderer(canvas,forceWebGL=false) {
         FX.smoke(b.x + b.w * (0.3 + Math.random() * 0.4), H, b.y + b.h * (0.3 + Math.random() * 0.4), true, 1 + b.w * 0.2);
       }
       for (const u of state.units.values()) if (u.lt) { const r = uRecs.get(u.id); if (r) { const [x, y, z] = torchPos(u, r.f, r.x, r.h, r.y); FX.torch(x, y, z); } }
-      if (state.aflame > state.time) for (const u of state.units.values()) if (u.burn > state.time) FX.fire(u.x, unitH(state,u)+.4, u.y);
-      if (state.storm > state.time && weatherFx()) for (let k = 0; k < 14; k++) FX.dust(cam.x + (Math.random() - 0.5) * cam.dist * 1.3, 0.4 + Math.random() * 2, cam.y + (Math.random() - 0.5) * cam.dist * 1.3, 1, 3, 3); // a sandstorm sweeping through the view
+      if (state.aflame > state.time) for (const u of state.units.values()) if (u.burn > state.time) FX.fire(u.x, unitH(state,u)+.2, u.y, .7);
+      if (state.storm > state.time && weatherFx()) FX.storm(reducedMotion() ? .4 : 1); // sand on the move through the view
+      for (const rec of bRecs.values()) { // the last course is laid · men at their trade · pitch burnt into the ground
+        const b = rec.b, rising = construction(b, state.time) < 1;
+        if (rec.rising && !rising && b.type !== 'road' && b.type !== 'canal') FX.complete(b.x + b.w / 2, b.y + b.h / 2, b.w, b.h, shown.top(b));
+        rec.rising = rising;
+        if (b.lit && b.lit <= state.time && !rec.charred) { rec.charred = true; FX.scorch(b.x + .5, b.y + .5, 1.5, 30); }
+        const trade = TRADES[b.type], hand = trade && b.worker && state.units.get(b.worker);
+        if (hand && hand.anim === 'work' && Math.random() < .45) FX.work(trade, hand.x, unitH(state, hand) + (trade === 'flour' ? .5 : .1), hand.y, hand.dir);
+      }
       for (const b of state.buildings.values()) if (!plumes.active.has(b.id) && b.hp < b.maxHp * 0.5 && Math.random() < 0.6) { // damaged: smoke, and fire once badly hurt
         const x = b.x + 0.2 + Math.random() * (b.w - 0.4), y = (BUILDING_H[b.type] || 1) * (0.5 + Math.random() * 0.3), z = b.y + 0.2 + Math.random() * (b.h - 0.4);
         FX.smoke(x, y, z, true, 0.8 + b.w * 0.15); if (b.hp < b.maxHp * 0.25) { FX.fire(x, y - 0.1, z); FX.fire(x + 0.15, y - 0.15, z - 0.1); }
       } }
-    vfx.step(dt, scene.fog); stepArrows(state, dt, Math.min(.0499,fraction)); stepMarkers(perfDt);
+    if (budgetMode !== particleMode()) applyBudget();
+    vfx.view(cam, reducedMotion());
+    stepArrows(state, dt, Math.min(.0499,fraction));
+    if (!lowQ && profile !== 'Low') { const dark = Math.max(.07, 1 - daylight.value); for (const p of burning) FX.glow(p.x, p.z, p.width * 4.2, p.amount * dark * .3 * (1 + .1 * Math.sin(clock * 11 + p.seed) + .07 * Math.sin(clock * 23))); }
+    vfx.step(dt, scene.fog, sun, skyLight); stepMarkers(perfDt);
     const sb = !eye && selBuilding && state.buildings.get(selBuilding);
     if (sb) { selBox.visible = true; frameBuilding(sb); selMat.color.setHex(sb.owner === PLAYER ? 0xffe27a : 0xff7a5a); } else selBox.visible = false;
     if (sb && sb.rally) { // rally flag + dashed line from the building

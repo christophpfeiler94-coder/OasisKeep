@@ -56,6 +56,14 @@ export function motionPrefs(shutter,mirage){
     localStorage.setItem('oasiskeep.mirage',shimmer);
   }catch{}
 }
+// How much dust, smoke and sparks the player wants. Auto follows the graphics profile. Large fires always show.
+export const PARTICLES=['Auto','Few','Off'];
+let particles=read('particles',PARTICLES);
+export const particleMode=()=>particles;
+export function setParticles(mode){
+  if(!PARTICLES.includes(mode))return;
+  particles=mode;try{localStorage.setItem('oasiskeep.particles',mode);}catch{}
+}
 export function cameraEffects(profile,still,limited){
   const shift=weather&&shimmer!=='Off'&&(shimmer==='On'||['Cinematic','Ultra'].includes(profile));
   return {blur:still||limited?0:exposure==='Cinema'?.5:exposure==='Subtle'?.22:0,

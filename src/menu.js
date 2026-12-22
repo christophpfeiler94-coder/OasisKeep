@@ -2,7 +2,7 @@ import { mapSVG } from './campaign-chart.js';
 import { graphicsChoice, graphicsLabel } from './graphics-api.js';
 import { AO_MODES, AA_METHODS, LIGHT_PASSES, PROFILES, RESOLUTIONS } from './render-quality.js';
 // Main menu (Stronghold Crusader-style), campaign map + briefings, pause menu, options and the in-game objective tracker.
-import { weatherFx, setWeatherFx, LIGHT, lighting, setLighting, SHUTTERS, MIRAGE, shutterMode, mirageMode, motionPrefs } from './fxprefs.js';
+import { weatherFx, setWeatherFx, LIGHT, lighting, setLighting, SHUTTERS, MIRAGE, shutterMode, mirageMode, motionPrefs, PARTICLES, particleMode, setParticles } from './fxprefs.js';
 import { ACTIONS, keyOf, keyName, nameOf, norm, refuse, bind, unbind, resetKeys, keysChanged } from './keys.js';
 import { CHANNELS } from './audio.js';
 import { MIXES } from './acoustics.js';
@@ -346,7 +346,7 @@ export function createMenu(app) {
     $('oGrade').textContent = `Colour grade: ${app.R.grade}${app.R.grade === 'on' && app.R.lowQuality ? ' (paused while the game runs in low quality)' : ''}`;
     $('oAO').textContent = 'Contact shadows · GTAO · ' + app.R.ao;
     $('oAA').value=app.R.aa;$('oTraces').value=app.R.lightPass;
-    $('oMirage').value=mirageMode();$('oShutter').value=shutterMode();
+    $('oMirage').value=mirageMode();$('oParticles').value=particleMode();$('oShutter').value=shutterMode();
     $('oLight').textContent = 'Lighting · ' + lighting();
     $('oWeather').textContent = `Weather effects: ${weatherFx() ? 'on' : 'off'}`;
     $('oRes').textContent = `Resolution: ${app.R.resolution}`;
@@ -386,6 +386,11 @@ export function createMenu(app) {
     b.onclick=()=>{ app.R.setProfile(name); renderOpts(); };
     $('graphicsPresets').append(b);
   }
+  for(const mode of PARTICLES)$('oParticles').add(new Option(mode,mode));
+  $('oParticles').onchange=()=>{
+    setParticles($('oParticles').value);renderOpts();
+    $('oNote').textContent={Auto:'Dust, smoke and sparks follow the graphics profile.',Few:'Fewer particles. Impacts and warnings still show.',Off:'No dust, smoke or sparks. Large fires still burn.'}[particleMode()];
+  };
   for(const [id,modes] of [['oMirage',MIRAGE],['oShutter',SHUTTERS]]){
     const el=$(id);
     for(const mode of modes)el.add(new Option(mode,mode));
