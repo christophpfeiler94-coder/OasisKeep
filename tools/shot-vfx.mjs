@@ -120,7 +120,7 @@ try{
         run(1/30);parts.push(vfx.count);}
       all=performance.now()-t0;window.dry=false;
       const back=R._dbg.renderer.backend,draw=back.draw;let drawn=0;back.draw=function(...a){drawn++;return draw.apply(this,a);};
-      const draws=[];for(let i=0;i<4;i++){run(1/30);const t=performance.now();drawn=0;look();draws.push(performance.now()-t);calls.push(drawn);}
+      const draws=[];for(let i=0;i<4;i++){run(1/30);const t=performance.now();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));drawn=0;look();draws.push(performance.now()-t);calls.push(drawn);}
       back.draw=draw;
       return {frameMs:+(all/240).toFixed(2),vfxMs:+(cost/240).toFixed(3),particles:[Math.round(parts.reduce((a,b)=>a+b)/240),Math.max(...parts)],calls:Math.max(...calls)};
     },[n,[60,60,17,.35,.82]])));

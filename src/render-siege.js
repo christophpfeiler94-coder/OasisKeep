@@ -35,6 +35,16 @@ function woodwork(ladder) {
   return mergeGeometries(parts);
 }
 
+function puddle() { // oil soaking into the sand: runs out in uneven tongues, no drawn edge
+  const n = 64, data = new Uint8Array(n * n * 4);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = (i + .5) / n * 2 - 1, y = (j + .5) / n * 2 - 1, a = Math.atan2(y, x), at = (j * n + i) * 4;
+    const rim = .74 + .07 * Math.sin(a * 3 + 1) + .05 * Math.sin(a * 7 + 2) + .035 * Math.sin(a * 13), k = Math.max(0, Math.min(1, (rim - Math.hypot(x, y)) / .2));
+    data[at] = 36; data[at + 1] = 16; data[at + 2] = 8; data[at + 3] = Math.round(255 * k * k * (3 - 2 * k));
+  }
+  const map = new T.DataTexture(data, n, n); map.colorSpace = T.SRGBColorSpace; map.magFilter = map.minFilter = T.LinearFilter; map.needsUpdate = true; return map;
+}
+
 export function createSiegeView(scene, Inst, fx, ground, wallShape) {
   const stone = new T.MeshLambertMaterial({ color: 0xffffff });
   const wood = new T.MeshLambertMaterial({ vertexColors: true });
@@ -42,8 +52,8 @@ export function createSiegeView(scene, Inst, fx, ground, wallShape) {
   const clods = new Inst(scene, new T.DodecahedronGeometry(1, 0), stone, 64, { color: true, cast: true });
   const ladders = new Inst(scene, woodwork(true), wood, 12, { cast: true, receive: true });
   const shoring = new Inst(scene, woodwork(false), wood, 12, { cast: true });
-  const pools = new Inst(scene, new T.CircleGeometry(1, 16).rotateX(-Math.PI / 2),
-    new T.MeshLambertMaterial({ color: 0x240e06, opacity: .8, transparent: true, depthWrite: false }), 8);
+  const pools = new Inst(scene, new T.PlaneGeometry(2.3, 2.3).rotateX(-Math.PI / 2),
+    new T.MeshLambertMaterial({ map: puddle(), opacity: .85, transparent: true, depthWrite: false }), 8);
   const debris = [], falling = [], q = new T.Quaternion(), matrix = new T.Matrix4(), rotation = new T.Euler();
   const pos = new T.Vector3(), dims = new T.Vector3(), colour = new T.Color();
   const batches = [chunks, clods, ladders, shoring, pools];
