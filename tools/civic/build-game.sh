@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Rebuild assets/models/cathedral.js, university.js, barracks.js and tannery.js from source: ./build-game.sh [name]. Needs Python 3.13
-# with `pip install bpy numpy opencv-python`, and Node with the packages named in tools/pack-building.mjs.
+# Rebuild the great buildings' models in assets/models/ from source: ./build-game.sh [name ...]. Their paint is the shared set of
+# materials in assets/materials/civic-* (tools/pack-layers.mjs); a model holds its shape, tile coordinates and baked shade.
+# Needs Python 3.13 with `pip install bpy numpy opencv-python`, and Node with the packages named in tools/pack-building.mjs.
+# SKIP_TEX=1 keeps the textures and materials as they are.
 set -e
 cd "$(dirname "$0")"
-[ -n "$SKIP_TEX" ] || { python3 ../citadel/gen_textures.py | tail -1; python3 gen_textures.py | tail -1; python3 gen_arms.py | tail -1; }
-for n in ${1:-cathedral university barracks tannery}; do
+[ -n "$SKIP_TEX" ] || { python3 ../citadel/gen_textures.py | tail -1; python3 gen_textures.py | tail -1; python3 gen_arms.py | tail -1; node gen_domes.mjs; python3 ../citadel/gen_masonry.py | tail -1; node ../pack-layers.mjs; }
+for n in ${@:-cathedral university barracks tannery armoury}; do
   N="$(tr '[:lower:]' '[:upper:]' <<< "${n:0:1}")${n:1}"
   python3 $n.py | grep -E "TRIS|SIZE"
-  PACK=1 CELL=5 python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n 4096 | grep BAKE
-  GAIN=1.3,1.19,1.08 node ../pack-building.mjs game/$n/${n}_plain.glb ../../assets/models/$n.js 130
+  TILED=1 PACK=1 CELL=5 python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n 2048 | grep BAKE
+  TILED=1 node ../pack-building.mjs game/$n/${n}_plain.glb ../../assets/models/$n.js 190
 done

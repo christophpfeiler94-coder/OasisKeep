@@ -3,14 +3,14 @@ with cream voussoirs over star tile, glazed friezes, turquoise domes. 10 units =
 Uses the mesh kit of tools/citadel/build.py."""
 import os, math, random
 os.environ['OASIS_VS'] = '1'
-D = os.path.dirname(os.path.abspath(__file__)); CIT = os.path.join(D, '..', 'citadel'); src = open(os.path.join(CIT, 'build.py')).read().replace('"keepstone', '"sandstone')   # the keep's own stone is not used here
+D = os.path.dirname(os.path.abspath(__file__)); CIT = os.path.join(D, '..', 'citadel'); src = open(os.path.join(CIT, 'build.py')).read().replace('"masonry', '"sandstone')   # the keep's own stone is not used here
 g = {'__file__': os.path.join(CIT, 'build.py'), '__name__': 'kit'}
 exec(compile(src[:src.index('# ------------------------------------------------------------------ modules')], 'kit', 'exec'), g)
 exec(compile(src[src.index('def _ico():'):src.index('def build_vegetation')], 'kit2', 'exec'), g)
 globals().update({k: v for k, v in g.items() if not k.startswith('__') and k not in ('D', 'OUT')})
 g['TEX'] = os.path.join(D, 'textures')
 for n, t, r in (('blocks', 6.4, .9), ('brick', 5.6, .9), ('limestone', 6, .9), ('field', 3.0, .3), ('vine', 3.0, .3), ('cedar', 4, .8), ('brass', 2, .4), ('turquoise', 3.2, .25), ('lapis', 3.2, .3), ('slate', 4, 1), ('flags', 9, .9), ('roofglaze', 6.5, .3),
-                ('gate', 1, .7), ('screen', 1, .8), ('shutter', 1, .8), ('sun', 1, .3), ('compass', 1, .4), ('glass', 1, .2), ('glass_low', 1, .2), ('rose', 1, .3), ('books', 1, .8), ('carpet', 1, 1), ('frieze', 1, .3), ('flowers', 1, .3), ('braid', 1, .3), ('chain', 1, .3), ('wedge', 1, .8),
+                ('gate', 1, .7), ('dome_star', 1, .24), ('dome_rose', 1, .24), ('dome_plain', 1, .24), ('screen', 1, .8), ('shutter', 1, .8), ('sun', 1, .3), ('compass', 1, .4), ('glass', 1, .2), ('glass_low', 1, .2), ('rose', 1, .3), ('books', 1, .8), ('carpet', 1, 1), ('frieze', 1, .3), ('flowers', 1, .3), ('braid', 1, .3), ('chain', 1, .3), ('wedge', 1, .8),
                 ('straw', 1.6, 1), ('target', 1, .95), ('shield', 1, .45), ('steel', 3, .4), ('leather', 3, .7), ('hide', 4, .95), ('liquor', 3, .15), ('canvas', 1, .95), ('pennant', 1, .95), ('crest', 1, .95)):
     TILE[n] = t; MAT[n] = g['make_mat'](n, dict(tex=n, rough=r))
 RATIO = dict(frieze=3, flowers=3, braid=8, chain=8, wedge=8)      # length of one repeat over its height
@@ -65,8 +65,10 @@ def shaft(mb, x, y, z0, z1, r=.28, M=I, seg=8, mat='limestone'): lathe(mb, [(r *
 def ball(mb, x, y, z, r, mat='limestone', M=I, seg=8): lathe(mb, [(0, z), (r * .72, z + r * .3), (r, z + r), (r * .72, z + r * 1.7), (0, z + 2 * r)], mat, seg, M @ T(x, y, 0))
 def spire(mb, z, M=I, s=1.0):
     lathe(mb, [(.5 * s, z - .1 * s), (.16 * s, z + .25 * s), (.42 * s, z + .75 * s), (.16 * s, z + 1.2 * s), (.27 * s, z + 1.5 * s), (.09 * s, z + 1.85 * s), (0, z + 2.9 * s)], 'brass', 10, M)
-def ribdome(mb, r, z, M=I, ribs=16, h=1.12, seg=3, mat='turquoise', gilt=True):
-    """Fluted dome in glazed tile, slender brass seams in the furrows."""
+STYLE = ['dome_plain']                                             # the glaze of this building's domes: gen_domes.mjs
+def ribdome(mb, r, z, M=I, ribs=16, h=1.12, seg=3, mat=None, gilt=True):
+    """Fluted dome in glazed tile, slender brass seams in the furrows. A dome_* sheet runs whole from the foot to the crown."""
+    mat = mat or STYLE[0]; gilt = gilt and mat != 'dome_star'; sheets = ribs / (4 if ribs >= 12 else 2)
     prof = [(1.0, 0), (1.045, .13), (1.055, .29), (1.02, .47), (.93, .66), (.78, .84), (.57, 1.0), (.33, 1.12), (.12, 1.19), (0, 1.2)]; n = ribs * seg; L = cumlen([(a * r, b_ * r * h) for a, b_ in prof])
     def P(i, j, o=0.0):
         a = 2 * math.pi * j / n; k = 1 - .075 * (1 - abs(math.sin(math.pi * j / seg))) * (1 if prof[i][0] > .2 else .3) + o; return M @ V((prof[i][0] * r * k * math.cos(a), prof[i][0] * r * k * math.sin(a), z + prof[i][1] * r * h))
@@ -74,6 +76,7 @@ def ribdome(mb, r, z, M=I, ribs=16, h=1.12, seg=3, mat='turquoise', gilt=True):
     for j in range(n):
         for i in range(len(prof) - 1):
             q = [P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i + 1, j)]; uv = [(j * c, L[i]), ((j + 1) * c, L[i]), ((j + 1) * c, L[i + 1]), (j * c, L[i + 1])]
+            if mat.startswith('dome_'): uv = [(u / c / n * sheets, v / L[-1]) for u, v in uv]
             if prof[i + 1][0] == 0: q, uv = q[:3], uv[:3]
             mb.face(q, mat, uv)
     if gilt:
@@ -153,6 +156,33 @@ def crossbow(mb, M, s=1.0):
     box(mb, -.09 * s, .09 * s, -1.0 * s, 1.0 * s, -.1 * s, .08 * s, 'cedar', M, bottom=True); P = [(-1.05, -.45), (-.6, -.78), (0, -.9), (.6, -.78), (1.05, -.45)]
     for (a, b_), (c, d) in zip(P, P[1:]): beam(mb, M @ V((a * s, b_ * s, .1 * s)), M @ V((c * s, d * s, .1 * s)), .1 * s, 'steel', .16 * s)
     for a in (-1.05, 1.05): rod(mb, M @ V((a * s, -.45 * s, .12 * s)), M @ V((0, .1 * s, .13 * s)), .025 * s, 'limestone', 4)
+def coat(mb, M, s=1.0, stand=True):
+    """A finished lamellar coat on a cross stand, facing -y."""
+    if stand: rod(mb, M @ V((0, 0, 0)), M @ V((0, 0, 2.15 * s)), .07 * s); [beam(mb, M @ V((0, 0, .06)), M @ V((.55 * s * math.cos(a), .55 * s * math.sin(a), .05)), .1 * s) for a in (.8, 2.4, 3.9, 5.5)]
+    prof = [(.5, .55), (.47, .8), (.38, 1.12), (.41, 1.2), (.46, 1.55), (.4, 1.85), (.16, 1.98)]; N = M @ Matrix.Diagonal((1, .68, 1, 1)); lathe(mb, [(r * s, z * s) for r, z in prof], 'leather', 12, N)
+    for z, r in ((.62, .51), (.86, .47), (1.34, .455), (1.52, .475), (1.7, .455)): lathe(mb, [((r - .02) * s, (z - .035) * s), ((r + .025) * s, z * s), ((r - .02) * s, (z + .035) * s)], 'brass' if z in (.62, 1.7) else 'cedar', 12, N)
+    lathe(mb, [(.43 * s, 1.1 * s), (.44 * s, 1.15 * s), (.43 * s, 1.21 * s)], 'lapis', 12, N)
+    for q in (-1, 1): lathe(mb, [(0, .3 * s), (.17 * s, .26 * s), (.23 * s, .08 * s), (.2 * s, -.1 * s), (.17 * s, -.12 * s)], 'leather', 8, M @ T(q * .42 * s, 0, 1.68 * s) @ RY(q * 24))
+def rack(mb, x, y, d, z=.4, n=6):
+    M = T(x, y, z) @ rotz(d); [beam(mb, M @ V((s * 1.7, 0, 0)), M @ V((s * 1.7, 0, 2.0)), .2) for s in (-1, 1)]; [beam(mb, M @ V((s * 1.7, -.6, .08)), M @ V((s * 1.7, .6, .08)), .2) for s in (-1, 1)]; [beam(mb, M @ V((-1.85, 0, h)), M @ V((1.85, 0, h)), .16) for h in (.55, 1.75)]
+    for k in range(n): q = -1.35 + 2.7 * k / (n - 1); spear(mb, M @ V((q, -.34, .02)), M @ V((q, -.02, 3.3)), .055, .45)
+    [shield(mb, M @ T(q, -.42, 1.12), .52) for q in (-.85, .4)]
+def sword(mb, M, s=1.0):
+    """Curved sabre, hilt at the origin, point up, flat side facing -y."""
+    P = [(.0, .34), (.02, 1.0), (.1, 1.6), (.27, 2.2), (.5, 2.62)]; W = (.1, .1, .1, .085, .0)
+    for y, w in ((-.025, -1), (.025, 1)):
+        for i in range(4): (a, c), (e, f) = P[i], P[i + 1]; q = [(a - W[i], c), (a + W[i], c), (e + W[i + 1], f), (e - W[i + 1], f)]; q = q if W[i + 1] else q[:3]; mb.face_o([M @ V((x * s, y * s, z * s)) for x, z in q], 'steel', dirv(M, (0, w, 0)), [(x, z) for x, z in q])
+    box(mb, -.3 * s, .3 * s, -.07 * s, .07 * s, .26 * s, .35 * s, 'brass', M, bottom=True); lathe(mb, [(0, -.28 * s), (.1 * s, -.22 * s), (.055 * s, -.12 * s), (.06 * s, .26 * s)], ['brass', 'brass', 'leather'], 6, M)
+def bow(mb, M, s=1.0):
+    """Recurved bow standing in the plane facing -y."""
+    P = [(.34, -1.5), (.12, -1.36), (-.16, -.85), (-.26, -.35), (-.2, 0), (-.26, .35), (-.16, .85), (.12, 1.36), (.34, 1.5)]
+    for i in range(8): beam(mb, M @ V((P[i][0] * s, 0, P[i][1] * s)), M @ V((P[i + 1][0] * s, 0, P[i + 1][1] * s)), .085 * s, 'leather' if i in (3, 4) else 'cedar')
+    rod(mb, M @ V((.12 * s, 0, -1.36 * s)), M @ V((.12 * s, 0, 1.36 * s)), .018 * s, 'limestone', 3)
+def quiver(mb, x, y, z, n=11, s=1.0, cask=True):
+    """A hooped cask full of arrows."""
+    M = T(x, y, z) @ Matrix.Scale(s, 4); lathe(mb, [(.42, 0), (.54, .5), (.54, .9), (.44, 1.35), (.36, 1.35), (0, 1.1)], ['cedar'] * 4 + ['dark'], 10, M); [lathe(mb, [(r + .02, q), (r + .02, q + .11)], 'brass', 10, M) for r, q in ((.52, .42), (.53, .88))]
+    for k in range(n): a = k * 2.4; r = .07 + .024 * k; P = lambda q, h: M @ V((r * q * math.cos(a), r * q * math.sin(a), h)); rod(mb, P(1, 1.0), P(1.6, 2.25), .032 * s, 'cedar', 4); rod(mb, P(1.5, 1.95), P(1.62, 2.28), .085 * s, 'lapis' if k % 2 else 'limestone', 4)
+def chest(mb, M, w=1.3, d=.8, h=.62): box(mb, -w / 2, w / 2, -d / 2, d / 2, 0, h, 'cedar', M); box(mb, -w / 2 - .06, w / 2 + .06, -d / 2 - .06, d / 2 + .06, h, h + .18, 'cedar', M, bottom=True); [box(mb, k * w * .32 - .06, k * w * .32 + .06, -d / 2 - .08, d / 2 + .08, .02, h + .2, 'brass', M) for k in (-1, 1)]
 def finish(coll_name, fn):
     scene = bpy.context.scene; coll = bpy.data.collections.new(coll_name); scene.collection.children.link(coll)
     for n_, mb in parts.items():

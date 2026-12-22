@@ -52,10 +52,10 @@ export function projectedFinish(id,scale,p=positionGeometry,N=normalGeometry){
   const x=sampleFinish(id,q.zy).mul(w.x),y=sampleFinish(id,q.xz).mul(w.y),z=sampleFinish(id,q.xy).mul(w.z);
   const sample=x.add(y).add(z);
   const slope=vec3(y.g.add(z.g),x.b.add(z.b),x.g.add(y.b)).mul(2).sub(w.oneMinus());
-  return {sample,normal:strength=>slopeNormal(slope,p,strength)};
+  return {sample,normal:(strength,base)=>slopeNormal(slope,p,strength,base)};
 }
-function slopeNormal(slope,p,strength){
-  const n=materialNormal,dx=dFdx(positionView),dy=dFdy(positionView);
+function slopeNormal(slope,p,strength,n=materialNormal){
+  const dx=dFdx(positionView),dy=dFdy(positionView);
   const u=cross(dy,n),v=cross(n,dx);
   const det=dot(dx,u);
   const grad=u.mul(dot(dFdx(p),slope)).add(v.mul(dot(dFdy(p),slope)));

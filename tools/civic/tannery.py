@@ -18,13 +18,6 @@ for N, W in ((R90(X1 + .02, (Y0 + Y1) / 2, 90), Y1 - Y0 - .06), (R90(X0 - .02, (
     band(b, N, -W / 2, W / 2, Z - .9, Z, 'chain', -.05); box(b, -W / 2 + .02, W / 2 - .02, -.02, .7, Z - .9, Z, 'blocks', N)
 RZ = Z + .3; box(b, X0 - .25, X1 + .25, Y0 - .25, Y1 + .25, Z, RZ, 'limestone', bottom=True, top='flags'); parapet(b, X0 - .1, X1 + .1, Y0 - .1, Y1 + .1, RZ, .85, 'fblr', posts=3.6)
 # ------------------------------------------------------------- leather coats and hides
-def coat(mb, M, s=1.0, stand=True):
-    """A finished lamellar coat on a cross stand, facing -y."""
-    if stand: rod(mb, M @ V((0, 0, 0)), M @ V((0, 0, 2.15 * s)), .07 * s); [beam(mb, M @ V((0, 0, .06)), M @ V((.55 * s * math.cos(a), .55 * s * math.sin(a), .05)), .1 * s) for a in (.8, 2.4, 3.9, 5.5)]
-    prof = [(.5, .55), (.47, .8), (.38, 1.12), (.41, 1.2), (.46, 1.55), (.4, 1.85), (.16, 1.98)]; N = M @ Matrix.Diagonal((1, .68, 1, 1)); lathe(mb, [(r * s, z * s) for r, z in prof], 'leather', 12, N)
-    for z, r in ((.62, .51), (.86, .47), (1.34, .455), (1.52, .475), (1.7, .455)): lathe(mb, [((r - .02) * s, (z - .035) * s), ((r + .025) * s, z * s), ((r - .02) * s, (z + .035) * s)], 'brass' if z in (.62, 1.7) else 'cedar', 12, N)
-    lathe(mb, [(.43 * s, 1.1 * s), (.44 * s, 1.15 * s), (.43 * s, 1.21 * s)], 'lapis', 12, N)
-    for q in (-1, 1): lathe(mb, [(0, .3 * s), (.17 * s, .26 * s), (.23 * s, .08 * s), (.2 * s, -.1 * s), (.17 * s, -.12 * s)], 'leather', 8, M @ T(q * .42 * s, 0, 1.68 * s) @ RY(q * 24))
 SKIN = [(0, 1.0), (.16, .93), (.2, .74), (.5, .9), (.66, .86), (.6, .66), (.42, .5), (.4, 0), (.46, -.42), (.68, -.66), (.7, -.86), (.52, -.88), (.24, -.7), (.06, -.8), (0, -1.0)]; SKIN = SKIN + [(-x, z) for x, z in SKIN[-2:0:-1]]
 def skin(mb, M, s, mat='hide', sag=0.0):
     """A goat skin with its legs, in the plane facing -y."""

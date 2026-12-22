@@ -131,10 +131,6 @@ N = R90(9.8, -11.9, 180) @ T(0, 0, .4); box(b, -2.2, 2.2, -.55, .55, 1.0, 1.16, 
 for x, y in ((12.9, -11.2), (6.6, -12.2)):
     lathe(b, [(.42, .4), (.55, .9), (.55, 1.3), (.44, 1.75), (.36, 1.75), (0, 1.5)], ['cedar'] * 4 + ['dark'], 10, T(x, y, 0)); [lathe(b, [(r + .02, z0), (r + .02, z0 + .12)], 'brass', 10, T(x, y, 0)) for r, z0 in ((.53, .82), (.54, 1.3))]
     for k in range(9): a = k * 2.4; r = .08 + .025 * k; rod(b, (x + r * math.cos(a), y + r * math.sin(a), 1.5), (x + r * 1.5 * math.cos(a), y + r * 1.5 * math.sin(a), 2.5), .035, 'cedar', 4); rod(b, (x + r * 1.42 * math.cos(a), y + r * 1.42 * math.sin(a), 2.25), (x + r * 1.5 * math.cos(a), y + r * 1.5 * math.sin(a), 2.55), .085, 'lapis' if k % 2 else 'limestone', 4)
-def rack(mb, x, y, d, z=.4, n=6):
-    M = T(x, y, z) @ rotz(d); [beam(mb, M @ V((s * 1.7, 0, 0)), M @ V((s * 1.7, 0, 2.0)), .2) for s in (-1, 1)]; [beam(mb, M @ V((s * 1.7, -.6, .08)), M @ V((s * 1.7, .6, .08)), .2) for s in (-1, 1)]; [beam(mb, M @ V((-1.85, 0, h)), M @ V((1.85, 0, h)), .16) for h in (.55, 1.75)]
-    for k in range(n): q = -1.35 + 2.7 * k / (n - 1); spear(mb, M @ V((q, -.34, .02)), M @ V((q, -.02, 3.3)), .055, .45)
-    [shield(mb, M @ T(q, -.42, 1.12), .52) for q in (-.85, .4)]
 rack(b, -13.1, -8.6, 90); rack(b, 5.6, -4.9, 0)
 for x, y in ((-12.6, -13.0), (-3.6, -5.0)): lathe(b, [(.4, .4), (.54, .9), (.54, 1.25), (.42, 1.7), (.34, 1.7), (0, 1.62)], ['cedar'] * 4 + ['water'], 10, T(x, y, 0)); [lathe(b, [(r + .02, z0), (r + .02, z0 + .12)], 'brass', 10, T(x, y, 0)) for r, z0 in ((.52, .8), (.53, 1.25))]
 for x, y in ((-3.7, YT + .9), (3.7, YT + .9)): lantern(b, x, y, F, 3.2)

@@ -6,6 +6,7 @@ import { attribute, texture, positionGeometry, positionWorld, positionView, mate
 
 import { finishes } from './surface-library.js';
 import { projectedFinish, surfaceCavity } from './render-surfaces.js';
+import { civicPaint, civicNormal, civicRoughness, civicMetal } from './civic-materials.js';
 
 export const surfaceQuality = uniform(1);
 export const dustAmount = uniform(.14);
@@ -60,11 +61,13 @@ function tint(col, layer, fade) {
 }
 export function buildingColor(map,flags) {
   const detail=surface(flags).sample;
+  if(flags.tiled)return tint(tiledPaint(map),detail,close.mul(.35).add(.05));
   const color = texture(map).bias(float(-.44)).rgb;
   const contrast = clamp(color.sub(texture(map).bias(float(1)).rgb), -.07, .07);
   return tint(color.add(contrast.mul(.44).mul(close)).max(0), detail, close.mul(.77).add(.08));
 }
 export function dressBuilding(mat) {
+  if(mat.userData.tiled)return dressCivic(mat);
   const rgb = texture(mat.map).rgb, glaze = ceramic(rgb);
   const swatch=surface(mat.userData),detail=swatch.sample;
   mat.normalNode = swatch.normal(close.mul(.51));
@@ -74,6 +77,22 @@ export function dressBuilding(mat) {
   const {sky,bounce}=localLight();
   mat.emissiveNode = lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(rgb).mul(shelter));
   mat.aoNode = sky.mul(shelter).mul(surfaceCavity(detail)).mul(foot.mul(.16).oneMinus());
+}
+// Repeating materials are sharp by themselves; their sheet is the baked shade. Where its alpha is 0 the sheet is the paint
+// itself: the keep's banners, carvings and timber (tools/citadel/keep_dress.py).
+function tiledPaint(map){
+  const sheet=texture(map);
+  return sheet.rgb.mul(mix(vec3(1),civicPaint(),sheet.a));
+}
+function dressCivic(mat) {
+  const rgb=tiledPaint(mat.map),own=texture(mat.map).a,swatch=surface(mat.userData),detail=swatch.sample;
+  mat.normalNode=swatch.normal(close.mul(.22),civicNormal(own));
+  const cap=roofSnow(detail.r,shelter);
+  mat.roughnessNode=mix(clamp(mix(float(.82),civicRoughness,own).add(detail.a.sub(.7).mul(.3)).sub(rainAmount.mul(.22)),.2,.98),.82,cap);
+  mat.metalnessNode=civicMetal.mul(.25).mul(own).mul(cap.oneMinus());
+  const {sky,bounce}=localLight();
+  mat.emissiveNode=lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(rgb).mul(shelter));
+  mat.aoNode=sky.mul(shelter).mul(foot.mul(.16).oneMinus());
 }
 export function masonryMaterial(baked=false) {
   const mat = new THREE.MeshStandardNodeMaterial();

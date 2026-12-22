@@ -22,16 +22,16 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 I = Matrix.Identity(4)
 
 # ------------------------------------------------------------------ materials
-KEEP = 20.9      # metres one repeat of the keep's stone spans, so its blocks are as large as on the level 1 keep
+KEEP = 11.1      # metres one repeat of the masonry spans, so its blocks are as large as on the level 1 keep
 TILE = dict(sandstone=KEEP, sandstone_light=KEEP, brick=KEEP * .8, capstone=13, paving=10, trim=1, dome=3, mosaic=1.6,
             cedar=2, door=1, banner=1, foliage=1.5, stucco=2, stucco_dark=2, sand=10,
             gold=1, dark=1, water=4, soil=2, iron=1, palmleaf=1, palmdry=1, palmbark=2.5)
 NORM = {"trim", "door", "banner"}          # builders emit final (0..1) UVs for these
 MATDEF = {
-    "sandstone": dict(tex="keepstone", rough=0.9),
-    "sandstone_light": dict(tex="keepstone_light", rough=0.9),
+    "sandstone": dict(tex="masonry", rough=0.9),
+    "sandstone_light": dict(tex="masonry_light", rough=0.9),
     "capstone": dict(tex="sandstone_light", rough=0.9),
-    "brick": dict(tex="keepstone_light", rough=0.9),
+    "brick": dict(tex="masonry_light", rough=0.9),
     "paving": dict(tex="paving", rough=0.85),
     "trim": dict(tex="trim_band", rough=0.8),
     "dome": dict(tex="dome_tile", rough=0.22),

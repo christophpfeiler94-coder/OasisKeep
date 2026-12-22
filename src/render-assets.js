@@ -24,6 +24,7 @@ import { stoneLayers } from './landmarks.js';
 import { plantMaterial } from './render-light.js';
 import { colourMesh } from './crafted.js';
 import { repairAtlas } from './repair-uv.js';
+import { setCivicTranscoder, civicPreview, civicDetail } from './civic-materials.js';
 import { buildingColor, dressBuilding, masonryMaterial } from './building-detail.js';
 import { windForce } from './light-field.js';
 import { CLOTH, swayRegions } from './cloth-regions.js';
@@ -90,7 +91,7 @@ const SPECS = {
   // Meshy round bastion and great gatehouse (Chris), 3x3 plots. platform = the bastion's roof deck as a fraction of its height
   bastion:   { file: 'bastion',   fit: 2.9, platform: 0.62 },
   greatgate: { file: 'greatgate', fit: 3.2, top: 2.2 }, // passage along Z like the small gatehouse; runs into the walls either side and stands a little taller than it is wide-proportioned
-  armoury:   { file: 'armoury',   fit: 1.96 },
+  armoury:   { file: 'armoury',   fit: 1.96, origin: true, cloth: CLOTH.armoury }, // tools/civic/armoury.py
   goatfarm:  { fit: 2.92 }, // The original fallback pen is procedural.
   bazaar:    { file: 'bazaar',    fit: 5.88 }, // Trading Domes (Tripo, from the ChatGPT concept)
   shahizinda: { file: 'shahizinda', fit: 5.88 }, // Shah-i-Zinda (Tripo, retopologised by Chris)
@@ -425,6 +426,7 @@ async function prepare(type, gltf) {
   if (spec.fit) { sx = sz = spec.fit / Math.max(size.x, size.z); sy = spec.top ? spec.top / size.y : sx; }
   else { sx = spec.length / size.x; sy = sx * spec.ym; sz = sx * spec.zm; }
   geo.scale(sx, sy, sz); geo.computeBoundingBox(); geo.computeVertexNormals();
+  const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); }
   repairAtlas(type, geo, sx * mesh.matrixWorld.getMaxScaleOnAxis());
   const parts = [];
   for (const ps of spec.parts || []) { // moving parts: same placement as the body, re-centred on their pivot
@@ -447,6 +449,7 @@ async function prepare(type, gltf) {
     base.map.colorSpace = THREE.SRGBColorSpace;
     base.map.anisotropy = ANISO;
     base.userData.building = type;
+    base.userData.tiled = tiled;
     base.userData.cloth = !!geo.attributes._sway;
     refreshNodes(base);
   }
@@ -502,7 +505,7 @@ function queueBuildingLods(type, model) {
     }
     const { index, attributes: a } = model.geo;
     pending++;
-    worker.postMessage({ type, index: index.array, position: a.position.array, normal: a.normal.array, uv: a.uv.array, sway: a._sway?.array });
+    worker.postMessage({ type, index: index.array, position: a.position.array, normal: a.normal.array, uv: a.uv.array, sway: a._sway?.array, tile: a._tile?.array });
   } catch (err) { failed(err); }
 }
 
@@ -516,6 +519,12 @@ function toFloat(geo) {
     for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) out[i * a.itemSize + k] = a[get[k]](i);
     if (name === '_sway') for (let i = 0; i < out.length; i++) out[i] /= i % 4 === 0 ? 21 : 127; // packed int8: x*21, dir*127
     g.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize));
+  }
+  const at = geo.getAttribute('uv1'), kind = geo.getAttribute('uv2'); // a building of repeating tiles (src/civic-materials.js)
+  if (at && kind) {
+    const out = new Float32Array(at.count * 4);
+    for (let i = 0; i < at.count; i++) out.set([at.getX(i), at.getY(i), kind.getX(i), kind.getY(i)], 4 * i);
+    g.setAttribute('_tile', new THREE.BufferAttribute(out, 4));
   }
   return g;
 }
@@ -1185,6 +1194,7 @@ export async function finishBuildings(records,includeEngines=true){
   const detail=[loadSurfaces(true),loadInlay(true)];
   if(includeEngines&&Object.values(units).some(m=>m.gear?.joinery))detail.push(loadJoinery(true));
   if(props.palm?.refine)detail.push(props.palm.refine());
+  if([...kinds].some(type=>models[type]?.geo?.attributes._tile))detail.push(civicDetail());
   for(const type of kinds)for(const sp of models[type]?.parts||[]){
     if(sp.ready)detail.push(sp.ready);
     if(sp.refine)detail.push(sp.refine());
@@ -1208,7 +1218,7 @@ async function ktx2Loader(renderer, baseUrl) {
 }
 export async function loadModels(baseUrl = '../assets/models/', onMore = null, renderer = null, onUnits = null) {
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder); // models ship meshopt-compressed (EXT_meshopt_compression)
-  if (renderer) { try { loader.setKTX2Loader(await ktx2Loader(renderer, baseUrl)); } catch (e) { console.warn('KTX2 transcoder unavailable', e); } }
+  if (renderer) { try { const ktx2 = await ktx2Loader(renderer, baseUrl); loader.setKTX2Loader(ktx2); setCivicTranscoder(ktx2); } catch (e) { console.warn('KTX2 transcoder unavailable', e); } }
   let engineAssets;
   const equipment=loadForge();
   const unitJob = async kind => {

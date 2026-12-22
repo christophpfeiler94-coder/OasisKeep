@@ -2,7 +2,7 @@
 roof, a round library tower ringed with arches like the Observatory, a domed reading hall, and scholars' desks on a carpet
 in the forecourt. python3 university.py"""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kit import *
+from kit import *; STYLE[0] = "dome_star"
 random.seed(9); E_ = 19.6; F = 1.5; R90 = lambda x, y, d: T(x, y, 0) @ rotz(d)
 # ------------------------------------------------------------- ground and forecourt
 b = part('Ground'); box(b, -E_, E_, -E_, E_, 0, .4, 'blocks', top='flags')

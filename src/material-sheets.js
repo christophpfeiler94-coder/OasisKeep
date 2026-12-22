@@ -11,7 +11,7 @@ export function unpackRelief(rgba,n,bytes,offset=0){
 
 export function readSheet(image,canvas,{n,count,columns,planar}){
   const w=planar?4*n:n;
-  if(image.width!==columns*w||image.height!==n*count/columns)
+  if(image.width!==columns*w||image.height!==n*Math.ceil(count/columns))
     throw Error('Incorrect material sheet size');
   canvas.width=w;canvas.height=n;
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
