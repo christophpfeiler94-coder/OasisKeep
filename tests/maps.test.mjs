@@ -66,7 +66,7 @@ test('imports require a valid chart, safe text, buildable keep plots and a conne
 });
 test('grade vertices, picking, walking and new foundations agree on the sculpted surface',()=>{
   const d=blankChart();for(let i=0;i<5;i++)brush(d,6,55,55,7);
-  const s=createGame(22,{map:'workshop',chart:encodeChart(d)});
+  const s=createGame(22,{map:'workshop',chart:encodeChart(d),dunes:false}); // as in recordings from before the dunes
   const grid=heightGrid(s.map),at=(x,z)=>elevation(grid,x,z);
   assert.ok(Math.abs(at(55.1,55.8)-2.1)<.0001);
   const o={x:51,y:6,z:55},v={x:1,y:-1,z:0};

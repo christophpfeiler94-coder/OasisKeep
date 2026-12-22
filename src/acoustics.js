@@ -1,5 +1,6 @@
 // The ear follows the focus of the map camera. A listener at the real
 // camera would be dozens of tiles up and couldn't hear the town below.
+import { sandHeight } from './elevation.js';
 import { BUILDING_H } from './dimensions.js';
 import { TERRAIN, MAP_W as W, MAP_H as H, GATES } from './defs.js';
 import { snowAt } from './snow.js';
@@ -31,7 +32,7 @@ export function obstruction(s,c,x,y,h=.44){
   const map=s.map,a=tile(c.x,c.y),z=tile(x,y),house=map.occ[a],source=map.occ[z];
   // Ignore the buildings holding the sound source and the listener.
   // Distinct intervening structures each muffle the direct path once.
-  const ear=.62+Math.min(.88,c.dist*.029)+(map.rise?.[a]||0)*.14;
+  const ear=.62+Math.min(.88,c.dist*.029)+sandHeight(map,a);
   let previous=a,id=0,energy=1;
   for(let i=1;i<n;i++){
     const t=i/n,k=tile(c.x+dx*t,c.y+dy*t);
@@ -39,7 +40,7 @@ export function obstruction(s,c,x,y,h=.44){
     previous=k;
     const block=map.occ[k],level=ear+(h-ear)*t;
     if(!block){
-      if((map.rise?.[k]||0)*.14>level+.14)energy=Math.min(energy,.45);
+      if(sandHeight(map,k)>level+.14)energy=Math.min(energy,.45);
       continue;
     }
     if(block===house||block===source||block===id)continue;

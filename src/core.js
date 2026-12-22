@@ -4,7 +4,8 @@ import { atan2, hypot, sq } from './dmath.js';
 import { declined } from './config.js';
 // Foundation: state creation, map generation, placement, pathfinding, shared helpers.
 import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, RENEW, START_RES, STORES, LORD_COLORS, WEAPONS, GATES, setPlayer, TREB_MOUNTS, RESEARCH, ARK_KEEP, DERVISH, TORCH_DUCK } from './defs.js';
-import { genMapInto, battleMap } from './maps.js';
+import { genMapInto, battleMap, mapDef } from './maps.js';
+import { raiseDunes, duneBody, duneCost } from './dunes.js';
 import { installChart } from './cartography.js';
 
 export function rand(state) { // seeded, deterministic
@@ -78,6 +79,7 @@ export function createGame(seed = 1234, opts = {}) {
   };
   if(M.d)installChart(M.d,state.map);
   else genMapInto(state, state.mapId, n);
+  if (opts.dunes !== false) settleDunes(state); // off only for recordings from before the dunes had rules (replay.js)
   for (const L of state.lords) state.keepId[L.owner] = placeBuilding(state, 'keep', L.x, L.y, L.owner, { free: true }).id;
   if (opts.humans) { state.humans = opts.humans.slice(); state.me = opts.me; state.quiet = false; state.fires = []; state.purse = {}; for (const o of state.humans) if (o !== PLAYER) state.purse[o] = { res: { ...state.res }, pop: { ...state.pop }, eco: {}, joy: 0, month: 0 }; }
   for (const o of humansOf(state)) asHuman(state, o, () => {
@@ -90,6 +92,11 @@ export function createGame(seed = 1234, opts = {}) {
   });
   state.messages.length = 0; state.events.length = 0;
   return state;
+}
+// The wind lays the dunes round what is already there (dunes.js). Once per battle; a save from before them gets them here too.
+export function settleDunes(state) {
+  const gate = (l) => [l.x + 1, l.y + 5];
+  raiseDunes(state, (a, b) => findPath(state, ...gate(a), ...gate(b), { owner: -1 }), mapDef(state.mapId).roads);
 }
 // ---------- lords and sides ----------
 export const lordCount = (state) => state.lords.length;
@@ -190,6 +197,7 @@ export function canPlace(state, type, x, y, owner = PLAYER) {
       if (def.needs === 'onOre' && !(state.map.ore && state.map.ore[i])) return { ok: false, reason: 'Must stand on an iron ore deposit' };
     }
     else if (t === TERRAIN.ROCK) return { ok: false, reason: 'Cannot build on rock' };
+    else if (duneBody(state.map, i)) return { ok: false, reason: 'Cannot build on a dune' };
     if (def.needs === 'fertile' && t !== TERRAIN.FERTILE) return { ok: false, reason: 'Needs fertile oasis soil' };
     if (def.needs === 'canal' && t === TERRAIN.PALM) return { ok: false, reason: 'Palms in the way' };
     for (const cf of state.fires || [state.campfire]) if (cf && Math.abs(tx - cf.x) <= 1 && Math.abs(ty - cf.y) <= 1) return { ok: false, reason: 'Keep the campfire clear' };
@@ -433,6 +441,7 @@ export const isWalkable = (state, x, y, owner = PLAYER) => tileCost(state, Math.
 // A* on the tile grid (8-dir, no corner cutting).
 // opts: owner (default PLAYER); breach (see tileCost); building: goal = any walkable tile touching that building's footprint;
 //       adjacent: goal = any tile within 1 of (tx,ty). Without those, goal = tile (tx,ty) itself.
+//       gait: who walks (dunes.js GAITS, default 0 = on foot): climbing a dune costs him the time it takes.
 // Returns array of [x+0.5, y+0.5] points excluding the start tile ([] if already there), or null if unreachable.
 const _g = new Float32Array(MAP_W * MAP_H), _from = new Int32Array(MAP_W * MAP_H), _stamp = new Uint32Array(MAP_W * MAP_H), _closed = new Uint32Array(MAP_W * MAP_H);
 let _run = 0;
@@ -465,7 +474,7 @@ function pop(){
   return first;
 }
 export function findPath(state, sx, sy, tx, ty, opts = {}) {
-  const owner = opts.owner ?? PLAYER, breach = !!opts.breach, b = opts.building, climb = !!opts.climb;
+  const owner = opts.owner ?? PLAYER, breach = !!opts.breach, b = opts.building, climb = !!opts.climb, dune = state.map.dune, gait = opts.gait || 0;
   sx = Math.floor(sx); sy = Math.floor(sy); tx = Math.floor(tx); ty = Math.floor(ty);
   if (!inBounds(sx, sy) || !inBounds(tx, ty)) return null;
   let x0 = tx, y0 = ty, x1 = tx, y1 = ty;
@@ -495,7 +504,7 @@ export function findPath(state, sx, sy, tx, ty, opts = {}) {
       if (!walk45 && dx && dy && (!tileCost(state, cx + dx, cy, owner, breach, climb) || !tileCost(state, cx, cy + dy, owner, breach, climb))) continue;
       if (climb && !walk45 && (!canClimb(state, cx, cy, nx, ny, owner) || (dx && dy && (!canClimb(state, cx, cy, cx + dx, cy, owner) || !canClimb(state, cx, cy, cx, cy + dy, owner))))) continue;
       const ni = idx(nx, ny); if (_closed[ni] === _run) continue;
-      const g = _g[ci] + c * travelCost * (dx && dy ? 1.414 : 1);
+      const run = dx && dy ? 1.414 : 1, g = _g[ci] + c * travelCost * run * (dune ? duneCost(dune, ci, ni, run, gait) : 1);
       if (_stamp[ni] !== _run || g < _g[ni]) { _g[ni] = g; _from[ni] = ci; _stamp[ni] = _run; push(g + hx(nx, ny), ni); }
     }
   }

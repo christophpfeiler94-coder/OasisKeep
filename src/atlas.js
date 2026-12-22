@@ -1,6 +1,7 @@
 import { BUILDINGS, MAP_W, MAP_H, PLAYER, TERRAIN, UNITS, TREBUCHET } from './defs.js';
 import { ally, foe, inBounds, idx } from './core.js';
 import { IRR } from './irrigation.js';
+import { duneBody } from './dunes.js';
 import { WATER_NEED, DEPOTS, housing } from './water.js';
 import { keepRange, unitRange } from './military.js';
 
@@ -14,6 +15,15 @@ export const LAYERS={
 };
 export const terrainColors=['#d9b77f','#869f55','#398d9b','#857b69','#38754b'];
 export const oreColor='#945235';
+// A tile on the small maps. Dunes are hill-shaded, lit from the upper left: a pale windward slope and a dark slip face.
+const sandRGB=[217,183,127];
+export function tileColor(map,i) {
+  if(map.ore?.[i])return oreColor;
+  const d=map.dune;
+  if(!d||d.h[i]<6||map.terrain[i]!==TERRAIN.SAND)return terrainColors[map.terrain[i]]||terrainColors[0];
+  const light=Math.max(.52,Math.min(1.16,.93+(d.gx[i]+d.gy[i])/64*.75));
+  return `rgb(${sandRGB.map(c=>Math.round(Math.min(255,c*light))).join()})`;
+}
 export function tacticalField(s,key,owner=PLAYER) {
   const N=MAP_W*MAP_H, field=new Uint8Array(N);
   const layer=LAYERS[key];
@@ -46,7 +56,7 @@ export function tacticalField(s,key,owner=PLAYER) {
     for (const b of s.buildings.values()) if (b.type==='canal' && b.wet) {
       for(let y=b.y-r;y<=b.y+r;y++) for(let x=b.x-r;x<=b.x+r;x++) {
         const i=idx(x,y);
-        if (!inBounds(x,y) || s.map.terrain[i]!==TERRAIN.SAND) continue;
+        if (!inBounds(x,y) || s.map.terrain[i]!==TERRAIN.SAND || duneBody(s.map,i)) continue;
         const site=s.buildings.get(s.map.occ[i]);
         if (!site || site.type==='canal' || BUILDINGS[site.type].passable) field[i]=2;
       }

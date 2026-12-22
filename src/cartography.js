@@ -1,6 +1,7 @@
 // A chart is a finite grid of terrain symbols and up to four keep corners.
 // No URLs, markup, executable rules or per-tile objects cross this boundary.
 import { MAP_W as W, MAP_H as H, TERRAIN as T } from './defs.js';
+import { RISE } from './dunes.js';
 
 export const ORE=5, TOOLS=['Sand','Soil','Water','Stone','Palms','Iron','Raise','Lower','Level'];
 export const CHART_BYTES=48*1024;
@@ -18,6 +19,16 @@ export function chartOf(s,name,seed) {
   d.tiles.set(s.map.terrain);
   if(s.map.rise)d.rise.set(s.map.rise);
   for(let i=0;i<CELLS;i++) if(s.map.ore[i])d.tiles[i]=ORE;
+  return d;
+}
+// Opening a battlefield in the workshop: its dunes become raised sand there, to repaint, lower or level.
+export function traceDunes(d,map){
+  if(map.dune)for(let i=0;i<CELLS;i++){
+    const h=map.dune.h[i]/64;
+    if(h<.2||d.tiles[i]!==T.SAND||protectedSite(d,i%W,Math.floor(i/W)))continue;
+    let r=1;while(r<15&&RISE[r]<h)r++;
+    d.rise[i]=Math.max(d.rise[i],r);
+  }
   return d;
 }
 export function copyChart(d){

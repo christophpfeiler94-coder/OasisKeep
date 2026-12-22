@@ -3,6 +3,9 @@ import { readZip } from './zip.js';
 import { MAP_W, MAP_H, BUILDINGS, UNITS } from './defs.js';
 import { readRules } from './mods.js';
 import { validQueue } from './waypoints.js';
+import { validDunes } from './dunes.js';
+import { settleDunes } from './core.js';
+import { logOrder } from './journal.js';
 // The state is plain data (objects, arrays, Maps, Sets and typed arrays), so it is encoded generically: an object
 // met twice (state.ai is also state.ais[1]) is written once and referenced, typed arrays go as base64, and the whole
 // thing is gzipped. Slots: 'auto' (written by the game every few minutes and when the tab is hidden) and three of the
@@ -206,9 +209,11 @@ async function unpack(data, meta) {
         typeof item[key]!=='string'||!Object.hasOwn(catalog,item[key]))invalid();
     }
   }
-  if(!validQueue(state))invalid();
+  if(!validQueue(state)||!validDunes(state.map))invalid();
   if(state.mod)state.mod=readRules(state.mod);
   state.events = [];
+  // A battle from before the dunes: the wind raises them now, round every building that stands. The journal notes when.
+  if(!state.map.dune&&!state.over){logOrder(state,0,['dunes']);settleDunes(state);}
   // Preserve navVersion. A synthetic change here makes troops retry blocked
   // routes, changing outcomes after a load. Renderer.reset invalidates caches.
   const info={...(meta||o.meta||{})};

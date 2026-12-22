@@ -14,7 +14,7 @@ try{
   await page.evaluate(async()=>{
     const {app}=window,s=app.state,R=app.R;const {TERRAIN}=await import('./src/defs.js');
     window.core=await import('./src/core.js');app.start();
-    s.map.terrain.fill(TERRAIN.SAND);s.map.trees.fill(0);s.map.ore.fill(0);delete s.map.rise;s.units.clear();s.navVersion++;s.mapVersion++;s.time=30;s.fires=[];
+    s.map.terrain.fill(TERRAIN.SAND);s.map.trees.fill(0);s.map.ore.fill(0);delete s.map.rise;delete s.map.dune;s.units.clear();s.navVersion++;s.mapVersion++;s.time=30;s.fires=[];
     R.setProfile('High');R.setResolution('native');R.setShadows('on');
     window.put=(kind,own,x,y,dir,o={})=>{const u=core.spawnUnit(s,kind,own,x,y);Object.assign(u,{dir,ord:0,hx:x,hy:y},o);return u;};
     window.shot=(x,z,d,yaw,pitch)=>{Object.assign(R.cam,{x,y:z,dist:d,yaw,pitch});R.frame(s,.0001,0);R.frame(s,.0001,0);};

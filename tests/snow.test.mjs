@@ -30,7 +30,7 @@ test('a snow front slows food loss and never combines a rainstorm with snowfall'
   assert.ok(s.rainUntil>s.time);
 });
 test('precipitation stops at occupied roofs and grades, clearing when a roof is removed',()=>{
-  const s=newGame(25),N=MAP_W*MAP_H,field=new Uint8Array(N);
+  const s=newGame(25,'normal',{dunes:false}),N=MAP_W*MAP_H,field=new Uint8Array(N);
   s.map.terrain.fill(TERRAIN.SAND);s.map.rise=new Uint8Array(N).fill(15);
   const keep=s.buildings.get(s.keepId[0]);
   const heights={keep:3.1};

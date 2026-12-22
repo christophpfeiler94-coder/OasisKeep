@@ -20,7 +20,7 @@ try{
   const info=await page.evaluate(async ([man,own])=>{
     const {app}=window,s=app.state,R=app.R;const {TERRAIN,MAP_W,MAP_H}=await import('./src/defs.js');
     const core=await import('./src/core.js'),{WORK_SPOTS}=await import('./src/economy.js');app.start();
-    s.units.clear();s.buildings.clear();s.map.occ.fill(0);s.map.terrain.fill(TERRAIN.SAND);s.map.trees.fill(0);s.map.ore.fill(0);delete s.map.rise;
+    s.units.clear();s.buildings.clear();s.map.occ.fill(0);s.map.terrain.fill(TERRAIN.SAND);s.map.trees.fill(0);s.map.ore.fill(0);delete s.map.rise;delete s.map.dune;
     for(let y=51;y<74;y++)for(let x=40;x<82;x++)s.map.terrain[y*MAP_W+x]=TERRAIN.WATER;
     s.navVersion++;s.mapVersion++;s.time=30;s.fires=[];
     const b=core.placeBuilding(s,'fishinghut',60,50,+own,{free:true});b.raisedAt=null;b.works=1;

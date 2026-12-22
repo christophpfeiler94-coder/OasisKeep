@@ -2,6 +2,7 @@
 // and ground to diffuse surface samples, bake visibility between them and
 // probes, then transport sunlight and local emission through those links.
 // This approximation has no knowledge of the interiors under a roof.
+import { sandHeight } from './elevation.js';
 import { MAP_W as W, MAP_H as H, TERRAIN } from './defs.js';
 const N=W*H,COUNT=4*N,DIRS=12;
 export const PROBE_STEP=1.25, PROBE_BASE=.18;
@@ -22,7 +23,7 @@ export function surfaces(s,heights={}) {
     if(t[i]===TERRAIN.ROCK)z[i]=.64;
     else if(t[i]===TERRAIN.PALM)z[i]=.78; // open canopy
     else if(t[i]===TERRAIN.FERTILE)z[i]=.026;
-    else z[i]=(s.map.rise?.[i]||0)*.14;
+    else z[i]=sandHeight(s.map,i);
   }
   for(const b of s.buildings.values()) {
     if(b.type==='road'||b.type==='canal'||b.type==='pitch'||b.type==='killingpit')continue;

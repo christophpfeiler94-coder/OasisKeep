@@ -10,6 +10,7 @@ import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, MONTH_SECONDS, 
 import { FEAR, DESERT, storming } from './realm.js';
 import { updateIrrigation, greenDesert, IRR } from './irrigation.js';
 const AIOF = (state) => (state.ais && state.ais[OWN]) || null; // the AI lord whose worker is being stepped
+import { duneSpeed } from './dunes.js';
 import { rand, idx, findPath, moveAlong, spawnUnit, pushMsg, emit, setTerrain, tileCost, freeTileNear, trunkAt, storeCap, storeUsed, rlvl, humansOf, isHuman, asHuman, alive } from './core.js';
 
 // ---------------------------------------------------------------- tunables
@@ -213,7 +214,7 @@ function travel(state, u, dt, tx, ty, opts) {
     const tile = state.map.occ[(u.y | 0) * MAP_W + (u.x | 0)];
     const paving = tile && state.buildings.get(tile);
     const pace = paving?.type === 'road' && paving.road && paving.owner === OWN ? SPEED * 1.35 : SPEED;
-    if (moveAlong(u, dt, pace)) { u.arrived = true; return 1; }
+    if (moveAlong(u, dt, p && state.map.dune ? pace * duneSpeed(state.map, u.x, u.y, p[0] - u.x, p[1] - u.y, 0) : pace)) { u.arrived = true; return 1; }
     return 0;
   }
   if (!u.inside && !tileCost(state, Math.floor(u.x), Math.floor(u.y), OWN)) { // stuck on a blocked tile (a building went up on his doorstep): step off it

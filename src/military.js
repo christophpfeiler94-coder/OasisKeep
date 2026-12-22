@@ -1,6 +1,7 @@
 import { launchDelay } from './engines.js';
 import { advanceOrders, dropOrders } from './waypoints.js';
 import { components } from './planning.js';
+import { gaitOf, duneSpeed, acrossDune, onCrest, DUNE } from './dunes.js';
 import { plannedPath as findPath, anticipate, preparedComponents } from './planner.js';
 import { readySite } from './civilizations.js';
 import { sap, stepSiege, tendEngine, consumeRound } from './siege.js';
@@ -46,6 +47,9 @@ const walk = (state, x, y, owner, climb = true) => tileCost(state, x, y, owner, 
 // soldiers use stairs and wall-walks; siege engines stay on the ground
 const climbs = (u) => !UNITS[u.kind].siege && !UNITS[u.kind].mounted; // riders stay on the ground: no stairs, towers or walls on horseback
 // may unit u move from tile (ax,ay) into tile (bx,by)?
+// how he takes a dune (dunes.js GAITS); always 0 on a map without them, so old recordings share routes as they did
+const gait = (state, u) => (state.map.dune ? gaitOf(u.kind) : 0);
+const sandPace = (state, u, dx, dy) => (state.map.dune && !u.tw && !u.wl ? duneSpeed(state.map, u.x, u.y, dx, dy, gaitOf(u.kind)) : 1);
 const passStep = (state, u, ax, ay, bx, by) => { const c = climbs(u); return walk(state, bx, by, u.owner, c) && (!c || canClimb(state, ax, ay, bx, by, u.owner)); };
 
 export function ensureMilReady(state) { return ensureMil(state); }
@@ -164,7 +168,7 @@ function nearestEnemy(state, u, R, soldiers, melee, leash) {
 function stepToward(state, u, gx, gy, step) {
   const dx = gx - u.x, dy = gy - u.y, d = hypot(dx, dy);
   if (d < 1e-4) return true;
-  const s = Math.min(step, d), nx = u.x + dx / d * s, ny = u.y + dy / d * s;
+  const s = Math.min(step * sandPace(state, u, dx, dy), d), nx = u.x + dx / d * s, ny = u.y + dy / d * s;
   const cx = Math.floor(u.x), cy = Math.floor(u.y), tx = Math.floor(nx), ty = Math.floor(ny);
   u.dir = atan2(dy, dx); u.anim = 'walk';
   const free = !walk(state, cx, cy, u.owner, climbs(u)); // standing inside something: allowed to walk out
@@ -195,7 +199,7 @@ function lineClear(state, u, x0, y0, x1, y1) {
 // follow u.path with per-waypoint walkability validation. 0 moving, 1 arrived, -1 blocked (path dropped)
 function follow(state, u, dt, speed) {
   if (!u.path || u.pathI >= u.path.length) { u.path = null; return 1; }
-  let left = speed * dt;
+  const to = u.path[u.pathI]; let left = speed * dt * sandPace(state, u, to[0] - u.x, to[1] - u.y);
   while (left > 0 && u.pathI < u.path.length) {
     const p = u.path[u.pathI];
     if (!walk(state, Math.floor(p[0]), Math.floor(p[1]), u.owner, climbs(u))) { u.path = null; return -1; }
@@ -230,18 +234,18 @@ function goTo(state, mil, u, dt, gx, gy, key, adjacent, speed) {
   if (d < 0.12) return 1;
   if (state.time >= u.dirT) {
     u.dirT = state.time + 0.5;
-    u.direct = lineClear(state, u, u.x, u.y, gx, gy);
+    u.direct = lineClear(state, u, u.x, u.y, gx, gy) && (d < 2 || !acrossDune(state.map, u.x, u.y, gx, gy)); // over a dune: let the pathfinder weigh the way round
     if (u.direct) u.path = null;
   }
   if (!u.path) {
     if (u.direct) { if (stepToward(state, u, gx, gy, speed * dt)) return 0; u.direct = false; }
     if (!canReachTile(state, u.owner, u.x, u.y, gx, gy, adjacent, climbs(u))) return -1;
     if (mil.budget <= 0 || state.time < u.repT) {
-      if (state.time + .2 >= u.repT) anticipate(state,u.x,u.y,gx,gy,{owner:u.owner,adjacent,climb:climbs(u)});
+      if (state.time + .2 >= u.repT) anticipate(state,u.x,u.y,gx,gy,{owner:u.owner,adjacent,climb:climbs(u),gait:gait(state,u)});
       return 0;
     }
     mil.budget--; u.repT = state.time + 0.6 + (u.id % 5) * 0.05;
-    const p = findPath(state, u.x, u.y, gx, gy, { owner: u.owner, adjacent, climb: climbs(u) });
+    const p = findPath(state, u.x, u.y, gx, gy, { owner: u.owner, adjacent, climb: climbs(u), gait: gait(state, u) });
     if (!p || !p.length) return -1;
     u.path = p; u.pathI = 0; u.pgx = gx; u.pgy = gy;
   }
@@ -255,21 +259,21 @@ function goTo(state, mil, u, dt, gx, gy, key, adjacent, speed) {
 // Returns {path, blk} (blk = id of first hostile building in the way when no open path exists), {fail:true}, or null (budget spent, retry).
 function getRoute(state, mil, u, b) {
   if (mil.routeNav !== state.navVersion) { mil.routes.clear(); mil.routeNav = state.navVersion; }
-  const key = (u.owner * 100000 + b.id) * 4096 + (climbs(u) ? 2048 : 0) + ((u.x / 3) | 0) + ((u.y / 3) | 0) * 43; // 43 x 43 cells of 3 tiles on the 128-tile map; climbers and engines route differently
+  const key = ((u.owner * 100000 + b.id) * 4 + gait(state, u)) * 4096 + (climbs(u) ? 2048 : 0) + ((u.x / 3) | 0) + ((u.y / 3) | 0) * 43; // 43 x 43 cells of 3 tiles on the 128-tile map; climbers and engines route differently
   let r = mil.routes.get(key); if (r) return r;
   if (mil.budget <= 0) {
-    anticipate(state,u.x,u.y,0,0,{owner:u.owner,building:b,climb:climbs(u)});
+    anticipate(state,u.x,u.y,0,0,{owner:u.owner,building:b,climb:climbs(u),gait:gait(state,u)});
     return null;
   }
   mil.budget--;
-  r = computeRoute(state, u.owner, u.x, u.y, b, climbs(u));
+  r = computeRoute(state, u.owner, u.x, u.y, b, climbs(u), gait(state, u));
   mil.routes.set(key, r);
   return r;
 }
-function computeRoute(state, owner, x, y, b, climb = false) {
-  let path = canReachBuilding(state, owner, x, y, b) ? findPath(state, x, y, 0, 0, { owner, building: b, climb }) : null;
+function computeRoute(state, owner, x, y, b, climb = false, gait = 0) {
+  let path = canReachBuilding(state, owner, x, y, b) ? findPath(state, x, y, 0, 0, { owner, building: b, climb, gait }) : null;
   if (path) return { path, blk: 0 };
-  const bp = findPath(state, x, y, 0, 0, { owner, building: b, breach: true, climb });
+  const bp = findPath(state, x, y, 0, 0, { owner, building: b, breach: true, climb, gait });
   if (!bp) return { fail: true };
   for (let i = 0; i < bp.length; i++) {
     const tx = Math.floor(bp[i][0]), ty = Math.floor(bp[i][1]);
@@ -357,6 +361,7 @@ export function unitRange(state, u, def) {
     if(u.regiment==='timurid' && u.aimTime>=1)r+=.75;
     if(readySite(state,u.owner,'ulughbeg'))r+=.5;
   }
+  if(def.ranged && !def.siege && !u.tw && !u.wl && onCrest(state.map,u.x,u.y))r+=DUNE.range; // high ground
   return def.ranged && !def.siege && storming(state) ? Math.max(2,r*DESERT.stormRange) : r;
 }
 function unitRange0(state, u, def) { return def.range + (def.ranged && !def.siege && onHigh(state, u) && monumentOf(state, u.owner, 'kalyan') ? MONUMENTS.kalyan.highRange : 0) + (def.ranged && !def.siege ? RESEARCH.astronomy.per * rlvl(state, u.owner, 'astronomy') : 0) + (def.ranged && !def.siege ? (onTower(state, u) ? (state.buildings.get(u.tw).type === 'watchtower' ? WATCHTOWER_RANGE_BONUS : TOWER_RANGE_BONUS) : onWall(state, u) ? WALL_RANGE_BONUS : 0) : 0); }

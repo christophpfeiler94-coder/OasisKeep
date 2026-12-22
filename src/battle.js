@@ -36,6 +36,7 @@ export function checksum(s){
     put(m.phase);put(m.kills);put(m.razed);put(m.stars);
     for(const k of Object.keys(m.done).sort())label(k);
   }
+  if(s.map.dune)put(s.map.dune.key);
   if(s.humans)put(!!s.over);else label(s.over);
   return h>>>0;
 }

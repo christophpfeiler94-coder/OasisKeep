@@ -56,6 +56,7 @@ const RUN = {
   levy(s, group, n) { return town.setLevy(s, group, n); },
   develop(s, id) { return town.develop(s, house(s, id)); },
   merchant(s, turn) { return town.merchantDeal(s, turn); },
+  dunes(s) { core.settleDunes(s); }, // only in a journal: a save from before the dunes was opened here (save.js)
   tax(s, n) { eco.setTax(s, n); }, rations(s, n) { eco.setRations(s, n); },
   trade(s, r, n) { return eco.trade(s, r, n); },
   study(s, id, k) { const b = house(s, id); return b && has(RES, k) ? res.startResearch(s, b, k, PLAYER) : null; },

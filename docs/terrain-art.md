@@ -81,3 +81,9 @@ A worker builds 64 slices of a small Phillips wave spectrum with a two-dimension
 To rebuild the diffuse sky probes after changing the panoramas, run `node tools/bake-sky.mjs ../textures` with the original 4K HDR files. The generated spherical harmonics live in `assets/materials/sky-sh.js`.
 
 The observatory's specular probe uses the same two HDR inputs. Run `node tools/bake-reflections.mjs ../textures` to rebuild `assets/materials/sky-gloss.webp`. Seven GGX convolutions are stored in octahedral coordinates for each sky with a one-pixel apron for bilinear filtering. The loader decodes the square-root radiance, blends adjacent roughness levels and rotates each sky with the sun or stars. It leaves diffuse lighting to the spherical harmonics. The lower hemisphere is an approximation of sand or moonlit ground.
+
+## Dunes
+
+`src/dunes.js` describes the dunes of a map as crest lines across one prevailing wind, for the rules and the picture alike (see [the rules](rules.md#dunes)). `src/render-dunes.js` turns each crest line into its own strip of mesh, with vertices on the crest and separate normals for the windward slope and the slip face. The whole map takes 45,000 to 71,000 triangles in at most nine draw calls. The sand is the ground's own shader, so a dune's foot has no seam. It adds large wind ripples that fade out before they could shimmer, a smooth slip face with slide marks and coarser sand at its foot. The ripples of the flat desert follow the same wind.
+
+Sand smoking off the tall crests is one more transparent mesh. It is hidden on Low, at wide zoom, in rain and snow, and when weather effects are off. `node tools/shot-dunes.mjs` photographs the dunes in the real renderer.

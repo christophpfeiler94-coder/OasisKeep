@@ -1,7 +1,7 @@
 import { HOUSES, houseOf, regimentOf } from './civilizations.js';
 import { INFRASTRUCTURE, STUDIES } from '../assets/icons/civic.js';
 import { createMap } from './ui-map.js';
-import { terrainColors as MCOL, oreColor as ORE_COL } from './atlas.js';
+import { tileColor } from './atlas.js';
 import { rulesEditor } from './ui-mods.js';
 import { embassy } from './ui-diplomacy.js';
 import { townPanels, branches, trend } from './ui-town.js';
@@ -944,10 +944,10 @@ export function createUI(app) {
     drawPreview();
   }
   function drawPreview() { // the chosen map from above, with each lord's keep
-    const c = $('mapPrev'); if (!c) return; const g = c.getContext('2d'), s = S(), t = s.map.terrain, k = c.width / MAP_W;
+    const c = $('mapPrev'); if (!c) return; const g = c.getContext('2d'), s = S(), k = c.width / MAP_W;
     $('landSeed').value=app.seed;
     if(s.mapId==='frontier')$('mapNote').textContent=s.mapName+' · Change the seed for another landscape.';
-    for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) { g.fillStyle = s.map.ore && s.map.ore[y * MAP_W + x] ? ORE_COL : MCOL[t[y * MAP_W + x]] || MCOL[0]; g.fillRect(x * k, y * k, k + 0.5, k + 0.5); }
+    for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) { g.fillStyle = tileColor(s.map, y * MAP_W + x); g.fillRect(x * k, y * k, k + 0.5, k + 0.5); }
     for (const L of s.lords) { g.fillStyle = lordColor(s, L.owner); g.strokeStyle = '#1a1208'; g.lineWidth = k; g.beginPath(); g.arc((L.x + 1.5) * k, (L.y + 1.5) * k, 3.2*k, 0, 6.283); g.fill(); g.stroke(); }
   }
   // How to Play in tabs
