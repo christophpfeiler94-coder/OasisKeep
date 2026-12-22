@@ -153,7 +153,8 @@ export function createTerrain(scene) {
   const ripplePhase=downwind.mul(24.6).add(sin(crosswind.mul(4.5)).mul(.73))
     .add(sin(crosswind.mul(1.2).add(downwind.mul(.4))).mul(2.4)).add(ridge.r.mul(4.1));
   const fine=smoothstep(.016,.073,max(length(dFdx(p)),length(dFdy(p)))).oneMinus().mul(uDetail);
-  const windward=smoothstep(.25,.78,ridge.r).mul(fine);
+  // Wind ripples need loose sand: none where grass holds it, stones armour it or feet have packed it.
+  const windward=smoothstep(.25,.78,ridge.r).mul(fine).mul(trodden.mul(.9).oneMinus()).mul(dry.mul(.6).oneMinus()).mul(smoothstep(.2,.8,lie.g).mul(.7).oneMinus());
   const ripple=sin(ripplePhase).mul(.73).add(sin(ripplePhase.mul(2)).mul(.27)).mul(windward);
   const pattern=terrainPattern(p);
   const layer=Fn(()=>{
@@ -192,11 +193,12 @@ export function createTerrain(scene) {
     c.assign(mix(c,shingle.mul(vec3(1.02,.78,.58)),loose.mul(bed).mul(.72)));
     const stain=smoothstep(-1.7,.5,rusty);
     c.assign(mix(c,vec3(.235,.082,.043).mul(chip.mul(1.4).add(.62)),stain.mul(n2.mul(.5).add(.42)).mul(.86)));
-    c.assign(mix(c,packed.mul(vec3(.93,.90,.86)),trodden.mul(.74)));
+    c.assign(mix(c,packed.mul(vec3(.76,.70,.64)),trodden.mul(.7)));
     return c;
   }
   // The meadow: deep green by the water, yellowing toward the sand, with patches of its own.
   const meadowTone=mix(vec3(1.42,1.13,.80),vec3(.86,1.0,.86),smoothstep(.12,.92,lie.a.mul(.8).add(smoothstep(-.2,3.4,green).mul(.42)).add(n.sub(.5).mul(.3))));
+  const bedrock=mix(vec3(1.08,.93,.76),vec3(.66,.31,.21),smoothstep(-.9,.35,rusty).mul(n2.mul(.4).add(.62)));   // warm like its boulders, red over iron
   const pan=mix(n1,n2,.29).mul(.65).add(nm.mul(.18)).add(detail.r.mul(.17));
   const pooling=groundWetness.mul(.46).add(.17).add(A.b.max(B.r).mul(.12))
     .sub(ridge.r.mul(sandW).mul(.26)).sub(pan);
@@ -221,7 +223,7 @@ export function createTerrain(scene) {
     c.assign(dressed(c,shingle,packed));
     for(const [key,e] of coats)If(e.greaterThan(.001),()=>{
       const coat=mixed(key,relief);
-      c.assign(mix(c,key==='grass'?coat.mul(meadowTone):coat,e));
+      c.assign(mix(c,key==='grass'?coat.mul(meadowTone):key==='rock'?coat.mul(bedrock):coat,e));
     });
     c.assign(snowTint(c,powder,detail.r));
     c.mulAssign(float(1).sub(trace.x.mul(powder.mul(.108).add(.18))).add(trace.y.mul(.087)));
@@ -266,7 +268,7 @@ export function createTerrain(scene) {
     const drift=n2.sub(.5).mul(.028);
     const tap=key=>T[key].sample(p.div(uvScale[key]).add(drift)).rgb;
     const c=dressed(tap('sand').mul(region).mul(ridge.r.mul(.19).add(.92)),shingle,packed);
-    for(const [key,e] of coats)c.assign(mix(c,key==='grass'?tap(key).mul(meadowTone):tap(key),e));
+    for(const [key,e] of coats)c.assign(mix(c,key==='grass'?tap(key).mul(meadowTone):key==='rock'?tap(key).mul(bedrock):tap(key),e));
     const mud=mix(c.mul(.64),shingle.mul(.79),smoothstep(-.21,.06,B.a.sub(.5).mul(8)));
     c.assign(mix(c,mud,damp));
     const frost=snowDrift(n,ridge.r,n2,B.r,damp.max(landW.oneMinus()));
@@ -359,12 +361,14 @@ export function createTerrain(scene) {
     pts.push({ ...pts[0] }); // close the ring (its own vertex, so the texture runs on without a seam)
     const total = pts.length - 1, reps = Math.round(total * step / (drop * 1.4)); // texture repeats along the ring: one repeat about 1.4x the drop wide
     const nz = (s, k) => Math.sin(s * 0.37 + k) * 0.5 + Math.sin(s * 0.13 + k * 2.1) * 0.35 + Math.sin(s * 1.1 + k * 0.7) * 0.15; // smooth noise along the ring
+    // the plateau's lip: broken ledges of bare rock, so the land ends as a crag and not as a ruled line
+    const lip = (s) => { const a = nz(s * 2.7, 2.2), b = nz(s * 7.9, 5.1); return .06 + .34 * Math.max(0, .45 + a) + .2 * Math.max(0, b); };
     const pos = [], uv = [], idx = [];
     for (let j = 0; j <= total; j++) {
       const p = pts[j], s = (j % total) * step;
       for (let k = 0; k <= R + 1; k++) {
-        const t = Math.min(k / R, 1), sink = k > R ? 0.6 : 0; // one extra row sinks under the landscape so no gap shows
-        const out = t === 0 ? 0 : (0.15 + 4.2 * Math.pow(t, 2.2)) * (1 + 0.4 * nz(s, 1.3)) + 0.3 * nz(s * 3.1, 4.2) * Math.sin(t * Math.PI); // steep at the top, a scree apron at the foot
+        const t = k < 2 ? k * .012 : Math.min((k - 1) / (R - 1), 1), sink = k > R ? 0.6 : 0; // one extra row sinks under the landscape so no gap shows
+        const out = t === 0 ? 0 : k === 1 ? lip(s) : lip(s) + (0.15 + 4.2 * Math.pow(t, 2.2)) * (1 + 0.4 * nz(s, 1.3)) + 0.3 * nz(s * 3.1, 4.2) * Math.sin(t * Math.PI); // steep at the top, a scree apron at the foot
         pos.push(p.x + p.nx * out, -drop * t - sink + (t > 0 && t < 1 ? 0.12 * nz(s * 2.3, 7.7) : 0), p.z + p.nz * out);
         uv.push((j / total) * reps, 1 - t);
       }
@@ -388,7 +392,13 @@ export function createTerrain(scene) {
           // the painting is low-resolution up close: the sand grain and dune swells of the plateau run over it, so the
           // land just past the cliffs isn't a smear
           dioMat.colorNode = Fn(() => {
-            const p = positionWorld.xz, c = texture(gt).rgb.toVar();
+            const p = positionWorld.xz, painting = texture(gt), away = length(positionWorld.sub(cameraPosition));
+            // Close by, a painting is a smear with giant palms in it. Keep only its broad colours there and lay real sand, scree
+            // and gullies over them; the drawn canyons and oases come out with distance, where they hold up.
+            const broad = painting.bias(4.6).rgb, stoneShare = smoothstep(.36, .62, tNoise.sample(p.mul(.0031)).r.mul(.6).add(broad.r.sub(broad.g).mul(1.6)));
+            const grainOf = (key, k) => { const t = T[key].sample(p.mul(k)), m = T[key].sample(p.mul(k)).level(8); return dot(t.rgb, vec3(.33)).div(dot(m.rgb, vec3(.33)).max(.02)); };
+            const grit = mix(grainOf('sand', .131), grainOf('rock', .17), stoneShare).mul(tNoise.sample(p.mul(.0083)).g.mul(.34).add(.83));
+            const c = mix(mix(broad, vec3(.60, .375, .185), .35).mul(grit), painting.rgb, smoothstep(34, 95, away)).toVar();
             const R = mat2(0.8, -0.6, 0.6, 0.8), SUN = vec2(26.0 / 44.0, -16.0 / 44.0);
             const du = tDune.sample(vec2(p.x.mul(0.022).add(p.y.mul(0.004)), p.y.mul(0.046).sub(p.x.mul(0.003))));
             c.mulAssign(du.r.mul(0.12).add(0.94).mul(dot(du.gb.sub(0.5).mul(vec2(1.0, 2.1)), SUN).mul(0.16).add(1)));
@@ -402,7 +412,7 @@ export function createTerrain(scene) {
           })();
           dioMat.needsUpdate = true;
         }
-        if (ct) { ct.colorSpace = THREE.SRGBColorSpace; ct.wrapS = THREE.RepeatWrapping; ct.anisotropy = 8; cliffMat.colorNode = texture(ct); cliffMat.color.set(0xffffff); cliffMat.needsUpdate = true; }
+        if (ct) { ct.colorSpace = THREE.SRGBColorSpace; ct.wrapS = THREE.RepeatWrapping; ct.anisotropy = 8; cliffMat.colorNode = Fn(() => { const c = texture(ct).rgb; return vec4(mix(vec3(dot(c, vec3(.35, .5, .15))), c, .62).mul(vec3(.93, .84, .74)), 1); })(); cliffMat.color.set(0xffffff); cliffMat.needsUpdate = true; }
       });
     }).catch((e) => console.warn('diorama failed', e));
   }

@@ -26,8 +26,8 @@ const lit = new Set(['market','hovel','keep','barracks','chapel','chaikhana','ba
   'observatory','cathedral','bazaar','kalyan','shahizinda','madrasa','mercpost','stables','reservoir','barracks']);
 const greens = new Set(['palm','palm2','palmcluster','shrub','shrub2','reeds','cattails','grass','drygrass','grassstrip','scrubpatch','teafield','clover']);
 // Stone of the land: graded to the ground it stands on. [share of its own hue kept, tint, how much sand lies on it]
-const strata={rock:[.42,[.94,.80,.68],.5],cliff:[.42,[.94,.80,.68],.42],cliff2:[.42,[.94,.80,.68],.42],ironore:[.62,[.80,.60,.54],.3],
-  ruinarch:[.6,[.86,.80,.74],.4],ruinpillar:[.6,[.86,.80,.74],.35],ruinstairs:[.6,[.86,.80,.74],.5],ruinwall:[.6,[.86,.80,.74],.45]};
+const strata={rock:[.42,[.86,.735,.53],.34],cliff:[.42,[.88,.765,.575],.34],cliff2:[.42,[.88,.765,.575],.34],ironore:[.6,[.74,.47,.37],.12],
+  ruinarch:[.75,[.93,.86,.76],.34],ruinpillar:[.75,[.93,.86,.76],.3],ruinstairs:[.75,[.93,.86,.76],.45],ruinwall:[.75,[.93,.86,.76],.4]};
 const sandy=vec3(.60,.375,.185);
 const exposed=new Set(['ironore','rock','cliff','cliff2','ruinarch','ruinpillar','ruinstairs','ruinwall','bridge','palmlog']);
 export function plantMaterial(name, source, geo, tick) {
@@ -42,8 +42,8 @@ export function plantMaterial(name, source, geo, tick) {
       const uneven=sin(p.x.mul(5.3).add(sin(p.z.mul(3.7)).mul(1.4))).mul(sin(p.z.mul(4.9).add(sin(p.x.mul(2.9)).mul(1.3)))).mul(.5).add(.5);
       paint=mix(vec3(mineral),paint,hue).mul(vec3(r,g,b).mul(1.18));
       const ledge=smoothstep(.62,.95,normalWorldGeometry.y).mul(uneven.mul(.7).add(.3)).mul(drifted);
-      const foot=smoothstep(.02,.24,p.y.add(uneven.mul(-.11)).add(.03)).oneMinus();
-      paint=mix(paint,sandy.mul(mineral.mul(.5).add(.78)),ledge.max(foot.mul(.86)));
+      const foot=smoothstep(.01,.15,p.y.add(uneven.mul(-.07)).add(.02)).oneMinus();
+      paint=mix(paint,sandy.mul(mineral.mul(.5).add(.78)),ledge.max(foot.mul(.78)));
     }
     const exposedFace=smoothstep(.03,.25,positionGeometry.y);
     const grain=sin(positionGeometry.x.mul(7).add(positionGeometry.z.mul(11))).mul(.17).add(.5);

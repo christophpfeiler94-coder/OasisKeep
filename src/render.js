@@ -432,6 +432,10 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const r of ruinSites) {
       const c = Math.cos(r.yaw), s = Math.sin(r.yaw);
       for (const [n, dx, dz, yaw, k] of RUINS[r.kind]) { const x = r.x + dx * c + dz * s, z = r.y - dx * s + dz * c; if (free(Math.floor(x), Math.floor(z))) put(n, x, -0.04, z, r.yaw + yaw, k); }
+      for (let k = 0; k < 7; k++) { // what has come down lies round about, half blown over
+        const a = k * 0.9 + r.yaw, d = 0.5 + hash(Math.floor(r.x) + k * 5, Math.floor(r.y) + k) * 2.1, x = r.x + Math.cos(a) * d, z = r.y + Math.sin(a) * d;
+        if (free(Math.floor(x), Math.floor(z))) put('scree', x, 0, z, a * 7, 0.75 + (k % 3) * 0.3);
+      }
     }
     for (const c of cliffSites) { if (!cliffUp(c, occ)) continue; const n = c.h < 0.5 && flora.cliff2 ? 'cliff2' : 'cliff', k = 0.94 + (c.h * 7 % 1) * 0.14; put(n, c.x, -0.12, c.y, c.along + (c.h * 3 % 1 < 0.5 ? Math.PI : 0), k, k * (0.72 + (c.h * 5 % 1) * 0.3), k * 1.45); }
     for (const b of state.buildings.values()) {
@@ -490,8 +494,8 @@ export function createRenderer(canvas,forceWebGL=false) {
       } else if (t[i] === TERRAIN.ROCK && !occ[i] && !covered.has(i)) { // no outcrop prop under a quarry / iron mine
         if (flora && flora.rock) {
           if (flora.orenode && state.map.ore && state.map.ore[i]) { // iron ore deposit: where iron mines go
-            const s = 0.66 + h3 * 0.42, I = flora.orenode; // veins breaking the surface, sunk into the bed of rock round them
-            I.put(I.next(), x + 0.5 + (h2 - 0.5) * 0.4, -0.05 - 0.09 * h1, y + 0.5 + (h1 - 0.5) * 0.4, h1 * 6.283, s, s * (0.5 + h2 * 0.4), s);
+            const s = 0.84 + h3 * 0.36, I = flora.orenode; // veins breaking the surface, sunk into the bed of rock round them
+            I.put(I.next(), x + 0.5 + (h2 - 0.5) * 0.4, -0.04 - 0.05 * h1, y + 0.5 + (h1 - 0.5) * 0.4, h1 * 6.283, s, s * (0.62 + h2 * 0.36), s);
           }
         } else {
           const s = 0.9 + h1 * 0.7;
@@ -623,7 +627,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const flat = { shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, skeleton: 1 }; // too low to cast a shadow worth its cost
       for (const n of [...Object.keys(caps),'acacia','scrubpatch']) {
         const pr=getProp(n);if(!pr)continue;
-        if(pr.grove){flora[n]=new GroveBatch(scene,Inst,pr);if(pr.small)flora[n].tint=[1.34,1.02,.74];} // desert scrub is grey-olive, not garden green
+        if(pr.grove){flora[n]=new GroveBatch(scene,Inst,pr);if(pr.small)flora[n].tint=[2.0,1.3,1.75];} // desert scrub is grey-olive, not garden green
         else flora[n]=new ChunkInst(scene,pr.geo,pr.mat,caps[n]||400,{cast:!flat[n],receive:true});
       }
       const ore = getProp('orenode'); if (ore) flora.orenode = new ChunkInst(scene, ore.geo, ore.mat, 256, { cast: true, receive: true }); // iron ore deposits (state.map.ore)

@@ -13,8 +13,8 @@ export const LAYERS={
   homes:{ label:'Housing', legend:[['#5dc487','Flourishing'],['#edb746','Modest'],['#dc523d','Poor']] },
   war:{ label:'Forces', legend:[['#52a9ea','Friendly force'],['#d34c37','Hostile force'],['#e1b654','Contested']] },
 };
-export const terrainColors=['#d9b77f','#869f55','#398d9b','#857b69','#38754b'];
-export const oreColor='#945235';
+export const terrainColors=['#d9b77f','#869f55','#398d9b','#8f7253','#38754b'];
+export const oreColor='#7d3524';
 // A tile on the small maps. Dunes are hill-shaded, lit from the upper left: a pale windward slope and a dark slip face.
 const sandRGB=[217,183,127];
 export function tileColor(map,i) {

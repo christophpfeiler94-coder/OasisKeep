@@ -24,8 +24,8 @@ export function plantings(map,cover){
       if(ore?.[i])continue;
       // One bed of rock: its blocks lie along the same strike, great ones deep inside, broken ones round the rim.
       const deep=F.rock(x+.5,y+.5),strike=lumps(x/19,y/19,9)*TAU,big=h(1);
-      const s=deep<.75?.5+big*.55:big<.3?.62+h(2)*.25:.95+h(2)*.6;
-      put('rock',s,s*(.55+h(3)*.55),{spread:.55,yaw:strike+(h(4)<.5?0:Math.PI)+(h(5)-.5)*.9,sink:.07+.1*s*h(6)});
+      const s=big<.16?.55+h(2)*.25:deep<.6?.78+big*.5:1.02+h(2)*.62;
+      put('rock',s,s*(.68+h(3)*.62),{spread:.55,yaw:strike+(h(4)<.5?0:Math.PI)+(h(5)-.5)*.9,sink:.03+.06*s*h(6)});
       if(h(7)<(deep<1.3?.55:.18))put('scree',.7+h(8)*.5,.8+h(9)*.5,{spread:.9});
       continue;
     }

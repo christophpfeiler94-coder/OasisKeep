@@ -12,7 +12,7 @@ const V={
   rock:['rock',12,.62,.6,'Daylight'],rockfar:['rock',30,.9,.6,'Daylight'],cliff:['cliff',19,.62,.6,'Daylight'],ore:['ore',9,.62,.6,'Daylight'],orefar:['ore',28,.9,.6,'Daylight'],
   road:['road',13,.75,.6,'Daylight'],wadi:['wadi',15,.75,.6,'Daylight'],open:['open',14,.7,.6,'Daylight'],openfar:['open',44,.9,.6,'Daylight'],
   grove:['grove',12,.6,.6,'Daylight'],ruin:['ruin',10,.6,.6,'Daylight'],border:['border',24,.6,-2.2,'Daylight'],borderlow:['border',14,.4,-2.2,'Sunset'],
-  sunset:['oasis',24,.55,.6,'Sunset'],horizon:['open',16,.24,.6,'Daylight'],town:['keep',22,.8,.6,'Daylight'],townnear:['keep',10,.6,.6,'Daylight'],night:['oasis',22,.8,.6,'Moonlight'],
+  sunset:['oasis',24,.55,.6,'Sunset'],horizon:['open',16,.24,.6,'Daylight'],town:['keep',22,.8,.6,'Daylight'],townnear:['keep',10,.6,.6,'Daylight'],village:['keep',26,.85,.6,'Daylight','houses'],lane:['keep',11,.6,.6,'Daylight','houses'],night:['oasis',22,.8,.6,'Moonlight'],
 };
 const maps=['twin-oases','four-wells','dry-river','canyon','salt-lake','highland-pass','frontier@7','frontier@21','frontier@1234'];
 const spots=['twin-oases:edge','twin-oases:edgefar','salt-lake:shore','dry-river:shore','salt-lake:shorelow','twin-oases:rock','canyon:cliff','highland-pass:rockfar','twin-oases:ore','twin-oases:orefar',
@@ -35,8 +35,9 @@ try{
     const gl=R._dbg.renderer.getContext(),px=new Uint8Array(4),sum={calls:0,tris:0};
     for(const k of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced']){const f=gl[k].bind(gl),at=k.startsWith('drawE')?1:2,many=k.endsWith('d')?(at===1?4:3):0;
       gl[k]=(...a)=>{if(a[0]===gl.TRIANGLES){sum.calls++;sum.tris+=a[at]/3*(many?a[many]:1);}return f(...a);};}
-    window.cost=()=>{const ms=[];for(let i=0;i<7;i++){sum.calls=sum.tris=0;const t=performance.now();R.frame(app.state,.04,.05);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);ms.push(performance.now()-t);}
-      ms.sort((a,b)=>a-b);return {calls:sum.calls,tris:Math.round(sum.tris),ms:Math.round(ms[3])};};
+    // the scene is drawn once per animation frame, so wait for the next one before each measurement
+    window.cost=async()=>{const ms=[];for(let i=0;i<5;i++){await new Promise(requestAnimationFrame);sum.calls=sum.tris=0;const t=performance.now();R.frame(app.state,.04,.05);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);ms.push(performance.now()-t);}
+      ms.sort((a,b)=>a-b);return {calls:sum.calls,tris:Math.round(sum.tris),ms:Math.round(ms[2])};};
     window.minimap=()=>{const c=document.createElement('canvas');c.width=W*4;c.height=H*4;const g=c.getContext('2d'),m=app.state.map;
       for(let i=0;i<W*H;i++){g.fillStyle=tileColor(m,i);g.fillRect(i%W*4,(i/W|0)*4,4,4);}return c.toDataURL().split(',')[1];};
     window.spot=name=>{
@@ -65,11 +66,14 @@ try{
   const {writeFileSync,mkdirSync}=await import('node:fs'),out=E.SHOTS||'.';mkdirSync(out,{recursive:true});
   let map='';
   for(const v of views){
-    const [id,name]=v.split(':'),[where,d,pitch,yaw,light]=V[name],file=`${out}/${E.PREFIX||''}${v.replace(/[:@]/g,'-')}`;
+    const [id,name]=v.split(':'),[where,d,pitch,yaw,light,extra]=V[name],file=`${out}/${E.PREFIX||''}${v.replace(/[:@]/g,'-')}`;
     if(id!==map){map=id;const [m,seed]=id.split('@');
       await page.evaluate(([m,seed])=>{app.setSkirmish({map:m},seed);app.start();app.R.frame(app.state,.04,.05);},[m,+seed||+E.SEED||1234]);await page.waitForTimeout(900);
       if(!E.VIEWS||E.MINIMAP)writeFileSync(`${out}/${E.PREFIX||''}${id.replace('@','-')}-minimap.png`,Buffer.from(await page.evaluate(()=>minimap()),'base64'));}
     const at=E.AT?E.AT.split(',').map(Number):await page.evaluate(n=>spot(n),where);
+    if(extra==='houses')await page.evaluate(()=>{const s=app.state,l=s.lords[0];if(s.shotHouses)return;s.shotHouses=1; // a young town: homes, trades and a farm, each on the first free plot
+      for(const [k,dx,dy] of [['hovel',-6,3],['hovel',-6,6],['hovel',-3,9],['hovel',5,9],['market',7,4],['woodcutter',10,8],['quarry',-10,-2],['wheatfarm',11,-6],['bakery',2,11],['barracks',-11,9],['chapel',-2,-6]])
+        for(let r=0,done=false;r<6&&!done;r++)for(let j=-r;j<=r&&!done;j++)for(let i=-r;i<=r&&!done;i++){const x=l.x+dx+i,y=l.y+dy+j;if(core.canPlace(s,k,x,y,0).ok??core.canPlace(s,k,x,y,0)===true){const b=core.placeBuilding(s,k,x,y,0,{free:true});if(b){b.raisedAt=null;b.works=1;done=true;}}}});
     const a=[...at,d,pitch,yaw,light];
     await page.evaluate(a=>shot(...a),a);await page.waitForTimeout(700);
     const row=await page.evaluate(a=>shot(...a),a);

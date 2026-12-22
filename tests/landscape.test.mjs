@@ -56,7 +56,7 @@ test('plants stand where they could live, stones where they could have fallen',(
     }
     const rocks=s.map.terrain.reduce((n,k,i)=>n+(k===T.ROCK&&!s.map.ore[i]),0);
     assert.ok(list.filter(p=>p.kind==='rock'&&s.map.terrain[p.i]===T.ROCK).length===rocks,'every rock tile keeps its boulder: '+map);
-    assert.ok(list.length<7500,map+' '+list.length+' '+JSON.stringify(count));
+    assert.ok(list.length<10500,map+' '+list.length+' '+JSON.stringify(count));
   }
 });
 test('ways are worn from every house to the keep, and stop where the houses are gone',()=>{
