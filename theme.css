@@ -189,7 +189,14 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .shallow #recruit{max-height:44%}
 .shallow #recruit .niche{width:72px}
 .shallow #recruit .rh .st{display:none}
-@media (prefers-reduced-motion:reduce){#hud *{animation:none!important;transition:none!important}}
+/* Panels, the recruiting tray and full screens open with a short glide. Display toggles restart it by themselves. */
+@keyframes panelIn{from{opacity:0;translate:10px 0}}
+@keyframes trayIn{from{opacity:0;translate:0 10px}}
+@keyframes screenIn{from{opacity:0}}
+#hud #panel{animation:panelIn .16s ease-out}
+#recruit,#combat{animation:trayIn .16s ease-out}
+.screen{animation:screenIn .2s ease-out}
+@media (prefers-reduced-motion:reduce){#hud *,.screen,.screen *,#lord,#lord *,#gate,#gate *,#storm{animation:none!important;transition:none!important}}
 
 /* Skirmish cartography. The painter remains usable with a small viewport. */
 .seedRow,#workshop .landRow,#workshop footer,#workshop header{display:flex;align-items:center;gap:7px;flex-wrap:wrap}

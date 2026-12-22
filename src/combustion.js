@@ -59,3 +59,35 @@ export function plumeSources(s,heights,ground,project,limit){
   }
   return list.sort((a,b)=>b.depth-a.depth);
 }
+
+// A fire takes hold and dies down over a moment, also when it is doused, when the world changes under it or when it only
+// just wins or loses its place in the budget. Remembers what is burning by source; `lead` in, `tail` out, in seconds.
+export function embers(lead=1.1,tail=.8){
+  const known=new Map();
+  let world=null,last=0;
+  return function kindle(list,s,t,project){
+    const fresh=world!==s;
+    if(fresh){known.clear();world=s;}
+    const dt=Math.max(0,Math.min(.25,t-last));last=t;
+    for(const k of known.values())k.live=false;
+    for(const p of list){
+      const key=p.slot?p.id+'/'+p.slot:p.id;
+      let k=known.get(key);
+      if(!k){k={level:fresh||p.id==='camp'?1:.12};known.set(key,k);}
+      k.live=true;k.level=Math.min(1,k.level+dt/lead);
+      k.x=p.x;k.y=p.y;k.z=p.z;k.width=p.width;k.smoke=p.smoke;k.seed=p.seed;k.id=p.id;k.slot=p.slot;k.amount=p.amount;
+      p.amount*=k.level;p.shown=k;
+    }
+    let ghosts=false;
+    for(const [key,k] of known){
+      if(k.live)continue;
+      k.level-=dt/tail;
+      const screen=k.level>0&&k.amount>.05&&list.length<CAPACITY&&project(k.x,k.y,k.z,k.width);
+      if(k.level<=0||!screen){known.delete(key);continue;}
+      list.push({id:k.id,x:k.x,y:k.y,z:k.z,width:k.width,smoke:k.smoke,amount:k.amount*k.level,seed:k.seed,
+        building:null,slot:k.slot,depth:screen.depth,pixels:screen.pixels});
+      ghosts=true;
+    }
+    return ghosts?list.sort((a,b)=>b.depth-a.depth):list;
+  };
+}

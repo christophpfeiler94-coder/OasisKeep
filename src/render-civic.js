@@ -5,17 +5,17 @@ import { construction } from './street-life.js';
 import { masonryMaterial } from './building-detail.js';
 import { shelterBake } from './occlusion.js';
 import * as THREE from 'three';
-import { merge, BUILDING_H } from './render-models.js';
+import { merge } from './render-models.js';
 import { BUILDINGS, MAP_W, MAP_H } from './defs.js';
 import { CONDUITS, DEPOTS, tankCapacity } from './water.js';
 import { stageOf } from './town.js';
 import { tileHash } from './core.js';
-import { paving, kerb, pier, span, chute, stopEnd, reservoir, frontage, gardenPot, shadeCanopy, finial, stanchion } from './architecture.js';
+import { paving, kerb, pier, span, chute, stopEnd, reservoir, frontage, gardenPot, shadeCanopy, finial } from './architecture.js';
 
 const TURN = Math.PI / 2;
 const DIRECTIONS = [[1,0,0], [0,-1,TURN], [-1,0,2*TURN], [0,1,-TURN]];
 const at = (s, x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? s.buildings.get(s.map.occ[y * MAP_W + x]) : null;
-const make = { paving, kerb, pier, span, chute, stopEnd, reservoir, frontage, gardenPot, shadeCanopy, finial, stanchion,
+const make = { paving, kerb, pier, span, chute, stopEnd, reservoir, frontage, gardenPot, shadeCanopy, finial,
   plantedPot:lo=>gardenPot(lo,false),
   samanid:lo=>dynasticPier('samanid',lo),seljuk:lo=>dynasticPier('seljuk',lo),timurid:lo=>dynasticPier('timurid',lo),
   balustrade: lo => frontage(lo,true), pavilion: lo => shadeCanopy(lo,true), turret: lo => finial(lo,true) };
@@ -127,12 +127,6 @@ export function createCivicView(scene, ChunkInst, clock) {
     if (b.type === 'hovel' && b.wealth >= 56) {
       for (const u of [-1,1]) side('gardenPot',u*.61,0,.896,0,.79,1.03,.79);
     }
-    if (b.development || work<1) {
-      const layers = Math.ceil(Math.min(3,BUILDING_H[b.type] || 1.4) * (.44 + .55*(work<1?work:b.development.work/b.development.seconds)));
-      for (let i=0;i<b.w;i++) for (let k=0;k<layers;k++) {
-        side('stanchion', i-(b.w-1)*.5,k*.99,d*.5+.054);
-      }
-    }
   }
   let previous, nav = -1;
   function rebuild(s) {
@@ -154,7 +148,7 @@ export function createCivicView(scene, ChunkInst, clock) {
       }
       const progress=construction(b,s.time);
       const house=houseId(s.lords?.[b.owner]?.house);
-      if (b.w >= 2 && (house!=='oasis' || stageOf(b) > 1 || b.development || b.wealth >= 56 || progress<1))
+      if (b.w >= 2 && (house!=='oasis' || stageOf(b) > 1 || b.wealth >= 56))
         fittings(b,stageOf(b),progress,house);
     }
     for (const set of pools.values()) set.end();
@@ -166,8 +160,8 @@ export function createCivicView(scene, ChunkInst, clock) {
     for (const rec of records.values()) {
       const b = rec.b;
       if (b.w === 1 && b.type !== 'aqueduct') continue;
-      const signature = Math.floor(construction(b,s.time)*4)*32768 + (b.type === 'aqueduct' && b.pressure > 0 ? 1 : 0) + (b.wealth >= 56 ? 2 : 0)
-        + 4*stageOf(b) + (b.development ? 16*(1+Math.floor(b.development.work/b.development.seconds*4)) : 0)
+      const signature = (construction(b,s.time)>=1 ? 32768 : 0) + (b.type === 'aqueduct' && b.pressure > 0 ? 1 : 0) + (b.wealth >= 56 ? 2 : 0)
+        + 4*stageOf(b)
         + (b.type === 'reservoir' ? Math.ceil((b.stored||0)*2) * 128 : 0);
       if (rec.civic !== signature) { rec.civic = signature; dirty = true; }
     }

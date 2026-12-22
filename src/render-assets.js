@@ -22,6 +22,7 @@ import { plantMaterial } from './render-light.js';
 import { colourMesh } from './crafted.js';
 import { repairAtlas } from './repair-uv.js';
 import { buildingColor, dressBuilding, masonryMaterial } from './building-detail.js';
+import { windForce } from './light-field.js';
 // Loads the Tripo-generated GLB models and prepares them for the renderer.
 // Every model is normalised (centred, base on y=0) and scaled to its footprint in tiles.
 // The enemy variant swaps the blue banner cloth to red in a copy of the texture.
@@ -107,7 +108,7 @@ const SPECS = {
   // economy (Anno-style concepts, 2x2 footprints; the model's own ground base fills the plot)
   hovel:      { file: 'hovel',      fit: 1.96 },
   woodcutter: { file: 'woodcutter', fit: 1.96 },
-  quarry:     { file: 'quarry', fit: 1.96, parts: [{ node: 'wheel', pivot: [0.265, 0.447, -0.305], axis: [1, 0, 0], motion: 'spin', speed: 0.9 }] },
+  quarry:     { file: 'quarry', fit: 1.96, parts: [{ node: 'wheel', pivot: [0.265, 0.447, -0.305], axis: [1, 0, 0], motion: 'spin', speed: 0.9, manned: true }] },
   stockpile:  { file: 'stockpile',  fit: 1.96 },
   siegeworks: { file: 'siegeworks', fit: 2.94 },
   stables:    { file: 'stables', fit: 2.94 }, // Royal Stables v2 (Tripo, from the ChatGPT concept)
@@ -360,7 +361,7 @@ function refreshNodes(mat) {
         const d = select(kind.lessThan(0.5), sin(WIND.mul(6.0).sub(w.mul(6.0)).add(seed)).mul(0.05),                       // flag: wave runs out from the pole
           select(kind.lessThan(1.5), sin(WIND.mul(1.8).add(seed).add(w.mul(2.0))).mul(0.55).add(0.45).mul(0.03),            // banner: hem lifts off the wall
             sin(WIND.mul(2.2).add(seed).add(wp.x.mul(2.0))).mul(0.018)));                                                    // awning: slow billow
-        pos.addAssign(sw.yzw.mul(d).mul(w));
+        pos.addAssign(sw.yzw.mul(d).mul(w).mul(windForce));
       });
       return pos;
     })();

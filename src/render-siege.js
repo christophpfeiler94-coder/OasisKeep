@@ -4,6 +4,9 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { BUILDINGS, TOWERS } from './defs.js';
 import { breachStage, RAMPART, SAPPER } from './siege.js';
 import { tileHash } from './core.js';
+import { BUILDING_H } from './dimensions.js';
+
+const LAID = { road: 1, canal: 1, pitch: 1, killingpit: 1 }; // flat on the ground: nothing to come down
 
 function woodwork(ladder) {
   const parts = [];
@@ -67,14 +70,16 @@ export function createSiegeView(scene, Inst, fx, ground, wallShape) {
   }
   function destroyed(e, rec) {
     const { x, y: z, id, btype: type } = e;
-    if (!RAMPART({ type }) && type !== 'keep') return;
-    const isTower = TOWERS[type] || type === 'keep', h = isTower ? 2.8 : 1.2;
-    breakApart(x, z, id, type, h, isTower ? 42 : 14);
-    if (!rec?.mesh || !isTower || falling.length >= 8) return;
+    const razed = e.type !== 'demolish', width = BUILDINGS[type]?.w || 1;
+    const isTower = TOWERS[type] || type === 'keep', fort = RAMPART({ type }) || type === 'keep';
+    if (!fort && (width < 2 || LAID[type])) return;
+    const h = isTower ? 2.8 : fort ? 1.2 : Math.max(.7, (BUILDING_H[type] || 1.2) * .8);
+    if (razed || !fort) breakApart(x, z, id, type, h, !razed ? 3 * width : isTower ? 42 : fort ? 14 : 8 * width);
+    if (!rec?.mesh || width < 2 || falling.length >= 8) return;
     // Keep the real roof and masonry visible during the first half second.
     const shell = rec.mesh.clone(false);
     scene.add(shell);
-    falling.push({ shell, t: 0, h, dir: id % 2 ? .18 : -.18 });
+    falling.push({ shell, t: 0, h: isTower ? h : rec.mesh.geometry.boundingBox?.max.y || h, dir: (id % 2 ? 1 : -1) * (isTower ? .18 : razed ? .1 : .03) });
   }
   function scars(b, stage, state) {
     const x = b.x + b.w * .5, z = b.y + b.h * .5;

@@ -1008,7 +1008,9 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const rec of bRecs.values()) {
       if (!rec.parts || !rec.parts.length) continue;
       const b = rec.b, def = BUILDINGS[b.type];
-      const busy = b.owner !== PLAYER ? true : def.workers ? !!(b.worker && state.units.has(b.worker)) : true; // enemy and worker-less buildings always run
+      const hand = b.worker && state.units.get(b.worker);
+      const at = b.owner !== PLAYER || hand?.anim === 'work'; // the hands on the wheel, the cart being pushed
+      const busy = b.owner !== PLAYER ? true : def.workers ? !!hand : true; // enemy and worker-less buildings always run
       for (const p of rec.parts) {
         const sp = p.sp, m = p.m;
         if (sp.motion==='drink'){
@@ -1020,10 +1022,10 @@ export function createRenderer(canvas,forceWebGL=false) {
           // same phase even if the observatory model loaded much later.
           m.quaternion.setFromAxisAngle(sp.axis,-(state.time+4)*Math.PI/180);
         } else if (sp.motion === 'spin') { // ease between full speed (staffed) and a slow drift
-          p.rate += ((busy ? 1 : 0.2) * sp.speed - p.rate) * Math.min(1, dt * 0.8); p.t += p.rate * dt;
+          p.rate += ((sp.manned ? at ? 1 : 0 : busy ? 1 : 0.2) * sp.speed - p.rate) * Math.min(1, dt * 0.8); p.t += p.rate * dt;
           m.quaternion.setFromAxisAngle(sp.axis, p.t);
         } else if (sp.motion === 'slide') { // there and back along the rails while staffed, parked otherwise
-          p.rate += ((busy ? 1 : 0) - p.rate) * Math.min(1, dt * 0.6); p.t += dt * sp.speed * (busy ? 1 : 0);
+          p.rate += ((at ? 1 : 0) - p.rate) * Math.min(1, dt * 0.6); p.t += dt * sp.speed * p.rate;
           const k = (0.5 - 0.5 * Math.cos(p.t)) * p.rate; m.position.copy(sp.pivot).addScaledVector(sp.axis, sp.amp * k);
         } else if (sp.motion === 'ring') { // the bell rings for a few seconds every half minute
           p.t += dt; const c = p.t % 30, env = c < 6 ? Math.sin(Math.PI * c / 6) : 0;
@@ -1221,7 +1223,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const rallyFlag = (() => {
     const g = new THREE.Group(), wood = new THREE.MeshLambertMaterial({ color: 0x6b4a2a }), cloth = new THREE.MeshLambertMaterial({ color: 0x2f62b8, side: THREE.DoubleSide });
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.1, 6), wood); pole.position.y = 0.55;
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.28, 4, 1), cloth); flag.position.set(0.22, 0.92, 0);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.28, 8, 2).translate(0.21, 0, 0), cloth); flag.position.set(0.01, 0.92, 0); flag.rotation.y = -0.43;
     const ring = new THREE.Mesh((() => { const r = new THREE.RingGeometry(0.28, 0.36, 20); r.rotateX(-Math.PI / 2); return r; })(), new THREE.MeshBasicMaterial({ color: 0x8fc4ff, transparent: true, opacity: 0.8, depthWrite: false }));
     ring.position.y = 0.05; g.add(pole, flag, ring); g.visible = false; scene.add(g); g.userData.flag = flag; return g;
   })();
@@ -1693,17 +1695,8 @@ export function createRenderer(canvas,forceWebGL=false) {
       if (b.hp < b.maxHp || b.id === selBuilding) putBar(b.x + b.w / 2, (b.ark && arkH ? arkH : BUILDING_H[b.type] || 1.2) + (b.type === 'wall' ? 1.03 : .35), b.y + b.h / 2, 0.5 + b.w * 0.3, Math.max(0, b.hp / b.maxHp), b.owner === PLAYER);
     }
     // idle people gather around the campfire (Stronghold style): drawn from the idle pool, facing the fire
-    const cf = state.campfire, idle = cf ? Math.min(18, Math.floor(state.pop.idle || 0)) : 0;
-    for (let i = 0; i < idle; i++) {
-      const ring = i < 9 ? 0 : 1, nOn = ring ? Math.min(9, idle - 9) : Math.min(9, idle);
-      const a = ((i % 9) + ring * 0.5) / nOn * Math.PI * 2 + 0.3, rr = 0.95 + ring * 0.45;
-      const px = cf.x + 0.5 + Math.cos(a) * rr, pz = cf.y + 0.5 + Math.sin(a) * rr, dir = Math.atan2(-Math.sin(a), -Math.cos(a));
-      const um = uModel.peasant, warm = Math.sin(clock * 0.7 + i * 1.7) > 0.85; // now and then someone warms their hands
-      const inst = um ? uPick(um, warm ? um.work[0] : 'idle', 0, px, 0, pz) : uInst.peasant[0];
-      const height=duneH(px,pz);
-      inst.put(inst.next(), px, height, pz, -dir, US, US, US);
-      groundMark(px,height,pz,null);
-    }
+    const cf = state.campfire;
+    if (cf) life.circle(cf, Math.floor(state.pop.idle || 0), US, groundMark);
     { // a mounted trebuchet's two engineers stand on the tower top either side of it, working it after each throw
       const em = uModel.engineer;
       if (em) for (const b of state.buildings.values()) {
@@ -1854,7 +1847,8 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (let i = 0; i < mN;) {
       const o = i * 5; mk[o + 2] += dt * 2;
       if (mk[o + 2] >= 1) { const l = --mN; if (l !== i) for (let k = 0; k < 5; k++) mk[o + k] = mk[l * 5 + k]; continue; }
-      const s = 2.4 - mk[o + 2] * 1.8, j = markers.next(); markers.put(j, mk[o], 0.06, mk[o + 1], 0, s, 1, s);
+      const left = 1 - mk[o + 2], s = (.55 + 1.85 * left * left) * Math.min(1, left * 5), j = markers.next(); // closes fast, settles, then draws shut
+      markers.put(j, mk[o], duneH(mk[o], mk[o + 1]) + 0.06, mk[o + 1], 0, s, 1, s);
       if (mk[o + 3]) markers.color(j, 1, 0.3, 0.2); else markers.color(j, 0.5, 1, 0.55);
       i++;
     }
@@ -1874,7 +1868,8 @@ export function createRenderer(canvas,forceWebGL=false) {
         case 'oil': FX.fire(e.x, .2, e.y); FX.smoke(e.x, .5, e.y, true, .8); break;
         case 'doused': for (let k = 0; k < 4; k++) FX.steam(e.x + (k % 2 - 0.5), 0.8, e.y + ((k >> 1) - 0.5)); break;
         case 'repair': FX.dust(e.x, 0.3, e.y, 5, 1, 0.6); break;
-        case 'demolish': FX.dust(e.x, 0.2, e.y, 10, 2, 1); FX.debris(e.x, 0.3, e.y, 6, 2, [0.6, 0.45, 0.3]); break;
+        case 'developed': FX.construct(e.x, e.y); break;
+        case 'demolish': siegeView.destroyed(e, bRecs.get(e.id)); FX.dust(e.x, 0.2, e.y, 10, 2, 1); FX.debris(e.x, 0.3, e.y, 6, 2, [0.6, 0.45, 0.3]); break;
         case 'death': rememberFall(e); FX.death(e.x, e.y); break;
         case 'surrender': rememberFall(e); break;
         case 'hit': {
@@ -2263,8 +2258,8 @@ export function createRenderer(canvas,forceWebGL=false) {
     const sb = !eye && selBuilding && state.buildings.get(selBuilding);
     if (sb) { selBox.visible = true; frameBuilding(sb); selMat.color.setHex(sb.owner === PLAYER ? 0xffe27a : 0xff7a5a); } else selBox.visible = false;
     if (sb && sb.rally) { // rally flag + dashed line from the building
-      rallyFlag.visible = rallyLine.visible = true; rallyFlag.position.set(sb.rally[0], 0, sb.rally[1]);
-      const fl = rallyFlag.userData.flag; fl.rotation.y = Math.sin(clock * 2.2) * 0.25;
+      rallyFlag.visible = rallyLine.visible = true; rallyFlag.position.set(sb.rally[0], duneH(sb.rally[0], sb.rally[1]), sb.rally[1]);
+      flutter(rallyFlag.userData.flag.geometry, clock);
       const P = rallyLine.geometry.attributes.position; P.setXYZ(0, sb.x + sb.w / 2, 0.08, sb.y + sb.h / 2); P.setXYZ(1, sb.rally[0], 0.08, sb.rally[1]); P.needsUpdate = true; rallyLine.computeLineDistances();
     } else rallyFlag.visible = rallyLine.visible = false;
     prevRings.begin();
