@@ -1,0 +1,23 @@
+// Baked GLB (tools/bake-building.py) -> assets/models/<name>.js: KTX2 (ETC1S) colour that stays compressed on the graphics
+// card, WebP normals, quantized + meshopt geometry. node tools/pack-building.mjs <plain.glb> <out.js> [quality 1-255]
+// Needs: npm i --no-save ktx2-encoder @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS, EXTMeshoptCompression, EXTTextureWebP, KHRTextureBasisu } from '@gltf-transform/extensions';
+import { quantize, reorder, weld, dedup, prune } from '@gltf-transform/functions';
+import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
+import { encodeToKTX2 } from 'ktx2-encoder';
+import sharp from 'sharp'; import fs from 'fs';
+await MeshoptEncoder.ready; await MeshoptDecoder.ready;
+const [src,out,q=200]=process.argv.slice(2);
+const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.encoder':MeshoptEncoder,'meshopt.decoder':MeshoptDecoder});
+const doc=await io.read(src),root=doc.getRoot(),mat=root.listMaterials()[0],col=mat.getBaseColorTexture(),nrm=mat.getNormalTexture();
+const ktx=await encodeToKTX2(new Uint8Array(col.getImage()),{isUASTC:false,qualityLevel:+q,compressionLevel:2,generateMipmap:true,isPerceptual:true,isSetKTX2SRGBTransferFunc:true,isYFlip:false,
+  imageDecoder:async b=>{const {data,info}=await sharp(Buffer.from(b)).ensureAlpha().raw().toBuffer({resolveWithObject:true});return {width:info.width,height:info.height,data:new Uint8Array(data)};}});
+doc.createExtension(KHRTextureBasisu).setRequired(true);col.setImage(ktx).setMimeType('image/ktx2');
+doc.createExtension(EXTTextureWebP).setRequired(true);nrm.setImage(await sharp(Buffer.from(nrm.getImage())).webp({quality:86,effort:6}).toBuffer()).setMimeType('image/webp');
+console.log('colour',ktx.length,'normal',nrm.getImage().length);
+await doc.transform(dedup(),weld(),prune(),reorder({encoder:MeshoptEncoder}),quantize({quantizePosition:16,quantizeNormal:10,quantizeTexcoord:14}));
+doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({method:EXTMeshoptCompression.EncoderMethod.FILTER});
+const bytes=await io.writeBinary(doc);fs.writeFileSync(out,"export default '"+Buffer.from(bytes).toString('base64')+"';\n");
+for(const n of root.listNodes())if(n.getMesh())console.log(n.getName(),n.getMesh().listPrimitives()[0].getIndices().getCount()/3,'tris');
+console.log(out,fs.statSync(out).size);
