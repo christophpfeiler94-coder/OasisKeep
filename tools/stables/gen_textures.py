@@ -103,7 +103,7 @@ def shingles(size=1024, rows=10):
                 col[max(ya, yb - 4):yb, xa:xb] *= .55
             x += w
     col = np.where(col.sum(2, keepdims=True) == 0, hexrgb('#2A1A10')[None, None], col); col *= (1 + .1 * grain)[..., None]
-    save('shingle', col, hgt + .05 * grain, 5)
+    save('shingle', col * 1.28, hgt + .05 * grain, 5)
 
 
 shingles()
@@ -125,10 +125,10 @@ def strands(img, n, L, cols, w=1, hg=None):
 
 H = [hexrgb(h) for h in ('#C79A48', '#D9B163', '#B08338', '#E3C27C', '#96702F')]
 hay = np.zeros((512, 512, 3), np.float32) + hexrgb('#7E5A26'); hh = np.zeros((512, 512), np.float32); strands(hay, 5200, 70, H, 2, hh)
-save('hay', hay, hh, 3)
+save('hay', hay * 1.1, hh, 3)
 g = tnoise(1024, 1024, (1, 4, 14, 60), (.25, .25, .25, .25)); yard = hexrgb('#A67C4C')[None, None] * (1 + .1 * g[..., None]); yh = .3 * g
 yard = np.ascontiguousarray(yard.astype(np.float32)); yh = np.ascontiguousarray(yh.astype(np.float32)); strands(yard, 1900, 46, H[:4], 2, yh)
-save('yard', yard, yh, 2.5)
+save('yard', yard * 1.12, yh, 2.5)
 
 
 # --- stall half-door (whole door), saddle blanket, canvas, banner

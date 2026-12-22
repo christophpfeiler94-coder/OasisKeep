@@ -16,6 +16,9 @@ for n, t, r, dbl in (('floral_lapis', 5.2, .3, 0), ('floral_turq', 3.4, .3, 0), 
                      ('horsebanner', 1, .9, 0), ('domeglaze', 2.3, .2, 0), ('plain', 2.4, .9, 0)):
     TILE[n] = t; MAT[n] = g['make_mat'](n, dict(tex=n, rough=r, double=bool(dbl)))
     if t == 1: NORM.add(n)
+g['TEX'] = os.path.join(CIT, 'textures')
+for n, f in (('sandstone', 'sandstone'), ('sandstone_light', 'sandstone_light'), ('brick', 'brick_aged')): MAT[n] = g['make_mat'](n, dict(tex=f, rough=.9))   # coursed ashlar, not the keep's rubble
+g['TEX'] = os.path.join(D, 'textures')
 TILE.update(sandstone=8.4, sandstone_light=7.6, brick=6, paving=8, cedar=3.2, stucco=3, trim=1)
 random.seed(5)
 V = Vector; RX = lambda d: Matrix.Rotation(math.radians(d), 4, 'X'); RY = lambda d: Matrix.Rotation(math.radians(d), 4, 'Y')

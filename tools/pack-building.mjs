@@ -14,7 +14,7 @@ const doc=await io.read(src),root=doc.getRoot(),mat=root.listMaterials()[0],col=
 const ktx=await encodeToKTX2(new Uint8Array(col.getImage()),{isUASTC:false,qualityLevel:+q,compressionLevel:2,generateMipmap:true,isPerceptual:true,isSetKTX2SRGBTransferFunc:true,isYFlip:false,
   imageDecoder:async b=>{const {data,info}=await sharp(Buffer.from(b)).ensureAlpha().raw().toBuffer({resolveWithObject:true});return {width:info.width,height:info.height,data:new Uint8Array(data)};}});
 doc.createExtension(KHRTextureBasisu).setRequired(true);col.setImage(ktx).setMimeType('image/ktx2');
-doc.createExtension(EXTTextureWebP).setRequired(true);nrm.setImage(await sharp(Buffer.from(nrm.getImage())).webp({quality:86,effort:6}).toBuffer()).setMimeType('image/webp');
+doc.createExtension(EXTTextureWebP).setRequired(true);nrm.setImage(await sharp(Buffer.from(nrm.getImage())).webp({quality:80,effort:6}).toBuffer()).setMimeType('image/webp');
 console.log('colour',ktx.length,'normal',nrm.getImage().length);
 await doc.transform(dedup(),weld(),prune(),reorder({encoder:MeshoptEncoder}),quantize({quantizePosition:16,quantizeNormal:10,quantizeTexcoord:14}));
 doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({method:EXTMeshoptCompression.EncoderMethod.FILTER});
