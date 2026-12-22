@@ -112,8 +112,8 @@ export function createRecipes(P){
       if(!near(x,z))return;
       const back=(k,n,speed,up,col,size,life)=>{size*=1.5*eye.mag;for(let i=0;i<n;i++)put(k,x,y,z,-dx*speed*pick(.3,1)+sway(speed),up*pick(.4,1.2),-dz*speed*pick(.3,1)+sway(speed),life*pick(.7,1.2),size*pick(.7,1.3),size*.8,1,col);};
       switch(what){
-        case 'steel':put(K.flash,x,y,z,0,0,0,.17,.55*eye.mag,.15,1,STEEL);fx.sparks(x,y,z,ceil(8*force),-dx*.5,-dz*.5);break;
-        case 'mail':if(R()<.7)put(K.flash,x,y,z,0,0,0,.14,.36*eye.mag,.1,1,STEEL);fx.sparks(x,y,z,ceil((2+R()*3)*force),-dx*.4,-dz*.4);break;
+        case 'steel':put(K.flash,x,y,z,0,0,0,.15,.34*eye.mag,.12,.9,STEEL);fx.sparks(x,y,z,ceil(8*force),-dx*.5,-dz*.5);break;
+        case 'mail':if(R()<.7)put(K.flash,x,y,z,0,0,0,.12,.22*eye.mag,.08,.85,STEEL);fx.sparks(x,y,z,ceil((2+R()*3)*force),-dx*.4,-dz*.4);break;
         case 'shield':back(K.splinter,ceil(1.6*force),1.2,1.5,WOOD,.075,.6);put(K.scuff,x,y,z,-dx*.6,.1,-dz*.6,.5,.12,.42,.6,[.7,.56,.4]);if(R()<.35)fx.sparks(x,y,z,1,-dx*.4,-dz*.4);break;
         case 'hide':put(K.scuff,x,y,z,-dx*.5,.1,-dz*.5,.7,.16,.5,.36,SAND);break;
         case 'stone':back(K.chip,ceil(2*force),1.5,1.5,STONE,.06*sqrt(force),.9);for(let i=0;i<ceil(force);i++)put(K.dust,x,y,z,-dx*.9+sway(.6),.2,-dz*.9+sway(.6),pick(.8,1.4),.14*force,.5*sqrt(force),.7,MORTAR);if(R()<.6)fx.sparks(x,y,z,2,-dx*.6,-dz*.6);break;

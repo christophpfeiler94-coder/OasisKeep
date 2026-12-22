@@ -102,7 +102,7 @@ try{
       const [x,y,dist,yaw,pitch]=o.at;Object.assign(R.cam,{x,y,dist,yaw,pitch});window.dry=true;run(.1);
       src(k);if(o.skip)run(o.skip);if(o.pre)run(o.pre);window.dry=false;
     };
-    window.info=()=>`${(s.time-30).toFixed(2)}s  p${R._dbg.vfx.count}  d${R._dbg.renderer.info.render.drawCalls}`;
+    window.info=()=>`${(s.time-30).toFixed(2)}s  ${R._dbg.vfx.count} particles`;
   });
   const code='({'+Object.entries(EFFECTS).map(([n,e])=>`${n}:{set:${e.set},tick:${e.tick||null}}`).join(',')+'})';
   await page.evaluate(c=>{window.EFFECTS=(0,eval)(c);},code);
@@ -119,8 +119,10 @@ try{
       for(let i=0;i<240;i++){if(n==='siege'&&i%12===0){shots++;s.events.push({type:'boulder',from:[50,60],to:[61.5,53+shots%14],owner:0,flight:1,due:s.time+1});}
         run(1/30);parts.push(vfx.count);}
       all=performance.now()-t0;window.dry=false;
-      const draws=[];for(let i=0;i<4;i++){run(1/30);const t=performance.now();look();draws.push(performance.now()-t);calls.push(R._dbg.renderer.info.render.drawCalls);}
-      return {frameMs:+(all/240).toFixed(2),vfxMs:+(cost/240).toFixed(3),particles:[Math.round(parts.reduce((a,b)=>a+b)/240),Math.max(...parts)],calls:Math.max(...calls),tris:R._dbg.renderer.info.render.triangles};
+      const back=R._dbg.renderer.backend,draw=back.draw;let drawn=0;back.draw=function(...a){drawn++;return draw.apply(this,a);};
+      const draws=[];for(let i=0;i<4;i++){run(1/30);const t=performance.now();drawn=0;look();draws.push(performance.now()-t);calls.push(drawn);}
+      back.draw=draw;
+      return {frameMs:+(all/240).toFixed(2),vfxMs:+(cost/240).toFixed(3),particles:[Math.round(parts.reduce((a,b)=>a+b)/240),Math.max(...parts)],calls:Math.max(...calls)};
     },[n,[60,60,17,.35,.82]])));
   }
   const until=Date.now()+1000*(process.env.LIMIT||560);
