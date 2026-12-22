@@ -59,7 +59,7 @@ import { gpuMeter, distribution } from './frame-metrics.js';
 import { createTerrain } from './render-terrain.js';
 import { createDunes } from './render-dunes.js';
 import { world } from './dunes.js';
-import { weatherFx } from './fxprefs.js';
+import { weatherFx, particleMode } from './fxprefs.js';
 import { createVFX } from './render-vfx.js';
 import { createFire } from './render-fire.js';
 
@@ -1743,8 +1743,10 @@ export function createRenderer(canvas,forceWebGL=false) {
   const vfx = createVFX(scene, camera), FX = vfx.fx;
   vfx.setGround((x, z) => duneH(x, z));
   FX.eye.open = (x, z) => x >= 0 && z >= 0 && x < MAP_W && z < MAP_H && !stateSeen?.map.occ[(z | 0) * MAP_W + (x | 0)];
+  let budgetMode = '';
   function applyBudget() {
-    vfx.setTier(lowQ||quality.particles<.6?'low':quality.particles<1?'medium':'high');
+    const mode = budgetMode = particleMode();
+    vfx.setTier(mode === 'Off' ? 'off' : mode === 'Few' || lowQ || quality.particles < .6 ? 'low' : quality.particles < 1 ? 'medium' : 'high');
     terrain.setDetail(!lowQ && (profile!=='Low' || detailMode==='max'),
       profile==='Ultra'||profile==='Cinematic'||detailMode==='max');
   }
@@ -2278,6 +2280,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         const x = b.x + 0.2 + Math.random() * (b.w - 0.4), y = (BUILDING_H[b.type] || 1) * (0.5 + Math.random() * 0.3), z = b.y + 0.2 + Math.random() * (b.h - 0.4);
         FX.smoke(x, y, z, true, 0.8 + b.w * 0.15); if (b.hp < b.maxHp * 0.25) { FX.fire(x, y - 0.1, z); FX.fire(x + 0.15, y - 0.15, z - 0.1); }
       } }
+    if (budgetMode !== particleMode()) applyBudget();
     vfx.view(cam, reducedMotion());
     stepArrows(state, dt, Math.min(.0499,fraction));
     if (!lowQ && profile !== 'Low') { const dark = Math.max(.07, 1 - daylight.value); for (const p of burning) FX.glow(p.x, p.z, p.width * 4.2, p.amount * dark * .3 * (1 + .1 * Math.sin(clock * 11 + p.seed) + .07 * Math.sin(clock * 23))); }
