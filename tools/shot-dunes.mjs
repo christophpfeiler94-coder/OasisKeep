@@ -14,7 +14,7 @@ const game=await hostGame({port:0}),b=await browser(),ctx=await b.newContext();
 try{
   const {page,errors}=await testPage(ctx,game.url,{fast:false,viewport:{width,height}});
   page.setDefaultTimeout(420000);
-  page.on('console',e=>{if(e.type()==='warning')console.log('warn:',e.text().slice(0,300));});
+  page.on('console',e=>{if(e.type()==='warning'&&!/ReadPixels/.test(e.text()))console.log('warn:',e.text().slice(0,300));});
   await page.evaluate(async()=>{window.assets=await import('./src/render-assets.js');});
   await page.waitForFunction(()=>assets.modelsReady());
   await page.evaluate(async([profile])=>{
@@ -23,6 +23,12 @@ try{
     const c=R._dbg.renderer.domElement;document.body.append(c);Object.assign(c.style,{position:'fixed',inset:'0',zIndex:99999});
     window.shot=(x,z,d,yaw,pitch,light)=>{R.lightOverride(light);Object.assign(R.cam,{x,y:z,dist:d,yaw,pitch});
       for(let i=0;i<2;i++)R.frame(app.state,.04,.05);const {tris,calls,renderMs,syncMs}=R.stats;return {tris,calls,renderMs:Math.round(renderMs),syncMs:Math.round(syncMs)};};
+    // whole frame, every pass: draw calls, triangles, and milliseconds until the pixels are there (median of 5)
+    const gl=R._dbg.renderer.getContext(),px=new Uint8Array(4),sum={calls:0,tris:0};
+    for(const k of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced']){const f=gl[k].bind(gl),at=k.startsWith('drawE')?1:2,many=k.endsWith('d')?(at===1?4:3):0;
+      gl[k]=(...a)=>{if(a[0]===gl.TRIANGLES){sum.calls++;sum.tris+=a[at]/3*(many?a[many]:1);}return f(...a);};}
+    window.cost=()=>{const ms=[];for(let i=0;i<9;i++){sum.calls=sum.tris=0;const t=performance.now();R.frame(app.state,.04,.05);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);ms.push(performance.now()-t);}
+      ms.sort((a,b)=>a-b);return {calls:sum.calls,tris:Math.round(sum.tris),ms:Math.round(ms[4])};};
     // the spot with the most dune sites round it, well away from every keep
     window.spot=()=>{const s=app.state,D=R.scenery.duneSites;let best=[64,64],n=-1;
       for(const d of D){if(s.lords.some(l=>Math.hypot(l.x-d.x,l.y-d.y)<18)||d.x<14||d.y<14||d.x>114||d.y>114)continue;
@@ -42,6 +48,7 @@ try{
     const a=[...at,d,yaw,pitch,light];
     await page.evaluate(a=>shot(...a),a);await page.waitForTimeout(1300);
     const row=await page.evaluate(a=>shot(...a),a);
+    if(E.COST)Object.assign(row,await page.evaluate(()=>cost()));
     console.log(v,at.map(n=>+n.toFixed(1)).join(','),JSON.stringify(row));
     await page.screenshot({path:`${E.SHOTS||'.'}/${E.PREFIX||''}${v.replace(':','-')}.png`});
   }

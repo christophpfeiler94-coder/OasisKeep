@@ -240,24 +240,23 @@ export function createTerrain(scene) {
   const dune=attribute('dune','vec4');
   const deep=smoothstep(.02,.34,dune.x),slip=dune.y.mul(smoothstep(.12,.5,dune.w)).mul(smoothstep(.01,.09,dune.x));
   const pixel=max(length(dFdx(p)),length(dFdy(p)));
-  const swellFade=smoothstep(.035,.11,pixel).oneMinus().mul(uDetail);
-  const swellPhase=downwind.mul(11.3).add(sin(crosswind.mul(1.31).add(downwind.mul(.4))).mul(1.5))
-    .add(sin(crosswind.mul(.47).sub(downwind.mul(.21))).mul(2.2)).add(n2.mul(2.3));
-  const rippled=deep.mul(dune.y.oneMinus()).mul(n1.mul(.75).add(.5));
+  const swellFade=smoothstep(.02,.062,pixel).oneMinus().mul(uDetail);
+  const swellPhase=downwind.mul(16.4).add(sin(crosswind.mul(1.93).add(downwind.mul(.9))).mul(1.15))
+    .add(sin(crosswind.mul(.61).sub(downwind.mul(.34))).mul(2.6)).add(n2.mul(3.4)).add(n1.mul(4));
+  const rippled=deep.mul(dune.y.oneMinus()).mul(smoothstep(.22,.66,n1.mul(.55).add(nm.mul(.55))).mul(.8).add(.25)); // in patches, as real ripples are
   const swellSlope=cos(swellPhase).add(cos(swellPhase.mul(2).add(.8)).mul(.34)).mul(rippled).mul(swellFade);
   const swellTone=sin(swellPhase).mul(rippled).mul(swellFade);
   // tongues: each runs down from the crest and stops where the noise along the crest says
   const lane=tNoise.sample(vec2(crosswind.mul(.021),.37)),reach=lane.r.mul(.9).add(tNoise.sample(vec2(crosswind.mul(.083),.71)).g.mul(.35)).sub(.12);
   const lip=reach.sub(dune.z);
-  const tongue=smoothstep(-.03,.05,lip).mul(slip).mul(swellFade);
+  const tongue=smoothstep(-.05,.22,lip).mul(slip).mul(swellFade);
   const rill=tNoise.sample(vec2(crosswind.mul(.31),downwind.mul(.024))).b.sub(.5).mul(slip).mul(swellFade);
-  const crease=smoothstep(.09,0,lip.abs()).mul(slip).mul(swellFade);
   const duneSand=Fn(()=>{
     const c=sandColour.mul(ripple.mul(deep).mul(.05).add(1)).toVar();
-    c.mulAssign(swellTone.mul(.052).add(1));
+    c.mulAssign(swellTone.mul(.052).sub(ripple.mul(slip).mul(.056)).add(1));                // no ripples on the slip face
     c.mulAssign(deep.mul(smoothstep(.1,1.5,dune.x)).mul(.075).add(1));                 // clean blown sand up high
     c.mulAssign(slip.mul(dune.z).mul(.1).oneMinus());                                   // coarse grains gather at the foot
-    c.mulAssign(tongue.mul(.045).add(rill.mul(.13)).sub(crease.mul(.085)).add(1));
+    c.mulAssign(tongue.mul(.07).add(rill.mul(.15)).add(1));
     c.assign(snowTint(c,powder,detail.r));
     c.mulAssign(float(1).sub(trace.x.mul(powder.mul(.108).add(.18))).add(trace.y.mul(.087)));
     c.assign(footprint.shade(c,suv,n,float(1)));
@@ -266,10 +265,10 @@ export function createTerrain(scene) {
   const duneFull=new THREE.MeshStandardNodeMaterial({roughness:.89});
   duneFull.colorNode=duneSand();
   duneFull.emissiveNode=lamplight().mul(.68).add(bounce.mul(vec3(.31,.22,.13)))
-    .add(duneSand().rgb.mul(normalWorldGeometry.y.oneMinus()).mul(vec3(.2,.21,.25)).mul(daylight.mul(.85).add(.15)));
+    .add(duneSand().rgb.mul(normalWorldGeometry.y.oneMinus()).mul(vec3(.62,.44,.31)).mul(daylight.mul(.85).add(.15)));
   const face=mapN.mul(slip.mul(.6).oneMinus()).add(swells.mul(deep.mul(.6).oneMinus())).add(engraving).add(crest.mul(slip.oneMinus())
     .mul(deep.mul(.9).add(1))).mul(uDetail)
-    .add(wind.mul(swellSlope.mul(-.17))).add(vec2(wind.y.negate(),wind.x).mul(rill.mul(.62))).add(wind.mul(crease.mul(.16)))
+    .add(wind.mul(swellSlope.mul(-.14))).add(vec2(wind.y.negate(),wind.x).mul(rill.mul(.62)))
     .mul(powder.mul(.6).oneMinus()).add(trace.zw.mul(.235));
   duneFull.normalNode=normalize(cameraViewMatrix.mul(vec4(normalWorldGeometry.add(vec3(face.x,0,face.y)),0)).xyz);
   duneFull.roughnessNode=mix(surface.b.mul(.48).add(.49),float(.45),groundWetness.mul(.6));

@@ -1,7 +1,7 @@
 // Draws the dunes of dunes.js. Each crest line gets its own strip of mesh, so the crest is a real edge: the vertices sit on
 // it, with one normal for the windward slope and another for the slip face. The sand is the ground's own (render-terrain.js).
 // The same height function fills a fine grid that the units' feet, the cursor and the dust stand on.
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { attribute, uniform, vec2, vec3, vec4, float, sin, smoothstep, mix, positionGeometry, texture } from 'three/tsl';
 import { MAP_W as W, MAP_H as H } from './defs.js';
 import { mapDef } from './maps.js';
@@ -49,7 +49,7 @@ function strip(site,wind,clear,out){
   for(let i=0;i<n;i++)for(let j=0;j<rows-1;j++){
     if(j===UP.length-1)continue;                                     // the two sides of the crest share a place, not a face
     const a=first+i*rows+j,b=a+rows;
-    out.idx.push(a,a+1,b,b,a+1,b+1);
+    out.idx.push(a,b,a+1,b,b+1,a+1);
   }
 }
 
@@ -65,7 +65,7 @@ function plumeGeometry(sites,wind,clear){
       const base=pos.length/3;
       for(const v of ROWS){
         const [x,z]=world(wind,at.s-.05+v*(1+at.h*.75),t);
-        pos.push(x,(at.h+.015+v*(.2-.34*v))*openness(clear,x,z),z);info.push(v,t,Math.min(1,(at.h-.55)*.9));
+        pos.push(x,(at.h+.01+v*(.34-.3*v))*openness(clear,x,z),z);info.push(v,t,Math.min(1,(at.h-.55)*.9));
       }
       if(last>=0)for(let k=0;k<ROWS.length-1;k++)idx.push(last+k,last+k+1,base+k,base+k,last+k+1,base+k+1);
       last=base;
@@ -86,10 +86,10 @@ export function createDunes(scene,terrain){
   const smoke=new THREE.MeshBasicNodeMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide});
   {
     const f=attribute('plume','vec3'),time=terrain.time;
-    const gust=terrain.noise(vec2(f.y.mul(.031).sub(time.mul(.019)),time.mul(.023))).r;
-    const wisp=terrain.noise(vec2(f.y.mul(.19),f.x.mul(.16).sub(time.mul(.31)).add(f.y.mul(.03)))).g;
+    const gust=terrain.noise(vec2(f.y.mul(.011).sub(time.mul(.006)),time.mul(.004))).r;
+    const wisp=terrain.noise(vec2(f.y.mul(.043).add(f.x.mul(.006)),f.x.mul(.021).sub(time.mul(.035)))).g;
     const fade=smoothstep(0,.12,f.x).mul(f.x.oneMinus().pow(1.6));
-    smoke.colorNode=vec4(vec3(1,.86,.64).mul(daylight.mul(.86).add(.14)),1);
+    smoke.colorNode=vec4(vec3(.93,.76,.54).mul(daylight.mul(.86).add(.14)),1);
     smoke.opacityNode=smoothstep(.42,.86,wisp.mul(.62).add(gust.mul(.5))).mul(fade).mul(f.z).mul(strength);
   }
   function view(state){                                   // a recording from before the dunes shows them, but they are only scenery
@@ -153,7 +153,7 @@ export function createDunes(scene,terrain){
       if(!plume)return;
       const k=weather&&!low?Math.max(0,Math.min(1,(46-cam.dist)/14))*(1-wet):0;
       plume.visible=k>.01||!!photo&&weather&&!low&&wet<1;
-      strength.value=plume.visible?Math.max(k,photo?.6:0)*(.24+.3*(windForce.value-1)):0;
+      strength.value=plume.visible?Math.max(k,photo?.6:0)*(.3+.32*(windForce.value-1)):0;
     },
   };
 }
