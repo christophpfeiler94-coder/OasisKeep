@@ -46,6 +46,9 @@ python3 -m http.server 8000
 Then open http://localhost:8000. Three.js (WebGPU build, r187) loads from jsDelivr via the import
 map in `index.html`, so the first load needs internet access.
 
+`npm run build` writes a smaller copy for the web to `dist/`: only the game itself, with compact models and Three.js from the
+same address. `vercel.json` tells Vercel to run it. On a static host, multiplayer works between tabs of one browser only.
+
 ## Layout
 
 - `index.html` – page shell, styles and HUD markup

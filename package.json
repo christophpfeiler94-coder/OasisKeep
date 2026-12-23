@@ -5,6 +5,7 @@
   "scripts": {
     "start": "node tools/serve.mjs",
     "lan": "node tools/serve.mjs --lan",
+    "build": "node tools/build-web.mjs",
     "test": "node --test tests/*.test.mjs",
     "audit:models": "node tools/audit-models.mjs",
     "test:audio": "node tools/test-audio.mjs",
