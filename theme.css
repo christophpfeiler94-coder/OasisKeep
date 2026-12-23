@@ -503,68 +503,69 @@ canvas#view{touch-action:none;-webkit-touch-callout:none;user-select:none}
 
 /* Persian tilework, carried over from the Oasis Keep artifact: lapis panels
    with a girih tile frieze, turquoise highlights and gilded double rules.
-   The default style. Options > Graphics > Interface style returns to enamel. */
-:root[data-ui=tilework]{--panel:#121c34eb;--panel2:#1a2a4aeb;--line:#e2b85a9e;--gold:#e2b85a;--gold2:#f6dc95;--enamel:#7fd8e2;
+   Options > Graphics > Interface style. The painted court style (assets/ui/court.css)
+   builds on these colours, so its root carries both words: data-ui="tilework court". */
+:root[data-ui~=tilework]{--panel:#121c34eb;--panel2:#1a2a4aeb;--line:#e2b85a9e;--gold:#e2b85a;--gold2:#f6dc95;--enamel:#7fd8e2;
   --tile:url('assets/icons/girih.svg');--lapis:linear-gradient(180deg,#24406ef2,#16284cf2);--lapis-hi:linear-gradient(180deg,#2f6084fa,#1c3c60fa)}
-[data-ui=tilework] #top{background:var(--tile) 0 100%/6px 6px repeat-x,linear-gradient(180deg,#14203cfb,#101a32f2);border-bottom-color:#e2b85a;padding-bottom:10px;
+[data-ui~=tilework] #top{background:var(--tile) 0 100%/6px 6px repeat-x,linear-gradient(180deg,#14203cfb,#101a32f2);border-bottom-color:#e2b85a;padding-bottom:10px;
   box-shadow:0 1px 0 #0a101e,0 2px 0 #e2b85a59,0 6px 15px #0a10203d}
-[data-ui=tilework] #top:after{inset:auto 0 6px;background:linear-gradient(90deg,transparent,#e2b85a99,transparent)}
-[data-ui=tilework] #res .chip{background:linear-gradient(175deg,#060c1c70,#0c16306b);border-color:#e2b85a1f}
-[data-ui=tilework] #top #envoyBtn:not(.waiting){color:#9fe6ee;background:#1f4f6a;border-color:#7fd8e280}
-[data-ui=tilework] :is(#hud .pnl:not(#minimapWrap),#tip,#opts .menucard,#pause .menucard){
+[data-ui~=tilework] #top:after{inset:auto 0 6px;background:linear-gradient(90deg,transparent,#e2b85a99,transparent)}
+[data-ui~=tilework] #res .chip{background:linear-gradient(175deg,#060c1c70,#0c16306b);border-color:#e2b85a1f}
+[data-ui~=tilework] #top #envoyBtn:not(.waiting){color:#9fe6ee;background:#1f4f6a;border-color:#7fd8e280}
+[data-ui~=tilework] :is(#hud .pnl:not(#minimapWrap),#tip,#opts .menucard,#pause .menucard){
   background:var(--tile) 0 0/7px 7px repeat-x,radial-gradient(ellipse at 30% 0,#2f8fa324,transparent 58%),linear-gradient(180deg,#14203cf5,#0d1323f7);
   border:1px solid #e2b85ab3;border-radius:10px;
   box-shadow:0 0 0 2px #0a101ed9,0 0 0 3px #e2b85a59,0 6px 22px #00000073,inset 0 1px 0 #ffe6aa2e}
-[data-ui=tilework] #hud #panel h3,[data-ui=tilework] #objs h3{margin-top:-3px;padding-bottom:13px;color:var(--gold2);text-shadow:0 1px 0 #0009;
+[data-ui~=tilework] #hud #panel h3,[data-ui~=tilework] #objs h3{margin-top:-3px;padding-bottom:13px;color:var(--gold2);text-shadow:0 1px 0 #0009;
   background:var(--tile) 0 100%/7px 7px repeat-x,radial-gradient(60% 120% at 50% 100%,#2f8fa340,transparent 70%),linear-gradient(90deg,#173a6e8c,#0d132433);
   border-bottom:1px solid #e2b85a8c;box-shadow:0 1px 0 #0a101e}
-[data-ui=tilework] #panel h4{color:#8fdce6}
-[data-ui=tilework] :is(.btn,.menubtn):not(.primary){background:var(--lapis);border-color:#e2b85a8c}
-[data-ui=tilework] :is(.btn:hover:not(:disabled),.menubtn:not(.primary):hover,#panel button:hover:not(:disabled),#combat .ob:hover,#combat .ub:hover){background:var(--lapis-hi);border-color:var(--gold2)}
-[data-ui=tilework] :is(.btn.on,.btn[aria-pressed=true]){box-shadow:inset 0 0 0 1px var(--gold2),0 0 8px #2f8fa399}
-[data-ui=tilework] #panel button.develop{background:linear-gradient(110deg,#1d5a72,#1a2f52);border-color:#7fd8e28f}
-[data-ui=tilework] #panel .routeStop{background:linear-gradient(#0a1226,#24365a)}
-[data-ui=tilework] :is(#scaleRow,#styleRow) select,[data-ui=tilework] #panel select{background:#172a4a}
-[data-ui=tilework] .tag{background:#2f8fa34d;border:1px solid #2f8fa3b3;color:#dff7fa}
-[data-ui=tilework] .tag.enemy{background:var(--red);border-color:transparent;color:#2a0805}
-[data-ui=tilework] .toast{border-radius:999px/14px;border-color:#e2b85a99}
-[data-ui=tilework] .toast.info{background:#121c34eb}
-[data-ui=tilework] #hint{background:var(--tile) 0 0/6px 6px repeat-x,#121c34eb;border-color:#e2b85a9e}
+[data-ui~=tilework] #panel h4{color:#8fdce6}
+[data-ui~=tilework] :is(.btn,.menubtn):not(.primary){background:var(--lapis);border-color:#e2b85a8c}
+[data-ui~=tilework] :is(.btn:hover:not(:disabled),.menubtn:not(.primary):hover,#panel button:hover:not(:disabled),#combat .ob:hover,#combat .ub:hover){background:var(--lapis-hi);border-color:var(--gold2)}
+[data-ui~=tilework] :is(.btn.on,.btn[aria-pressed=true]){box-shadow:inset 0 0 0 1px var(--gold2),0 0 8px #2f8fa399}
+[data-ui~=tilework] #panel button.develop{background:linear-gradient(110deg,#1d5a72,#1a2f52);border-color:#7fd8e28f}
+[data-ui~=tilework] #panel .routeStop{background:linear-gradient(#0a1226,#24365a)}
+[data-ui~=tilework] :is(#scaleRow,#styleRow) select,[data-ui~=tilework] #panel select{background:#172a4a}
+[data-ui~=tilework] .tag{background:#2f8fa34d;border:1px solid #2f8fa3b3;color:#dff7fa}
+[data-ui~=tilework] .tag.enemy{background:var(--red);border-color:transparent;color:#2a0805}
+[data-ui~=tilework] .toast{border-radius:999px/14px;border-color:#e2b85a99}
+[data-ui~=tilework] .toast.info{background:#121c34eb}
+[data-ui~=tilework] #hint{background:var(--tile) 0 0/6px 6px repeat-x,#121c34eb;border-color:#e2b85a9e}
 /* The build dock: a tiled lapis frame around the parchment. */
-[data-ui=tilework] #build{background:linear-gradient(0deg,#0c1630b8,#13234680),var(--tile) 0 0/16px 16px,#173a6e;border-color:#e2b85a;
+[data-ui~=tilework] #build{background:linear-gradient(0deg,#0c1630b8,#13234680),var(--tile) 0 0/16px 16px,#173a6e;border-color:#e2b85a;
   box-shadow:0 0 0 2px #0a101e,0 0 0 3px #e2b85a59,0 6px 20px #0a102466,inset 0 1px 0 #ffe6aa38}
-[data-ui=tilework] #parch{border-color:#f0d18c;box-shadow:inset 0 1px 4px #57341670,inset 0 0 17px #9f602e73,0 0 0 2px #0d1530,0 0 0 3px #e2b85a80}
-[data-ui=tilework] #parch .turn{background:var(--lapis);border-color:#e2b85a;color:#f6dc95}
-[data-ui=tilework] #tabs .shield{background:radial-gradient(circle at 45% 28%,#305894,#0f1d3c 84%);border-color:#d4a856}
-[data-ui=tilework] #tabs .shield.on:not(.demo){background:radial-gradient(circle at 45% 28%,#3fb3c2,#1b5f78 75%);border-color:#f6dc95;
+[data-ui~=tilework] #parch{border-color:#f0d18c;box-shadow:inset 0 1px 4px #57341670,inset 0 0 17px #9f602e73,0 0 0 2px #0d1530,0 0 0 3px #e2b85a80}
+[data-ui~=tilework] #parch .turn{background:var(--lapis);border-color:#e2b85a;color:#f6dc95}
+[data-ui~=tilework] #tabs .shield{background:radial-gradient(circle at 45% 28%,#305894,#0f1d3c 84%);border-color:#d4a856}
+[data-ui~=tilework] #tabs .shield.on:not(.demo){background:radial-gradient(circle at 45% 28%,#3fb3c2,#1b5f78 75%);border-color:#f6dc95;
   box-shadow:0 0 0 2px #7fd8e247,0 1px 8px #2f8fa3aa,inset 0 1px 2px #ffffff42}
-[data-ui=tilework] #tabs .shield.demo{border-color:#c47555;background:radial-gradient(circle at 45% 28%,#8c3a2c,#4a1a12 84%)}
-[data-ui=tilework] #tabs .shield .tk{background:#0d1530e6;border-color:#e2b85a52}
-[data-ui=tilework] #minimapWrap{background:linear-gradient(#0c163066,#0c163040),var(--tile) 0 0/14px 14px,#173a6e;border-color:#e2b85a;
+[data-ui~=tilework] #tabs .shield.demo{border-color:#c47555;background:radial-gradient(circle at 45% 28%,#8c3a2c,#4a1a12 84%)}
+[data-ui~=tilework] #tabs .shield .tk{background:#0d1530e6;border-color:#e2b85a52}
+[data-ui~=tilework] #minimapWrap{background:linear-gradient(#0c163066,#0c163040),var(--tile) 0 0/14px 14px,#173a6e;border-color:#e2b85a;
   box-shadow:0 0 0 2px #0a101e,0 0 0 3px #e2b85a59,0 4px 19px #0a102452}
-[data-ui=tilework] #minimap{outline-color:#f6dc95;box-shadow:0 0 0 2px #0d1324}
-[data-ui=tilework] #mapBar{background:#0d1530e0;border:1px solid #e2b85a52;border-radius:5px;margin:-3px -2px 5px}
-[data-ui=tilework] :is(#mapBar button,#mapTabs button):is(:hover,[aria-pressed=true]){border-color:#7fd8e27d;background:#1f4f6a;color:#c8f6fb}
-[data-ui=tilework] .expanded :is(#mapTabs,#mapLegend,#mapReadout){background:#0d1530e0;border-radius:5px}
-[data-ui=tilework] :is(#combat .ob,#combat .ub){background:linear-gradient(#22406c,#101e3c)}
-[data-ui=tilework] #combat .ob.on{background:linear-gradient(#2f8095,#173e5e);box-shadow:inset 0 0 0 1px #8fe3ec;border-color:var(--gold2)}
-[data-ui=tilework] #combat .ob.on svg{color:#b5f2f8}
-[data-ui=tilework] :is(#opts,#pause) .menucard .menubtn:not(.primary){background:var(--lapis);border-color:var(--line)}
-[data-ui=tilework] #graphicsPresets button,[data-ui=tilework] :is(.extraGraphics select,.soundstage select,.soundstage button){background:#172a4a}
-[data-ui=tilework] #graphicsPresets button[aria-pressed=true]{background:#1f5a72;border-color:var(--enamel);box-shadow:inset 0 0 0 2px #0d1a33}
-[data-ui=tilework] #profileBox{background:#0d1530a6}
-[data-ui=tilework] #touchBar{background:var(--tile) 0 0/6px 6px repeat-x,linear-gradient(#1c3260f7,#0d1830f7);border-color:#e2b85a;box-shadow:0 3px 14px #0a10204f,inset 0 0 0 2px #0a1430}
-[data-ui=tilework] #touchBar button{background:#1a2f58}
-[data-ui=tilework] #touchBar :is(button:active,button[aria-pressed=true],[data-action=place]){background:#1f5a72;border-color:#7fd8e2}
-[data-ui=tilework] #replayBar{background:var(--tile) 0 0/7px 7px repeat-x,linear-gradient(125deg,#1c3260fc,#0d1630fc);box-shadow:0 6px 26px #0007,inset 0 0 0 3px #101a33,inset 0 0 0 4px #e2b85a3b}
-[data-ui=tilework] #replayBar :is(button,select){background:#1a2f58}
-[data-ui=tilework] #replayBar :is(button,select):hover{background:#284a7a}
-[data-ui=tilework] #photoTools{background:var(--tile) 0 0/7px 7px repeat-x,linear-gradient(140deg,#16264af0,#0d1630f0);border-color:#e2b85a}
-[data-ui=tilework] #photoTools :is(select,button){background:#1a2f58}
-[data-ui=tilework] :is(#workshop,#rulesWorkshop){background:var(--tile) 0 0/8px 8px repeat-x,linear-gradient(140deg,#1a2e58f7,#0d1630f2),#14203c;border-color:#e2b85a;
+[data-ui~=tilework] #minimap{outline-color:#f6dc95;box-shadow:0 0 0 2px #0d1324}
+[data-ui~=tilework] #mapBar{background:#0d1530e0;border:1px solid #e2b85a52;border-radius:5px;margin:-3px -2px 5px}
+[data-ui~=tilework] :is(#mapBar button,#mapTabs button):is(:hover,[aria-pressed=true]){border-color:#7fd8e27d;background:#1f4f6a;color:#c8f6fb}
+[data-ui~=tilework] .expanded :is(#mapTabs,#mapLegend,#mapReadout){background:#0d1530e0;border-radius:5px}
+[data-ui~=tilework] :is(#combat .ob,#combat .ub){background:linear-gradient(#22406c,#101e3c)}
+[data-ui~=tilework] #combat .ob.on{background:linear-gradient(#2f8095,#173e5e);box-shadow:inset 0 0 0 1px #8fe3ec;border-color:var(--gold2)}
+[data-ui~=tilework] #combat .ob.on svg{color:#b5f2f8}
+[data-ui~=tilework] :is(#opts,#pause) .menucard .menubtn:not(.primary){background:var(--lapis);border-color:var(--line)}
+[data-ui~=tilework] #graphicsPresets button,[data-ui~=tilework] :is(.extraGraphics select,.soundstage select,.soundstage button){background:#172a4a}
+[data-ui~=tilework] #graphicsPresets button[aria-pressed=true]{background:#1f5a72;border-color:var(--enamel);box-shadow:inset 0 0 0 2px #0d1a33}
+[data-ui~=tilework] #profileBox{background:#0d1530a6}
+[data-ui~=tilework] #touchBar{background:var(--tile) 0 0/6px 6px repeat-x,linear-gradient(#1c3260f7,#0d1830f7);border-color:#e2b85a;box-shadow:0 3px 14px #0a10204f,inset 0 0 0 2px #0a1430}
+[data-ui~=tilework] #touchBar button{background:#1a2f58}
+[data-ui~=tilework] #touchBar :is(button:active,button[aria-pressed=true],[data-action=place]){background:#1f5a72;border-color:#7fd8e2}
+[data-ui~=tilework] #replayBar{background:var(--tile) 0 0/7px 7px repeat-x,linear-gradient(125deg,#1c3260fc,#0d1630fc);box-shadow:0 6px 26px #0007,inset 0 0 0 3px #101a33,inset 0 0 0 4px #e2b85a3b}
+[data-ui~=tilework] #replayBar :is(button,select){background:#1a2f58}
+[data-ui~=tilework] #replayBar :is(button,select):hover{background:#284a7a}
+[data-ui~=tilework] #photoTools{background:var(--tile) 0 0/7px 7px repeat-x,linear-gradient(140deg,#16264af0,#0d1630f0);border-color:#e2b85a}
+[data-ui~=tilework] #photoTools :is(select,button){background:#1a2f58}
+[data-ui~=tilework] :is(#workshop,#rulesWorkshop){background:var(--tile) 0 0/8px 8px repeat-x,linear-gradient(140deg,#1a2e58f7,#0d1630f2),#14203c;border-color:#e2b85a;
   box-shadow:0 12px 50px #050a18cc,inset 0 0 0 3px #101a33,inset 0 0 0 4px #e2b85a54}
-[data-ui=tilework] :is(#workshop,#rulesWorkshop) button{background:linear-gradient(#26467a,#112446)}
-[data-ui=tilework] :is(#workshop,#rulesWorkshop) button:is(:hover:not(:disabled),[aria-pressed=true]){background:linear-gradient(#2f7790,#174260);border-color:#8fe3ec}
-[data-ui=tilework] :is(#workshop .landGo,#rulesWorkshop #ruleApply){background:linear-gradient(#f5d48d,#c79e4c);color:#27190b;border-color:#ffe8b5}
+[data-ui~=tilework] :is(#workshop,#rulesWorkshop) button{background:linear-gradient(#26467a,#112446)}
+[data-ui~=tilework] :is(#workshop,#rulesWorkshop) button:is(:hover:not(:disabled),[aria-pressed=true]){background:linear-gradient(#2f7790,#174260);border-color:#8fe3ec}
+[data-ui~=tilework] :is(#workshop .landGo,#rulesWorkshop #ruleApply){background:linear-gradient(#f5d48d,#c79e4c);color:#27190b;border-color:#ffe8b5}
 #styleRow{display:flex;align-items:center;gap:12px;padding:3px 1px;color:var(--gold2);font:600 16px var(--serif)}
 #styleRow select{margin-left:auto;background:#193431;border:1px solid var(--line);font:13px var(--sans);color:var(--ink);border-radius:5px;padding:6px 10px}

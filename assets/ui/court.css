@@ -1,0 +1,272 @@
+/* The Shah's court: painted sandstone, aged brass and glazed tile.
+   Art only. Frames are border images, which paint around a box without
+   resizing it. Where a frame reaches into a scrolling box, the box trades
+   padding for the same width of border, so text never scrolls over the carving.
+   Pictures: docs/interface-art.md. */
+:root[data-ui~=court]{
+  --ink:#f6ecd6;--dim:#cdbb96;--gold:#e3b559;--gold2:#ffdf94;--enamel:#7ce0d3;--line:#b98a457d;
+  --panel:#0d1628f2;--panel2:#1b2c4aeb;
+  --lapis:linear-gradient(180deg,#2b4a78,#142542);--lapis-hi:linear-gradient(180deg,#2f7f8c,#174a60);
+  --recess:linear-gradient(180deg,#070c18,#101b30);
+  --cloth:radial-gradient(ellipse at 50% 0,#2c7f8a2e,transparent 62%),linear-gradient(#0a1222b3,#0a1222d1),url('tiles.webp') 0 0/216px 216px,#0d1628;
+  --bevel:inset 0 1px 0 #ffe7ae5c,inset 0 0 0 1px #0a1222,0 1px 2px #000a}
+/* Fetch frames for boxes that are still closed, so they never open bare. */
+[data-ui~=court] body::after{content:url('frame.webp') url('orders.webp') url('slot-on.webp') url('slot.webp') url('niche.webp') url('plate-red.webp') url('plate-gold.webp') url('plate-lapis.webp');
+  position:fixed;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none}
+
+/* ---------- painted icons, in the boxes of the drawn ones ---------- */
+[data-ui~=court] :is(.gi,.si,.sym){overflow:visible;background-repeat:no-repeat;background-size:500% 500%}
+[data-ui~=court] :is(.gi,.si,.sym)>*{display:none}
+[data-ui~=court] .gi{background-image:url('goods.webp');transform:scale(1.14)}
+[data-ui~=court] .cost .gi,[data-ui~=court] .niche .cs .gi{transform:scale(1.18)}
+[data-ui~=court] :is(.si,.sym){background-image:url('orders.webp')}
+[data-ui~=court] .gi-wood{background-position:0 0}
+[data-ui~=court] .gi-stone{background-position:25% 0}
+[data-ui~=court] .gi-wheat{background-position:50% 0}
+[data-ui~=court] .gi-flour{background-position:75% 0}
+[data-ui~=court] .gi-bread{background-position:100% 0}
+[data-ui~=court] .gi-dates{background-position:0 25%}
+[data-ui~=court] .gi-tea{background-position:25% 25%}
+[data-ui~=court] .gi-gold{background-position:50% 25%}
+[data-ui~=court] .gi-bows{background-position:75% 25%}
+[data-ui~=court] .gi-crossbows{background-position:100% 25%}
+[data-ui~=court] .gi-leather{background-position:0 50%}
+[data-ui~=court] .gi-armour{background-position:25% 50%}
+[data-ui~=court] .gi-spears{background-position:50% 50%}
+[data-ui~=court] .gi-swords{background-position:75% 50%}
+[data-ui~=court] .gi-iron{background-position:100% 50%}
+[data-ui~=court] .gi-salt{background-position:0 75%}
+[data-ui~=court] .gi-cheese{background-position:25% 75%}
+[data-ui~=court] .gi-fish{background-position:50% 75%}
+[data-ui~=court] .gi-pop{background-position:75% 75%}
+[data-ui~=court] .gi-month{background-position:100% 75%}
+[data-ui~=court] .gi-wave{background-position:0 100%}
+[data-ui~=court] .gi-happy{background-position:25% 100%}
+[data-ui~=court] .gi-ok{background-position:50% 100%}
+[data-ui~=court] .gi-unhappy{background-position:75% 100%}
+[data-ui~=court] .gi-angry{background-position:100% 100%}
+[data-ui~=court] .sym-castle{background-position:0 0}
+[data-ui~=court] .sym-industry{background-position:25% 0}
+[data-ui~=court] :is(.sym-food,.sym-farms){background-position:50% 0}
+[data-ui~=court] .sym-town{background-position:75% 0}
+[data-ui~=court] .sym-weapons{background-position:100% 0}
+[data-ui~=court] .sym-monuments{background-position:0 25%}
+[data-ui~=court] .sym-demolish{background-position:25% 25%}
+[data-ui~=court] .si-aggr{background-position:50% 25%}
+[data-ui~=court] .si-def{background-position:75% 25%}
+[data-ui~=court] .si-hold{background-position:100% 25%}
+[data-ui~=court] .si-shield{background-position:0 50%}
+[data-ui~=court] .si-pike{background-position:25% 50%}
+[data-ui~=court] .si-supply{background-position:50% 50%}
+[data-ui~=court] .si-ladder{background-position:75% 50%}
+[data-ui~=court] .si-tunnel{background-position:100% 50%}
+[data-ui~=court] .si-horn{background-position:0 75%}
+[data-ui~=court] .si-line{background-position:25% 75%}
+[data-ui~=court] .si-deep{background-position:50% 75%}
+[data-ui~=court] .si-square{background-position:75% 75%}
+[data-ui~=court] .si-wedge{background-position:100% 75%}
+[data-ui~=court] .si-loose{background-position:0 100%}
+[data-ui~=court] .si-follow{background-position:25% 100%}
+[data-ui~=court] .si-stop{background-position:50% 100%}
+[data-ui~=court] .si-disband{background-position:75% 100%}
+[data-ui~=court] .si-unload{background-position:100% 100%}
+
+/* ---------- carved frames ----------
+   --fw is the width of the frame, --fo how far it reaches outside the box, --fb the border inside it.
+   :not(#_) only lifts this rule over the tilework one. */
+[data-ui~=court] :is(#hud .pnl:not(#_),#tip,#build,#photoTools,#hint,.card,.menucard,#workshop,#rulesWorkshop,.camp-map,#netBar,.graphicsRecovery){
+  border:var(--fb,1px) solid transparent;border-radius:0;background:var(--fill,var(--cloth));background-clip:border-box;
+  box-shadow:0 8px 26px #0009,inset 0 0 26px #0009;border-image:url('frame.webp') 96/var(--fw,20px)/var(--fo,12px) round}
+[data-ui~=court] #panel{--fb:12px;--fw:27px;--fo:13px}
+[data-ui~=court] #hud #panel{padding:0 2px}
+[data-ui~=court] #hud #panel h3{margin:0 0 9px;padding:2px 26px 17px 2px;border:0;box-shadow:none;background:url('rule.webp') 50% 100%/100% 15px no-repeat}
+[data-ui~=court] #panel .x{top:0;right:0}
+[data-ui~=court] #panel h4{color:#86ded3}
+[data-ui~=court] :is(#build,#minimapWrap){--fb:6px;--fw:21px;--fo:13px}
+[data-ui~=court] #hud #minimapWrap{padding:0}
+[data-ui~=court] #hud #minimapWrap.expanded{padding:5px;--fw:32px;--fo:22px}
+[data-ui~=court] #build{padding:1px 2px}
+[data-hud=small][data-ui~=court] #build{padding:0}
+[data-ui~=court] #combat{--fb:10px;--fw:25px;--fo:13px}
+[data-ui~=court] #hud #combat{padding:2px 3px 1px}
+.touch-play[data-ui~=court] #combat{--fb:7px;--fw:22px}
+.touch-play[data-ui~=court] #hud #combat{padding:1px 3px}
+[data-ui~=court] #objs{--fw:14px;--fo:10px}
+[data-ui~=court] #hud #objs{margin-top:4px}
+[data-ui~=court] #objs .oh{background:linear-gradient(90deg,#1f5f6e99,#13264399)}
+[data-ui~=court] #tip{--fw:14px;--fo:10px;--fill:linear-gradient(#0d1628f7,#0a1120f7)}
+[data-ui~=court] #hint{--fw:13px;--fo:9px;--fill:linear-gradient(#101c33f5,#0a1222f5)}
+[data-ui~=court] #hint.bad{--fill:linear-gradient(#5b1a11f7,#350d08f7)}
+[data-ui~=court] #ask{--fb:2px}
+[data-ui~=court] #touchBar{border:1px solid #a67c3e;border-radius:3px;background:var(--cloth);box-shadow:0 0 0 2px #0a1222,0 0 0 3px #8d6731,0 4px 14px #0008}
+[data-ui~=court] .card{--fb:16px;--fw:34px;--fo:15px;padding:7px 13px 5px}
+[data-ui~=court] #start .actions{bottom:-5px;margin:12px -13px -5px;padding:12px 13px 8px;background:linear-gradient(#0c152600,#0c1526 34%)}
+[data-ui~=court] :is(#workshop,#rulesWorkshop){--fb:14px;--fw:28px;--fo:11px;padding:5px 9px 3px;overflow:auto}
+[data-ui~=court] .camp-map{--fw:26px;--fo:15px;padding:11px}
+@media(max-width:520px){[data-ui~=court] .camp-brief.card{padding:0}[data-ui~=court] .camp-map{--fo:10px;padding:8px}}
+[data-ui~=court] .card h1,[data-ui~=court] .card h2{text-shadow:0 2px 0 #4a2f0d,0 3px 8px #000a}
+[data-ui~=court] .overlay{background:radial-gradient(ellipse at center,#0c173099,#050912e0)}
+
+/* ---------- top beam ---------- */
+[data-ui~=court] #top{border:0;border-bottom:1px solid #4d3515;background:linear-gradient(#0b1424c7,#0b1424e0),url('tiles.webp') 0 0/150px 150px,#0d1628;box-shadow:inset 0 2px 0 #c99a4d,inset 0 3px 0 #3a270f,0 8px 16px #0006}
+[data-ui~=court] #top:after{inset:auto 0 -21px;height:31px;background:url('cornice.webp') 0 0/148px 31px repeat-x;filter:drop-shadow(0 2px 2px #0008)}
+/* notices start below the pendants */
+[data-ui~=court] :is(#feed,#toasts){margin-top:11px}
+[data-ui~=court] #res .chip{background:var(--recess);border-color:#a47a3b7a;border-radius:2px;box-shadow:inset 0 2px 4px #000b,0 1px 0 #ffe2a01f}
+[data-ui~=court] #res .chip svg{filter:drop-shadow(0 1px 1px #000c)}
+[data-ui~=court] .chip.flash{animation:courtFlash .5s}
+@keyframes courtFlash{0%{filter:brightness(1.9)}100%{filter:none}}
+[data-ui~=court] #moodBtn{background:var(--recess);border-color:#a47a3b7a;border-radius:2px;box-shadow:inset 0 2px 4px #000b}
+[data-ui~=court] #top :is(#speed button,#photoBtn,#helpBtn,#muteBtn,#menuBtn,#envoyBtn),
+[data-ui~=court] :is(.btn,#mapTabs button,#photoTools button,#replayBar button,#replayBar select,#touchBar button,#graphicsPresets button,.soundstage button,#optTabs button,#helpTabs button,.ghostbtn,#showRecord,.record-flags button,.campsw button){
+  background:var(--lapis);border:1px solid #a67c3e;border-radius:3px;box-shadow:var(--bevel)}
+[data-ui~=court] #top :is(#speed button,#photoBtn,#helpBtn,#muteBtn,#menuBtn,#envoyBtn):hover,
+[data-ui~=court] :is(.btn,#mapTabs button,#photoTools button,#replayBar button,#touchBar button,#graphicsPresets button,.soundstage button,#optTabs button,#helpTabs button,.ghostbtn,#showRecord,.record-flags button,.campsw button):hover:not(:disabled){background:var(--lapis-hi);border-color:var(--gold2)}
+[data-ui~=court] :is(.btn.on,.btn[aria-pressed=true],#mapTabs button[aria-pressed=true],#graphicsPresets button[aria-pressed=true],#optTabs button.on,#helpTabs button.on,.campsw button.on,.record-flags button[aria-pressed=true],#photoTools [aria-pressed=true],#photoTools [aria-expanded=true],#touchBar button[aria-pressed=true],#touchBar [data-action=place]){
+  background:linear-gradient(#25797c,#10444f);border-color:var(--gold2);color:#fff6da;box-shadow:inset 0 1px 0 #d9fff566,inset 0 0 0 1px #0a1222,0 0 7px #3fd4c166}
+[data-ui~=court] :is(#top #speed button.on,#photoTools #photoSave,#replayBar #replayToggle){background:linear-gradient(#ffe39a,#c6923d);border-color:#fff0b8;color:#2c1b07;box-shadow:inset 0 1px 0 #fff8,inset 0 0 0 1px #7a5420,0 0 6px #ffd9804d}
+[data-ui~=court] #top #envoyBtn:not(.waiting){color:#a9ece2;background:linear-gradient(#1f5f69,#123c4b)}
+[data-ui~=court] #top #envoyBtn.waiting{background:linear-gradient(#8a5a1c,#53330d);border-color:var(--gold2)}
+[data-ui~=court] .btn.danger{background:linear-gradient(#7c2b1f,#43130c);border-color:#c98a5a}
+[data-ui~=court] #panel button.develop{background:linear-gradient(110deg,#1f6f77,#16344f);border-color:#8fd8c9a6}
+[data-ui~=court] #photoTools #closePhoto{background:none;border:0;box-shadow:none}
+/* pictures for the glyph buttons; the glyphs stay for screen readers and the other styles */
+[data-ui~=court] #top :is(#photoBtn,#helpBtn,#muteBtn,#menuBtn){position:relative;font-size:0}
+[data-ui~=court] #photoBtn svg{visibility:hidden}
+[data-ui~=court] :is(#photoBtn,#helpBtn,#muteBtn,#menuBtn)::before{content:'';position:absolute;inset:0;margin:auto;width:23px;height:23px}
+[data-ui~=court] :is(#photoBtn,#helpBtn,#muteBtn,#menuBtn,.mm-sound i)::before,[data-ui~=court] .item.locked::after{background:url('signs.webp') 0 0/400% 300% no-repeat}
+[data-ui~=court] #muteBtn::before,[data-ui~=court] #start .mm-sound i::before,[data-ui~=court] #menu .mm-sound i::before{background-position:33.333% 0}
+[data-ui~=court] #muteBtn[data-ktitle^="Sound off"]::before,[data-ui~=court] .mm-sound.off i::before{background-position:66.667% 0}
+[data-ui~=court] #helpBtn::before{background-position:100% 0}
+[data-ui~=court] #menuBtn::before{background-position:0 50%}
+
+/* ---------- map ---------- */
+[data-ui~=court] #mapBar{background:var(--recess);border:1px solid #a47a3b7a;border-radius:2px;margin:0 0 3px}
+[data-ui~=court] #minimap{outline:1px solid #e3b559;box-shadow:0 0 0 2px #060a14,0 0 8px #000;border-radius:0}
+[data-ui~=court] .expanded #mapBar{margin-bottom:6px}
+
+/* ---------- build dock ---------- */
+[data-ui~=court] #build::before{content:'';position:absolute;z-index:-1;left:50%;bottom:calc(100% + 13px);width:236px;height:56px;margin-left:-118px;background:url('crest.webp') 50% 100%/contain no-repeat;pointer-events:none;filter:drop-shadow(0 3px 4px #0008)}
+.touch-play[data-ui~=court] #build::before,[data-hud=small][data-ui~=court] #build::before,.shallow[data-ui~=court] #build::before,[data-ui~=court] #hud:has(#hint:not(.hidden)) #build::before{display:none}
+[data-ui~=court] #parch{color:var(--ink);border:1px solid #8d6731;border-radius:2px;background:radial-gradient(ellipse at 50% 30%,#24506480,transparent 70%),linear-gradient(#080e1c,#121e36);box-shadow:inset 0 3px 10px #000d,inset 0 0 0 1px #060a14,0 1px 0 #ffe2a040}
+[data-ui~=court] #parch .item{color:var(--ink);background:url('slot.webp') 50% 0/76px 72px no-repeat;text-shadow:0 1px 2px #000}
+[data-ui~=court] #parch .item.on{background-image:url('slot-on.webp');box-shadow:none}
+[data-ui~=court] #parch .item:hover:not(.on){filter:brightness(1.16)}
+[data-ui~=court] #parch .item img{transform:scale(.88)}
+[data-ui~=court] #parch .item:hover img{transform:scale(.96);filter:drop-shadow(0 2px 3px #000c)}
+[data-ui~=court] #parch .item.on span{color:var(--gold2);text-decoration:none}
+[data-ui~=court] .item .hk{top:7px;left:15px;color:var(--gold2);opacity:.95;text-shadow:0 0 3px #000,0 1px 2px #000}
+[data-ui~=court] .item.locked::after{content:'';top:4px;right:12px;width:20px;height:20px;background-position:0 100%}
+[data-hud=small][data-ui~=court] #parch .item{background-size:64px 60px}
+[data-hud=small][data-ui~=court] .item .hk{left:13px}
+[data-ui~=court] :is(.item .cost.no,#binfo .cost.no,#recruit .niche .cs span.no){color:#ff9b82}
+[data-ui~=court] #parch #binfo{color:#eccf93}
+[data-ui~=court] #subs{border-right-color:#a47a3b7a}
+[data-ui~=court] #subs .sub{border-color:transparent;border-radius:0;box-shadow:none;background:url('medal.webp') 0 0/100% 100% border-box}
+[data-ui~=court] #subs .sub img{width:17px;height:17px}
+[data-ui~=court] #subs .sub:hover{filter:brightness(1.25)}
+[data-ui~=court] #subs .sub.on{background-image:url('medal-on.webp')}
+[data-ui~=court] #parch .turn{background:var(--lapis);border-color:#a67c3e;border-radius:3px;color:var(--gold2);box-shadow:var(--bevel)}
+[data-ui~=court] #tabs .shield,[data-ui~=court] #tabs .shield.on:not(.demo),[data-ui~=court] #tabs .shield.demo{border-color:transparent;border-radius:0;box-shadow:none;background:url('medal.webp') 0 0/100% 100% border-box;filter:drop-shadow(0 2px 2px #000a)}
+[data-ui~=court] #tabs .shield.on:not(.demo){background-image:url('medal-on.webp');filter:drop-shadow(0 0 5px #4be0cfa6)}
+[data-ui~=court] #tabs .shield.demo{background-image:url('medal-red.webp')}
+[data-ui~=court] #tabs .shield.demo.on{filter:drop-shadow(0 0 6px #ff7a5a)}
+[data-ui~=court] #tabs .shield:hover{filter:brightness(1.2) drop-shadow(0 2px 2px #000a)}
+[data-ui~=court] #tabs .shield .sym{filter:drop-shadow(0 1px 1px #000b)}
+[data-ui~=court] #tabs .shield .tk{background:#080e1ceb;border-color:#a47a3b;border-radius:2px}
+
+/* ---------- army orders ---------- */
+[data-ui~=court] :is(#combat .ob,#combat .ub,#recruit .slot){border-color:transparent;border-radius:0;background:none;box-shadow:none;border-image:url('slot.webp') 38 fill/8px/2px stretch;text-shadow:0 1px 2px #000}
+[data-ui~=court] :is(#combat .ob,#combat .ub):hover:not(:disabled){background:none;filter:brightness(1.25)}
+[data-ui~=court] #combat .ob.on{color:#fff8e2;background:linear-gradient(#23817f,#0f4853) padding-box;border-image:url('slot-on.webp') 38/8px/2px stretch;box-shadow:0 0 8px #43d8c680}
+[data-ui~=court] #combat .ob.danger{color:#ffd0c2;border-image-source:url('slot-red.webp')}
+[data-ui~=court] #combat .ob svg{filter:drop-shadow(0 1px 1px #000c)}
+[data-ui~=court] :is(#combat .sep,#top .sep){background:linear-gradient(transparent,#c99a4d 20%,#c99a4d 80%,transparent)}
+
+/* ---------- recruiting hall ---------- */
+[data-ui~=court] #recruit{--sd:#1a2a47;--sd-hi:#22375c;--sd-lo:#0d1628;--sd-dk:#8d6731;color:var(--ink)}
+[data-ui~=court] #recruit .wall{border-radius:0;background:var(--cloth);box-shadow:inset 0 0 30px #0009,0 -6px 20px #0007}
+[data-ui~=court] #recruit .wall::before{background:url('cornice.webp') 0 0/96px 20px repeat-x;border:0;-webkit-mask:none;mask:none;box-shadow:0 1px 0 #3a270f}
+[data-ui~=court] #recruit .wall::after{display:none}
+[data-ui~=court] #recruit .rh{background:var(--recess);border:1px solid #a47a3b;border-radius:2px;box-shadow:inset 0 2px 6px #000c}
+[data-ui~=court] #recruit :is(.chip,.rh .cost:not(.no)){background:#1d3050a6;border-radius:2px}
+[data-ui~=court] #recruit .niche{isolation:isolate;border:0;border-radius:0;box-shadow:none;color:var(--ink);background:radial-gradient(ellipse at 50% 42%,#e7bd7a 0,#8c6a45 34%,#23364c 72%,#0c1526 100%) 50% 50%/88% 94% no-repeat;filter:drop-shadow(0 3px 4px #0009)}
+[data-ui~=court] #recruit .niche::before{inset:0;z-index:1;border:0;border-radius:0;background:url('niche.webp') 0 0/100% 100%}
+[data-ui~=court] #recruit .niche img{left:11%;width:78%}
+[data-ui~=court] #recruit .niche .band{display:none}
+[data-ui~=court] #recruit .niche :is(.nm,.cs,.n){z-index:2;text-shadow:0 1px 2px #000}
+[data-ui~=court] #recruit .niche .nm{bottom:12.5%;padding:0 8px;line-height:1.05;color:var(--gold2)}
+[data-ui~=court] #recruit .niche .cs{bottom:4.6%;line-height:1}
+[data-ui~=court] #recruit .niche .n{background:#0a1222e0;border:1px solid #a47a3b;border-radius:2px}
+[data-ui~=court] #recruit .niche:hover{filter:brightness(1.14) drop-shadow(0 4px 5px #000b)}
+[data-ui~=court] #recruit .niche.off{filter:grayscale(.85) brightness(.72)}
+[data-ui~=court] #recruit .niche.off:hover{filter:grayscale(.7) brightness(.85)}
+[data-ui~=court] #recruit .niche.pulse{animation:courtPulse .35s}
+@keyframes courtPulse{40%{filter:brightness(1.5) drop-shadow(0 0 7px #ffdc78)}}
+[data-ui~=court] #recruit .arm .note{color:var(--dim)}
+
+/* ---------- plates: every wide button ---------- */
+[data-ui~=court] :is(.menubtn,.big),[data-ui~=court] :is(#opts,#pause) .menucard .menubtn:not(.primary){
+  background:none;border:1px solid transparent;border-radius:0;color:var(--word,#ffeecb);text-shadow:var(--cut,0 1px 2px #000,0 0 3px #0008);
+  border-image:var(--plate,url('plate-lapis.webp')) 0 62 fill/0 15px/0 5px stretch}
+[data-ui~=court] :is(.menubtn.primary,.big){--word:#33200a;--cut:0 1px 0 #ffeab0a6;--plate:url('plate-gold.webp')}
+[data-ui~=court] .menubtn.danger{--word:#ffe1d4;--plate:url('plate-red.webp')}
+[data-ui~=court] :is(.menubtn,.big):is(:hover,:focus-visible):not(:disabled){filter:brightness(1.24) drop-shadow(0 0 5px #ffd98a80)}
+[data-ui~=court] :is(.menubtn.primary,.big):is(:hover,:focus-visible):not(:disabled){filter:brightness(1.1) drop-shadow(0 0 6px #ffd98ab3)}
+[data-ui~=court] #banner{color:#fff0cf;background:none;border:1px solid transparent;text-shadow:0 2px 3px #000;border-image:url('plate-red.webp') 0 62 fill/0 22px/7px 14px stretch;filter:drop-shadow(0 6px 10px #0009)}
+[data-ui~=court] .msg{background:linear-gradient(90deg,#0d1628f0,#0d1628c4);border-radius:0;box-shadow:inset 0 0 0 1px #a47a3b5c,0 2px 5px #0006}
+[data-ui~=court] .toast{border-radius:2px;background:linear-gradient(#6b2015f2,#3d0f08f2);border-color:#d99a62;box-shadow:inset 0 0 0 1px #2a0805}
+[data-ui~=court] .toast.info{background:linear-gradient(#17294af2,#0d1628f2);border-color:#a47a3b}
+
+/* ---------- inner boxes of the menus ---------- */
+[data-ui~=court] :is(#mapPick .mapc,.svrow,#profileBox,#dynasty,.ruleEntry,#rivalPick .rival,.krow,#mpPlayers li,.traits){background-color:#070c1899;background-image:none;border-color:#a47a3b70;border-radius:3px}
+[data-ui~=court] #mapPick .mapc.on{background:linear-gradient(#1f6f77b3,#12384ab3);border-color:var(--gold2)}
+[data-ui~=court] :is(#hudStyle,#hudScale,#scaleRow select,.extraGraphics select,.soundstage select,#panel select,#dynasty select,#rivalPick .nm select,.mpcard select,.mpcard input[type=text],.seedRow input,#workshop :is(input:not([type=range]),select,.landStatus),#rulesWorkshop :is(input:not([type=range]),select,textarea)){background-color:#0b1424;border-color:#a47a3b8c;border-radius:3px}
+[data-ui~=court] #mapPrev{border-radius:0;border:1px solid #e3b559;box-shadow:0 0 0 2px #060a14,0 0 0 4px #8d6731}
+[data-ui~=court] :is(#workshop,#rulesWorkshop) button{background:var(--lapis);border-color:#a67c3e;border-radius:3px;box-shadow:var(--bevel)}
+[data-ui~=court] :is(#workshop,#rulesWorkshop) button:is(:hover:not(:disabled),[aria-pressed=true]){background:var(--lapis-hi);border-color:var(--gold2)}
+[data-ui~=court] :is(#workshop .landGo,#rulesWorkshop #ruleApply){background:linear-gradient(#ffe39a,#c6923d);border-color:#fff0b8;color:#2c1b07}
+[data-ui~=court] #workshop [data-cmd=seats] button{box-shadow:inset 0 -3px var(--flag,transparent),inset 0 1px 0 #ffe7ae5c}
+
+/* ---------- main menu ---------- */
+[data-ui~=court] .mm-shade{background:linear-gradient(90deg,#060b18c7 0,#060b1873 420px,#060b1800 62%),linear-gradient(180deg,#060b1859,transparent 22%,transparent 70%,#060b1899)}
+[data-ui~=court] .mm-rod{display:none}
+[data-ui~=court] .mm-banner{clip-path:none;box-shadow:none;background:none;border:1px solid transparent;border-bottom-width:61px;padding:33px 25px 23px;
+  border-image:url('menu.webp') 445 113 166 113 fill/222px 57px 83px/20px 36px 22px stretch;filter:drop-shadow(0 12px 18px #000a)}
+[data-ui~=court] .mm-crest{visibility:hidden}
+[data-ui~=court] .mm-title{position:relative;background:none;filter:none}
+[data-ui~=court] .mm-title::before{content:'';position:absolute;left:50%;bottom:-5px;width:280px;height:196px;margin-left:-140px;background:url('logo.webp') 50% 100%/contain no-repeat;filter:drop-shadow(0 4px 5px #000b)}
+[data-ui~=court] .mm-tag{color:#cfe0ea}
+[data-ui~=court] .mm-rule{position:relative;background:none}
+[data-ui~=court] .mm-rule::before{content:'';position:absolute;inset:-5px -4px;background:url('rule.webp') 50% 50%/100% 100% no-repeat}
+[data-ui~=court] .mm-item small{color:#c0cfdc}
+[data-ui~=court] .mm-item b{text-shadow:0 1px 2px #000}
+[data-ui~=court] .mm-item:is(:hover,:focus-visible){background:linear-gradient(90deg,#2f9a9870,#2f9a9812);border-color:#ffdf9480}
+[data-ui~=court] .mm-scroll{background:none;box-shadow:none;border:1px solid transparent;padding:13px 33px;border-image:url('scroll.webp') 0 64 fill/0 22px/16px 20px stretch;filter:drop-shadow(0 8px 10px #0009)}
+[data-ui~=court] .mm-scroll::before,[data-ui~=court] .mm-scroll::after{display:none}
+[data-ui~=court] #lord .sub{background:none;box-shadow:none;border-color:transparent;border-image:url('scroll.webp') 0 64 fill/0 15px/11px 14px stretch;filter:drop-shadow(0 4px 5px #0008)}
+[data-ui~=court] .mm-sound{border-color:#a67c3e;border-radius:3px;background:var(--lapis);box-shadow:var(--bevel)}
+[data-ui~=court] .mm-sound:is(:hover,:focus-visible){background:var(--lapis-hi)}
+[data-ui~=court] .mm-sound i{background:none;box-shadow:none}
+[data-ui~=court] .mm-sound i::before{content:'';width:32px;height:32px}
+@media(max-height:760px){
+  [data-ui~=court] .mm-banner{padding-top:21px;border-image-outset:142px 36px 22px}
+  [data-ui~=court] .mm-title::before{width:148px;height:103px;margin-left:-74px;bottom:-4px}
+}
+/* a phone on its side: a slim lower rail leaves the list its room */
+@media(max-height:500px){[data-ui~=court] .mm-banner{border-bottom-width:24px;border-image-width:222px 57px 46px}}
+
+/* ---------- title card ---------- */
+[data-ui~=court] #gate{background:radial-gradient(ellipse 60% 46% at 50% 62%,#070c1acc,#070c1a4d 70%,#070c1a80),url('title.webp') 50% 60%/cover,#0a1024}
+[data-ui~=court] #gate h1{position:relative;color:transparent;text-shadow:none}
+[data-ui~=court] #gate h1::before{content:'';position:absolute;left:0;right:0;bottom:0;height:min(42vh,360px);background:url('logo.webp') 50% 100%/contain no-repeat;filter:drop-shadow(0 8px 14px #000c)}
+[data-ui~=court] #gate p{color:#f3e4c0;text-shadow:0 2px 5px #000}
+[data-ui~=court] #gate span{text-shadow:0 1px 4px #000}
+[data-ui~=court] #gateQuiet{border-radius:3px;border-color:#a67c3e;background:var(--lapis);color:#f6ecd6;box-shadow:var(--bevel)}
+
+/* ---------- the gauntlet. input.js names the tool on the canvas; each has its hand ---------- */
+[data-ui~=court] :is(body,button,summary,label){cursor:url('cursor-hand.png') 3 2,default;cursor:image-set(url('cursor-hand.png') 1x,url('cursor-hand@2x.png') 2x) 3 2,default}
+[data-ui~=court] body:not(.photographing) canvas#view{cursor:url('cursor-hand.png') 3 2,default!important;cursor:image-set(url('cursor-hand.png') 1x,url('cursor-hand@2x.png') 2x) 3 2,default!important}
+[data-ui~=court] body:not(.photographing) canvas#view[style*="cursor: copy"]{cursor:url('cursor-trowel.png') 2 2,copy!important;cursor:image-set(url('cursor-trowel.png') 1x,url('cursor-trowel@2x.png') 2x) 2 2,copy!important}
+[data-ui~=court] body:not(.photographing) canvas#view[style*="cursor: not-allowed"]{cursor:url('cursor-pick.png') 7 2,not-allowed!important;cursor:image-set(url('cursor-pick.png') 1x,url('cursor-pick@2x.png') 2x) 7 2,not-allowed!important}
+[data-ui~=court] body:not(.photographing) canvas#view[style*="cursor: grabbing"]{cursor:url('cursor-fist.png') 16 16,grabbing!important;cursor:image-set(url('cursor-fist.png') 1x,url('cursor-fist@2x.png') 2x) 16 16,grabbing!important}
