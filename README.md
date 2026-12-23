@@ -91,6 +91,9 @@ windup unless a mounted charge is already underway. Arrows track their
 intended unit and deal damage on arrival. Siege shots against buildings also
 wait for impact. In-flight damage persists across saves.
 
+The painted interface and its pictures are described in the
+[interface art notes](docs/interface-art.md).
+
 ## Testing
 
 Run the simulation and rendering math tests with Node.js 22.7 or later.

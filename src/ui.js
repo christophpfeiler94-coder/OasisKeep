@@ -39,7 +39,7 @@ import UNIT_ART from '../assets/icons/army.js';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
-const svg = (inner, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 16 16" aria-hidden="true">${inner}</svg>`;
+const svg = (inner, s = 16, cls = '') => `<svg${cls && ` class="${cls}"`} width="${s}" height="${s}" viewBox="0 0 16 16" aria-hidden="true">${inner}</svg>`;
 const ICON = {
   wood: svg('<rect x="1" y="5" width="13" height="6" rx="3" fill="#8a5a2b"/><circle cx="12" cy="8" r="2.6" fill="#c99a5a"/><circle cx="12" cy="8" r="1" fill="#8a5a2b"/>'),
   stone: svg('<path d="M2 12 L3 6 L7 3 L12 4 L14 9 L12 13 Z" fill="#b8b0a2"/><path d="M7 3 L8 8 L14 9 M8 8 L3 6" stroke="#857d70" fill="none"/>'),
@@ -63,14 +63,16 @@ const ICON = {
   month: svg('<circle cx="8" cy="8" r="4" fill="#f0cf7a"/><g stroke="#f0cf7a" stroke-width="1.3"><path d="M8 0.6 V2.6 M8 13.4 V15.4 M0.6 8 H2.6 M13.4 8 H15.4 M2.8 2.8 L4.2 4.2 M11.8 11.8 L13.2 13.2 M2.8 13.2 L4.2 11.8 M11.8 4.2 L13.2 2.8"/></g>'),
   wave: svg('<path d="M3 13 L12 4" stroke="#c9b68c" stroke-width="1.6"/><path d="M13 13 L4 4" stroke="#c9b68c" stroke-width="1.6"/><path d="M11 2 L14 2 L14 5 Z M5 2 L2 2 L2 5 Z" fill="#e0584a"/>'),
 };
+// Each drawing names itself (gi-wood, gi-happy), so a style can show painted art in the same box.
+for (const k of Object.keys(ICON)) ICON[k] = ICON[k].replace('<svg', `<svg class="gi gi-${k}"`);
 const MOOD_COL = { happy: '#8fd16a', ok: '#d9d05a', unhappy: '#f0a04a', angry: '#ef6a52' };
 function face(m, s = 20) {
   const mouth = { happy: 'M5 9.5 Q8 13 11 9.5', ok: 'M5.2 10.4 Q8 11.6 10.8 10.4', unhappy: 'M5.4 11 H10.6', angry: 'M5 11.8 Q8 8.8 11 11.8' }[m];
-  return svg(`<circle cx="8" cy="8" r="7" fill="${MOOD_COL[m]}" stroke="#2a1b08"/><circle cx="5.6" cy="6.4" r="1" fill="#2a1b08"/><circle cx="10.4" cy="6.4" r="1" fill="#2a1b08"/><path d="${mouth}" stroke="#2a1b08" stroke-width="1.2" fill="none" stroke-linecap="round"/>`, s);
+  return svg(`<circle cx="8" cy="8" r="7" fill="${MOOD_COL[m]}" stroke="#2a1b08"/><circle cx="5.6" cy="6.4" r="1" fill="#2a1b08"/><circle cx="10.4" cy="6.4" r="1" fill="#2a1b08"/><path d="${mouth}" stroke="#2a1b08" stroke-width="1.2" fill="none" stroke-linecap="round"/>`, s, `gi gi-${m}`);
 }
 const costHTML = (cost, res) => {
   const e = costEntries(cost); if (!e.length) return '<span class="cost">Free</span>';
-  return e.map(([k, v]) => `<span class="cost${res && (res[k] || 0) < v ? ' no' : ''}">${ICON[k] ? svg(ICON[k].replace(/^<svg[^>]*>|<\/svg>$/g, ''), 12) : k}${v}</span>`).join('');
+  return e.map(([k, v]) => `<span class="cost${res && (res[k] || 0) < v ? ' no' : ''}">${ICON[k] ? svg(ICON[k].replace(/^<svg[^>]*>|<\/svg>$/g, ''), 12, `gi gi-${k}`) : k}${v}</span>`).join('');
 };
 const signed = (v) => `<span class="num ${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}">${v > 0 ? '+' : ''}${Math.round(v * 10) / 10}</span>`;
 
@@ -197,7 +199,7 @@ export function createUI(app) {
     monuments: '<path d="M16.9 2.4h1.2l.7 2.2h.7v1.5h-.4L20 21h-4.6l.8-14.9h-.4V4.6h.7z"/><path d="M2.5 21v-7.6h12V21h-3.8v-3.2a2.2 2.2 0 0 0-4.4 0V21z"/><path d="M3.6 12.6c0-3.2 2.3-5.3 4.4-5.9V5.2h1v1.5c2.1.6 4.4 2.7 4.4 5.9z"/>',
     demolish: '<path d="M13.6 2.8l7.6 7.6-2.1 2.1-2.4-2.4-9.3 9.3a1.6 1.6 0 0 1-2.3-2.3l9.3-9.3-2.9-2.9z"/><path d="M2.8 12.4l4-4 1.5 1.5-4 4z"/>',
   };
-  const sym = (k) => `<svg class="sym" viewBox="0 0 24 24" aria-hidden="true">${SYM[k] || SYM.castle}</svg>`;
+  const sym = (k) => `<svg class="sym sym-${k}" viewBox="0 0 24 24" aria-hidden="true">${SYM[k] || SYM.castle}</svg>`;
   const curItems = () => { const c = catOf(tab), g = groupOf(c); const home=houseOf(S(),PLAYER);
     return (g?g.items:c.items).filter(k=>!BUILDINGS[k].house || home.site===k); };
   const pic = (type) => { const u = thumbs.buildings && thumbs.buildings[type]; return u ? `<img alt="" src="${u}">` : thumb('buildings', type); };
@@ -687,7 +689,7 @@ export function createUI(app) {
     disband: '<path d="M6 6 L18 18 M18 6 L6 18" stroke="currentColor" stroke-width="2"/>',
     unload: '<path d="M12 3 V15 M7 10 L12 15 L17 10" stroke="currentColor" stroke-width="2" fill="none"/><path d="M4 20 H20" stroke="currentColor" stroke-width="2"/>',
   };
-  const ic = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${SI[k]}</svg>`;
+  const ic = (k) => `<svg class="si si-${k}" viewBox="0 0 24 24" aria-hidden="true">${SI[k]}</svg>`;
   let combatKey = '', combatRefresh = null, battleTab='Army';
   function ownSoldiers() { const out = []; for (const id of app.sel.units) { const u = S().units.get(id); if (u && u.owner === PLAYER && isSoldier(u)) out.push(u); } return out; }
   function renderCombat() {
@@ -838,7 +840,7 @@ export function createUI(app) {
     const goods = []; for (const k of kinds) for (const r in costOf(k)) if (r !== 'gold' && !goods.includes(r)) goods.push(r);
     const nameOf = k=>regimentOf(S(),PLAYER,k)?.troop ||
       (merc && k !== 'slave' ? 'Mercenary ' + UNITS[k].label.toLowerCase() : UNITS[k].label);
-    const ico = (r, z) => (ICON[r] ? svg(ICON[r].replace(/^<svg[^>]*>|<\/svg>$/g, ''), z) : '');
+    const ico = (r, z) => (ICON[r] ? svg(ICON[r].replace(/^<svg[^>]*>|<\/svg>$/g, ''), z, `gi gi-${r}`) : '');
     const wall = el('div', 'wall'); box.appendChild(wall);
     const rh = el('div', 'rh', `<span class="t">${home.title}</span><span class="info"></span><span class="chip pe">${ICON.pop}<span></span></span><span class="chip go">${ICON.gold}<span></span></span><span class="chip flag"><span class="fl">${svg('<path d="M4 15V2" stroke="#fff" stroke-width="1.8"/><path d="M4.5 2.5h8l-2.2 2.5 2.2 2.5h-8z" fill="#fff"/>', 10)}</span><span></span></span>`);
     const x = el('button', 'x', '×'); x.title = 'Close'; x.onclick = () => app.select(null, 0); rh.appendChild(x);
