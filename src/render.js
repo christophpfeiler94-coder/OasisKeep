@@ -5,6 +5,7 @@ import { GroveBatch } from './grove-batches.js';
 import { treeSite } from './grove.js';
 import { hearth } from './hearth.js';
 import { trackField, windWay, daylight } from './light-field.js';
+import { arrowShape, missileMaterial } from './missiles.js';
 import { showEvent, boulderWeight, wallOf } from './effects.js';
 import { surface } from './acoustics.js';
 import { construction } from './street-life.js';
@@ -1130,7 +1131,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     const size=item.geo.boundingSphere?.radius||.15;
     const scale=size*lodScale*(stock?1.25:1);
     const level=detailMode==='max'||!item.lo?0:d2>(146*scale)**2?2:d2>(55*scale)**2&&item.mid?1:0;
-    const key=res+level;
+    const key=(item.key||res)+level;
     return pool[key]||=new Inst(scene,level===0?item.geo:level===1?item.mid:item.lo,
       level===2&&item.distant?item.distant:item.mat,stock?48:32,{cast:!stock,receive:level===0});
   }
@@ -1784,7 +1785,8 @@ export function createRenderer(canvas,forceWebGL=false) {
   const NS = 96, stuck = Array.from({ length: NS }, () => ({ at: -99, x: 0, y: 0, z: 0, tx: 1, ty: 0, tz: 0, wall: 0 })); let stuckNext = 0;
   const STAY = 11;
   function stickArrow(x, y, z, tx, ty, tz, wall) {
-    const a = stuck[stuckNext++ % (lowQ ? NS >> 2 : NS)]; a.at = clock; a.x = x + tx * .05; a.y = y + ty * .05; a.z = z + tz * .05; a.tx = tx; a.ty = ty; a.tz = tz; a.wall = wall;
+    const a = stuck[stuckNext++ % (lowQ ? NS >> 2 : NS)]; const w = () => (Math.random() - .5) * .22, deep = .03 + Math.random() * .06; tx += w(); ty += w(); tz += w(); const l = Math.hypot(tx, ty, tz) || 1; tx /= l; ty /= l; tz /= l; // no two stand alike
+    a.at = clock; a.x = x + tx * deep; a.y = y + ty * deep; a.z = z + tz * deep; a.tx = tx; a.ty = ty; a.tz = tz; a.wall = wall;
   }
   function putArrow(x, y, z, tx, ty, tz) {
     let sx = -tz, sz = tx; const sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl; // side = tangent x up (normalised), up' = side x tangent
@@ -1801,22 +1803,13 @@ export function createRenderer(canvas,forceWebGL=false) {
     while (s < Math.min(l - .3, 5) && at(tx - dx * s, tz - dz * s) === id) s += .06;
     facing.x = tx - dx * s; facing.z = tz - dz * s; facing.b = b; return facing;
   }
-  const arrowGeo = (() => { // shaft + iron head + fletching, pointing along +X with the head at the origin
-    const parts = [[0.44, 0.022, 0.022, -0.24, 0x7a5532], [0.07, 0.04, 0.04, -0.005, 0x9a9890], [0.09, 0.05, 0.006, -0.42, 0xf2ece0], [0.09, 0.006, 0.05, -0.42, 0xf2ece0]];
-    const pos = [], colr = [], idx = []; const c = new THREE.Color();
-    for (const [lx, ly, lz, ox, hex] of parts) {
-      const b = new THREE.BoxGeometry(lx, ly, lz); b.translate(ox, 0, 0); c.set(hex);
-      const o = pos.length / 3; pos.push(...b.attributes.position.array); for (let k = 0; k < b.attributes.position.count; k++) colr.push(c.r, c.g, c.b);
-      for (const v of b.index.array) idx.push(v + o);
-    }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3)); g.setIndex(idx); return g;
-  })();
-  const arrows = new Inst(scene, arrowGeo, new THREE.MeshLambertMaterial({ vertexColors: true }), NA + NS, {});
+  const arrowMat = missileMaterial(), arrowNear = new Inst(scene, arrowShape(), arrowMat, 64, { cast: true }), arrowFar = new Inst(scene, arrowShape(true), arrowMat, NA + NS, {});
+  let arrows = arrowFar; // the plain shape from high up
   let stones = new Inst(scene, new THREE.IcosahedronGeometry(0.13, 0), new THREE.MeshLambertMaterial({ color: 0x8d867b, flatShading: true }), 32, { cast: true });
   let pots = null; // naphtha pots (research): the Tripo jar, tumbling and on fire
   let trailT = 0;
   function stepArrows(state, dt, fraction) {
-    arrows.begin(); stones.begin(); if (pots) pots.begin(); trailT += dt; const trail = trailT > 0.05; if (trail) trailT = 0;
+    arrowNear.begin(); arrowFar.begin(); arrows = cam.dist < 13 && !lowQ ? arrowNear : arrowFar; stones.begin(); if (pots) pots.begin(); trailT += dt; const trail = trailT > 0.05; if (trail) trailT = 0;
     for (let i = 0; i < aN;) {
       if (aDue[i]) {
         const target = state.units.get(aTarget[i]);
@@ -1876,7 +1869,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const gone = Math.max(0, age - STAY + 1.5) * .3; // at last the sand has them
       putArrow(a.x + a.tx * gone, a.y + a.ty * gone, a.z + a.tz * gone, a.tx, a.ty, a.tz);
     }
-    arrows.end(); stones.end(); if (pots) pots.end();
+    arrowNear.end(); arrowFar.end(); stones.end(); if (pots) pots.end();
   }
   // order markers (shrinking rings)
   const NM = 24, mk = new Float32Array(NM * 5); let mN = 0; // x,y,t,r,g/b packed: x,y,t,kind
