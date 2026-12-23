@@ -25,6 +25,7 @@ import { plantMaterial } from './render-light.js';
 import { colourMesh } from './crafted.js';
 import { repairAtlas } from './repair-uv.js';
 import { setCivicTranscoder, civicPreview, civicDetail } from './civic-materials.js';
+import { loadArms } from './arms.js';
 import { buildingColor, dressBuilding, masonryMaterial } from './building-detail.js';
 import { windForce } from './light-field.js';
 import { CLOTH, swayRegions } from './cloth-regions.js';
@@ -434,7 +435,7 @@ async function prepare(type, gltf) {
   if (spec.fit) { sx = sz = spec.fit / Math.max(size.x, size.z); sy = spec.top ? spec.top / size.y : sx; }
   else { sx = spec.length / size.x; sy = sx * spec.ym; sz = sx * spec.zm; }
   geo.scale(sx, sy, sz); geo.computeBoundingBox(); geo.computeVertexNormals();
-  const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); }
+  const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); if (['armoury', 'tannery', 'barracks'].includes(type)) loadArms(goods => { arms = goods; }); }
   repairAtlas(type, geo, sx * mesh.matrixWorld.getMaxScaleOnAxis());
   const parts = [];
   for (const ps of spec.parts || []) { // moving parts: same placement as the body, re-centred on their pivot
@@ -1413,7 +1414,8 @@ function glbProp(n, tint) { // one vertex-coloured geometry from a downloaded GL
   let m = parts.length ? mergeGeometries(parts, false) : null; if (m && CARRY_GLB[n].flat) m = m.toNonIndexed(); // flat-shaded blocks
   return m ? sizeProp(m, CARRY_GLB[n].size) : null;
 }
-export const getCarry = (res) => carry[res] || carry.crate || null;
+let arms = null; // photographic arms and leather (arms.js), once a building that handles them has been fetched
+export const getCarry = (res) => arms?.[res] || carry[res] || carry.crate || null;
 function cutTris(geo, runs) { // copy the listed triangles of an indexed geometry into a compact new one
   const idx = geo.index.array, map = new Map(), keep = [], ni = [];
   for (const [a, n] of runs) for (let t = a; t < a + n; t++) for (let k = 0; k < 3; k++) {

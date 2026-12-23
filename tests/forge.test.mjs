@@ -1,15 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { Vector3 } from 'three';
+import { Box3,Vector3 } from 'three';
 import { HANDS } from '../assets/models/hands.js';
 import { sourceUnit } from '../tools/source-unit.mjs';
 import { surfaceMetrics } from '../tools/surface-metrics.mjs';
 import { asGear,gearTag,installForge,toolMesh } from '../src/forge.js';
 import { readWorkshop } from '../src/workshop.js';
 import { fitCuirass } from '../src/cuirass.js';
-import { addWeapons,PEASANT_TOOLS } from '../src/unit-weapons.js';
+import { addWeapons,PEASANT_TOOLS,WEAPON_VARIANTS } from '../src/unit-weapons.js';
 import { compatible } from '../src/render-poses.js';
+import { fitWalk } from '../src/gait.js';
 import { finishes,finishId } from '../src/surface-library.js';
 
 const library=await readWorkshop(await readFile(new URL('../assets/models/forge.bin',import.meta.url)));
@@ -102,4 +103,26 @@ test('each of the twelve work loops keeps one UV layout and a finite tool throug
     }
     assert.ok(count>=2,name);
   }
+});
+
+test('a sabre stays in one piece and off the ground, at rest and on the march',async()=>{
+  const {raw}=await sourceUnit('swordsman');
+  addWeapons('swordsman',raw,HANDS);
+  for(const name in raw)raw[name].rotateY(Math.PI/2);
+  const box=new Box3().setFromBufferAttribute((await sourceUnit('swordsman')).raw.idle.attributes.position),H=box.max.y-box.min.y;
+  const keys=[...Array(8).keys()].map(k=>'walk'+k),tags=['','~1','~2'];
+  assert.ok(fitWalk(tags.map(v=>keys.map(k=>raw[k+v])),raw.idle,H,.9*H)>0);
+  const shield=toolMesh('shield').attributes.position.count;
+  WEAPON_VARIANTS.swordsman.forEach((name,v)=>{
+    const tool=toolMesh(name).attributes.position,n=tool.count;
+    for(const key of ['idle',...keys]){
+      const p=raw[key+tags[v]].attributes.position,first=p.count-shield-n;let low=9;
+      for(let i=0;i<n;i++){
+        low=Math.min(low,p.getY(first+i));
+        const gap=(q,a,b)=>Math.hypot(q.getX(a)-q.getX(b),q.getY(a)-q.getY(b),q.getZ(a)-q.getZ(b));
+        assert.ok(Math.abs(gap(p,first+i,first)-gap(tool,i,0))<2e-3,`${name} ${key} comes apart`);
+      }
+      assert.ok(low>0,`${name} ${key} ${low}`);
+    }
+  });
 });

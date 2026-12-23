@@ -1,7 +1,7 @@
 """The Tannery (2x2): goat hides come in from the farm and leave as leather armour. An arcaded workshop with a drying loft on
 its roof, three tiled vats, hides laced into frames, the scraper's beam, and finished coats on their stands. python3 tannery.py"""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kit import *
+from arms import *
 random.seed(6); E_ = 9.7; F = .4; R90 = lambda x, y, d: T(x, y, 0) @ rotz(d)
 b = part('Ground'); box(b, -E_, E_, -E_, E_, 0, F, 'blocks', top='flags')
 # ------------------------------------------------------------- workshop: two arches in front, a flat roof
@@ -33,8 +33,8 @@ def stretched(mb, x, y, d, z=F, s=1.45, mat='hide'):
         a, c = SKIN[i][0] * s * .94, SKIN[i][1] * s * .94; e = (max(-w, min(w, a * 1.9)), c) if abs(a) > .3 * s else (a, math.copysign(h / 2 - .1, c)); rod(mb, N @ V((a, 0, c)), N @ V((e[0], 0, e[1])), .025, 'limestone', 4)
 stretched(b, 7.3, 6.6, 16); stretched(b, 7.5, 2.4, 4, s=1.35, mat='leather')
 # inside: a bench of tools under shelves of rolled leather, coats at the back
-yb = Y0 + DP; box(b, X0 + .8, X1 - .8, yb - 1.0, yb, F2 + .95, F2 + 1.1, 'cedar', bottom=True); [box(b, x - .1, x + .1, yb - .9, yb - .1, F2, F2 + .95, 'cedar') for x in (X0 + 1.0, X0 + 4.9, X0 + 9.4, X1 - 1.0)]
-box(b, X0 + .8, X1 - .8, yb - .6, yb, F2 + 3.0, F2 + 3.12, 'cedar', bottom=True)
+yb = Y0 + DP; [bench(b, T(x, yb - .55, F2), 6.1, 1.0, 1.1) for x in (X0 + 3.95, X1 - 3.95)]
+timber(b, (X0 + .8, yb - .32, F2 + 3.05), (X1 - .8, yb - .32, F2 + 3.05), .6, .13)
 for i in range(16): x = X0 + 1.4 + i * .76; r = .2 + .05 * (i % 3); rod(b, (x, yb - .62, F2 + 3.12 + r), (x, yb - .02, F2 + 3.12 + r), r, 'leather' if i % 4 else 'hide', 8)
 for i in range(5): coat(b, T(X0 + 2.0 + i * 2.55, yb - .5, F2 + 1.1), .82, False)
 # ------------------------------------------------------------- drying loft
@@ -54,19 +54,17 @@ b = part('Yard')
 def vat(mb, x, y, r, mat, h=1.15):
     N = T(x, y, 0); lathe(mb, [(r + .22, F), (r + .22, F + .22), (r, F + .26), (r, F + h - .2), (r + .16, F + h - .16), (r + .16, F + h), (r - .3, F + h), (r - .3, F + h - .28), (0, F + h - .28)], ['limestone', 'limestone', 'blocks', 'limestone', 'limestone', 'limestone', 'slate', mat], 24, N); ringband(mb, r + .02, F + .3, F + h - .22, 'chain', 30, N)
 vat(b, -6.9, -2.6, 1.85, 'liquor'); vat(b, -2.6, -2.9, 1.85, 'water'); vat(b, -5.0, -6.7, 1.85, 'liquor')
-M = T(-6.3, -3.2, F + .9) @ rotz(24); skin(b, M @ T(0, 0, .3) @ RX(-62), .95, 'hide', .25); rod(b, (-8.2, -1.6, F + .2), (-5.6, -3.4, F + 3.2), .07); rod(b, (-3.9, -7.4, F + 1.0), (-5.9, -5.4, F + 2.6), .07); skin(b, T(-3.4, -4.6, F + .62), .8, 'hide', .2)
+M = T(-6.3, -3.2, F + .9) @ rotz(24); skin(b, M @ T(0, 0, .3) @ RX(-62), .95, 'hide', .25); tube(b, [(-8.2, -1.6, F + .2), (-7.0, -2.45, F + 1.62), (-5.6, -3.4, F + 3.2)], [.075, .07, .06], 'ash', 7, .4); tube(b, [(-3.9, -7.4, F + 1.0), (-4.8, -6.45, F + 1.78), (-5.9, -5.4, F + 2.6)], [.075, .07, .06], 'ash', 7, .4); skin(b, T(-3.4, -4.6, F + .62), .8, 'hide', .2)
 N = R90(1.9, -5.4, 28) @ T(0, 0, F)                              # beam with a skin thrown over it
 for q in (-1, 1): beam(b, N @ V((q * .5, 1.3, 0)), N @ V((q * .28, .9, 1.75)), .16)
-lathe(b, [(0, 0), (.5, 0), (.5, 3.2), (0, 3.2)], 'cedar', 10, N @ T(0, -1.75, .3) @ RX(-62)); K = N @ T(0, -1.75, .3) @ RX(-62)
-for i in range(8):
-    a0, a1 = math.pi * (.02 + .96 * i / 8), math.pi * (.02 + .96 * (i + 1) / 8); w = lambda a: .95 + .18 * math.sin(5 * a); Q = lambda a, z: K @ V((.56 * math.cos(a), .56 * math.sin(a), z)); b.face_o([Q(a0, 1.6 - w(a0)), Q(a1, 1.6 - w(a1)), Q(a1, 1.6 + w(a1)), Q(a0, 1.6 + w(a0))], 'hide', dirv(K, (math.cos((a0 + a1) / 2), math.sin((a0 + a1) / 2), 0)))
-beam(b, N @ V((-.75, -.35, 1.75)), N @ V((.75, -.3, 1.75)), .05, 'steel', .16)
+lathe(b, [(0, 0), (.46, 0), (.5, .05), (.5, 3.14), (.46, 3.2), (0, 3.2)], 'oldwood', 20, N @ T(0, -1.75, .3) @ RX(-62)); K = N @ T(0, -1.75, .3) @ RX(-62)
+for i in range(14):
+    a0, a1 = math.pi * (.02 + .96 * i / 14), math.pi * (.02 + .96 * (i + 1) / 14); w = lambda a: .95 + .18 * math.sin(5 * a); Q = lambda a, z: K @ V((.56 * math.cos(a), .56 * math.sin(a), z)); b.face_o([Q(a0, 1.6 - w(a0)), Q(a1, 1.6 - w(a1)), Q(a1, 1.6 + w(a1)), Q(a0, 1.6 + w(a0))], 'hide', dirv(K, (math.cos((a0 + a1) / 2), math.sin((a0 + a1) / 2), 0)), [(a0 * .56, 0), (a1 * .56, 0), (a1 * .56, 2), (a0 * .56, 2)])
+timber(b, N @ V((-.6, -.35, 1.75)), N @ V((.6, -.3, 1.75)), .04, .15, 'steel', 0); [tube(b, [N @ V((s * .58, -.33, 1.76)), N @ V((s * .92, -.36, 1.8))], [.05, .062], 'grip', 7, .8) for s in (-1, 1)]
 for x, y, d in ((4.9, -7.4, 14), (6.9, -6.7, -6), (8.4, -4.9, -22)): coat(b, T(x, y, F) @ rotz(d), 1.1)
 for x, y, s, m in ((8.6, -8.6, .8, 'lapis'), (-.6, .1, .75, 'turquoise'), (5.9, .2, .8, 'turquoise'), (-8.8, -8.8, .75, 'turquoise')): pot(b, x, y, F + (.35 if -.7 < x < 5 and y > 0 else 0), s, m)
-box(b, 5.0, 8.4, -1.7, -.3, F, F + .16, 'cedar', bottom=True)     # hides off the cart
-for k in range(6): box(b, 5.15 + .05 * (k % 2), 8.2 - .07 * (k % 3), -1.6, -.42 - .05 * (k % 2), F + .16 + .13 * k, F + .28 + .13 * k, 'hide' if k % 2 == 0 else 'leather', T(0, 0, 0), bottom=True)
-for i, x in enumerate((-1.0, -.35, .3)): rod(b, (x, -8.9, F + .3), (x + .1, -7.4, F + .3), .3, 'leather', 9)
-rod(b, (-.68, -8.8, F + .8), (-.55, -7.5, F + .8), .29, 'hide', 9); rod(b, (-.02, -8.85, F + .8), (.08, -7.5, F + .8), .29, 'leather', 9)
+[timber(b, (5.0, y, F + .09), (8.4, y, F + .09), .3, .14) for y in (-1.5, -1.0, -.5)]; hides(b, T(6.7, -1.0, F + .16), 6, 3.0, 1.2)     # hides off the cart
+for k, (x, z, m, L) in enumerate(((-1.0, 0, 'leather', 1.6), (-.36, 0, 'leather', 1.5), (.28, 0, 'hide', 1.55), (-.68, .54, 'hide', 1.4), (-.03, .54, 'leather', 1.5))): roll(b, T(x, -8.15, F + z) @ rotz(90 + 3 * math.sin(k * 2)), L, .315, m, k + 1.0, n=42); lash(b, (x, -8.15, F + z + .315), (0, 1, 0), .325, 2, .026, 'twine', seg=12)
 hanging(b, NF @ T(L / 2 + 0, -.32, 2.4), 1.35, 3.6)
 lantern(b, -8.9, .1, F, 3.0); lantern(b, 3.2, -8.9, F, 3.2)
 finish('Tannery', 'OasisKeep_Tannery.blend')

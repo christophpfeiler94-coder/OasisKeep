@@ -120,7 +120,7 @@ def lantern(mb, x, y, z, h=4.2):
     shaft(mb, x, y, z, z + h, .17, seg=8); lathe(mb, [(.34, z + h), (.4, z + h + .1), (.32, z + h + .2)], 'brass', 6, T(x, y, 0)); lathe(mb, [(.3, z + h + .2), (.3, z + h + .85)], 'turquoise', 6, T(x, y, 0)); lathe(mb, [(.42, z + h + .85), (.12, z + h + 1.2), (0, z + h + 1.5)], 'brass', 6, T(x, y, 0))
 def bed(mb, x0, x1, y0, y1, z): box(mb, x0, x1, y0, y1, z, z + .45, 'limestone', top='soil'); box(mb, x0 + .3, x1 - .3, y0 + .3, y1 - .3, z + .45, z + .5, 'foliage')
 def pot(mb, x, y, z, s=1.0, mat='turquoise', plant=False):
-    lathe(mb, [(.32 * s, z), (.56 * s, z + .5 * s), (.56 * s, z + .8 * s), (.36 * s, z + 1.15 * s), (.44 * s, z + 1.3 * s), (.3 * s, z + 1.3 * s), (0, z + 1.1 * s)], [mat] * 5 + ['soil' if plant else 'slate'], 10, T(x, y, 0))
+    lathe(mb, [(.32 * s, z), (.56 * s, z + .5 * s), (.56 * s, z + .8 * s), (.36 * s, z + 1.15 * s), (.44 * s, z + 1.3 * s), (.3 * s, z + 1.3 * s), (0, z + 1.1 * s)], [mat] * 5 + ['soil' if plant else 'slate'], 18, T(x, y, 0))
     if plant: bush(mb, x, y, z + 1.15 * s, .7 * s)
 def hanging(mb, M, w, h, mat='banner'):
     """The town's palm banner on its rod, hung against a wall."""
@@ -143,46 +143,6 @@ def battlement(mb, x0, x1, y0, y1, z, sides='fblr', M=I, h=1.5, tile='chain', ba
     for s in sides:
         L = x1 - x0 if s in 'fb' else y1 - y0; N = M @ {'f': T((x0 + x1) / 2, y0, 0), 'b': T((x0 + x1) / 2, y1, 0) @ rotz(180), 'l': T(x0, (y0 + y1) / 2, 0) @ rotz(-90), 'r': T(x1, (y0 + y1) / 2, 0) @ rotz(90)}[s]
         e = 0 if s in 'fb' else .012; box(mb, -L / 2 + e, L / 2 - e, -e, w - e, z, z + base - e, 'limestone', N); band(mb, N, -L / 2, L / 2, z + base * .16, z + base * .84, tile, -.03); merlons(mb, N, L, z + base, h, gap, w, skip=skip if s == 'f' else None)
-def spear(mb, a, b_, r=.07, head=.62):
-    """Ash shaft with a leaf blade at b."""
-    a, b_ = V(a), V(b_); d = (b_ - a).normalized(); rod(mb, a, b_, r, 'cedar', 5); lathe(mb, [(r * 1.5, 0), (r * 1.3, head * .25), (r * 2.4, head * .45), (0, head * 1.5)], ['brass', 'steel', 'steel'], 4, T(*b_) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4())
-def shield(mb, M, r=.8):
-    """Round shield facing -y."""
-    seg = 18; N = M @ RX(90); lathe(mb, [(r, -.02), (r * 1.03, .06), (r * .98, .1)], 'brass', seg, N); p = [(math.cos(2 * math.pi * i / seg), math.sin(2 * math.pi * i / seg)) for i in range(seg)]; f = dirv(M, (0, -1, 0))
-    for i in range(seg): (a, b_), (c, d) = p[i], p[(i + 1) % seg]; mb.face_o([M @ V((a * r, -.09, b_ * r)), M @ V((c * r, -.09, d * r)), M @ V((c * r * .3, -.24, d * r * .3)), M @ V((a * r * .3, -.24, b_ * r * .3))], 'shield', f, [(.5 + .49 * a, .5 + .49 * b_), (.5 + .49 * c, .5 + .49 * d), (.5 + .15 * c, .5 + .15 * d), (.5 + .15 * a, .5 + .15 * b_)])
-    lathe(mb, [(r * .3, .22), (r * .2, .36), (0, .42)], 'brass', 10, N); mb.face_o([M @ V((a * r, .0, b_ * r)) for a, b_ in p], 'cedar', -f)
-def crossbow(mb, M, s=1.0):
-    """Stock along y (muzzle at -y), prod across x, string drawn to the nut."""
-    box(mb, -.09 * s, .09 * s, -1.0 * s, 1.0 * s, -.1 * s, .08 * s, 'cedar', M, bottom=True); P = [(-1.05, -.45), (-.6, -.78), (0, -.9), (.6, -.78), (1.05, -.45)]
-    for (a, b_), (c, d) in zip(P, P[1:]): beam(mb, M @ V((a * s, b_ * s, .1 * s)), M @ V((c * s, d * s, .1 * s)), .1 * s, 'steel', .16 * s)
-    for a in (-1.05, 1.05): rod(mb, M @ V((a * s, -.45 * s, .12 * s)), M @ V((0, .1 * s, .13 * s)), .025 * s, 'limestone', 4)
-def coat(mb, M, s=1.0, stand=True):
-    """A finished lamellar coat on a cross stand, facing -y."""
-    if stand: rod(mb, M @ V((0, 0, 0)), M @ V((0, 0, 2.15 * s)), .07 * s); [beam(mb, M @ V((0, 0, .06)), M @ V((.55 * s * math.cos(a), .55 * s * math.sin(a), .05)), .1 * s) for a in (.8, 2.4, 3.9, 5.5)]
-    prof = [(.5, .55), (.47, .8), (.38, 1.12), (.41, 1.2), (.46, 1.55), (.4, 1.85), (.16, 1.98)]; N = M @ Matrix.Diagonal((1, .68, 1, 1)); lathe(mb, [(r * s, z * s) for r, z in prof], 'leather', 12, N)
-    for z, r in ((.62, .51), (.86, .47), (1.34, .455), (1.52, .475), (1.7, .455)): lathe(mb, [((r - .02) * s, (z - .035) * s), ((r + .025) * s, z * s), ((r - .02) * s, (z + .035) * s)], 'brass' if z in (.62, 1.7) else 'cedar', 12, N)
-    lathe(mb, [(.43 * s, 1.1 * s), (.44 * s, 1.15 * s), (.43 * s, 1.21 * s)], 'lapis', 12, N)
-    for q in (-1, 1): lathe(mb, [(0, .3 * s), (.17 * s, .26 * s), (.23 * s, .08 * s), (.2 * s, -.1 * s), (.17 * s, -.12 * s)], 'leather', 8, M @ T(q * .42 * s, 0, 1.68 * s) @ RY(q * 24))
-def rack(mb, x, y, d, z=.4, n=6):
-    M = T(x, y, z) @ rotz(d); [beam(mb, M @ V((s * 1.7, 0, 0)), M @ V((s * 1.7, 0, 2.0)), .2) for s in (-1, 1)]; [beam(mb, M @ V((s * 1.7, -.6, .08)), M @ V((s * 1.7, .6, .08)), .2) for s in (-1, 1)]; [beam(mb, M @ V((-1.85, 0, h)), M @ V((1.85, 0, h)), .16) for h in (.55, 1.75)]
-    for k in range(n): q = -1.35 + 2.7 * k / (n - 1); spear(mb, M @ V((q, -.34, .02)), M @ V((q, -.02, 3.3)), .055, .45)
-    [shield(mb, M @ T(q, -.42, 1.12), .52) for q in (-.85, .4)]
-def sword(mb, M, s=1.0):
-    """Curved sabre, hilt at the origin, point up, flat side facing -y."""
-    P = [(.0, .34), (.02, 1.0), (.1, 1.6), (.27, 2.2), (.5, 2.62)]; W = (.1, .1, .1, .085, .0)
-    for y, w in ((-.025, -1), (.025, 1)):
-        for i in range(4): (a, c), (e, f) = P[i], P[i + 1]; q = [(a - W[i], c), (a + W[i], c), (e + W[i + 1], f), (e - W[i + 1], f)]; q = q if W[i + 1] else q[:3]; mb.face_o([M @ V((x * s, y * s, z * s)) for x, z in q], 'steel', dirv(M, (0, w, 0)), [(x, z) for x, z in q])
-    box(mb, -.3 * s, .3 * s, -.07 * s, .07 * s, .26 * s, .35 * s, 'brass', M, bottom=True); lathe(mb, [(0, -.28 * s), (.1 * s, -.22 * s), (.055 * s, -.12 * s), (.06 * s, .26 * s)], ['brass', 'brass', 'leather'], 6, M)
-def bow(mb, M, s=1.0):
-    """Recurved bow standing in the plane facing -y."""
-    P = [(.34, -1.5), (.12, -1.36), (-.16, -.85), (-.26, -.35), (-.2, 0), (-.26, .35), (-.16, .85), (.12, 1.36), (.34, 1.5)]
-    for i in range(8): beam(mb, M @ V((P[i][0] * s, 0, P[i][1] * s)), M @ V((P[i + 1][0] * s, 0, P[i + 1][1] * s)), .085 * s, 'leather' if i in (3, 4) else 'cedar')
-    rod(mb, M @ V((.12 * s, 0, -1.36 * s)), M @ V((.12 * s, 0, 1.36 * s)), .018 * s, 'limestone', 3)
-def quiver(mb, x, y, z, n=11, s=1.0, cask=True):
-    """A hooped cask full of arrows."""
-    M = T(x, y, z) @ Matrix.Scale(s, 4); lathe(mb, [(.42, 0), (.54, .5), (.54, .9), (.44, 1.35), (.36, 1.35), (0, 1.1)], ['cedar'] * 4 + ['dark'], 10, M); [lathe(mb, [(r + .02, q), (r + .02, q + .11)], 'brass', 10, M) for r, q in ((.52, .42), (.53, .88))]
-    for k in range(n): a = k * 2.4; r = .07 + .024 * k; P = lambda q, h: M @ V((r * q * math.cos(a), r * q * math.sin(a), h)); rod(mb, P(1, 1.0), P(1.6, 2.25), .032 * s, 'cedar', 4); rod(mb, P(1.5, 1.95), P(1.62, 2.28), .085 * s, 'lapis' if k % 2 else 'limestone', 4)
-def chest(mb, M, w=1.3, d=.8, h=.62): box(mb, -w / 2, w / 2, -d / 2, d / 2, 0, h, 'cedar', M); box(mb, -w / 2 - .06, w / 2 + .06, -d / 2 - .06, d / 2 + .06, h, h + .18, 'cedar', M, bottom=True); [box(mb, k * w * .32 - .06, k * w * .32 + .06, -d / 2 - .08, d / 2 + .08, .02, h + .2, 'brass', M) for k in (-1, 1)]
 def finish(coll_name, fn):
     scene = bpy.context.scene; coll = bpy.data.collections.new(coll_name); scene.collection.children.link(coll)
     for n_, mb in parts.items():

@@ -3,7 +3,7 @@ arrow loops under a turquoise dome, an open weapon hall below a latticed dormito
 dome behind, a square tower with the lord's flag, and a walled drill yard with straw men, butts, racks and a sparring ring.
 python3 barracks.py"""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kit import *
+from arms import *
 random.seed(4); E_ = 14.6; F = 1.3; R90 = lambda x, y, d: T(x, y, 0) @ rotz(d)
 YT = -4.0                                                         # front edge of the terrace; the drill yard lies before it
 # ------------------------------------------------------------- ground, terrace, yard wall
@@ -16,12 +16,13 @@ for s in (-1, 1):
     box(b, -L / 2, L / 2, 0, .8, .4, WT, 'blocks', N, top='limestone'); band(b, N, -L / 2, L / 2, .75, WT - .25, 'chain', -.03); box(b, -L / 2, L / 2, -.12, .9, WT - .16, WT + .06, 'limestone', N, bottom=True); merlons(b, N @ T(0, .12, 0), L, WT + .06, 1.15, 1.75, .5)
     L = E_ - .3 + YT - .2; N = R90(s * (E_ - .3), -E_ + .3 + L / 2, 90 if s > 0 else -90)
     box(b, -L / 2, L / 2, 0, .8, .4, WT, 'blocks', N, top='limestone'); band(b, N, -L / 2, L / 2, .75, WT - .25, 'chain', -.03); box(b, -L / 2, L / 2, -.12, .9, WT - .16, WT + .06, 'limestone', N, bottom=True); merlons(b, N @ T(0, .12, 0), L, WT + .06, 1.15, 1.75, .5)
-def pier(mb, x, y, h, r=.85, z=.4):
+def pier(mb, x, y, h, r=.85, z=.4, fire=True, tile=None):
     """Tiled gate pier with a fire bowl."""
     box(mb, x - r, x + r, y - r, y + r, z, z + h - .1, 'blocks'); box(mb, x - r - .12, x + r + .12, y - r - .12, y + r + .12, z, z + .5, 'limestone'); box(mb, x - r - .16, x + r + .16, y - r - .16, y + r + .16, z + h - .3, z + h, 'limestone', bottom=True)
-    for d in (0, 90, 180, 270): picture(mb, T(x, y, 0) @ rotz(d) @ T(0, -r, 0), -r * .62, r * .62, z + h * .3, z + h * .3 + r * 1.24, 'sun', -.03)
-    lathe(mb, [(.3, z + h), (.22, z + h + .3), (.7, z + h + .75), (.78, z + h + .95), (.66, z + h + .95), (0, z + h + .8)], ['brass'] * 4 + ['dark'], 12, T(x, y, 0))
-for s in (-1, 1): pier(b, s * 3.7, -E_ + .95, 2.7); pier(b, s * (E_ - 1.0), -E_ + 1.0, 2.2, .75)
+    q = tile or z + h * .3
+    for d in (0, 90, 180, 270): picture(mb, T(x, y, 0) @ rotz(d) @ T(0, -r, 0), -r * .62, r * .62, q, q + r * 1.24, 'sun', -.03)
+    if fire: brazier(mb, x, y, z + h, .98)
+for s in (-1, 1): pier(b, s * 3.7, -E_ + .95, 2.7); pier(b, s * (E_ - 1.0), -E_ + 1.0, WT + 1.0, .75, fire=False, tile=WT + .1); lathe(b, [(.52, WT + 1.38), (.5, WT + 1.52), (.24, WT + 1.62), (.36, WT + 1.8), (.42, WT + 2.02), (.33, WT + 2.24), (.1, WT + 2.42), (0, WT + 2.5)], 'limestone', 16, T(s * (E_ - 1.0), -E_ + 1.0, 0))
 for s in (-1, 1): box(b, s * 3.5 - .45, s * 3.5 + .45, YT - 2.3, YT + .3, .4, F + .35, 'limestone'); pot(b, s * 3.5, YT - 1.8, F + .35, .62, plant=True)
 # ------------------------------------------------------------- gate
 b = part('Gate'); PY = -2.4; PW = 4.7; PH = 16.4; a_, sp = 2.75, 6.2; M = T(0, PY, F)
@@ -49,7 +50,7 @@ band(b, NF, -L / 2, L / 2, HZ - .9, HZ, 'chain', -.05); box(b, -L / 2, L / 2, 0,
 # racks at the back of the weapon hall: shields over spears, a row of crossbows
 yb = Y0 + DP
 for i in range(nb):
-    x = X0 + bw * (i + .5); box(b, x - 1.25, x + 1.25, yb - .5, yb, F + .55, F + .7, 'cedar', bottom=True); box(b, x - 1.25, x + 1.25, yb - .45, yb, F + 2.5, F + 2.65, 'cedar', bottom=True)
+    x = X0 + bw * (i + .5); timber(b, (x - 1.25, yb - .25, F + .62), (x + 1.25, yb - .25, F + .62), .5, .15); timber(b, (x - 1.25, yb - .22, F + 2.57), (x + 1.25, yb - .22, F + 2.57), .45, .15)
     if i == 1:
         for k in (-1, 0, 1): crossbow(b, T(x + k * .82, yb - .22, F + 1.75) @ RX(90), .62)
         shield(b, T(x, yb - .05, F + 3.5), .62)
@@ -73,8 +74,8 @@ battlement(b, X0 + .1, X1 + .2, Y0 - .2, YB + .2, RZ, 'fr', h=1.35, base=.6, gap
 # roof: sheaves of spears, chests, a bench under the battlements
 for x, y in ((7.0, 1.6), (12.2, 3.4)):
     for k in range(6): a = k * 1.047; spear(b, (x + .62 * math.cos(a), y + .62 * math.sin(a), RZ), (x - .16 * math.cos(a), y - .16 * math.sin(a), RZ + 2.9), .055, .42)
-    lathe(b, [(.3, RZ + 1.75), (.3, RZ + 1.95)], 'leather', 8, T(x, y, 0))
-for x, y, r in ((9.3, .7, 8), (10.6, 1.0, -14)): N = R90(x, y, r) @ T(0, 0, RZ); box(b, -.6, .6, -.4, .4, 0, .62, 'cedar', N); box(b, -.66, .66, -.46, .46, .62, .78, 'cedar', N, bottom=True); [box(b, k - .06, k + .06, -.48, .48, .02, .8, 'brass', N) for k in (-.4, .4)]
+    lash(b, (x, y, RZ + 1.85), (0, 0, 1), .3, 3, .035)
+for x, y, r in ((9.3, .7, 8), (10.6, 1.0, -14)): chest(b, R90(x, y, r) @ T(0, 0, RZ), 1.2, .8, .6)
 # ------------------------------------------------------------- drill hall dome
 b = part('Dome'); BX, BY = -.6, 8.9; Q = 4.2; BZ = RZ; box(b, BX - Q, BX + Q, BY - Q, BY + Q, BZ - .1, BZ + 1.7, 'blocks')
 for d in (0, 90, 180, 270): K = T(BX, BY, 0) @ rotz(d) @ T(0, -Q, 0); band(b, K, -Q, Q, BZ + .8, BZ + 1.7, 'chain', -.03)
@@ -114,25 +115,13 @@ for i in range(nx):
 # ------------------------------------------------------------- drill yard
 b = part('Yard'); RX0, RY0 = -8.2, -9.6                           # sparring ring
 lathe(b, [(4.0, .4), (4.0, .62), (3.6, .66), (3.6, .5)], 'limestone', 36, T(RX0, RY0, 0)); disc(b, RX0, RY0, .5, 3.62, 'sand', 36); ringband(b, 4.02, .42, .6, 'chain', 36, T(RX0, RY0, 0))
-def strawman(mb, x, y, d, z=.5, sh=True):
-    M = T(x, y, z) @ rotz(d); rod(mb, M @ V((0, 0, 0)), M @ V((0, 0, 3.0)), .1); [beam(mb, M @ V((0, 0, .1)), M @ V((.8 * math.cos(k), .8 * math.sin(k), .06)), .14) for k in (0, 2.1, 4.2)]; rod(mb, M @ V((-1.05, 0, 2.05)), M @ V((1.05, 0, 2.05)), .08)
-    lathe(mb, [(.12, 1.0), (.46, 1.12), (.5, 1.7), (.42, 2.2), (.16, 2.36)], 'straw', 9, M); lathe(mb, [(.5, 1.36), (.53, 1.42), (.5, 1.5)], 'leather', 9, M); lathe(mb, [(0, 2.36), (.24, 2.44), (.31, 2.7), (.22, 2.96), (0, 3.04)], 'straw', 9, M); lathe(mb, [(.33, 2.72), (.3, 2.92), (.12, 3.12), (0, 3.3)], 'steel', 9, M)
-    for s in (-1, 1): lathe(mb, [(.05, 0), (.2, .1), (.22, .42), (.1, .52)], 'straw', 7, M @ T(s * .52, 0, 2.05) @ RY(s * 90))
-    if sh: shield(mb, M @ T(.85, -.16, 1.85), .5); rod(mb, M @ V((-.95, 0, 2.05)), M @ V((-1.0, -1.2, 2.45)), .05, 'steel', 5, .02)
-strawman(b, -9.7, -8.7, 20); strawman(b, -6.7, -8.6, -15); strawman(b, -8.3, -11.4, 172)
-def butt(mb, x, y, d, z=.4):
-    M = T(x, y, z) @ rotz(d); N = M @ T(0, 0, 1.75) @ RX(-9) @ RX(90); lathe(mb, [(0, -.34), (1.2, -.34), (1.3, -.1), (1.2, .16)], 'straw', 24, N); p = [(math.cos(2 * math.pi * i / 24), math.sin(2 * math.pi * i / 24)) for i in range(24)]; mb.face_o([N @ V((1.22 * a, 1.22 * c, .17)) for a, c in p], 'target', dirv(N, (0, 0, 1)), [(.5 + .5 * a, .5 + .5 * c) for a, c in p])
-    for s in (-1, 1): beam(mb, M @ V((s * 1.25, .1, 0)), M @ V((s * .5, .42, 3.1)), .16)
-    beam(mb, M @ V((0, 1.5, 0)), M @ V((0, .42, 3.0)), .16); beam(mb, M @ V((-1.1, .12, .6)), M @ V((1.1, .12, .6)), .16)
-    for a, c in ((.2, .1), (-.35, .3), (.1, -.42)): rod(mb, N @ V((a, c, .1)), N @ V((a + .1, c + .12, 1.0)), .03, 'cedar', 4); rod(mb, N @ V((a + .075, c + .09, .8)), N @ V((a + .1, c + .12, 1.02)), .075, 'limestone', 4)
+strawman(b, -9.75, -8.7, 20, seed=1); strawman(b, -6.65, -8.6, -15, sh=False, capped=False, seed=2); strawman(b, -8.3, -11.6, 172, capped=False, seed=3)
 butt(b, 12.0, -6.4, -8); butt(b, 8.9, -6.1, -2)
 # crossbow stand: a bench with three weapons, a barrel of bolts, a mantlet
-N = R90(9.8, -11.9, 180) @ T(0, 0, .4); box(b, -2.2, 2.2, -.55, .55, 1.0, 1.16, 'cedar', N, bottom=True); [beam(b, N @ V((s * 1.8, k * .42, 0)), N @ V((s * 1.7, k * .3, 1.02)), .18) for s in (-1, 1) for k in (-1, 1)]; [crossbow(b, N @ T(k * 1.38, 0, 1.28) @ rotz(6 * k), .62) for k in (-1, 0, 1)]
-for x, y in ((12.9, -11.2), (6.6, -12.2)):
-    lathe(b, [(.42, .4), (.55, .9), (.55, 1.3), (.44, 1.75), (.36, 1.75), (0, 1.5)], ['cedar'] * 4 + ['dark'], 10, T(x, y, 0)); [lathe(b, [(r + .02, z0), (r + .02, z0 + .12)], 'brass', 10, T(x, y, 0)) for r, z0 in ((.53, .82), (.54, 1.3))]
-    for k in range(9): a = k * 2.4; r = .08 + .025 * k; rod(b, (x + r * math.cos(a), y + r * math.sin(a), 1.5), (x + r * 1.5 * math.cos(a), y + r * 1.5 * math.sin(a), 2.5), .035, 'cedar', 4); rod(b, (x + r * 1.42 * math.cos(a), y + r * 1.42 * math.sin(a), 2.25), (x + r * 1.5 * math.cos(a), y + r * 1.5 * math.sin(a), 2.55), .085, 'lapis' if k % 2 else 'limestone', 4)
+N = R90(9.8, -11.9, 180) @ T(0, 0, .4); bench(b, N, 4.4, 1.1, 1.16); [crossbow(b, N @ T(k * 1.4, 0, 1.28) @ rotz(6 * k), .62) for k in (-1, 0, 1)]
+quiver(b, 12.9, -11.2, .4, 11, 1.02); quiver(b, 6.6, -12.2, .4, 9, 1.02)
 rack(b, -13.1, -8.6, 90); rack(b, 5.6, -4.9, 0)
-for x, y in ((-12.6, -13.0), (-3.6, -5.0)): lathe(b, [(.4, .4), (.54, .9), (.54, 1.25), (.42, 1.7), (.34, 1.7), (0, 1.62)], ['cedar'] * 4 + ['water'], 10, T(x, y, 0)); [lathe(b, [(r + .02, z0), (r + .02, z0 + .12)], 'brass', 10, T(x, y, 0)) for r, z0 in ((.52, .8), (.53, 1.25))]
+cask(b, -12.6, -13.0, .4, 1, 'water', .1); cask(b, -3.6, -5.0, .4, 1, 'water', .14)
 for x, y in ((-3.7, YT + .9), (3.7, YT + .9)): lantern(b, x, y, F, 3.2)
 for x, y, s in ((5.2, -2.6, .7), (13.3, -2.6, .75), (-13.6, -3.0, .7)): pot(b, x, y, F, s, 'turquoise', plant=s > .7)
 finish('Barracks', 'OasisKeep_Barracks.blend')

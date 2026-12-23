@@ -1,0 +1,55 @@
+import * as T from 'three';
+import { attribute, float, mix } from 'three/tsl';
+import { civicPaint, civicNormal, civicRoughness, civicMetal, civicPreview, civicDetail } from './civic-materials.js';
+import { lamplight, localLight } from './light-field.js';
+import { glossySky } from './render-reflections.js';
+import { rainAmount } from './building-detail.js';
+
+// Swords, spears, bows, crossbows, armour and leather on their way to the armoury and in store there: the arms of the drill yard
+// (tools/civic/arms.py) in the photographic materials of the great buildings. They are fetched with the first building that
+// handles them; until then, or if the file is missing, the plainer goods of render-assets.js stand in.
+export const armsGoods=['swords','spears','bows','crossbows','armour','leather'];
+export async function readArms(bytes){
+  const buffer=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const n=new DataView(buffer).getUint32(0,true),head=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,4,n))),items={};
+  let at=4+n;
+  const take=(Type,count)=>{const a=new Type(buffer,at,count);at+=Math.ceil(a.byteLength/4)*4;return a;};
+  for(const [name,{vertices:v,scale,levels}] of Object.entries(head)){
+    const place=take(Int16Array,v*3),normal=take(Int8Array,v*3),uv=take(Int16Array,v*2),make=take(Uint8Array,v*3);
+    const tile=new Float32Array(v*4),shade=new Float32Array(v);
+    for(let i=0;i<v;i++){tile.set([uv[i*2]/2048,uv[i*2+1]/2048,make[i*3],make[i*3+1]/100],i*4);shade[i]=make[i*3+2]/255;}
+    const shared={position:new T.BufferAttribute(Float32Array.from(place,x=>x/scale),3),normal:new T.BufferAttribute(Float32Array.from(normal,x=>x/127),3),
+      _tile:new T.BufferAttribute(tile,4),_shade:new T.BufferAttribute(shade,1)};
+    items[name]=levels.map(count=>{
+      const g=new T.BufferGeometry(),index=take(Uint16Array,count);
+      for(const i of index)if(i>=v)throw Error('Invalid arms file');
+      for(const k in shared)g.setAttribute(k,shared[k]);
+      g.setIndex(new T.BufferAttribute(index,1));g.computeBoundingBox();g.computeBoundingSphere();return g;
+    });
+  }
+  if(at!==buffer.byteLength)throw Error('Invalid arms file');
+  return items;
+}
+export function armsMaterial(){
+  const mat=new T.MeshStandardNodeMaterial(),open=attribute('_shade','float'),paint=civicPaint().mul(open.mul(.45).add(.55)),{sky,bounce}=localLight();
+  mat.colorNode=paint.mul(rainAmount.mul(.14).oneMinus());
+  mat.normalNode=civicNormal(1);
+  mat.roughnessNode=civicRoughness.sub(rainAmount.mul(.22)).clamp(.2,.98);
+  mat.metalnessNode=mix(float(0),float(.35),civicMetal);
+  mat.aoNode=sky.mul(open);
+  mat.envNode=glossySky();
+  mat.emissiveNode=bounce.mul(open).add(lamplight()).mul(paint);
+  return mat;
+}
+let job=null;
+// Calls ready(goods) once; a failed download is tried again with the next building.
+export function loadArms(ready){
+  return job||=(async()=>{
+    const r=await fetch(new URL('../assets/models/arms.bin',import.meta.url));
+    if(!r.ok)throw Error('Missing arms');
+    const items=await readArms(await r.arrayBuffer()),mat=armsMaterial();
+    await civicPreview();civicDetail();
+    for(const name of armsGoods)if(!items[name])throw Error('Missing '+name);
+    ready(Object.fromEntries(armsGoods.map(name=>{const [geo,mid,lo]=items[name];return [name,{geo,mid,lo,mat,key:'arms-'+name}];})));
+  })().catch(error=>{job=null;console.warn('Using the plainer arms',error);});
+}
