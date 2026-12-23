@@ -13,7 +13,7 @@ import { workshopItem,loadInlay } from './render-workshop.js';
 import { simplifyIndex } from './lod-index.js';
 import { loadGrove } from './render-grove.js';
 import { createObservatory, fitObservatory, fitTimurid } from './observatory.js';
-import { fitCanopy } from './textiles.js';
+import { courtyardPool } from './render-fountain.js';
 import { modelStream, unwrapModel } from './model-stream.js';
 import { rigRider } from './rider-rig.js';
 import { bodyMotion, fitWalk, GAITS, groundTravel, hoofPath, solveLeg, strideFor, UNIT_SCALE } from './gait.js';
@@ -125,7 +125,9 @@ const SPECS = {
   granary:    { file: 'granary', fit: 1.96, parts: [{ node: 'sack', pivot: [0.02, 0.895, 0.39], axis: [1, 0, 0], motion: 'sway', amp: 0.09, speed: 1.3 }] },
   datefarm:   { file: 'datefarm', fit: 1.96 }, // the date farmer's shed in the middle 2x2; the grove palms around it are drawn by render.js
   teafarm:    { file: 'teafarm', fit: 1.96 },  // tea grower's hut in the middle 2x2; the tea rows around it are drawn by render.js
-  chaikhana:  { file: 'chaikhana', fit: 3.92, yaw: Math.PI / 2 }, // turned so the open pavilion faces the default camera
+  // tools/civic/chaikhana.py. pool: centre, height of the water, radius and corners, then the bowl the jets leave from.
+  chaikhana:  { file: 'chaikhana', unit: .1, origin: true, cloth: CLOTH.chaikhana, smoke: [[7.6, 17.6, -17.4, 'smoke'], [14.5, 9.6, -8.5, 'steam']],
+    pool: { x: -2.2, z: 8.4, y: 1.62, r: 5.6, corners: 8, bowl: { y: 3.72, r: 1.62 }, jets: 8, reach: 2.5 } },
   wheatfarm:  { file: 'wheatfarm', fit: 1.96 }, // farmhouse in the middle 2x2 of its 4x4 plot; the wheat fields around it are drawn by render.js
   // Built and baked in code (tools/fishinghut/): modelled at 10 units a tile on its own origin, front row over the lake.
   // The boat rocks about its keel line at the water's surface (axis = where the bow points); smoke rises from the oven.
@@ -476,7 +478,7 @@ async function prepare(type, gltf) {
   if (base.map) dressBuilding(base);
   const enemy = base.clone(); if (base.map) teamSwap(enemy);
   if (geo.getAttribute('_sway')) { clothShader(base); clothShader(enemy); for (const p of parts) if (!p.geo.getAttribute('_sway')) p.geo.setAttribute('_sway', new THREE.BufferAttribute(new Float32Array(p.geo.attributes.position.count * 4).fill(-1), 4)); } // a part is no cloth unless it says so
-  if(type==='chaikhana')parts.push(fitCanopy(geo,WIND));
+  if (spec.pool) parts.push(...courtyardPool(spec.pool, sx, WIND));
   if(type==='observatory')parts.push(...await fitObservatory(geo,fromBase64,WIND));
   const height = geo.boundingBox.max.y;
   const smoke = (spec.smoke || []).map(([x, y, z, kind]) => { // chimney mouths, in the placed model's local space

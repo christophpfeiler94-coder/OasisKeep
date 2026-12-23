@@ -105,7 +105,7 @@ export const chases=count=>count>=11?2:count>=4?1:0;
 const STANCES = {
   fletcher:   { x: -.46, y: .42, dir: 1.05 },        // kneels on the rug beside the bench, carving
   spearmaker: { x: -.05, y: .3, dir: Math.PI },      // facing the anvil
-  chaikhana:  { x: 1.08, y: -.4, dir: Math.PI/2 },   // on the walk before the teahouse wall, serving the pavilion
+  chaikhana:  { x: 1.35, y: -.5, dir: Math.PI/2 },   // before the samovar counter, serving the courtyard
   quarry:     { x: .01, y: -.12, dir: -Math.PI/2 },  // at the rock face, out from under the crane's load
 };
 // The milker squats at the flank of the nearest goat, on the side he came from, instead of inside her.

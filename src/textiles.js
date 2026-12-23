@@ -3,7 +3,6 @@ import { attribute, uv, texture, positionLocal, modelWorldMatrix, sin, vec3, vec
 import { windForce } from './light-field.js';
 import { rainAmount } from './building-detail.js';
 import { roofSnow, snowTint } from './render-snow.js';
-import { awningGeometry, trimAwning } from './pavilion.js';
 
 // A reusable indigo / madder and linen repeat. All lines are drawn in the
 // fabric's own UV space, so the borders meet across folds in the canopy.
@@ -71,13 +70,6 @@ function linen(clock,rival){
   })();
   return m;
 }
-export function fitCanopy(geo,clock){
-  const lods=[0,1,2].map(awningGeometry);
-  const mat=[linen(clock,false),linen(clock,true)];
-  trimAwning(geo);
-  return {node:'canopy',pivot:new THREE.Vector3(),geo:lods[0],lods,mat};
-}
-
 // The palm standard keeps its silhouette, heraldic colours and a movable
 // pointed hem. Draw the emblem at textile scale instead of sharing the wall UV.
 function astronomySilk(rival){

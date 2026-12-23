@@ -20,6 +20,8 @@ export function swayRegions(position,regions){
   return out;
 }
 export const CLOTH={
+  chaikhana: [ // the striped awning, held at the eave and on its rail
+    { kind: 2, box: [-7.6, 7.9, -2.6, 4.8, 12.3, 1.5], dir: [0, 1, 0], ramp: [2, -2.5, 1.0], arch: true }],
   armoury: [ // the flag on the square tower
     { kind: 0, box: [6.3, 20.9, -6.9, 9.3, 23.1, -6.1], dir: [0, 0, 1], ramp: [0, 6.35, 9.15] }],
   barracks: [ // the company's flag on the watch turret

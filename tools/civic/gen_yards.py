@@ -30,7 +30,7 @@ a = flat(join(load('clay_plaster'))); s = lines(1500, 26, 1, 7); g = cloud(2, 5,
 c = mixc(C(.735, .59, .425), C(.655, .51, .355), step(-1.2, 2.0, g)) * (.35 + .65 * a) * (1 + .035 * g2)[..., None]; c = mixc(c, C(.86, .71, .46), s * .5); c *= (1 - .42 * crack)[..., None]
 save('clay', c, .5 + relief(a, 1.2, 18) * .8 + .05 * s - .22 * crack + .03 * g2, 5)
 # ---- limewash: chalky, thin at the edges of old patches, the clay coming through
-b = flat(join(load('limewash'))); e = cloud(4, 9, 20, 45); bare = step(1.95, 2.12, e + .35 * (cloud(3, 5) > .4)); thin = step(.5, 1.9, e); w = tone(b, (1, 1, 1), .8)
+b = flat(join(load('limewash'))); e = cloud(4, 9, 20, 45); bare = step(2.35, 2.55, e + .35 * (cloud(3, 5) > .4)); thin = step(.5, 1.9, e); w = tone(b, (1, 1, 1), .8)
 c2 = C(.90, .845, .735) * (.45 + .55 * w) * (1 - .05 * step(-1, 1.5, cloud(2, 4)))[..., None]; c2 = mixc(c2, C(.80, .68, .52), thin * .45); c2 = mixc(c2, c * 1.02, bare); rim = np.clip(bare - blur(bare, 3), 0, 1)
 save('limewash', c2 * (1 - .5 * rim)[..., None], .5 + relief(b, 1.1, 14) * .9 - .10 * blur(bare, 1.2), 5)
 # ---- thatch: bleached palm leaf and reed, darker down in the bundle

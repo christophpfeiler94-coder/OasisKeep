@@ -44,13 +44,13 @@ def adobe(mb, x0, x1, y0, y1, z0, z1, mat='clay', M=I, r=.4, hard='', wob=.09, s
             for (a, c), (b_, d) in zip(L, L[1:]):
                 if w[2] == 1 and h[2] <= z0 + .01: continue
                 mb.face_o([P(a, y0, c), P(b_, y0, d), P(b_, y1, d), P(a, y1, c)], reveal or mat, dirv(M, w))
-def ground(mb, x0, x1, y0, y1, z, mat='earth', step=2.4, amp=.12, edge=.35):
+def ground(mb, x0, x1, y0, y1, z, mat='earth', step=2.4, amp=.12, edge=.35, foot=0):
     """Trodden ground: gently uneven, running out at its edges."""
     X, Y = ruler(x0, x1, .5, .5, step), ruler(y0, y1, .5, .5, step); P = lambda x, y: V((x, y, z + nz((x, y, 0), .22, amp) - edge * (1 - min(1, min(x - x0, x1 - x, y - y0, y1 - y) / .8)) ** 2))
     for a, b_ in zip(X, X[1:]):
         for c, d in zip(Y, Y[1:]): mb.face_o([P(a, c), P(b_, c), P(b_, d), P(a, d)], mat, (0, 0, 1))
     for a, b_, w in [((x, y0), (q, y0), (0, -1, 0)) for x, q in zip(X, X[1:])] + [((x, y1), (q, y1), (0, 1, 0)) for x, q in zip(X, X[1:])] + [((x0, x), (x0, q), (-1, 0, 0)) for x, q in zip(Y, Y[1:])] + [((x1, x), (x1, q), (1, 0, 0)) for x, q in zip(Y, Y[1:])]:
-        p, q = P(*a), P(*b_); mb.face_o([p, q, V((q.x, q.y, 0)), V((p.x, p.y, 0))], mat, w)
+        p, q = P(*a), P(*b_); mb.face_o([p, q, V((q.x, q.y, foot)), V((p.x, p.y, foot))], mat, w)
 def pole(mb, a, b_, r=.2, r1=None, mat='oldwood', seg=7, bow_=.03, n=3):
     """A peeled trunk, never quite straight, sawn at both ends."""
     a, b_ = V(a), V(b_); d = b_ - a; s = d.orthogonal().normalized(); q = d.normalized().cross(s); t = RNG.random() * TAU; r1 = r * .86 if r1 is None else r1; L = d.length
@@ -167,7 +167,7 @@ def lattice_window(mb, M, w, h, frame=.2, mat='screen'):
     picture(mb, M, -w / 2, w / 2, 0, h, mat, .28)
     for s in (-1, 1): timber(mb, M @ V((s * (w / 2 + frame / 2 - .04), .1, -.05)), M @ V((s * (w / 2 + frame / 2 - .04), .1, h + .05)), frame, .3)
     for z in (-frame / 2, h + frame / 2): timber(mb, M @ V((-w / 2 - frame - .12, .08, z)), M @ V((w / 2 + frame + .12, .08, z)), .34, frame)
-LEAF = [(0, 0), (.16, .05), (.36, .0), (.50, .10), (.40, .24), (.52, .42), (.34, .46), (.22, .62), (.16, .74), (0, 1.0)]; LEAF = LEAF + [(-x, y) for x, y in LEAF[-2:0:-1]]
+LEAF = [(0, 0), (.38, .0), (.50, .11), (.38, .26), (.52, .44), (.22, .62), (0, 1.0)]; LEAF = LEAF + [(-x, y) for x, y in LEAF[-2:0:-1]]
 def leaf(mb, p, d, n, s, mat='leaf'):
     """One plane leaf: foot at p, pointing along d, facing n, folded a little along its rib."""
     d = V(d).normalized(); x = d.cross(V(n)).normalized(); n = x.cross(d); H = len(LEAF) // 2
