@@ -16,12 +16,13 @@ for s in (-1, 1):
     box(b, -L / 2, L / 2, 0, .8, .4, WT, 'blocks', N, top='limestone'); band(b, N, -L / 2, L / 2, .75, WT - .25, 'chain', -.03); box(b, -L / 2, L / 2, -.12, .9, WT - .16, WT + .06, 'limestone', N, bottom=True); merlons(b, N @ T(0, .12, 0), L, WT + .06, 1.15, 1.75, .5)
     L = E_ - .3 + YT - .2; N = R90(s * (E_ - .3), -E_ + .3 + L / 2, 90 if s > 0 else -90)
     box(b, -L / 2, L / 2, 0, .8, .4, WT, 'blocks', N, top='limestone'); band(b, N, -L / 2, L / 2, .75, WT - .25, 'chain', -.03); box(b, -L / 2, L / 2, -.12, .9, WT - .16, WT + .06, 'limestone', N, bottom=True); merlons(b, N @ T(0, .12, 0), L, WT + .06, 1.15, 1.75, .5)
-def pier(mb, x, y, h, r=.85, z=.4, fire=True):
+def pier(mb, x, y, h, r=.85, z=.4, fire=True, tile=None):
     """Tiled gate pier with a fire bowl."""
     box(mb, x - r, x + r, y - r, y + r, z, z + h - .1, 'blocks'); box(mb, x - r - .12, x + r + .12, y - r - .12, y + r + .12, z, z + .5, 'limestone'); box(mb, x - r - .16, x + r + .16, y - r - .16, y + r + .16, z + h - .3, z + h, 'limestone', bottom=True)
-    for d in (0, 90, 180, 270): picture(mb, T(x, y, 0) @ rotz(d) @ T(0, -r, 0), -r * .62, r * .62, z + h * .3, z + h * .3 + r * 1.24, 'sun', -.03)
+    q = tile or z + h * .3
+    for d in (0, 90, 180, 270): picture(mb, T(x, y, 0) @ rotz(d) @ T(0, -r, 0), -r * .62, r * .62, q, q + r * 1.24, 'sun', -.03)
     if fire: brazier(mb, x, y, z + h, .98)
-for s in (-1, 1): pier(b, s * 3.7, -E_ + .95, 2.7); pier(b, s * (E_ - 1.0), -E_ + 1.0, WT + 1.0, .75, fire=False); lathe(b, [(.52, WT + 1.38), (.5, WT + 1.52), (.24, WT + 1.62), (.36, WT + 1.8), (.42, WT + 2.02), (.33, WT + 2.24), (.1, WT + 2.42), (0, WT + 2.5)], 'limestone', 16, T(s * (E_ - 1.0), -E_ + 1.0, 0))
+for s in (-1, 1): pier(b, s * 3.7, -E_ + .95, 2.7); pier(b, s * (E_ - 1.0), -E_ + 1.0, WT + 1.0, .75, fire=False, tile=WT + .1); lathe(b, [(.52, WT + 1.38), (.5, WT + 1.52), (.24, WT + 1.62), (.36, WT + 1.8), (.42, WT + 2.02), (.33, WT + 2.24), (.1, WT + 2.42), (0, WT + 2.5)], 'limestone', 16, T(s * (E_ - 1.0), -E_ + 1.0, 0))
 for s in (-1, 1): box(b, s * 3.5 - .45, s * 3.5 + .45, YT - 2.3, YT + .3, .4, F + .35, 'limestone'); pot(b, s * 3.5, YT - 1.8, F + .35, .62, plant=True)
 # ------------------------------------------------------------- gate
 b = part('Gate'); PY = -2.4; PW = 4.7; PH = 16.4; a_, sp = 2.75, 6.2; M = T(0, PY, F)
