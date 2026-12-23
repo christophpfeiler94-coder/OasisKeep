@@ -143,6 +143,7 @@ const SPECS = {
   well:       { file: 'well', fit: 0.98 }, // Meshy well (Chris, from the wiki concept): tiled roof on posts over a stone shaft, 1x1
   // Built and baked in code like the university (tools/civic/): a brick caserne with an iwan gate, drill yard and watch turret; the tanner's yard
   barracks:   { file: 'barracks', fit: 2.94, origin: true, cloth: CLOTH.barracks },
+  camelyard:  { file: 'camelyard', unit: .1, origin: true }, // tools/civic/camelyard.py; the camels in it: render-camels.js
   tannery:    { file: 'tannery', fit: 1.94, origin: true },
   fletcher:   { file: 'fletcher', fit: 1.96 },
   spearmaker: { file: 'spearmaker', fit: 1.96 },
@@ -435,7 +436,8 @@ async function prepare(type, gltf) {
   if (spec.origin) { ctr.x = 0; ctr.z = 0; } // keep the model's own ground origin as the plot centre
   geo.translate(-ctr.x, -bb.min.y, -ctr.z);
   let sx, sy, sz;
-  if (spec.fit) { sx = sz = spec.fit / Math.max(size.x, size.z); sy = spec.top ? spec.top / size.y : sx; }
+  if (spec.unit) sx = sy = sz = spec.unit; // modelled at a known size (tools/civic/: 10 units a tile)
+  else if (spec.fit) { sx = sz = spec.fit / Math.max(size.x, size.z); sy = spec.top ? spec.top / size.y : sx; }
   else { sx = spec.length / size.x; sy = sx * spec.ym; sz = sx * spec.zm; }
   geo.scale(sx, sy, sz); geo.computeBoundingBox(); geo.computeVertexNormals();
   const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); if (['armoury', 'tannery', 'barracks'].includes(type)) loadArms(goods => { arms = goods; }); }

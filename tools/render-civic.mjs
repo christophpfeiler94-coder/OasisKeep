@@ -19,6 +19,7 @@ const views={
   university:[.4,.56],
   barracks:[.42,.56],
   tannery:[.46,.6],
+  camelyard:[.4,.6],
   armoury:[.44,.56],
   keep:[.42,.5],
   arkkeep:[.4,.62],

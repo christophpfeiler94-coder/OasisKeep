@@ -77,7 +77,7 @@ const LINEAR = { wall: 1, palisade: 1, canal: 1, road: 1, aqueduct: 1, reservoir
 // workplace -> [peasant animation set, seconds per loop, tool in hand (unit-weapons.js bakes <set>@<tool> frames)]
 const JOB_ANIM = {
   woodcutter: ['chop', 1.1, 'axe'], quarry: ['smash', 1.3, 'sledge'], ironmine: ['dig', 2.4, 'shovel'],
-  datefarm: ['pick', 2.4, 'basket'], wheatfarm: ['harvest', 1.6, 'sickle'], teafarm: ['pick', 2.0, 'basket'], chaikhana: ['lift', 2.6, 'tray'], goatfarm: ['milk', 2.2, 'bucket'], camelyard: ['lift', 3.4],
+  datefarm: ['pick', 2.4, 'basket'], wheatfarm: ['harvest', 1.6, 'sickle'], teafarm: ['pick', 2.0, 'basket'], chaikhana: ['lift', 2.6, 'tray'], goatfarm: ['milk', 2.2, 'bucket'], camelyard: ['rope', 4.2],
   fishinghut: ['fish', 6.0, 'rod'], mill: ['rope', 2.8, 'rope'], bakery: ['lift', 2.6, 'tray'],
   fletcher: ['craft', 2.0, 'knife'], spearmaker: ['bang', 1.2, 'hammer'], tannery: ['craft', 1.7, 'knife'], blacksmith: ['mine', 0.9, 'hammer'],
   saltpan: ['harvest', 1.8], granary: ['lift', 2.6], market: ['craft', 2.0],
@@ -1418,7 +1418,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     const b=goodsBatch(carryP,res,x,y,z);
     if(b)b.put(b.next(),x,y-(b.geom.boundingBox?.min.y||0)*size,z,yaw,size,size,size);
   }});
-  const herds=camels({drawKey,uModel,size:1.24,ground:(x,z)=>standH(stateSeen,x,z)||duneH(x,z),goods(res,x,y,z,yaw,size){
+  const herds=camels({scene,drawKey,uModel,size:1.24,ground:(x,z)=>standH(stateSeen,x,z)||duneH(x,z),goods(res,x,y,z,yaw,size){
     const b=goodsBatch(carryP,res,x,y,z);
     if(b)b.put(b.next(),x,y-(b.geom.boundingBox?.min.y||0)*size,z,yaw,size,size,size);
     else{const i=carry.next(),c=_rc[res]||_rc.wood;carry.put(i,x,y+.05,z,yaw,size,size,size);carry.color(i,c.r,c.g,c.b);}
@@ -1554,7 +1554,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const graded=!u.tw && !u.wl && !u.floorH && support<=.001 &&
         targetH>0 && Math.abs(r.h-targetH)<.22;
       const spin=def.whirl && um?.attackT && an==='attack' && !declined('anims',u.kind+'.attack');
-      const poseDir=spin?r.dir-whirlAngle(Math.max(0,def.cd-cd),um.attackT):r.dir;
+      let poseDir=spin?r.dir-whirlAngle(Math.max(0,def.cd-cd),um.attackT):r.dir;
       let pitch=0,roll=0,plant=0;
       if(graded)py=r.h=duneH(px,pz);
       if(near && graded){
@@ -1597,6 +1597,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           }
         } else if (an === 'work') {
           const job = u.job && state.buildings.get(u.job), js = job && JOB_ANIM[job.type];
+          if (job?.camels) poseDir = herds.leads(job, state.time + fraction * .05) ?? poseDir;
           if (def.drum) samplePose(key, um.work, (state.time + fraction) / (DRUM.beat * 4) * um.work.length); // in time with every other drum, and with its sound
           const set = def.drum ? null : js ? !declined('anims', u.kind + '.' + js[0]) && ((js[2] && um.sets[js[0] + '@' + js[2]]) || um.sets[js[0]]) : um.work;
           if (set) samplePose(key, set, (clock / (js ? js[1] : 1.2) + r.phase * .13) * set.length);
@@ -2471,7 +2472,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   resize(); applyCamera();
 
   return {
-    _dbg: { scene, renderer, post, get sun(){return sun;}, get cascades(){return cascades;}, terrain, vfx, plumes, poses, fallen, siegeView, civic, life, atmosphere, regalia,banners,camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
+    _dbg: { scene, renderer, post, get sun(){return sun;}, get cascades(){return cascades;}, terrain, vfx, plumes, poses, fallen, siegeView, civic, life, herds, atmosphere, regalia,banners,camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
     deviceLost, ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
     setOverlay:createOverlay(scene),
     setSound(value){audio=value;},

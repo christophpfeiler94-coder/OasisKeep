@@ -10,7 +10,7 @@ const ECON = ['wall', 'tower', 'watchtower', 'gatehouse', 'stairs', 'stockpile',
 const BREAD = ['wheatfarm', 'mill', 'bakery', 'goatfarm'];
 const ARMS = ['barracks', 'armoury', 'fletcher', 'spearmaker', 'tannery'];
 const WATER = ['canal', 'bridge', 'fishinghut', 'garden'];
-const IRON = ['ironmine', 'blacksmith', 'mercpost'];
+const IRON = ['camelyard', 'ironmine', 'blacksmith', 'mercpost'];
 const SIEGE = ['siegeworks', 'greatgate', 'pitch', 'killingpit', 'bastion'];
 const HORSE = ['stables'];
 // the towns rival lords already rule when a battle begins

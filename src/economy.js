@@ -444,13 +444,21 @@ function packed(state, b, c) { // off to work? Without a trainer they stay in th
   return !!w;
 }
 function drop(c) { c.job = 0; setSt(c, 'back'); }
+// The lane inside the yard: from the stall straight ahead, across in front of the stalls, out between the gate posts.
+const lane = (b, c) => [{ x: CAMEL_STALLS[c.n % CAMEL_STALLS.length].x, y: -0.02 }, { x: GATE.x, y: 0.1 }].map((p) => workSpot(b, { h: 0, dir: 0, ...p }));
+function leaveStall(c, b, dt) {
+  const way = lane(b, c);
+  while (c.inside && (c.out || 0) < way.length) { const p = way[c.out || 0]; if (!stepStraight(c, dt, p.x, p.y)) return false; c.out = (c.out || 0) + 1; }
+  if (!leave(c, dt)) return false;
+  c.out = 0; return true;
+}
 function stepCamel(state, c, b, dt) {
   const w = c.job ? state.buildings.get(c.job) : null;
   c.t += dt;
   switch (c.st) {
     case 'fetch': { // a workshop's wood, hides or grain
       const cfg = w?.camp && jobOf(w); if (!cfg?.in) { drop(c); return; }
-      if (!leave(c, dt)) return;
+      if (!leaveStall(c, b, dt)) return;
       if (!goType(state, c, dt, cfg.src, null)) { if (c.fails > 2) { c.fails = 0; drop(c); } return; }
       const have = Math.floor(stock(state, cfg.in)), n = Math.min(cfg.batch * CAMELS.loads, have - have % cfg.inPer);
       if (n >= cfg.inPer) { if (OWN === PLAYER) state.res[cfg.in] -= n; else AIOF(state).res[aiKey(cfg.in)] -= n; c.carrying = cfg.in; c.load = n; c.full = Math.max(1, Math.min(3, Math.round(n / cfg.batch))); }
@@ -458,7 +466,7 @@ function stepCamel(state, c, b, dt) {
       setSt(c, 'go'); return;
     }
     case 'go':
-      if (!leave(c, dt)) return;
+      if (!leaveStall(c, b, dt)) return;
       if (!w?.camp || !w.pile && !c.load) { // the workplace is gone: what it carries goes back to the store
         if (c.load) { c.job = 0; c.dest = c.carrying === 'dates' ? 'granary' : 'stockpile'; setSt(c, 'haul'); } else drop(c);
         return;
@@ -483,8 +491,10 @@ function stepCamel(state, c, b, dt) {
         if (travel(state, c, dt, open ? Math.floor(g.x) : b.x, open ? Math.floor(g.y) : b.y, open ? undefined : { building: b }) !== 1) { c.t = t; return; }
         c.entering = true; c.door = [c.x, c.y];
       }
+      const way = lane(b, c).reverse(), k = c.out || 0;
+      if (k < way.length) { c.floorH = 0; if (stepStraight(c, dt, way[k].x, way[k].y)) c.out = k + 1; return; }
       const there = stepStraight(c, dt, s.x, s.y); c.floorH = hypot(s.x - c.x, s.y - c.y) < 1.4 ? s.h : 0;
-      if (there) { c.entering = false; c.inside = b.id; c.dir = s.dir; setSt(c, 'rest'); }
+      if (there) { c.entering = false; c.out = 0; c.inside = b.id; c.dir = s.dir; setSt(c, 'rest'); }
       return;
     }
     default: c.anim = 'idle'; if (c.t >= CAMELS.rest) { c.t = 0; packed(state, b, c); }

@@ -13,8 +13,14 @@ const PANNIER = [.263, .60, -.075];                          // middle of a bask
 const STACK = new Set(['stone', 'wood', 'wheat', 'iron']);
 const HEAP = [[-.33, 0], [-.11, 0], [.11, 0], [.33, 0]];     // along the wall, the second row before it or on top
 
-export function camels({ drawKey, uModel, ground, goods, size }) {
-  const wild = wildCamels(), key = {}, records = new Map(); let frame = 0, clock = 0, shown = 0;
+// The rope from the trainer's hands to the youngster's halter: a sagging line of unit length along x.
+function halter() {
+  const path = new THREE.CatmullRomCurve3([0, .25, .5, .75, 1].map(t => new THREE.Vector3(t, -.62 * t * (1 - t), 0)));
+  const m = new THREE.Mesh(new THREE.TubeGeometry(path, 10, .011, 5), new THREE.MeshStandardNodeMaterial({ color: 0x8b7146, roughness: 1 }));
+  m.visible = false; m.frustumCulled = false; return m;
+}
+export function camels({ scene, drawKey, uModel, ground, goods, size }) {
+  const wild = wildCamels(), key = {}, records = new Map(), ropes = []; let tied = 0; let frame = 0, clock = 0, shown = 0;
   const volume = new THREE.Frustum(), vp = new THREE.Matrix4(), ball = new THREE.Sphere();
   const visible = (x, y, z, r) => { ball.center.set(x, y, z); ball.radius = r; return volume.intersectsSphere(ball); };
   const pitchOf = (x, z, dir) => { const c = cos(dir) * .42, n = sin(dir) * .42; return atan2(ground(x + c, z + n) - ground(x - c, z - n), .84); };
@@ -46,10 +52,16 @@ export function camels({ drawKey, uModel, ground, goods, size }) {
         // the trainer has one more in hand: it goes round him on the rope
         if (b.train > 0 && b.camels.length < CAMELS.most && s.units.get(b.worker)?.inside === b.id) {
           const p = workSpot(b, WORK_SPOTS.camelyard), v = .42 * now, t = v / camelRing, x = p.x + cos(t) * camelRing, z = p.y + sin(t) * camelRing;
-          if (visible(x, .5, z, 2)) { if (uModel.dromedary) { pose(uModel.dromedary, v, 1, 0); draw('dromedary', 0, x, z, t + PI / 2 + .12, size * .8, ground(x, z) + p.h, 0); } else wantUnit('dromedary'); }
+          if (visible(x, .5, z, 2)) { if (uModel.dromedary) { pose(uModel.dromedary, v, 1, 0); draw('dromedary', 0, x, z, t + PI / 2 + .12, size * .8, ground(x, z) + p.h, 0); tie(p, x, z, t + PI / 2 + .12, v); } else wantUnit('dromedary'); }
         }
       } else if (b.pile || b.feed) heap(b);
     }
+  }
+  function tie(p, x, z, dir, v) {
+    let m = ropes[tied]; if (!m) { ropes[tied] = m = halter(); scene.add(m); } tied++;
+    const s = size * .8, a = atan2(z - p.y, x - p.x), hx = p.x + cos(a) * .13, hz = p.y + sin(a) * .13, hy = ground(hx, hz) + p.h + .47;
+    const nx = x + cos(dir) * .47 * s, nz = z + sin(dir) * .47 * s, ny = ground(nx, nz) + p.h + (.83 + .012 * sin(v / camelStride * 4 * PI)) * s, w = hypot(nx - hx, nz - hz);
+    m.visible = true; m.position.set(hx, hy, hz); m.rotation.set(0, -atan2(nz - hz, nx - hx), atan2(ny - hy, w), 'YXZ'); m.scale.set(hypot(w, ny - hy), .5, 1);
   }
   function heap(b) {
     const p = b.camp, cx = p ? p.x : b.x + b.w / 2, cz = p ? p.y : b.y + b.h + .2; if (!visible(cx, .3, cz, 1.6)) return;
@@ -80,9 +92,12 @@ export function camels({ drawKey, uModel, ground, goods, size }) {
   return {
     frame(s, dt, now, fraction, camera) {
       volume.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
-      frame++; clock += dt; shown = 0; packs(s, dt, now, fraction); free(s, dt);
+      frame++; clock += dt; shown = tied = 0; packs(s, dt, now, fraction); free(s, dt);
+      for (let i = tied; i < ropes.length; i++) ropes[i].visible = false;
       if (frame % 300 === 0) for (const [id, r] of records) if (r.seen < frame - 300) records.delete(id);
     },
+    /** Which way the trainer of this yard turns to face the camel on the rope, or null. */
+    leads(b, now) { return b.train > 0 && b.camels.length < CAMELS.most ? .42 * now / camelRing + .3 : null; },
     clear() { wild.clear(); records.clear(); }, get shown() { return shown; }, wild,
   };
 }
