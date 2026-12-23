@@ -153,7 +153,7 @@ const SPECS = {
 const UNIT_SPECS = {
   peasant:   { file: 'peasant',   height: 0.6 },
   archer:    { file: 'archer',    height: 0.62 },
-  spearman:  { file: 'spearman',  height: 0.62 },
+  spearman:  { file: 'spearman',  height: 0.62, crownWidth: .05 },
   swordsman: { file: 'swordsman', height: 0.64 },
   // siege engines: one static Tripo mesh each, sized by length along their facing (+X after yaw)
   ram:       { file: 'ram',       length: 1.25, yaw: Math.PI / 2, static: true, // Tripo mesh points its ram along +Z
@@ -1118,7 +1118,8 @@ function prepareUnit(kind, gltf) {
   idle.computeBoundingBox();
   const bb=bodyBox?bodyBox.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI/2)):idle.boundingBox.clone();
   const ctr = bb.getCenter(new THREE.Vector3()), k = spec.authored ? spec.height : spec.length ? spec.length / (bb.max.x - bb.min.x) : spec.height / (bb.max.y - bb.min.y);
-  if (spec.authored) { ctr.set(0, 0, 0); bb.min.y = 0; idle.userData.crownWidth = 0.1; } // sockets.js: the spear tip beside him is not his helmet
+  if (spec.authored) { ctr.set(0, 0, 0); bb.min.y = 0; }
+  idle.userData.crownWidth = spec.crownWidth || (spec.authored ? .1 : 0); // sockets.js: the spear tip beside him, or on his back, is not his helmet
   const frames = {}, done = new Set();
   for (const f in raw) {
     const g = raw[f]; if (done.has(g)) continue; done.add(g);

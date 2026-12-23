@@ -18,6 +18,7 @@ import { whirlAngle } from './dervish.js';
 import { armour } from './armour.js';
 import { groundFrame, footCode, wheelAngles, seatAt } from './grounding.js';
 import { crests, standards } from './regalia.js';
+import { insignia } from './insignia.js';
 import { focusOf } from './flight.js';
 import { photographer } from './render-photo.js';
 import { createOverlay } from './render-map.js';
@@ -1388,10 +1389,8 @@ export function createRenderer(canvas,forceWebGL=false) {
   const _uBegin = (I) => I.begin(), _uEnd = (I) => { I.end(); I.mesh.visible = I.n > 0; };
   const poses = createPosePool(scene, Inst), key = {}, motion = {}, life1 = {}, workplace = {}, riderKey = {}, crewKey = {};
   const fallen = [], fall = {}, fallenKey = {};
-  const headpiece = new Inst(scene, new THREE.SphereGeometry(.027, 10, 5), new THREE.MeshLambertMaterial({ color: 0xf1ba48 }), 32);
-  const feathers = new Inst(scene, new THREE.SphereGeometry(1, 8, 6), new THREE.MeshLambertMaterial(), 32, { color: true });
-  const regalia=crests(scene,Inst),banners=standards(scene);
-  const helmet=new THREE.Matrix4(),ornament=new THREE.Matrix4(),ornamentOffset=new THREE.Matrix4(),plume=new THREE.Vector3();
+  const regalia=crests(scene,Inst),ranks=insignia(scene,Inst),banners=standards(scene);
+  const helmet=new THREE.Matrix4();
   function drawKey(um, k, own, x, h, z, dir, scale, twist = 0, knee = 0, lean = 0, roll = 0, level = 0, sway = 0, regiment = null, plant = 0, burden = null) {
     const a = uPick(um, um[k.from] ? k.from : 'idle', own, x, h, z);
     const b = k.mix > 0 && um[k.to] ? uPick(um, k.to, own, x, h, z) : a;
@@ -1408,19 +1407,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     // animated crown, including stride, lean, idle breathing and fallback poses.
     if(burden)burden.setFromMatrixPosition(helmet);
     if(regiment)regalia.put(regiment,helmet);
-    if(!level)return;
-    const cap=headpiece.next();
-    ornament.copy(helmet).multiply(ornamentOffset.makeTranslation(0,regiment?.011:-.007,0));
-    ornament.scale(plume.set(1,.7,1)).toArray(headpiece.M,16*cap);
-    if (level >= 2) {
-      const len = level === 3 ? .084 : .055, j = feathers.next();
-      ornament.copy(helmet).multiply(ornamentOffset.makeTranslation(-len*.6,len+(regiment?.012:0),0));
-      ornament.multiply(ornamentOffset.makeRotationZ(.54+.08*Math.sin(clock*5+x)));
-      ornament.scale(plume.set(.023/scale,len*1.3/scale,.021/scale)).toArray(feathers.M,16*j);
-      if (level === 3) feathers.color(j, 1, .72, .24);
-      else if (own) feathers.color(j, .88, .11, .03);
-      else feathers.color(j, .02, .61, .68);
-    }
+    if(level)ranks.put(level,own,helmet,regiment?.012:Math.min(0,.022-ca.taper),.05*Math.sin(clock*2.6+x*1.7+z));
   }
   function rememberFall(e) {
     const def = UNITS[e.kind];
@@ -1474,7 +1461,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     vegetation.begin(cam,animationTime,lowQ||profile==='Low');
     for (const k in uInst) { uInst[k][0].begin(); uInst[k][1].begin(); }
     earshot.begin(); drumsOn.length = 0; for (const id of selUnits) { const d = state.units.get(id); if (d?.drumming) drumsOn.push(d); }
-    eachUnitInst(_uBegin); poses.begin(); headpiece.begin(); feathers.begin();regalia.begin();
+    eachUnitInst(_uBegin); poses.begin(); ranks.begin();regalia.begin();
     carry.begin(); for (const k in carryP) carryP[k].begin(); rings.begin(); bars.begin(); discs.begin(); shadowBlobs.begin(); frameNo++;
     life.begin(state,animationTime,clock,camera,bRecs,atmosphere.hour.day,lowQ,lodScale);
     // the Ark Citadel's garrison: each man at a post along the wall-walk (in order of joining: the front walls first),
@@ -1688,7 +1675,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     fireUpdate(cf); life.end();
     for (const k in uInst) { uInst[k][0].end(); uInst[k][1].end(); }
-    eachUnitInst(_uEnd); poses.end(); headpiece.end(); feathers.end();regalia.end();
+    eachUnitInst(_uEnd); poses.end(); ranks.end();regalia.end();
     carry.end(); for (const k in carryP) carryP[k].end(); rings.end(); bars.end(); discs.end(); shadowBlobs.end();
     vegetation.end();
   }
@@ -2398,10 +2385,10 @@ export function createRenderer(canvas,forceWebGL=false) {
       instOf(atmosphere.lamp,atmosphere.glass,atmosphere.halo,walls,arms,palCore,palArm,wallFloor,
         mWalls,storeInst,canalI,bridgeI,fieldSoil,fieldYard,fieldTop,fieldWheat,teaSoil,teaBush,teaProp,grovePalm,groveDates));
     if(group==='people'){
-      const units=instOf(uInst,discs,shadowBlobs,carry,carryP,bars,rings,markers,headpiece,feathers);
+      const units=instOf(uInst,discs,shadowBlobs,carry,carryP,bars,rings,markers);
       eachUnitInst(I=>{if(I.n)units.push(I.mesh);});
       for(const I of poses.active)units.push(I.mesh);
-      return units.concat(life.meshes,regalia.meshes,machines.meshes);
+      return units.concat(life.meshes,regalia.meshes,ranks.meshes,machines.meshes);
     }
     return [...scene.children.filter(c=>c.userData.vfx),fire,...instOf(arrows,stones,pots),...siegeView.meshes];
   }
