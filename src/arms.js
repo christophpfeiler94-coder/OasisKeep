@@ -41,15 +41,21 @@ export function armsMaterial(){
   mat.emissiveNode=bounce.mul(open).add(lamplight()).mul(paint);
   return mat;
 }
-let job=null;
+async function pieces(file,names){
+  const r=await fetch(new URL('../assets/models/'+file,import.meta.url));
+  if(!r.ok)throw Error('Missing '+file);
+  const items=await readArms(await r.arrayBuffer()),mat=armsMaterial();
+  await civicPreview();civicDetail();
+  for(const name of names)if(!items[name])throw Error('Missing '+name);
+  return Object.fromEntries(names.map(name=>{const [geo,mid,lo]=items[name];return [name,{geo,mid,lo,mat,key:file+name}];}));
+}
+// What lies in the stockpile and the granary (tools/civic/stores.py), ten units to a piece: src/stores.js says where.
+export const storeGoods=['wood','stone','iron','wheat','flour','tea','leather','bread','dates','cheese','fish'];
+let job=null,storeJob=null;
+export function loadStores(ready){
+  return storeJob||=pieces('stores.bin',storeGoods).then(ready).catch(error=>{storeJob=null;console.warn('Using the carried goods in the stores',error);});
+}
 // Calls ready(goods) once; a failed download is tried again with the next building.
 export function loadArms(ready){
-  return job||=(async()=>{
-    const r=await fetch(new URL('../assets/models/arms.bin',import.meta.url));
-    if(!r.ok)throw Error('Missing arms');
-    const items=await readArms(await r.arrayBuffer()),mat=armsMaterial();
-    await civicPreview();civicDetail();
-    for(const name of armsGoods)if(!items[name])throw Error('Missing '+name);
-    ready(Object.fromEntries(armsGoods.map(name=>{const [geo,mid,lo]=items[name];return [name,{geo,mid,lo,mat,key:'arms-'+name}];})));
-  })().catch(error=>{job=null;console.warn('Using the plainer arms',error);});
+  return job||=pieces('arms.bin',armsGoods).then(ready).catch(error=>{job=null;console.warn('Using the plainer arms',error);});
 }

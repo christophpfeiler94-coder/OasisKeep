@@ -26,7 +26,7 @@ import { colourMesh } from './crafted.js';
 import { loadLanterns } from './lanterns.js';
 import { repairAtlas } from './repair-uv.js';
 import { setCivicTranscoder, civicPreview, civicDetail } from './civic-materials.js';
-import { loadArms } from './arms.js';
+import { loadArms, loadStores } from './arms.js';
 import { buildingColor, dressBuilding, masonryMaterial } from './building-detail.js';
 import { windForce } from './light-field.js';
 import { CLOTH, swayRegions } from './cloth-regions.js';
@@ -118,11 +118,11 @@ const SPECS = {
   hovel:      { file: 'hovel',      fit: 1.96 },
   woodcutter: { file: 'woodcutter', fit: 1.96 },
   quarry:     { file: 'quarry', fit: 1.96, parts: [{ node: 'wheel', pivot: [0.265, 0.447, -0.305], axis: [1, 0, 0], motion: 'spin', speed: 0.9, manned: true }] },
-  stockpile:  { file: 'stockpile',  fit: 1.96 },
+  stockpile:  { file: 'stockpile',  unit: .1, origin: true }, // empty bays: the goods are drawn by storesView in render.js
   siegeworks: { file: 'siegeworks', fit: 2.94 },
   stables:    { file: 'stables', fit: 2.94, cloth: CLOTH.stables }, // Royal Stables v2 (Tripo, from the ChatGPT concept)
   ironmine:   { file: 'ironmine', fit: 1.96, parts: [{ node: 'cart', pivot: [-0.136, 0.12, 0.22], axis: [0, 0, 1], motion: 'slide', amp: 0.07, speed: 0.55 }] },
-  granary:    { file: 'granary', fit: 1.96, parts: [{ node: 'sack', pivot: [0.02, 0.895, 0.39], axis: [1, 0, 0], motion: 'sway', amp: 0.09, speed: 1.3 }] },
+  granary:    { file: 'granary', unit: .1, origin: true },
   datefarm:   { file: 'datefarm', fit: 1.96 }, // the date farmer's shed in the middle 2x2; the grove palms around it are drawn by render.js
   teafarm:    { file: 'teafarm', fit: 1.96 },  // tea grower's hut in the middle 2x2; the tea rows around it are drawn by render.js
   // tools/civic/chaikhana.py. pool: centre, height of the water, radius and corners, then the bowl the jets leave from.
@@ -247,7 +247,6 @@ export const getUnitModel = (kind) => (ready ? units[kind] || null : null);
 // The remaining props here use the original game's GLB loading path.
 const PROP_SPECS = {
   ironore:     { file: 'ironore',     width: 1.4 },  // iron ore deposit: rust-red hematite outcrop (ChatGPT concept -> Tripo H3.1)
-  teafield:    { file: 'teafield',    width: 1.0 },  // one tile of a tea garden: two clipped hedge rows on tilled soil (ChatGPT concept -> Tripo H3.1)
   rock:        { file: 'rock',        width: 1.15 }, // the quarry stone (kept as it was)
   deadtree:    { file: 'fdeadtree',   height: 1.5 },  // Dead Tree (Megascans)
   skeleton:    { file: 'fskull',      width: 0.32 },  // bleached cow skull, half in the sand (Megascans)
@@ -446,7 +445,7 @@ async function prepare(type, gltf) {
   else if (spec.fit) { sx = sz = spec.fit / Math.max(size.x, size.z); sy = spec.top ? spec.top / size.y : sx; }
   else { sx = spec.length / size.x; sy = sx * spec.ym; sz = sx * spec.zm; }
   geo.scale(sx, sy, sz); geo.computeBoundingBox(); geo.computeVertexNormals();
-  const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); if (['armoury', 'tannery', 'barracks'].includes(type)) loadArms(goods => { arms = goods; }); }
+  const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); if (['armoury', 'tannery', 'barracks'].includes(type)) loadArms(goods => { arms = goods; }); if (type === 'stockpile' || type === 'granary') loadStores(goods => { stores = goods; }); }
   repairAtlas(type, geo, sx * mesh.matrixWorld.getMaxScaleOnAxis());
   const parts = [];
   for (const ps of spec.parts || []) { // moving parts: same placement as the body, re-centred on their pivot
@@ -1328,7 +1327,7 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
     }
     ready = Object.keys(models).length + Object.keys(units).length + Object.keys(props).length > 0;
     if(!carry.jar){
-      try { buildCarry((await import(baseUrl + 'carry.js')).default); } catch (e) { console.warn('carried goods props unavailable', e); }
+      try { buildCarry(); } catch (e) { console.warn('carried goods props unavailable', e); }
     }
     try { snapToGround(); } catch (e) { console.warn('ground snap', e); }
     stream.connect(buildingJob);
@@ -1399,8 +1398,7 @@ export async function buildPropLods() {
 }
 
 // ---------- carried goods ----------
-// Goods a worker hauls: props cut from our own buildings (logs, stone, jar, crate from the stockpile; the granary's
-// grain sack) plus a few small modelled ones (date basket, loaves, cheese wheel). Each is about a quarter tile wide.
+// Goods a worker hauls, each about a quarter tile wide: the workshop's (workshop-props.js); these plain ones stand in if it fails.
 const carry = {};
 // downloaded low-poly goods (poly.pizza): wood = 7 logs from "Wood Pile" by K H (Kash), CC-BY 3.0;
 // stone = "Bricks" by Quaternius, CC0; iron/gold = "Gold Ingots" by Quaternius, CC0. Tints: [hex per material or null].
@@ -1422,30 +1420,14 @@ function glbProp(n, tint) { // one vertex-coloured geometry from a downloaded GL
   return m ? sizeProp(m, CARRY_GLB[n].size) : null;
 }
 let arms = null; // photographic arms and leather (arms.js), once a building that handles them has been fetched
+let stores = null;
+export const getStored = (res) => stores?.[res] || null;
 export const getCarry = (res) => arms?.[res] || carry[res] || carry.crate || null;
-function cutTris(geo, runs) { // copy the listed triangles of an indexed geometry into a compact new one
-  const idx = geo.index.array, map = new Map(), keep = [], ni = [];
-  for (const [a, n] of runs) for (let t = a; t < a + n; t++) for (let k = 0; k < 3; k++) {
-    const v = idx[t * 3 + k]; let m = map.get(v); if (m === undefined) { m = keep.length; map.set(v, m); keep.push(v); } ni.push(m);
-  }
-  const out = new THREE.BufferGeometry(); out.setIndex(ni);
-  for (const name of ['position', 'normal', 'uv']) { const a = geo.getAttribute(name); if (!a) continue; const w = a.itemSize, arr = new Float32Array(keep.length * w);
-    keep.forEach((v, k) => { for (let c = 0; c < w; c++) arr[k * w + c] = a.array[v * w + c]; }); out.setAttribute(name, new THREE.BufferAttribute(arr, w)); }
-  return out;
-}
-function dropSlivers(g, k = 2.6) { // the cuts catch long thin flaps of neighbouring geometry: drop triangles with an edge far above the median
-  const ix = g.index.array, P = g.attributes.position.array, n = ix.length / 3, L = new Float32Array(n);
-  const d = (a, b) => Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]);
-  for (let t = 0; t < n; t++) { const a = ix[t * 3], b = ix[t * 3 + 1], c = ix[t * 3 + 2]; L[t] = Math.max(d(a, b), d(b, c), d(c, a)); }
-  const med = Float32Array.from(L).sort()[n >> 1], keep = [];
-  for (let t = 0; t < n; t++) if (L[t] <= med * k) keep.push(ix[t * 3], ix[t * 3 + 1], ix[t * 3 + 2]);
-  g.setIndex(keep); return g;
-}
 function sizeProp(g, size) { // centre on x/z, sit on y = 0, longest side = size
   g.computeBoundingBox(); const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
   g.translate(-c.x, -bb.min.y, -c.z); const k = size / Math.max(sz.x, sz.y, sz.z); g.scale(k, k, k); g.computeVertexNormals(); return g;
 }
-function tinted(mat, r, g, b) { const m = mat.clone(); m.color = new THREE.Color(r, g, b); m.side = THREE.DoubleSide; m.shadowSide = THREE.BackSide; m.onBeforeCompile = () => {}; m.customProgramCacheKey = () => 'carry'; return m; } // cut props are open shells: draw both sides
+function tinted(mat, r, g, b) { const m = mat.clone(); m.color = new THREE.Color(r, g, b); m.side = THREE.DoubleSide; m.shadowSide = THREE.BackSide; m.onBeforeCompile = () => {}; m.customProgramCacheKey = () => 'carry'; return m; }
 function lowPoly(parts) { // [[geometry, hex], ...] -> one vertex-coloured mesh
   const pos = [], col = [], idx = []; const c = new THREE.Color();
   for (const [g, hex] of parts) { c.set(hex); const o = pos.length / 3;
@@ -1454,21 +1436,7 @@ function lowPoly(parts) { // [[geometry, hex], ...] -> one vertex-coloured mesh
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
-function buildCarry(spec) {
-  for (const key in spec) {
-    const md = models[spec[key].model]; if (!md) continue;
-    if (key !== 'jar') continue; // logs, stone and the crate cut from the stockpile were open shells (holes, stray flaps): modelled below
-    const plain = tinted(md.mat[0], 1, 1, 1), g = sizeProp(dropSlivers(cutTris(md.geo, spec[key].runs)), key === 'wood' ? 0.34 : 0.24);
-    carry[key] = { geo: g, mat: plain };
-  }
-  const gr = models.granary && models.granary.parts.find((p) => p.node === 'sack');
-  if (gr) { // the granary's hoisted sack, without the rope it hangs from (upper half of the part)
-    const ix = gr.geo.index.array, P = gr.geo.attributes.position.array; let lo = 1e9, hi = -1e9;
-    for (let i = 0; i < ix.length; i++) { const y = P[ix[i] * 3 + 1]; if (y < lo) lo = y; if (y > hi) hi = y; }
-    const cut = lo + (hi - lo) * 0.5, runs = [];
-    for (let t = 0; t < ix.length / 3; t++) { const y = (P[ix[t * 3] * 3 + 1] + P[ix[t * 3 + 1] * 3 + 1] + P[ix[t * 3 + 2] * 3 + 1]) / 3; if (y < cut) runs.push([t, 1]); }
-    carry.sack = { geo: sizeProp(cutTris(gr.geo, runs), 0.24), mat: tinted(models.granary.mat[0], 1, 1, 1) };
-  }
+function buildCarry() {
   const vc = new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(1.1, 1.08, 1.04), side: THREE.DoubleSide, shadowSide: THREE.BackSide }); // back faces only into the shadow map: no self-shadow acne blotting out faces
   const cyl = (rt, rb, h, y, seg = 9) => { const g = new THREE.CylinderGeometry(rt, rb, h, seg); g.translate(0, y, 0); return g; };
   const sph = (r, sx, sy, sz, x, y, z) => { const g = new THREE.IcosahedronGeometry(r, 1); g.scale(sx, sy, sz); g.translate(x, y, z); return g; };
@@ -1518,6 +1486,6 @@ function buildCarry(spec) {
   carry.swords = { geo: lowPoly(swords), mat: vc };
   carry.cheese = { geo: lowPoly([[cyl(0.1, 0.1, 0.07, 0.035, 12), 0xe6c766], [cyl(0.101, 0.101, 0.012, 0.072, 12), 0xd8b24c]]), mat: vc };
   // which prop each good uses (tints for goods that share a prop)
-  const alias = { wheat: ['sack', 0xffe7a8], flour: ['sack', 0xffffff], fish: ['jar', 0xffffff], };
+  const alias = { sack: ['crate', 0xffe7a8], jar: ['crate', 0xffffff], wheat: ['crate', 0xffe7a8], flour: ['crate', 0xffffff], fish: ['crate', 0xffffff] };
   for (const r in alias) { const [base, hex] = alias[r], b = carry[base]; if (!b || carry[r]) continue; const c = new THREE.Color(hex); carry[r] = { geo: b.geo, mat: hex === 0xffffff ? b.mat : tinted(b.mat, c.r, c.g, c.b) }; }
 }

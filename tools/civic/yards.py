@@ -3,7 +3,7 @@ with rope, saddles, jars, baskets, cushions, a plane tree. Used after kit.py and
 tannery.py, chaikhana.py, stockpile.py and granary.py. Materials: gen_yards.py. Units: 10 = 1 tile, front = -Y."""
 from arms import *
 from mathutils import noise as _noise
-for n, t, r in (('clay', 7.5, 1), ('limewash', 8, .95), ('thatch', 4.6, 1), ('earth', 9, 1), ('fieldstone', 7, .95), ('boards', 5.2, .9), ('awning', 1, .95), ('planebark', 4.5, .95), ('kilim', 1, 1), ('china', 1, .12), ('terracotta', 3, .8), ('leaf', 1, .7), ('cheese', 1.3, .7), ('apricot', 1.2, .5), ('dyes', 1, .15)):
+for n, t, r in (('clay', 7.5, 1), ('limewash', 8, .95), ('thatch', 4.6, 1), ('earth', 9, 1), ('fieldstone', 7, .95), ('boards', 5.2, .9), ('awning', 1, .95), ('planebark', 4.5, .95), ('kilim', 1, 1), ('china', 1, .12), ('terracotta', 3, .8), ('leaf', 1, .7), ('cheese', 1.3, .7), ('apricot', 1.2, .5), ('dyes', 1, .15), ('crust', 1, .7), ('dates', 1.6, .35), ('fish', 1, .3), ('hewn', 5, .95), ('sheaf', 2.4, .9), ('ingot', 3, .55)):
     TILE[n] = t; MAT[n] = g['make_mat'](n, dict(tex=n, rough=r))
 clampv = lambda a, lo, hi: max(lo, min(hi, a)); R90 = lambda x, y, d, z=0: T(x, y, z) @ rotz(d)
 def nz(p, s=.35, a=1.0): p = V(p) * s; return a * (_noise.noise(p) + .45 * _noise.noise(p * 2.7 + V((3.1, 7.7, 1.3))))

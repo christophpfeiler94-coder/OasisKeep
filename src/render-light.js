@@ -25,7 +25,7 @@ let arkLamps = null;
 export function setArkLamps(spots) { arkLamps = spots; }
 const lit = new Set(['market','hovel','keep','barracks','chapel','chaikhana','bathhouse','garden','university',
   'observatory','cathedral','bazaar','kalyan','shahizinda','madrasa','mercpost','stables','reservoir','barracks']);
-const greens = new Set(['palm','palm2','palmcluster','shrub','shrub2','reeds','cattails','grass','drygrass','grassstrip','scrubpatch','teafield','clover']);
+const greens = new Set(['palm','palm2','palmcluster','shrub','shrub2','reeds','cattails','grass','drygrass','grassstrip','scrubpatch','wheat','tea','clover']);
 // Stone of the land: graded to the ground it stands on. [share of its own hue kept, tint, how much sand lies on it]
 const strata={rock:[.42,[.86,.735,.53],.34],cliff:[.42,[.88,.765,.575],.34],cliff2:[.42,[.88,.765,.575],.34],ironore:[.6,[.74,.47,.37],.12],
   ruinarch:[.75,[.93,.86,.76],.34],ruinpillar:[.75,[.93,.86,.76],.3],ruinstairs:[.75,[.93,.86,.76],.45],ruinwall:[.75,[.93,.86,.76],.4]};
