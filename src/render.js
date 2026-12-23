@@ -579,9 +579,9 @@ export function createRenderer(canvas,forceWebGL=false) {
     { // the trebuchet packed on its wagon (Age of Empires style): drawn instead of the engine while it travels
       const pm = getUnitModel('trebuchet@packed');
       if(pm?.gear)uModel['trebuchet@packed']={gear:pm.gear,n:[]};
-      else if (pm) { const fr = { sync: null, nv: 1, walk: pm.walk, attack: pm.attack, work: pm.work, sets: pm.sets || {}, mount: null, snap: null, n: Object.keys(pm.frames) }; for (const f in pm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, pm.frames[f], pm.mat[o], 32, { cast: true })); uModel['trebuchet@packed'] = fr; }
+      else if (pm && !uModel['trebuchet@packed']) { const fr = { sync: null, nv: 1, walk: pm.walk, attack: pm.attack, work: pm.work, sets: pm.sets || {}, mount: null, snap: null, n: Object.keys(pm.frames) }; for (const f in pm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, pm.frames[f], pm.mat[o], 32, { cast: true })); uModel['trebuchet@packed'] = fr; }
       const tm = getUnitModel('slave@torch'); // a slave running with a torch
-      if (tm) { const fr = { sync: null, nv: 1, walk: tm.walk, attack: tm.attack, work: tm.work, sets: {}, mount: null, snap: tm.snap || null, gaits: tm.gaits || null, n: Object.keys(tm.frames) }; for (const f in tm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, tm.frames[f], tm.mat[o], 32, { cast: true })); uModel['slave@torch'] = fr; }
+      if (tm && !uModel['slave@torch']) { const fr = { sync: null, nv: 1, walk: tm.walk, attack: tm.attack, work: tm.work, sets: {}, mount: null, snap: tm.snap || null, gaits: tm.gaits || null, n: Object.keys(tm.frames) }; for (const f in tm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, tm.frames[f], tm.mat[o], 32, { cast: true })); uModel['slave@torch'] = fr; }
     }
     const gear=getUnitModel('catapult')?.gear||getUnitModel('trebuchet')?.gear;
     if(gear){
@@ -591,7 +591,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     buildUnitLods().then(() => { // light bodies for units away from the camera (render-assets buildUnitLods)
       for (const k in uModel) {
-        const um = getUnitModel(k); if (!um || um.gear || !um.lo) continue;
+        const um = getUnitModel(k); if (!um || um.gear || !um.lo || uModel[k].lo) continue; // once each: this runs again for every late-coming unit, and a replaced batch would leave its men standing as statues
         const lo = {}; for (const f in um.lo) lo[f] = [0, 1].map((o) => new Inst(scene, um.lo[f], um.mat[o], 64, { cast: true }));
         uModel[k].lo = lo;
       }
