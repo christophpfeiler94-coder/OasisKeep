@@ -380,3 +380,34 @@ packs the frames. They are drawn on the soldiers' pose batches, with the same fa
 in only when a farm or a child first comes into view; until then the farm keeps its older carved herd. `herdPose` in
 `src/herd.js` times the goats and keeps the drinker in step with the ripples. `tests/living.test.mjs` holds feet, muzzles,
 timing and file sizes to account.
+
+## Lanterns
+
+The street lantern and the hand lantern on the bazaar's rugs are modelled and painted by `tools/lanterns/` and drawn by
+`src/lanterns.js`. `plan.py` holds the measures and the layout of one 1024 px sheet, about 1,500 px to a tile. `paint.py` paints
+that sheet from photographs, chart by chart: colour in `assets/materials/lantern.webp`, slope, metal and roughness in
+`lantern-surface.webp`. `shape.py` models both lanterns with Blender's Python module in three levels, and traces from every
+corner how much of the sky it sees and how much of the flame. That goes into `assets/models/lanterns.bin` with the shape.
+
+    cd tools/lanterns && python3 paint.py && python3 shape.py      # needs Python 3.13, bpy, numpy, opencv-python
+
+| Triangles | Near | Middle | Far |
+| --- | ---: | ---: | ---: |
+| Street lantern | 6,042 | 1,991 | 390 |
+| Hand lantern | 4,378 | 937 | 96 |
+
+By day one looks through the panes to the bars behind. At night the glass shader finds where the line of sight passes the wick
+and draws the flame there, so it stands in the middle of the lamp from every side. In the middle and far levels the pierced screen
+is painted on the pane instead of modelled. The haze around a lamp thins out as the camera comes near. Everything follows
+`lanternPower`, and the light pools on the street are as before. Without the three files the plain lamp of
+`assets/models/crafted.js` stays in place, as it does while they load.
+
+| Photograph in `tools/lanterns/photos/` | Source |
+| --- | --- |
+| `brass`, `verdigris`, `iron`, `glass` | made for this game with ElevenLabs, Nano Banana |
+| `stone` | Poly Haven, Worn Rock Natural 01, Dimitrios Savva and Rob Tuytel, CC0 |
+| `../civic/photos/oldwood` | Poly Haven, Rough Wood, Rob Tuytel, CC0 |
+
+`tools/civic/lamps.py` is the same lantern for the great buildings, in layers their shared material set already has. It takes the
+place of `lantern()` in `tools/civic/kit.py` when a building script imports it. `tests/lanterns.test.mjs` checks budgets, height,
+winding, baked light and the fallback.
