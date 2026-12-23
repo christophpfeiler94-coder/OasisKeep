@@ -252,6 +252,8 @@ export const RESEARCH = {
     desc: 'Cool, sealed vaults under the granaries: each granary holds 25% more food per level.' },
   racks:     { label: 'Weapon Racks', site: 'university', store: 'armoury', levels: 2, per: 0.5, cost: [{ wood: 40, iron: 10, gold: 100 }, { wood: 80, iron: 20, gold: 200 }], time: [35, 50],
     desc: 'The armouries are fitted with racks and chests: each holds 50% more weapons and armour per level.' },
+  wagons:    { label: 'Goods Wagons', site: 'university', levels: 1, per: 3, cost: [{ wood: 60, iron: 5, gold: 140 }], time: [45],
+    desc: 'Wheelwrights build a hand wagon for every workplace that a paved road links to its store. Peasants push three loads (weapon makers two) in one trip.' },
   hydraulics: { label: 'Hydraulic Engineering', site: 'university', requires: 'masonry', levels: 2, per: .12, cost: [{ stone: 35, gold: 105 }, { stone: 60, iron: 10, gold: 200 }], time: [40, 65],
     desc: 'Each level increases well and intake capacity by 12% and reduces pressure loss along aqueducts.' },
   rotation: { label: 'Crop Rotation', site: 'university', requires: 'farming', levels: 2, per: .35, cost: [{ wheat: 12, gold: 85 }, { wheat: 25, gold: 150 }], time: [35, 55],

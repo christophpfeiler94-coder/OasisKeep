@@ -99,7 +99,7 @@ export const LATE_PLAN = [['observatory', 1, 1], ['stables', 1, 2], ['university
 export const AI_MONUMENTS = ['kalyan', 'shahizinda', 'madrasa'];
 export const monumentFor = (owner) => AI_MONUMENTS[(owner - 1 + AI_MONUMENTS.length) % AI_MONUMENTS.length];
 // what his astronomers and scholars study first (he takes the lowest level of the first line he can afford)
-const AI_STUDIES = { observatory: ['armour', 'arrows', 'blades', 'astronomy', 'drill', 'naphtha'], university: ['masonry', 'tools', 'farming', 'medicine', 'hydraulics', 'rotation', 'trade'] };
+const AI_STUDIES = { observatory: ['armour', 'arrows', 'blades', 'astronomy', 'drill', 'naphtha'], university: ['masonry', 'tools', 'farming', 'medicine', 'hydraulics', 'rotation', 'wagons', 'trade'] };
 const PRIORITY = {
   1: ['siegeworks'],
   2: ['market','well','hovel','mercpost'],
@@ -253,7 +253,7 @@ function research(state, ai) {
     if (b.owner !== ai.owner || b.res || !AI_STUDIES[b.type]) continue;
     let best = null;
     for (const key of AI_STUDIES[b.type]) {
-      if (!RESEARCH[key]) continue;
+      if (!RESEARCH[key] || key === 'wagons' && !(state.roster >= 3)) continue;
       const i = researchInfo(state, b, key, ai.owner); if (!i.ok || !i.cost || !affordable(ai.res,i.cost)) continue;
       if (i.level >= (getDifficulty(state, ai).studyMax || 1)) continue;   // an easy lord stops at the first level, a normal one at the second
       if (!best || i.level < best.i.level) best = { key, i };

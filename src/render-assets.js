@@ -39,6 +39,7 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addWeapons, weaponMesh, place } from './unit-weapons.js';
 import { HANDS } from '../assets/models/hands.js';
+import { pushPoses } from './porter.js';
 import { GOODS_MESHES } from '../assets/models/goods.js';
 import { NATURE_MESHES } from '../assets/models/nature.js';
 import { SLAVE, TORCH_SLAVE } from '../assets/models/slave.js';
@@ -1049,7 +1050,7 @@ function fitGaits() {
     for (const [set, keys] of [['walk', u.walk], ['carry', u.sets.carry], ['push', u.sets.push]]) {
       if (!keys || keys.length < 4) continue;
       const robe = def.whirl ? .5 : 1, want = strideFor(def.speed) * (robe < 1 ? .72 : 1) / UNIT_SCALE; // the dervish glides in short steps under his skirt
-      const fitted = set !== 'push' && fitWalk(lists(keys), idle, H, want, { robe, lean: set === 'carry' ? 0 : Math.max(0, .05 * (def.speed - 1.2)) });
+      const fitted = (set !== 'push' || kind === 'peasant') && fitWalk(lists(keys), idle, H, want, { robe, lean: set !== 'walk' ? 0 : Math.max(0, .05 * (def.speed - 1.2)) });
       gaits[set] = (fitted || Math.max(.35, groundTravel(keys.map((k) => u.frames[k]), idle, H))) * UNIT_SCALE;
     }
     u.gaits = gaits; if (gaits.walk) u.gait = gaits.walk;
@@ -1111,6 +1112,7 @@ function prepareUnit(kind, gltf) {
   const bodyBox=!spec.static&&raw.idle?new THREE.Box3().setFromBufferAttribute(raw.idle.attributes.position):null;
   if (!spec.static) { // weapons go into the hands in bake space, then the whole frame turns: model faces +Z, sim units face +X
     try { nv = addWeapons(kind, raw, HANDS) || 1; } catch (e) { console.warn('weapons', kind, e); }
+    if (kind === 'peasant') try { Object.assign(raw, pushPoses(raw, HANDS.peasant)); } catch (e) { console.warn('wagon pose', e); }
     for (const n in raw) raw[n].rotateY(Math.PI / 2);
   }
   if (spec.rig) Object.assign(raw, bakeRig(spec, rigParts));

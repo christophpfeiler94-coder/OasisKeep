@@ -119,6 +119,13 @@ five goats into one draw. The water material times its ripples to the
 drinking motion. `tests/herd.test.mjs` checks the feet, water line and
 clearance of the trough rim through the animation.
 
+The goods wagon (`tools/wagon.mjs`, `node tools/bake-wagon.mjs`) is a
+two-wheeled hand cart in three levels, body and wheel apart, so that the
+wheels roll with the distance pushed. `src/porter.js` bends the peasant's
+own walk into eight pushing steps with his palms on the crossbar.
+`node --test tests/wagons.test.mjs` covers the study, the paving, trips of
+three loads, a road torn up under way and saved games.
+
 ## Siege engines
 
 `node tools/bake-engines.mjs` builds the ram, siege tower, catapult,

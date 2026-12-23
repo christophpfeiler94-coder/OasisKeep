@@ -18,6 +18,8 @@ import { whirlAngle } from './dervish.js';
 import { armour } from './armour.js';
 import { groundFrame, footCode, wheelAngles, seatAt } from './grounding.js';
 import { crests, standards } from './regalia.js';
+import { goodsWagons } from './render-wagon.js';
+import { wagonFill } from './economy.js';
 import { insignia } from './insignia.js';
 import { focusOf } from './flight.js';
 import { photographer } from './render-photo.js';
@@ -45,7 +47,8 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { TORCH_TIP } from '../assets/models/slave.js';
 import WHEAT_TOP from '../assets/icons/wheat.js';
 import { tileHash, rlvl, trunkAt } from './core.js';
-import { MAP_W, MAP_H, TERRAIN, PLAYER, BUILDINGS, UNITS, DRUM, STORES, TREBUCHET, TOWERS, TREB_MOUNTS, GATES, SIEGE_CREW } from './defs.js';
+import { MAP_W, MAP_H, TERRAIN, PLAYER, BUILDINGS, UNITS, DRUM, SIEGE_SHOT, STORES, TREBUCHET, TOWERS, TREB_MOUNTS, GATES, SIEGE_CREW } from './defs.js';
+import { keepRange, unitRange } from './military.js';
 import {
   buildingGeometry, unitGeometry, palmGeometry, rockGeometry, wallCoreGeometry, wallArmGeometry, palisadeCoreGeometry, palisadeArmGeometry,
   BUILDING_H, TOWER_TOP, WALL_TINT, TEAM,
@@ -1141,6 +1144,25 @@ export function createRenderer(canvas,forceWebGL=false) {
   const earshot = new Inst(scene, flatStud(), new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.62, depthWrite: false, fog: false }), 128, { order: 4 });
   function flatStud() { const g = new THREE.CircleGeometry(0.075, 4); g.rotateX(-Math.PI / 2); return g; }
   const drumsOn = [];
+  // how far the selected shooters reach: a turning ring like the drummer's, in blue. Men who stand together share one
+  // outline: only the marks outside every comrade's reach are drawn. A lone engine also shows the ground too close to hit.
+  const reach = new Inst(scene, new THREE.PlaneGeometry(.4, .085).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false, fog: false }), 256, { color: true, order: 4 });
+  const shooters = new Map();
+  function aimFrom(x, z, r, min = 0) { const k = Math.round(x * 1.5) + ',' + Math.round(z * 1.5) + ',' + Math.round(r * 4); if (!shooters.has(k)) shooters.set(k, { x, z, r, min }); }
+  function drawReach() {
+    reach.begin(); const all = [...shooters.values()], gap = .72;
+    const ring = (s, r, near) => {
+      const n = Math.max(16, Math.round(Math.PI * 2 * r / gap));
+      for (let i = 0; i < n; i++) {
+        const a = (i + clock * (near ? -.2 : .2)) / n * Math.PI * 2, x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r;
+        if (!near && all.some((o) => o !== s && (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r - .02) ** 2)) continue;
+        const j = reach.next(), k = Math.min(1.35, .75 + r * .045) * (near ? .8 : 1); reach.put(j, x, duneH(x, z) + .035, z, -a - Math.PI / 2, k, 1, k);
+        if (near) reach.color(j, .9, .1, .04); else reach.color(j, .05, .42, 1);
+      }
+    };
+    for (const s of all) { ring(s, s.r, false); if (s.min && all.length <= 3) ring(s, s.min, true); }
+    shooters.clear(); reach.end();
+  }
   function earshotOf(u, x, z) {
     for (let i = 0; i < 48; i++) { const a = (i + clock * .25) / 48 * Math.PI * 2, px = x + Math.cos(a) * DRUM.range, pz = z + Math.sin(a) * DRUM.range, k = u.drumming ? 1 : .6; earshot.put(earshot.next(), px, duneH(px, pz) + .03, pz, a, k, 1, k); }
   }
@@ -1390,6 +1412,10 @@ export function createRenderer(canvas,forceWebGL=false) {
   const poses = createPosePool(scene, Inst), key = {}, motion = {}, life1 = {}, workplace = {}, riderKey = {}, crewKey = {};
   const fallen = [], fall = {}, fallenKey = {};
   const regalia=crests(scene,Inst),ranks=insignia(scene,Inst),banners=standards(scene);
+  const wagons=goodsWagons(scene,Inst,{scale:US,ground:(x,z)=>standH(stateSeen,x,z)||duneH(x,z),goods(res,x,y,z,yaw,size){
+    const b=goodsBatch(carryP,res,x,y,z);
+    if(b)b.put(b.next(),x,y-(b.geom.boundingBox?.min.y||0)*size,z,yaw,size,size,size);
+  }});
   const helmet=new THREE.Matrix4();
   function drawKey(um, k, own, x, h, z, dir, scale, twist = 0, knee = 0, lean = 0, roll = 0, level = 0, sway = 0, regiment = null, plant = 0, burden = null) {
     const a = uPick(um, um[k.from] ? k.from : 'idle', own, x, h, z);
@@ -1461,7 +1487,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     vegetation.begin(cam,animationTime,lowQ||profile==='Low');
     for (const k in uInst) { uInst[k][0].begin(); uInst[k][1].begin(); }
     earshot.begin(); drumsOn.length = 0; for (const id of selUnits) { const d = state.units.get(id); if (d?.drumming) drumsOn.push(d); }
-    eachUnitInst(_uBegin); poses.begin(); ranks.begin();regalia.begin();
+    eachUnitInst(_uBegin); poses.begin(); ranks.begin();wagons.begin();regalia.begin();
     carry.begin(); for (const k in carryP) carryP[k].begin(); rings.begin(); bars.begin(); discs.begin(); shadowBlobs.begin(); frameNo++;
     life.begin(state,animationTime,clock,camera,bRecs,atmosphere.hour.day,lowQ,lodScale);
     // the Ark Citadel's garrison: each man at a post along the wall-walk (in order of joining: the front walls first),
@@ -1481,8 +1507,9 @@ export function createRenderer(canvas,forceWebGL=false) {
       const packedLook = UNITS[u.kind].pack && (u.packT > 0 ? u.packTo === false : !!u.packed); // unpacking still shows the wagon, packing still the engine
       const own = state.team && state.team[u.owner] === state.team[PLAYER] ? 0 : 1, um = (packedLook && uModel[u.kind + '@packed']) || (u.lt && uModel[u.kind + '@torch']) || uModel[u.kind];
       const distance = follow(r, u.x + r.ox, u.y + r.oy, state.time, fraction, dt), pushing = def.siege && uModel.engineer?.gaits?.push;
-      const carrying = u.carrying && um?.sets.carry && !declined('anims', u.kind + '.carry');
-      const gait = pushing || um?.gaits?.[carrying ? 'carry' : 'walk'] || (def.siege ? .9 : def.mounted ? 1.68 : 1.12); // ground covered by two steps (gait.js)
+      const cart = u.cart && um?.sets.push;
+      const carrying = !cart && u.carrying && um?.sets.carry && !declined('anims', u.kind + '.carry');
+      const gait = pushing || um?.gaits?.[cart ? 'push' : carrying ? 'carry' : 'walk'] || (def.siege ? .9 : def.mounted ? 1.68 : 1.12); // ground covered by two steps (gait.js)
       r.stride = ((r.stride ?? r.phase / 6.283) + distance / gait) % 1;
       const support=unitH0(state,u);
       const targetH=support>.001?support:duneH(r.x,r.y);
@@ -1543,16 +1570,17 @@ export function createRenderer(canvas,forceWebGL=false) {
           r.stride,an==='walk',near&&graded);
       }else if (um) {
         still(key);
-        const lead = def.siege ? 0 : fadeLead(r, carrying && an === 'walk' ? 'carry' : an, clock, cam.dist < 34 * lodScale ? an === 'attack' ? .12 : .15 : 0);
+        const lead = def.siege ? 0 : fadeLead(r, cart && an !== 'work' ? 'push' : carrying && an === 'walk' ? 'carry' : an, clock, cam.dist < 34 * lodScale ? an === 'attack' ? .12 : .15 : 0);
         if (um.sync === 'dock' && u.docked) {
           if (r.dockT == null) r.dockT = clock;
           samplePose(key, um.attack, (clock - r.dockT) / .9 * (um.attack.length - 1), false);
         } else if (an === 'walk') {
           r.dockT = null;
-          const set = carrying ? um.sets.carry : um.walk;
+          const set = cart || (carrying ? um.sets.carry : um.walk);
           if (lead) leadWalk(r, key, set, r.stride, def.speed / gait * set.length);
           else samplePose(key, set, r.stride * set.length);
-        } else if (an === 'attack' && !declined('anims', u.kind + '.attack')) {
+        } else if (cart && an === 'idle') still(key, cart[0]); // waiting with his hands on the bar
+        else if (an === 'attack' && !declined('anims', u.kind + '.attack')) {
           if (um.sync) enginePose(key, um.sync, um.attack, def.cd - cd, def.cd);
           else {
             const duration = um.attackT || def.cd;
@@ -1588,7 +1616,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         life1.sway = life1.twist = 0;
         if (near && an === 'idle' && !def.siege && !def.mounted) idleLife(life1, clock, r.phase);
         if (def.mounted && !def.big) roll -= Math.max(-.11, Math.min(.11, (r.turn || 0) * .02 * Math.min(1, (r.v || 0) / 2))); // lean into the bend
-        drawKey(um, key, own, px, py, pz, poseDir, US, motion.twist + life1.twist, 0, motion.lean+pitch, roll, def.big || def.siege ? 0 : rank, life1.sway + motion.sway / US,u.regiment,plant,u.carrying?loadPoint:null);
+        drawKey(um, key, own, px, py, pz, poseDir, US, motion.twist + life1.twist, 0, motion.lean+pitch, roll, def.big || def.siege ? 0 : rank, life1.sway + motion.sway / US,u.regiment,plant,u.carrying&&!cart?loadPoint:null);
         r.regiment=u.regiment;
         if (def.siege) drawCrew(u, r, px, py, pz, own, an,near && graded);
         r.f = f; r.poseDir=poseDir;
@@ -1629,7 +1657,11 @@ export function createRenderer(canvas,forceWebGL=false) {
         inst.put(inst.next(), px, py, pz, -r.dir, US, US * sy, US);
       }
       if (an==='work' && u.job && state.buildings.get(u.job)?.type==='blacksmith') life.smith(px,py,pz,r.dir,r);
-      if(u.carrying){
+      if(cart){
+        const w=state.buildings.get(u.job);
+        wagons.put(u.job,own,px+Math.cos(r.dir)*wagons.ahead,pz+Math.sin(r.dir)*wagons.ahead,r.dir,dt,true,an==='walk'?distance:0,
+          u.carrying,u.carrying&&w?wagonFill(w,u.carrying,u.load):0,camera.position,lodScale);
+      }else if(u.carrying){
         if(!um)loadPoint.set(px,py+.6*US,pz);
         const {x,y,z}=loadPoint;
         const ci=goodsBatch(carryP,u.carrying,x,y,z);
@@ -1645,9 +1677,18 @@ export function createRenderer(canvas,forceWebGL=false) {
       const sel = selUnits.has(u.id);
       if (sel) { const i = rings.next(); { const rs = BIG[u.kind] ? 2.6 : 1.25; rings.put(i, px, r.h + 0.04, pz, 0, rs, 1, rs);followGrade(rings,i,px,r.h,pz,rs); } if (u.routUntil) rings.color(i, 1, 0.55, 0.05); else if (u.owner === PLAYER) rings.color(i, 0.45, 1, 0.5); else rings.color(i, 1, 0.4, 0.3); }
       if (sel && def.drum) earshotOf(u, px, pz);
+      if (sel && def.ranged) aimFrom(px, pz, unitRange(state, u, def), SIEGE_SHOT[u.kind]?.min);
       else if (drumsOn.length && !def.siege && drumsOn.some((d) => state.team[d.owner] === state.team[u.owner] && (d.x - u.x) ** 2 + (d.y - u.y) ** 2 <= DRUM.range ** 2)) { const i = rings.next(); rings.put(i, px, r.h + .035, pz, 0, .92, 1, .92); followGrade(rings, i, px, r.h, pz, .92); rings.color(i, 1, .8, .3); }
       if (sel || u.hp < u.maxHp) putBar(r.x, py + (BIG[u.kind] || 0.95), r.y, BIG[u.kind] ? 0.9 : 0.5, Math.max(0, u.hp / u.maxHp), u.owner === PLAYER);
     }
+    for(const b of state.buildings.values())if(b.wagon&&!state.units.get(b.worker)?.cart){ // at its place beside the workshop
+      const {x,y,dir}=b.wagon,own=state.team&&state.team[b.owner]===state.team[PLAYER]?0:1;
+      wagons.put(b.id,own,x,y,dir,dt,false,0,b.stow?.res,b.stow?wagonFill(b,b.stow.res,b.stow.n):0,camera.position,lodScale);
+    }
+    const post = selBuilding && state.buildings.get(selBuilding); // the keep's bowmen and an engine on a bastion
+    if (post?.type === 'keep') aimFrom(post.x + post.w / 2, post.y + post.h / 2, keepRange(state, post));
+    else if (post?.treb) aimFrom(post.x + post.w / 2, post.y + post.h / 2, TREBUCHET.range, TREBUCHET.min);
+    drawReach();
     earshot.end(); drawFallen(state);
     if (uRecs.size !== state.units.size) for (const [id, r] of uRecs) if (r.stamp !== frameNo) uRecs.delete(id);
     for (const b of state.buildings.values()) {
@@ -1675,7 +1716,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     fireUpdate(cf); life.end();
     for (const k in uInst) { uInst[k][0].end(); uInst[k][1].end(); }
-    eachUnitInst(_uEnd); poses.end(); ranks.end();regalia.end();
+    eachUnitInst(_uEnd); poses.end(); ranks.end();wagons.end();regalia.end();
     carry.end(); for (const k in carryP) carryP[k].end(); rings.end(); bars.end(); discs.end(); shadowBlobs.end();
     vegetation.end();
   }
@@ -2388,7 +2429,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const units=instOf(uInst,discs,shadowBlobs,carry,carryP,bars,rings,markers);
       eachUnitInst(I=>{if(I.n)units.push(I.mesh);});
       for(const I of poses.active)units.push(I.mesh);
-      return units.concat(life.meshes,regalia.meshes,ranks.meshes,machines.meshes);
+      return units.concat(life.meshes,regalia.meshes,ranks.meshes,wagons.meshes,machines.meshes);
     }
     return [...scene.children.filter(c=>c.userData.vfx),fire,...instOf(arrows,stones,pots),...siegeView.meshes];
   }

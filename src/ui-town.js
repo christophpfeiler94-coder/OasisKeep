@@ -16,7 +16,7 @@ const cache = (e, html) => { if (html !== e._last) { e.innerHTML = html; e._last
 const groups = [
   ['Agriculture', ['farming', 'rotation', 'vaults', 'medicine']],
   ['Architecture', ['masonry', 'hydraulics', 'stores', 'racks']],
-  ['Craft & trade', ['tools', 'trade']],
+  ['Craft & trade', ['tools', 'wagons', 'trade']],
   ['Military', ['armour', 'drill', 'blades', 'arrows']],
   ['Engineering', ['astronomy', 'naphtha']],
 ];
