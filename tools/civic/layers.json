@@ -73,5 +73,8 @@
   "kilim": [1],
   "china": [0.12],
   "terracotta": [0.8],
-  "leaf": [0.7]
+  "leaf": [0.7],
+  "cheese": [0.75],
+  "apricot": [0.55],
+  "dyes": [0.14]
 }

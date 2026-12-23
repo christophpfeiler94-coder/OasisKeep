@@ -98,4 +98,11 @@ def vein(x0, y0, a, l, w, d=0):
     if d < 2: [vein(*p[i], a + s * .72, l * (.42 - .035 * i), max(1, w // 2), d + 1) for i in range(1, 8) for s in (-1, 1)]
 R = np.zeros((N, N), np.float32); [vein(N / 2, N * .985, math.pi / 2 + q_, N * l_, 9) for q_, l_ in ((0, .95), (.62, .78), (-.62, .78), (1.2, .6), (-1.2, .6))]
 g = cloud(5, 12, 30); g2 = cloud(60, 140); c = mixc(C(.235, .37, .105), C(.36, .47, .15), step(-1, 1.6, g)) * (1 + .06 * g2)[..., None]; c = mixc(c, C(.55, .62, .29), np.clip(R, 0, 1) * .62); c = mixc(c, C(.58, .46, .18), step(1.5, 2.6, cloud(3, 8, 20)) * .6); save('leaf', c, .5 - .10 * blur(R, 2) + .03 * g2, 4)
+# ---- cheese: a cream rind that kept the plait of the basket it drained in. apricots: halves drying side by side. dyes: four vats to the
+# sheet (saffron, madder / indigo, lime), froth gathered at the rim
+y, x = np.mgrid[0:N, 0:N].astype(np.float32) / N; g = cloud(3, 9, 26); g2 = cloud(50, 120); w = np.sin(TAU * 9 * (x + y)) * np.sin(TAU * 9 * (x - y)); w = np.tanh(w * 1.6)
+c = mixc(C(.93, .88, .74), C(.80, .66, .42), step(-.2, 2.4, g) * .7) * (1 + .055 * w + .03 * g2)[..., None]; c = mixc(c, C(.62, .47, .27), step(1.5, 2.8, cloud(6, 20)) * .5); save('cheese', c, .5 + .07 * w + .03 * g2, 4)
+g = cloud(4, 12); c = mixc(C(.86, .46, .13), C(.66, .24, .07), step(-1, 1.6, g)); c = mixc(c, C(.95, .66, .30), step(.6, 2.2, cloud(9, 26)) * .6) * (1 + .06 * g2)[..., None]; save('apricot', c, .5 + .05 * cloud(20, 60), 4)
+X, Y = (x * 2) % 1 - .5, (y * 2) % 1 - .5; r = np.hypot(X, Y) * 2; q = (y >= .5) * 2 + (x >= .5); g = cloud(4, 10, 30); s = np.sin(24 * r + 2.2 * cloud(2, 5)); fr = np.clip(step(.80, .97, r + .045 * g) + step(1.5, 2.3, cloud(9, 22)) * .55, 0, 1) * step(-.9, .6, cloud(60, 140))
+D4 = np.array([(.76, .45, .06), (.50, .07, .045), (.045, .10, .30), (.80, .78, .68)], np.float32)[q.astype(int)]; c = D4 * (1 + .10 * g + .05 * s)[..., None]; c = mixc(c, np.clip(D4 * .55 + .42, 0, 1), fr * .75); save('dyes', c, .5 + .015 * s + .05 * fr, 2)
 print('yards')

@@ -3,7 +3,7 @@ with rope, saddles, jars, baskets, cushions, a plane tree. Used after kit.py and
 tannery.py, chaikhana.py, stockpile.py and granary.py. Materials: gen_yards.py. Units: 10 = 1 tile, front = -Y."""
 from arms import *
 from mathutils import noise as _noise
-for n, t, r in (('clay', 7.5, 1), ('limewash', 8, .95), ('thatch', 4.6, 1), ('earth', 9, 1), ('fieldstone', 7, .95), ('boards', 5.2, .9), ('awning', 1, .95), ('planebark', 4.5, .95), ('kilim', 1, 1), ('china', 1, .12), ('terracotta', 3, .8), ('leaf', 1, .7)):
+for n, t, r in (('clay', 7.5, 1), ('limewash', 8, .95), ('thatch', 4.6, 1), ('earth', 9, 1), ('fieldstone', 7, .95), ('boards', 5.2, .9), ('awning', 1, .95), ('planebark', 4.5, .95), ('kilim', 1, 1), ('china', 1, .12), ('terracotta', 3, .8), ('leaf', 1, .7), ('cheese', 1.3, .7), ('apricot', 1.2, .5), ('dyes', 1, .15)):
     TILE[n] = t; MAT[n] = g['make_mat'](n, dict(tex=n, rough=r))
 clampv = lambda a, lo, hi: max(lo, min(hi, a)); R90 = lambda x, y, d, z=0: T(x, y, z) @ rotz(d)
 def nz(p, s=.35, a=1.0): p = V(p) * s; return a * (_noise.noise(p) + .45 * _noise.noise(p * 2.7 + V((3.1, 7.7, 1.3))))
@@ -212,3 +212,16 @@ def rubble(mb, x, y, r=.4, n=5, z=0, mat='fieldstone'):
     for i in range(n): a = i * 2.4 + x; q = r * math.sqrt(i / max(1, n)) * 1.6; s = r * RNG.uniform(.3, .6); clump(mb, (x + q * math.cos(a), y + q * math.sin(a), z + s * .35), (s, s * .8, s * .6), mat, .2, fine=False)
 def weeds(mb, x, y, z=0, n=12, h=.8, mat='palmdry'):
     for i in range(n): a = i * 2.4 + x; d = V((math.cos(a) * .5, math.sin(a) * .5, 1)).normalized() * h * RNG.uniform(.5, 1); s = V((-math.sin(a), math.cos(a), 0)) * .045; p = V((x + .08 * math.cos(a), y + .08 * math.sin(a), z)); m = p + d * .6; e = p + d + V((math.cos(a), math.sin(a), -.3)) * .12 * h; [mb.face_o([p - s, p + s, m + s * .8, e, m - s * .8], mat, V((math.cos(a), math.sin(a), 0)) * w) for w in (-1, 1)]
+SKIN = [(0, 1.0), (.16, .93), (.2, .74), (.5, .9), (.66, .86), (.6, .66), (.42, .5), (.4, 0), (.46, -.42), (.68, -.66), (.7, -.86), (.52, -.88), (.24, -.7), (.06, -.8), (0, -1.0)]; SKIN = SKIN + [(-x, z) for x, z in SKIN[-2:0:-1]]
+def skin(mb, M, s, mat='hide', sag=0.0):
+    """A goat skin with its legs, in the plane facing -y."""
+    p = [(x * s, z * s) for x, z in SKIN]; f = dirv(M, (0, -1, 0))
+    for i in range(len(p)): (a, c), (d, e) = p[i - 1], p[i]; [mb.face_o([M @ V((0, y, 0)), M @ V((a, y + sag * abs(a), c)), M @ V((d, y + sag * abs(d), e))], mat, w, [(0, 0), (a, c), (d, e)]) for y, w in ((-.02, f), (.02, -f))]
+def stretched(mb, x, y, d, z=.3, s=1.45, mat='hide'):
+    """A skin laced into its frame."""
+    M = T(x, y, z) @ rotz(d) @ RX(-8); w, h = s * .98, s * 2.3
+    for q in (-1, 1): beam(mb, M @ V((q * w, 0, 0)), M @ V((q * w, 0, h + .35)), .17); beam(mb, M @ V((q * w * .8, 1.25, .1)), M @ V((q * w, .05, h * .8)), .13)
+    for k in (.28, h + .1): beam(mb, M @ V((-w - .25, 0, k)), M @ V((w + .25, 0, k)), .17)
+    N = M @ T(0, 0, h / 2 + .18); skin(mb, N, s * .96, mat)
+    for i in range(0, len(SKIN), 2):
+        a, c = SKIN[i][0] * s * .94, SKIN[i][1] * s * .94; e = (max(-w, min(w, a * 1.9)), c) if abs(a) > .3 * s else (a, math.copysign(h / 2 - .1, c)); rod(mb, N @ V((a, 0, c)), N @ V((e[0], 0, e[1])), .025, 'limestone', 4)

@@ -36,6 +36,8 @@ try{
     const A=await import('./src/render-assets.js'),T=await import('three');
     const {fitPart}=await import('./src/precincts.js');
     await A.finishBuildings(types.map(type=>({b:{type}})),false);
+    const {herd,coats,yard}=await import('./src/herd.js'); // the farm's goats are drawn by the game, not by the building
+    if(types.includes('goatfarm'))while(!['nanny','billy'].every(k=>{A.wantUnit(k);return A.getUnitModel(k);}))await new Promise(r=>setTimeout(r,200));
     const renderer=new T.WebGPURenderer({alpha:true,antialias:true,forceWebGL:true});
     await renderer.init();
     renderer.setSize(1024,1024);
@@ -51,6 +53,10 @@ try{
         fitPart(m,sp);
         body.add(m);
       }
+      if(type==='goatfarm')herd.forEach((g,i)=>{
+        const [kind,coat]=coats[i],u=A.getUnitModel(kind),m=new T.Mesh(u.frames[g.drink?'sip2':i%2?'lower2':'idle']||u.frames.idle,u.mat[coat]);
+        m.position.set(g.x,yard,g.z);m.rotation.y=g.yaw-Math.PI/2;m.scale.setScalar(g.size);body.add(m);
+      });
       const target=new T.Vector3(0,md.height*.47,0);
       const camera=new T.OrthographicCamera(-1,1,1,-1,.1,80);
       camera.position.set(26*Math.cos(pitch)*Math.sin(yaw),26*Math.sin(pitch),

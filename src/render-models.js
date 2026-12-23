@@ -269,10 +269,6 @@ const builders = {
     const p = [box(0xb7a271, 2.8, 0.03, 2.8, 0, 0, 0)];
     for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; p.push(box(C.woodD, 0.06, 0.32, 0.06, Math.cos(a) * 1.3, 0, Math.sin(a) * 1.3)); }
     for (const [x, z, r] of [[1.3, 0, Math.PI / 2], [-1.3, 0, Math.PI / 2], [0, 1.3, 0], [0, -1.3, 0]]) p.push(box(C.wood, 1.8, 0.04, 0.04, x, 0.24, z, [0, r, 0]));
-    for (const [x, z, a, c] of [[-0.4, -0.3, 0.4, C.white], [0.3, 0.2, 2.2, 0x3a2a20], [0.5, -0.5, 1.2, C.white], [-0.3, 0.6, 3.6, 0x8a6a4a]]) {
-      p.push(box(c, 0.32, 0.16, 0.14, x, 0.16, z, [0, a, 0]), box(c, 0.1, 0.12, 0.1, x + Math.cos(a) * 0.2, 0.28, z - Math.sin(a) * 0.2, [0, a, 0]));
-      for (const s of [-1, 1]) for (const f of [-1, 1]) p.push(box(C.dark, 0.03, 0.16, 0.03, x + Math.cos(a) * 0.1 * f + Math.sin(a) * 0.05 * s, 0, z - Math.sin(a) * 0.1 * f + Math.cos(a) * 0.05 * s));
-    }
     p.push(box(C.mud, 0.7, 0.45, 0.5, 0.8, 0, 0.85), box(C.thatch, 0.8, 0.06, 0.6, 0.8, 0.45, 0.85, [0.2, 0, 0]), box(t, 0.2, 0.1, 0.02, 0.8, 0.3, 1.11));
     return p;
   },

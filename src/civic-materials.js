@@ -6,7 +6,7 @@ import { materialSheet } from './material-sheets.js';
 // painted sheet each: stone, tile, timber and pictures are the layers of a texture array, so a wall is as sharp on a 6x6
 // cathedral as on a 2x2 workshop. A model brings its shape, its tile coordinates and a sheet of baked shade.
 // Built by tools/pack-layers.mjs from tools/civic/layers.json; _tile holds u, v, layer, roughness (+2 on metals).
-export const civicLayers=75;
+export const civicLayers=78;
 const flat=(r,g,b,srgb)=>{
   const bytes=new Uint8Array(4*civicLayers);
   for(let i=0;i<civicLayers;i++)bytes.set([r,g,b,255],4*i);

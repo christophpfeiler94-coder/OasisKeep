@@ -2,8 +2,7 @@ import { Bench,publish } from './meshcraft.mjs';
 import { madrasa } from './madrasa.mjs';
 import { precincts } from '../src/precincts.js';
 import { bazaar } from './bazaar.mjs';
-import { goatfarm } from './dairy.mjs';
-const builders={madrasa,bazaar,goatfarm};
+const builders={madrasa,bazaar};
 const types=process.argv.length>2?process.argv.slice(2):Object.keys(builders);
 for(const type of types){
   if(!Object.hasOwn(precincts,type)||!Object.hasOwn(builders,type))throw Error('Missing design '+type);

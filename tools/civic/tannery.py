@@ -1,70 +1,77 @@
-"""The Tannery (2x2): goat hides come in from the farm and leave as leather armour. An arcaded workshop with a drying loft on
-its roof, three tiled vats, hides laced into frames, the scraper's beam, and finished coats on their stands. python3 tannery.py"""
+"""The Tannery (2x2): goat hides come in from the farm and leave as leather armour. A limewashed clay workshop on a dry stone foot
+with a drying loft on its roof, six dye pits in a clay honeycomb, hides laced into frames, the scraper's beam before the spot where
+the tanner stands (-4.2, -5), finished coats on their stands. python3 tannery.py"""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from arms import *
-random.seed(6); E_ = 9.7; F = .4; R90 = lambda x, y, d: T(x, y, 0) @ rotz(d)
-b = part('Ground'); box(b, -E_, E_, -E_, E_, 0, F, 'blocks', top='flags')
-# ------------------------------------------------------------- workshop: two arches in front, a flat roof
-b = part('Shop'); X0, X1, Y0, Y1, Z = -9.2, 5.0, 1.2, 9.2, 6.6; nb = 3; bw = (X1 - X0) / nb; DP = 3.4; NF = T((X0 + X1) / 2, Y0, 0); L = X1 - X0
-box(b, X0 - .1, X1 + .1, Y0 - .5, Y1 + .1, F, F + .35, 'limestone', top='flags'); F2 = F + .35
-box(b, X0 + .05, X1 - .05, Y0 + DP, Y1 - .7, F2, Z, 'blocks'); box(b, X0 + .6, X1 - .6, Y0 + .1, Y0 + DP + .1, Z - .9, Z - .02, 'cedar', bottom=True)
-for i in range(nb):
-    K = NF @ T(-L / 2 + bw * (i + .5), 0, F2); h = Z - F2 - .9; arch_panel(b, bw, h, 1.72, h - 3.0, .6, K, front='field' if i != 1 else 'field', reveal='limestone', back='limestone', sides='blocks', n=8, top=False); voussoirs(b, K, 1.72, h - 3.0, .3, .14, n=8, legs=h - 3.0)
-    for x in ((-bw / 2, bw / 2) if i == 0 else (bw / 2,)): shaft(b, x, -.12, 0, h, .22, K)
-band(b, NF, -L / 2, L / 2, Z - .9, Z, 'braid', -.03); box(b, -L / 2, L / 2, 0, .7, Z - .9, Z, 'blocks', NF)
-for N, W in ((R90(X1 + .02, (Y0 + Y1) / 2, 90), Y1 - Y0 - .06), (R90(X0 - .02, (Y0 + Y1) / 2, -90), Y1 - Y0 - .06), (R90((X0 + X1) / 2, Y1 + .02, 180), L)):
-    n = round(W / 3.6); w = W / n
-    for i in range(n): K = N @ T(-W / 2 + w * (i + .5), 0, F2); bay(b, K, w, Z - F2 - .9, .95, 2.6, 1.2, .6, 'blocks', 'shutter' if W == L else 'screen', legs=1.4, vw=.24, n=6); box(b, w / 2 - .26, w / 2 + .26, -.18, .2, 0, Z - F2 - .9, 'limestone', K)
-    band(b, N, -W / 2, W / 2, Z - .9, Z, 'chain', -.05); box(b, -W / 2 + .02, W / 2 - .02, -.02, .7, Z - .9, Z, 'blocks', N)
-RZ = Z + .3; box(b, X0 - .25, X1 + .25, Y0 - .25, Y1 + .25, Z, RZ, 'limestone', bottom=True, top='flags'); parapet(b, X0 - .1, X1 + .1, Y0 - .1, Y1 + .1, RZ, .85, 'fblr', posts=3.6)
-# ------------------------------------------------------------- leather coats and hides
-SKIN = [(0, 1.0), (.16, .93), (.2, .74), (.5, .9), (.66, .86), (.6, .66), (.42, .5), (.4, 0), (.46, -.42), (.68, -.66), (.7, -.86), (.52, -.88), (.24, -.7), (.06, -.8), (0, -1.0)]; SKIN = SKIN + [(-x, z) for x, z in SKIN[-2:0:-1]]
-def skin(mb, M, s, mat='hide', sag=0.0):
-    """A goat skin with its legs, in the plane facing -y."""
-    p = [(x * s, z * s) for x, z in SKIN]; f = dirv(M, (0, -1, 0))
-    for i in range(len(p)): (a, c), (d, e) = p[i - 1], p[i]; [mb.face_o([M @ V((0, y, 0)), M @ V((a, y + sag * abs(a), c)), M @ V((d, y + sag * abs(d), e))], mat, w, [(0, 0), (a, c), (d, e)]) for y, w in ((-.02, f), (.02, -f))]
-def stretched(mb, x, y, d, z=F, s=1.45, mat='hide'):
-    """A skin laced into its frame."""
-    M = T(x, y, z) @ rotz(d) @ RX(-8); w, h = s * .98, s * 2.3
-    for q in (-1, 1): beam(mb, M @ V((q * w, 0, 0)), M @ V((q * w, 0, h + .35)), .17); beam(mb, M @ V((q * w * .8, 1.25, .1)), M @ V((q * w, .05, h * .8)), .13)
-    for k in (.28, h + .1): beam(mb, M @ V((-w - .25, 0, k)), M @ V((w + .25, 0, k)), .17)
-    N = M @ T(0, 0, h / 2 + .18); skin(mb, N, s * .96, mat)
-    for i in range(0, len(SKIN), 2):
-        a, c = SKIN[i][0] * s * .94, SKIN[i][1] * s * .94; e = (max(-w, min(w, a * 1.9)), c) if abs(a) > .3 * s else (a, math.copysign(h / 2 - .1, c)); rod(mb, N @ V((a, 0, c)), N @ V((e[0], 0, e[1])), .025, 'limestone', 4)
-stretched(b, 7.3, 6.6, 16); stretched(b, 7.5, 2.4, 4, s=1.35, mat='leather')
-# inside: a bench of tools under shelves of rolled leather, coats at the back
-yb = Y0 + DP; [bench(b, T(x, yb - .55, F2), 6.1, 1.0, 1.1) for x in (X0 + 3.95, X1 - 3.95)]
-timber(b, (X0 + .8, yb - .32, F2 + 3.05), (X1 - .8, yb - .32, F2 + 3.05), .6, .13)
-for i in range(16): x = X0 + 1.4 + i * .76; r = .2 + .05 * (i % 3); rod(b, (x, yb - .62, F2 + 3.12 + r), (x, yb - .02, F2 + 3.12 + r), r, 'leather' if i % 4 else 'hide', 8)
-for i in range(5): coat(b, T(X0 + 2.0 + i * 2.55, yb - .5, F2 + 1.1), .82, False)
-# ------------------------------------------------------------- drying loft
-b = part('Loft'); LX0, LX1, LY0, LY1, LZ = -8.4, 4.2, 2.4, 8.2, RZ + 3.6
+from yards import *
+from lamps import lantern
+random.seed(6); E_ = 9.7; F = .3; W = E_ - .1
+b = part('Ground'); ground(b, -E_, E_, -E_, E_, F, amp=.03, edge=.24, step=2.0)
+for i in range(22): x, y = -9 + 1.62 * (i % 11) + .3 * math.sin(i * 2.7), .35 - 1.15 * (i // 11) + .2 * math.sin(i * 1.9); clump(b, (x, y, F - .02), (.78, .55, .1), 'flags', .1, fine=False)      # stepping stones along the shop
+for i in range(20): a = i * 2.4; r = 1 + 8.4 * ((i * .618) % 1); clump(b, (r * math.cos(a), r * math.sin(a) - 1.5, F), (.1 + .05 * (i % 3), .09, .06), 'fieldstone', .2, fine=False)
+# ------------------------------------------------------------- the workshop: three openings between clay piers, a flat roof
+b = part('Shop'); X0, X1, Y0, Y1, Z = -W, 4.9, 1.5, W, 7.0; F2 = F + .32; DP = 3.6
+adobe(b, X0, X1 + .1, Y0 - .5, Y1, 0, F2, 'fieldstone', r=.12, wob=.05)
+o = [(-8.7, -5.1), (-4.1, -.6), (.4, 4.0)]
+adobe(b, X0, X1, Y0, Y0 + .8, F2 - .1, Z, 'limewash', holes=[(a, c, F2 - .1, 5.5) for a, c in o], r=.36, hard='b', wob=.07, step=1.3, reveal='clay')
+for a, c in o:
+    for s, x in ((1, a), (-1, c)):                                   # corbelled shoulders round each opening off
+        for d, h in ((.35, 1.15), (.8, .68), (1.35, .3)): adobe(b, *sorted((x, x + s * d)), Y0 + .03, Y0 + .97, 5.52 - h, 5.56, 'clay', r=.12, hard='t', wob=.03, bottom=True, step=1)
+    timber(b, (a - .5, Y0 - .02, 5.72), (c + .5, Y0 - .02, 5.72), .26, .42)
+adobe(b, X0, X1, Y0 + DP, Y1, F2 - .1, Z, 'clay', r=.36, wob=.08)
+for x0, x1, h in ((X0, X0 + .9, 'lfb'), (X1 - .9, X1, 'rfb')): adobe(b, x0, x1, Y0 + .8, Y0 + DP + .5, F2 - .1, Z, 'limewash', r=.36, hard='fb', wob=.07)
+box(b, X0 + .6, X1 - .6, Y0 + .8, Y0 + DP + .1, Z - .5, Z - .1, 'boards', bottom=True); [pole(b, (x, Y0 - .5, Z - .62), (x, Y0 + DP, Z - .62), .17, .16, seg=8, n=1) for x in [X0 + .8 + i * 1.42 for i in range(10)]]
+for N, L in ((R90(X1, (Y0 + Y1) / 2, 90), Y1 - Y0), (R90(X0, (Y0 + Y1) / 2, -90), Y1 - Y0), (R90((X0 + X1) / 2, Y1, 180), X1 - X0)):
+    band(b, N, -L / 2 + .3, L / 2 - .3, 5.75, 6.35, 'chain', -.09)
+    for x in ((0.8,) if L < 9 else (-4, 0, 4)): lattice_window(b, N @ T(x, -.02, 2.7), 1.3, 1.8)
+band(b, T((X0 + X1) / 2, Y0, 0), -(X1 - X0) / 2 + .3, (X1 - X0) / 2 - .3, 6.12, 6.68, 'braid', -.09)
+adobe(b, X0 - .1, X1 + .1, Y0 - .1, Y1 + .05, Z - .1, Z + .3, 'clay', r=.14, wob=.04); RZ = Z + .28
+for q in ((X0 - .05, X1 + .05, Y0 - .05, Y0 + .45), (X0 - .05, X1 + .05, Y1 - .5, Y1), (X0 - .05, X0 + .45, Y0 + .2, Y1 - .2), (X1 - .45, X1 + .05, Y0 + .2, Y1 - .2)): adobe(b, *q, RZ - .1, RZ + .7, 'limewash', r=.2, wob=.05)
+# ------------------------------------------------------------- inside: bench and shelves of rolled leather, coats at the back
+yb = Y0 + DP; [bench(b, T(x, yb - .55, F2), 5.6, 1.0, 1.1) for x in (X0 + 4.1, X1 - 4.0)]
+timber(b, (X0 + 1.0, yb - .32, F2 + 3.05), (X1 - 1.0, yb - .32, F2 + 3.05), .6, .13)
+for i in range(16): x = X0 + 1.5 + i * .76; r = .2 + .05 * (i % 3); rod(b, (x, yb - .62, F2 + 3.12 + r), (x, yb - .02, F2 + 3.12 + r), r, 'leather' if i % 4 else 'hide', 8)
+for i in range(5): coat(b, T(X0 + 2.1 + i * 2.55, yb - .5, F2 + 1.1), .82, False)
+# ------------------------------------------------------------- the drying loft: skins under a striped awning
+b = part('Loft'); LX0, LX1, LY0, LY1, LZ = -8.5, 3.9, 2.9, 8.4, RZ + 4.0
 for x in (LX0, (LX0 + LX1) / 2, LX1):
-    for y in (LY0, LY1): beam(b, (x, y, RZ), (x, y, LZ), .26); beam(b, (x, y, LZ - .9), (x, y + (.9 if y == LY0 else -.9), LZ), .15)
-    beam(b, (x, LY0 - .4, LZ), (x, LY1 + .4, LZ), .24)
-for y in (LY0, (LY0 + LY1) / 2, LY1): beam(b, (LX0 - .5, y, LZ + .2), (LX1 + .5, y, LZ + .2), .2)
-for j, y in enumerate((LY0 + .1, 5.3, LY1 - .1)):
-    for i in range(6): x = LX0 + 1.15 + i * 2.06; skin(b, T(x, y, LZ - 1.32 + .08 * ((i + j) % 2)) @ rotz(random.uniform(-9, 9)), 1.18, ('hide', 'leather', 'hide')[(i + 2 * j) % 3], .1)
-nx, ny = 12, 5; P = lambda i, j: V((LX0 - .9 + (LX1 - LX0 + 1.8) * i / nx, LY0 - .8 + (LY1 - LY0 + 1.6) * j / ny, LZ + .75 - .34 * math.sin(math.pi * (i % 6) / 6) + 1.0 * math.sin(math.pi * j / ny)))
-for i in range(nx):
-    for j in range(ny): p = [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)]; uv = [(q / 6, r / ny) for q, r in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]; b.face_o(p, 'canvas', (0, 0, 1), uv); b.face_o([v - V((0, 0, .03)) for v in p], 'canvas', (0, 0, -1), uv)
-    for j, e in ((0, -1), (ny, 1)): a, c = P(i, j), P(i + 1, j); m = (a + c) / 2 - V((0, 0, .55)); [b.face_o([a, c, m], 'canvas', (0, e * w, 0), [(i / 6, 0), ((i + 1) / 6, 0), ((i + .5) / 6, .12)]) for w in (-1, 1)]
-# ------------------------------------------------------------- yard: vats, scraper's beam, stands
-b = part('Yard')
-def vat(mb, x, y, r, mat, h=1.15):
-    N = T(x, y, 0); lathe(mb, [(r + .22, F), (r + .22, F + .22), (r, F + .26), (r, F + h - .2), (r + .16, F + h - .16), (r + .16, F + h), (r - .3, F + h), (r - .3, F + h - .28), (0, F + h - .28)], ['limestone', 'limestone', 'blocks', 'limestone', 'limestone', 'limestone', 'slate', mat], 24, N); ringband(mb, r + .02, F + .3, F + h - .22, 'chain', 30, N)
-vat(b, -6.9, -2.6, 1.85, 'liquor'); vat(b, -2.6, -2.9, 1.85, 'water'); vat(b, -5.0, -6.7, 1.85, 'liquor')
-M = T(-6.3, -3.2, F + .9) @ rotz(24); skin(b, M @ T(0, 0, .3) @ RX(-62), .95, 'hide', .25); tube(b, [(-8.2, -1.6, F + .2), (-7.0, -2.45, F + 1.62), (-5.6, -3.4, F + 3.2)], [.075, .07, .06], 'ash', 7, .4); tube(b, [(-3.9, -7.4, F + 1.0), (-4.8, -6.45, F + 1.78), (-5.9, -5.4, F + 2.6)], [.075, .07, .06], 'ash', 7, .4); skin(b, T(-3.4, -4.6, F + .62), .8, 'hide', .2)
-N = R90(1.9, -5.4, 28) @ T(0, 0, F)                              # beam with a skin thrown over it
-for q in (-1, 1): beam(b, N @ V((q * .5, 1.3, 0)), N @ V((q * .28, .9, 1.75)), .16)
-lathe(b, [(0, 0), (.46, 0), (.5, .05), (.5, 3.14), (.46, 3.2), (0, 3.2)], 'oldwood', 20, N @ T(0, -1.75, .3) @ RX(-62)); K = N @ T(0, -1.75, .3) @ RX(-62)
-for i in range(14):
-    a0, a1 = math.pi * (.02 + .96 * i / 14), math.pi * (.02 + .96 * (i + 1) / 14); w = lambda a: .95 + .18 * math.sin(5 * a); Q = lambda a, z: K @ V((.56 * math.cos(a), .56 * math.sin(a), z)); b.face_o([Q(a0, 1.6 - w(a0)), Q(a1, 1.6 - w(a1)), Q(a1, 1.6 + w(a1)), Q(a0, 1.6 + w(a0))], 'hide', dirv(K, (math.cos((a0 + a1) / 2), math.sin((a0 + a1) / 2), 0)), [(a0 * .56, 0), (a1 * .56, 0), (a1 * .56, 2), (a0 * .56, 2)])
-timber(b, N @ V((-.6, -.35, 1.75)), N @ V((.6, -.3, 1.75)), .04, .15, 'steel', 0); [tube(b, [N @ V((s * .58, -.33, 1.76)), N @ V((s * .92, -.36, 1.8))], [.05, .062], 'grip', 7, .8) for s in (-1, 1)]
-for x, y, d in ((4.9, -7.4, 14), (6.9, -6.7, -6), (8.4, -4.9, -22)): coat(b, T(x, y, F) @ rotz(d), 1.1)
-for x, y, s, m in ((8.6, -8.6, .8, 'lapis'), (-.6, .1, .75, 'turquoise'), (5.9, .2, .8, 'turquoise'), (-8.8, -8.8, .75, 'turquoise')): pot(b, x, y, F + (.35 if -.7 < x < 5 and y > 0 else 0), s, m)
-[timber(b, (5.0, y, F + .09), (8.4, y, F + .09), .3, .14) for y in (-1.5, -1.0, -.5)]; hides(b, T(6.7, -1.0, F + .16), 6, 3.0, 1.2)     # hides off the cart
-for k, (x, z, m, L) in enumerate(((-1.0, 0, 'leather', 1.6), (-.36, 0, 'leather', 1.5), (.28, 0, 'hide', 1.55), (-.68, .54, 'hide', 1.4), (-.03, .54, 'leather', 1.5))): roll(b, T(x, -8.15, F + z) @ rotz(90 + 3 * math.sin(k * 2)), L, .315, m, k + 1.0, n=42); lash(b, (x, -8.15, F + z + .315), (0, 1, 0), .325, 2, .026, 'twine', seg=12)
-hanging(b, NF @ T(L / 2 + 0, -.32, 2.4), 1.35, 3.6)
-lantern(b, -8.9, .1, F, 3.0); lantern(b, 3.2, -8.9, F, 3.2)
+    for y in (LY0, LY1): pole(b, (x, y, RZ - .1), (x, y, LZ + (.75 if y == LY1 else 0)), .17, .14, seg=8); lash(b, (x, y, LZ - .32 + (.75 if y == LY1 else 0)), (0, 0, 1), .16, 3, .045)
+for y, z in ((LY0, LZ), (LY1, LZ + .75), ((LY0 + LY1) / 2, LZ + .1)): pole(b, (LX0 - .6, y, z), (LX1 + .6, y, z + .04), .13, .11, n=4)
+for x in (LX0, (LX0 + LX1) / 2, LX1): pole(b, (x, LY0 - .4, LZ - .16), (x, LY1 + .3, LZ + .6), .12, .11)
+awning(b, (LX0 - .7, LY0 - .9, LZ + .12), (LX1 + .7, LY0 - .9, LZ + .14), (LX1 + .7, LY1 + .3, LZ + .95), (LX0 - .7, LY1 + .3, LZ + .92), 30, 7, .32, .2, .6, scallop=False)
+for j, (y, z) in enumerate(((LY0, LZ - .1), ((LY0 + LY1) / 2, LZ), (LY1 - .1, LZ + .55))):
+    for i in range(6): x = LX0 + 1.15 + i * 2.02; skin(b, T(x, y, z - 1.36 + .08 * ((i + j) % 2)) @ rotz(random.uniform(-9, 9)), 1.18, ('hide', 'leather', 'hide')[(i + 2 * j) % 3], .1)
+# ------------------------------------------------------------- the pits: one clay block, six round vats, each its own colour
+b = part('Pits'); PX, PY, PW, PH = .7, -9.0, 2.95, 1.28; R_ = 1.17; seg = 24; HUE = [(0, 0), (1, 0), (0, 1), (1, 1), None, (1, 0)]; HUE = [HUE[i] for i in (1, 4, 3, 0, 4, 2)]
+for i in range(3):
+    for j in range(2):
+        cx, cy = PX + PW * (i + .5), PY + PW * (j + .5); u = lambda k: V((*cs(TAU * k / seg), 0)); sq = lambda k: (lambda v: V((cx, cy, PH + nz((cx + v.x, cy + v.y, 0), .5, .04))) + v * (PW / 2 / max(abs(v.x), abs(v.y))))(u(k))
+        ringp = [(R_ + .2, PH + .0), (R_ + .16, PH + .13), (R_ + .02, PH + .17), (R_ - .1, PH + .08), (R_ - .13, PH - .5)]; Q = lambda k, r, z: V((cx, cy, z)) + u(k) * (r + .03 * math.sin(5 * TAU * k / seg + i + j))
+        for k in range(seg):
+            b.face_o([Q(k, *ringp[0]), Q(k + 1, *ringp[0]), sq(k + 1), sq(k)], 'clay', (0, 0, 1))
+            for m, (p, q) in enumerate(zip(ringp, ringp[1:])): b.face_o([Q(k, *p), Q(k + 1, *p), Q(k + 1, *q), Q(k, *q)], 'limewash' if m < 3 else 'clay', u(k + .5) * (1 if m < 1 else -1 if m > 1 else 0) + V((0, 0, .8 if m < 3 else 0)))
+        h = HUE[i * 2 + j]
+        for k in range(seg): p = [V((cx, cy, PH - .22)), V((cx, cy, PH - .22)) + u(k) * (R_ - .08), V((cx, cy, PH - .22)) + u(k + 1) * (R_ - .08)]; b.face_o(p, 'dyes' if h else 'liquor', (0, 0, 1), [((h[0] + .5 + .49 * w.x) / 2, (h[1] + .5 + .49 * w.y) / 2) for w in (V((0, 0, 0)), u(k), u(k + 1))] if h else None)
+for M, L in ((T(PX + 1.5 * PW, PY, 0), 3 * PW), (R90(PX + 3 * PW, PY + PW, 90), 2 * PW), (R90(PX, PY + PW, -90), 2 * PW), (R90(PX + 1.5 * PW, PY + 2 * PW, 180), 3 * PW)):
+    n = 7
+    for k in range(n): a, c = -L / 2 + L * k / n, -L / 2 + L * (k + 1) / n; [b.face_o([M @ V((a, 0, z0)), M @ V((c, 0, z0)), M @ V((c, 0, z1)), M @ V((a, 0, z1))], m, dirv(M, (0, -1, 0))) for z0, z1, m in ((0, .55, 'fieldstone'), (.55, PH + .02, 'clay'))]
+    band(b, M, -L / 2 + .15, L / 2 - .15, .62, 1.08, 'chain', -.03)
+for q in ((PX - .06, PX + 3 * PW + .06, PY - .06, PY + .2), (PX - .06, PX + 3 * PW + .06, PY + 2 * PW - .2, PY + 2 * PW + .06), (PX - .06, PX + .2, PY + .1, PY + 2 * PW - .1), (PX + 3 * PW - .2, PX + 3 * PW + .06, PY + .1, PY + 2 * PW - .1)): adobe(b, *q, PH - .14, PH + .12, 'clay', r=.09, wob=.03, step=1.2)
+def dip(mb, x, y, d, m): M = T(x, y, PH - .1) @ rotz(d); drape(mb, M @ T(0, 0, .28), 1.1, .55, .95, m, .1, .05, (0, 0, .5, .5), tassel=False)       # a wet skin over the lip
+dip(b, PX + PW * .5, PY - .02 + .16, 0, 'leather'); dip(b, PX + PW * 2.4, PY + .16, 0, 'hide'); dip(b, PX + 3 * PW - .14, PY + PW * 1.45, 90, 'hide')
+for a, c in (((PX + 1.4, PY + 4.0, PH - .3), (PX + .1, PY + 5.6, PH + 2.6)), ((PX + 7.0, PY + 1.6, PH - .3), (PX + 8.5, PY + .5, PH + 2.5))): pole(b, a, c, .08, .06, 'ash', 7, n=2)
+for x, y, m in ((PX + PW, PY + PW, 'turquoise'), (PX + 2 * PW, PY + PW, 'lapis')): lathe(b, [(.2, PH), (.32, PH + .22), (.26, PH + .3), (0, PH + .22)], [m, m, 'slate'], 14, T(x, y, 0))
+# ------------------------------------------------------------- the yard
+b = part('Yard'); N = T(-4.2, -6.9, F)                               # scraper's beam, a skin thrown over it, the two-handled knife on top
+for q in (-1, 1): pole(b, N @ V((q * .62, 1.0, 0)), N @ V((q * .24, .75, 2.2)), .12, .1, seg=7, n=1)
+K = N @ T(0, -2.0, .22) @ RX(-55); lathe(b, [(0, 0), (.46, 0), (.5, .05), (.5, 3.5), (.46, 3.56), (0, 3.56)], 'oldwood', 20, K)
+for i in range(16):
+    a0, a1 = math.pi * (.02 + .96 * i / 16), math.pi * (.02 + .96 * (i + 1) / 16); w = lambda a: 1.0 + .16 * math.sin(5 * a); Q = lambda a, z: K @ V((.56 * math.cos(a), -.56 * math.sin(a), z)); b.face_o([Q(a0, 1.9 - w(a0)), Q(a1, 1.9 - w(a1)), Q(a1, 1.9 + w(a1)), Q(a0, 1.9 + w(a0))], 'hide', dirv(K, (math.cos((a0 + a1) / 2), -math.sin((a0 + a1) / 2), 0)), [(a0 * .56, 0), (a1 * .56, 0), (a1 * .56, 2), (a0 * .56, 2)])
+stretched(b, 7.4, 7.3, 12); stretched(b, 7.6, 3.9, 4, s=1.35, mat='leather'); stretched(b, -7.8, -7.0, -24, s=1.3)
+for x, y, d in ((5.9, -.6, 8), (7.7, -1.0, -8)): coat(b, T(x, y, F) @ rotz(d), 1.1)
+[timber(b, (-9.2, y, F + .09), (-6.2, y, F + .09), .3, .14, 'boards') for y in (-3.0, -2.45, -1.9)]; hides(b, T(-7.7, -2.45, F + .16), 7, 2.7, 1.2)                      # hides off the cart
+for k, (x, z, m, L) in enumerate(((-1.55, 0, 'leather', 1.6), (-.9, 0, 'leather', 1.5), (-.25, 0, 'hide', 1.55), (-1.22, .54, 'hide', 1.4), (-.57, .54, 'leather', 1.5))): roll(b, T(x, -8.4, F + z) @ rotz(90 + 3 * math.sin(k * 2)), L, .315, m, k + 1.0, n=42); lash(b, (x, -8.4, F + z + .315), (0, 1, 0), .325, 2, .026, 'twine', seg=12)
+jar(b, -.8, -1.9, F, .8, KHUM); jar(b, .2, -2.3, F, .75); basket(b, -1.9, -2.2, F, .42, .5, 'apricot'); jar(b, 5.6, 9.0, F, .8, KHUM); coil(b, 5.9, 2.0, F, .4, 4)
+hanging(b, T(4.45, Y0 - .06, 1.6), .85, 3.0)
+for x, y in ((-9.0, -9.1), (9.0, 1.6), (9.0, 9.0)): weeds(b, x, y, F - .05, 10, .8)
+rubble(b, -9.0, -4.6, .3, 4, F); lantern(b, -9.0, .2, F, 3.0)
 finish('Tannery', 'OasisKeep_Tannery.blend')

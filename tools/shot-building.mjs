@@ -11,6 +11,7 @@ try{
   page.on('console',e=>{if(e.type()==='warning')console.log('warn:',e.text().slice(0,200));});
   await page.evaluate(async t=>{window.assets=await import('./src/render-assets.js');for(const k of t)assets.wantModel(k);},types);
   await page.waitForFunction(t=>assets.modelsReady()&&t.every(k=>assets.getModel(k)),types);
+  if(types.includes('goatfarm'))await page.waitForFunction(()=>['nanny','billy'].every(k=>{assets.wantUnit(k);return assets.getUnitModel(k);}));
   await page.evaluate(async()=>{
     const {app}=window,s=app.state,R=app.R;const {TERRAIN}=await import('./src/defs.js');
     window.core=await import('./src/core.js');app.start();

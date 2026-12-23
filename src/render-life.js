@@ -133,17 +133,14 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
       }
     }
   }
-  // The dairy goats. Until their models are in, and if they never come, the farm keeps the ones it was built with.
+  // The dairy goats, at the places in herd.js; the farm itself has none.
   const spot=new THREE.Vector3(), ahead=new THREE.Vector3();
   function goats(records) {
     for (const r of records.values()) {
       if (r.b.type!=='goatfarm' || !r.mesh) continue;
-      const old=r.pen??=r.parts.find(p=>p.sp.node==='herd');
-      if (!old) continue;
       if (!uModel.nanny || !uModel.billy) { wantUnit('nanny'); wantUnit('billy'); continue; }
-      if (!r.flock) { r.flock=true; for (const p of r.parts) if (p===old || p.sp.motion==='graze') p.m.visible=false; }
       if (construction(r.b,s.time)<1) continue;
-      const base=old.m, time=s.time+tileHash(r.b.x,r.b.y)*12;
+      const base=r.mesh, time=s.time+tileHash(r.b.x,r.b.y)*12;
       base.updateWorldMatrix(true,false);
       for (let i=0;i<herd.length;i++) {
         const g=herd[i], [kind,coat]=coats[i];

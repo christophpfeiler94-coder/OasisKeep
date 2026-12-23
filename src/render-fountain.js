@@ -121,3 +121,7 @@ export function troughWater(clock){
   mat.envNode=glossySky();
   return mat;
 }
+export function troughPart(clock){
+  const [x,y,z,w,d]=trough,water=troughWater(clock);
+  return {node:'pool',motion:'drink',pivot:new THREE.Vector3(x,y,z),geo:new THREE.PlaneGeometry(w,d).rotateX(-Math.PI/2),mat:[water,water],shadow:false};
+}

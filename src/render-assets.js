@@ -13,7 +13,7 @@ import { workshopItem,loadInlay } from './render-workshop.js';
 import { simplifyIndex } from './lod-index.js';
 import { loadGrove } from './render-grove.js';
 import { createObservatory, fitObservatory, fitTimurid } from './observatory.js';
-import { courtyardPool } from './render-fountain.js';
+import { courtyardPool, troughPart } from './render-fountain.js';
 import { modelStream, unwrapModel } from './model-stream.js';
 import { rigRider } from './rider-rig.js';
 import { bodyMotion, fitWalk, GAITS, groundTravel, hoofPath, solveLeg, strideFor, UNIT_SCALE } from './gait.js';
@@ -95,7 +95,7 @@ const SPECS = {
   bastion:   { file: 'bastion',   fit: 2.9, platform: 0.62 },
   greatgate: { file: 'greatgate', fit: 3.2, top: 2.2 }, // passage along Z like the small gatehouse; runs into the walls either side and stands a little taller than it is wide-proportioned
   armoury:   { file: 'armoury',   fit: 1.96, origin: true, cloth: CLOTH.armoury }, // tools/civic/armoury.py
-  goatfarm:  { fit: 2.92 }, // The original fallback pen is procedural.
+  goatfarm:  { file: 'goatfarm', unit: .1, origin: true, trough: true }, // tools/civic/goatfarm.py; its goats: render-life.js
   bazaar:    { file: 'bazaar',    fit: 5.88 }, // Trading Domes (Tripo, from the ChatGPT concept)
   shahizinda: { file: 'shahizinda', fit: 5.88 }, // Shah-i-Zinda (Tripo, retopologised by Chris)
   // Ark Citadel (Chris's Oasis Keep citadel, built and baked in Blender: tools/citadel/): the keep once upgraded (b.ark).
@@ -147,7 +147,7 @@ const SPECS = {
   // Built and baked in code like the university (tools/civic/): a brick caserne with an iwan gate, drill yard and watch turret; the tanner's yard
   barracks:   { file: 'barracks', fit: 2.94, origin: true, cloth: CLOTH.barracks },
   camelyard:  { file: 'camelyard', unit: .1, origin: true }, // tools/civic/camelyard.py; the camels in it: render-camels.js
-  tannery:    { file: 'tannery', fit: 1.94, origin: true },
+  tannery:    { file: 'tannery', unit: .1, origin: true },
   fletcher:   { file: 'fletcher', fit: 1.96 },
   spearmaker: { file: 'spearmaker', fit: 1.96 },
   blacksmith: { file: 'blacksmith', fit: 1.96, smoke: [[0.103, 0.85, -0.28, 'smoke']] },
@@ -478,6 +478,7 @@ async function prepare(type, gltf) {
   if (base.map) dressBuilding(base);
   const enemy = base.clone(); if (base.map) teamSwap(enemy);
   if (geo.getAttribute('_sway')) { clothShader(base); clothShader(enemy); for (const p of parts) if (!p.geo.getAttribute('_sway')) p.geo.setAttribute('_sway', new THREE.BufferAttribute(new Float32Array(p.geo.attributes.position.count * 4).fill(-1), 4)); } // a part is no cloth unless it says so
+  if (spec.trough) parts.push(troughPart(WIND));
   if (spec.pool) parts.push(...courtyardPool(spec.pool, sx, WIND));
   if(type==='observatory')parts.push(...await fitObservatory(geo,fromBase64,WIND));
   const height = geo.boundingBox.max.y;

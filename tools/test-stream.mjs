@@ -183,14 +183,13 @@ try{
       });
     });
     const final=await stats();
-    assert.equal(final.buildings,48);
+    assert.equal(final.buildings,49);
     console.log('Complete set and one dynastic landmark',final);
     const farm=await page.evaluate(()=>{
-      const m=A.getModel('goatfarm'),heads=m.parts.filter(p=>p.motion==='graze');
-      return [!!m.geo.attributes._finish,heads.length,heads.every(p=>p.combinedFar&&p.lods[1]),
-        m.parts.some(p=>p.motion==='drink'),m.parts.find(p=>p.node==='herd').lods.length];
+      const m=A.getModel('goatfarm');
+      return [!!m.geo.attributes._tile,m.parts.map(p=>p.node+' '+p.motion),m.lods.length];
     });
-    assert.deepEqual(farm,[true,5,true,true,3]);
+    assert.deepEqual(farm,[true,['pool drink'],3]);
     const roof=await page.evaluate(async()=>{
       const tower=A.getModel('observatory');
       const [deck,stand,rings,globe]=tower.parts;
