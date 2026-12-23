@@ -1,8 +1,10 @@
-// Ephemeral rooms for trusted home networks. The relay owns peer IDs
-// and the lobby. Each browser runs the simulation, including its own AI.
+// Ephemeral rooms. The relay owns peer IDs and the lobby. Each browser runs the simulation, including its own AI.
+// On a home network a lost connection is a lost player. As a web function (cloud: api/rooms.js) a connection lives for five
+// minutes at most, and the next one may reach another copy of the relay that has never heard of the room. So there a player
+// keeps a secret key; his ID is its hash, which any copy can check. He brings his own state along and the room forms again.
 import { WebSocket, WebSocketServer } from 'ws';
-import { randomBytes } from 'node:crypto';
-import { validCode, validPacket, ROOM_PATH, PACKET_BYTES } from '../src/wire.js';
+import { createHash, randomBytes } from 'node:crypto';
+import { validCode, validPacket, ROOM_PATH, PACKET_BYTES, LEFT, DISCARDED } from '../src/wire.js';
 import { cleanName, lobbyRules, slots } from '../src/matches.js';
 import { houseId } from '../src/civilizations.js';
 
@@ -37,12 +39,15 @@ function lobby(ws,value){
   return lob;
 }
 
-export function relay(server,hosts){
+const idOf=key=>createHash('sha256').update(key).digest('hex').slice(0,24);
+const HOLD=8000; // a player whose connection broke keeps his place this long
+
+export function relay(server,hosts,{path=ROOM_PATH,cloud=false}={}){
   const rooms=new Map();
   const sockets=new WebSocketServer({noServer:true,maxPayload:PACKET_BYTES,perMessageDeflate:false});
   server.on('upgrade',(req,socket,head)=>{
-    const {host,origin}=req.headers;
-    if(req.url!==ROOM_PATH||!hosts(req)||origin!=='http://'+host||sockets.clients.size>=64){
+    const {origin}=req.headers,host=cloud&&req.headers['x-forwarded-host']||req.headers.host;
+    if(req.url.split('?')[0]!==path||!hosts(req)||origin!=='http://'+host&&!(cloud&&origin==='https://'+host)||sockets.clients.size>=64){
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');return;
     }
     sockets.handleUpgrade(req,socket,head,ws=>sockets.emit('connection',ws,req));
@@ -55,7 +60,7 @@ export function relay(server,hosts){
   },15000);
   heartbeat.unref();
   sockets.on('connection',ws=>{
-    ws.id=randomBytes(12).toString('hex');
+    ws.key=randomBytes(24).toString('hex');ws.id=idOf(ws.key);
     ws.fresh=true;
     ws.on('pong',()=>{ws.fresh=true;});
     ws.on('error',()=>ws.terminate());
@@ -74,20 +79,21 @@ export function relay(server,hosts){
       try{msg=JSON.parse(data.toString());}catch{return reject(ws,'invalid');}
       if(!Array.isArray(msg)||msg.length!==2)return reject(ws,'invalid');
       const [tag,value]=msg;
+      if(cloud&&!ws.room&&tag==='resume')return resume(value);
       if(!ws.room){
         if(!validCode(value)||!['open','join'].includes(tag))return reject(ws,'invalid');
         let room=rooms.get(value);
         if(tag==='open'){
           if(room)return reject(ws,'busy');
-          room={code:value,host:ws,started:false,peers:new Map()};
+          room={code:value,host:ws.id,started:false,peers:new Map()};
           rooms.set(value,room);
         }
         if(!room)return reject(ws,'missing');
         if(room.started||room.peers.size>=4)return reject(ws,'full');
         ws.room=room;
         clearTimeout(greeting);
-        ws.state={host:ws===room.host?1:0,t:Date.now()};
-        send(ws,['welcome',ws.id,Array.from(room.peers,([id,p])=>[id,p.state])]);
+        ws.state={host:ws.id===room.host?1:0,t:Date.now()};
+        send(ws,['welcome',ws.id,Array.from(room.peers,([id,p])=>[id,p.state]),...cloud?[ws.key]:[]]);
         room.peers.set(ws.id,ws);
         return;
       }
@@ -98,7 +104,7 @@ export function relay(server,hosts){
         if(!ws.state.v&&typeof value.v==='string'&&/^[a-z0-9]{1,16}$/.test(value.v)){
           Object.assign(patch,{...ws.state,v:value.v,n:cleanName(value.n),house:houseId(value.house)});
         }
-        if(value.lob&&ws===ws.room.host){
+        if(value.lob&&ws.id===ws.room.host){
           const l=lobby(ws,value.lob);
           if(!l){
             if(value.lob.go)return reject(ws,'changed');
@@ -115,15 +121,40 @@ export function relay(server,hosts){
         Object.assign(ws.state,patch);notify(['peer',ws.id,patch]);
       }
     });
-    ws.on('close',()=>{
-      clearTimeout(greeting);
+    function resume(value){
+      const {code,key,started,state}=value||{};
+      if(!validCode(code)||!/^[a-f0-9]{48}$/.test(key)||!state||typeof state!=='object'||
+        !/^[a-z0-9]{1,16}$/.test(state.v)||state.g!=null&&!validPacket(state.g))return reject(ws,'invalid');
+      ws.id=idOf(key);ws.key=key;
+      let room=rooms.get(code);
+      if(!room)rooms.set(code,room={code,host:'',started:false,peers:new Map()});
+      const old=room.peers.get(ws.id);
+      if(!old&&(room.peers.size>=4||room.started&&!started))return reject(ws,'full');
+      room.started||=started===true;
+      if(!room.host&&state.host)room.host=ws.id;
+      ws.room=room;clearTimeout(greeting);
+      ws.state={...old?.state,host:room.host===ws.id?1:0,t:Number.isSafeInteger(state.t)?state.t:Date.now(),
+        v:state.v,n:cleanName(state.n),house:houseId(state.house)};
+      if(room.started&&state.g!=null)ws.state.g=state.g;
+      send(ws,['welcome',ws.id,Array.from(room.peers).filter(([id])=>id!==ws.id).map(([id,p])=>[id,p.state]),key]);
+      room.peers.set(ws.id,ws);clearTimeout(old?.held);old?.close(DISCARDED);
+      notify(['peer',ws.id,ws.state]);
+    }
+    function depart(left){
       const room=ws.room;
-      if(!room)return;
+      if(room.peers.get(ws.id)!==ws)return; // he is back on another connection
       room.peers.delete(ws.id);
-      if(!room.peers.size||room.host===ws&&!room.started){
+      if(!room.peers.size||left&&room.host===ws.id&&!room.started){
         if(rooms.get(room.code)===room)rooms.delete(room.code);
         for(const peer of room.peers.values())reject(peer,'closed');
-      }else notify(['gone',ws.id]);
+      }else notify(['gone',ws.id,...cloud&&left?[1]:[]]);
+    }
+    ws.on('close',code=>{
+      clearTimeout(greeting);
+      if(!ws.room)return;
+      if(!cloud||code===LEFT)depart(true);
+      else if(code===DISCARDED)depart(false);
+      else ws.held=setTimeout(()=>depart(false),HOLD);
     });
   });
   return {rooms,close(){

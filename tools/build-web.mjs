@@ -14,7 +14,9 @@ for(const name of ['three/build','three/examples/jsm','meshoptimizer/meshopt_sim
   await cp(join(root,'node_modules',name),join(out,'vendor',name),{recursive:true});
 
 const page=localImports(await readFile(join(root,'index.html'),'utf8'));
-await writeFile(join(out,'index.html'),page.replace('<head>','<head>\n<meta name="oasis-binary-models" content="1">'));
+// Vercel also runs api/rooms.js, the relay for online battles. A plain file server cannot, so there rooms join tabs only.
+const rooms=process.env.VERCEL||process.env.ROOMS==='cloud'?'\n<meta name="oasis-rooms" content="cloud">':'';
+await writeFile(join(out,'index.html'),page.replace('<head>','<head>\n<meta name="oasis-binary-models" content="1">'+rooms));
 for(const name of await readdir(join(out,'src'))){
   const path=join(out,'src',name),text=await readFile(path,'utf8'),local=localImports(text);
   if(local.includes('cdn.jsdelivr.net/npm/'))throw Error('A library still comes from the CDN: '+name);
