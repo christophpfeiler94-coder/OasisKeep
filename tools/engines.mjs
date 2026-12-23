@@ -53,22 +53,25 @@ function wheel(g){
   const n=g.count(32,16,12);
   g.transform(origin,zRot,1,()=>{
     const section=(r,R,d,m)=>g.turn(origin,[[r,-d],[R,-d],[R,d],[r,d],[r,-d]],n,m);
+    // Eight ash felloes with their joints showing, and a thin iron hoop shrunk on round them. The tread is rubbed bright.
     if(g.fine){
       for(let i=0;i<8;i++){
-        const d=.026;
-        g.turn(origin,[[.108,-d+.003],[.111,-d],[.132,-d],[.132,d],[.111,d],[.108,d-.003],[.108,-d+.003]],
-          4,shaded(g,oak,.38),{range:pi/4-.009,angle:i*pi/4+.004});
+        const d=.027;
+        g.turn(origin,[[.106,-d+.004],[.11,-d],[.1325,-d],[.1325,d],[.11,d],[.106,d-.004],[.106,-d+.004]],
+          5,shaded(g,oak,.3),{range:pi/4-.009,angle:i*pi/4+.004});
       }
-    }else section(.108,.132,.026,oak);
-    if(g.mid)section(.129,R,.028,iron);
-    else section(.129,R,.026,iron);
+    }else section(.106,.1325,.027,oak);
+    if(g.mid)g.turn(origin,[[.1325,-.0262],[.1362,-.0262],[.1378,-.0238],[R-.0008,-.019,edges],[R-.0008,.019],[.1378,.0238],[.1362,.0262],[.1325,.0262],[.1325,-.0262]],g.count(48,24,16),iron);
+    else section(.1325,R,.0262,iron);
     if(g.fine){
-      section(.134,.1385,.029,edges);
-      for(let i=0;i<16;i++){
-        const a=i*pi/8,x=Math.cos(a),z=-Math.sin(a);
-        pin(g,[x*.119,.025,z*.119],[0,1,0],.0048,i%2?iron:brass);
-        if(i%2===0)g.at(origin,a,()=>g.block([.119,.026,0],[.025,.0025,.013],iron));
+      for(let i=0;i<16;i++){                                   // rose-headed nails through the hoop, one either side of every joint
+        const a=(i>>1)*pi/4+(i%2?.09:-.09),x=Math.cos(a),z=-Math.sin(a),y=i%2?.008:-.008;
+        g.post([x*(R-.0035),y,z*(R-.0035)],[x*R,y,z*R],.0052,iron,6,.0034);
       }
+      for(let i=0;i<8;i++)g.at(origin,i*pi/4,()=>{               // a dog across each joint of the rim, clinched at both ends
+        g.block([.1195,.0275,0],[.0075,.0022,.03],iron);
+        for(const s of both)pin(g,[.1195,.028,s*.0115],[0,1,0],.003,edges);
+      });
     }
     for(let i=0;i<8;i++)g.at(origin,tau*(i+.5)/8,()=>{
       g.block([.071,0,0],[.085,.029,.017],shaded(g,pine),bevel(g));

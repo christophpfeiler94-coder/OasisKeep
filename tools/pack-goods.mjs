@@ -1,10 +1,12 @@
 // tools/civic/out/goods.raw (from tools/civic/goods.py) -> assets/models/arms.bin, read by src/arms.js. Three levels of detail share
-// one set of vertices: 16-bit places and tile coordinates, 8-bit normals and shade. node tools/pack-goods.mjs
+// one set of vertices: 16-bit places and tile coordinates, 8-bit normals and shade. node tools/pack-goods.mjs [goods.raw arms.bin]
+// (stores.raw stores.bin: the goods lying in the stockpile and the granary, from stores.py)
 import fs from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { MeshoptSimplifier as S, MeshoptEncoder as E } from 'meshoptimizer';
 await S.ready;await E.ready;
-const at=p=>new URL(p,import.meta.url),raw=fs.readFileSync(at('civic/out/goods.raw')),head={},parts=[];
+const [from='goods.raw',to='arms.bin']=process.argv.slice(2);
+const at=p=>new URL(p,import.meta.url),raw=fs.readFileSync(at('civic/out/'+from)),head={},parts=[];
 const push=a=>parts.push(Buffer.from(a.buffer,a.byteOffset,a.byteLength),Buffer.alloc((4-a.byteLength%4)%4));
 for(let o=0;o<raw.length;){
   const name=raw.toString('latin1',o,o+28).split('\0')[0],n=raw.readUInt32LE(o+28),a=new Float32Array(raw.buffer.slice(raw.byteOffset+o+32,raw.byteOffset+o+32+n*44));o+=32+n*44;
@@ -30,4 +32,4 @@ for(let o=0;o<raw.length;){
   console.log(name,used,'vertices',levels.map(l=>l.length/3).join(' / '),'triangles');
 }
 const json=Buffer.from(JSON.stringify(head)),size=Buffer.alloc(4),pad=Buffer.alloc((4-json.length%4)%4,32);size.writeUInt32LE(json.length+pad.length);
-const file=gzipSync(Buffer.concat([size,json,pad,...parts]),{level:9});fs.writeFileSync(at('../assets/models/arms.bin'),file);console.log('arms.bin',file.length);
+const file=gzipSync(Buffer.concat([size,json,pad,...parts]),{level:9});fs.writeFileSync(at('../assets/models/'+to),file);console.log(to,file.length);

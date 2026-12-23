@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { arena } from './arena.mjs';
 import { placeBuilding, isWalkable, spawnUnit, removeBuilding } from '../src/core.js';
-import { cityWalks, trafficCount, traveller, streetRoute, camelLeg, construction } from '../src/street-life.js';
+import { cityWalks, trafficCount, traveller, streetRoute, construction } from '../src/street-life.js';
 import { fingerprint } from '../src/game.js';
 const add=(s,type,x,y=54)=>placeBuilding(s,type,x,y,0,{free:true});
 
@@ -20,12 +20,13 @@ test('street traffic avoids obstacles and waits before turning',()=>{
   assert.equal(traveller(route,route.length+.2,1,1).walk,false);
   assert.equal(traveller(route,route.length+1.1,1,1).walk,true);
 });
-test('population and trade bring visitors, night thins traffic, danger clears it without changing the state',()=>{
-  const s=arena(), a=add(s,'market',49,80);
+test('population brings people onto the streets, night thins traffic, danger clears it without changing the state',()=>{
+  const s=arena();
+  add(s,'market',49,80);
   add(s,'hovel',52,80); add(s,'bathhouse',50,87);
   const walks=cityWalks(), fns={};
   let counts={};
-  for (const k of ['person','camel','birds','play','hen']) fns[k]=(o)=>{
+  for (const k of ['person','birds','play','hen']) fns[k]=(o)=>{
     if (o===1 || o.owner===1) return;
     counts[k]=(counts[k]||0)+1;
   };
@@ -35,27 +36,13 @@ test('population and trade bring visitors, night thins traffic, danger clears it
   const before=fingerprint(s), day=frame(),night=frame(.01);
   assert.equal(fingerprint(s),before);
   assert.ok(day.person>night.person);
-  assert.ok(day.camel && day.play && day.hen && day.birds);
-  assert.ok(!night.camel && !night.play && !night.hen);
+  assert.ok(day.play && day.hen && day.birds);
+  assert.ok(!night.play && !night.hen);
   s.pop.idle=20;
   assert.ok(frame().person>day.person);
-  removeBuilding(s,a.id);
-  assert.equal(frame().camel,undefined);
   const l=s.lords[0];
   spawnUnit(s,'archer',1,l.x+5,l.y+5);
   assert.equal(frame().person,undefined);
-});
-test('a camel plants each foot, raises it on the return, and keeps both segments joined',()=>{
-  for (const back of [false,true]) for (let i=0;i<100;i++) {
-    const p=i/100, k=camelLeg(p,back,true,.406), f=(p+(back ? .065:0))%1;
-    assert.ok(k.lift>=0 && k.lift<=.072);
-    assert.ok(Math.abs(k.kneeX+.196*Math.sin(k.shin)-k.x)<.001);
-    assert.ok(Math.abs(k.kneeY-.196*Math.cos(k.shin)-.024-k.lift)<.001);
-    if (f<.6) {
-      assert.equal(k.lift,0);
-      assert.ok(Math.abs(k.x+f*.46-.138)<1e-8);
-    }
-  }
 });
 test('initial buildings are complete, new masonry is phased, instant road placement stays instant',()=>{
   const s=arena();

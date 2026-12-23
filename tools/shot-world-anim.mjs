@@ -41,7 +41,7 @@ export const SUBJECTS = {
   datefarm: ['datefarm', 2.6, .5, .5, .22, { work: 1, worker: 1 }], wheatfarm: ['wheatfarm', 2.6, .5, .5, .16, { work: 1, worker: 1 }], teafarm: ['teafarm', 2.6, .5, .5, .2, { work: 1, worker: 1 }],
   goatfarm: ['goatfarm', 4, .3, .6, .3, { work: 1 }], chaikhana: ['chaikhana', 5, .3, .7, .25, { work: 1 }], chapel: ['chapel', near, .3, .45, .2, {}],
   granary: [[49, 86], near, .3, .45, .35, {}], carrying: ['bakery', 2.4, .5, .5, .08, { carry: 1, worker: 1 }],
-  campfire: [[43.5, 87.5], 4, .3, .6, .3, {}], street: [[56, 91], 7, .3, .6, .1, {}], camels: [[53, 90.5], 5, .3, .75, .08, { camel: 1 }],
+  campfire: [[43.5, 87.5], 4, .3, .6, .3, {}], street: [[56, 91], 7, .3, .6, .1, {}],
   play: [[63, 90.5], 3.4, .3, .6, .14, { play: 1 }], hens: [[49.6, 88.3], 2.2, .3, .7, .1, { hens: 1 }], birds: [[48, 86], 8, .3, .25, .08, {}],
   keepflag: [[43.5, 83.5], 5, .3, .35, .12, { up: 2.6 }], gate: [[64.5, 84.5], 6, .3, .5, .3, {}],
   build: ['barracks', 5, .3, .6, .55, { raise: 'barracks' }], buildmill: ['mill', near, .3, .6, .45, { raise: 'mill' }], buildfar: ['barracks', 12, .3, .8, .55, { raise: 'barracks' }],
@@ -90,7 +90,7 @@ async function main() {
         let fell = o.fell === 'tower' ? core.placeBuilding(s, 'tower', 72, 85, 0, { free: true }) : o.fell && b;
         if (fell) fell.raisedAt = 0;
         if (o.raise) { b.raisedAt = 0; draw(.05); b.raisedAt = s.time - .3; for (const r of R._dbg.bRecs?.values?.() || []) if (r.b === b) r.complete = false; }
-        const aim = () => { let x, z; if (o.worker && u()) { x = u().x; z = u().y; } else if (o.camel) { x = T.camel?.x ?? key[0]; z = T.camel?.y ?? key[1]; } else if (b) { x = b.x + b.w / 2; z = b.y + b.h / 2; } else [x, z] = key;
+        const aim = () => { let x, z; if (o.worker && u()) { x = u().x; z = u().y; } else if (b) { x = b.x + b.w / 2; z = b.y + b.h / 2; } else [x, z] = key;
           const k = (o.up || .45) / Math.max(.3, Math.tan(pitch)); Object.assign(R.cam, { x: x - k * Math.sin(yaw), y: z - k * Math.cos(yaw), dist, yaw, pitch }); };
         if (o.stations) frames = o.stations.length * 2;
         // the scene pass renders once per animation frame of the browser: give it one before every picture

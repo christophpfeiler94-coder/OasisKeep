@@ -20,6 +20,7 @@ import { armour } from './armour.js';
 import { groundFrame, footCode, wheelAngles, seatAt } from './grounding.js';
 import { crests, standards } from './regalia.js';
 import { goodsWagons } from './render-wagon.js';
+import { camels } from './render-camels.js';
 import { wagonFill } from './economy.js';
 import { insignia } from './insignia.js';
 import { focusOf } from './flight.js';
@@ -46,7 +47,7 @@ import * as THREE from 'three';
 import { Fn, Loop, uniform, texture, positionWorld, materialColor, materialOpacity, vec2, vec3, vec4, float, sin, cos, abs, pow, clamp, smoothstep, dot, normalize, floor, mod, select, mix, max } from 'three/tsl';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TORCH_TIP } from '../assets/models/slave.js';
-import WHEAT_TOP from '../assets/icons/wheat.js';
+import { cropMaterials, cropShapes, soilTile, bankRing } from './crops.js';
 import { tileHash, rlvl, trunkAt } from './core.js';
 import { MAP_W, MAP_H, TERRAIN, PLAYER, BUILDINGS, UNITS, DRUM, SIEGE_SHOT, STORES, TREBUCHET, TOWERS, TREB_MOUNTS, GATES, SIEGE_CREW } from './defs.js';
 import { keepRange, unitRange } from './military.js';
@@ -54,9 +55,9 @@ import {
   buildingGeometry, unitGeometry, palmGeometry, rockGeometry, wallCoreGeometry, wallArmGeometry, palisadeCoreGeometry, palisadeArmGeometry,
   BUILDING_H, TOWER_TOP, WALL_TINT, TEAM,
 } from './render-models.js';
-import { loadModels, finishBuildings, getModel, getUnitModel, wantUnit, LIVING, getProp, getCarry, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { YARDS, RISE, stockOf, shareOf, layOut } from './stores.js';
+import { loadModels, finishBuildings, getModel, getUnitModel, wantUnit, LIVING, getProp, getCarry, getStored, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
-import { graze } from './herd.js';
 import { SolarLight } from './atmosphere.js';
 import { SunCascades } from './cascades.js';
 import { createShore } from './render-shore.js';
@@ -76,7 +77,7 @@ const LINEAR = { wall: 1, palisade: 1, canal: 1, road: 1, aqueduct: 1, reservoir
 // workplace -> [peasant animation set, seconds per loop, tool in hand (unit-weapons.js bakes <set>@<tool> frames)]
 const JOB_ANIM = {
   woodcutter: ['chop', 1.1, 'axe'], quarry: ['smash', 1.3, 'sledge'], ironmine: ['dig', 2.4, 'shovel'],
-  datefarm: ['pick', 2.4, 'basket'], wheatfarm: ['harvest', 1.6, 'sickle'], teafarm: ['pick', 2.0, 'basket'], chaikhana: ['lift', 2.6, 'tray'], goatfarm: ['milk', 2.2, 'bucket'],
+  datefarm: ['pick', 2.4, 'basket'], wheatfarm: ['harvest', 1.6, 'sickle'], teafarm: ['pick', 2.0, 'basket'], chaikhana: ['lift', 2.6, 'tray'], goatfarm: ['milk', 2.2, 'bucket'], camelyard: ['rope', 4.2],
   fishinghut: ['fish', 6.0, 'rod'], mill: ['rope', 2.8, 'rope'], bakery: ['lift', 2.6, 'tray'],
   fletcher: ['craft', 2.0, 'knife'], spearmaker: ['bang', 1.2, 'hammer'], tannery: ['craft', 1.7, 'knife'], blacksmith: ['mine', 0.9, 'hammer'],
   saltpan: ['harvest', 1.8], granary: ['lift', 2.6], market: ['craft', 2.0],
@@ -435,7 +436,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     [['bzpot', 0, 0, 0, 0, 1.15], ['bzpot', 0.22, 0.07, 0, 1, 0.85], ['bzpot', -0.2, 0.08, 0, 2, 0.95], ['bzbasket', 0.02, 0.24, 0, 0, 0.95]],
     [['bzsack', 0, 0, 0, 0, 1.05], ['bzsack', 0.2, 0.06, 0, 1.4, 0.9], ['bzbasket', -0.22, 0.1, 0, 0, 1.05], ['bzpot', -0.06, 0.22, 0, 0, 0.75]],
   ];
-  const GOODS_AT = { market: 4, bazaar: 8, granary: 3, keep: 4 }; // how many sets stand round each
+  const GOODS_AT = { market: 4, bazaar: 8, keep: 4 }; // how many sets stand round each (none at the granary: what lies there is what is in store)
   function dressScenery(state, at) {
     const occ = state.map.occ, put = (n, x, y, z, yaw, s, sy = s, sz = s) => { const I = flora[n]; if (I && !declined('props', n)) I.put(I.next(), x, y, z, yaw, s, sy, sz); };
     const free = (x, y) => { const q = at(x, y); return (q === TERRAIN.SAND || q === TERRAIN.FERTILE) && !occ[y * MAP_W + x]; };
@@ -893,7 +894,6 @@ export function createRenderer(canvas,forceWebGL=false) {
       const geo = md.lods?.[level]||md.geo;
       if(md.farMat)rec.mesh.material=(level===2?md.farMat:md.mat)[MI(rec.b.owner)];
       for(const {sp,m} of rec.parts){
-        if(sp.combinedFar)m.visible=level!==2&&!rec.flock;
         if(sp.lods)m.geometry=sp.lods[level]||sp.geo;
         if(sp.farMat)m.material=(level===2?sp.farMat:sp.mat)[MI(rec.b.owner)];
         if(level===0)sp.refine?.();
@@ -969,8 +969,6 @@ export function createRenderer(canvas,forceWebGL=false) {
         const sp = p.sp, m = p.m;
         if (sp.motion==='drink'){
           m.userData.grazeTime=state.time+hash(b.x,b.y)*12;
-        } else if (sp.motion==='graze') {
-          graze(m.rotation,sp.index,state.time+hash(b.x,b.y)*12);
         } else if (sp.motion === 'sidereal') {
           // A revolution per simulated day. Replays and saves resume the
           // same phase even if the observatory model loaded much later.
@@ -1417,6 +1415,11 @@ export function createRenderer(canvas,forceWebGL=false) {
     const b=goodsBatch(carryP,res,x,y,z);
     if(b)b.put(b.next(),x,y-(b.geom.boundingBox?.min.y||0)*size,z,yaw,size,size,size);
   }});
+  const herds=camels({scene,drawKey,uModel,size:1.24,ground:(x,z)=>standH(stateSeen,x,z)||duneH(x,z),goods(res,x,y,z,yaw,size){
+    const b=goodsBatch(carryP,res,x,y,z);
+    if(b)b.put(b.next(),x,y-(b.geom.boundingBox?.min.y||0)*size,z,yaw,size,size,size);
+    else{const i=carry.next(),c=_rc[res]||_rc.wood;carry.put(i,x,y+.05,z,yaw,size,size,size);carry.color(i,c.r,c.g,c.b);}
+  }});
   const helmet=new THREE.Matrix4();
   function drawKey(um, k, own, x, h, z, dir, scale, twist = 0, knee = 0, lean = 0, roll = 0, level = 0, sway = 0, regiment = null, plant = 0, burden = null) {
     const a = uPick(um, um[k.from] ? k.from : 'idle', own, x, h, z);
@@ -1548,7 +1551,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const graded=!u.tw && !u.wl && !u.floorH && support<=.001 &&
         targetH>0 && Math.abs(r.h-targetH)<.22;
       const spin=def.whirl && um?.attackT && an==='attack' && !declined('anims',u.kind+'.attack');
-      const poseDir=spin?r.dir-whirlAngle(Math.max(0,def.cd-cd),um.attackT):r.dir;
+      let poseDir=spin?r.dir-whirlAngle(Math.max(0,def.cd-cd),um.attackT):r.dir;
       let pitch=0,roll=0,plant=0;
       if(graded)py=r.h=duneH(px,pz);
       if(near && graded){
@@ -1591,6 +1594,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           }
         } else if (an === 'work') {
           const job = u.job && state.buildings.get(u.job), js = job && JOB_ANIM[job.type];
+          if (job?.camels) poseDir = herds.leads(job, state.time + fraction * .05) ?? poseDir;
           if (def.drum) samplePose(key, um.work, (state.time + fraction) / (DRUM.beat * 4) * um.work.length); // in time with every other drum, and with its sound
           const set = def.drum ? null : js ? !declined('anims', u.kind + '.' + js[0]) && ((js[2] && um.sets[js[0] + '@' + js[2]]) || um.sets[js[0]]) : um.work;
           if (set) samplePose(key, set, (clock / (js ? js[1] : 1.2) + r.phase * .13) * set.length);
@@ -1686,6 +1690,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const {x,y,dir}=b.wagon,own=state.team&&state.team[b.owner]===state.team[PLAYER]?0:1;
       wagons.put(b.id,own,x,y,dir,dt,false,0,b.stow?.res,b.stow?wagonFill(b,b.stow.res,b.stow.n):0,camera.position,lodScale);
     }
+    herds.frame(state,dt,state.time,fraction,camera);
     const post = selBuilding && state.buildings.get(selBuilding); // the keep's bowmen and an engine on a bastion
     if (post?.type === 'keep') aimFrom(post.x + post.w / 2, post.y + post.h / 2, keepRange(state, post));
     else if (post?.treb) aimFrom(post.x + post.w / 2, post.y + post.h / 2, TREBUCHET.range, TREBUCHET.min);
@@ -1903,7 +1908,6 @@ export function createRenderer(canvas,forceWebGL=false) {
         case 'destroyed': case 'demolish': siegeView.destroyed(e, bRecs.get(e.id)); break;
         case 'mine': siegeView.breakApart(e.x, e.y, e.id, 'wall', .55, 22, true); break;
         case 'death': case 'surrender': rememberFall(e); break;
-        case 'caravan': life.caravan(e.owner ?? PLAYER); break;
         case 'arrow': case 'boulder': {
           if (aN >= NA || !e.from || !e.to) break;
           const i = aN++, d = Math.hypot(e.to[0] - e.from[0], e.to[1] - e.from[1]); aKind[i] = e.type !== 'boulder' ? 0 : rlvl(state, e.owner, 'naphtha') ? 2 : 1;
@@ -2014,11 +2018,40 @@ export function createRenderer(canvas,forceWebGL=false) {
     tracks.reset();
     vegetation.clear();
     for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
-    bRecs.clear(); uRecs.clear(); fallen.length = 0; siegeView.clear(); life.clear(); vfx.clear(); for (const a of stuck) a.at = -99; aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
+    bRecs.clear(); uRecs.clear(); fallen.length = 0; siegeView.clear(); life.clear(); herds.clear(); vfx.clear(); for (const a of stuck) a.at = -99; aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
     canalSeen='';canalPaintT=0;
     selUnits = new Set(); selBuilding = 0; setGhost(null); shapeGround(state);
   }
-  // ---------- store view (Stronghold): hovering a granary or stockpile turns it see-through and shows what is inside ----------
+  // ---------- goods in store: the stockpile and the granary lie open and show what their lord really has (stores.js) ----------
+  const stored = {}; let storedSeen = '';
+  function goodsView(state) {
+    const counts = {}, stock = {}, all = []; let seen = '';
+    for (const b of state.buildings.values()) {
+      if (!YARDS[b.type]) continue;
+      const key = b.type + b.owner, index = counts[key] = (counts[key] ?? -1) + 1, rec = bRecs.get(b.id);
+      if (rec?.mesh && (rec.complete || b.raisedAt == null)) all.push([b, rec, key, index]);
+    }
+    for (const a of all) {
+      const [b, rec, key, index] = a, share = shareOf(b.type, stock[b.owner] ||= stockOf(state, b.owner), index, counts[key] + 1);
+      const d = camera.position.distanceTo(rec.mesh.position), level = detailMode === 'max' || d < 15 * lodScale ? 0 : d < 40 * lodScale ? 1 : 2;
+      a.push(share, level); seen += b.id + '@' + b.x + ',' + b.y + ',' + (b.rot || 0) + ',' + level + JSON.stringify(share);
+    }
+    if (all.length) seen += !!getStored('wood');
+    if (seen === storedSeen) return;
+    storedSeen = seen;
+    for (const k in stored) stored[k].begin();
+    for (const [b, rec, , , share, level] of all) {
+      const { floor, pads } = YARDS[b.type], turn = (b.rot || 0) * Math.PI / 2, c = Math.cos(turn), s = Math.sin(turn), { x, y, z } = rec.mesh.position;
+      for (const [good, bay, layer] of layOut(b.type, share)) {
+        const own = getStored(good), item = own || getCarry(good); if (!item) continue;
+        const k = own ? 1 : 1.4, I = stored[good + level + (own ? '' : '~')] ||= new Inst(scene, [item.geo, item.mid, item.lo][level] || item.geo, item.mat, 32, { cast: true, receive: true });
+        const [px, pz] = pads[bay], odd = Math.sin(bay * 7.3 + layer * 2.9 + b.id);
+        I.put(I.next(), x + px * c + pz * s, y + floor + layer * RISE[good] * k, z - px * s + pz * c, turn + (layer % 2) * Math.PI / 2 + odd * .035, k, k, k);
+      }
+    }
+    for (const k in stored) stored[k].end();
+  }
+  // ---------- armoury view (Stronghold): hovering an armoury turns it see-through and shows what is inside ----------
   let hoverStore = 0, ghosted = null; const ghostMats = new Map(), storeInst = {};
   const ghostOf = (m) => { let g = ghostMats.get(m); if (!g) { g = m.clone(); g.transparent = true; g.opacity = 0.22; g.depthWrite = false; ghostMats.set(m, g); } return g; };
   function setSeeThrough(rec, on) {
@@ -2032,7 +2065,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (ghosted && ghosted !== rec) { setSeeThrough(ghosted, false); ghosted = null; }
     if (hb && rec && TOWERS[hb.type]) { // tower: lift the roof so the archers on the platform show
       if (ghosted !== rec) { setSeeThrough(rec, true); ghosted = rec; }
-    } else if (hb && rec && STORES[hb.type]) {
+    } else if (hb && rec && STORES[hb.type] && !YARDS[hb.type]) {
       if (ghosted !== rec) { setSeeThrough(rec, true); ghosted = rec; }
       let n = 0; for (const b of state.buildings.values()) if (b.type === hb.type && b.owner === hb.owner) n++;
       const a = (hb.rot || 0) * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a), cx = hb.x + hb.w / 2, cz = hb.y + hb.h / 2;
@@ -2068,65 +2101,15 @@ export function createRenderer(canvas,forceWebGL=false) {
   }
 
   // ---------- wheat fields (the 12 tiles around each wheat farm's house; growth state lives on the building) ----------
-  const fieldTex = (() => {
-    const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-    // a clump of wheat stalks with ears and awns, golden like the concept art; transparent around it
-    const wc = mk(128, 160), w = wc.getContext('2d');
-    for (let i = 0; i < 11; i++) {
-      const bx = 10 + i * 10.5 + (Math.random() * 4 - 2), lean = (Math.random() - 0.5) * 22, top = 18 + Math.random() * 22, ex = bx + lean, ey = top;
-      w.strokeStyle = i % 3 ? '#c9952e' : '#b07a1f'; w.lineWidth = 2.2; w.beginPath(); w.moveTo(bx, 160); w.quadraticCurveTo(bx + lean * 0.3, 90, ex, ey + 30); w.stroke();
-      w.strokeStyle = '#a8862c'; w.lineWidth = 2; w.beginPath(); w.moveTo(bx, 140); w.quadraticCurveTo(bx + 10, 118, bx + 16 * (i % 2 ? 1 : -1), 112); w.stroke(); // a leaf
-      for (let k = 0; k < 7; k++) { // grains along the ear
-        const t = k / 6, x = ex + lean * 0.02 * k, y = ey + 30 - t * 30;
-        for (const sd of [-1, 1]) { w.fillStyle = k % 2 ? '#f2c14a' : '#e3a92e'; w.beginPath(); w.ellipse(x + sd * 2.6, y, 2.6, 4.2, sd * 0.45, 0, 6.283); w.fill(); w.strokeStyle = 'rgba(140,90,20,.6)'; w.lineWidth = 0.8; w.stroke(); }
-        w.strokeStyle = 'rgba(245,214,130,.85)'; w.lineWidth = 0.7; w.beginPath(); w.moveTo(x, y); w.lineTo(x + (k % 2 ? 7 : -7), y - 9); w.stroke(); // awns
-      }
-    }
-    const tex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
-    return { wheat: tex(wc) };
-  })();
-  const fieldSoil = new Inst(scene, (() => { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); return g; })(),
-    terrain.soilMat, 128, { receive: true, order: 1 });
-  const fieldWheat = new Inst(scene, (() => { // one tile: 4x4 clumps of two crossed cards, jittered, base at y = 0
-    const parts = []; let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) {
-      const x = -0.4 + i * 0.2 + (rnd() - 0.5) * 0.07, z = -0.4 + j * 0.2 + (rnd() - 0.5) * 0.07, h = 0.3 + rnd() * 0.07, a = rnd() * Math.PI;
-      for (const da of [0, Math.PI / 2]) { const q = new THREE.PlaneGeometry(0.3, h); q.translate(0, h / 2, 0); q.rotateY(a + da); q.translate(x, 0, z); parts.push(q); }
-    }
-    return mergeGeometries(parts);
-  })(), new THREE.MeshLambertMaterial({ map: fieldTex.wheat, alphaTest: 0.45, side: THREE.DoubleSide, color: new THREE.Color(1.25, 1.18, 1.05) }), 128, { color: true });
-  // the ripe heads seen from above: the painted wheat field, gaps between the rows cut out so the stalks show through
-  const fieldTop = new Inst(scene, (() => { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); return g; })(),
-    new THREE.MeshLambertMaterial({ map: (() => { const t = new THREE.TextureLoader().load(WHEAT_TOP); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })(), alphaTest: 0.5, side: THREE.DoubleSide, color: new THREE.Color(1.15, 1.1, 1.0) }), 128, { color: true });
-  // packed-earth yard under the farmhouse: its model base is smaller than the 2x2 plot and grass showed through the gap
-  const fieldYard = new Inst(scene, (() => { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); return g; })(),
-    new THREE.MeshLambertMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-      g.fillStyle = '#b8874f'; g.fillRect(0, 0, 128, 128);
-      for (let i = 0; i < 420; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(120,80,40,.35)' : 'rgba(225,180,120,.35)'; g.fillRect(Math.random() * 128, Math.random() * 128, 2 + Math.random() * 2, 2); }
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })() }), 32, { receive: true, order: 1 });
-  // ---------- tea gardens: two clipped hedge rows per tile; the bushes flush light green when ready to pluck ----------
-  const teaSoil = new Inst(scene, fieldSoil.geom, terrain.soilMat, 64, { receive: true, order: 1 });
-  const teaBush = new Inst(scene, (() => { // two clipped hedge rows per tile: a long rounded body with a leafy, lumpy skin
-    const parts = []; let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    const ph = [rnd() * 6.3, rnd() * 6.3, rnd() * 6.3];
-    for (const z of [-0.24, 0.24]) {
-      // a dark core so no ground shows through, then ~40 leaf clumps packed over the hedge's rounded top
-      const core = new THREE.BoxGeometry(0.94, 0.18, 0.22).toNonIndexed(); core.translate(0, 0.09, z); core.deleteAttribute('uv');
-      core.setAttribute('color', new THREE.BufferAttribute(new Float32Array(core.attributes.position.count * 3).fill(0.42), 3)); parts.push(core);
-      for (let i = 0; i < 46; i++) {
-        const u = rnd() * 2 - 1, a = rnd() * Math.PI, r = 0.06 + rnd() * 0.035;
-        const x = u * 0.45, y = 0.12 + Math.sin(a) * 0.12, zz = z + Math.cos(a) * 0.1;
-        const g = new THREE.IcosahedronGeometry(r, 0); g.scale(1.2, 0.85, 1); g.rotateY(rnd() * 6.3); g.translate(x, y, zz); g.deleteAttribute('uv');
-        const t = Math.min(1, Math.max(0, (y - 0.06) / 0.22)), j = 0.8 + rnd() * 0.25, n = g.attributes.position.count, col = new Float32Array(n * 3);
-        for (let v = 0; v < n; v++) { const k = (0.5 + 0.5 * t) * j * (0.92 + 0.08 * Math.min(1, Math.max(0, (g.attributes.position.getY(v) - y) / r + 0.5))); col[v * 3] = k; col[v * 3 + 1] = k * (1.02 + rnd() * 0.04); col[v * 3 + 2] = k; }
-        g.setAttribute('color', new THREE.BufferAttribute(col, 3)); parts.push(g);
-      }
-    }
-    const m = mergeGeometries(parts); m.computeVertexNormals(); return m;
-  })(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 192, { color: true, cast: true, receive: true });
-  const _teaCut = [0.17, 0.3, 0.12], _teaRipe = [0.42, 0.66, 0.2];
-  let teaProp = null; const TEA_Y = -0.03, TEA_YAW = 0, _teaCutT = [0.6, 0.7, 0.55];
-  const teaTile = () => { if (!teaProp && getProp('teafield')) { const pr = getProp('teafield'); teaProp = new Inst(scene, pr.geo, pr.mat, 96, { color: true, cast: true, receive: true }); } return teaProp; };
+  const crops = {}; let cropMats = null; // stage + distance -> Inst; the pictures arrive a moment after the first frame
+  cropMaterials(WIND, (mats) => { cropMats = mats; });
+  const fieldSoil = new Inst(scene, soilTile(), terrain.soilMat, 128, { receive: true, order: 1 });
+  let fieldYard = null, fieldBank = null; // packed earth under the farmhouse, edge to edge with the fields
+  function plant(stage, far, x, z, yaw, y, h, c) {
+    const kind = stage === 'hedge' || stage === 'flush' ? 'tea' : 'wheat';
+    const I = crops[stage + far] ||= new Inst(scene, cropShapes[stage](far), cropMats[kind], 48, { color: true, cast: stage === 'hedge' || stage === 'wheat', receive: true });
+    const j = I.next(); I.put(j, x, y, z, yaw, 1, h, 1); I.color(j, c[0], c[1], c[2]);
+  }
   // ---------- date groves: a palm on every field tile; the bunches under the crown swell from green to amber ----------
   let grovePalm = null, groveDates = null;
   const groveBunch = () => { // Fallback bunches for the earlier orchard.
@@ -2141,9 +2124,13 @@ export function createRenderer(canvas,forceWebGL=false) {
   };
   const _dGreen = [0.62, 0.74, 0.2], _dRipe = [0.95, 0.45, 0.08];
   const GROVE_H = 0.72, GROVE_CROWN = 0.5; // grove palms are smaller than wild ones; the bunches hang where the fronds spring from the trunk
-  const _gold = [1, 1, 1], _green = [0.55, 0.95, 0.42], _stub = [0.78, 0.66, 0.5];
+  const _gold = [1, 1, 1], _green = [0.56, 0.9, 0.5], _shoot = [0.4, 0.86, 0.34], _stub = [0.96, 0.92, 0.84], _plucked = [0.8, 0.84, 0.82];
+  const between = (a, b, t, k = 1) => [(a[0] + (b[0] - a[0]) * t) * k, (a[1] + (b[1] - a[1]) * t) * k, (a[2] + (b[2] - a[2]) * t) * k];
   function fieldsView(state) {
-    fieldSoil.begin(); fieldWheat.begin(); fieldTop.begin(); fieldYard.begin(); teaSoil.begin(); teaBush.begin(); if (teaProp) teaProp.begin();
+    fieldSoil.begin(); for (const k in crops) crops[k].begin();
+    if (!fieldYard && cropMats) fieldYard = new Inst(scene, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), cropMats.yard, 32, { receive: true, order: 1 });
+    if (fieldYard) fieldBank ||= new Inst(scene, bankRing(), cropMats.yard, 32, { receive: true });
+    fieldYard?.begin(); fieldBank?.begin();
     if (!grovePalm && getProp('palm')) {
       const pr=getProp('datepalm')||getProp('palm');
       grovePalm=pr.grove?new GroveBatch(scene,Inst,pr):new Inst(scene,pr.geo,pr.mat,96,{cast:true});
@@ -2152,26 +2139,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (grovePalm) { grovePalm.begin(); groveDates?.begin(); }
     for (const b of state.buildings.values()) {
       const def = BUILDINGS[b.type]; if (!def || !def.fields || !b.fields) continue;
-      fieldYard.put(fieldYard.next(), b.x + b.w / 2, 0.012, b.y + b.h / 2, 0, b.w - 2 + 0.04, 1, b.h - 2 + 0.04); // the house plot, edge to edge with the fields
-      if (b.type === 'teafarm' && teaTile()) { // the Tripo tea-field tile; hedges grow taller and flush lighter as they ripen
-        for (let i = 0; i < b.fields.length; i++) {
-          const f = b.fields[i], g = Math.min(1, f.g), j = teaProp.next(), t = f.g >= 1 ? 1 : g * 0.7;
-          teaProp.put(j, f.x + 0.5, TEA_Y, f.y + 0.5, TEA_YAW + ((b.rot || 0) % 2) * Math.PI / 2, 1.0, 0.72 + 0.28 * g, 1.0);
-          teaProp.color(j, _teaCutT[0] + (1 - _teaCutT[0]) * t, _teaCutT[1] + (1 - _teaCutT[1]) * t, _teaCutT[2] + (1 - _teaCutT[2]) * t);
-        }
-        continue;
-      }
-      if (b.type === 'teafarm') {
-        for (let i = 0; i < b.fields.length; i++) {
-          const f = b.fields[i], cx = f.x + 0.5, cz = f.y + 0.5, g = f.g;
-          teaSoil.put(teaSoil.next(), cx, 0.015, cz, 0, 1, 1, 1);
-          const j = teaBush.next(), h = 0.62 + 0.38 * Math.min(1, g), w = 0.9 + 0.1 * Math.min(1, g);
-          teaBush.put(j, cx, 0.015, cz, ((b.rot || 0) % 2) * Math.PI / 2, w, h, w);
-          const t = g >= 1 ? 1 : Math.max(0, (g - 0.35) / 0.65) * 0.75;
-          teaBush.color(j, _teaCut[0] + (_teaRipe[0] - _teaCut[0]) * t, _teaCut[1] + (_teaRipe[1] - _teaCut[1]) * t, _teaCut[2] + (_teaRipe[2] - _teaCut[2]) * t);
-        }
-        continue;
-      }
+      fieldYard?.put(fieldYard.next(), b.x + b.w / 2, 0.016, b.y + b.h / 2, 0, b.w - 2 + 0.04, 1, b.h - 2 + 0.04);
       if (b.type === 'datefarm') {
         for (let i = 0; i < b.fields.length; i++) {
           const f = b.fields[i], cx = f.x + 0.5 + (hash(f.x, f.y + 7) - 0.5) * 0.16, cz = f.y + 0.5 + (hash(f.y, f.x + 3) - 0.5) * 0.16, g = f.g;
@@ -2185,17 +2153,22 @@ export function createRenderer(canvas,forceWebGL=false) {
         }
         continue;
       }
-      for (let i = 0; i < b.fields.length; i++) {
-        const f = b.fields[i], cx = f.x + 0.5, cz = f.y + 0.5;
-        fieldSoil.put(fieldSoil.next(), cx, 0.015, cz, 0, 1.0, 1, 1.0);
-        const g = f.g, k = g <= 0.02 ? 0.1 : 0.16 + 0.84 * Math.min(1, g * 1.05), j = fieldWheat.next();
-        fieldWheat.put(j, cx, 0.015, cz, (i % 4) * Math.PI / 2, 1, k, 1);
-        const c = g <= 0.02 ? _stub : g >= 1 ? _gold : (() => { const t = Math.max(0, (g - 0.55) / 0.45); return [_green[0] + (1 - _green[0]) * t, _green[1] + (1 - _green[1]) * t, _green[2] + (1 - _green[2]) * t]; })();
-        fieldWheat.color(j, c[0], c[1], c[2]);
-        if (g >= 0.55) { const t = fieldTop.next(); fieldTop.put(t, cx, 0.015 + 0.31 * k, cz, 0, 1, 1, 1); fieldTop.color(t, c[0], c[1], c[2]); }
+      const turn = (b.rot || 0) % 2 * Math.PI / 2, tea = b.type === 'teafarm'; // the drills run the same way over the whole farm
+      const dx = camera.position.x - b.x - b.w / 2, dz = camera.position.z - b.y - b.h / 2, far = detailMode !== 'max' && dx * dx + dz * dz + camera.position.y ** 2 > (24 * lodScale) ** 2;
+      if (b.w === 4 && b.h === 4) fieldBank?.put(fieldBank.next(), b.x + 2, 0.012, b.y + 2, 0, 1, 1, 1);
+      for (const f of b.fields) {
+        const cx = f.x + 0.5, cz = f.y + 0.5, g = Math.min(1, f.g), k = 0.93 + hash(f.x + 11, f.y + 5) * 0.14, yaw = turn + (hash(f.x, f.y + 23) < 0.5 ? Math.PI : 0);
+        fieldSoil.put(fieldSoil.next(), cx, 0.025, cz, turn, 1, 1, 1);
+        if (!cropMats) continue;
+        if (tea) {
+          plant('hedge', far, cx, cz, yaw, 0.01, 0.94 + 0.06 * g, between(_plucked, _gold, g, k));
+          if (g > 0.25) plant('flush', far, cx, cz, yaw, 0.01 - 0.065 * (1 - (g - 0.25) / 0.75), 1, between(_plucked, _gold, g, k)); // pushes out of the hedge
+        } else if (g <= 0.02) plant('stubble', far, cx, cz, yaw, 0.02, 1, between(_stub, _stub, 0, k));
+        else if (g < 0.5) plant('shoots', far, cx, cz, yaw, 0.015, 0.18 + 0.82 * g * 2, between(_shoot, _green, g * 2, k));
+        else { const t = (g - 0.5) * 2; plant('wheat', far, cx, cz, yaw, 0.012, 0.74 + 0.26 * t, between(_green, _gold, Math.min(1, t * 1.05) ** 1.4, k)); }
       }
     }
-    fieldSoil.end(); fieldWheat.end(); fieldTop.end(); fieldYard.end(); teaSoil.end(); teaBush.end(); if (teaProp) teaProp.end();
+    fieldSoil.end(); fieldYard?.end(); fieldBank?.end(); for (const k in crops) crops[k].end();
     if (grovePalm) { grovePalm.end(); groveDates?.end(); }
   }
 
@@ -2314,6 +2287,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     canalWaterTime.value = clock; if (terrain.setTime) terrain.setTime(clock);
     dunes.frame(cam, { weather: weatherFx(), low: !!lowQ || profile === 'Low', wet: state.rainUntil > state.time || state.snowUntil > state.time ? 1 : 0, photo: !!eye });
     storeView(state);
+    goodsView(state);
     fieldsView(state);
     if(grovePalm instanceof GroveBatch)grovePalm.frame(camera,treePixels,compact,allowance,scene.fog.far,fadeTime);
     // shadow map: redrawn every other frame while the game runs fast (units' shadows trail by at most one frame), every
@@ -2417,7 +2391,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if(group==='nature')return instOf(palms,rocks,flora);
     if(group==='buildings')return [...bRecs.values()].map(r=>r.mesh).concat(civic.meshes,banners.meshes,
       instOf(atmosphere.lamp,atmosphere.glass,atmosphere.halo,walls,arms,palCore,palArm,wallFloor,
-        mWalls,storeInst,canalI,bridgeI,fieldSoil,fieldYard,fieldTop,fieldWheat,teaSoil,teaBush,teaProp,grovePalm,groveDates));
+        mWalls,storeInst,stored,canalI,bridgeI,fieldSoil,fieldYard,fieldBank,crops,grovePalm,groveDates));
     if(group==='people'){
       const units=instOf(uInst,discs,shadowBlobs,carry,carryP,bars,rings,markers);
       eachUnitInst(I=>{if(I.n)units.push(I.mesh);});
@@ -2465,7 +2439,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   resize(); applyCamera();
 
   return {
-    _dbg: { scene, renderer, post, get sun(){return sun;}, get cascades(){return cascades;}, terrain, vfx, plumes, poses, fallen, siegeView, civic, life, atmosphere, regalia,banners,camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
+    _dbg: { scene, renderer, post, get sun(){return sun;}, get cascades(){return cascades;}, terrain, vfx, plumes, poses, fallen, siegeView, civic, life, herds, atmosphere, regalia,banners,camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
     deviceLost, ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
     setOverlay:createOverlay(scene),
     setSound(value){audio=value;},

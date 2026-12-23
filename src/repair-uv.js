@@ -3,7 +3,7 @@ import { BufferAttribute } from 'three';
 // These exports welded corners across atlas islands. A single triangle can
 // then cross hundreds of unrelated texels. Densities are median UV units
 // per mesh unit before placement/scaling, measured on the shipped GLBs.
-const density = { chaikhana: 0.091, teafarm: 0.161 };
+const density = { teafarm: 0.161 };
 
 export function repairAtlas(type, geometry, placementScale) {
   const scale = density[type] / placementScale;

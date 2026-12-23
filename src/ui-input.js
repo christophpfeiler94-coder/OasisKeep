@@ -125,8 +125,10 @@ export function attachInput(app, canvas) {
       app.ui.selectionChanged(); return;
     }
     if (!ids.length && sb && sb.owner === PLAYER && RALLY_BUILDINGS[sb.type]) { // assembly point for new units
-      const g = onMap(s, R.pickGround(e.clientX, e.clientY)); if (!g) return;
-      setRally(s, sb.id, g.x, g.y); R.marker(g.x, g.y, 0); app.ui.toast(`Rally point set — new units from this ${BUILDINGS[sb.type].label.toLowerCase()} march there`, 'info'); app.ui.selectionChanged(); return;
+      const at = R.pickBuilding(s, e.clientX, e.clientY), door = at && at.owner === PLAYER && at.id !== sb.id && (GARRISON[at.type] || at.type === 'wall') ? at : null; // his walls hide the ground behind them
+      const g = door ? { x: door.x + door.w / 2, y: door.y + door.h / 2 } : onMap(s, R.pickGround(e.clientX, e.clientY)); if (!g) return;
+      const from = BUILDINGS[sb.type].label.toLowerCase(), into = door && (door.ark ? 'Ark Citadel' : BUILDINGS[door.type].label.toLowerCase());
+      setRally(s, sb.id, g.x, g.y); R.marker(g.x, g.y, 0); app.ui.toast(door ? `Rally point set: new units from this ${from} go up into the ${into}${sb.type === 'siegeworks' || sb.type === 'stables' ? ' (riders and engines wait in front of it)' : ''}` : `Rally point set: new units from this ${from} march there`, 'info'); app.ui.selectionChanged(); return;
     }
     if (!ids.length) { if (app.sel.units.size || app.sel.building) app.select(null, 0); return; }
     const foe = R.pickUnit(s, e.clientX, e.clientY, (u) => s.team[u.owner] !== s.team[PLAYER]);
@@ -283,7 +285,7 @@ export function attachInput(app, canvas) {
     if (app.mode.kind === 'build') refreshGhost(false);
     hoverStore(e);
   });
-  // Stronghold: hovering a granary or stockpile shows what is inside (see-through model + tooltip); hovering a tower lifts its roof
+  // Stronghold: hovering a granary or stockpile lists what is in it, an armoury turns see-through as well; hovering a tower lifts its roof
   let hoverT = 0;
   function hoverStore(e) {
     const now = performance.now(); if (now - hoverT < 60) return; hoverT = now;
@@ -401,9 +403,16 @@ export function attachInput(app, canvas) {
     else if (is('turn') && app.mode.kind === 'build') rotate();
     else if (is('help')) app.showHelp();
     else if (is('tab')) app.ui.cycleTab(e.shiftKey ? -1 : 1);
+    else if (is('subtab')) app.ui.cycleSub(e.shiftKey ? -1 : 1);
     else if (is('army')) { const ids = []; for (const u of S().units.values()) if (isSoldier(u)) ids.push(u.id); app.setMode({ kind: 'select' }); app.select(ids, 0); if (!ids.length) app.ui.toast('You have no soldiers yet', 'info'); }
   });
-  window.addEventListener('keyup', (e) => { keys.delete(e.code || norm(e)); });
+  // A Mac reports Caps Lock as pressed when it goes on and as released when it goes off, one event for each press.
+  const mac = /Mac/.test(navigator.platform || navigator.userAgent); let capsAt = -1e9;
+  window.addEventListener('keydown', (e) => { if (e.key === 'CapsLock') capsAt = e.timeStamp; }, true);
+  window.addEventListener('keyup', (e) => {
+    keys.delete(e.code || norm(e));
+    if (e.key === 'CapsLock' && mac && e.timeStamp - capsAt > 40) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'CapsLock', code: 'CapsLock', shiftKey: e.shiftKey, bubbles: true, cancelable: true }));
+  });
 
   let ghostT = 0;
   return {

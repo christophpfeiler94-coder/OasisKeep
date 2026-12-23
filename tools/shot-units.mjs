@@ -1,5 +1,5 @@
 // Photograph soldiers in the real renderer: SHOTS=dir node tools/shot-units.mjs immortal swordsman halberdier spearman
-// The first kind is the star. VIEWS=close,line,normal,both,attack,march,back,wall,panel picks the scenes; PREFIX names the files.
+// The first kind is the star. VIEWS=close,line,normal,both,attack,march,back,wall,panel picks the scenes; PREFIX names the files. PACKED=1 loads the trebuchet on its wagon.
 import { hostGame } from './serve.mjs';
 import { browser, testPage } from './browser.mjs';
 const kinds=process.argv.slice(2),views=(process.env.VIEWS||'close,line,normal,both,attack,march,back,wall,panel').split(',');
@@ -11,17 +11,18 @@ try{
   page.on('console',e=>{if(e.type()==='warning')console.log('warn:',e.text().slice(0,200));});
   await page.evaluate(async()=>{window.assets=await import('./src/render-assets.js');});
   await page.waitForFunction(k=>assets.modelsReady()&&k.every(x=>{assets.wantUnit(x);return assets.getUnitModel(x);}),kinds);
-  await page.evaluate(async()=>{
+  await page.evaluate(async PACK=>{
     const {app}=window,s=app.state,R=app.R;const {TERRAIN}=await import('./src/defs.js');
-    window.core=await import('./src/core.js');app.start();
+    window.core=await import('./src/core.js');app.start();window.packed=PACK;
     s.map.terrain.fill(TERRAIN.SAND);s.map.trees.fill(0);s.map.ore.fill(0);delete s.map.rise;delete s.map.dune;s.units.clear();s.navVersion++;s.mapVersion++;s.time=30;s.fires=[];
     R.setProfile('High');R.setResolution('native');R.setShadows('on');
-    window.put=(kind,own,x,y,dir,o={})=>{const u=core.spawnUnit(s,kind,own,x,y);Object.assign(u,{dir,ord:0,hx:x,hy:y},o);return u;};
+    window.put=(kind,own,x,y,dir,o={})=>{const u=core.spawnUnit(s,kind,own,x,y);Object.assign(u,{dir,ord:0,hx:x,hy:y},packed?{packed:true}:{},o);return u;};
     window.shot=(x,z,d,yaw,pitch)=>{Object.assign(R.cam,{x,y:z,dist:d,yaw,pitch});R.frame(s,.0001,0);R.frame(s,.0001,0);};
-  });
+  },!!process.env.PACKED);
   const canvas=()=>page.evaluate(()=>{const c=app.R._dbg.renderer.domElement;window.stage||=[...document.body.children];document.body.replaceChildren(c);Object.assign(c.style,{position:'fixed',inset:'0'});});
   const scenes={ // [setup, camera x y dist yaw pitch]; the sim is not running, poses are set by hand
     close:[(k,o)=>{put(k,0,59.5,60,1.35);put(k,1,60.5,60,1.75);},[60,59.55,2.7,0,.3]],
+    side:[(k,o)=>{[.2,1,1.8,2.6,3.6].forEach((d,i)=>put(k,i%2,58.4+i*.8,60,d));},[60,59.7,3.6,0,.35]],
     line:[(k,o)=>{[k,...o,k].forEach((q,i,a)=>put(q,0,60+(i-(a.length-1)/2)*.95,60,1.5));},[60,59.7,5.2,0,.42]],
     normal:[(k,o)=>{[k,...o].forEach((q,j)=>{for(let i=0;i<8;i++)put(q,i<4?0:1,54.5+j*3.6+(i%2)*.85,57+(i>>1)*1.1+(i>3?2.2:0),i<4?1.5:-1.5);});},[60,60.3,18,0,.9]],
     both:[(k,o)=>{for(let i=0;i<5;i++){put(k,0,58+i*1,59,1.2+.15*i);put(k,1,58+i*1,61,1.2+.15*i);}},[60,60,8,.2,.6]],

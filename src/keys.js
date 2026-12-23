@@ -11,7 +11,7 @@ export const ACTIONS = [
   ['map', 'Expand tactical map', 'v', 'Camera'], ['layer', 'Next tactical layer', 'o', 'Camera'],
   ['unqueue','Clear queued orders','Backspace','Soldiers'],
   ['amove', 'Attack-move', 'g', 'Soldiers'], ['stop', 'Stop', 't', 'Soldiers'], ['hold', 'Hold ground', 'h', 'Soldiers'], ['army', 'Select all soldiers', 'z', 'Soldiers'],
-  ['turn', 'Turn the building', 'e', 'Building'], ['demolish', 'Demolish tool', 'x', 'Building'], ['tab', 'Next build tab', 'Tab', 'Building'],
+  ['turn', 'Turn the building', 'e', 'Building'], ['demolish', 'Demolish tool', 'x', 'Building'], ['tab', 'Next build tab', 'Tab', 'Building'], ['subtab', 'Next group in the tab', 'CapsLock', 'Building'],
   ['pause', 'Pause', ' ', 'Game'], ['speed1', 'Speed 1×', 'F1', 'Game'], ['speed2', 'Speed 2×', 'F2', 'Game'], ['speed4', 'Speed 4×', 'F3', 'Game'],
   ['faster', 'Faster', '+', 'Game'], ['slower', 'Slower', '-', 'Game'], ['mute', 'Sound on / off', 'm', 'Game'], ['full', 'Fullscreen', 'f', 'Game'], ['help', 'How to play', 'h', 'Game'],
 ].map(([id, label, def, group]) => ({ id, label, def, group }));
@@ -31,7 +31,7 @@ export const keyOf = (id) => (id in bound ? bound[id] : BY[id].def);
 export const isKey = (k, id) => !!k && (keyOf(id) === k || (id === 'faster' && k === '=' && keyOf(id) === '+' && !ACTIONS.some((a) => keyOf(a.id) === '='))); // + without Shift on a US keyboard
 export const anyKey = (k) => ACTIONS.some((a) => isKey(k, a.id));
 export const keysChanged = () => Object.keys(bound).length > 0;
-const NAMES = { ' ': 'Space', Tab: 'Tab', '-': '−', Backspace: '⌫', Delete: 'Del', PageUp: 'PgUp', PageDown: 'PgDn', '': '–' };
+const NAMES = { ' ': 'Space', Tab: 'Tab', CapsLock: 'Caps', '-': '−', Backspace: '⌫', Delete: 'Del', PageUp: 'PgUp', PageDown: 'PgDn', '': '–' };
 export const nameOf = (k) => NAMES[k] ?? (k.length === 1 ? (k === 'ß' ? 'ß' : k.toUpperCase()) : k);
 export const keyName = (id) => nameOf(keyOf(id));
 
@@ -43,7 +43,7 @@ export function refuse(e) {
   if (k === 'Enter') return 'Enter is needed for the menus.';
   if (/^(Digit|Numpad)\d$/.test(e.code) || /^\d$/.test(k)) return 'The number keys pick buildings and groups.';
   if (['F5', 'F11', 'F12'].includes(k)) return `${k} belongs to your browser.`;
-  if (!k || k === 'Dead' || k === 'Process' || k === 'Unidentified' || (k.length > 1 && !/^F\d+$/.test(k) && !['Tab', 'Backspace', 'Delete', 'Insert', 'Home', 'End', 'PageUp', 'PageDown'].includes(k))) return 'That key cannot be used.';
+  if (!k || k === 'Dead' || k === 'Process' || k === 'Unidentified' || (k.length > 1 && !/^F\d+$/.test(k) && !['Tab', 'CapsLock', 'Backspace', 'Delete', 'Insert', 'Home', 'End', 'PageUp', 'PageDown'].includes(k))) return 'That key cannot be used.';
   return '';
 }
 // give a key to an action. Whoever had it takes this action's old key, or none if that one would clash again.

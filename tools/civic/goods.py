@@ -2,9 +2,7 @@
 an ash tray, a sheaf of spears, bows and crossbows strapped together, a lamellar coat with its helm, tanned hides in rolls.
 The same pieces as in the drill yard (arms.py) and the same materials. python3 goods.py, then node ../pack-goods.mjs"""
 from arms import *
-import json, struct, sys
-import numpy as np
-from mathutils.bvhtree import BVHTree
+import pieces
 out = {}
 def flat(x=0.0, y=0.0, z=0.0, turn=0.0): return T(x, y, z) @ rotz(turn) @ Matrix(((0, 0, 1, 0), (-1, 0, 0, 0), (0, -1, 0, 0), (0, 0, 0, 1)))          # upright piece -> lying along x, its flat side up
 def item(name, size):
@@ -43,20 +41,4 @@ def _(b):
         if k < 2: [lash(b, (x, y, z), (1, 0, 0), r * 1.03, 2, .026, 'twine', seg=12) for x in (-.85, .85)]
     for x in (-.5, .5): tube(b, [(x, y, z) for y, z in ((-.86, .1), (-.84, .62), (-.44, 1.3), (0, 1.52), (.44, 1.3), (.86, .62), (.86, .1), (.4, -.03), (-.4, -.03), (-.86, .1))], .036, 'rope', 5, .6, (1, 0, 0), caps=False)
 
-LAYERS = json.load(open(os.path.join(D, 'layers.json'))); names = list(LAYERS); os.makedirs(os.path.join(D, 'out'), exist_ok=True); report = {}
-rays = []
-for i in range(48): z = 1 - (i + .5) / 48; a = i * 2.39996; r = math.sqrt(1 - z * z); rays.append((r * math.cos(a), r * math.sin(a), z))
-with open(os.path.join(D, 'out', 'goods.raw'), 'wb') as f:
-    for name, (mb, size) in out.items():
-        me = mb.build(name); me.calc_loop_triangles(); co = np.array([v.co for v in me.vertices]); lo, hi = co.min(0), co.max(0); k = size / max(hi[0] - lo[0], hi[1] - lo[1]); mid = (lo + hi) / 2; tree = BVHTree.FromPolygons([v.co for v in me.vertices], [t.vertices for t in me.loop_triangles]); uv = me.uv_layers[0].data; normals = me.corner_normals; seen = {}
-        rows = []
-        for t in me.loop_triangles:
-            lay = names.index(me.materials[t.material_index].name[3:].split('.')[0]); spec = LAYERS[names[lay]]
-            for li in t.loops:
-                vi = me.loops[li].vertex_index; n = V(normals[li].vector); key = (vi, tuple(round(c, 2) for c in n))
-                if key not in seen:
-                    s = n.orthogonal().normalized(); q = n.cross(s); p = V(me.vertices[vi].co) + V(t.normal) * .012 + n * .008; hit = 0
-                    for x, y, z in rays: h = tree.ray_cast(p, s * x + q * y + n * z, 1.6); hit += (1 - .55 * h[3] / 1.6) * z if h[0] is not None else 0
-                    seen[key] = max(.12, 1 - 1.15 * hit / sum(z for _, _, z in rays))
-                p = me.vertices[vi].co; rows.append(((p.x - mid[0]) * k, (p.z - lo[2]) * k, -(p.y - mid[1]) * k, n.x, n.z, -n.y, uv[li].uv[0], 1 - uv[li].uv[1], lay, spec[0] + 2 * (len(spec) > 1 and spec[1]), seen[key]))
-        a = np.array(rows, '<f4'); f.write(struct.pack('<28sI', name.encode(), len(a))); f.write(a.tobytes()); print(name, len(a) // 3, 'tris', 'height', round((hi[2] - lo[2]) * k, 3))
+pieces.write(out, 'goods.raw')

@@ -58,7 +58,7 @@ export function assembly(rec,time) {
   const progress=construction(rec.b,time), mesh=rec.mesh, done=progress>=1;
   const size=done?1:fitted(progress);
   for (const {m,sp} of rec.parts) {
-    m.visible=size>.01 && !(rec.level===2&&sp?.combinedFar);
+    m.visible=size>.01;
     m.scale.setScalar((sp?.size||1)*Math.max(size,.01));
   }
   if (done) {

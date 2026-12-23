@@ -311,7 +311,7 @@ export function createMenu(app) {
   function stopWaiting() { if (waiting) { waiting = null; paintKeyRows(); } }
   addEventListener('keydown', (e) => {
     if (!waiting) return;
-    if (['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock'].includes(e.key)) return;
+    if (['Shift', 'Control', 'Alt', 'Meta', 'AltGraph'].includes(e.key)) return;
     e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return;
     const a = ACTIONS.find((x) => x.id === waiting), note = $('oNote');
     if (e.key === 'Escape') { stopWaiting(); note.textContent = ''; return; }

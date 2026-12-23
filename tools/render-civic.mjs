@@ -10,6 +10,8 @@ const views={
   madrasa:[.33,.58],
   bazaar:[.48,.46],
   goatfarm:[.52,.507],
+  stockpile:[.42,.62],
+  granary:[.4,.52],
   observatory:[.49,.77],
   chaikhana:[.52,.47],
   ulughbeg:[.50,.69],
@@ -19,6 +21,7 @@ const views={
   university:[.4,.56],
   barracks:[.42,.56],
   tannery:[.46,.6],
+  camelyard:[.4,.6],
   armoury:[.44,.56],
   keep:[.42,.5],
   arkkeep:[.4,.62],
@@ -35,6 +38,10 @@ try{
     const A=await import('./src/render-assets.js'),T=await import('three');
     const {fitPart}=await import('./src/precincts.js');
     await A.finishBuildings(types.map(type=>({b:{type}})),false);
+    const {herd,coats,yard}=await import('./src/herd.js'); // the farm's goats are drawn by the game, not by the building
+    if(types.includes('goatfarm'))while(!['nanny','billy'].every(k=>{A.wantUnit(k);return A.getUnitModel(k);}))await new Promise(r=>setTimeout(r,200));
+    const {YARDS,RISE,shareOf,layOut}=await import('./src/stores.js'); // so are the goods in store: here a few of each
+    if(types.some(k=>YARDS[k]))while(!A.getStored('fish'))await new Promise(r=>setTimeout(r,200));
     const renderer=new T.WebGPURenderer({alpha:true,antialias:true,forceWebGL:true});
     await renderer.init();
     renderer.setSize(1024,1024);
@@ -49,6 +56,17 @@ try{
         const m=new T.Mesh(sp.geo,sp.mat?.[0]||md.mat[0]);
         fitPart(m,sp);
         body.add(m);
+      }
+      if(type==='goatfarm')herd.forEach((g,i)=>{
+        const [kind,coat]=coats[i],u=A.getUnitModel(kind),m=new T.Mesh(u.frames[g.drink?'sip2':i%2?'lower2':'idle']||u.frames.idle,u.mat[coat]);
+        m.position.set(g.x,yard,g.z);m.rotation.y=g.yaw-Math.PI/2;m.scale.setScalar(g.size);body.add(m);
+      });
+      if(YARDS[type]){
+        const {pads,floor}=YARDS[type],share=shareOf(type,{wood:80,stone:60,iron:30,wheat:30,flour:20,tea:20,leather:30,bread:60,dates:40,cheese:40,fish:30});
+        for(const [good,bay,layer] of layOut(type,share)){
+          const g=A.getStored(good),m=new T.Mesh(g.geo,g.mat);
+          m.position.set(pads[bay][0],floor+layer*RISE[good],pads[bay][1]);m.rotation.y=layer%2*Math.PI/2;body.add(m);
+        }
       }
       const target=new T.Vector3(0,md.height*.47,0);
       const camera=new T.OrthographicCamera(-1,1,1,-1,.1,80);

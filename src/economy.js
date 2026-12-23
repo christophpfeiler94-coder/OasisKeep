@@ -1,6 +1,6 @@
 import { readySite } from './civilizations.js';
 import { census, commerceRate, finishMarketMonth, localProduction, recordTrade, season, spoil, stepDevelopment, taxes } from './town.js';
-import { updateWater, waterFor, housing, pavedBetween, wagonBay } from './water.js';
+import { updateWater, waterFor, housing, pavedBetween, wagonBay, heapPlace } from './water.js';
 // Economy: workers, production chains, food / tax / popularity, immigration, trade, advisor.
 // Owns every unit of kind 'peasant', for both lords: the rival's workers run the same state machines, but draw on and
 // deliver to state.ai.res and come out of the red keep (see aiStaffing). Private data lives in state.eco / state.ai and
@@ -81,10 +81,11 @@ export const WORK_SPOTS = {
   spearmaker: { x: 0.05, y: 0.15, h: 0.107, dir: Math.PI / 2 },   // under the awning
   tannery:    { x: -0.42, y: 0.5, h: 0.02, dir: Math.PI / 2 },    // at the scraper's beam in the yard
   blacksmith: { x: 0.05, y: 0.4, h: 0.093, dir: 0 },              // at the anvil
+  camelyard:  { x: -0.6, y: 0.66, h: 0.02, dir: Math.PI / 2 },     // in the middle of the training ring
   chaikhana:  { x: 1.35, y: -0.62, h: 0.16, dir: -Math.PI / 2 },               // at the samovar counter
 };
-export function workSpot(b) {
-  const sp = WORK_SPOTS[b.type]; if (!sp) return null;
+export function workSpot(b, sp = WORK_SPOTS[b.type]) {
+  if (!sp) return null;
   const a = (b.rot || 0) * Math.PI / 2, c = cos(a), sn = sin(a);
   return { x: b.x + b.w / 2 + sp.x * c + sp.y * sn, y: b.y + b.h / 2 - sp.x * sn + sp.y * c, h: sp.h, dir: sp.dir - a };
 }
@@ -223,6 +224,10 @@ function travel(state, u, dt, tx, ty, opts) {
     const tile = state.map.occ[(u.y | 0) * MAP_W + (u.x | 0)];
     const paving = tile && state.buildings.get(tile);
     const pace = paving?.type === 'road' && paving.road && paving.owner === OWN ? SPEED * 1.35 : u.cart ? SPEED * WAGON.sand : SPEED;
+    if (u.camel) { // no road quickens a camel, and no sand slows it
+      if (moveAlong(u, dt, SPEED * CAMELS.pace * (p && state.map.dune ? duneSpeed(state.map, u.x, u.y, p[0] - u.x, p[1] - u.y, 2) : 1))) { u.arrived = true; return 1; }
+      return 0;
+    }
     if (moveAlong(u, dt, p && state.map.dune ? pace * duneSpeed(state.map, u.x, u.y, p[0] - u.x, p[1] - u.y, 0) : pace)) { u.arrived = true; return 1; }
     return 0;
   }
@@ -251,7 +256,7 @@ function goType(state, u, dt, type, b) {
   const r = travel(state, u, dt, tb.x, tb.y, { building: tb });
   if (r === -1) advise(state, 'blocked', 'Some workers cannot reach their destination. Leave a gap or build a gatehouse.', 'warn', 60);
   if (r !== 1) return null;
-  if (!u.cart) face(u, tb); return tb; // a wagon is left standing along the wall, not turned into it
+  if (!u.cart && !u.camel) face(u, tb); return tb; // a wagon is left standing along the wall, not turned into it
 }
 function goJob(state, u, dt, b) {
   const r = travel(state, u, dt, b.x, b.y, { building: b });
@@ -341,6 +346,8 @@ function ship(state, u, b) { // a gatherer has a load in his arms: onto the wago
     const d = pavedDepot(state, b, 'stockpile'), [x, y] = b.wagon.tile;
     cart = !!d && hypot(x + 0.5 - u.x, y + 0.5 - u.y) < 0.6 * hypot(d.x + d.w / 2 - u.x, d.y + d.h / 2 - u.y);
   }
+  if (heapFor(state, u, b)) { setSt(u, 'heap'); return; }
+  if (!b.camp && b.pile && b.pile.res === u.carrying) { u.load += b.pile.n; b.pile = null; } // no camels come here any more
   if (!b.wagon && b.stow && b.stow.res === u.carrying) { u.load += b.stow.n; b.stow = null; } // the paving is gone: carry the rest too
   setSt(u, cart ? 'stow' : 'haul');
 }
@@ -358,6 +365,140 @@ function stepWagon(state, u, b, dt, cfg) {
   }
   if (!b.stow) { setSt(u, 'start'); return true; }
   u.carrying = b.stow.res; u.load = b.stow.n; b.stow = null; u.cart = 1; setSt(u, 'haul'); return true;
+}
+
+// ---------------------------------------------------------------- pack camels
+// The camel yard (b.camels) serves the workplaces that no paving joins to their store. There the worker heaps his goods beside
+// the wall (b.camp: the place, b.pile: what lies there) and goes on working; a camel fetches the heap. A workshop is also brought
+// what it works with (b.feed). When the heap is as high as it may get, or nothing has been brought, he walks himself, as he
+// would without camels.
+export const CAMELS = { most: 3, train: 30, loads: 3, heap: 4, from: 1.6, patience: 22, near: 3, reach: 48, pace: 1.15, rest: 1 };
+// where they stand in the yard, in the model's own frame (see WORK_SPOTS), and the gate they go in and out by
+export const CAMEL_STALLS = [-0.96, 0, 0.96].map((x) => ({ x, y: -0.72, h: 0.02, dir: Math.PI / 2 }));
+const GATE = { x: 0.95, y: 2, h: 0, dir: -Math.PI / 2 };
+const oneLoad = (b, res) => { const cfg = jobOf(b); return cfg.hides?.out === res ? cfg.hides.amount : cfg.amount || cfg.batch / cfg.inPer * cfg.outPer; };
+const heapFor = (state, u, b) => !!b.camp && !b.wagon && u.load > 0 && (!b.pile || b.pile.res === u.carrying && b.pile.n + u.load <= CAMELS.heap * oneLoad(b, u.carrying) + 1e-9)
+  && (b.type !== 'woodcutter' || nearerHome(state, u, b));
+function nearerHome(state, u, b) { // his palms may stand nearer to the stockpile than to his hut
+  const d = nearest(state, 'stockpile', u.x, u.y);
+  return !!d && hypot(b.camp.x - u.x, b.camp.y - u.y) < 0.6 * hypot(d.x + d.w / 2 - u.x, d.y + d.h / 2 - u.y);
+}
+const wants = (state, b) => { const cfg = jobOf(b); return !!cfg.in && (b.feed?.n || 0) < cfg.batch && stock(state, cfg.in) >= cfg.batch; };
+/** How high the heap beside a workplace is, in loads. */
+export const heapLoads = (b) => b.pile ? b.pile.n / oneLoad(b, b.pile.res) : 0;
+function heapStand(state, b, yards) {
+  const cfg = ECO[b.type]; if (!cfg?.dest || !BUILDINGS[b.type].workers || b.wagon) return null;
+  if (!yards.some((y) => y.owner === b.owner && hypot(y.x - b.x, y.y - b.y) < CAMELS.reach)) return null;
+  const type = WEAPONS.includes(cfg.out) && [...state.buildings.values()].some((d) => d.owner === b.owner && d.type === 'armoury') ? 'armoury' : cfg.dest;
+  let away = 1e9;
+  for (const kind of isHuman(state, b.owner) ? [type] : [type, 'keep']) {
+    for (const d of state.buildings.values()) if (d.owner === b.owner && d.type === kind) {
+      if (pavedBetween(state, b, d)) return null; // a road leads there: that is the wagon's work
+      away = Math.min(away, Math.max(d.x - b.x - b.w, b.x - d.x - d.w, d.y - b.y - b.h, b.y - d.y - d.h));
+    }
+    if (away < 1e9) break;
+  }
+  return away < 1e9 && away >= CAMELS.near ? heapPlace(state, b) : null;
+}
+function updateHeaps(state) { // once a second, but only when something was built or lost, or a yard has changed
+  const yards = []; let key = '';
+  for (const b of state.buildings.values()) if (b.type === 'camelyard' && b.worker && b.camels?.length) { yards.push(b); key += b.id + ','; }
+  if (key) key += state.navVersion; if ((state.heapKey || '') === key) return; state.heapKey = key;
+  for (const b of state.buildings.values()) { const p = yards.length ? heapStand(state, b, yards) : null; if (p) b.camp = p; else if (b.camp) delete b.camp; }
+}
+function stepHeap(state, u, b, dt) { // over to the heap with it; true while he is about it
+  if (u.st !== 'heap') return false;
+  if (!heapFor(state, u, b)) { setSt(u, 'haul'); u.arrived = false; if (b.camp) u.tgt = 0; return true; }
+  if (!leave(u, dt)) return true;
+  const r = travel(state, u, dt, b.camp.tile[0], b.camp.tile[1]);
+  if (r !== 1) return true;
+  if (!b.pile) b.pile = { res: u.carrying, n: 0, at: state.time };
+  b.pile.n += u.load; u.load = 0; u.carrying = null; u.dir = b.camp.dir; setSt(u, 'start'); return true;
+}
+function stepTrainer(state, u, b, dt) {
+  if (!goWork(state, u, dt, b)) return;
+  u.anim = 'work'; b.camels ||= [];
+  if (b.camels.length >= CAMELS.most) { b.train = 0; return; }
+  b.train = (b.train || 0) + dt * workSpeed(state, b);
+  if (b.train < CAMELS.train) return;
+  const i = b.camels.length, s = workSpot(b, CAMEL_STALLS[i]), g = workSpot(b, GATE); b.train = 0;
+  b.camels.push({ camel: 1, owner: b.owner, n: i, x: s.x, y: s.y, dir: s.dir, st: 'rest', t: 0, inside: b.id, floorH: s.h, anim: 'idle', load: 0, carrying: null, job: 0, door: tileCost(state, Math.floor(g.x), Math.floor(g.y), OWN) ? [g.x, g.y] : null });
+  if (OWN === PLAYER) pushMsg(state, i ? 'Another pack camel is ready to work.' : 'Your first pack camel is ready to work. Workplaces without a road can leave their goods to it.', 'good');
+}
+function stepYard(state, b, dt) { OWN = b.owner; for (const c of b.camels) if (c.wait > 0) { c.wait -= dt; c.anim = 'idle'; } else stepCamel(state, c, b, dt); }
+// the heap most worth the walk: not one another camel is on its way to, and not for a handful of goods until they have lain there a while
+function pickHeap(state, c) {
+  const taken = new Set(); let best = null, bd = 1e9;
+  for (const y of state.buildings.values()) if (y.type === 'camelyard' && y.owner === OWN && y.camels) for (const o of y.camels) if (o !== c && o.job) taken.add(o.job);
+  for (const w of state.buildings.values()) {
+    if (w.owner !== OWN || !w.camp || taken.has(w.id)) continue;
+    const n = heapLoads(w); if (!(n >= CAMELS.from || w.pile && state.time - w.pile.at >= CAMELS.patience || wants(state, w))) continue;
+    const d = hypot(w.camp.x - c.x, w.camp.y - c.y) - 7 * Math.min(n, CAMELS.loads);
+    if (d < bd) { bd = d; best = w; }
+  }
+  return best;
+}
+function packed(state, b, c) { // off to work? Without a trainer they stay in the yard
+  const w = b.worker ? pickHeap(state, c) : null; c.job = w?.id || 0;
+  if (w) setSt(c, wants(state, w) ? 'fetch' : 'go');
+  return !!w;
+}
+function drop(c) { c.job = 0; setSt(c, 'back'); }
+// The lane inside the yard: from the stall straight ahead, across in front of the stalls, out between the gate posts.
+const lane = (b, c) => [{ x: CAMEL_STALLS[c.n % CAMEL_STALLS.length].x, y: -0.02 }, { x: GATE.x, y: 0.1 }].map((p) => workSpot(b, { h: 0, dir: 0, ...p }));
+function leaveStall(c, b, dt) {
+  const way = lane(b, c);
+  while (c.inside && (c.out || 0) < way.length) { const p = way[c.out || 0]; if (!stepStraight(c, dt, p.x, p.y)) return false; c.out = (c.out || 0) + 1; }
+  if (!leave(c, dt)) return false;
+  c.out = 0; return true;
+}
+function stepCamel(state, c, b, dt) {
+  const w = c.job ? state.buildings.get(c.job) : null;
+  c.t += dt;
+  switch (c.st) {
+    case 'fetch': { // a workshop's wood, hides or grain
+      const cfg = w?.camp && jobOf(w); if (!cfg?.in) { drop(c); return; }
+      if (!leaveStall(c, b, dt)) return;
+      if (!goType(state, c, dt, cfg.src, null)) { if (c.fails > 2) { c.fails = 0; drop(c); } return; }
+      const have = Math.floor(stock(state, cfg.in)), n = Math.min(cfg.batch * CAMELS.loads, have - have % cfg.inPer);
+      if (n >= cfg.inPer) { if (OWN === PLAYER) state.res[cfg.in] -= n; else AIOF(state).res[aiKey(cfg.in)] -= n; c.carrying = cfg.in; c.load = n; c.full = Math.max(1, Math.min(3, Math.round(n / cfg.batch))); }
+      else if (!w.pile) { drop(c); return; }
+      setSt(c, 'go'); return;
+    }
+    case 'go':
+      if (!leaveStall(c, b, dt)) return;
+      if (!w?.camp || !w.pile && !c.load) { // the workplace is gone: what it carries goes back to the store
+        if (c.load) { c.job = 0; c.dest = c.carrying === 'dates' ? 'granary' : 'stockpile'; setSt(c, 'haul'); } else drop(c);
+        return;
+      }
+      if (travel(state, c, dt, w.camp.tile[0], w.camp.tile[1]) !== 1) { if (c.fails > 2 && !c.load) { c.fails = 0; drop(c); } return; }
+      c.dir = w.camp.dir; setSt(c, 'load'); return;
+    case 'load': {
+      c.anim = 'idle'; if (c.t < 2) return;
+      if (c.load && w) { w.feed = { res: c.carrying, n: (w.feed?.res === c.carrying ? w.feed.n : 0) + c.load }; c.load = 0; c.carrying = null; if (w.pile) { c.t = .8; return; } }
+      if (!w?.pile) { drop(c); return; }
+      const p = w.pile, n = Math.min(p.n, CAMELS.loads * oneLoad(w, p.res)), cfg = jobOf(w);
+      c.job = 0; c.carrying = p.res; c.load = n; c.full = Math.max(1, Math.min(3, Math.round(n / oneLoad(w, p.res)))); c.dest = cfg.hides?.out === p.res ? cfg.hides.dest : cfg.dest;
+      p.n -= n; if (p.n > 1e-6) p.at = state.time; else w.pile = null;
+      setSt(c, 'haul'); return;
+    }
+    case 'haul': haul(state, c, dt, c.dest, 'back', null); if (c.st === 'back') packed(state, b, c); return;
+    case 'back': { // home, unless there is work on the way
+      if (!c.entering && c.t >= CAMELS.rest) { c.t = 0; if (packed(state, b, c)) return; }
+      const s = workSpot(b, CAMEL_STALLS[c.n % CAMEL_STALLS.length]);
+      if (!c.entering) {
+        const g = workSpot(b, GATE), t = c.t, open = tileCost(state, Math.floor(g.x), Math.floor(g.y), OWN);
+        if (travel(state, c, dt, open ? Math.floor(g.x) : b.x, open ? Math.floor(g.y) : b.y, open ? undefined : { building: b }) !== 1) { c.t = t; return; }
+        c.entering = true; c.door = [c.x, c.y];
+      }
+      const way = lane(b, c).reverse(), k = c.out || 0;
+      if (k < way.length) { c.floorH = 0; if (stepStraight(c, dt, way[k].x, way[k].y)) c.out = k + 1; return; }
+      const there = stepStraight(c, dt, s.x, s.y); c.floorH = hypot(s.x - c.x, s.y - c.y) < 1.4 ? s.h : 0;
+      if (there) { c.entering = false; c.out = 0; c.inside = b.id; c.dir = s.dir; setSt(c, 'rest'); }
+      return;
+    }
+    default: c.anim = 'idle'; if (c.t >= CAMELS.rest) { c.t = 0; packed(state, b, c); }
+  }
 }
 
 function deposit(state, u, n = u.load || 0) {
@@ -404,15 +545,16 @@ function pickTree(state, u, b) {
 function goatLoad(state, u, b, cfg) {
   const h = cfg.hides; let tannery = false;
   if (h) for (const o of state.buildings.values()) if (o.owner === b.owner && o.type === 'tannery') { tannery = true; break; }
-  if (tannery && !(b.stow && b.wagon)) b.trips = (b.trips || 0) + 1;
+  const begun = b.wagon ? b.stow : b.camp ? b.pile : null; // the wagon and the heap take one kind of goods at a time
+  if (tannery && !begun) b.trips = (b.trips || 0) + 1;
   const room = tannery && (OWN !== PLAYER || storeUsed(state, h.dest) + h.amount <= storeCap(state, h.dest));
-  const good = b.stow && b.wagon ? (b.stow.res === h?.out ? h : cfg) : room && b.trips % h.every === 0 ? h : cfg; // a wagon takes one kind of goods
+  const good = begun ? (begun.res === h?.out ? h : cfg) : room && b.trips % h.every === 0 ? h : cfg;
   u.carrying = good.out; u.load = good.amount;
 }
 function stepGatherer(state, u, b, dt) {
   const cfg = ECO[b.type];
   if (u.st === 'haul') { haul(state, u, dt, cfg.hides && u.carrying === cfg.hides.out ? cfg.hides.dest : cfg.dest, u.cart ? 'park' : 'start', b); return; }
-  if (stepWagon(state, u, b, dt, cfg)) return;
+  if (stepWagon(state, u, b, dt, cfg) || stepHeap(state, u, b, dt)) return;
   if (b.type === 'woodcutter') {
     const { terrain, trees } = state.map;
     if (u.st === 'work') {
@@ -555,7 +697,10 @@ function stepProcessor(state, u, b, dt) {
   if (u.st === 'bring' || u.st === 'work') cfg = PRODUCTS[b.type]?.[u.making] || ECO[b.type]; // a change of orders waits until the wood in hand is used up
   else if (PRODUCTS[b.type] && u.st !== 'haul' && (b.make || u.making)) u.making = cfg.out;
   switch (u.st) {
-    case 'haul': if (takeWagon(state, u, dt, b)) haul(state, u, dt, cfg.dest, 'start', b); return;
+    case 'heap': stepHeap(state, u, b, dt); return;
+    case 'haul':
+      if (!u.cart && !u.path && !u.arrived && heapFor(state, u, b)) { setSt(u, 'heap'); return; }
+      if (takeWagon(state, u, dt, b)) haul(state, u, dt, cfg.dest, 'start', b); return;
     case 'bring':
       if (!parked(state, u, dt, b)) return;
       if (goWork(state, u, dt, b)) { u.carrying = null; setSt(u, 'work'); }
@@ -568,6 +713,11 @@ function stepProcessor(state, u, b, dt) {
       return;
     default: { // 'start': fetch input from storage
       if (u.cart && !b.wagon) u.cart = 0;
+      if (!u.cart && b.feed?.n >= cfg.inPer && b.feed.res === cfg.in) { // a camel has brought it to the wall
+        if (!goJob(state, u, dt, b)) return;
+        const n = Math.min(cfg.batch, b.feed.n - b.feed.n % cfg.inPer); b.feed.n -= n; if (!(b.feed.n > 0)) b.feed = null;
+        u.carrying = cfg.in; u.load = n; setSt(u, 'bring'); return;
+      }
       if (!goType(state, u, dt, cfg.src, b)) return;
       const have = Math.floor(stock(state, cfg.in));
       const n = Math.min(cfg.batch * (u.cart ? wagonLoads(cfg) : 1), have - (have % cfg.inPer));
@@ -894,7 +1044,7 @@ export function stepEconomy(state, dt) {
   state.irrT = (state.irrT || 0) - dt;
   state.flowTime = (state.flowTime || 0) + dt;
   if (state.irrT < 1e-8) {
-    state.irrT = 1; updateIrrigation(state); updateWater(state, state.flowTime); updateWagons(state);
+    state.irrT = 1; updateIrrigation(state); updateWater(state, state.flowTime); updateWagons(state); updateHeaps(state);
     state.flowTime = 0; regrowPalms(state);
   }
   for (const o of H) asHuman(state, o, () => { if (!(state.pop.idle >= 0)) state.pop.idle = 0; OWN = PLAYER; staffing(state); });
@@ -908,6 +1058,9 @@ export function stepEconomy(state, dt) {
     if (u.kind !== 'peasant') continue;
     if (u.owner !== PLAYER && isHuman(state, u.owner)) asHuman(state, u.owner, () => stepPeasant(state, u, dt, arriving)); else stepPeasant(state, u, dt, arriving);
   }
+  for (const b of state.buildings.values()) if (b.type === 'camelyard' && b.camels) {
+    if (b.owner !== PLAYER && isHuman(state, b.owner)) asHuman(state, b.owner, () => stepYard(state, b, dt)); else stepYard(state, b, dt);
+  }
   growFields(state, dt);
   for (const o of H) asHuman(state, o, () => stepTown(state, dt, arriving[o] || 0));
   OWN = PLAYER;
@@ -920,7 +1073,7 @@ function stepPeasant(state, u, dt, arriving) {
     const b = u.job ? state.buildings.get(u.job) : null;
     if (b && b.worker === u.id && fleeCheck(state, u, b, dt)) return;
     if (!b || b.worker !== u.id) { layOff(state, u); return; }
-    if (GATHER.has(b.type)) stepGatherer(state, u, b, dt); else if (b.type === 'chaikhana') stepChaikhana(state, u, b, dt); else stepProcessor(state, u, b, dt);
+    if (GATHER.has(b.type)) stepGatherer(state, u, b, dt); else if (b.type === 'chaikhana') stepChaikhana(state, u, b, dt); else if (b.type === 'camelyard') stepTrainer(state, u, b, dt); else stepProcessor(state, u, b, dt);
 }
 function stepTown(state, dt, arriving) { // one player's household: people, popularity, the month's accounts
   const eco = state.eco; OWN = PLAYER;

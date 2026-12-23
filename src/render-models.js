@@ -115,10 +115,6 @@ const builders = {
   },
   stockpile(t) {
     const p = [box(C.sandD, 1.84, 0.06, 1.84, 0, 0, 0)];
-    for (let i = 0; i < 4; i++) p.push(cyl(C.wood, 0.09, 0.09, 0.8, -0.5, 0.06, -0.62 + i * 0.2, 6, [0, 0, Math.PI / 2]));
-    for (let i = 0; i < 3; i++) p.push(cyl(C.woodD, 0.09, 0.09, 0.8, -0.5, 0.22, -0.52 + i * 0.2, 6, [0, 0, Math.PI / 2]));
-    p.push(box(C.stone, 0.4, 0.26, 0.3, 0.45, 0.06, -0.5), box(C.stoneD, 0.3, 0.2, 0.3, 0.5, 0.32, -0.5), box(C.stone, 0.3, 0.22, 0.36, 0.1, 0.06, -0.3));
-    p.push(box(C.wood, 0.34, 0.3, 0.34, -0.5, 0.06, 0.5), box(C.woodD, 0.3, 0.26, 0.3, -0.12, 0.06, 0.55), box(C.cloth, 0.36, 0.2, 0.26, 0.5, 0.06, 0.45));
     for (const [x, z] of [[-0.88, -0.88], [0.88, -0.88], [-0.88, 0.88], [0.88, 0.88]]) p.push(box(C.woodD, 0.08, 0.36, 0.08, x, 0, z));
     p.push(box(t, 0.22, 0.14, 0.03, 0.88, 0.36, 0.84));
     return p;
@@ -141,7 +137,7 @@ const builders = {
   granary(t) {
     const p = [cyl(C.white, 0.6, 0.66, 0.95, -0.2, 0, -0.15, 10), cone(C.thatch, 0.78, 0.6, -0.2, 0.95, -0.15, 10),
       cyl(C.white, 0.34, 0.38, 0.6, 0.55, 0, 0.5, 8), cone(C.thatch, 0.46, 0.4, 0.55, 0.6, 0.5, 8),
-      box(C.dark, 0.2, 0.36, 0.03, -0.2, 0, 0.5), box(C.cloth, 0.3, 0.18, 0.2, 0.5, 0, -0.55), box(C.cloth, 0.24, 0.16, 0.2, 0.62, 0.0, -0.3)];
+      box(C.dark, 0.2, 0.36, 0.03, -0.2, 0, 0.5)];
     p.push(box(t, 0.3, 0.1, 0.03, -0.2, 0.42, 0.52));
     return p;
   },
@@ -222,6 +218,11 @@ const builders = {
     p.push({ g: new THREE.TorusGeometry(0.2, 0.02, 4, 8, Math.PI), c: C.woodD, p: [-0.6, 0.3, 0.55], r: [0, 0, -Math.PI / 2] });
     return p;
   },
+  camelyard(t) {
+    const p = [box(C.mud, 0.1, 0.4, 2.8, -1.4, 0, 0), box(C.mud, 2.8, 1.1, 0.1, 0, 0, -1.4), box(C.mud, 1.6, 0.3, 0.1, -0.6, 0, 1.4), box(C.mud, 1, 2, 1.4, 0.95, 0, -0.7), box(C.thatch, 1.9, 0.06, 1.5, -0.5, 1.25, -0.7)];
+    for (const x of [-1.3, -0.45, 0.4]) p.push(cyl(C.woodD, 0.04, 0.04, 1.25, x, 0, 0));
+    return p;
+  },
   tannery(t) {
     const p = []; shed(p, C.mud, C.woodD, -0.3, -0.3, t);
     for (const [x, z, c] of [[0.45, 0.3, 0x7a4a26], [0.45, 0.72, 0x5a3a1c], [0.02, 0.72, 0x9c6235]]) p.push(cyl(C.stoneD, 0.18, 0.18, 0.12, x, 0, z, 12), cyl(c, 0.14, 0.14, 0.02, x, 0.11, z, 12));
@@ -264,10 +265,6 @@ const builders = {
     const p = [box(0xb7a271, 2.8, 0.03, 2.8, 0, 0, 0)];
     for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; p.push(box(C.woodD, 0.06, 0.32, 0.06, Math.cos(a) * 1.3, 0, Math.sin(a) * 1.3)); }
     for (const [x, z, r] of [[1.3, 0, Math.PI / 2], [-1.3, 0, Math.PI / 2], [0, 1.3, 0], [0, -1.3, 0]]) p.push(box(C.wood, 1.8, 0.04, 0.04, x, 0.24, z, [0, r, 0]));
-    for (const [x, z, a, c] of [[-0.4, -0.3, 0.4, C.white], [0.3, 0.2, 2.2, 0x3a2a20], [0.5, -0.5, 1.2, C.white], [-0.3, 0.6, 3.6, 0x8a6a4a]]) {
-      p.push(box(c, 0.32, 0.16, 0.14, x, 0.16, z, [0, a, 0]), box(c, 0.1, 0.12, 0.1, x + Math.cos(a) * 0.2, 0.28, z - Math.sin(a) * 0.2, [0, a, 0]));
-      for (const s of [-1, 1]) for (const f of [-1, 1]) p.push(box(C.dark, 0.03, 0.16, 0.03, x + Math.cos(a) * 0.1 * f + Math.sin(a) * 0.05 * s, 0, z - Math.sin(a) * 0.1 * f + Math.cos(a) * 0.05 * s));
-    }
     p.push(box(C.mud, 0.7, 0.45, 0.5, 0.8, 0, 0.85), box(C.thatch, 0.8, 0.06, 0.6, 0.8, 0.45, 0.85, [0.2, 0, 0]), box(t, 0.2, 0.1, 0.02, 0.8, 0.3, 1.11));
     return p;
   },

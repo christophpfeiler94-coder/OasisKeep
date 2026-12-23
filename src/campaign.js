@@ -23,7 +23,7 @@ const ARMS = ['barracks', 'armoury', 'fletcher', 'spearmaker'];
 const LATE = ['ironmine', 'blacksmith', 'goatfarm', 'tannery', 'fishinghut', 'bathhouse', 'mercpost'];
 // what each battle adds to the one before it, so something new turns up every time (battle VII has everything)
 const NEW2 = ['goatfarm', 'tannery', 'greatgate', 'pitch', 'killingpit'];
-const NEW3 = ['fishinghut', 'mercpost', 'canal', 'bridge', 'garden'];
+const NEW3 = ['camelyard', 'fishinghut', 'mercpost', 'canal', 'bridge', 'garden'];
 const NEW4 = ['ironmine', 'blacksmith', 'siegeworks', 'bastion', 'trebuchet', 'dungeon'];
 const NEW5 = ['stables', 'observatory', 'bathhouse', 'bazaar'];
 const NEW6 = ['university', 'cathedral', 'kalyan', 'shahizinda', 'ark'];

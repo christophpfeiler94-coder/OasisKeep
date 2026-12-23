@@ -31,7 +31,7 @@ import {
   buildMenu, menuPlace, costEntries, affordable, missing, fmtTime, countWorkers, mood, canDemolish, unitSummary, requirementText,
   TAX_LABELS, RATION_LABELS, SPEEDS, isSoldier,
 } from './ui-logic.js';
-import { fillKeys } from './keys.js';
+import { fillKeys, keyName } from './keys.js';
 import { statCard, blowText, armourText } from './ui-warfare.js';
 import ICONS from '../assets/icons/buildings.js';
 import RESEARCH_ART from '../assets/icons/research.js'; // painted pictures of the studies
@@ -222,6 +222,10 @@ export function createUI(app) {
       b.onclick = () => { sub[c.id] = g.id; renderTabs(); renderItems(); };
       b.onmouseenter = () => info(g.label); b.onmouseleave = () => info(); sb.appendChild(b);
     }
+    if (c.groups) { // steps down the list, as its key does
+      const b = el('button', 'subkey', `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3.5l4 4 4-4"/></svg><kbd data-key="subtab">${keyName('subtab')}</kbd>`);
+      b.dataset.ktitle = 'Next group ({subtab})'; b.title = fillKeys(b.dataset.ktitle); b.setAttribute('aria-label', 'Next group'); b.onclick = () => cycleSub(1); sb.appendChild(b);
+    }
     syncMode();
   }
   function renderItems() {
@@ -256,6 +260,13 @@ export function createUI(app) {
   }
   function cycleTab(dir) {
     const i = menu.findIndex((c) => c.id === tab); tab = menu[(i + dir + menu.length) % menu.length].id; renderTabs(); renderItems();
+  }
+  // down the medallions at the left of the parchment (Caps); a tab without any hands on to the next one that has them
+  function cycleSub(dir) {
+    let c = catOf(tab);
+    if (c.groups) { const i = c.groups.indexOf(groupOf(c)), n = c.groups.length; sub[c.id] = c.groups[(i + dir + n) % n].id; }
+    else { let i = menu.indexOf(c); do i = (i + dir + menu.length) % menu.length; while (!menu[i].groups && menu[i] !== c); tab = menu[i].id; }
+    renderTabs(); renderItems();
   }
   function updateItems() {
     const res = S().res;
@@ -639,6 +650,8 @@ export function createUI(app) {
       if (own && TREB_MOUNTS[b.type] && !declined('buildings', 'trebuchet')) refreshers.push(upgradeSection(p, b));
       if (own && b.type === 'watchtower') p.appendChild(el('p', '', 'Select archers and right-click this watchtower to post them on the balcony (+4 range).'));
       if (own && b.type === 'chaikhana') { const cs = el('p'); p.appendChild(cs); refreshers.push(() => { const s = S(), cur = s.buildings.get(b.id); if (!cur) return; const t = eco.teaInfo(s); cs.innerHTML = `Tea in the urns: <b class="num">${Math.floor(cur.tea || 0)}</b> / ${eco.ECO.chaikhana.cap}<br>Your chaikhanas serve <b class="num">${t.served}</b> of ${s.pop.total || 0} people (${Math.round(t.cover * 100)}%): <b class="num">+${t.value}</b> popularity a month.`; }); }
+      if (own && b.type === 'camelyard') { const cs = el('p'); p.appendChild(cs); refreshers.push(() => { const s = S(), cur = s.buildings.get(b.id); if (!cur) return; const n = cur.camels?.length || 0, out = (cur.camels || []).filter((c) => !c.inside).length, most = eco.CAMELS.most; let wait = 0; for (const o of s.buildings.values()) if (o.owner === cur.owner && o.pile?.n > 0) wait++;
+        cs.innerHTML = `Pack camels: <b class="num">${n}</b> / ${most}` + (out ? `, <b class="num">${out}</b> on the way` : '') + (n < most ? `<br>In training: <b class="num">${Math.round(Math.min(1, (cur.train || 0) / eco.CAMELS.train) * 100)}%</b>` : '') + `<br>Workplaces with goods to fetch: <b class="num">${wait}</b>`; }); }
       if (own && BUILDINGS[b.type].fields) { const cs = el('p'); p.appendChild(cs); const what = { datefarm: 'palms heavy with ripe dates', wheatfarm: 'fields of ripe wheat', teafarm: 'tea rows ready to pluck' }[b.type] || 'fields ripe'; refreshers.push(() => { const cur = S().buildings.get(b.id); if (!cur || !cur.fields) return; const r = cur.fields.filter((f) => f.g >= 1).length; cs.innerHTML = `<b class="num">${r}</b> / ${cur.fields.length} ${what}`; }); }
       if (b.type === 'canal') { const cs = el('p'); p.appendChild(cs); refreshers.push(() => { const cur = S().buildings.get(b.id); if (cur) cs.innerHTML = '<b>' + canalStatus(cur) + '</b>'; }); }
       if (!own) p.appendChild(el('p', '', 'Select your soldiers and right-click this building to attack it.'));
@@ -1031,5 +1044,5 @@ export function createUI(app) {
     for (let i = 0; i < events.length; i++) { const e = events[i]; if (e.type === 'wave') banner(e.owner && S().lords.length > 2 ? `${lordName(S(), e.owner)} is on the march` : e.number ? `Enemy attack ${e.number} is on the march` : 'The enemy is on the march'); else if (e.type === 'story') banner(e.text); }
   }
   renderTabs(); renderItems();
-  return { atlas, update, reset, toast, banner, handleEvents, selectionChanged, buildHotkey, selectTab, cycleTab, modeChanged: () => { syncMode(true); renderCombat(); renderRecruit(); }, setHint, showStart, showEnd, hideTip, storeTip, setFps(t) { $('fps').textContent = t; } };
+  return { atlas, update, reset, toast, banner, handleEvents, selectionChanged, buildHotkey, selectTab, cycleTab, cycleSub, modeChanged: () => { syncMode(true); renderCombat(); renderRecruit(); }, setHint, showStart, showEnd, hideTip, storeTip, setFps(t) { $('fps').textContent = t; } };
 }

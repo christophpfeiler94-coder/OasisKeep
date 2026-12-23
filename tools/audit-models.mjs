@@ -184,7 +184,7 @@ try{
       // complete catalogue can be larger than an integrated GPU's budget.
       const m=subjects.get(name);
       for(const geo of [m.geo,m.lo,m.mid])geo?.dispose();
-      for(const mat of [m.mat,m.distant]){
+      for(const mat of [m.mat,m.distant].flat()){
         mat?.map?.dispose();mat?.normalMap?.dispose();mat?.dispose();
       }
     };

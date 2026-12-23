@@ -1,13 +1,12 @@
 import * as THREE from 'three';
 import { PLAYER } from './defs.js';
 import { crafted } from './crafted.js';
-import { cityWalks, construction, frontage, camelLeg, henStep, circlePlace, CIRCLE } from './street-life.js';
+import { cityWalks, construction, frontage, henStep, circlePlace, CIRCLE } from './street-life.js';
 import { samplePose, still } from './motion.js';
 import { incline } from './render-poses.js';
 import { tileHash } from './core.js';
-import { getProp, wantUnit } from './render-assets.js';
+import { wantUnit } from './render-assets.js';
 import { herd, herdPose, coats, yard } from './herd.js';
-import { caravanCamel, skinCamel } from './caravan-camel.js';
 
 const TAU=Math.PI*2;
 const {sin,cos}=Math;
@@ -15,8 +14,6 @@ const HEIGHT={boy:.46,girl:.45}; // render-assets.js UNIT_SPECS
 export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
   const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.83});
   const pools=new Map(), people=cityWalks(), key={}, bird={}, place={};
-  const camelPool=[];
-  let camelGeo,camelCount=0;
   let s,clock,range,low,shown;
   const volume=new THREE.Frustum(), vp=new THREE.Matrix4(), bounds=new THREE.Sphere(), eye=new THREE.Vector3();
   function visible(x,y,z,far=1,r=1.5) {
@@ -56,13 +53,13 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
   }
   function person(o,p,role,i) {
     const {x,y:z,walk,dir,stride}=p;
-    if (!visible(x,.4,z,role==='merchant'?1.5:1)) return;
+    if (!visible(x,.4,z,1)) return;
     if (role==='child' && child(o,p,i)) return;
     const kid=role==='child', builder=role==='builder';
     const model=builder?uModel.engineer||uModel.peasant:uModel.peasant;
     if (!model) return;
     const phase=tileHash(i,o);
-    const scale=kid ? .74:builder?1.17:role==='merchant'?1.22:1.04+.15*phase;
+    const scale=kid ? .74:builder?1.17:1.04+.15*phase;
     const gait=p.gait??(walk?1:0);
     const seq=builder?model.sets['bang@hammer']||model.work:
       kid && p.kick?model.sets.lift||model.work:gait>.02?model.walk:null;
@@ -76,41 +73,6 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
     drawKey(model,key,s.team[o]===s.team[PLAYER]?0:1,x,height(x,z)+(p.rise||0),z,dir,scale,twist,
       p.kick||0,builder?-.10:-.018,0,0,.005*sin(clock*1.7+i));
     shown.people++;
-  }
-  function camel(o,p,id) {
-    const {x,y:z,dir}=p, walk=p.gait??+p.walk;
-    if (!visible(x,.5,z,1.55)) return;
-    shown.camels++;
-    const scale=1.17-.045*(id%2), h=height(x,z);
-    if (!visible(x,.5,z,.74)) { part('packFar',x,h,z,dir,scale); return; }
-    const c=cos(dir), sn=sin(dir), phase=(p.stride/(.46*scale)+id*.29)%1;
-    const model=getProp('caravanCamel');
-    if (model && !low) {
-      camelGeo ??= skinCamel(model.geo);
-      if (camelCount===camelPool.length) {
-        const animal=caravanCamel(camelGeo,model.mat);
-        scene.add(animal.mesh);
-        camelPool.push(animal);
-      }
-      const {mesh,pose}=camelPool[camelCount++];
-      mesh.visible=true;
-      mesh.position.set(x,h,z);
-      mesh.rotation.y=-dir;
-      mesh.scale.setScalar(scale);
-      pose(phase,walk,clock,id);
-      return;
-    }
-    const bob=walk*.011*sin(2*TAU*phase)+(1-walk)*.003*sin(clock*2.7+id);
-    const X=(x0,z0=0)=>x+(c*x0-sn*z0)*scale, Z=(x0,z0=0)=>z+(sn*x0+c*z0)*scale;
-    part('pack',x,h+bob*scale,z,dir,scale,0,walk*.038*sin(phase*TAU));
-    part('camelNeck',X(.216),h+(.49+bob)*scale,Z(.216),dir,scale,walk*.062*sin(phase*TAU)+(1-walk)*(.06*sin(clock*1.5+id)-.12));
-    for (const side of [-1,1]) for (const back of [false,true]) {
-      const u=back?-.202:.185,v=side*.073,H=.411+bob;
-      const leg=camelLeg(phase+(side===1 ? .5:0),back,walk>.4,H);
-      part(back?'haunch':'shoulder',X(u,v),h+H*scale,Z(u,v),dir,scale,leg.hip);
-      part('shin',X(u+leg.kneeX,v),h+leg.kneeY*scale,Z(u+leg.kneeX,v),dir,scale,leg.shin);
-      part('hoof',X(u+leg.x,v),h+leg.lift*scale,Z(u+leg.x,v),dir,scale);
-    }
   }
   function birds(b,t) {
     if (low) return;
@@ -151,7 +113,7 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
     const d=.28+1.44*(phase<1?f:1-f),x=b.x+b.dx*d,z=b.y+b.dy*d;
     part('ball',x,height(x,z)+.1+.65*4*f*(1-f),z,a,.75,-t*8);
   }
-  const draw={person,camel,birds,hen,play};
+  const draw={person,birds,hen,play};
   function builders(state,records) {
     for (const r of records.values()) {
       const b=r.b;
@@ -171,17 +133,14 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
       }
     }
   }
-  // The dairy goats. Until their models are in, and if they never come, the farm keeps the ones it was built with.
+  // The farm's goats, at the places in herd.js; the farm itself has none.
   const spot=new THREE.Vector3(), ahead=new THREE.Vector3();
   function goats(records) {
     for (const r of records.values()) {
       if (r.b.type!=='goatfarm' || !r.mesh) continue;
-      const old=r.pen??=r.parts.find(p=>p.sp.node==='herd');
-      if (!old) continue;
       if (!uModel.nanny || !uModel.billy) { wantUnit('nanny'); wantUnit('billy'); continue; }
-      if (!r.flock) { r.flock=true; for (const p of r.parts) if (p===old || p.sp.motion==='graze') p.m.visible=false; }
       if (construction(r.b,s.time)<1) continue;
-      const base=old.m, time=s.time+tileHash(r.b.x,r.b.y)*12;
+      const base=r.mesh, time=s.time+tileHash(r.b.x,r.b.y)*12;
       base.updateWorldMatrix(true,false);
       for (let i=0;i<herd.length;i++) {
         const g=herd[i], [kind,coat]=coats[i];
@@ -215,8 +174,7 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
     vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     volume.setFromProjectionMatrix(vp,camera.coordinateSystem);
     eye.copy(camera.position); range=(low?16:31)*lod;
-    shown={people:0,children:0,builders:0,camels:0,goats:0};
-    camelCount=0;
+    shown={people:0,children:0,builders:0,goats:0};
     for (const p of pools.values()) p.begin();
     people.frame(s,dt,day,low?1:3,draw);
     builders(state,records);
@@ -224,13 +182,12 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
   }
   function end() {
     for (const p of pools.values()) { p.end(); p.mesh.visible=!!p.n; }
-    for (let i=camelCount;i<camelPool.length;i++) camelPool[i].mesh.visible=false;
   }
   function smith(x,h,z,dir,r) {
     const cycle=Math.floor(clock/.9+r.phase*.13+.48);
     if (cycle!==r.hammer && visible(x,h,z,.83)) FX.sparks(x+.24*cos(dir),h+.32,z+.24*sin(dir),6);
     r.hammer=cycle;
   }
-  return {begin,end,smith,circle,caravan:o=>people.caravan(o),clear:()=>people.clear(),
-    get activity(){return shown;}, get meshes(){return [...[...pools.values()].map(p=>p.mesh),...camelPool.map(c=>c.mesh)];} };
+  return {begin,end,smith,circle,clear:()=>people.clear(),
+    get activity(){return shown;}, get meshes(){return [...pools.values()].map(p=>p.mesh);} };
 }
