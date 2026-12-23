@@ -152,6 +152,7 @@ function frameWeapons(kind, name, R, L, c, wpn) {
     const g = R.p.clone().lerp(R.f, 0.85).addScaledVector(R.z, 0.018);
     let up = R.x.clone(); // blade leaves the fist on the thumb side
     if (!/^attack/.test(name)) up.addScaledVector(R.y, 0.35); // relaxed: tip drops a little toward the fingers
+    if (name === 'idle') { up.normalize(); up.x -= .5; up.y -= .42; } // at rest it hangs lower and swings out, so that the guard clears the pouch at his hip. Not on the march: gait.js lifts low gear piece by piece
     const tm = wpn && tripoMesh(wpn, c.steel);
     for (const p of tm ? [tm] : sword(c)) out.push(place(p, g, up, R.y.clone().negate()));
     const sc = L.p.clone().lerp(L.a, 0.35).addScaledVector(L.z, -0.05); // strapped to the outside of the forearm
