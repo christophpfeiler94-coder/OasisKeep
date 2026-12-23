@@ -79,7 +79,8 @@ The tea farm and chaikhana receive UV repairs at load
 time. The atlas measurements in `src/repair-uv.js` are specific to those
 exports and should be checked when replacing their GLBs.
 
-The [observatory](docs/roof-art.md) uses separate UV charts for the facade,
+The [building review](docs/building-review.md) lists what to improve on every
+model, in order of importance. The [observatory](docs/roof-art.md) uses separate UV charts for the facade,
 roof and instruments. The [terrain and foliage notes](docs/terrain-art.md)
 cover the supplied grass tile, sky lighting, free material sources and the
 Blender build for the eight tree and shrub types. Each has three levels of
