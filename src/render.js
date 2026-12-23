@@ -53,7 +53,7 @@ import {
   buildingGeometry, unitGeometry, palmGeometry, rockGeometry, wallCoreGeometry, wallArmGeometry, palisadeCoreGeometry, palisadeArmGeometry,
   BUILDING_H, TOWER_TOP, WALL_TINT, TEAM,
 } from './render-models.js';
-import { loadModels, finishBuildings, getModel, getUnitModel, wantUnit, getProp, getCarry, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { loadModels, finishBuildings, getModel, getUnitModel, wantUnit, LIVING, getProp, getCarry, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
 import { graze } from './herd.js';
 import { SolarLight } from './atmosphere.js';
@@ -568,7 +568,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   // second-wave building models: syncBuildings swaps each gray box for its model on the next frame (rec.real)
   const machines=enginePool(scene,Inst);
   const setupUnits = () => { // Tripo characters: one instanced mesh per pose frame and owner, for every kind that has arrived
-    for (const kind in UNITS) {
+    for (const kind of [...Object.keys(UNITS), ...LIVING]) {
       const um = getUnitModel(kind); if (!um || uModel[kind]) continue;
       if(um.gear){uModel[kind]={gear:um.gear,n:[]};continue;}
       const fr = { sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, howdah: um.howdah || null, gaits: um.gaits || null, muzzle: um.muzzle || null, bulk: um.bulk, between: um.between || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], armour(um.mat[o]), 64, { cast: true, receive: true }));
@@ -892,7 +892,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const geo = md.lods?.[level]||md.geo;
       if(md.farMat)rec.mesh.material=(level===2?md.farMat:md.mat)[MI(rec.b.owner)];
       for(const {sp,m} of rec.parts){
-        if(sp.combinedFar)m.visible=level!==2;
+        if(sp.combinedFar)m.visible=level!==2&&!rec.flock;
         if(sp.lods)m.geometry=sp.lods[level]||sp.geo;
         if(sp.farMat)m.material=(level===2?sp.farMat:sp.mat)[MI(rec.b.owner)];
         if(level===0)sp.refine?.();

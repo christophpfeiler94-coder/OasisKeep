@@ -203,6 +203,13 @@ const UNIT_SPECS = {
   // the march, a stroke on every second frame (render.js plays it on the simulation's own clock, DRUM.beat)
   drummer: { file: 'drummer', height: 0.64, authored: true },
   crossbowman: { file: 'crossbowman', height: 0.64, authored: true },
+  // Not soldiers: the goats of the dairy, drawn by render-life.js on the same pose frames (tools/living/). coat = the tint of a
+  // second animal from the same picture, in place of team colours
+  nanny: { file: 'nanny', height: 1, authored: true, coat: [.62, .47, .36] },
+  billy: { file: 'billy', height: 1, authored: true, coat: [1.75, 1.6, 1.5] },
+  // the children of the town: walk, run and a pass with the foot (kick0-7)
+  boy: { file: 'boy', height: 0.46, authored: true, tone: [1.3, 1.17, 1.0] },
+  girl: { file: 'girl', height: 0.45, authored: true, tone: [1.38, 1.27, 1.12] },
   // Meshy hakim (Chris rigged it): a field healer, no weapon; his heal is the charged spell cast (render plays it as his 'attack' set)
   // Tripo Sufi dervish (Claude rigged it in Blender with Mixamo bone names and four skirt bones; clips 'Walking' and 'Whirl'):
   // a carved staff planted beside him at rest and on the walk, raised in his right hand while he whirls (his heal, act = Whirl,
@@ -1133,9 +1140,10 @@ function prepareUnit(kind, gltf) {
   const walk = group('walk'), attack = group('attack'), work = group('work');
   // brighter than the buildings: small figures need contrast against the sand
   const base = new THREE.MeshLambertNodeMaterial({ map: mat.map || null, color: spec.static ? new THREE.Color(1.1, 1.08, 1.05) : new THREE.Color(1.35, 1.3, 1.25) });
+  if (spec.tone) base.color.multiply(new THREE.Color(...spec.tone));
   if (base.map) { base.map.colorSpace = THREE.SRGBColorSpace; base.map.anisotropy = ANISO; }
   // units stay without normal maps: on the small, decimated bodies they read as faceting, not detail
-  const enemy = base.clone(); if (base.map) teamSwap(enemy); if (spec.enemyTint) enemy.color.multiply(new THREE.Color(...spec.enemyTint)); // no blue cloth to swap: tint the whole engine
+  const enemy = base.clone(); if (spec.coat) enemy.color.multiply(new THREE.Color(...spec.coat)); else if (base.map) teamSwap(enemy); if (spec.enemyTint) enemy.color.multiply(new THREE.Color(...spec.enemyTint)); // no blue cloth to swap: tint the whole engine
   if (frames.idle && frames.idle.getAttribute('_wcol')) { weaponShader(base); weaponShader(enemy); }
   // every other <name><n> run is a job animation set (chop, mine, pick, harvest, craft, lift, carry ...)
   const sets = {};
@@ -1180,7 +1188,8 @@ export function modelStats(){
 let secondWave=Promise.resolve();
 // Units few battles see are not part of the start-up download. The renderer asks for them when a keep becomes the Ark Citadel,
 // (a barracks for the drummer), or when it first meets one on the map: kind -> the unit drawn if the file fails
-const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish', crossbowman: 'archer' };
+const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish', crossbowman: 'archer', nanny: null, billy: null, boy: null, girl: null };
+export const LIVING = ['nanny', 'billy', 'boy', 'girl'];
 const lateJobs = new Map(); let loadLate = null;
 export function wantUnit(kind) {
   if (!loadLate || units[kind] || !Object.hasOwn(LATE_UNITS, kind)) return lateJobs.get(kind);

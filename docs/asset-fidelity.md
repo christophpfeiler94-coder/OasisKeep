@@ -328,3 +328,16 @@ remain available. The fingers curl as a group around the staff.
   actual instance heading between whirl keys.
 - `npm run audit:models -- artifacts/riders --only=dervish,horsearcher,camelknight --views=front,back,rear,front-attack0,front-attack7,front-walk3,far`
   renders the poses using the same rotations as the game.
+
+## Goats and children
+
+The five goats of the dairy and the children in the streets are photographs turned into bodies: one studio picture each
+(ElevenLabs, Nano Banana), a Tripo H3.5 model with 4K colour, then `tools/living/`. `plain.mjs` unpacks the export and
+brings its colour to 2K, `reduce.py` welds the picture seams and takes 60,000 triangles down to 8,000 or 9,000.
+`goats.py` gives every vertex its place along the neck and bends that neck in three joints, so the animal is one skin with
+no hinge; the muzzle is solved to the height of the grass or of the water in the trough. `children.py` samples Tripo's own
+clips on a Mixamo skeleton: a stride of the walk, a stride of the run and a pass with the foot. `tools/immortal/pack.mjs`
+packs the frames. They are drawn on the soldiers' pose batches, with the same far level, by `src/render-life.js`, and stream
+in only when a farm or a child first comes into view; until then the farm keeps its older carved herd. `herdPose` in
+`src/herd.js` times the goats and keeps the drinker in step with the ripples. `tests/living.test.mjs` holds feet, muzzles,
+timing and file sizes to account.
