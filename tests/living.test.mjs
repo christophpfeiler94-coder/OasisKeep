@@ -1,28 +1,41 @@
 // The photographed goats and children: their files, their poses and the timing that moves them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile,stat } from 'node:fs/promises';
-import { NodeIO } from '@gltf-transform/core';
-import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { dequantize } from '@gltf-transform/functions';
+import { stat } from 'node:fs/promises';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { herd,herdPose,coats,yard,trough,drinkRate } from '../src/herd.js';
 import { chases } from '../src/street-life.js';
 
 await MeshoptDecoder.ready;
-const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.decoder':MeshoptDecoder});
+const TYPES={5120:Int8Array,5121:Uint8Array,5122:Int16Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array};
+// the positions of every frame in a packed GLB: compressed buffer views, whole-number coordinates, one node per mesh
+function readFrames(glb){
+  const n=glb.readUInt32LE(12),doc=JSON.parse(glb.subarray(20,20+n)),bin=glb.subarray(28+n),views=new Map(),out={};
+  const view=i=>{
+    if(!views.has(i)){
+      const v=doc.bufferViews[i],c=v.extensions.EXT_meshopt_compression,at=c.byteOffset??0,bytes=new Uint8Array(c.count*c.byteStride);
+      MeshoptDecoder.decodeGltfBuffer(bytes,c.count,c.byteStride,bin.subarray(at,at+c.byteLength),c.mode,c.filter);views.set(i,bytes);
+    }
+    return views.get(i);
+  };
+  for(const node of doc.nodes){
+    if(node.mesh===undefined)continue;
+    assert.ok(!node.children&&!node.rotation&&!node.matrix);
+    const mesh=doc.meshes[node.mesh],part=mesh.primitives[0],a=doc.accessors[part.attributes.POSITION],T=TYPES[a.componentType];
+    const bytes=view(a.bufferView),stride=doc.bufferViews[a.bufferView].byteStride??3*T.BYTES_PER_ELEMENT,most=a.normalized?2**(8*T.BYTES_PER_ELEMENT-(T.name[0]==='I'?1:0))-1:1,v=[];
+    for(let i=0;i<a.count;i++){
+      const e=new T(bytes.buffer,(a.byteOffset??0)+i*stride,3);
+      v.push([0,1,2].map(k=>e[k]/most*(node.scale?.[k]??1)+(node.translation?.[k]??0)));
+    }
+    out[mesh.name||node.name]={v,triangles:doc.accessors[part.indices].count/3};
+  }
+  return out;
+}
 const frames={},size={};
 for(const kind of ['nanny','billy','boy','girl']){
   const url=new URL('../assets/models/'+kind+'.js',import.meta.url);
   size[kind]=(await stat(url)).size;
-  const doc=await io.readBinary(Buffer.from((await import(url)).default,'base64'));await doc.transform(dequantize());
-  frames[kind]={};
-  for(const node of doc.getRoot().listNodes()){
-    const mesh=node.getMesh();if(!mesh)continue;
-    const p=mesh.listPrimitives()[0],m=node.getWorldMatrix(),a=p.getAttribute('POSITION'),v=[];
-    for(let i=0,e=[];i<a.getCount();i++){a.getElement(i,e);v.push([m[0]*e[0]+m[12],m[5]*e[1]+m[13],m[10]*e[2]+m[14]]);}
-    frames[kind][mesh.getName()||node.getName()]={v,triangles:p.getIndices().getCount()/3};
-  }
+  frames[kind]=readFrames(Buffer.from((await import(url)).default,'base64'));
 }
 const low=(f,at=()=>true)=>Math.min(...f.v.filter(at).map(p=>p[1]));
 
