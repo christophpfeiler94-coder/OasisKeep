@@ -18,6 +18,7 @@ import { enemySpawn, marchArmy, ensureMilReady, orderAttack, orderMove, lordMil,
 import { researchInfo, startResearch, arkInfo, upgradeKeep, hasArk } from './research.js';
 import { RESEARCH } from './defs.js';
 import { say } from './realm.js';
+import { setProduct } from './economy.js';
 
 // ---------- difficulty ----------
 // prod: production multiplier · first/step: army size for the first attack and growth per attack · cap: max army
@@ -79,7 +80,7 @@ export const MAKE = {
   market: { out: { gold: 0.35 } },   // trade
 };
 // what his workers make: the same buildings and work times as yours (economy.js ECO), divided by the difficulty's prod
-export const WORKED = ['woodcutter', 'quarry', 'ironmine', 'datefarm', 'wheatfarm', 'goatfarm', 'fishinghut', 'fletcher', 'spearmaker', 'blacksmith'];
+export const WORKED = ['woodcutter', 'quarry', 'ironmine', 'datefarm', 'wheatfarm', 'goatfarm', 'fishinghut', 'fletcher', 'spearmaker', 'blacksmith', 'tannery'];
 const UPKEEP = 0.02;                 // food per soldier per second
 const HEAD_TAX = 0.05;               // gold per peasant per second (x prod)
 const AI_RES = ['wood', 'stone', 'iron', 'food', 'gold', 'bows', 'spears', 'swords'];
@@ -115,6 +116,9 @@ export function buildPlan(ai, campaign=false) {
   if (ai.policy===5) orders.push(['blacksmith',1],['fletcher',1],['well',1],['hovel',3],['datefarm',2],['woodcutter',3],['university',1]);
   return [...PLAN.slice(0,8),['hovel',1],...orders,...PLAN.slice(8)];
 }
+// Crossbowmen (state.roster 2): a goat farm for the hides, a tannery for the coats, and his second fletcher turns to crossbows
+export const CROSSBOW_PLAN = [['goatfarm', 1], ['tannery', 1], ['fletcher', 2]];
+const crossbows = (state) => state.roster >= 2 && !state.mission && !declined('units', 'crossbowman');
 const SITE_R0 = 7, SITE_R1 = 24;     // search ring around the enemy keep
 
 // ---------- setup ----------
@@ -194,7 +198,8 @@ function clearAround(state, x, y, w, h) {
 }
 function build(state, ai) {
   ai.saveFor = null;
-  for (const [type, want] of buildPlan(ai,state.mission)) {
+  const plan = buildPlan(ai,state.mission);
+  for (const [type, want] of crossbows(state) ? [...plan.slice(0, -6), ...CROSSBOW_PLAN, ...plan.slice(-6)] : plan) {
     if (declined('buildings', type)) continue;
     if (count(state, ai, type) >= want) continue;
     if (ai.noSite && ai.noSite[type] > state.time) continue;  // looked for a site recently and found none
@@ -203,8 +208,12 @@ function build(state, ai) {
     const cost = BUILDINGS[type].cost;
     if (!affordable(ai.res, cost)) { ai.saveFor = type; return; }   // save up for it instead of skipping ahead
     const b = placeBuilding(state, type, at[0], at[1], ai.owner, { free: true });
-    if (b) { spend(ai.res, cost); ai.built++; }
+    if (b) { spend(ai.res, cost); ai.built++; if (type === 'fletcher' && crossbows(state) && count(state, ai, 'fletcher') > 1 && count(state, ai, 'tannery')) setProduct(state, b, 'crossbows'); }
     return;
+  }
+  if (crossbows(state) && count(state, ai, 'tannery') && count(state, ai, 'fletcher') > 1) { // one of his fletchers built earlier
+    let set = false, last = null; for (const b of state.buildings.values()) if (b.owner === ai.owner && b.type === 'fletcher') { last = b; if (b.make === 'crossbows') set = true; }
+    if (!set) setProduct(state, last, 'crossbows');
   }
   buildLate(state, ai);
 }
@@ -323,6 +332,7 @@ function recruitOne(state, ai, D) {
   // soldiers: a mix that counters the player's army, among what the weapon stock allows
   const w = counterWeights(state, ai.target, sight?.troops), options = [], likes = state.mission ? {} : traitOf(ai).w; for (const k in likes) if (w[k]) w[k] *= likes[k];
   if (drafted) for (const k of ['swordsman', 'archer', 'spearman', 'halberdier']) if (!declined('units', k) && affordable(res, UNITS[k].cost)) options.push([k, w[k]]);
+  if (drafted && crossbows(state) && affordable(res, UNITS.crossbowman.cost)) options.push(['crossbowman', w.crossbowman * (likes.archer || 1)]);
   // a drummer for every score of men, once there is a company to drum for
   if (drafted && state.roster && !state.mission && soldiersHome >= 8 && !declined('units', 'drummer') && affordable(res, { gold: UNITS.drummer.cost.gold + 30 })) {
     let n = 0; for (const id of home) if (state.units.get(id)?.kind === 'drummer') n++;
@@ -357,11 +367,11 @@ function recruitOne(state, ai, D) {
 
 // archers beat slow melee blobs, armoured swordsmen walk through arrows, cheap spearmen fill the ranks
 export function counterWeights(state, vs = PLAYER, observed=null) {
-  const n = { archer: 0, spearman: 0, swordsman: 0, halberdier: 0, immortal: 0, horsearcher: 0, camelknight: 0, warelephant: 0 }; let tot = 0;
+  const n = { archer: 0, crossbowman: 0, spearman: 0, swordsman: 0, halberdier: 0, immortal: 0, horsearcher: 0, camelknight: 0, warelephant: 0 }; let tot = 0;
   for (const u of observed || state.units.values()) if (u.owner === vs && n[u.kind] !== undefined) { const w = u.kind === 'warelephant' ? 4 : 1; n[u.kind] += w; tot += w; } // an elephant weighs like four men
-  if (!tot) return { swordsman: 0.3, archer: 0.35, spearman: 0.45, halberdier: 0.05, horsearcher: 0.25, camelknight: 0.25 };
-  const fa = n.archer / tot, fm = (n.spearman + n.swordsman + n.halberdier + n.immortal) / tot, fr = (n.horsearcher + n.camelknight + n.warelephant) / tot; // riders call for halberds
-  return { swordsman: 0.2 + 0.7 * fa, archer: 0.2 + 0.6 * fm + 0.3 * (n.halberdier / tot), spearman: 0.35 + 0.2 * (n.swordsman / tot), halberdier: 0.05 + 1.2 * fr,
+  if (!tot) return { swordsman: 0.3, archer: 0.35, crossbowman: 0.3, spearman: 0.45, halberdier: 0.05, horsearcher: 0.25, camelknight: 0.25 };
+  const fa = (n.archer + n.crossbowman) / tot, plate = (n.swordsman + n.halberdier + n.immortal + n.camelknight) / tot, fm = (n.spearman + n.swordsman + n.halberdier + n.immortal) / tot, fr = (n.horsearcher + n.camelknight + n.warelephant) / tot; // riders call for halberds
+  return { swordsman: 0.2 + 0.7 * fa, archer: 0.2 + 0.6 * fm + 0.3 * (n.halberdier / tot), crossbowman: 0.2 + 0.8 * plate, spearman: 0.35 + 0.2 * (n.swordsman / tot), halberdier: 0.05 + 1.2 * fr,
     horsearcher: 0.15 + 0.5 * fm, camelknight: 0.15 + 0.8 * fa };
 }
 

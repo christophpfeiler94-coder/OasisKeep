@@ -180,7 +180,7 @@ export const defensiveSite = b => !!b && (RAMPART(b) || b.type === 'keep') && b.
 function archersAt(state, b) {
   const out = [];
   for (const u of state.units.values()) {
-    if (u.owner === b.owner && u.kind === 'archer' && !u.routUntil && (u.wl || u.tw) &&
+    if (u.owner === b.owner && (u.kind === 'archer' || u.kind === 'crossbowman') && !u.routUntil && (u.wl || u.tw) &&
         rectDist(u.x, u.y, b) <= 3.5 && (u.volleyReady || 0) <= state.time) out.push(u);
   }
   return out;

@@ -20,6 +20,10 @@ export function swayRegions(position,regions){
   return out;
 }
 export const CLOTH={
+  armoury: [ // the flag on the square tower
+    { kind: 0, box: [6.3, 20.9, -6.9, 9.3, 23.1, -6.1], dir: [0, 0, 1], ramp: [0, 6.35, 9.15] }],
+  barracks: [ // the company's flag on the watch turret
+    { kind: 0, box: [10.45, 24.0, -10.9, 15.3, 27.4, -9.8], dir: [0, 0, 1], ramp: [0, 10.5, 15.2] }],
   stables: [ // the horse banner on its mast, the farrier's striped awning
     { kind: 0, box: [-13.09, 13, -6.3, -7.3, 17.8, -4.9], dir: [0, 0, 1], ramp: [0, -13.15, -7.55] },
     { kind: 2, box: [6.5, 3.4, 4.3, 13.2, 5.6, 9.8], dir: [0, 1, 0], ramp: [2, 9.7, 4.4], arch: true }],

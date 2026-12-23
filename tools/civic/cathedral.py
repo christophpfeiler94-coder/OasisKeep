@@ -1,7 +1,7 @@
 """The Cathedral (6x6): twin bell towers and a tiled portal under a rose window, arcaded aisles behind flying buttresses,
 transepts, a round choir, and over the crossing an arcaded drum with a turquoise dome. Kin to the Observatory. python3 cathedral.py"""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kit import *
+from kit import *; STYLE[0] = "dome_rose"
 random.seed(3); E_ = 29.4; F = 2.1; N0 = I
 R90 = lambda x, y, d: T(x, y, 0) @ rotz(d)
 # ------------------------------------------------------------- ground and terrace

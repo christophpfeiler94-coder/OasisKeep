@@ -8,6 +8,7 @@ const strikes = {
   halberdier:  { windup: 0.35, contact: 0, reach: 0.11 },
   immortal:    { windup: 0.30, contact: 0, reach: 0.10 },
   archer:      { windup: 0.45, contact: 5, reach: -0.025 },
+  crossbowman: { windup: 0.50, contact: 0, reach: -0.03, guard: 6, recover: 2.3 }, // he spends the wait spanning and loading, then aims
   horsearcher: { windup: 0.30, contact: 3, reach: -0.02 },
   camelknight: { windup: 0.30, contact: 4, reach: 0.12 },
   warelephant: { windup: 0.50, contact: 0, reach: 0.09 },
@@ -36,10 +37,10 @@ export function attackPhase(kind, frames, remaining, duration) {
   const elapsed = Math.max(0, duration - remaining);
   if (!action) return elapsed / duration * frames.length;
   const { windup } = action, contact = action.contact % frames.length;
-  const guard = contact === 0 ? Math.floor(frames.length / 2) : frames.length - contact;
+  const guard = action.guard ? action.guard : contact === 0 ? Math.floor(frames.length / 2) : frames.length - contact;
   const phase = remaining <= windup
     ? guard + (frames.length - guard) * (1 - remaining / windup)
-    : guard * Math.min(1, elapsed / 0.42);
+    : guard * Math.min(1, elapsed / (action.recover || 0.42));
   return (contact + Math.min(frames.length, Math.max(0, phase))) % frames.length;
 }
 

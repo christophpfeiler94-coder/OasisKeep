@@ -58,7 +58,7 @@ export function validOrder(cmd){
     case 'recruit':return n===4&&token(a)&&(b===0||typeof b==='boolean'||token(b))&&(c===0||id(c));
     case 'raze':case 'unbridge':case 'treb':case 'develop':case 'unstudy':case 'repair':case 'pitch':
       return n===2&&id(a);
-    case 'study':case 'defend':return n===3&&id(a)&&token(b);
+    case 'study':case 'defend':case 'make':return n===3&&id(a)&&token(b);
     case 'reply':return n===3&&id(a)&&typeof b==='boolean';
     case 'answer':return n===2&&typeof a==='boolean';
     case 'envoy':return n===3&&Number.isInteger(a)&&a>=0&&a<4&&token(b);

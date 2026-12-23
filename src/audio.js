@@ -178,7 +178,7 @@ export function createAudio() {
     if(sfx.play('flyby',path.gain*level('battle')*(heavy?.58:.35),path.pan,path))nextFly=ctx.currentTime+.18;
   }
   const ui = (name, k = 0.7) => { if (sfx && !prefs.muted) sfx.play(name, k * level(CH[name] || 'battle')); };
-  const JOB = { woodcutter: 'chop', quarry: 'pick', ironmine: 'pick', blacksmith: 'anvil', fletcher: 'saw', spearmaker: 'saw', wheatfarm: 'scythe', datefarm: 'scythe', teafarm: 'scythe', goatfarm: 'goat' };
+  const JOB = { woodcutter: 'chop', quarry: 'pick', ironmine: 'pick', blacksmith: 'anvil', fletcher: 'saw', spearmaker: 'saw', tannery: 'saw', wheatfarm: 'scythe', datefarm: 'scythe', teafarm: 'scythe', goatfarm: 'goat' };
   let workT = 0, fireT = 0;
   function sounds(state, e) {
     switch (e.type) {

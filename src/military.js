@@ -1499,7 +1499,7 @@ export function mountTrebuchet(state, b, owner = PLAYER) {
   takeEngineers(state, owner, TREB_CREW, b.x + b.w / 2, b.y + b.h / 2);
   return { ok: true };
 }
-const RECRUITABLE = { archer: 1, spearman: 1, swordsman: 1, halberdier: 1, immortal: 1, drummer: 1, hakim: 1, dervish: 1, slave: 1, horsearcher: 1, camelknight: 1, warelephant: 1 };
+const RECRUITABLE = { archer: 1, crossbowman: 1, spearman: 1, swordsman: 1, halberdier: 1, immortal: 1, drummer: 1, hakim: 1, dervish: 1, slave: 1, horsearcher: 1, camelknight: 1, warelephant: 1 };
 // source: false/'barracks' (weapons + gold), true/'merc' (mercenary post, gold only), 'siege' (siege workshop: rams, catapults)
 // fromId: the building the player recruited at (units appear there, not at the first one of its type);
 // if that building has a rally point the new unit walks to it.
@@ -1571,6 +1571,8 @@ export function recruit(state, kind, source = false, fromId = 0, price = null) {
   if (!canAfford(state, cost)) {
     if ((state.res.gold || 0) < (cost.gold || 0)) return { ok: false, reason: 'Not enough gold' };
     if (cost.bows && (state.res.bows || 0) < cost.bows) return { ok: false, reason: 'No bows — build a fletcher' };
+    if (cost.crossbows && (state.res.crossbows || 0) < cost.crossbows) return { ok: false, reason: 'No crossbows — set a fletcher to make them' };
+    if (cost.armour && (state.res.armour || 0) < cost.armour) return { ok: false, reason: 'No leather armour — build a goat farm and a tannery' };
     if (cost.spears && (state.res.spears || 0) < cost.spears) return { ok: false, reason: 'No spears — build a spearmaker' };
     if (cost.swords && (state.res.swords || 0) < cost.swords) return { ok: false, reason: 'No swords — build an iron mine and a blacksmith' };
     if (cost.iron && (state.res.iron || 0) < cost.iron) return { ok: false, reason: 'Not enough iron — build an iron mine' };

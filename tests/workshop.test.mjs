@@ -43,7 +43,8 @@ test('truncated model batches are rejected',async()=>{
 });
 
 test('every resource and market prop has its own complete set of usable UVs',()=>{
-  const names=[...RESOURCES,'jar','sack','crate','bzpot','naphthapot','bzcrate','bzsack','bzlamp','bzbasket','bzrug'];
+  const inCode=['leather','crossbows','armour']; // built by buildCarry in render-assets.js, not part of this pack
+  const names=[...RESOURCES.filter(r=>!inCode.includes(r)),'jar','sack','crate','bzpot','naphthapot','bzcrate','bzsack','bzlamp','bzbasket','bzrug'];
   for(const name of names){
     let budget=6400;
     for(let i=0;i<3;i++){

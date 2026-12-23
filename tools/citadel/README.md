@@ -20,5 +20,12 @@ channels, date palms and cypresses. In the game it is the keep once upgraded to 
   geometry, wrapped as `assets/models/citadel.js` like the other buildings.
 - `render.py` – preview renders of the full-detail Blender scene.
 
+- `gen_masonry.py`, `stones.jpg` – the walls of the keep and the citadel. The keep's old stonework was repainted in high detail
+  by Nano Banana 3 (`stones.jpg`); the script cuts out its good stones and lays them into two walls that repeat without seams.
+- `keep_dress.py` – puts that masonry on the level 1 keep, whose gate, banners, domes and timber keep their own paint.
+- `keep_unroll.py`, `keep_stone.py` – the earlier stone, quilted from the keep's texture. No longer used.
+
+Both models draw their materials from the shared set described in `../civic/README.md`.
+
 `./build-game.sh` runs the whole chain. `node tools/shot-citadel.mjs` photographs the result in the game.
 Outputs (`textures/`, `out/`, `game/`) are not committed.

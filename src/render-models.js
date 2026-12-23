@@ -222,6 +222,12 @@ const builders = {
     p.push({ g: new THREE.TorusGeometry(0.2, 0.02, 4, 8, Math.PI), c: C.woodD, p: [-0.6, 0.3, 0.55], r: [0, 0, -Math.PI / 2] });
     return p;
   },
+  tannery(t) {
+    const p = []; shed(p, C.mud, C.woodD, -0.3, -0.3, t);
+    for (const [x, z, c] of [[0.45, 0.3, 0x7a4a26], [0.45, 0.72, 0x5a3a1c], [0.02, 0.72, 0x9c6235]]) p.push(cyl(C.stoneD, 0.18, 0.18, 0.12, x, 0, z, 12), cyl(c, 0.14, 0.14, 0.02, x, 0.11, z, 12));
+    p.push(box(C.woodD, 0.04, 0.6, 0.04, 0.4, 0, -0.5), box(C.woodD, 0.04, 0.6, 0.04, 0.85, 0, -0.5), box(0xa8713f, 0.36, 0.4, 0.02, 0.625, 0.14, -0.5));
+    return p;
+  },
   spearmaker(t) {
     const p = []; shed(p, C.mud, C.red, -0.2, -0.2, t);
     p.push(box(C.woodD, 0.7, 0.05, 0.05, 0.5, 0.42, 0.55), box(C.woodD, 0.05, 0.42, 0.05, 0.18, 0, 0.55), box(C.woodD, 0.05, 0.42, 0.05, 0.82, 0, 0.55));

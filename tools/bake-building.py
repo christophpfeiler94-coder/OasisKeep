@@ -3,6 +3,8 @@
 Objects with a custom property `node` become separate nodes of that name (moving parts), all others the node <name>.
 PACK=1 repacks many small charts more tightly. CELL=5 first cuts big flat quads into cells of that size, so that the parts of a
 floor or wall hidden behind something else are dropped too.
+TILED=1 keeps the materials as repeating tiles instead: each vertex carries its tile coordinates (second UV) and its material's
+number and roughness (third UV, tools/civic/layers.json), and the sheet holds only the soft occlusion (src/civic-materials.js).
 Faces nothing can see are dropped, so they cost neither triangles nor atlas. Vegetation shares small wrapped tiles."""
 import bpy, bmesh, math, os, sys, time, random
 import numpy as np, cv2
@@ -23,7 +25,7 @@ bpy.context.view_layer.objects.active = obs[0]
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True); bpy.ops.object.join()
 G = bpy.context.active_object; me = G.data
 # ---- drop what can't be seen
-CELL = float(os.environ.get('CELL', 0))
+CELL = float(os.environ.get('CELL', 0)); TILED = os.environ.get('TILED') == '1'
 if CELL:
     bm = bmesh.new(); bm.from_mesh(me); uvl = bm.loops.layers.uv.active; nl = bm.faces.layers.int['node']; big = [f for f in bm.faces if len(f.verts) == 4 and f.calc_area() > 2.2 * CELL * CELL]
     for f in big:
@@ -87,28 +89,45 @@ def bake(kind, res, spp, color=True, **kw):
         for x in nt.nodes: x.select = False
         n.select = True; nt.nodes.active = n
     bpy.ops.object.bake(type=kind, **kw); fn = os.path.join(OUT, kind.lower() + '.png'); img.filepath_raw = fn; img.file_format = 'PNG'; img.save(); log(kind); return cv2.imread(fn)
-alb = bake('DIFFUSE', RES, 4, pass_filter={'COLOR'}).astype(np.float32)
-ao = cv2.medianBlur(bake('AO', RES // 2, 32, False), 3); nrm = bake('NORMAL', RES // 2, 4, False, normal_space='TANGENT')
-ao = (cv2.resize(ao, (RES, RES), interpolation=cv2.INTER_LINEAR).astype(np.float32) / 255) ** .8
-out = alb * (.6 + .4 * ao)
-if veg:
-    t, tn = RES // 16, RES // 32
-    for k, n in enumerate(['foliage', 'palmleaf', 'palmdry', 'palmbark']):
-        T = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'citadel', 'textures', n)
-        out[:t, k * t:(k + 1) * t] = cv2.resize(cv2.imread(T + '.png'), (t, t), interpolation=cv2.INTER_AREA); nrm[:tn, k * tn:(k + 1) * tn] = cv2.resize(cv2.imread(T + '_nrm.png'), (tn, tn), interpolation=cv2.INTER_AREA)
-cv2.imwrite(f'{OUT}/basecolor.png', np.clip(out, 0, 255).astype(np.uint8)); cv2.imwrite(f'{OUT}/normal.png', nrm)
-# ---- one material, one mesh a node
-me.uv_layers.remove(me.uv_layers['UVMap']); me.uv_layers['atlas'].name = 'UVMap'
-m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; b = nt.nodes['Principled BSDF']; b.inputs['Roughness'].default_value = .88; b.inputs['Metallic'].default_value = 0
-it = nt.nodes.new('ShaderNodeTexImage'); it.image = bpy.data.images.load(f'{OUT}/basecolor.png'); nt.links.new(it.outputs[0], b.inputs['Base Color'])
-nn = nt.nodes.new('ShaderNodeTexImage'); nn.image = bpy.data.images.load(f'{OUT}/normal.png'); nn.image.colorspace_settings.name = 'Non-Color'
-nm = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(nn.outputs[0], nm.inputs['Color']); nt.links.new(nm.outputs[0], b.inputs['Normal'])
+def shade(ao): return .6 + .4 * (ao.astype(np.float32) / 255) ** .8
+def export(outobs):
+    bpy.ops.object.select_all(action='DESELECT')
+    for o, n in zip(outobs, nodes): o.name = o.data.name = n; o.select_set(True); log('node', n, 'tris', sum(len(p.vertices) - 2 for p in o.data.polygons))
+    bpy.context.view_layer.objects.active = outobs[0]
+    bpy.ops.export_scene.gltf(filepath=f'{OUT}/{name}_plain.glb', export_format='GLB', use_selection=True, export_apply=True, export_yup=True, export_tangents=False); log('done')
+if TILED:
+    import json
+    L = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'civic', 'layers.json'))); names = list(L)
+    f = np.clip(shade(cv2.medianBlur(bake('AO', RES, 16, False), 3)) * 255, 0, 255).astype(np.uint8)
+    if veg: f[:RES // 16] = 255                                    # plants read plain white
+    n = len(me.loops); tile, ao_, lay = (np.empty(2 * n, np.float32) for _ in range(3)); me.uv_layers['UVMap'].data.foreach_get('uv', tile); me.uv_layers['atlas'].data.foreach_get('uv', ao_); lay = lay.reshape(-1, 2)
+    A = dict(sandstone='masonry', sandstone_light='masonry_light', brick='masonry_light', capstone='sandstone_light', trim='trim_band', dome='dome_tile') if 'masonry' in L and 'citadel' in name else {}
+    key = [A.get(k, k) for k in (m.name[3:].split('.')[0] for m in me.materials)]; ls, lt, mi = (np.empty(len(me.polygons), np.int32) for _ in range(3)); me.polygons.foreach_get('loop_start', ls); me.polygons.foreach_get('loop_total', lt); me.polygons.foreach_get('material_index', mi)
+    idx = np.repeat(mi, lt); lay[:, 0] = np.array([names.index(k) for k in key])[idx]; lay[:, 1] = 1 - np.array([L[k][0] + 2 * (len(L[k]) > 1 and L[k][1]) for k in key])[idx]   # glTF turns v over; 2 + roughness marks a metal
+    ao_ = ao_.reshape(-1, 2); ao_[np.isin(idx, list(veg))] = (.5, 1 - 1 / 32); cv2.imwrite(f'{OUT}/basecolor.png', f)
+    while me.uv_layers: me.uv_layers.remove(me.uv_layers[0])
+    for nm, a in (('UVMap', ao_), ('tile', np.round(tile * 2048) / 2048), ('layer', lay)): me.uv_layers.new(name=nm).data.foreach_set('uv', a.ravel())
+    m = bpy.data.materials.new(name); m.use_nodes = True; it = m.node_tree.nodes.new('ShaderNodeTexImage'); it.image = bpy.data.images.load(f'{OUT}/basecolor.png'); m.node_tree.links.new(it.outputs[0], m.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
+else:
+  alb = bake('DIFFUSE', RES, 4, pass_filter={'COLOR'}).astype(np.float32)
+  ao = cv2.medianBlur(bake('AO', RES // 2, 32, False), 3); nrm = bake('NORMAL', RES // 2, 4, False, normal_space='TANGENT')
+  ao = (cv2.resize(ao, (RES, RES), interpolation=cv2.INTER_LINEAR).astype(np.float32) / 255) ** .8
+  out = alb * (.6 + .4 * ao)
+  if veg:
+      t, tn = RES // 16, RES // 32
+      for k, n in enumerate(['foliage', 'palmleaf', 'palmdry', 'palmbark']):
+          T = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'citadel', 'textures', n)
+          out[:t, k * t:(k + 1) * t] = cv2.resize(cv2.imread(T + '.png'), (t, t), interpolation=cv2.INTER_AREA); nrm[:tn, k * tn:(k + 1) * tn] = cv2.resize(cv2.imread(T + '_nrm.png'), (tn, tn), interpolation=cv2.INTER_AREA)
+  cv2.imwrite(f'{OUT}/basecolor.png', np.clip(out, 0, 255).astype(np.uint8)); cv2.imwrite(f'{OUT}/normal.png', nrm)
+  # ---- one material, one mesh a node
+  me.uv_layers.remove(me.uv_layers['UVMap']); me.uv_layers['atlas'].name = 'UVMap'
+  m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; b = nt.nodes['Principled BSDF']; b.inputs['Roughness'].default_value = .88; b.inputs['Metallic'].default_value = 0
+  it = nt.nodes.new('ShaderNodeTexImage'); it.image = bpy.data.images.load(f'{OUT}/basecolor.png'); nt.links.new(it.outputs[0], b.inputs['Base Color'])
+  nn = nt.nodes.new('ShaderNodeTexImage'); nn.image = bpy.data.images.load(f'{OUT}/normal.png'); nn.image.colorspace_settings.name = 'Non-Color'
+  nm = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(nn.outputs[0], nm.inputs['Color']); nt.links.new(nm.outputs[0], b.inputs['Normal'])
 me.materials.clear(); me.materials.append(m); me.polygons.foreach_set('material_index', [0] * len(me.polygons))
 ids = [a.value for a in me.attributes['node'].data]; outobs = []
 for i, n in enumerate(nodes):
     o = G.copy(); o.data = me.copy(); sc.collection.objects.link(o); bm = bmesh.new(); bm.from_mesh(o.data); bm.faces.ensure_lookup_table()
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if ids[f.index] != i], context='FACES'); bm.to_mesh(o.data); bm.free(); o.data.attributes.remove(o.data.attributes['node']); outobs.append(o)
-bpy.data.objects.remove(G); bpy.ops.object.select_all(action='DESELECT')
-for o, n in zip(outobs, nodes): o.name = o.data.name = n; o.select_set(True); log('node', n, 'tris', sum(len(p.vertices) - 2 for p in o.data.polygons))
-bpy.context.view_layer.objects.active = outobs[0]
-bpy.ops.export_scene.gltf(filepath=f'{OUT}/{name}_plain.glb', export_format='GLB', use_selection=True, export_apply=True, export_yup=True, export_tangents=False); log('done')
+bpy.data.objects.remove(G); export(outobs)

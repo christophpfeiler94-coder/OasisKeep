@@ -20,9 +20,9 @@ import { archive, better, career, combine, possibleStars, scores } from './honou
 const ECON = ['wall', 'tower', 'watchtower', 'gatehouse', 'stairs', 'stockpile', 'woodcutter', 'quarry', 'granary', 'datefarm', 'hovel', 'chapel', 'well', 'market'];
 const BREAD = ['wheatfarm', 'mill', 'bakery', 'teafarm', 'chaikhana'];
 const ARMS = ['barracks', 'armoury', 'fletcher', 'spearmaker'];
-const LATE = ['ironmine', 'blacksmith', 'goatfarm', 'fishinghut', 'bathhouse', 'mercpost'];
+const LATE = ['ironmine', 'blacksmith', 'goatfarm', 'tannery', 'fishinghut', 'bathhouse', 'mercpost'];
 // what each battle adds to the one before it, so something new turns up every time (battle VII has everything)
-const NEW2 = ['goatfarm', 'greatgate', 'pitch', 'killingpit'];
+const NEW2 = ['goatfarm', 'tannery', 'greatgate', 'pitch', 'killingpit'];
 const NEW3 = ['fishinghut', 'mercpost', 'canal', 'bridge', 'garden'];
 const NEW4 = ['ironmine', 'blacksmith', 'siegeworks', 'bastion', 'trebuchet', 'dungeon'];
 const NEW5 = ['stables', 'observatory', 'bathhouse', 'bazaar'];

@@ -32,7 +32,7 @@ export const SH_MENU = [
     { id: 'faith', label: 'Faith and Leisure', icon: 'chapel', items: ['chapel', 'cathedral', 'chaikhana', 'bathhouse', 'garden'] },
     { id: 'order', label: 'Order and Learning', icon: 'university', items: ['dungeon', 'university', 'observatory'] },
   ] },
-  { id: 'weapons', label: 'Weapons', icon: 'armoury', items: ['armoury', 'fletcher', 'spearmaker', 'blacksmith'] },
+  { id: 'weapons', label: 'Weapons', icon: 'armoury', items: ['armoury', 'fletcher', 'spearmaker', 'blacksmith', 'tannery'] },
   { id: 'monuments', label: 'Monuments', icon: 'kalyan', items: ['shahizinda', 'bazaar', 'kalyan', 'madrasa'] },
 ];
 const CAT_HOME = { castle: ['castle', 'walls'], industry: ['industry'], food: ['food', 'farms'], town: ['town', 'homes'], military: ['castle', 'army'], monument: ['monuments'] };
