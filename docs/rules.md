@@ -42,7 +42,7 @@ Omitting `weather` leaves random events enabled. An empty array keeps the weathe
 
 A meeting point can lie on a building. Set on the keep, the Ark Citadel, a tower or a wall, it sends new foot soldiers inside or up as long as there is a free place and a way in. Riders, engines and those who find it full gather at its foot.
 
-The stockpile and the granary show what is really in store. One pile stands for 10 units of a kind; where you own several stores, the goods are shared among them.
+The stockpile and the granary show what is really in store. One pile stands for 10 units of a kind. Every store holds what was brought to that very one: workers deliver to the nearest store with room and fetch from the nearest that has the good. Building costs, trade and meals come out of the fullest store, and bought goods go where their like lies. Point at a store to read what is in it and in all of its kind.
 
 The editor names each resource, unit and workplace. Export a file after changing a value to see its key. See [the full list](../src/mods.js) for spelling. Unspecified multipliers default to one.
 

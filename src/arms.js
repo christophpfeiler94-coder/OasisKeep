@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { attribute, float, mix } from 'three/tsl';
-import { civicPaint, civicNormal, civicRoughness, civicMetal, civicPreview, civicDetail } from './civic-materials.js';
+import { civicPaint, civicNormal, civicRoughness, civicMetal, civicFull, civicPreview, civicDetail } from './civic-materials.js';
 import { lamplight, localLight } from './light-field.js';
 import { glossySky } from './render-reflections.js';
 import { rainAmount } from './building-detail.js';
@@ -31,11 +31,11 @@ export async function readArms(bytes){
   return items;
 }
 export function armsMaterial(){
-  const mat=new T.MeshStandardNodeMaterial(),open=attribute('_shade','float'),paint=civicPaint().mul(open.mul(.45).add(.55)),{sky,bounce}=localLight();
+  const mat=new T.MeshStandardNodeMaterial({shadowSide:T.DoubleSide}),open=attribute('_shade','float'),paint=civicPaint().mul(open.mul(.45).add(.55)),{sky,bounce}=localLight();
   mat.colorNode=paint.mul(rainAmount.mul(.14).oneMinus());
   mat.normalNode=civicNormal(1);
   mat.roughnessNode=civicRoughness.sub(rainAmount.mul(.22)).clamp(.2,.98);
-  mat.metalnessNode=mix(float(0),float(.35),civicMetal);
+  mat.metalnessNode=civicMetal.mul(mix(float(.35),float(.8),civicFull));
   mat.aoNode=sky.mul(open);
   mat.envNode=glossySky();
   mat.emissiveNode=bounce.mul(open).add(lamplight()).mul(paint);

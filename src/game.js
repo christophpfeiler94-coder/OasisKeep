@@ -1,4 +1,5 @@
 import { stepDiplomacy } from './diplomacy.js';
+import { keepStores } from './stores.js';
 // Glue: the only module the UI needs for game lifecycle.
 import { createGame, pushMsg, opponent, removeBuilding, emit, humansOf, isHuman, takeSeat, foe, alive } from './core.js';
 import { initEconomy, stepEconomy } from './economy.js';
@@ -14,7 +15,7 @@ import { stepRealm, scheduledWeather } from './realm.js';
 export function newGame(seed, difficulty = DEFAULT_DIFFICULTY, opts = {}) {
   const diffs = Array.isArray(difficulty) ? difficulty : [difficulty];
   const s = createGame(seed, { map: opts.map, chart: opts.chart, houses:opts.houses, lords: opts.humans ? opts.humans.length + diffs.length : diffs.length + 1, teams: opts.teams, humans: opts.humans, me: opts.me, dunes: opts.dunes });
-  s.roster = 5; // rival lords train Immortals and war drummers too (1), crossbowmen (2), and study goods wagons (3); attack and armour types (4, warfare.js), pack camels and rally flags on buildings (5): absent or lower in battles saved or recorded before these existed, which play on as they were
+  s.roster = 6; // rival lords train Immortals and war drummers too (1), crossbowmen (2), and study goods wagons (3); attack and armour types (4, warfare.js), pack camels and rally flags on buildings (5), and workers who mind what lies in which store (6): absent or lower in battles saved or recorded before these existed, which play on as they were
   s.diff = diffs[0]; s.lordNames = opts.names || null;
   s.opts = opts.rules ? { ...opts.rules } : null; // skirmish rules: { wonder: monument victory, desert: storms, locusts, rain }
   if(opts.mod&&!s.humans)s.mod=readRules(opts.mod);
@@ -28,6 +29,7 @@ export function newGame(seed, difficulty = DEFAULT_DIFFICULTY, opts = {}) {
     if(s.mod.army)grantCompany(s,l,s.mod.army);
   }
   if(s.mod?.weather)scheduledWeather(s);
+  keepStores(s);
   if (s.humans) takeSeat(s);
   return s;
 }
@@ -35,7 +37,7 @@ export function newGame(seed, difficulty = DEFAULT_DIFFICULTY, opts = {}) {
 export function step(state, dt) {
   if (state.over) return;
   run(state, 'diplomacy', stepDiplomacy, dt);
-  run(state, 'economy', stepEconomy, dt); run(state, 'rivals', stepAI, dt); run(state, 'military', stepMilitary, dt); run(state, 'research', stepResearch, dt); run(state, 'realm', stepRealm, dt); state.time += dt;
+  run(state, 'economy', stepEconomy, dt); run(state, 'rivals', stepAI, dt); run(state, 'military', stepMilitary, dt); run(state, 'research', stepResearch, dt); run(state, 'realm', stepRealm, dt); run(state, 'stores', keepStores, dt); state.time += dt;
   if (state.over) return; // the monument victory (realm.js)
   if(state.mod?.weather)scheduledWeather(state);
   // a lord whose keep falls is finished: his people scatter and his town burns

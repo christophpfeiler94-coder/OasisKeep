@@ -12,27 +12,30 @@ def item(name, rise):
 def _(b):
     for k in range(5):
         y = -1.52 + .76 * k; r = .375 + .025 * math.sin(k * 2.1); L = 1.86 + .06 * math.sin(k * 3.7); o = .05 * math.sin(k * 1.9); w = lambda t: .03 * math.sin(t * 2 + k)
-        P = [V((x, y + w(x), r + .01)) for x in (-L + o, -.7, .7, L + o)]; tube(b, P, [r * 1.03, r, r * .98, r * .95], 'palmbark', 11, up=(0, 0, 1), caps=False)
+        P = [V((x, y + w(x), r + .01)) for x in (-L + o, -.7, .7, L + o)]; tube(b, P, [r * 1.03, r, r * .98, r * .95], 'log_bark', 12, up=(0, 0, 1), caps=False)
         for p, q, s in ((P[0], r * 1.03, -1), (P[-1], r * .95, 1)):
-            c = p + V((s * .015, 0, 0)); n = 11; [b.face_o([c, c + V((0, q * cs(TAU * i / n)[0], q * cs(TAU * i / n)[1])), c + V((0, q * cs(TAU * (i + 1) / n)[0], q * cs(TAU * (i + 1) / n)[1]))], 'burlap', (s, 0, 0), [(k * .3, k * .2), (k * .3 + .3 * cs(TAU * i / n)[0], k * .2 + .3 * cs(TAU * i / n)[1]), (k * .3 + .3 * cs(TAU * (i + 1) / n)[0], k * .2 + .3 * cs(TAU * (i + 1) / n)[1])]) for i in range(n)]
+            c = p + V((s * .012, 0, 0)); n = 12; t = k * 1.3 + s; ring = [(c + V((0, q * cs(TAU * i / n)[0], q * cs(TAU * i / n)[1])), (.5 + .478 * cs(TAU * i / n + t)[0], .5 + .478 * cs(TAU * i / n + t)[1])) for i in range(n)]        # one sawn face, every log turned its own way
+            b.face_o([v for v, _ in ring], 'log_sawn', (s, 0, 0), [u for _, u in ring])
 @item('stone', 1.13)
 def _(b):
     for i, (x0, x1, y0, y1) in enumerate(((-1.88, -.06, -1.86, .12), (.05, 1.85, -1.88, -.14), (-1.84, .16, .24, 1.88), (.27, 1.88, -.02, 1.84))):
-        adobe(b, x0, x1, y0, y1, 0, 1.12 + .03 * math.sin(i * 2), 'hewn', r=.13, wob=.07, step=.85)
-@item('iron', .62)
-def _(b):
+        adobe(b, x0, x1, y0, y1, 0, 1.12 + .03 * math.sin(i * 2), 'stone_split', r=.09, wob=.05, step=.62)
+@item('iron', .74)
+def _(b):                                                            # cast loaves, two rows of four, the next layer across; two seals stand up from each (iron_seal)
+    def ring(M, l, w, z, c): return [M @ V(p) for p in ((l - c, -w, z), (l, -w + c, z), (l, w - c, z), (l - c, w, z), (-l + c, w, z), (-l, w - c, z), (-l, -w + c, z), (-l + c, -w, z))]
     for lay in range(2):
-        N = rotz(90 * lay) @ T(0, 0, .31 * lay)
-        for k in range(5):
-            y = -1.42 + .71 * k + .05 * math.sin(k * 2.3 + lay); L = 1.72 + .07 * math.sin(k * 3.1 + lay); M = N @ T(.05 * math.sin(k * 1.7 + lay), y, 0) @ rotz(2.0 * math.sin(k * 2.9 + lay)); q = [(-.29, 0), (.29, 0), (.22, .30), (-.22, .30)]
-            sec = lambda x, s: [M @ V((x, a * s, c * (1 if s == 1 else .93))) for a, c in q]; S = [sec(-L, .86), sec(-L + .12, 1), sec(0, .97), sec(L - .12, 1), sec(L, .86)]; m = 'ingot'
-            for a, c, x in zip(S, S[1:], (0, .1, 1.8, 3.5)): [b.face_o([a[i], c[i], c[(i + 1) % 4], a[(i + 1) % 4]], m, (a[i] + a[(i + 1) % 4]) / 2 - (a[0] + a[1] + a[2] + a[3]) / 4) for i in range(4)]
-            b.face_o(S[0], m, dirv(M, (-1, 0, 0))); b.face_o(S[-1], m, dirv(M, (1, 0, 0)))
+        N = rotz(90 * lay) @ T(0, 0, .37 * lay)
+        for k in range(8):
+            i, j = k % 2, k // 2; u = k + 8 * lay; M = N @ T(-.945 + 1.89 * i + .02 * math.sin(u * 2.7), -1.41 + .94 * j + .025 * math.sin(u * 1.9), 0) @ rotz(1.6 * math.sin(u * 2.3) + 180 * (u % 3 == 1)); mid = M @ V((0, 0, .15))
+            R_ = [ring(M, *q) for q in ((.915, .435, 0, .05), (.92, .44, .05, .05), (.835, .355, .325, .045), (.795, .315, .365, .035))]
+            for a, c in zip(R_, R_[1:]):
+                for e in range(8): f = (e + 1) % 8; q = [a[e], c[e], c[f], a[f]]; b.face_o(q, 'iron_forged', sum(q, V((0, 0, 0))) / 4 - mid)
+            r = u % 3; b.face_o(R_[3], 'iron_seal', (0, 0, 1), [((p.x / .795) * .47 + .5, (r + .5 + p.y / .315 * .47) / 3) for p in (M.inverted() @ v for v in R_[3])])
 @item('wheat', .92)
 def _(b):
     for k in range(3):
         y = -1.22 + 1.22 * k; f = -1 if k % 2 else 1; M = T(.04 * math.sin(k * 3), y, .5) @ rotz(180 if f < 0 else 0); pr = [(-1.8, .50), (-.9, .44), (-.1, .36), (.6, .47), (1.05, .5)]
-        tube(b, [M @ V((x, 0, 0)) for x, _ in pr], [r for _, r in pr], 'sheaf', 12, .92, up=(0, 0, 1)); lash(b, M @ V((-.1, 0, 0)), (1, 0, 0), .37, 4, .045, 'straw')
+        tube(b, [M @ V((x, 0, 0)) for x, _ in pr], [r for _, r in pr], 'straw_cut', 12, .92, up=(0, 0, 1)); lash(b, M @ V((-.1, 0, 0)), (1, 0, 0), .37, 4, .045, 'straw')
         for i in range(120):
             a = RNG.random() * TAU; r = .52 * math.sqrt(RNG.random()); c = V((0, math.cos(a), math.sin(a))); x0 = RNG.uniform(.45, .9); p = V((x0, 0, 0)) + c * r * .85; e = V((RNG.uniform(1.25, 1.7), 0, 0)) + c * r * 1.15 + V((0, 0, .04)); e = V((e.x, e.y, e.z)); s = c.cross(V((1, 0, 0))) * .03; q = RNG.random() * 4
             [b.face_o([M @ (p - s), M @ (p + s), M @ e], 'sheaf', dirv(M, c * w), [(q, 0), (q + .1, 0), (q + .05, 1)]) for w in (1, -1)]
@@ -46,14 +49,14 @@ def _(b):
         def P(i, j, s): x, y = 2 * i / n - 1, 2 * j / m - 1; e = max(0, (1 - abs(x) ** 3.4) * (1 - abs(y) ** 5)); w = 1 - .05 * abs(y) ** 3; return M @ V((x * W / 2 * w, y * L / 2, H / 2 + s * H / 2 * e ** .42 * (.93 + .05 * nz((x * 2 + k, y * 3, s), .9)) + (0 if s < 0 else .02 * math.sin(7 * y + k))))
         for i in range(n):
             for j in range(m):
-                for s in (-1, 1): b.face_o([P(i, j, s), P(i + 1, j, s), P(i + 1, j + 1, s), P(i, j + 1, s)], 'burlap', dirv(M, (0, 0, s)), [(k + W * a / n, L * c / m) for a, c in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))])
+                for s in (-1, 1): b.face_o([P(i, j, s), P(i + 1, j, s), P(i + 1, j + 1, s), P(i, j + 1, s)], 'sack_weave', dirv(M, (0, 0, s)), [(k + W * a / n, L * c / m) for a, c in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))])
         for y in (-1, 1): tube(b, [M @ V((-W * .46 + W * .92 * i / 9, y * L * .497, H / 2 + .035 * (-1) ** i)) for i in range(10)], .035, 'twine', 5, caps=False)
-        for x in (-1, 1): [clump(b, M @ V((x * W * .44, y * L * .49, H / 2)), (.12, .14, .11), 'burlap', .2, fine=False) for y in (-1, 1)]
+        for x in (-1, 1): [clump(b, M @ V((x * W * .44, y * L * .49, H / 2)), (.12, .14, .11), 'sack_weave', .2, fine=False) for y in (-1, 1)]
 @item('tea', 1.42)
 def _(b):
     W = 1.68; H = 1.4
-    for d in (0, 90, 180, 270): plank(b, rotz(d) @ T(0, -W, .05) @ RY(0), 2 * W, H - .07, 1, .12, 'oldwood') if 0 else [timber(b, rotz(d) @ V((-W - .04, -W, .27 + .44 * i)), rotz(d) @ V((W - .06, -W, .27 + .44 * i)), .1, .41, 'oldwood') for i in range(3)]
-    for x in (-1, 1): [timber(b, (x * (W - .13), y * (W - .13), 0), (x * (W - .13), y * (W - .13), H + .02), .2) for y in (-1, 1)]
+    for d in (0, 90, 180, 270): plank(b, rotz(d) @ T(0, -W, .05) @ RY(0), 2 * W, H - .07, 1, .12, 'yard_beam') if 0 else [timber(b, rotz(d) @ V((-W - .04, -W, .27 + .44 * i)), rotz(d) @ V((W - .06, -W, .27 + .44 * i)), .1, .41, 'yard_beam') for i in range(3)]
+    for x in (-1, 1): [timber(b, (x * (W - .13), y * (W - .13), 0), (x * (W - .13), y * (W - .13), H + .02), .2, .2, 'yard_beam') for y in (-1, 1)]
     for x in (-1, 1): tube(b, [(x * (W + .07), y, z) for y, z in ((-.5, .95), (-.4, .74), (0, .68), (.4, .74), (.5, .95))], .05, 'rope', 6, up=(1, 0, 0))
     n = 8; Q = lambda i, j: V((-W + .06 + (2 * W - .12) * i / n, -W + .06 + (2 * W - .12) * j / n, H - .22 + .36 * math.sin(math.pi * i / n) * math.sin(math.pi * j / n) + .09 * math.sin(i * 2.3 + j * 3.1)))
     for i in range(n):
@@ -63,7 +66,7 @@ def _(b):
         w = [p + u * .03, p + d * L * .45 + s * L * .24 + u * .07, p + d * L + u * .05, p + d * L * .45 - s * L * .24 + u * .07]; [b.face_o(w, 'leaf', u * f, [(.5, .1), (.62, .45), (.5, .9), (.38, .45)]) for f in (1, -1)]
 @item('leather', .74)
 def _(b):
-    hides(b, T(0, 0, .02), 5, 3.5, 2.7, .135)
+    hides(b, T(0, 0, .02), 5, 3.5, 2.7, .135, ('hide_tan', 'hide_tan'))
     for x in (-.8, .8): tube(b, [(x, y, z) for y, z in ((-1.42, .02), (-1.46, .4), (-1.36, .74), (0, .76), (1.36, .74), (1.46, .4), (1.42, .02))], .045, 'rope', 6, .7, (1, 0, 0), caps=False)
 @item('bread', .66)
 def _(b):

@@ -16,7 +16,8 @@ import { declined } from './config.js';
 import { BUILDINGS, UNITS, RESOURCES, LATE_RESOURCES, PRICES, PLAYER, TERRAIN, MAP_W, MAP_H, MERC_COST, SIEGE_COST, FOODS, STORES, LORD_COLORS, TREBUCHET, TREB_MOUNTS, SIEGE_CREW, TREB_CREW, RESEARCH, ARK_KEEP, WEAPONS } from './defs.js';
 // what each troop is good for (the counter triangle in defs.js DAMAGE_VS)
 const UNIT_TIPS = { engineer: 'crews engines or raises ladders and digs mines at enemy walls. Choose a method, then right-click a fortification.', slave: 'digs irrigation canals near where you post him · right-click an enemy wooden building: he runs there with a torch, sets it on fire and goes on to the next', archer: 'arrows fly through light armour: beats horse archers and unarmoured men · no match for blades up close, so give him a front line', crossbowman: 'one heavy bolt at a time: goes through swordsmen, halberdiers and camel knights · slow to load, so keep spearmen in front of him', spearman: 'beats archers, riders and siege engines', swordsman: 'beats spearmen', hakim: 'heals the most wounded soldiers near him · keep him behind the line', dervish: 'whirls when friends are hurt: heals everyone around him a little and they take 15% less damage for a few seconds · unarmed', halberdier: 'stops riders and war elephants · loses to swordsmen and crossbow bolts', immortal: 'the royal guard, man for man the strongest on foot: locks shields and breaks charges · the ten thousand: when one falls, another takes his place at your barracks 40 seconds later for 30 gold and an idle peasant · needs the Ark Citadel', drummer: 'unarmed · stands and drums by himself when your soldiers within 6 tiles fight or march: they deal 20% more damage and keep their nerve · a second drum adds nothing · keep him behind the line', horsearcher: 'rides away from blades between shots · beats slow foot soldiers, loses to archers and camel knights', camelknight: 'rides down archers and horse archers · keep it away from halberds', warelephant: 'tramples formations and batters gates · arrows barely scratch it · pikes and halberds bring it down · needs the Ark Citadel', ram: 'breaks gates and walls · crew of 4 engineers', catapult: 'smashes walls from afar, or right-click soldiers to shoot at them · crew of 2 engineers', siegetower: 'foot soldiers climb over the wall it docks on, once its bridge is down (6 s) · crew of 4 engineers', trebuchet: 'out-ranges towers, smashes walls and shoots at soldiers you right-click · crew of 3 engineers' };
-import { storeCap, storeUsed, lordColor, canPlace, rlvl, isHuman } from './core.js';
+import { YARDS, heldIn } from './stores.js';
+import { storeCap, storeUsed, capOf, lordColor, canPlace, rlvl, isHuman } from './core.js';
 import { cancelQueue, soundHorn, removeBuilding, setTax, setRations, trade, recruit, setStance, setFormation, stopUnits, disband, mountTrebuchet, unloadHowdahs, setTrebTarget, orderPack, startResearch, cancelResearch, upgradeKeep, setProduct, repair, repairAll, proclaim, lightPitch, sendCaravan } from './orders.js';
 import * as eco from './economy.js';
 import { tradePrice, getPopularityBreakdown } from './economy.js';
@@ -222,10 +223,6 @@ export function createUI(app) {
       b.onclick = () => { sub[c.id] = g.id; renderTabs(); renderItems(); };
       b.onmouseenter = () => info(g.label); b.onmouseleave = () => info(); sb.appendChild(b);
     }
-    if (c.groups) { // steps down the list, as its key does
-      const b = el('button', 'subkey', `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3.5l4 4 4-4"/></svg><kbd data-key="subtab">${keyName('subtab')}</kbd>`);
-      b.dataset.ktitle = 'Next group ({subtab})'; b.title = fillKeys(b.dataset.ktitle); b.setAttribute('aria-label', 'Next group'); b.onclick = () => cycleSub(1); sb.appendChild(b);
-    }
     syncMode();
   }
   function renderItems() {
@@ -296,13 +293,14 @@ export function createUI(app) {
     t.style.left = Math.max(6, Math.min(window.innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px'; t.style.top = Math.max(6, r.top - hgt - 8) + 'px';
   }
   function hideTip() { $('tip').classList.add('hidden'); }
-  // hover tooltip over a granary / stockpile: what the stores hold (all buildings of that kind share one store)
+  // hover tooltip over a granary / stockpile: what lies in this very one, and in all of its kind together
   function storeTip(b, x, y) {
     const t = $('tip');
     if (!b) { if (t.dataset.store) { delete t.dataset.store; hideTip(); } return; }
     const st = STORES[b.type], s = S(), cap = storeCap(s, b.type), used = storeUsed(s, b.type);
-    const rows = st.goods.filter((r) => (s.res[r] || 0) >= 1).map((r) => `<li>${ICON[r] || ''} ${r[0].toUpperCase() + r.slice(1)}: <b class="num">${Math.floor(s.res[r])}</b></li>`).join('');
-    t.innerHTML = `<b>${BUILDINGS[b.type].label}</b><p>${used} / ${cap} stored${used >= cap ? ' — <span class="neg">full</span>' : ''}</p>${rows ? '<ul class="store">' + rows + '</ul>' : '<p>Empty</p>'}`;
+    const own = YARDS[b.type] ? b.goods || {} : s.res, many = YARDS[b.type] && cap > capOf(s, b) + 1, held = many ? Math.floor(heldIn(b) + 1e-6) : used, full = many ? Math.round(capOf(s, b)) : cap;
+    const rows = st.goods.filter((r) => (own[r] || 0) >= 1).map((r) => `<li>${ICON[r] || ''} ${r[0].toUpperCase() + r.slice(1)}: <b class="num">${Math.floor(own[r] + 1e-6)}</b></li>`).join('');
+    t.innerHTML = `<b>${BUILDINGS[b.type].label}</b><p>${held} / ${full} ${many ? 'here' : 'stored'}${held >= full ? ' — <span class="neg">full</span>' : ''}${many ? `<br>${used} / ${cap} in all of them` : ''}</p>${rows ? '<ul class="store">' + rows + '</ul>' : '<p>Empty</p>'}`;
     t.dataset.store = '1'; t.classList.remove('hidden');
     const w = t.offsetWidth, hgt = t.offsetHeight;
     t.style.left = Math.max(6, Math.min(window.innerWidth - w - 6, x + 16)) + 'px'; t.style.top = Math.max(6, Math.min(window.innerHeight - hgt - 6, y + 16)) + 'px';

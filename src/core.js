@@ -44,6 +44,11 @@ export function storeCap(state, type, owner = PLAYER) {
   const rk = STORE_RESEARCH[type], up = rk ? 1 + RESEARCH[rk].per * rlvl(state, owner, rk) : 1;
   return Math.round(n * (STORES[type] ? STORES[type].cap : 0) * up);
 }
+// what one of these buildings holds when it is full
+export function capOf(state, b) {
+  const rk = STORE_RESEARCH[b.type];
+  return STORES[b.type].cap * (1 + .25 * ((b.stage || 1) - 1)) * (rk ? 1 + RESEARCH[rk].per * rlvl(state, b.owner, rk) : 1);
+}
 // weapons live in the armouries only
 export function storeUsed(state, type) {
   let n = 0; for (const r of STORES[type].goods) n += Math.max(0, Math.floor(state.res[r] || 0));

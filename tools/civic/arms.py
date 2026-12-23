@@ -226,11 +226,11 @@ def roll(mb, N, L=3.0, r=.4, mat='leather', seed=1.0, turns=2.9, n=34):
         if A[i] < TAU * r * 1.12: mb.face_o([X(wavy(i, 0), c, d), X(wavy(i, 1), c, d), X(wavy(i + 1, 1), e, f), X(wavy(i + 1, 0), e, f)], mat, dirv(N, (0, c + e, d + f)), [(A[i], 0), (A[i], L), (A[i + 1], L), (A[i + 1], 0)])
         for s in (0, 1): (g0, h0), (g1, h1) = I_[i], I_[i + 1]; mb.face_o([X(wavy(i, s), c, d), X(wavy(i + 1, s), e, f), X(wavy(i + 1, s), g1, h1), X(wavy(i, s), g0, h0)], 'hide', dirv(N, (1 if s else -1, 0, 0)), [(A[i], 0), (A[i + 1], 0), (A[i + 1], .06), (A[i], .06)])
     for s in (-1, 1): mb.face_o([X(s * (L / 2 - .12), r * .9 * cs(TAU * i / 12)[0], r * .9 * cs(TAU * i / 12)[1]) for i in range(12)], 'dark', dirv(N, (s, 0, 0)))
-def hides(mb, N, n=6, w=3.2, d=1.2, t=.13):
+def hides(mb, N, n=6, w=3.2, d=1.2, t=.13, mats=('leather', 'hide')):
     """Flat skins in a pile, no edge quite over the next, the middle sagging."""
     m = 20
     for k in range(n):
-        mat = 'leather' if k % 3 == 1 else 'hide'; o = V((RNG.uniform(-.08, .08), RNG.uniform(-.06, .06), 0)); f = RNG.random() * 6; R = []
+        mat = mats[0] if k % 3 == 1 else mats[1]; o = V((RNG.uniform(-.08, .08), RNG.uniform(-.06, .06), 0)); f = RNG.random() * 6; R = []
         for i in range(m): c, e = cs(TAU * (i + .5) / m); q = 1 / (abs(c) ** 5 + abs(e) ** 5) ** .2; R.append(V((c * q * w / 2 * (1 + .025 * math.sin(3 * i + f)), e * q * d / 2 * (1 + .06 * math.sin(2 * i + f)), .035 * math.sin(1.7 * i + f) * (k > 0))) + o)
         L = cumlen(R + R[:1]); z0, z1 = V((0, 0, t * k + .01)), V((0, 0, t * (k + 1) - .025))
         for i in range(m): a, c = R[i], R[(i + 1) % m]; mb.face_o([N @ (a + z0), N @ (c + z0), N @ (c * .995 + z1), N @ (a * .995 + z1)], mat, dirv(N, a + c - 2 * o), [(L[i], 0), (L[i + 1], 0), (L[i + 1], t), (L[i], t)]); mb.face_o([N @ (a * .995 + z1), N @ (c * .995 + z1), N @ (o + z1 + V((0, 0, .05)))], mat, dirv(N, (0, 0, 1)), [(a.x, a.y), (c.x, c.y), (0, 0)])

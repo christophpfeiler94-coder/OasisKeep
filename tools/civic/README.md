@@ -31,7 +31,7 @@ pieces as bundles that a porter carries: `python3 goods.py`, then `node ../pack-
 ## Yards and stores
 
 `yards.py` holds what the farm yards, the tea house and the stores share: clay walls, thatch, awnings, jars, carpets, troughs. Its
-materials come from `gen_yards.py`. `stockpile.py` and `granary.py` are built empty, with a marked bay for every pile. The goods
+materials come from `gen_yards.py`, those of the stockpile and its goods from `gen_stock.py` (with a roughness sheet each). `stockpile.py` and `granary.py` are built empty, with a marked bay for every pile. The goods
 are loose pieces from `stores.py`, one for each of the eleven kinds, packed with `python3 stores.py`, then
 `node ../pack-goods.mjs stores.raw stores.bin`. `src/stores.js` says which bay belongs to which goods and how many piles stand
 there; `pieces.py` writes the raw file for this set and for `goods.py`.

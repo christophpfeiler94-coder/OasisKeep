@@ -1,16 +1,17 @@
 import * as T from 'three';
-import { attribute, texture, int, dFdx, dFdy, cross, dot, normalize, select, float, normalView, positionView, max } from 'three/tsl';
+import { attribute, texture, int, dFdx, dFdy, cross, dot, normalize, select, float, normalView, positionView, max, mix, smoothstep } from 'three/tsl';
 import { materialSheet } from './material-sheets.js';
 
 // The great buildings (cathedral, university, barracks, tannery, armoury) share one set of repeating materials instead of a
 // painted sheet each: stone, tile, timber and pictures are the layers of a texture array, so a wall is as sharp on a 6x6
 // cathedral as on a 2x2 workshop. A model brings its shape, its tile coordinates and a sheet of baked shade.
 // Built by tools/pack-layers.mjs from tools/civic/layers.json; _tile holds u, v, layer, roughness (+2 on metals).
-export const civicLayers=84;
-const flat=(r,g,b,srgb)=>{
-  const bytes=new Uint8Array(4*civicLayers);
-  for(let i=0;i<civicLayers;i++)bytes.set([r,g,b,255],4*i);
-  return texture(sheet(new T.DataArrayTexture(bytes,1,1,civicLayers),srgb));
+// The last ones are full PBR sets (tools/civic/gen_stock.py): their roughness lies behind the normals, a layer for each.
+export const civicLayers=96,civicPbr=12;
+const flat=(r,g,b,srgb,count)=>{
+  const bytes=new Uint8Array(4*count);
+  for(let i=0;i<count;i++)bytes.set(i<civicLayers?[r,g,b,255]:[210,210,210,255],4*i);
+  return texture(sheet(new T.DataArrayTexture(bytes,1,1,count),srgb));
 };
 function sheet(t,srgb){
   if(srgb)t.colorSpace=T.SRGBColorSpace;
@@ -19,7 +20,7 @@ function sheet(t,srgb){
   t.needsUpdate=true;
   return t;
 }
-const paint=flat(190,150,105,true),relief=flat(128,128,255,false);
+const paint=flat(190,150,105,true,civicLayers),relief=flat(128,128,255,false,civicLayers+civicPbr);
 paint.mergeable=relief.mergeable=false;
 const swap=(node,t)=>{const old=node.value;node.value=t;old.dispose();};
 export const civicResolution=()=>paint.value.image.width;
@@ -50,11 +51,11 @@ export function joinLayers(list){
 }
 let transcoder=null,first,full,retry=0;
 export function setCivicTranscoder(loader){transcoder=loader;}
-async function detail(node,name,srgb){
+async function detail(node,name,srgb,count){
   const response=await fetch(at(name));
   if(!response.ok)throw Error('Missing '+name);
   const pack=readPack(await response.arrayBuffer());
-  if(pack.layers!==civicLayers)throw Error('Unexpected number of materials');
+  if(pack.layers!==count)throw Error('Unexpected number of materials');
   const list=await Promise.all(pack.files.map(f=>new Promise((ok,no)=>transcoder.parse(f,ok,no))));
   swap(node,sheet(joinLayers(list),srgb));
 }
@@ -62,15 +63,18 @@ async function detail(node,name,srgb){
 export const civicPreview=()=>first||=preview().catch(e=>{first=null;console.warn('Material preview unavailable',e);});
 export function civicDetail(){
   if(!transcoder||retry>performance.now())return Promise.resolve();
-  return full||=Promise.all([detail(paint,'colour.bin',true),detail(relief,'normal.bin',false)]).catch(e=>{
+  return full||=Promise.all([detail(paint,'colour.bin',true,civicLayers),detail(relief,'normal.bin',false,civicLayers+civicPbr)]).catch(e=>{
     full=null;retry=performance.now()+30000;console.warn('Using the current material resolution',e);
   });
 }
 
 const tile=attribute('_tile','vec4'),layer=int(tile.z.add(.5));
 export const civicPaint=()=>paint.sample(tile.xy).depth(layer).bias(-.35).rgb;
-export const civicMetal=select(tile.w.greaterThan(1.5),float(1),float(0));
-export const civicRoughness=tile.w.sub(civicMetal.mul(2));
+// 1 where the material has a roughness sheet: there the metal is bare only where it is not dulled by rust.
+export const civicFull=select(tile.z.greaterThan(civicLayers-civicPbr-.5),float(1),float(0));
+const grain=relief.sample(tile.xy).depth(layer.add(int(civicFull.mul(civicPbr)))).r,metal=select(tile.w.greaterThan(1.5),float(1),float(0));
+export const civicMetal=metal.mul(mix(float(1),smoothstep(.6,.85,grain).oneMinus(),civicFull));
+export const civicRoughness=mix(tile.w.sub(metal.mul(2)),grain,civicFull);
 // The tangent frame follows the tile coordinates, not the shade sheet's.
 export function civicNormal(strength=1){
   const n=normalView,p=dFdx(positionView),q=dFdy(positionView),s=dFdx(tile.xy),t=dFdy(tile.xy);

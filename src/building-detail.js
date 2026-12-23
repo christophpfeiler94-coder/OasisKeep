@@ -6,7 +6,7 @@ import { attribute, texture, positionGeometry, positionWorld, positionView, mate
 
 import { finishes } from './surface-library.js';
 import { projectedFinish, surfaceCavity } from './render-surfaces.js';
-import { civicPaint, civicNormal, civicRoughness, civicMetal } from './civic-materials.js';
+import { civicPaint, civicNormal, civicRoughness, civicMetal, civicFull } from './civic-materials.js';
 
 export const surfaceQuality = uniform(1);
 export const dustAmount = uniform(.14);
@@ -66,7 +66,10 @@ export function buildingColor(map,flags) {
   const contrast = clamp(color.sub(texture(map).bias(float(1)).rgb), -.07, .07);
   return tint(color.add(contrast.mul(.44).mul(close)).max(0), detail, close.mul(.77).add(.08));
 }
+// The far side alone would cast a shadow that starts a step behind a low wall, with a strip of lit sand between: the yard would
+// seem to float. Both sides are drawn into the shadow map, so the shadow starts at the foot.
 export function dressBuilding(mat) {
+  mat.shadowSide = THREE.DoubleSide;
   if(mat.userData.tiled)return dressCivic(mat);
   const rgb = texture(mat.map).rgb, glaze = ceramic(rgb);
   const swatch=surface(mat.userData),detail=swatch.sample;
@@ -89,13 +92,13 @@ function dressCivic(mat) {
   mat.normalNode=swatch.normal(close.mul(.22),civicNormal(own));
   const cap=roofSnow(detail.r,shelter);
   mat.roughnessNode=mix(clamp(mix(float(.82),civicRoughness,own).add(detail.a.sub(.7).mul(.3)).sub(rainAmount.mul(.22)),.2,.98),.82,cap);
-  mat.metalnessNode=civicMetal.mul(.25).mul(own).mul(cap.oneMinus());
+  mat.metalnessNode=civicMetal.mul(mix(float(.25),float(.85),civicFull)).mul(own).mul(cap.oneMinus());
   const {sky,bounce}=localLight();
   mat.emissiveNode=lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(rgb).mul(shelter));
   mat.aoNode=sky.mul(shelter).mul(foot.mul(.16).oneMinus());
 }
 export function masonryMaterial(baked=false) {
-  const mat = new THREE.MeshStandardNodeMaterial();
+  const mat = new THREE.MeshStandardNodeMaterial({shadowSide:THREE.DoubleSide});
   const color = attribute('color','vec3'), glaze = ceramic(color);
   const metal = smoothstep(.24,.47,color.r.sub(color.g)).mul(smoothstep(.2,.36,color.g.sub(color.b)));
   const paint = mix(color.mul(vec3(.82,.77,.71)), color.mul(vec3(.45,.55,.72)), glaze);

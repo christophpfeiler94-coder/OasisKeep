@@ -82,5 +82,17 @@
   "fish": [0.32],
   "hewn": [0.95],
   "sheaf": [0.88],
-  "ingot": [0.5, 1]
+  "ingot": [0.5, 1],
+  "yard_floor": [0.8, 0, "pbr"],
+  "yard_wall": [0.9, 0, "pbr"],
+  "yard_beam": [0.8, 0, "pbr"],
+  "yard_cope": [0.88, 0, "pbr"],
+  "log_bark": [0.95, 0, "pbr"],
+  "log_sawn": [0.8, 0, "pbr"],
+  "stone_split": [0.88, 0, "pbr"],
+  "iron_forged": [0.5, 1, "pbr"],
+  "iron_seal": [0.45, 1, "pbr"],
+  "sack_weave": [0.95, 0, "pbr"],
+  "hide_tan": [0.55, 0, "pbr"],
+  "straw_cut": [0.75, 0, "pbr"]
 }

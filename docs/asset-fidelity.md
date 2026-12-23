@@ -416,7 +416,7 @@ winding, baked light and the fallback.
 
 The Chaikhana, goat farm, tannery, camel yard, stockpile and granary are built in Blender by `tools/civic/` on the shared
 materials. The stores are modelled empty. Their goods are eleven loose pieces in `assets/models/stores.bin`, laid out by
-`src/stores.js` from the stock of the battle, so nothing is shown that is not there. `tests/stores.test.mjs` holds the bays, the
+`src/stores.js` from what each store holds (`b.goods`), so nothing is shown that is not there. `tests/stores.test.mjs` holds the bays, the
 counts and the piece sizes to account.
 
 | Source of `tools/civic/photos/` | Origin | Licence |
@@ -430,6 +430,12 @@ counts and the piece sizes to account.
 | `boards` | Poly Haven `weathered_brown_planks`, Dimitrios Savva and Rico Cilliers | CC0 |
 | `linen` | Poly Haven `rough_linen`, colormass and Rico Cilliers | CC0 |
 | `planebark` | Poly Haven `bark_platanus`, Dimitrios Savva | CC0 |
+| `khesht`, `firedbrick`, `darkbeam`, `sandstone`, `logbark`, `sawnlog`, `limestone_split`, `wroughtiron`, `sacking`, `goathide`, `wheatstraw`, and the `_height` maps of four of them | generated for this game with ElevenLabs (Nano Banana) | project's own |
+
+The stockpile and the goods in it wear full PBR sets made from the last row by `tools/civic/gen_stock.py`: colour, relief and a
+roughness for every pixel, and for iron a metalness that gives way where it rusts. They are the layers marked `"pbr"` in
+`tools/civic/layers.json`, always the last ones; their roughness sheets follow the normals in `civic-normal.bin`. The two seals on
+each ingot are relief in the `iron_seal` layer.
 
 ## Wheat and tea fields
 

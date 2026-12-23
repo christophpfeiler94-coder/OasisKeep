@@ -55,7 +55,7 @@ import {
   buildingGeometry, unitGeometry, palmGeometry, rockGeometry, wallCoreGeometry, wallArmGeometry, palisadeCoreGeometry, palisadeArmGeometry,
   BUILDING_H, TOWER_TOP, WALL_TINT, TEAM,
 } from './render-models.js';
-import { YARDS, RISE, stockOf, shareOf, layOut } from './stores.js';
+import { YARDS, RISE, shareOf, layOut } from './stores.js';
 import { loadModels, finishBuildings, getModel, getUnitModel, wantUnit, LIVING, getProp, getCarry, getStored, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
@@ -2022,17 +2022,18 @@ export function createRenderer(canvas,forceWebGL=false) {
     canalSeen='';canalPaintT=0;
     selUnits = new Set(); selBuilding = 0; setGhost(null); shapeGround(state);
   }
-  // ---------- goods in store: the stockpile and the granary lie open and show what their lord really has (stores.js) ----------
+  // ---------- goods in store: the stockpile and the granary lie open, and each shows what lies in it and in no other (stores.js) ----------
   const stored = {}; let storedSeen = '';
   function goodsView(state) {
-    const counts = {}, stock = {}, all = []; let seen = '';
+    const all = []; let seen = '';
     for (const b of state.buildings.values()) {
       if (!YARDS[b.type]) continue;
-      const key = b.type + b.owner, index = counts[key] = (counts[key] ?? -1) + 1, rec = bRecs.get(b.id);
-      if (rec?.mesh && (rec.complete || b.raisedAt == null)) all.push([b, rec, key, index]);
+      const rec = bRecs.get(b.id);
+      if (!rec?.mesh || !(rec.complete || b.raisedAt == null)) continue; // nothing to see in a store that is still going up
+      all.push([b, rec]);
     }
     for (const a of all) {
-      const [b, rec, key, index] = a, share = shareOf(b.type, stock[b.owner] ||= stockOf(state, b.owner), index, counts[key] + 1);
+      const [b, rec] = a, share = shareOf(b.type, b.goods);
       const d = camera.position.distanceTo(rec.mesh.position), level = detailMode === 'max' || d < 15 * lodScale ? 0 : d < 40 * lodScale ? 1 : 2;
       a.push(share, level); seen += b.id + '@' + b.x + ',' + b.y + ',' + (b.rot || 0) + ',' + level + JSON.stringify(share);
     }
@@ -2040,7 +2041,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (seen === storedSeen) return;
     storedSeen = seen;
     for (const k in stored) stored[k].begin();
-    for (const [b, rec, , , share, level] of all) {
+    for (const [b, rec, share, level] of all) {
       const { floor, pads } = YARDS[b.type], turn = (b.rot || 0) * Math.PI / 2, c = Math.cos(turn), s = Math.sin(turn), { x, y, z } = rec.mesh.position;
       for (const [good, bay, layer] of layOut(b.type, share)) {
         const own = getStored(good), item = own || getCarry(good); if (!item) continue;

@@ -1,7 +1,6 @@
-import { FOODS } from './defs.js';
-import { purseOf, isHuman } from './core.js';
+import { purseOf, isHuman, capOf } from './core.js';
 
-// What lies in the stockpile and the granary: nothing but the goods the lord really has. Ten units of a good make one piece
+// What lies in the stockpile and the granary: nothing but the goods that were brought to that very one. Ten units of a good make one piece
 // (tools/civic/stores.py); every good has a bay of its own and spreads to free bays beside it before the piles grow taller.
 export const PIECE=10,LAYERS=4;
 const bays=(rows,floor)=>({floor,pads:rows.flatMap((y,i)=>[-6.45,-2.15,2.15,6.45].filter(x=>i<rows.length-1||Math.abs(x)>3).map(x=>[x/10,-y/10]))});
@@ -11,27 +10,74 @@ export const YARDS={
   granary:{...bays([1.15,-2.95,-7.05],.08),home:{bread:0,dates:3,cheese:8,fish:9}},
 };
 // How far one piece raises the next, and how far that one is turned.
-export const RISE={wood:.07,stone:.113,iron:.062,wheat:.092,flour:.086,tea:.142,leather:.074,bread:.062,dates:.124,cheese:.08,fish:.07};
+export const RISE={wood:.07,stone:.113,iron:.074,wheat:.092,flour:.086,tea:.142,leather:.074,bread:.062,dates:.124,cheese:.08,fish:.07};
 const near=Object.fromEntries(Object.entries(YARDS).map(([type,{pads,home}])=>{
   const taken=new Set(Object.values(home));
   return [type,Object.fromEntries(Object.entries(home).map(([good,h])=>[good,pads.map((_,i)=>i).filter(i=>!taken.has(i))
     .sort((a,b)=>Math.hypot(pads[a][0]-pads[h][0],pads[a][1]-pads[h][1])-Math.hypot(pads[b][0]-pads[h][0],pads[b][1]-pads[h][1])||a-b)]))];
 }));
 
-// The goods of whoever owns the building. A rival lord counts his food in one sum: it is laid out in equal parts.
-export function stockOf(state,owner){
-  if(isHuman(state,owner))return purseOf(state,owner)?.res||{};
-  const res=state.ais?.[owner]?.res;
-  if(!res)return {};
-  const out={...res};
-  for(const food of FOODS)out[food]=(res.food||0)/FOODS.length;
-  return out;
+// ---------- what lies in which store ----------
+// The lord's purse stays the one true count (what he can spend, how full his stores are). Beside it every store keeps b.goods, its
+// own part of it: workers add and take where they stand (economy.js), and once a step keepStores() settles the rest. Costs, sales
+// and meals come out of the fullest store; goods that no worker carried in (the first supplies, the market) go where their like lies.
+const EPS=1e-6;
+export const heldIn=b=>{let n=0;for(const good in b.goods)n+=b.goods[good];return n;};
+export const roomIn=(state,b)=>capOf(state,b)-heldIn(b);
+export function putIn(b,good,n){
+  if(!YARDS[b.type]||!(good in YARDS[b.type].home)||!(n>0))return;
+  (b.goods||={})[good]=(b.goods[good]||0)+n;
 }
-// Pieces of each good in store number `index` of `count`; the first stores take what cannot be divided.
-export function shareOf(type,stock,index=0,count=1){
+export function takeFrom(b,good,n){
+  const left=(b.goods?.[good]||0)-n;
+  if(!b.goods?.[good])return;
+  if(left>EPS)b.goods[good]=left;else delete b.goods[good];
+}
+// a rival counts his food in one sum: any food will do for it
+const kinds=(state,type,owner)=>{
+  const goods=Object.keys(YARDS[type].home);
+  return !isHuman(state,owner)&&type==='granary'?[goods]:goods.map(good=>[good]);
+};
+const totalOf=(state,owner,goods)=>{
+  const res=isHuman(state,owner)?purseOf(state,owner)?.res:state.ais?.[owner]?.res;
+  return Math.max(0,res?.[goods.length>1?'food':goods[0]]||0);
+};
+function settle(state,stores,goods,total){
+  let d=total;for(const b of stores)for(const good of goods)d-=b.goods?.[good]||0;
+  while(d<-EPS){                                            // too much lies here: off the highest pile
+    let best=null,kind='',most=0;
+    for(const b of stores)for(const good of goods)if((b.goods?.[good]||0)>most){most=b.goods[good];best=b;kind=good;}
+    if(!best)return;
+    const n=Math.min(-d,most);takeFrom(best,kind,n);d+=n;
+  }
+  for(const good of goods){
+    for(let left=goods.length>1?d/goods.length:d,k=0;left>EPS;k++){
+      let best=stores[0],score=-Infinity,free=0;
+      for(const b of stores){
+        const room=roomIn(state,b),v=(room>EPS?1e6:0)+(b.goods?.[good]?1e5:0)+room;
+        if(v>score){score=v;best=b;free=room;}
+      }
+      const n=free>EPS&&k<stores.length?Math.min(left,free):left;
+      putIn(best,good,n);left-=n;
+    }
+  }
+}
+export function keepStores(state){
+  const yards=new Map();
+  for(const b of state.buildings.values())if(YARDS[b.type]){
+    const key=b.type+b.owner,list=yards.get(key);
+    if(list)list.push(b);else yards.set(key,[b]);
+  }
+  for(const stores of yards.values()){
+    const {type,owner}=stores[0];
+    for(const goods of kinds(state,type,owner))settle(state,stores,goods,totalOf(state,owner,goods));
+  }
+}
+// Pieces of each good in a store that holds `stock`.
+export function shareOf(type,stock={}){
   const out={};
   for(const good in YARDS[type].home){
-    const pieces=Math.ceil(Math.max(0,Math.floor(stock[good]||0))/PIECE),n=Math.floor(pieces/count)+(index<pieces%count?1:0);
+    const n=Math.ceil(Math.max(0,Math.floor((stock[good]||0)+EPS))/PIECE);
     if(n)out[good]=n;
   }
   return out;

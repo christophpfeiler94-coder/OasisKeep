@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { texture, vec3, mix, smoothstep } from 'three/tsl';
 import { MAP_W, MAP_H } from './defs.js';
+import { YARDS } from './stores.js';
 
 // Local ambient shadows survive even when the sun's shadow map is off.
 // Cache a footprint in model space. Sample only the base of each mesh, then
@@ -53,8 +54,9 @@ export function createFootprint() {
       const x = (b.x+b.w/2)*samples, y = (b.y+b.h/2)*samples;
       if (b.type === 'aqueduct') { dab(x,y); continue; }
       if (real && mesh) {
+        const low=YARDS[b.type]?.4:1; // a knee-high wall darkens little ground: a wide dark ring makes the yard float
         const pts = baseOf(mesh.geometry), c=Math.round(Math.cos(mesh.rotation.y)), s=Math.round(Math.sin(mesh.rotation.y));
-        for (let i=0;i<pts.length;i+=2) dab(x+c*pts[i]+s*pts[i+1], y+c*pts[i+1]-s*pts[i]);
+        for (let i=0;i<pts.length;i+=2) dab(x+c*pts[i]+s*pts[i+1], y+c*pts[i+1]-s*pts[i],low);
       } else {
         const weight=b.type === 'road' ? .38 : .9;
         for (let u=0;u<b.w*samples;u+=2) for (let v=0;v<b.h*samples;v+=2) dab(b.x*samples+u+1,b.y*samples+v+1,weight);
