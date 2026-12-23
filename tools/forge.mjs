@@ -53,6 +53,30 @@ function edge(g,rows,surface=steel){
     }
   }
 }
+// A sabre's own section: a flat spine, a dark fuller under it that runs out before the point, and one long bevel ground
+// to the cutting edge on the outside of the curve.
+function sabre(g,rows,surface){
+  const mats=[surface,dark(surface,.72),dark(surface,.5),dark(surface,.8),surface,keen],last=rows.length-1;
+  const row=([x,y,w,d],i)=>{
+    const f=i>last*.66?1:.5;
+    return [[x-w,y,.72*d],[x-.7*w,y,d],[x-.58*w,y,f*d],[x-.26*w,y,f*d],[x-.14*w,y,d],[x+.34*w,y,.92*d],[x+w,y,.0002]];
+  };
+  for(const s of both){
+    let A;
+    rows.forEach((r,i)=>{
+      const B=row(r,i).map(([x,y,z])=>[x,y,s*z]);
+      if(A)for(let k=0;k<6;k++){
+        if(!r[2])g.face([A[k],A[k+1],B[k]],mats[k],null,s<0);
+        else g.patch(A[k],A[k+1],B[k+1],B[k],mats[k],null,s<0);
+      }
+      A=B;
+    });
+  }
+  for(let i=1;i<last;i++){
+    const [a,b]=[row(rows[i-1],i-1)[0],row(rows[i],i)[0]],m=p=>[p[0],p[1],-p[2]];
+    g.patch(m(a),a,b,m(b),dark(surface,.85));
+  }
+}
 function blade(g,style){
   const courtly=style===0,ink=style===2;
   const trim=courtly?gold:ink?brass:darkSteel;
@@ -73,10 +97,10 @@ function blade(g,style){
   for(let k=0;k<=n;k++){
     const t=k/n;
     const curve=courtly?-.08*t*t*t:ink?-.064*t*t-.016*t**6:-.03*t*t;
-    const width=(ink?.019:.016)*(1-.28*t+.17*Math.sin(pi*t*t))*(k<n-2?1:k===n-2?.93:k===n-1?.69:0);
+    const width=(ink?.0205:.018)*(1-.28*t+.17*Math.sin(pi*t*t))*(k<n-2?1:k===n-2?.93:k===n-1?.69:0);
     profile.push([curve,.069+t*(size-.069),width,k===n?0:.0047*(1-.46*t)]);
   }
-  edge(g,profile,ink?dark(steel,.7):courtly?steel:dark(steel,.83));
+  sabre(g,profile,ink?dark(steel,.7):courtly?steel:dark(steel,.83));
   for(const d of both){
     g.face([[-.006,.074,d*.0051],[.006,.074,d*.0051],[0,.128,d*.0046]],trim,null,d<0);
     if(courtly||ink)for(let j=0;j<4;j++)dot(g,[-.001,.089+.013*j,d*.0048],.0023,gold,5);
@@ -190,12 +214,16 @@ function staff(g){
   grip(g,-.05,.049,.013,ox);
 }
 function arrow(g){
-  lathe(g,[[.006,0,ox],[.006,.036],[.005,.487,darkSteel],[.007,.535]],6,ash);
-  edge(g,[[0,.529,.015,.003],[0,.539,.016,.004],[0,.578,0,0]],darkSteel);
+  // Ash shaft, a leaf head on a dark socket, three barred goose vanes bound on, a horn nock: src/missiles.js shows the same in flight.
+  lathe(g,[[.0062,0,ebony],[.0062,.013],[.0054,.016,hemp],[.0054,.026,ash],[.005,.468,hemp],[.0062,.472],[.0062,.488,darkSteel],[.0058,.535]],6,ash);
+  edge(g,[[0,.522,.006,.0045],[0,.54,.0165,.0045],[0,.556,.0145,.0036],[0,.592,0,0]],steel);
+  const goose=finish(0xb9a684,'cotton',.05,.82),bar=finish(0x57412e,'cotton',.05,.82);
   for(let i=0;i<3;i++)g.at(origin,tau*i/3,()=>{
-    const vane=[[.004,.014,0],[.019,.008,0],[.019,.064,0],[.004,.101,0]];
-    const paint=i===0?court:ivory;
-    g.face(vane,paint);g.face(vane,paint,null,true);
+    const top=[.021,.0225,.021,.0165,.0065],at=k=>.026+k*.0225;
+    for(let k=0;k<4;k++){
+      const vane=[[.005,at(k),0],[top[k],at(k)-.007*(k<4),0],[top[k+1],at(k+1)-.007*(k<3),0],[.005,at(k+1),0]],paint=k%2?bar:goose;
+      g.patch(...vane,paint);g.patch(...vane,paint,null,true);
+    }
   });
 }
 function hammer(g,y,w,h,d){
