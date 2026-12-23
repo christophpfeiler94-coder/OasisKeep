@@ -371,7 +371,7 @@ export function damageUnit(state, u, amount, source = null) {
   if (!state.units.has(u.id)) return true;
   if (u.ward && u.ward > state.time) amount *= 1 - DERVISH.ward; // steadied by a dervish's whirl
   if (u.lt) amount *= TORCH_DUCK;
-  amount *= 1 - rankOf(u) * 0.045;
+  if (!(state.roster >= 4)) amount *= 1 - rankOf(u) * 0.045; // since then experience is a point of armour (warfare.js)
   recordWound(state, u, amount);
   u.hp -= amount; u.lastHit = state.time;
   if (u.hp <= 0) { if (UNITS[u.kind].renewed) (state.mil.renewals ||= []).push({ owner: u.owner, kind: u.kind, at: state.time + RENEW.delay, until: state.time + RENEW.delay + RENEW.wait });

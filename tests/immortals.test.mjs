@@ -124,10 +124,10 @@ test('every seat of a network game computes the same replacements and pays from 
 test('rival lords train Immortals in new battles, and older recordings play on without them',()=>{
   const setup=setupOf({map:'frontier',rivals:['hard']}),origin={mode:'skirmish',seed:90,setup};
   const s=recordBattle(newGame(90,setup.rivals,gameOptions(setup)),origin);
-  assert.equal(s.roster,3);assert.equal(s.journal.origin.roster,3);
+  assert.equal(s.roster,4);assert.equal(s.journal.origin.roster,4);
   for(let i=0;i<40;i++)tick(s);
   const tape=recording(s);
-  assert.equal(playback(tape).state.roster,3);
+  assert.equal(playback(tape).state.roster,4);
   tape.origin.roster=1; // recorded before the crossbowmen
   assert.equal(playback(readReplay(tape)).state.roster,1);
   delete tape.origin.roster;

@@ -13,6 +13,7 @@ import { declined } from './config.js';
 // Pure sim module (node-safe, deterministic). Private data lives in state.mil and in extra fields on non-peasant units.
 import { IRR } from './irrigation.js';
 import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, dmgVs, FORT_DMG, KEEP_DMG, GATE_DMG, TRAMPLE, TREBUCHET, TOWER_RANGE_BONUS, TOWER_DAMAGE_TAKEN, WATCHTOWER_RANGE_BONUS, TOWERS, GARRISON, HEAL, DERVISH, DRUM, COMBAT, RENEW, SIEGE_SHOT, TREB_MOUNTS, GATES, WALL_RANGE_BONUS, WALL_DAMAGE_TAKEN, MERC_COST, SIEGE_COST, SIEGE_CREW, TREB_CREW, RESEARCH, MONUMENTS } from './defs.js';
+import { modern, strike, fortArrow, through, stoneThrough } from './warfare.js';
 import { rand, idx, inBounds, pushMsg, emit, evictUnits, canAfford, pay, placeBuilding, damageBuilding, removeBuilding, buildingAt, spawnUnit, removeUnit, damageUnit, tileCost, tileLevel, canClimb, foe, ally, rlvl, isHuman, joyOf, asHuman } from './core.js';
 import { lordName } from './enemy-ai.js';
 import { ignite, naphthaHit, FIRE, FLAMMABLE, TORCH, canBurn, FEAR, DESERT, storming } from './realm.js';
@@ -292,7 +293,7 @@ function researchMult(state, u, t, owner) {
   return m;
 }
 function hitUnit(state, u, t, dmg, owner) {
-  const mult = (onTower(state, t) ? TOWER_DAMAGE_TAKEN * (1 - .08 * ((state.buildings.get(t.tw).stage || 1) - 1)) : onWall(state, t) ? WALL_DAMAGE_TAKEN : 1) * dmgVs(u ? u.kind : 'keep', t.kind) * researchMult(state, u, t, owner);
+  const mult = (onTower(state, t) ? TOWER_DAMAGE_TAKEN * (1 - .08 * ((state.buildings.get(t.tw).stage || 1) - 1)) : onWall(state, t) ? WALL_DAMAGE_TAKEN : 1) * (modern(state) ? through(state, u && u.kind, t) : dmgVs(u ? u.kind : 'keep', t.kind) * researchMult(state, u, t, owner));
   if (t.scanT !== undefined && !t.tu) t.scanT = Math.min(t.scanT, 0.1);
   const hp = t.hp;
   const killed = damageUnit(state, t, dmg * mult, u);
@@ -374,7 +375,8 @@ export function drummed(state, u) {
   for (const d of G.drums) if (d.drumming && d.hp > 0 && state.units.has(d.id) && state.team[d.owner] === state.team[u.owner] && sq(d.x - u.x) + sq(d.y - u.y) <= DRUM.range * DRUM.range) return true;
   return false;
 }
-const drumPower = (state, u) => (G.drums.length && drummed(state, u) ? 1 + DRUM.power : 1);
+export const drumPower = (state, u) => (G.drums.length && drummed(state, u) ? 1 + DRUM.power : 1);
+const blow = (state, u, def) => (modern(state) ? strike(state, u, drumPower(state, u)) : def.dmg);
 const fighter = (t) => { const d = UNITS[t.kind]; return t.hp > 0 && !d.healer && !d.drum && !d.siege && !d.dig && !d.engineer; };
 // a few times a second (scan): is anyone in earshot fighting, or a troop on the march?
 function heed(state, u) {
@@ -443,7 +445,7 @@ function scan(state, mil, u, def) {
 function battleMult(state, u, def, t) {
   const td = UNITS[t.kind], charging = canCharge(u);
   u.run = 0;
-  let k = strikePower(u) * (def.siege ? 1 : drumPower(state, u));
+  let k = modern(state) ? 1 : strikePower(u) * (def.siege ? 1 : drumPower(state, u)); // modern: already in the blow (warfare.js strike)
   if (def.ranged || td.siege || onHigh(state, t) || onTower(state, u)) return k;
   const off = bearingOffset(t, u.x, u.y);
   if (off > COMBAT.rearA) k *= COMBAT.rear;
@@ -452,7 +454,7 @@ function battleMult(state, u, def, t) {
     const braced = td.brace && t.ord === HOLD && !t.routUntil && (t.run || 0) < 0.3 && off < COMBAT.flankA;
     if (braced) {
       const row = t.form === 'pike' && t.cohesion;
-      hitUnit(state, t, u, td.dmg * COMBAT.brace * (row ? 1.4 : 1));
+      hitUnit(state, t, u, blow(state, t, td) * COMBAT.brace * (row ? 1.4 : 1));
       emit(state, { type: 'brace', x: u.x, y: u.y, owner: t.owner });
       return k * (row ? 0.46 : 0.8);
     }
@@ -474,7 +476,7 @@ function engageUnit(state, mil, u, def, t, dt) {
     if (d > 1e-4) u.dir = atan2(t.y - u.y, t.x - u.x);
     if (u.cd <= 0) {
       u.cd = def.cd; u.swingSide = -(u.swingSide || 1);
-      const dmg = def.dmg * battleMult(state, u, def, t);
+      const k = battleMult(state, u, def, t), dmg = blow(state, u, def) * k;
       if (u.hp <= 0) return true; // broke on braced pikes
       u.didT = state.time;
       if (def.ranged) looseArrow(state, [u.x, u.y], t, u.owner, u.kind, dmg, u.id);
@@ -482,7 +484,7 @@ function engageUnit(state, mil, u, def, t, dt) {
         emit(state, { type: 'hit', x: t.x, y: t.y, target: t.id });
         hitUnit(state, u, t, dmg);
       }
-      if (def.trample) trampleSplash(state, u, t, def.dmg * TRAMPLE.splash);
+      if (def.trample) trampleSplash(state, u, t, (modern(state) ? strike(state, u, drumPower(state, u)) : def.dmg) * TRAMPLE.splash);
     }
     return true;
   }
@@ -629,7 +631,7 @@ function towerTrebuchets(state, mil, dt) {
     for (const u of [...state.units.values()]) {
       if (u.kind === 'peasant' || !foe(state, sh.owner, u.owner)) continue;
       const SP = sh.splash || T.splash, d = hypot(u.x - sh.x, u.y - sh.y); if (d > SP) continue;
-      damageUnit(state, u, (sh.dmg || T.dmg) * (1 - 0.5 * d / SP) * (UNITS[u.kind].siege ? T.vsSiege : 1));
+      damageUnit(state, u, (sh.dmg || (modern(state) ? T.stone : T.dmg)) * (1 - 0.5 * d / SP) * (modern(state) ? stoneThrough(state, u) : UNITS[u.kind].siege ? T.vsSiege : 1));
     }
     if (sh.bid) { const tb = state.buildings.get(sh.bid); if (tb && foe(state, sh.owner, tb.owner)) { damageBuilding(state, tb.id, T.bdmg); emit(state, { type: 'hit', x: sh.x, y: sh.y }); naphthaHit(state, sh.owner, state.buildings.get(sh.bid)); } } // a stone aimed at a building
   }
@@ -862,7 +864,7 @@ function bombard(state, mil, u, def, dt) {
   if (!consumeRound(state, u)) return;
   u.cd = def.cd; u.didT = state.time;
   const fl = Math.max(0.6, d / 7) + launchDelay, tx = t.x + (rand(state) - 0.5) * S.miss, ty = t.y + (rand(state) - 0.5) * S.miss;
-  (mil.shots || (mil.shots = [])).push({ x: tx, y: ty, t: state.time + fl, owner: u.owner, dmg: S.dmg * (rlvl(state, u.owner, 'naphtha') ? 1.4 : 1), splash: S.splash });
+  (mil.shots || (mil.shots = [])).push({ x: tx, y: ty, t: state.time + fl, owner: u.owner, dmg: modern(state) ? strike(state, u) : S.dmg * (rlvl(state, u.owner, 'naphtha') ? 1.4 : 1), splash: S.splash });
   emit(state, { type: 'boulder', source:u.id, from: [u.x, u.y], to: [tx, ty], owner: u.owner, flight:fl-launchDelay, due:state.time+fl });
 }
 // horse archers keep their distance: between two arrows they ride away from any blade that comes close (not when told to
@@ -896,7 +898,7 @@ function stepUnit0(state, mil, u, dt, def) {
       u.anim = 'attack'; u.dir = atan2(target.y - u.y, target.x - u.x);
       u.cd = Math.max(0, u.volley.due - state.time);
       if (state.time + 1e-8 >= u.volley.due) {
-        looseArrow(state, [u.x, u.y], target, u.owner, u.kind, def.dmg * 1.55 * strikePower(u) * drumPower(state, u), u.id);
+        looseArrow(state, [u.x, u.y], target, u.owner, u.kind, 1.55 * (modern(state) ? strike(state, u, drumPower(state, u)) : def.dmg * strikePower(u) * drumPower(state, u)), u.id);
         u.didT = state.time; u.cd = def.cd; u.volley = null;
       }
       return;
@@ -1007,7 +1009,7 @@ function keepFire(state, mil, dt) {
     }
     if (!best) { mil.keepCd[o] = 0.25; continue; }
     mil.keepCd[o] = F.cd;
-    looseArrow(state, [cx, cy], best, o, null, F.dmg);
+    looseArrow(state, [cx, cy], best, o, null, modern(state) ? fortArrow(state, o, F.dmg) : F.dmg);
   }
 }
 
@@ -1072,7 +1074,7 @@ function stepHowdahs(state, mil, dt) {
       }
       if (!best) { r.cd = 0.3; continue; }
       r.cd = def.cd; r.aim = atan2(best.y - el.y, best.x - el.x); r.shotAt = state.time;
-      looseArrow(state, [el.x, el.y], best, h.owner, 'archer', def.dmg, el.id, h.riders.indexOf(r));
+      looseArrow(state, [el.x, el.y], best, h.owner, 'archer', modern(state) ? strike(state, { kind: 'archer', owner: h.owner }) : def.dmg, el.id, h.riders.indexOf(r));
     }
   }
 }
@@ -1093,7 +1095,7 @@ function minaretWatch(state, mil, dt) {
     }
     if (!best) { mil.minCd[o] = 0.25; continue; }
     mil.minCd[o] = M.cd;
-    looseArrow(state, [cx, cy], best, o, null, M.dmg);
+    looseArrow(state, [cx, cy], best, o, null, modern(state) ? fortArrow(state, o, M.dmg) : M.dmg);
   }
 }
 // Shah-i-Zinda: a blessed army heals its wounds once out of the fight (no blow taken for MONUMENTS.shahizinda.calm s)

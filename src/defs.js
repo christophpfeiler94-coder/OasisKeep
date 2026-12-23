@@ -114,7 +114,7 @@ export const BUILDINGS = {
 };
 // tower trebuchet: range in tiles (min..max), seconds between throws, damage at the centre of the splash (falls off to half at
 // its edge), splash radius in tiles, flight time per tile; siege engines take vsSiege times the damage
-export const TREBUCHET = { min: 4, range: 13, cd: 7.5, dmg: 30, splash: 1.2, vsSiege: 2.5, bdmg: 60 }; // bdmg: a stone aimed at a building
+export const TREBUCHET = { min: 4, range: 13, cd: 7.5, dmg: 30, stone: 44, splash: 1.2, vsSiege: 2.5, bdmg: 60 }; // bdmg: a stone aimed at a building
 
 // speed in tiles/sec, range in tiles, cd = seconds between attacks, bdmg = damage vs buildings
 export const UNITS = {
@@ -161,6 +161,7 @@ export const UNITS = {
   // packs onto a wagon to travel and must be set up to throw (Age of Empires): pack = seconds to switch either way
   trebuchet: { label: 'Trebuchet', hp: 220, speed: 0.6, dmg: 0, range: 15, cd: 8.5, bdmg: 140, cost: {}, siege: true, ranged: true, armor: 'siege', pack: 4 },
 };
+// Since state.roster 4 warfare.js decides what a blow does; dmg above and this table remain for battles begun before it.
 // Counters (Stronghold-style triangle): damage multiplier by attacker kind and target kind (missing = 1).
 // Spearmen are fast and cheap and run archers down; armoured swordsmen cut through spearmen; archers shoot the slow
 // swordsmen to pieces before they arrive. Pikes are also what burns down siege engines.

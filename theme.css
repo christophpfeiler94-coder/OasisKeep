@@ -568,3 +568,21 @@ canvas#view{touch-action:none;-webkit-touch-callout:none;user-select:none}
 [data-ui=tilework] :is(#workshop .landGo,#rulesWorkshop #ruleApply){background:linear-gradient(#f5d48d,#c79e4c);color:#27190b;border-color:#ffe8b5}
 #styleRow{display:flex;align-items:center;gap:12px;padding:3px 1px;color:var(--gold2);font:600 16px var(--serif)}
 #styleRow select{margin-left:auto;background:#193431;border:1px solid var(--line);font:13px var(--sans);color:var(--ink);border-radius:5px;padding:6px 10px}
+/* stat card of the selected unit (ui-warfare.js) */
+.statCard .who{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+.statCard .who img{width:54px;height:60px;object-fit:cover;border-radius:5px;border:1px solid #ecc57f66;flex:none}
+.statCard .g{flex:1;min-width:0;white-space:normal;overflow:visible}
+.statCard .pair .stat b{white-space:nowrap}
+#hud #panel .statCard h3{margin:0 18px 5px 0;padding:0;background:none;border:0}
+.statCard .life{font-size:13px}.statCard .life small{color:var(--dim)}
+.statCard .stat{display:flex;gap:9px;align-items:flex-start;padding:6px 0;border-top:1px solid #efcd921f;flex:1}
+.statCard .stat svg{width:26px;height:26px;flex:none;color:var(--gold2);padding:3px;border:1px solid #ecc57f4d;border-radius:5px;background:#0006}
+.statCard .stat small{display:block;color:var(--dim);font-size:11.5px;line-height:1.3}
+.statCard .stat b{font-size:16px;line-height:1.25}
+.statCard .stat em{display:block;font-style:normal;color:var(--dim);font-size:11.5px;line-height:1.35}
+.statCard i.up{font-style:normal;color:#7fe08a}.statCard i.down{font-style:normal;color:#ff8f78}
+.statCard .pair{display:flex;gap:8px}
+#panel .statCard .skill{border-top:1px solid #efcd921f;margin:0;padding:5px 0;font-size:12px}
+.statCard .skill b{color:var(--gold2)}
+.statCard .xp{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);border-top:1px solid #efcd921f;padding:6px 0 4px}
+.statCard .hp.gold i{background:#dcb04e}

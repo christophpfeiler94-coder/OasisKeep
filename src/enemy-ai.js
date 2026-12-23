@@ -371,6 +371,9 @@ export function counterWeights(state, vs = PLAYER, observed=null) {
   for (const u of observed || state.units.values()) if (u.owner === vs && n[u.kind] !== undefined) { const w = u.kind === 'warelephant' ? 4 : 1; n[u.kind] += w; tot += w; } // an elephant weighs like four men
   if (!tot) return { swordsman: 0.3, archer: 0.35, crossbowman: 0.3, spearman: 0.45, halberdier: 0.05, horsearcher: 0.25, camelknight: 0.25 };
   const fa = (n.archer + n.crossbowman) / tot, plate = (n.swordsman + n.halberdier + n.immortal + n.camelknight) / tot, fm = (n.spearman + n.swordsman + n.halberdier + n.immortal) / tot, fr = (n.horsearcher + n.camelknight + n.warelephant) / tot; // riders call for halberds
+  // by attack and armour types (warfare.js): arrows for light armour, blades for medium, bolts for heavy, pikes for riders
+  if (state.roster >= 4) return { swordsman: 0.2 + 0.6 * fa + 0.5 * (n.spearman / tot), archer: 0.3 + 0.7 * (n.horsearcher / tot), crossbowman: 0.2 + 0.8 * plate, spearman: 0.35 + 0.5 * ((n.horsearcher + n.camelknight) / tot),
+    halberdier: 0.05 + 1.2 * fr, horsearcher: 0.15 + 0.4 * fm, camelknight: 0.15 + 0.8 * fa };
   return { swordsman: 0.2 + 0.7 * fa, archer: 0.2 + 0.6 * fm + 0.3 * (n.halberdier / tot), crossbowman: 0.2 + 0.8 * plate, spearman: 0.35 + 0.2 * (n.swordsman / tot), halberdier: 0.05 + 1.2 * fr,
     horsearcher: 0.15 + 0.5 * fm, camelknight: 0.15 + 0.8 * fa };
 }
