@@ -25,6 +25,7 @@ import { plantMaterial } from './render-light.js';
 import { colourMesh } from './crafted.js';
 import { repairAtlas } from './repair-uv.js';
 import { setCivicTranscoder, civicPreview, civicDetail } from './civic-materials.js';
+import { loadArms } from './arms.js';
 import { buildingColor, dressBuilding, masonryMaterial } from './building-detail.js';
 import { windForce } from './light-field.js';
 import { CLOTH, swayRegions } from './cloth-regions.js';
@@ -39,6 +40,7 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addWeapons, weaponMesh, place } from './unit-weapons.js';
 import { HANDS } from '../assets/models/hands.js';
+import { pushPoses } from './porter.js';
 import { GOODS_MESHES } from '../assets/models/goods.js';
 import { NATURE_MESHES } from '../assets/models/nature.js';
 import { SLAVE, TORCH_SLAVE } from '../assets/models/slave.js';
@@ -153,7 +155,7 @@ const SPECS = {
 const UNIT_SPECS = {
   peasant:   { file: 'peasant',   height: 0.6 },
   archer:    { file: 'archer',    height: 0.62 },
-  spearman:  { file: 'spearman',  height: 0.62 },
+  spearman:  { file: 'spearman',  height: 0.62, crownWidth: .05 },
   swordsman: { file: 'swordsman', height: 0.64 },
   // siege engines: one static Tripo mesh each, sized by length along their facing (+X after yaw)
   ram:       { file: 'ram',       length: 1.25, yaw: Math.PI / 2, static: true, // Tripo mesh points its ram along +Z
@@ -202,6 +204,13 @@ const UNIT_SPECS = {
   // the march, a stroke on every second frame (render.js plays it on the simulation's own clock, DRUM.beat)
   drummer: { file: 'drummer', height: 0.64, authored: true },
   crossbowman: { file: 'crossbowman', height: 0.64, authored: true },
+  // Not soldiers: the goats of the dairy, drawn by render-life.js on the same pose frames (tools/living/). coat = the tint of a
+  // second animal from the same picture, in place of team colours
+  nanny: { file: 'nanny', height: 1, authored: true, coat: [.62, .47, .36] },
+  billy: { file: 'billy', height: 1, authored: true, coat: [1.75, 1.6, 1.5] },
+  // the children of the town: walk, run and a pass with the foot (kick0-7)
+  boy: { file: 'boy', height: 0.46, authored: true, tone: [1.3, 1.17, 1.0] },
+  girl: { file: 'girl', height: 0.45, authored: true, tone: [1.38, 1.27, 1.12] },
   // Meshy hakim (Chris rigged it): a field healer, no weapon; his heal is the charged spell cast (render plays it as his 'attack' set)
   // Tripo Sufi dervish (Claude rigged it in Blender with Mixamo bone names and four skirt bones; clips 'Walking' and 'Whirl'):
   // a carved staff planted beside him at rest and on the walk, raised in his right hand while he whirls (his heal, act = Whirl,
@@ -426,7 +435,7 @@ async function prepare(type, gltf) {
   if (spec.fit) { sx = sz = spec.fit / Math.max(size.x, size.z); sy = spec.top ? spec.top / size.y : sx; }
   else { sx = spec.length / size.x; sy = sx * spec.ym; sz = sx * spec.zm; }
   geo.scale(sx, sy, sz); geo.computeBoundingBox(); geo.computeVertexNormals();
-  const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); }
+  const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); if (['armoury', 'tannery', 'barracks'].includes(type)) loadArms(goods => { arms = goods; }); }
   repairAtlas(type, geo, sx * mesh.matrixWorld.getMaxScaleOnAxis());
   const parts = [];
   for (const ps of spec.parts || []) { // moving parts: same placement as the body, re-centred on their pivot
@@ -1049,7 +1058,7 @@ function fitGaits() {
     for (const [set, keys] of [['walk', u.walk], ['carry', u.sets.carry], ['push', u.sets.push]]) {
       if (!keys || keys.length < 4) continue;
       const robe = def.whirl ? .5 : 1, want = strideFor(def.speed) * (robe < 1 ? .72 : 1) / UNIT_SCALE; // the dervish glides in short steps under his skirt
-      const fitted = set !== 'push' && fitWalk(lists(keys), idle, H, want, { robe, lean: set === 'carry' ? 0 : Math.max(0, .05 * (def.speed - 1.2)) });
+      const fitted = (set !== 'push' || kind === 'peasant') && fitWalk(lists(keys), idle, H, want, { robe, lean: set !== 'walk' ? 0 : Math.max(0, .05 * (def.speed - 1.2)) });
       gaits[set] = (fitted || Math.max(.35, groundTravel(keys.map((k) => u.frames[k]), idle, H))) * UNIT_SCALE;
     }
     u.gaits = gaits; if (gaits.walk) u.gait = gaits.walk;
@@ -1111,6 +1120,7 @@ function prepareUnit(kind, gltf) {
   const bodyBox=!spec.static&&raw.idle?new THREE.Box3().setFromBufferAttribute(raw.idle.attributes.position):null;
   if (!spec.static) { // weapons go into the hands in bake space, then the whole frame turns: model faces +Z, sim units face +X
     try { nv = addWeapons(kind, raw, HANDS) || 1; } catch (e) { console.warn('weapons', kind, e); }
+    if (kind === 'peasant') try { Object.assign(raw, pushPoses(raw, HANDS.peasant)); } catch (e) { console.warn('wagon pose', e); }
     for (const n in raw) raw[n].rotateY(Math.PI / 2);
   }
   if (spec.rig) Object.assign(raw, bakeRig(spec, rigParts));
@@ -1118,7 +1128,8 @@ function prepareUnit(kind, gltf) {
   idle.computeBoundingBox();
   const bb=bodyBox?bodyBox.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI/2)):idle.boundingBox.clone();
   const ctr = bb.getCenter(new THREE.Vector3()), k = spec.authored ? spec.height : spec.length ? spec.length / (bb.max.x - bb.min.x) : spec.height / (bb.max.y - bb.min.y);
-  if (spec.authored) { ctr.set(0, 0, 0); bb.min.y = 0; idle.userData.crownWidth = 0.1; } // sockets.js: the spear tip beside him is not his helmet
+  if (spec.authored) { ctr.set(0, 0, 0); bb.min.y = 0; }
+  idle.userData.crownWidth = spec.crownWidth || (spec.authored ? .1 : 0); // sockets.js: the spear tip beside him, or on his back, is not his helmet
   const frames = {}, done = new Set();
   for (const f in raw) {
     const g = raw[f]; if (done.has(g)) continue; done.add(g);
@@ -1130,9 +1141,10 @@ function prepareUnit(kind, gltf) {
   const walk = group('walk'), attack = group('attack'), work = group('work');
   // brighter than the buildings: small figures need contrast against the sand
   const base = new THREE.MeshLambertNodeMaterial({ map: mat.map || null, color: spec.static ? new THREE.Color(1.1, 1.08, 1.05) : new THREE.Color(1.35, 1.3, 1.25) });
+  if (spec.tone) base.color.multiply(new THREE.Color(...spec.tone));
   if (base.map) { base.map.colorSpace = THREE.SRGBColorSpace; base.map.anisotropy = ANISO; }
   // units stay without normal maps: on the small, decimated bodies they read as faceting, not detail
-  const enemy = base.clone(); if (base.map) teamSwap(enemy); if (spec.enemyTint) enemy.color.multiply(new THREE.Color(...spec.enemyTint)); // no blue cloth to swap: tint the whole engine
+  const enemy = base.clone(); if (spec.coat) enemy.color.multiply(new THREE.Color(...spec.coat)); else if (base.map) teamSwap(enemy); if (spec.enemyTint) enemy.color.multiply(new THREE.Color(...spec.enemyTint)); // no blue cloth to swap: tint the whole engine
   if (frames.idle && frames.idle.getAttribute('_wcol')) { weaponShader(base); weaponShader(enemy); }
   // every other <name><n> run is a job animation set (chop, mine, pick, harvest, craft, lift, carry ...)
   const sets = {};
@@ -1177,7 +1189,8 @@ export function modelStats(){
 let secondWave=Promise.resolve();
 // Units few battles see are not part of the start-up download. The renderer asks for them when a keep becomes the Ark Citadel,
 // (a barracks for the drummer), or when it first meets one on the map: kind -> the unit drawn if the file fails
-const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish', crossbowman: 'archer' };
+const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish', crossbowman: 'archer', nanny: null, billy: null, boy: null, girl: null };
+export const LIVING = ['nanny', 'billy', 'boy', 'girl'];
 const lateJobs = new Map(); let loadLate = null;
 export function wantUnit(kind) {
   if (!loadLate || units[kind] || !Object.hasOwn(LATE_UNITS, kind)) return lateJobs.get(kind);
@@ -1401,7 +1414,8 @@ function glbProp(n, tint) { // one vertex-coloured geometry from a downloaded GL
   let m = parts.length ? mergeGeometries(parts, false) : null; if (m && CARRY_GLB[n].flat) m = m.toNonIndexed(); // flat-shaded blocks
   return m ? sizeProp(m, CARRY_GLB[n].size) : null;
 }
-export const getCarry = (res) => carry[res] || carry.crate || null;
+let arms = null; // photographic arms and leather (arms.js), once a building that handles them has been fetched
+export const getCarry = (res) => arms?.[res] || carry[res] || carry.crate || null;
 function cutTris(geo, runs) { // copy the listed triangles of an indexed geometry into a compact new one
   const idx = geo.index.array, map = new Map(), keep = [], ni = [];
   for (const [a, n] of runs) for (let t = a; t < a + n; t++) for (let k = 0; k < 3; k++) {

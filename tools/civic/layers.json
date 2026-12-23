@@ -57,5 +57,9 @@
   "gold": [0.35, 1],
   "iron": [0.5, 1],
   "palmleaf": [0.7],
-  "palmdry": [0.9]
+  "palmdry": [0.9],
+  "burlap": [1],
+  "oldwood": [0.9],
+  "lamellar": [0.5],
+  "strips": [0.75]
 }

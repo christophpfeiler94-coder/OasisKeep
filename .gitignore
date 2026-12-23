@@ -6,3 +6,5 @@ __pycache__/
 tools/citadel/textures/
 tools/citadel/out/
 tools/citadel/game/
+dist/
+.vercel/

@@ -1,6 +1,6 @@
 import { readySite } from './civilizations.js';
 import { census, commerceRate, finishMarketMonth, localProduction, recordTrade, season, spoil, stepDevelopment, taxes } from './town.js';
-import { updateWater, waterFor, housing } from './water.js';
+import { updateWater, waterFor, housing, pavedBetween, wagonBay } from './water.js';
 // Economy: workers, production chains, food / tax / popularity, immigration, trade, advisor.
 // Owns every unit of kind 'peasant', for both lords: the rival's workers run the same state machines, but draw on and
 // deliver to state.ai.res and come out of the red keep (see aiStaffing). Private data lives in state.eco / state.ai and
@@ -222,14 +222,14 @@ function travel(state, u, dt, tx, ty, opts) {
     if (p && !tileCost(state, Math.floor(p[0]), Math.floor(p[1]), OWN)) { u.path = null; u.anim = 'idle'; return 0; } // route got blocked: re-path next tick
     const tile = state.map.occ[(u.y | 0) * MAP_W + (u.x | 0)];
     const paving = tile && state.buildings.get(tile);
-    const pace = paving?.type === 'road' && paving.road && paving.owner === OWN ? SPEED * 1.35 : SPEED;
+    const pace = paving?.type === 'road' && paving.road && paving.owner === OWN ? SPEED * 1.35 : u.cart ? SPEED * WAGON.sand : SPEED;
     if (moveAlong(u, dt, p && state.map.dune ? pace * duneSpeed(state.map, u.x, u.y, p[0] - u.x, p[1] - u.y, 0) : pace)) { u.arrived = true; return 1; }
     return 0;
   }
   if (!u.inside && !tileCost(state, Math.floor(u.x), Math.floor(u.y), OWN)) { // stuck on a blocked tile (a building went up on his doorstep): step off it
     const free = freeTileNear(state, u.x, u.y); if (free) { u.x = free[0]; u.y = free[1]; }
   }
-  const p = findPath(state, u.x, u.y, tx, ty, { owner: OWN, porter: true, ...opts });
+  const p = findPath(state, u.x, u.y, tx, ty, { owner: OWN, porter: true, cart: !!u.cart, ...opts });
   if (!p) { u.wait = ECO.retry + rand(state) * 2; u.anim = 'idle'; u.fails = (u.fails || 0) + 1; return -1; }
   u.fails = 0;
   if (!p.length) { u.arrived = true; return 1; }
@@ -237,10 +237,10 @@ function travel(state, u, dt, tx, ty, opts) {
   return 0;
 }
 // Walk next to the nearest player building of `type`. Returns it once the unit stands beside it, else null.
-function goType(state, u, dt, type) {
+function goType(state, u, dt, type, b) {
   let tb = u.tgt ? state.buildings.get(u.tgt) : null;
   if (!tb || (tb.type !== type && !(OWN !== PLAYER && tb.type === 'keep')) || tb.owner !== OWN) {
-    tb = nearest(state, type, u.x, u.y) || (OWN !== PLAYER ? keepOf(state) : null); // the rival stores at his keep until he has a stockpile
+    tb = u.cart && pavedDepot(state, b, type) || nearest(state, type, u.x, u.y) || (OWN !== PLAYER ? keepOf(state) : null); // the rival stores at his keep until he has a stockpile
     u.path = null; u.arrived = false; u.tgt = tb ? tb.id : 0;
     if (!tb) {
       u.wait = 3; u.anim = 'idle';
@@ -251,7 +251,7 @@ function goType(state, u, dt, type) {
   const r = travel(state, u, dt, tb.x, tb.y, { building: tb });
   if (r === -1) advise(state, 'blocked', 'Some workers cannot reach their destination. Leave a gap or build a gatehouse.', 'warn', 60);
   if (r !== 1) return null;
-  face(u, tb); return tb;
+  if (!u.cart) face(u, tb); return tb; // a wagon is left standing along the wall, not turned into it
 }
 function goJob(state, u, dt, b) {
   const r = travel(state, u, dt, b.x, b.y, { building: b });
@@ -288,24 +288,97 @@ function leave(u, dt) {
   return true;
 }
 
-function deposit(state, u) {
-  const res = u.carrying, n = u.load || 0;
+// ---------------------------------------------------------------- goods wagons (RESEARCH.wagons)
+// b.wagon: where the hand wagon of a workplace stands (water.js wagonBay), kept while the study is done and paving leads
+// from its door to its store. b.stow: the goods waiting on it. u.cart: the worker is out pushing it.
+const WAGON = { near: 3, sand: 0.85 }; // a store closer than this many tiles is quicker by hand; pace of a wagon off the paving
+const wagonLoads = (cfg) => WEAPONS.includes(cfg.out) ? 2 : RESEARCH.wagons.per;
+// how full it is, in thirds, for the picture of it
+export function wagonFill(b, res, n) {
+  const cfg = ECO[b.type]; if (!cfg || !(n > 0)) return 0;
+  const one = res === cfg.in ? cfg.batch : cfg.hides?.out === res ? cfg.hides.amount : cfg.amount || cfg.batch / cfg.inPer * cfg.outPer;
+  return Math.max(1, Math.min(3, Math.round(3 * n / (one * wagonLoads(cfg)))));
+}
+// the nearest store of this kind that the building's own paving reaches
+function pavedDepot(state, b, type) {
+  let best = null, bd = 1e9, any = false;
+  if (b) for (const kind of isHuman(state, b.owner) ? [type] : [type, 'keep']) { // a rival stores at his keep until he has a stockpile
+    for (const d of state.buildings.values()) {
+      if (d.owner !== b.owner || d.type !== kind) continue; any = true;
+      const away = Math.abs(d.x + d.w / 2 - b.x - b.w / 2) + Math.abs(d.y + d.h / 2 - b.y - b.h / 2);
+      if (away < bd && pavedBetween(state, b, d)) { bd = away; best = d; }
+    }
+    if (any) break;
+  }
+  return best;
+}
+function wagonStand(state, b) {
+  const cfg = ECO[b.type]; if (!BUILDINGS[b.type].workers || !cfg?.dest && !cfg?.src || !b.road) return null;
+  const bay = wagonBay(state, b); if (!bay) return null;
+  const arms = WEAPONS.includes(cfg.out) && [...state.buildings.values()].some((d) => d.owner === b.owner && d.type === 'armoury');
+  let far = 0;
+  for (const type of new Set([cfg.src, arms ? 'armoury' : cfg.dest])) {
+    if (!type) continue;
+    const d = pavedDepot(state, b, type), [x, y] = bay.tile; if (!d) return null;
+    far = Math.max(far, d.x - x, x - d.x - d.w + 1, d.y - y, y - d.y - d.h + 1);
+  }
+  return far >= WAGON.near ? bay : null;
+}
+function updateWagons(state) { // after the roads are known: only when something was built, lost or studied
+  const levels = state.lords.map((l) => rlvl(state, l.owner, 'wagons')), key = levels.some(Boolean) ? state.navVersion + ':' + levels.join('') : '';
+  if ((state.wagonKey || '') === key) return; state.wagonKey = key;
+  for (const b of state.buildings.values()) { const bay = levels[b.owner] ? wagonStand(state, b) : null; if (bay) b.wagon = bay; else if (b.wagon) delete b.wagon; }
+}
+function atBay(state, u, dt, b) { // out of the building and over to the wagon's place; true once there
+  if (!leave(u, dt)) return false;
+  const [x, y] = b.wagon.tile;
+  if (travel(state, u, dt, x, y) !== 1) return false;
+  u.path = null; u.arrived = false; u.tgt = 0; u.dir = b.wagon.dir; return true;
+}
+function ship(state, u, b) { // a gatherer has a load in his arms: onto the wagon, or off to the store with it
+  let cart = !!b.wagon;
+  if (cart && b.type === 'woodcutter') { // his palms may stand nearer to the stockpile than to his hut
+    const d = pavedDepot(state, b, 'stockpile'), [x, y] = b.wagon.tile;
+    cart = !!d && hypot(x + 0.5 - u.x, y + 0.5 - u.y) < 0.6 * hypot(d.x + d.w / 2 - u.x, d.y + d.h / 2 - u.y);
+  }
+  if (!b.wagon && b.stow && b.stow.res === u.carrying) { u.load += b.stow.n; b.stow = null; } // the paving is gone: carry the rest too
+  setSt(u, cart ? 'stow' : 'haul');
+}
+// the wagon steps of a gatherer; true while he is busy with them
+function stepWagon(state, u, b, dt, cfg) {
+  if (u.st !== 'stow' && u.st !== 'load' && u.st !== 'park') return false;
+  if (!b.wagon) { u.cart = 0; if (u.st === 'stow') ship(state, u, b); else setSt(u, 'start'); return true; }
+  if (!atBay(state, u, dt, b)) return true;
+  if (u.st === 'park') { u.cart = 0; setSt(u, 'start'); return true; }
+  if (u.st === 'stow') {
+    const s = b.stow || (b.stow = { res: u.carrying, n: 0 });
+    if (s.res !== u.carrying) { setSt(u, 'haul'); return true; }
+    s.n += u.load; u.load = 0; u.carrying = null;
+    if (s.n < wagonLoads(cfg) * (cfg.hides && s.res === cfg.hides.out ? cfg.hides.amount : cfg.amount)) { setSt(u, 'start'); return true; }
+  }
+  if (!b.stow) { setSt(u, 'start'); return true; }
+  u.carrying = b.stow.res; u.load = b.stow.n; b.stow = null; u.cart = 1; setSt(u, 'haul'); return true;
+}
+
+function deposit(state, u, n = u.load || 0) {
+  const res = u.carrying;
   if (res && n > 0) {
     addStock(state, res, n);
     if (OWN === PLAYER) state.eco.produced[res] = (state.eco.produced[res] || 0) + n;
     emit(state, { type: 'deliver', res, x: u.x, y: u.y });
   }
-  u.carrying = null; u.load = 0;
+  u.load -= n; if (!(u.load > 0)) { u.carrying = null; u.load = 0; }
 }
-function haul(state, u, dt, destType, next) {
+function haul(state, u, dt, destType, next, b) {
   if (!leave(u, dt)) return;
   if (u.load > 0 && WEAPONS.includes(u.carrying)) { // weapons: only the armoury takes them (a rival lord without one uses his stockpile)
     if (storeCap(state, 'armoury', OWN) > 0) destType = 'armoury';
     else if (OWN === PLAYER) { u.wait = 2; u.anim = 'idle'; advise(state, 'noarmoury', 'Your weapon makers have nowhere to put their work. Build an armoury!', 'warn', 40); return; }
   }
-  if (!goType(state, u, dt, destType)) return;
+  if (!goType(state, u, dt, destType, b)) return;
   if (OWN === PLAYER && STORES[destType] && u.load > 0 && storeUsed(state, destType) + u.load > storeCap(state, destType)) { // full: wait with the load
     if (u.carrying === 'leather') { u.load = 0; u.carrying = null; setSt(u, next); return; } // but a full stockpile must not stop the goats' cheese: the hides are left to spoil
+    const room = u.cart ? storeCap(state, destType) - storeUsed(state, destType) : 0; if (room >= 1) deposit(state, u, Math.floor(room)); // a wagon is unloaded as far as there is room
     u.wait = 2; u.anim = 'idle';
     advise(state, 'full' + destType, destType === 'granary' ? 'The granary is full! Build another granary.' : destType === 'armoury' ? 'The armoury is full! Build another armoury.' : 'The stockpile is full! Build another stockpile next to it.', 'warn', 40);
     return;
@@ -331,13 +404,15 @@ function pickTree(state, u, b) {
 function goatLoad(state, u, b, cfg) {
   const h = cfg.hides; let tannery = false;
   if (h) for (const o of state.buildings.values()) if (o.owner === b.owner && o.type === 'tannery') { tannery = true; break; }
-  if (tannery) b.trips = (b.trips || 0) + 1;
+  if (tannery && !(b.stow && b.wagon)) b.trips = (b.trips || 0) + 1;
   const room = tannery && (OWN !== PLAYER || storeUsed(state, h.dest) + h.amount <= storeCap(state, h.dest));
-  const good = room && b.trips % h.every === 0 ? h : cfg; u.carrying = good.out; u.load = good.amount;
+  const good = b.stow && b.wagon ? (b.stow.res === h?.out ? h : cfg) : room && b.trips % h.every === 0 ? h : cfg; // a wagon takes one kind of goods
+  u.carrying = good.out; u.load = good.amount;
 }
 function stepGatherer(state, u, b, dt) {
   const cfg = ECO[b.type];
-  if (u.st === 'haul') { haul(state, u, dt, cfg.hides && u.carrying === cfg.hides.out ? cfg.hides.dest : cfg.dest, 'start'); return; }
+  if (u.st === 'haul') { haul(state, u, dt, cfg.hides && u.carrying === cfg.hides.out ? cfg.hides.dest : cfg.dest, u.cart ? 'park' : 'start', b); return; }
+  if (stepWagon(state, u, b, dt, cfg)) return;
   if (b.type === 'woodcutter') {
     const { terrain, trees } = state.map;
     if (u.st === 'work') {
@@ -346,7 +421,7 @@ function stepGatherer(state, u, b, dt) {
       if (u.t >= cfg.time / workSpeed(state, b)) {
         const i = u.tree; trees[i] = Math.max(0, trees[i] - cfg.treeCost);
         if (trees[i] <= 0) { setTerrain(state, i % MAP_W, (i / MAP_W) | 0, TERRAIN.SAND); u.tree = -1; (state.palms || (state.palms = [])).push([i, state.time + ECO.palmRegrow * (0.85 + rand(state) * 0.3)]); }
-        u.carrying = cfg.out; u.load = cfg.amount; setSt(u, 'haul');
+        u.carrying = cfg.out; u.load = cfg.amount; ship(state, u, b);
       }
       return;
     }
@@ -372,7 +447,7 @@ function stepGatherer(state, u, b, dt) {
   if (b.type === 'quarry' || cfg.atBuilding) {
     if (u.st === 'work') {
       u.anim = 'work'; u.t += dt;
-      if (u.t >= cfg.time / workSpeed(state, b)) { u.carrying = cfg.out; u.load = cfg.amount; setSt(u, 'haul'); }
+      if (u.t >= cfg.time / workSpeed(state, b)) { u.carrying = cfg.out; u.load = cfg.amount; ship(state, u, b); }
       return;
     }
     if (goWork(state, u, dt, b)) setSt(u, 'work');
@@ -386,7 +461,7 @@ function stepGatherer(state, u, b, dt) {
       u.anim = 'work'; u.t += dt;
       if (u.t >= cfg.time / workSpeed(state, b)) {
         fl.g = 0; u.fi = undefined; u.spot = (u.spot || 0) + 1;
-        if (u.spot >= cfg.spots) { u.spot = 0; u.carrying = cfg.out; u.load = cfg.amount; setSt(u, 'haul'); }
+        if (u.spot >= cfg.spots) { u.spot = 0; u.carrying = cfg.out; u.load = cfg.amount; ship(state, u, b); }
         else setSt(u, 'start');
       }
       return;
@@ -395,7 +470,8 @@ function stepGatherer(state, u, b, dt) {
       let best = -1, bd = 1e9;
       for (let i = 0; i < fields.length; i++) { const fl = fields[i]; if (fl.g < 1) continue; const d = Math.abs(fl.x + 0.5 - u.x) + Math.abs(fl.y + 0.5 - u.y); if (d < bd) { bd = d; best = i; } }
       if (best < 0) { // nothing ripe: bring in what was cut so far, else wait for the wheat to grow
-        if (u.spot) { u.carrying = cfg.out; u.load = Math.round(cfg.amount * u.spot / cfg.spots); u.spot = 0; setSt(u, 'haul'); }
+        if (u.spot) { u.carrying = cfg.out; u.load = Math.round(cfg.amount * u.spot / cfg.spots); u.spot = 0; ship(state, u, b); }
+        else if (b.stow && b.wagon) setSt(u, 'load');
         else { u.wait = 1.5; u.anim = 'idle'; }
         return;
       }
@@ -411,7 +487,7 @@ function stepGatherer(state, u, b, dt) {
     u.anim = 'work'; u.t += dt;
     if (u.t >= cfg.time / workSpeed(state, b)) {
       u.spot = (u.spot || 0) + 1;
-      if (u.spot >= cfg.spots) { u.spot = 0; goatLoad(state, u, b, cfg); setSt(u, 'haul'); }
+      if (u.spot >= cfg.spots) { u.spot = 0; goatLoad(state, u, b, cfg); ship(state, u, b); }
       else { setSt(u, 'start'); u.fx = undefined; }
     }
     return;
@@ -424,20 +500,21 @@ function stepGatherer(state, u, b, dt) {
 
 // the chaikhana keeper: fetch tea from the stockpile, pour it into the teahouse's urns, then serve until they run low
 function stepChaikhana(state, u, b, dt) {
-  const cfg = ECO.chaikhana; b.tea = b.tea || 0;
+  const cfg = ECO.chaikhana, low = cfg.cap - cfg.batch * (b.wagon ? 2 : 1); b.tea = b.tea || 0;
   switch (u.st) {
     case 'bring':
+      if (!parked(state, u, dt, b)) return;
       if (goWork(state, u, dt, b)) { b.tea = Math.min(cfg.cap, b.tea + (u.load || 0)); u.carrying = null; u.load = 0; setSt(u, 'work'); }
       return;
     case 'work': // serving tea at the samovar
       u.anim = 'work'; u.t += dt;
-      if (u.t >= 6 && b.tea <= cfg.cap - cfg.batch) setSt(u, 'start');
+      if (u.t >= 6 && b.tea <= low) setSt(u, 'start');
       return;
     default: {
-      if (b.tea > cfg.cap - cfg.batch) { if (goWork(state, u, dt, b)) setSt(u, 'work'); return; }
-      if (!leave(u, dt)) return;
-      if (!goType(state, u, dt, cfg.src)) return;
-      const n = Math.min(cfg.batch, Math.floor(stock(state, 'tea')), cfg.cap - Math.floor(b.tea));
+      if (b.tea > low && !u.cart) { if (goWork(state, u, dt, b)) setSt(u, 'work'); return; }
+      if (!leave(u, dt) || !takeWagon(state, u, dt, b)) return;
+      if (!goType(state, u, dt, cfg.src, b)) return;
+      const n = Math.min(cfg.batch * (u.cart ? 2 : 1), Math.floor(stock(state, 'tea')), cfg.cap - Math.floor(b.tea));
       if (n < 1) { u.wait = 2; u.anim = 'idle'; if (OWN === PLAYER) advise(state, 'notea', 'The chaikhana has run out of tea. Build a tea garden or buy tea at the market.', 'warn', 60); return; }
       if (OWN === PLAYER) state.res.tea -= n; else AIOF(state).res[aiKey('tea')] -= n;
       u.carrying = 'tea'; u.load = n; setSt(u, 'bring');
@@ -461,13 +538,26 @@ function teaService(state, n, drink) {
   return { houses, served, dry, cover, value: served ? Math.max(1, Math.round(cfg.pop * cover)) : 0 };
 }
 
+// A maker pushes his wagon both ways: finished goods out, the next stock of wood, hides or grain back.
+function takeWagon(state, u, dt, b) {
+  if (u.cart || !b.wagon) return true;
+  if (atBay(state, u, dt, b)) u.cart = 1;
+  return false;
+}
+function parked(state, u, dt, b) {
+  if (!u.cart) return true;
+  if (!b.wagon) { u.cart = 0; return true; }
+  if (atBay(state, u, dt, b)) u.cart = 0;
+  return false;
+}
 function stepProcessor(state, u, b, dt) {
   let cfg = jobOf(b);
   if (u.st === 'bring' || u.st === 'work') cfg = PRODUCTS[b.type]?.[u.making] || ECO[b.type]; // a change of orders waits until the wood in hand is used up
   else if (PRODUCTS[b.type] && u.st !== 'haul' && (b.make || u.making)) u.making = cfg.out;
   switch (u.st) {
-    case 'haul': haul(state, u, dt, cfg.dest, 'start'); return;
+    case 'haul': if (takeWagon(state, u, dt, b)) haul(state, u, dt, cfg.dest, 'start', b); return;
     case 'bring':
+      if (!parked(state, u, dt, b)) return;
       if (goWork(state, u, dt, b)) { u.carrying = null; setSt(u, 'work'); }
       return;
     case 'work':
@@ -477,9 +567,10 @@ function stepProcessor(state, u, b, dt) {
       }
       return;
     default: { // 'start': fetch input from storage
-      if (!goType(state, u, dt, cfg.src)) return;
+      if (u.cart && !b.wagon) u.cart = 0;
+      if (!goType(state, u, dt, cfg.src, b)) return;
       const have = Math.floor(stock(state, cfg.in));
-      const n = Math.min(cfg.batch, have - (have % cfg.inPer));
+      const n = Math.min(cfg.batch * (u.cart ? wagonLoads(cfg) : 1), have - (have % cfg.inPer));
       if (n < cfg.inPer) { u.wait = 1; u.anim = 'idle'; return; }   // nothing to process yet: wait at the store
       if (OWN === PLAYER) state.res[cfg.in] -= n; else AIOF(state).res[aiKey(cfg.in)] -= n; u.carrying = cfg.in; u.load = n; setSt(u, 'bring');
     }
@@ -505,7 +596,8 @@ function fleeCheck(state, u, b, dt) {
     u.dangerT = 0.5;
     if (!u.fleeing) {
       if (enemyNear(state, u.x, u.y, FLEE_NEAR)) {
-        u.fleeing = true; setSt(u, 'flee'); u.wait = 0; u.inside = 0; u.entering = false; u.floorH = 0;
+        u.fleeing = true; setSt(u, 'flee'); if (u.cart) { u.cart = 0; u.carrying = null; u.load = 0; } // he lets go of the wagon
+        u.wait = 0; u.inside = 0; u.entering = false; u.floorH = 0;
         advise(state, 'flee', 'Raiders are attacking your workers! They ran to the campfire — send soldiers to clear the area.', 'warn', 30);
       }
     } else if (!enemyNear(state, u.x, u.y, FLEE_NEAR) && !enemyNear(state, b.x + b.w / 2, b.y + b.h / 2, SAFE_DIST)) {
@@ -601,7 +693,7 @@ function aiStaffing(state, dt) {
 }
 
 function layOff(state, u) { // building gone: back to the idle pool at once; the figure walks home and disappears
-  u.inside = 0; u.entering = false; u.floorH = 0;
+  u.inside = 0; u.entering = false; u.floorH = 0; u.cart = 0;
   if (OWN !== PLAYER) { u.job = 0; u.carrying = null; u.load = 0; u.wait = 0; setSt(u, 'home'); return; } // counted back in when he reaches the keep
   u.job = 0; u.carrying = null; u.load = 0; u.wait = 0; setSt(u, 'home');
   state.pop.idle++; state.eco.homing.add(u.id);
@@ -802,7 +894,7 @@ export function stepEconomy(state, dt) {
   state.irrT = (state.irrT || 0) - dt;
   state.flowTime = (state.flowTime || 0) + dt;
   if (state.irrT < 1e-8) {
-    state.irrT = 1; updateIrrigation(state); updateWater(state, state.flowTime);
+    state.irrT = 1; updateIrrigation(state); updateWater(state, state.flowTime); updateWagons(state);
     state.flowTime = 0; regrowPalms(state);
   }
   for (const o of H) asHuman(state, o, () => { if (!(state.pop.idle >= 0)) state.pop.idle = 0; OWN = PLAYER; staffing(state); });

@@ -32,15 +32,40 @@ function roads(state, buildings, owner) {
     const b = state.buildings.get(occ[i]);
     if (b?.owner !== owner || seen.has(b.id)) return;
     if (b.type !== 'road' && !b.bridge && b.type !== 'gatehouse' && b.type !== 'greatgate') return;
-    seen.add(b.id); queue.push(b);
+    seen.add(b.id); queue.push(b); b.lane = lane;
   }
-  for (const b of buildings) if (DEPOTS.has(b.type)) around(b, link);
-  for (let i = 0; i < queue.length; i++) around(queue[i], link);
+  let lane = 0, i = 0; // one number for each network of joined paving
+  for (const d of buildings) if (DEPOTS.has(d.type)) around(d, tile => {
+    lane++; link(tile);
+    for (; i < queue.length; i++) around(queue[i], link);
+  });
   if (seen.size) state.roadOwners[owner] = true;
   for (const b of buildings) {
     b.road = seen.has(b.id);
     if (!b.road && b.type !== 'road') around(b, i => { if (seen.has(occ[i])) b.road = true; });
   }
+}
+
+// Does one unbroken stretch of paving touch both buildings?
+export function pavedBetween(state, a, b) {
+  const lanes = new Set(), occ = state.map.occ;
+  const lane = i => { const r = state.buildings.get(occ[i]); return r?.type === 'road' && r.road && r.owner === a.owner ? r.lane : 0; };
+  around(a, i => { const n = lane(i); if (n) lanes.add(n); });
+  let joined = false;
+  if (lanes.size) around(b, i => { if (lanes.has(lane(i))) joined = true; });
+  return joined;
+}
+// Where the goods wagon stands: on the paving beside the building, up against its wall, in front if it can be.
+export function wagonBay(state, b) {
+  const occ = state.map.occ, cx = b.x + b.w / 2, front = b.y + b.h; let best = null, bd = 1e9;
+  around(b, i => {
+    const r = state.buildings.get(occ[i]); if (r?.type !== 'road' || !r.road || r.owner !== b.owner) return;
+    const d = Math.abs(r.x + .5 - cx) + 2 * Math.abs(r.y - front);
+    if (d < bd) { bd = d; best = r; }
+  });
+  if (!best) return null;
+  const side = best.x < b.x ? 1 : best.x >= b.x + b.w ? -1 : 0, up = side ? 0 : best.y < b.y ? 1 : -1;
+  return { x: best.x + .5 + side * .2, y: best.y + .5 + up * .2, tile: [best.x, best.y], dir: side ? Math.PI / 2 : 0 };
 }
 
 function district(state, buildings, owner, dt, imported, exported) {

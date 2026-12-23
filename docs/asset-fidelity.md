@@ -119,6 +119,13 @@ five goats into one draw. The water material times its ripples to the
 drinking motion. `tests/herd.test.mjs` checks the feet, water line and
 clearance of the trough rim through the animation.
 
+The goods wagon (`tools/wagon.mjs`, `node tools/bake-wagon.mjs`) is a
+two-wheeled hand cart in three levels, body and wheel apart, so that the
+wheels roll with the distance pushed. `src/porter.js` bends the peasant's
+own walk into eight pushing steps with his palms on the crossbar.
+`node --test tests/wagons.test.mjs` covers the study, the paving, trips of
+three loads, a road torn up under way and saved games.
+
 ## Siege engines
 
 `node tools/bake-engines.mjs` builds the ram, siege tower, catapult,
@@ -197,7 +204,9 @@ All eight finishes and the palm banner are embedded in the Blender file.
 `node tools/bake-forge.mjs` builds the 22 meshes in `forge.bin`. The
 articulated bowstrings and the hauling line keep the same UV pattern as
 the hands move. Blades, bows, heads, hafts, handles, baskets and the
-convex shield carry workshop surfaces or charted inlay. The moving
+convex shield carry workshop surfaces or charted inlay. A sabre has a flat
+spine, a dark fuller that runs out before the point and one bevel ground to
+the cutting edge; the drawn arrow has a leaf head and three barred vanes. The moving
 figures use the same material IDs as the buildings. In a long shot
 the renderer uses the cheaper vertex swatches. If the file is absent,
 the original equipment remains available.
@@ -239,6 +248,43 @@ exact. `source/` holds both models reduced to 13,500 and 2,600 triangles.
 - `npm run test:stream` checks the actual grip positions and fallback.
 - `npm run audit:models -- ../poses --only=swordsman,engineer --views=back,front-attack3,front-work8`
   renders individual keys as well as a view of the back.
+
+## Arms and yard gear
+
+Spears, swords, bows, crossbows, shields, helms, lamellar coats, straw men,
+archery butts, casks, quivers, racks, benches, chests, fire bowls and rolled
+hides are built by `tools/civic/arms.py` and stand in the yards and halls of
+the barracks, armoury and tannery. Each is made as the real thing is: a bevel
+and a fuller on the blade, a socketed leaf head bound to an ash shaft, staves
+under iron hoops, sackcloth stuffed with straw and roped to a post. They share
+the photographic layers of the great buildings (`tools/civic/README.md`), so
+steel, straw, sackcloth and old wood answer the light alike everywhere.
+
+The same pieces bundled for a porter, for a wagon and for the store are
+`assets/models/arms.bin` (`tools/civic/goods.py`, then
+`node tools/pack-goods.mjs`): six goods of 1,100 to 1,350 triangles, with two
+coarser levels on the same vertices. `src/arms.js` fetches them with the first
+barracks, armoury or tannery, which bring the materials anyway. Until then, or
+if the file is missing, the goods of `workshop.bin` or a crate stand in.
+
+Arrows in flight, in the sand and in the walls are shaped in code by
+`src/missiles.js`: 7 sides to the shaft, sinew bindings, a horn nock, a ridged
+head and three barred goose vanes. Beyond 13 tiles a 20-triangle shape takes
+over. Arrows that miss stand at slightly different angles and depths.
+
+| Source of `tools/civic/photos/` | Origin | Licence |
+| --- | --- | --- |
+| `burlap` | Poly Haven `hessian_230`, colormass and Rico Cilliers | CC0 |
+| `oldwood` | Poly Haven `rough_wood`, Rob Tuytel | CC0 |
+| `leather` | Poly Haven `fabric_leather_02`, Rob Tuytel | CC0 |
+| `straw`, `target`, `shield`, `steel`, `lamellar` | generated for this game with ElevenLabs (Nano Banana) | project's own |
+
+Rope, twine, feathers, ash, horn and lacquer are drawn by
+`tools/civic/gen_props.py` as eight strips of one layer. The script also makes
+the photographs tile, evens their light and derives their relief.
+
+- `node --test tests/arms.test.mjs tests/missiles.test.mjs` checks the goods
+  file, its levels, materials and size, and the shape of both arrows.
 
 ## Engineer and field healer
 
@@ -321,3 +367,16 @@ remain available. The fingers curl as a group around the staff.
   actual instance heading between whirl keys.
 - `npm run audit:models -- artifacts/riders --only=dervish,horsearcher,camelknight --views=front,back,rear,front-attack0,front-attack7,front-walk3,far`
   renders the poses using the same rotations as the game.
+
+## Goats and children
+
+The five goats of the dairy and the children in the streets are photographs turned into bodies: one studio picture each
+(ElevenLabs, Nano Banana), a Tripo H3.5 model with 4K colour, then `tools/living/`. `plain.mjs` unpacks the export and
+brings its colour to 2K, `reduce.py` welds the picture seams and takes 60,000 triangles down to 8,000 or 9,000.
+`goats.py` gives every vertex its place along the neck and bends that neck in three joints, so the animal is one skin with
+no hinge; the muzzle is solved to the height of the grass or of the water in the trough. `children.py` samples Tripo's own
+clips on a Mixamo skeleton: a stride of the walk, a stride of the run and a pass with the foot. `tools/immortal/pack.mjs`
+packs the frames. They are drawn on the soldiers' pose batches, with the same far level, by `src/render-life.js`, and stream
+in only when a farm or a child first comes into view; until then the farm keeps its older carved herd. `herdPose` in
+`src/herd.js` times the goats and keeps the drinker in step with the ripples. `tests/living.test.mjs` holds feet, muzzles,
+timing and file sizes to account.

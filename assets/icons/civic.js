@@ -96,7 +96,16 @@ const drill=dial(`<g transform="translate(80 78)">
  <path d="M0-30l30 11V5Q30 27 0 45Q-30 27-30 5v-24Z" fill="url(#night)"/>
  <path d="M0-22l6 13 14-1-5 13 9 10-14 3-2 14-8-8-9 8-2-14-13-3 9-10-5-13 14 1Z" fill="url(#gold)"/>
  <circle cy="5" r="8" fill="url(#aqua)"/></g>`);
-export const STUDIES={rotation,hydraulics,drill};
+const wagons=dial(`<g transform="translate(80 84)">
+ <path d="M-61-25l27 17" stroke="url(#clay)" stroke-width="7" stroke-linecap="round" fill="none"/><path d="M-66-29l9 7" stroke="#f2d875" stroke-width="5" stroke-linecap="round"/>
+ <path d="M-26-16q-5-25 7-28l-4-7h14l-4 7q13 4 8 28ZM8-16q-5-25 7-28l-4-7h14l-4 7q13 4 8 28Z" fill="#e8d6ab" stroke="#8a6434" stroke-width="2"/>
+ <path d="M-9-16q-6-31 9-35l-5-8H11l-5 8Q21-47 15-16Z" fill="#f4e6c2" stroke="#8a6434" stroke-width="2"/>
+ <path d="M-40-20H44l-6 27H-34Z" fill="url(#clay)" stroke="#5a3518" stroke-width="2"/><path d="M-41-22H46l-2 9H-39Z" fill="url(#night)" stroke="url(#gold)" stroke-width="2"/>
+ <path d="M-33 6l-7 34" stroke="url(#clay)" stroke-width="6"/>
+ ${sequence(8,i=>`<path d="M0 0V-25" transform="translate(7 14) rotate(${i*45})" stroke="url(#gold)" stroke-width="5"/>`)}
+ <circle cx="7" cy="14" r="27" fill="none" stroke="#3a2a1c" stroke-width="8"/><circle cx="7" cy="14" r="25" fill="none" stroke="url(#gold)" stroke-width="5"/>
+ <circle cx="7" cy="14" r="7" fill="url(#aqua)" stroke="url(#gold)" stroke-width="3"/></g>`);
+export const STUDIES={rotation,hydraulics,drill,wagons};
 
 // Orthographic game models rendered by tools/render-civic.mjs.
 for(const type of ['mausoleum','sultanhan','ulughbeg']){

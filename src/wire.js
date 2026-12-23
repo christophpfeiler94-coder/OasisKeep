@@ -2,6 +2,8 @@
 // Most game packets are under 200 bytes. A bulk move can reach several KiB.
 import { validOrder } from './commands.js';
 export const ROOM_PATH='/play/rooms';
+export const CLOUD_PATH='/api/rooms'; // the same relay as a web function (api/rooms.js)
+export const LEFT=4000, DISCARDED=4001; // close codes of the cloud channel: the player left; a spare connection he does not need
 export const PACKET_BYTES=64*1024;
 export const CODE='ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const codeOf=s=>String(s||'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,5);

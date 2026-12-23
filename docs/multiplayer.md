@@ -23,3 +23,11 @@ The host can also run `npm start` for two windows on one computer. With ordinary
 ## Testing
 
 `npm run test:rooms` uses installed Chromium or Chrome. Set CHROME to the executable if necessary. The first run uses two isolated browser profiles and a real loopback relay. The second runs two tabs. Both issue orders to separate armies, check signals and pause, compare turn hashes, re-simulate anonymous recordings and test resignation. To keep memory use small, the harness skips model downloads and manually advances the battle clock. Rendering has separate tests.
+
+## Over the internet
+
+On Vercel the same relay runs as a web function, `api/rooms.js`. Open the site, create a room and send the five-letter code to your friends; they open the same address. Nothing is installed and nothing is stored.
+
+A connection to a web function ends after five minutes at the latest, and the next one can reach another copy of the relay. `cloudChannel` in `src/rooms.js` therefore opens a new connection every four minutes, before the old one ends. A player whose connection breaks comes back with his secret key and his whole state, and friends who end up on two copies of the relay look for each other. If a copy can't be reached for 45 seconds the battle ends for that player. `tests/cloud.test.mjs` plays all of this through with real connections.
+
+All players must have the same version of the game. After an update everyone reloads the page.

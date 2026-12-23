@@ -371,7 +371,7 @@ export function damageUnit(state, u, amount, source = null) {
   if (!state.units.has(u.id)) return true;
   if (u.ward && u.ward > state.time) amount *= 1 - DERVISH.ward; // steadied by a dervish's whirl
   if (u.lt) amount *= TORCH_DUCK;
-  amount *= 1 - rankOf(u) * 0.045;
+  if (!(state.roster >= 4)) amount *= 1 - rankOf(u) * 0.045; // since then experience is a point of armour (warfare.js)
   recordWound(state, u, amount);
   u.hp -= amount; u.lastHit = state.time;
   if (u.hp <= 0) { if (UNITS[u.kind].renewed) (state.mil.renewals ||= []).push({ owner: u.owner, kind: u.kind, at: state.time + RENEW.delay, until: state.time + RENEW.delay + RENEW.wait });
@@ -484,7 +484,7 @@ export function findPath(state, sx, sy, tx, ty, opts = {}) {
     if (b) return !(x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
     return true;
   };
-  const roads = opts.porter && state.roadOwners?.[owner];
+  const roads = opts.porter && state.roadOwners?.[owner], sand = opts.cart ? 1.6 : 1; // a goods wagon keeps to the paving
   const lower = roads ? 1 / 1.35 : 1;
   const hx = (x, y) => { const dx = Math.max(x0 - x, 0, x - x1), dy = Math.max(y0 - y, 0, y - y1); return lower * (Math.max(dx, dy) + 0.414 * Math.min(dx, dy)); };
   if(++_run>0xffffffff){ _stamp.fill(0); _closed.fill(0); _run=1; }
@@ -495,7 +495,7 @@ export function findPath(state, sx, sy, tx, ty, opts = {}) {
     const cx = ci % MAP_W, cy = (ci / MAP_W) | 0;
     if (isGoal(cx, cy)) { const out = []; let i = ci; while (i !== si && i !== -1) { out.push([i % MAP_W + 0.5, ((i / MAP_W) | 0) + 0.5]); i = _from[i]; } return out.reverse(); }
     const pavement = roads && state.buildings.get(state.map.occ[ci]);
-    const travelCost = pavement?.type === 'road' && pavement.road && pavement.owner === owner ? lower : 1;
+    const travelCost = pavement?.type === 'road' && pavement.road && pavement.owner === owner ? lower : sand;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       if (!dx && !dy) continue;
       const nx = cx + dx, ny = cy + dy, c = tileCost(state, nx, ny, owner, breach, climb); if (!c) continue;

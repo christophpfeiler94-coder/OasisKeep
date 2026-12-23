@@ -15,9 +15,9 @@ import { paving, kerb, pier, span, chute, stopEnd, reservoir, frontage, gardenPo
 const TURN = Math.PI / 2;
 const DIRECTIONS = [[1,0,0], [0,-1,TURN], [-1,0,2*TURN], [0,1,-TURN]];
 const at = (s, x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? s.buildings.get(s.map.occ[y * MAP_W + x]) : null;
-const make = { paving, kerb, pier, span, chute, stopEnd, reservoir, frontage, gardenPot, shadeCanopy, finial,
+const make = { paving, kerb, pier, span, chute, stopEnd, reservoir, frontage, gardenPot, shadeCanopy,
   plantedPot:lo=>gardenPot(lo,false),
-  samanid:lo=>dynasticPier('samanid',lo),seljuk:lo=>dynasticPier('seljuk',lo),timurid:lo=>dynasticPier('timurid',lo),
+  samanid:lo=>dynasticPier('samanid',lo),seljuk:lo=>dynasticPier('seljuk',lo),
   balustrade: lo => frontage(lo,true), pavilion: lo => shadeCanopy(lo,true), turret: lo => finial(lo,true) };
 export function createCivicView(scene, ChunkInst, clock) {
   const pools = new Map(), surfaces = masonryMaterial();
@@ -90,10 +90,10 @@ export function createCivicView(scene, ChunkInst, clock) {
     const side = (name,u,y,v,dir=0,sx=1,sy=1,sz=1) => put(name,x+u*co+v*si,y,z+v*co-u*si,yaw+dir,sx,sy,sz);
     const decorated=house!=='oasis' && work>=1 &&
       ['keep','stables','barracks','market','university','observatory','hovel','mercpost'].includes(b.type);
-    if(decorated){
+    if(decorated){ // the Timurids have none: their blue domed posts were not liked
       const size=b.type==='keep'?1.05:b.type==='hovel'?.64:.84;
       const inset=b.type==='keep' && !b.ark?.22:.092;
-      for(const u of [-1,1])side(house,u*(w/2-inset),0,d/2-inset*.48,0,size,size*(1+(stage-1)*.116),size);
+      if(house!=='timurid')for(const u of [-1,1])side(house,u*(w/2-inset),0,d/2-inset*.48,0,size,size*(1+(stage-1)*.116),size);
     }
     if (stage > 1) {
       for (let k=0;k<4;k++) {
@@ -110,10 +110,10 @@ export function createCivicView(scene, ChunkInst, clock) {
         }
       }
       for (const u of [-1,1]) {
-        const piece = fort ? 'turret' : commerce ? 'gardenPot' : 'finial';
+        const piece = fort ? 'turret' : 'gardenPot';
         if(!decorated)side(piece, u*(w/2-.066),0,d/2-.068);
         if (stage === 3) {
-          side(fort ? 'turret' : 'finial', u*(w/2-.066),0,-d/2+.065,0,1,1.25,1);
+          if (fort) side('turret', u*(w/2-.066),0,-d/2+.065,0,1,1.25,1);
           if (!fort && b.type !== 'reservoir') side('gardenPot',u*(w/2-.062),0,d/2-.382);
         }
       }

@@ -99,6 +99,8 @@ export function trafficCount(s,owner) {
   return Math.min(20,Math.floor(((p?.workers||0)+(p?.idle||0))/2));
 }
 
+export const chases=count=>count>=11?2:count>=4?1:0;
+
 // Where a worker is drawn at his bench, in the model's own frame like economy.js WORK_SPOTS: those decide the walk and
 // must not change with the picture; these put him in front of the anvil, on the rug, clear of the hanging block.
 const STANCES = {
@@ -239,6 +241,17 @@ export function cityWalks() {
         const phase=tileHash(a.id,i+1), speed=.84+.39*phase;
         const pos=traveller(path,time+phase*39,speed,2.4+3*phase,.12);
         draw.person(o,pos,'walker',i);
+      }
+      // Two children at a time chase each other through the streets, stop to catch their breath, and race back.
+      if (showDay && n.social.length) for (let i=0;i<chases(n.count);i++) {
+        const a=n.homes[i%n.homes.length], b=n.social[(i+o+Math.floor(i/n.homes.length))%n.social.length];
+        const path=a!==b && near(a,b)<=35 && route(a,b);
+        if (!path || path.length<3) continue;
+        for (let k=0;k<2;k++) {
+          const pos=traveller(path,time+61*tileHash(b.id,i+7)-.52*k,1.32,4.2,k?-.1:.16);
+          pos.run=true;
+          draw.person(o,pos,'child',2*i+k);
+        }
       }
       if (showDay) {
         if (n.play) draw.play(n.play,time+n.play.site);

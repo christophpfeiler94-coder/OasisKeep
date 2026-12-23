@@ -5,11 +5,13 @@ import { cityWalks, construction, frontage, camelLeg, henStep, circlePlace, CIRC
 import { samplePose, still } from './motion.js';
 import { incline } from './render-poses.js';
 import { tileHash } from './core.js';
-import { getProp } from './render-assets.js';
+import { getProp, wantUnit } from './render-assets.js';
+import { herd, herdPose, coats, yard } from './herd.js';
 import { caravanCamel, skinCamel } from './caravan-camel.js';
 
 const TAU=Math.PI*2;
 const {sin,cos}=Math;
+const HEIGHT={boy:.46,girl:.45}; // render-assets.js UNIT_SPECS
 export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
   const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.83});
   const pools=new Map(), people=cityWalks(), key={}, bird={}, place={};
@@ -31,9 +33,31 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
     if (pitch || roll) incline(I.M,i,pitch,roll);
   }
   const height=(x,z)=>ground(s,x,z);
+  // How far a stride carries each child, in heights (tools/living/children.py prints it). A run also flies between its steps.
+  const STRIDE={boy:{walk:.535,run:.769*1.4},girl:{walk:.674,run:.948*1.4}}, CONTACT=3.3;
+  function child(o,p,i) {
+    const kind=i%2?'girl':'boy', model=uModel[kind];
+    if (!model) { wantUnit(kind); return false; }
+    const {x,y:z,dir,stride=0}=p, gait=p.gait??0, scale=.95+.1*tileHash(i+3,o);
+    still(key);
+    if (p.beat!==undefined) { // the pass: the foot meets the ball at 0 seconds
+      const f=CONTACT+p.beat*7, set=model.sets.kick;
+      if (f>-1 && f<8) { key.from=f<0?'idle':set[Math.floor(f)]; key.to=f>=7?'idle':set[Math.floor(f)+1]; key.mix=f-Math.floor(f); }
+    } else if (gait>.02) {
+      const set=p.run?model.sets.run:model.walk;
+      samplePose(key,set,stride/(STRIDE[kind][p.run?'run':'walk']*HEIGHT[kind]*scale)*set.length);
+      if (gait<1) { if (key.mix>.5) key.from=key.to; key.to='idle'; key.mix=1-gait; }
+    }
+    const rest=1-Math.min(1,gait);
+    drawKey(model,key,s.team[o]===s.team[PLAYER]?0:1,x,height(x,z),z,dir,scale,
+      rest*.12*sin(clock*.9+i*2)*sin(clock*.37+i),0,0,0,0,.005*sin(clock*2.1+i));
+    shown.people++; shown.children++;
+    return true;
+  }
   function person(o,p,role,i) {
     const {x,y:z,walk,dir,stride}=p;
     if (!visible(x,.4,z,role==='merchant'?1.5:1)) return;
+    if (role==='child' && child(o,p,i)) return;
     const kid=role==='child', builder=role==='builder';
     const model=builder?uModel.engineer||uModel.peasant:uModel.peasant;
     if (!model) return;
@@ -120,8 +144,8 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
     const phase=(t*.56)%2, f=phase%1, a=Math.atan2(b.dy,b.dx);
     for (let i=0;i<2;i++) {
       const c=(phase+i)%2, lift=Math.max(0,1-Math.min(c,2-c)*6);
-      const d=(i?2:0)+(i?-1:1)*.15*lift;
-      const p={x:b.x+b.dx*d,y:b.y+b.dy*d,dir:a+i*Math.PI,rise:.037*lift,kick:.52*lift};
+      const d=(i?2:0)+(i?-1:1)*.1*lift;
+      const p={x:b.x+b.dx*d,y:b.y+b.dy*d,dir:a+i*Math.PI,rise:.037*lift,kick:.52*lift,beat:(c>1?c-2:c)/.56};
       person(b.owner,p,'child',i);
     }
     const d=.28+1.44*(phase<1?f:1-f),x=b.x+b.dx*d,z=b.y+b.dy*d;
@@ -147,6 +171,29 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
       }
     }
   }
+  // The dairy goats. Until their models are in, and if they never come, the farm keeps the ones it was built with.
+  const spot=new THREE.Vector3(), ahead=new THREE.Vector3();
+  function goats(records) {
+    for (const r of records.values()) {
+      if (r.b.type!=='goatfarm' || !r.mesh) continue;
+      const old=r.pen??=r.parts.find(p=>p.sp.node==='herd');
+      if (!old) continue;
+      if (!uModel.nanny || !uModel.billy) { wantUnit('nanny'); wantUnit('billy'); continue; }
+      if (!r.flock) { r.flock=true; for (const p of r.parts) if (p===old || p.sp.motion==='graze') p.m.visible=false; }
+      if (construction(r.b,s.time)<1) continue;
+      const base=old.m, time=s.time+tileHash(r.b.x,r.b.y)*12;
+      base.updateWorldMatrix(true,false);
+      for (let i=0;i<herd.length;i++) {
+        const g=herd[i], [kind,coat]=coats[i];
+        spot.set(g.x,yard,g.z).applyMatrix4(base.matrixWorld);
+        if (!visible(spot.x,spot.y+.25,spot.z,2.4,.5)) continue;
+        ahead.set(sin(g.yaw),0,cos(g.yaw)).transformDirection(base.matrixWorld);
+        herdPose(key,i,time);
+        drawKey(uModel[kind],key,coat,spot.x,spot.y,spot.z,Math.atan2(ahead.z,ahead.x),g.size,0,0,0,0,0,.004*sin(clock*1.3+i*2));
+        shown.goats++;
+      }
+    }
+  }
   // Idle people round the campfire: breathing, looking about, now and then holding their hands to the fire.
   function circle(cf,idle,size,mark) {
     const model=uModel.peasant, warm=model?.sets.pick; // the picker's raised hand, held out to the fire
@@ -168,11 +215,12 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
     vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     volume.setFromProjectionMatrix(vp,camera.coordinateSystem);
     eye.copy(camera.position); range=(low?16:31)*lod;
-    shown={people:0,builders:0,camels:0};
+    shown={people:0,children:0,builders:0,camels:0,goats:0};
     camelCount=0;
     for (const p of pools.values()) p.begin();
     people.frame(s,dt,day,low?1:3,draw);
     builders(state,records);
+    goats(records);
   }
   function end() {
     for (const p of pools.values()) { p.end(); p.mesh.visible=!!p.n; }

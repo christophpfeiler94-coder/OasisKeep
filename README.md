@@ -46,6 +46,9 @@ python3 -m http.server 8000
 Then open http://localhost:8000. Three.js (WebGPU build, r187) loads from jsDelivr via the import
 map in `index.html`, so the first load needs internet access.
 
+`npm run build` writes a smaller copy for the web to `dist/`: only the game itself, with compact models and Three.js from the
+same address. `vercel.json` tells Vercel to run it. On Vercel `api/rooms.js` also relays online battles, so friends can join from anywhere. On a plain static host, multiplayer works between tabs of one browser only.
+
 ## Layout
 
 - `index.html` – page shell, styles and HUD markup
@@ -59,7 +62,7 @@ map in `index.html`, so the first load needs internet access.
 
 ## Notes
 
-- Multiplayer supports the included local network relay, same-browser tabs on static hosting and the original embedded rooms.
+- Multiplayer supports online rooms on Vercel, the included local network relay, same-browser tabs on static hosting and the original embedded rooms.
 - `src/config.js` holds content switches that were written from the Oasis Keep Wiki artifact.
 
 ## Graphics and combat

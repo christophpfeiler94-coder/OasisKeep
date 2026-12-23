@@ -2,11 +2,11 @@
 one, crossbows, sabres and bows in the other; a latticed gallery above, battlements with domed corner turrets, a ribbed turquoise
 dome over the strongroom, the lord's flag, and the week's work set out in front. python3 armoury.py"""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kit import *
+from arms import *
 random.seed(9); E_ = 9.7; F = 1.0; R90 = lambda x, y, d: T(x, y, 0) @ rotz(d); YT = -4.2
 b = part('Ground'); box(b, -E_, E_, -E_, E_, 0, .35, 'blocks', top='flags'); box(b, -E_ + .3, E_ - .3, YT + .15, E_ - .2, .35, F - .2, 'blocks'); box(b, -E_ + .15, E_ - .15, YT, E_ - .1, F - .3, F, 'limestone', bottom=True, top='flags')
 flight(b, -2.6, 2.6, YT - 1.5, YT, .35, F, 3); disc(b, 0, -7.7, .365, 1.45, 'sun', 32)
-for s in (-1, 1): box(b, s * 3.0 - .4, s * 3.0 + .4, YT - 1.7, YT + .25, .35, F + .3, 'limestone'); lathe(b, [(.26, F + .3), (.2, F + .55), (.6, F + .95), (.68, F + 1.12), (.57, F + 1.12), (0, F + 1.0)], ['brass'] * 4 + ['dark'], 12, T(s * 3.0, YT - 1.25, 0))
+for s in (-1, 1): box(b, s * 3.0 - .4, s * 3.0 + .4, YT - 1.7, YT + .25, .35, F + .3, 'limestone'); brazier(b, s * 3.0, YT - 1.25, F + .3, .84)
 # ------------------------------------------------------------- halls: open arches below, gallery above
 b = part('Halls'); X, Y0, YB = 8.45, -2.5, 8.75; S1, HZ = 6.7, 11.0; DP = 2.5; PW = 3.35; bw = (X - PW) / 2
 box(b, -X + .7, X - .7, Y0 + DP, YB - .7, F, HZ, 'blocks')
@@ -35,12 +35,12 @@ RZ = HZ + .32; box(b, -X - .2, X + .2, Y0 - .2, YB + .2, HZ, RZ, 'limestone', bo
 # ------------------------------------------------------------- what the halls hold
 yb = Y0 + DP; XL = [-(PW + bw * (i + .5)) for i in (1, 0)]; XR = [PW + bw * (i + .5) for i in (0, 1)]
 for x in XL:                                                      # spears and shields
-    [box(b, x - 1.2, x + 1.2, yb - .45, yb, z, z + .14, 'cedar', bottom=True) for z in (F + .5, F + 2.4)]
+    [timber(b, (x - 1.2, yb - .23, z), (x + 1.2, yb - .23, z), .45, .14) for z in (F + .57, F + 2.47)]
     for k in range(6): q = x - 1.0 + .4 * k; spear(b, (q, yb - .55, F), (q, yb - .25, F + 3.4), .05, .42)
     for k, z in ((-.55, 1.35), (.55, 1.35), (0, 2.35)): shield(b, T(x + k, yb - .66 + .1 * (z > 2), F + z), .5)
-x = XR[0]; box(b, x - 1.2, x + 1.2, yb - .08, yb, F + .4, F + 4.0, 'cedar')
+x = XR[0]; [timber(b, (x + k * .48, yb - .05, F + .4), (x + k * .48, yb - .05, F + 4.0), .46, .09) for k in (-2, -1, 0, 1, 2)]
 for z in (1.05, 2.15, 3.25): crossbow(b, T(x, yb - .22, F + z) @ RY(90) @ RX(90), .72)
-x = XR[1]; [box(b, x - 1.2, x + 1.2, yb - .5, yb, z, z + .14, 'cedar', bottom=True) for z in (F + .55, F + 2.0)]
+x = XR[1]; [timber(b, (x - 1.2, yb - .25, z), (x + 1.2, yb - .25, z), .5, .14) for z in (F + .62, F + 2.07)]
 for k in range(5): sword(b, T(x - .95 + .46 * k, yb - .3, F + .98), .95)
 for k in (-1, 0, 1): bow(b, T(x + .78 * k, yb - .1, F + 3.2) , .72)
 # ------------------------------------------------------------- gate
@@ -77,11 +77,11 @@ for i in range(nx):
 # ------------------------------------------------------------- set out in front
 b = part('Yard'); rack(b, -6.7, -5.6, 0, .35, 7)
 for i, (x, y, d) in enumerate(((5.0, -5.7, 6), (6.8, -5.9, -4), (8.5, -5.6, -16))): coat(b, T(x, y, .35) @ rotz(d), 1.12)
-N = R90(-6.6, -8.4, 4) @ T(0, 0, .35); box(b, -1.9, 1.9, -.55, .55, .95, 1.1, 'cedar', N, bottom=True); [beam(b, N @ V((s * 1.6, k * .42, 0)), N @ V((s * 1.5, k * .3, .97)), .16) for s in (-1, 1) for k in (-1, 1)]
+N = R90(-6.6, -8.4, 4) @ T(0, 0, .35); bench(b, N, 3.8, 1.1, 1.1)
 [sword(b, N @ T(-1.65, -.3 + .32 * k, 1.16) @ RY(90) @ rotz(90), .95) for k in range(3)]; crossbow(b, N @ T(1.2, 0, 1.22) @ rotz(12), .6)
 quiver(b, -9.0, -8.7, .35); quiver(b, -3.8, -8.9, .35, 9, .9); quiver(b, 3.9, -5.0, .35, 10, .9)
 chest(b, R90(5.6, -8.5, -8) @ T(0, 0, .35)); chest(b, R90(7.4, -8.6, 10) @ T(0, 0, .35), 1.6, .9, .75); chest(b, R90(5.55, -8.45, 4) @ T(0, 0, 1.16), 1.05, .65, .45)
-for k in range(5): rod(b, (8.35 + .2 * (k % 3), -9.2, .47 + .17 * (k // 3)), (8.45 + .2 * (k % 3), -7.0, .47 + .17 * (k // 3)), .07, 'cedar', 5)
+for k in range(5): tube(b, [(8.35 + .2 * (k % 3) + .1 * (k // 3), -9.2, .44 + .15 * (k // 3)), (8.45 + .2 * (k % 3) + .1 * (k // 3), -7.0, .44 + .15 * (k // 3))], .08, 'ash', 6, .4)
 lantern(b, -3.4, YT + .45, F, 2.6); lantern(b, 3.4, YT + .45, F, 2.6)
 for x, y, z, s in ((-9.0, YT + .6, F, .6), (9.0, YT + .6, F, .6)): pot(b, x, y, z, s, 'turquoise', plant=True)
 finish('Armoury', 'OasisKeep_Armoury.blend')
