@@ -23,7 +23,7 @@ async function get([key,digest],turn){
   const local=!!bytes;
   if(!local){
     const req=await fetch('https://dl.polyhaven.org/file/ph-assets/'+key,{
-      headers:{'user-agent':'OasisKeep asset build (https://github.com/christophpfeiler94-coder/OasisKeep)'}});
+      headers:{'user-agent':'asset-build/1.0'}});
     if(!req.ok)throw Error('Missing CC0 scan '+key);
     bytes=new Uint8Array(await req.arrayBuffer());
   }
@@ -115,17 +115,17 @@ for(let i=0;i<L;i++){
   write('hide',i,127+leather+39*wear,54+.82*leather+33*wear,25+.61*leather+21*wear,
     .82*hide.nx[i]+.68*pores.nx[j],.82*hide.ny[i]+.68*pores.ny[j],
     .19+.48*hide.rough[i]+.24*pores.rough[j]+.147*wear,0);
-  // Oxide is a dielectric. Give the exposed patches a separate colour,
-  // roughness and specular response from the surrounding iron.
   const pit=rust.lum[i]*.062+scale.lum[i]*.019+.34*broad+.19*micro+.24*splash;
-  const oxide=smooth(.15,1.52,pit);
   const polish=iron.metal[i]*.6+scale.metal[i]*.32+.16*splash;
-  const grey=90+iron.lum[i]*1.75+scale.lum[i]*.43+18*polish+micro*9;
-  const worn=rust.lum[i]*1.29+12*splash+8*micro;
+  // Forged iron: a warm charcoal scale from the hammer, rubbed grey where it is handled, with a thin brown bloom in the pits
+  // only. Rust in broad patches read as camouflage on the wheels.
+  const bloom=.62*smooth(.55,1.9,pit),hammer=scale.lum[i]*.34+iron.lum[i]*.8;
+  const grey=86+hammer+10*polish+micro*6+5*broad;
+  const worn=rust.lum[i]*.7+5*splash+5*micro;
   const dx=1.5*iron.nx[i]+.83*scale.nx[i]+1.49*rust.nx[i];
   const dy=1.5*iron.ny[i]+.83*scale.ny[i]+1.49*rust.ny[i];
-  write('iron',i,mix(grey*.95,111+worn,oxide),mix(grey*.986,61+worn*.72,oxide),
-    mix(grey,33+worn*.46,oxide),dx,dy,mix(.12+iron.rough[i]*.47-.06*polish,.81,oxide),mix(.91,.03,oxide));
+  write('iron',i,mix(grey*1.03,99+worn,bloom),mix(grey*.97,70+worn*.78,bloom),
+    mix(grey*.9,48+worn*.56,bloom),dx*.72,dy*.72,mix(.34+iron.rough[i]*.3-.05*polish,.78,bloom),mix(.62,.1,bloom));
   const patina=smooth(.68,1.97,pit-.57*splash-.6*broad+.29);
   const brass=iron.lum[i]*1.78+scale.lum[i]*.43+rust.lum[i]*.57+9*broad;
   write('brass',i,mix(211+brass,68+worn*.51,patina),mix(155+brass*.85,89+worn*.75,patina),

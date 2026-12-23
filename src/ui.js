@@ -31,7 +31,7 @@ import {
   buildMenu, menuPlace, costEntries, affordable, missing, fmtTime, countWorkers, mood, canDemolish, unitSummary, requirementText,
   TAX_LABELS, RATION_LABELS, SPEEDS, isSoldier,
 } from './ui-logic.js';
-import { fillKeys } from './keys.js';
+import { fillKeys, keyName } from './keys.js';
 import { statCard, blowText, armourText } from './ui-warfare.js';
 import ICONS from '../assets/icons/buildings.js';
 import RESEARCH_ART from '../assets/icons/research.js'; // painted pictures of the studies
@@ -222,6 +222,10 @@ export function createUI(app) {
       b.onclick = () => { sub[c.id] = g.id; renderTabs(); renderItems(); };
       b.onmouseenter = () => info(g.label); b.onmouseleave = () => info(); sb.appendChild(b);
     }
+    if (c.groups) { // steps down the list, as its key does
+      const b = el('button', 'subkey', `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3.5l4 4 4-4"/></svg><kbd data-key="subtab">${keyName('subtab')}</kbd>`);
+      b.dataset.ktitle = 'Next group ({subtab})'; b.title = fillKeys(b.dataset.ktitle); b.setAttribute('aria-label', 'Next group'); b.onclick = () => cycleSub(1); sb.appendChild(b);
+    }
     syncMode();
   }
   function renderItems() {
@@ -256,6 +260,13 @@ export function createUI(app) {
   }
   function cycleTab(dir) {
     const i = menu.findIndex((c) => c.id === tab); tab = menu[(i + dir + menu.length) % menu.length].id; renderTabs(); renderItems();
+  }
+  // down the medallions at the left of the parchment (Caps); a tab without any hands on to the next one that has them
+  function cycleSub(dir) {
+    let c = catOf(tab);
+    if (c.groups) { const i = c.groups.indexOf(groupOf(c)), n = c.groups.length; sub[c.id] = c.groups[(i + dir + n) % n].id; }
+    else { let i = menu.indexOf(c); do i = (i + dir + menu.length) % menu.length; while (!menu[i].groups && menu[i] !== c); tab = menu[i].id; }
+    renderTabs(); renderItems();
   }
   function updateItems() {
     const res = S().res;
@@ -1031,5 +1042,5 @@ export function createUI(app) {
     for (let i = 0; i < events.length; i++) { const e = events[i]; if (e.type === 'wave') banner(e.owner && S().lords.length > 2 ? `${lordName(S(), e.owner)} is on the march` : e.number ? `Enemy attack ${e.number} is on the march` : 'The enemy is on the march'); else if (e.type === 'story') banner(e.text); }
   }
   renderTabs(); renderItems();
-  return { atlas, update, reset, toast, banner, handleEvents, selectionChanged, buildHotkey, selectTab, cycleTab, modeChanged: () => { syncMode(true); renderCombat(); renderRecruit(); }, setHint, showStart, showEnd, hideTip, storeTip, setFps(t) { $('fps').textContent = t; } };
+  return { atlas, update, reset, toast, banner, handleEvents, selectionChanged, buildHotkey, selectTab, cycleTab, cycleSub, modeChanged: () => { syncMode(true); renderCombat(); renderRecruit(); }, setHint, showStart, showEnd, hideTip, storeTip, setFps(t) { $('fps').textContent = t; } };
 }

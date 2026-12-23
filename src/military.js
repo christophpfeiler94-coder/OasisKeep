@@ -1457,7 +1457,7 @@ function stepSiegeJobs(state, mil, dt) {
     const spot = freeSpotNear(state, ws, j.owner); if (!spot) continue; // no room to roll out yet
     for (const id of j.crew) removeUnit(state, id);
     const u = spawnUnit(state, j.kind, j.owner, spot[0] + 0.5, spot[1] + 0.5); u.crew = j.need; initUnit(state, u);
-    if (ws.rally) { const p = rallySpot(state, ws, u); orderMove(state, [u.id], p[0], p[1], { single: true }); if (u.ord === MOVE) { u.dx = p[0]; u.dy = p[1]; } } // its own place by the flag, not the tile centre
+    toRally(state, ws, u);
     if (j.owner === PLAYER) pushMsg(state, `Your engineers have built a ${UNITS[j.kind].label.toLowerCase()}.`, 'good');
     jobs.splice(k, 1);
   }
@@ -1505,6 +1505,33 @@ const RECRUITABLE = { archer: 1, crossbowman: 1, spearman: 1, swordsman: 1, halb
 // source: false/'barracks' (weapons + gold), true/'merc' (mercenary post, gold only), 'siege' (siege workshop: rams, catapults)
 // fromId: the building the player recruited at (units appear there, not at the first one of its type);
 // if that building has a rally point the new unit walks to it.
+// A flag set on the keep, the Ark Citadel, a tower or a wall sends the newcomers up inside while there is a free place and a way
+// in; riders, engines and whoever finds it full gather at its foot.
+export function rallyDoor(state, b) {
+  if (!b.rally || !(state.roster >= 5)) return null;
+  const d = buildingAt(state, Math.floor(b.rally[0]), Math.floor(b.rally[1]));
+  return d && d.owner === b.owner && (GARRISON[d.type] || d.type === 'wall') ? d : null;
+}
+function roomIn(state, d) {
+  if (d.type === 'wall') return true; // they spread along the wall-walk
+  const busy = new Set();
+  for (const o of state.units.values()) {
+    if (o.owner !== d.owner || o.kind === 'peasant' || o.hp <= 0) continue;
+    const x = Math.floor(o.ord === MOVE ? o.dx : o.hx ?? o.x), y = Math.floor(o.ord === MOVE ? o.dy : o.hy ?? o.y);
+    if (x >= d.x && y >= d.y && x < d.x + d.w && y < d.y + d.h) busy.add(idx(x, y));
+  }
+  return busy.size < d.w * d.h;
+}
+function toRally(state, b, u) {
+  if (!b.rally) return;
+  const d = climbs(u) && rallyDoor(state, b);
+  if (d && roomIn(state, d)) {
+    const x = d.x + d.w / 2, y = d.y + d.h / 2;
+    if (d.type === 'keep' || findPath(state, u.x, u.y, x, y, { owner: u.owner, climb: true, adjacent: false })) { orderMove(state, [u.id], x, y, { single: true }); return; }
+  }
+  const p = rallySpot(state, b, u);
+  orderMove(state, [u.id], p[0], p[1], { single: true }); if (u.ord === MOVE) { u.dx = p[0]; u.dy = p[1]; } // its own place by the flag, not the tile centre
+}
 // Where a new unit waits at its building's rally flag (Warcraft III style): the flag is the centre of a gathering, not one
 // spot for everyone. Each newcomer takes the nearest free place on rings around the flag (none another of your soldiers
 // stands on or is walking to), so they fall in beside each other instead of shoving for the same tile.
@@ -1603,7 +1630,7 @@ export function recruit(state, kind, source = false, fromId = 0, price = null) {
   pay(state, cost); state.pop.idle--;
   const u = spawnUnit(state, kind, PLAYER, spot[0] + 0.5, spot[1] + 0.5);
   initUnit(state, u);
-  if (br.rally) { const p = rallySpot(state, br, u); orderMove(state, [u.id], p[0], p[1], { single: true }); if (u.ord === MOVE) { u.dx = p[0]; u.dy = p[1]; } } // its own place by the flag, not the tile centre
+  toRally(state, br, u);
   return { ok: true, id: u.id, from: br.id };
 }
 

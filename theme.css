@@ -140,7 +140,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #parch .item img{width:68px;height:68px;object-fit:contain}
 #parch .item>span{font-size:12px}
 #parch .item .cs{font-size:11px;min-height:16px}
-#parch .item.on{background:linear-gradient(#7e45190a,#95703742);box-shadow:inset 0 0 0 1px #98682d8c}
+#parch .item.on{background:radial-gradient(ellipse 46px 36px at 50% 40px,#c98a2f80,#c98a2f00)}
 #parch .item.on span{text-decoration-color:#15655e}
 #parch #binfo{font-size:12px;bottom:2px;white-space:nowrap;overflow:hidden}
 #items,#tabs,#recruit .row{overscroll-behavior:contain;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:#a27842 #38281130}
