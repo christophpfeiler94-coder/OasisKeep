@@ -9,7 +9,6 @@ import { TERRAIN, MAP_W } from '../src/defs.js';
 import * as core from '../src/core.js';
 import { newGame, step, fingerprint } from '../src/game.js';
 import { stance, skirt, playSpace, traveller, streetRoute, henStep, circlePlace, CIRCLE, paced, gaitAt } from '../src/street-life.js';
-import { skinCamel, caravanCamel } from '../src/caravan-camel.js';
 import { embers, CAPACITY } from '../src/combustion.js';
 import { assembly, courseHeight, fitted } from '../src/render-build.js';
 import { createSiegeView } from '../src/render-siege.js';
@@ -59,19 +58,6 @@ test('everyone at the campfire has his own place, whoever comes or goes',()=>{
     assert.ok(-(p.dx*Math.cos(p.dir)+p.dz*Math.sin(p.dir))/r>.9,'faces the fire');
     for(const q of spots.slice(i+1))assert.ok(Math.hypot(p.dx-q.dx,p.dz-q.dz)>.33);
   });
-});
-test('a camel eases out of its stride into its stance',()=>{
-  const geo=new THREE.BoxGeometry(1,1,.3,4,8,2).translate(-.15,.5,0);
-  const {mesh,pose}=caravanCamel(skinCamel(geo),new THREE.MeshBasicMaterial());
-  const read=()=>mesh.skeleton.bones.slice(2).map(b=>b.rotation.z);
-  pose(.1,0,1,0);const still=read();
-  pose(.6,0,1,0);read().forEach((r,i)=>assert.ok(Math.abs(r-still[i])<1e-9));
-  let last=still;
-  for(let k=1;k<=20;k++){
-    pose(.3,k/20,1,0);const now=read();
-    now.forEach((r,i)=>assert.ok(Math.abs(r-last[i])<.2));last=now;
-  }
-  assert.ok(last.some((r,i)=>Math.abs(r-still[i])>.1));
 });
 test('fires take hold and die down over a moment and never outgrow their budget',()=>{
   const kindle=embers(1,.8),world={},project=()=>({depth:3,pixels:90});

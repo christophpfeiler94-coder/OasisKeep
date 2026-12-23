@@ -20,6 +20,7 @@ import { armour } from './armour.js';
 import { groundFrame, footCode, wheelAngles, seatAt } from './grounding.js';
 import { crests, standards } from './regalia.js';
 import { goodsWagons } from './render-wagon.js';
+import { camels } from './render-camels.js';
 import { wagonFill } from './economy.js';
 import { insignia } from './insignia.js';
 import { focusOf } from './flight.js';
@@ -76,7 +77,7 @@ const LINEAR = { wall: 1, palisade: 1, canal: 1, road: 1, aqueduct: 1, reservoir
 // workplace -> [peasant animation set, seconds per loop, tool in hand (unit-weapons.js bakes <set>@<tool> frames)]
 const JOB_ANIM = {
   woodcutter: ['chop', 1.1, 'axe'], quarry: ['smash', 1.3, 'sledge'], ironmine: ['dig', 2.4, 'shovel'],
-  datefarm: ['pick', 2.4, 'basket'], wheatfarm: ['harvest', 1.6, 'sickle'], teafarm: ['pick', 2.0, 'basket'], chaikhana: ['lift', 2.6, 'tray'], goatfarm: ['milk', 2.2, 'bucket'],
+  datefarm: ['pick', 2.4, 'basket'], wheatfarm: ['harvest', 1.6, 'sickle'], teafarm: ['pick', 2.0, 'basket'], chaikhana: ['lift', 2.6, 'tray'], goatfarm: ['milk', 2.2, 'bucket'], camelyard: ['lift', 3.4],
   fishinghut: ['fish', 6.0, 'rod'], mill: ['rope', 2.8, 'rope'], bakery: ['lift', 2.6, 'tray'],
   fletcher: ['craft', 2.0, 'knife'], spearmaker: ['bang', 1.2, 'hammer'], tannery: ['craft', 1.7, 'knife'], blacksmith: ['mine', 0.9, 'hammer'],
   saltpan: ['harvest', 1.8], granary: ['lift', 2.6], market: ['craft', 2.0],
@@ -1417,6 +1418,11 @@ export function createRenderer(canvas,forceWebGL=false) {
     const b=goodsBatch(carryP,res,x,y,z);
     if(b)b.put(b.next(),x,y-(b.geom.boundingBox?.min.y||0)*size,z,yaw,size,size,size);
   }});
+  const herds=camels({drawKey,uModel,size:1.24,ground:(x,z)=>standH(stateSeen,x,z)||duneH(x,z),goods(res,x,y,z,yaw,size){
+    const b=goodsBatch(carryP,res,x,y,z);
+    if(b)b.put(b.next(),x,y-(b.geom.boundingBox?.min.y||0)*size,z,yaw,size,size,size);
+    else{const i=carry.next(),c=_rc[res]||_rc.wood;carry.put(i,x,y+.05,z,yaw,size,size,size);carry.color(i,c.r,c.g,c.b);}
+  }});
   const helmet=new THREE.Matrix4();
   function drawKey(um, k, own, x, h, z, dir, scale, twist = 0, knee = 0, lean = 0, roll = 0, level = 0, sway = 0, regiment = null, plant = 0, burden = null) {
     const a = uPick(um, um[k.from] ? k.from : 'idle', own, x, h, z);
@@ -1686,6 +1692,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const {x,y,dir}=b.wagon,own=state.team&&state.team[b.owner]===state.team[PLAYER]?0:1;
       wagons.put(b.id,own,x,y,dir,dt,false,0,b.stow?.res,b.stow?wagonFill(b,b.stow.res,b.stow.n):0,camera.position,lodScale);
     }
+    herds.frame(state,dt,state.time,fraction,camera);
     const post = selBuilding && state.buildings.get(selBuilding); // the keep's bowmen and an engine on a bastion
     if (post?.type === 'keep') aimFrom(post.x + post.w / 2, post.y + post.h / 2, keepRange(state, post));
     else if (post?.treb) aimFrom(post.x + post.w / 2, post.y + post.h / 2, TREBUCHET.range, TREBUCHET.min);
@@ -1903,7 +1910,6 @@ export function createRenderer(canvas,forceWebGL=false) {
         case 'destroyed': case 'demolish': siegeView.destroyed(e, bRecs.get(e.id)); break;
         case 'mine': siegeView.breakApart(e.x, e.y, e.id, 'wall', .55, 22, true); break;
         case 'death': case 'surrender': rememberFall(e); break;
-        case 'caravan': life.caravan(e.owner ?? PLAYER); break;
         case 'arrow': case 'boulder': {
           if (aN >= NA || !e.from || !e.to) break;
           const i = aN++, d = Math.hypot(e.to[0] - e.from[0], e.to[1] - e.from[1]); aKind[i] = e.type !== 'boulder' ? 0 : rlvl(state, e.owner, 'naphtha') ? 2 : 1;
@@ -2014,7 +2020,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     tracks.reset();
     vegetation.clear();
     for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
-    bRecs.clear(); uRecs.clear(); fallen.length = 0; siegeView.clear(); life.clear(); vfx.clear(); for (const a of stuck) a.at = -99; aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
+    bRecs.clear(); uRecs.clear(); fallen.length = 0; siegeView.clear(); life.clear(); herds.clear(); vfx.clear(); for (const a of stuck) a.at = -99; aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
     canalSeen='';canalPaintT=0;
     selUnits = new Set(); selBuilding = 0; setGhost(null); shapeGround(state);
   }

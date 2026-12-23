@@ -208,6 +208,9 @@ const UNIT_SPECS = {
   // second animal from the same picture, in place of team colours
   nanny: { file: 'nanny', height: 1, authored: true, coat: [.62, .47, .36] },
   billy: { file: 'billy', height: 1, authored: true, coat: [1.75, 1.6, 1.5] },
+  // the camels: free ones on the open land and the pack camels of the camel yard (render-camels.js, tools/living/camels.py)
+  dromedary: { file: 'dromedary', height: 1, authored: true, coat: [.62, .52, .45] },
+  packcamel: { file: 'packcamel', height: 1, authored: true, coat: [.8, .74, .7] },
   // the children of the town: walk, run and a pass with the foot (kick0-7)
   boy: { file: 'boy', height: 0.46, authored: true, tone: [1.3, 1.17, 1.0] },
   girl: { file: 'girl', height: 0.45, authored: true, tone: [1.38, 1.27, 1.12] },
@@ -1189,8 +1192,8 @@ export function modelStats(){
 let secondWave=Promise.resolve();
 // Units few battles see are not part of the start-up download. The renderer asks for them when a keep becomes the Ark Citadel,
 // (a barracks for the drummer), or when it first meets one on the map: kind -> the unit drawn if the file fails
-const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish', crossbowman: 'archer', nanny: null, billy: null, boy: null, girl: null };
-export const LIVING = ['nanny', 'billy', 'boy', 'girl'];
+const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish', crossbowman: 'archer', nanny: null, billy: null, boy: null, girl: null, dromedary: null, packcamel: null };
+export const LIVING = ['nanny', 'billy', 'boy', 'girl', 'dromedary', 'packcamel'];
 const lateJobs = new Map(); let loadLate = null;
 export function wantUnit(kind) {
   if (!loadLate || units[kind] || !Object.hasOwn(LATE_UNITS, kind)) return lateJobs.get(kind);
@@ -1271,16 +1274,11 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
     }
     return ok&&!!models[type];
   };
-  const caravanJob=parseModule(loader,baseUrl+'caravan-camel.js',g=>{
-    const mesh=g.scene.getObjectByProperty('isMesh',true);
-    if (!mesh?.isMesh) throw Error('Missing caravan camel mesh');
-    props.caravanCamel={geo:mesh.geometry,mat:mesh.material};
-  },'caravan camel');
   const propJob=n=>parseModule(loader,baseUrl+PROP_SPECS[n].file+'.js',g=>prepareProp(n,g),n);
   const carryJob=n=>parseModule(loader,baseUrl+CARRY_GLB[n].file+'.js',g=>{carryGlb[n]=g;},CARRY_GLB[n].file);
   const jobs = Object.keys(SPECS).filter((t) => FIRST_WAVE.has(t)).map((type) => parseModule(loader, baseUrl + SPECS[type].file + '.js', (g) => prepare(type, g), type))
     .concat([...FIRST_UNITS].map(unitJob))
-    .concat(loadPlants(baseUrl),loadSurfaces(),loadJoinery(),caravanJob)
+    .concat(loadPlants(baseUrl),loadSurfaces(),loadJoinery())
     .concat(prepareWorkshop(propJob,carryJob),loadInlay())
     .concat(Object.keys(PROP_SPECS).filter(n=>!replacements.includes(n)).map(propJob));
   const unitsIn = () => { // the second wave: every other unit, and what is put together from them

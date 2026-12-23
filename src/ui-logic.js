@@ -21,7 +21,7 @@ export const SH_MENU = [
     { id: 'traps', label: 'Traps', icon: 'pitch', items: ['pitch', 'killingpit'] },
     { id: 'army', label: 'Military', icon: 'barracks', items: ['barracks', 'mercpost', 'stables', 'siegeworks'] },
   ] },
-  { id: 'industry', label: 'Industry', icon: 'woodcutter', items: ['stockpile', 'woodcutter', 'quarry', 'ironmine'] },
+  { id: 'industry', label: 'Industry', icon: 'woodcutter', items: ['stockpile', 'woodcutter', 'quarry', 'ironmine', 'camelyard'] },
   { id: 'food', label: 'Food', icon: 'wheatfarm', groups: [
     { id: 'farms', label: 'Farms', icon: 'wheatfarm', items: ['datefarm', 'wheatfarm', 'teafarm', 'goatfarm', 'fishinghut'] },
     { id: 'foodproc', label: 'Granary and Bakers', icon: 'mill', items: ['granary', 'mill', 'bakery'] },

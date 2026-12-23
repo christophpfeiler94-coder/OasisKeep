@@ -118,6 +118,7 @@ export function buildPlan(ai, campaign=false) {
 }
 // Crossbowmen (state.roster 2): a goat farm for the hides, a tannery for the coats, and his second fletcher turns to crossbows
 export const CROSSBOW_PLAN = [['goatfarm', 1], ['tannery', 1], ['fletcher', 2]];
+const CAMEL_PLAN = [['camelyard', 1]]; // state.roster 5: his outlying quarries and groves have no roads
 const crossbows = (state) => state.roster >= 2 && !state.mission && !declined('units', 'crossbowman');
 const SITE_R0 = 7, SITE_R1 = 24;     // search ring around the enemy keep
 
@@ -199,7 +200,7 @@ function clearAround(state, x, y, w, h) {
 function build(state, ai) {
   ai.saveFor = null;
   const plan = buildPlan(ai,state.mission);
-  for (const [type, want] of crossbows(state) ? [...plan.slice(0, -6), ...CROSSBOW_PLAN, ...plan.slice(-6)] : plan) {
+  for (const [type, want] of crossbows(state) ? [...plan.slice(0, -6), ...CROSSBOW_PLAN, ...(state.roster >= 5 ? CAMEL_PLAN : []), ...plan.slice(-6)] : plan) {
     if (declined('buildings', type)) continue;
     if (count(state, ai, type) >= want) continue;
     if (ai.noSite && ai.noSite[type] > state.time) continue;  // looked for a site recently and found none

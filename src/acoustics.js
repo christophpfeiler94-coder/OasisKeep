@@ -9,7 +9,7 @@ import { moisture } from './fxprefs.js';
 const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(v,hi));
 const tile=(x,y)=>x<0||x>=W||y<0||y>=H?-1:(y|0)*W+(x|0);
 const open={road:1,stairs:1,canal:1,aqueduct:1,stockpile:1,killingpit:1,garden:1,woodcutter:1,pitch:1,
-  datefarm:1,wheatfarm:1,teafarm:1,saltpan:1,goatfarm:1,well:1};
+  datefarm:1,wheatfarm:1,teafarm:1,saltpan:1,goatfarm:1,camelyard:1,well:1};
 const paved={stairs:1,watchtower:1,tower:1,bastion:1,keep:1,wall:1,road:1,...GATES};
 export const MIXES=['Speakers','Headphones','Simple'];
 export function surface(s,x,y,weather=true){

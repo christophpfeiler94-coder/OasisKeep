@@ -25,6 +25,8 @@ export function checksum(s){
   for(const r of s.mil.renewals||[]){label(r.kind);put(r.owner);put(r.at*1e3);}
   for(const b of s.buildings.values()){
     label(b.type);put(b.x);put(b.y);put(b.stage);put(b.pressure);put(b.works*1e5);put(b.stored*1e3);
+    if(b.pile)put(b.pile.n*1e3);
+    for(const c of b.camels||[]){put(c.x*1e4);put(c.y*1e4);put(c.job);put(c.load*1e3);}
   }
   for(const owner of humansOf(s)){
     const p=purseOf(s,owner);

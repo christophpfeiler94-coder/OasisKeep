@@ -336,8 +336,8 @@ engineer triangles and 9,084 healer triangles, excluding attached gear.
 
 The same bake accepts `dervish horse camel` as additional names in both
 the extraction loop and the final command above. These refer to the
-whirling healer, horse archer and camel knight. The civilian caravan
-camel has its own mesh. Start with the pinned files on every run. Do
+whirling healer, horse archer and camel knight. The free camels and the
+pack camels come from `tools/living/camels.py`. Start with the pinned files on every run. Do
 not use fresh output as input. The new charts share the original face
 artwork and cloth, with fabric colour repairs on the cloak and legs.
 

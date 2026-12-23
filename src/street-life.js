@@ -1,13 +1,12 @@
 // Ambient actors are local to the view. Their paths respect the same map,
 // gates and walkable roads as porters, but they never occupy a soldier slot,
 // change household counts or consume the simulation's random stream.
-import { PLAYER, MAP_W } from './defs.js';
+import { MAP_W } from './defs.js';
 import { findPath, isWalkable, isHuman, purseOf, tileHash, foe } from './core.js';
 import { herd } from './herd.js';
 
 const SERVICES = new Set(['market','bathhouse','garden','chapel','chaikhana','cathedral','university','madrasa','well','bazaar','shahizinda','kalyan']);
 const STOPS = new Set(['stockpile','granary','stables','mercpost','greatgate','gatehouse','keep']);
-const MARKETS = new Set(['market','bazaar']);
 const YARDS = new Set(['hovel','datefarm','wheatfarm','goatfarm','granary','garden']);
 const east=[[1,0],[0,1],[-1,0],[0,-1]];
 const range = (x,y,b)=>Math.hypot(x-b.x-b.w*.5,y-b.y-b.h*.5);
@@ -50,7 +49,7 @@ export function streetRoute(s,from,to) {
 }
 
 // Travel by distance, smoothing headings through corners. Two lanes of
-// pedestrians pass to their right. A caravan follows a common centreline.
+// pedestrians pass to their right.
 export function along(route,d,forward=true,offset=0) {
   const {points,length}=route;
   d=Math.max(0,Math.min(length,d));
@@ -140,7 +139,7 @@ export function skirt(u,fire,out) {
   return true;
 }
 const paved=(s,x,y)=>s.buildings.get(s.map.occ[Math.floor(x)+MAP_W*Math.floor(y)])?.type==='road';
-// Three clear tiles in a row beside the house for a ball game, off the paving: the caravan comes along there.
+// Three clear tiles in a row beside the house for a ball game, off the paving, where people walk.
 export function playSpace(s,b) {
   const open=(x,y)=>isWalkable(s,x,y,b.owner) && !paved(s,x,y);
   for (let j=b.h;j>=-1;j--) for (let i=-1;i<=b.w;i++) {
@@ -152,13 +151,12 @@ export function playSpace(s,b) {
 }
 
 function neighbourhood(s,o) {
-  const n={homes:[],stops:[],social:[],markets:[],yards:[],owner:o,keep:s.buildings.get(s.keepId[o])};
+  const n={homes:[],stops:[],social:[],yards:[],owner:o,keep:s.buildings.get(s.keepId[o])};
   if (!n.keep) return n;
   for (const b of s.buildings.values()) {
     if (b.owner!==o || b.fire) continue;
     if (b.type==='hovel') n.homes.push(b);
     if (STOPS.has(b.type)) n.stops.push(b);
-    if (MARKETS.has(b.type)) n.markets.push(b);
     if (SERVICES.has(b.type)) n.social.push(b);
     if (YARDS.has(b.type)) n.yards.push(b);
   }
@@ -169,8 +167,8 @@ function neighbourhood(s,o) {
 
 export function cityWalks() {
   let world, nav, refreshAt=0, plans=[], time=0;
-  const routes=new Map(), caravanTime=new Map();
-  function clear() { routes.clear(); caravanTime.clear(); plans=[]; world=null; nav=-1; time=0; refreshAt=0; }
+  const routes=new Map();
+  function clear() { routes.clear(); plans=[]; world=null; nav=-1; time=0; refreshAt=0; }
   function refresh(s) {
     nav=s.navVersion; refreshAt=time+2.5;
     plans=s.lords.map(l=>neighbourhood(s,l.owner));
@@ -201,36 +199,6 @@ export function cityWalks() {
     for (const n of plans) {
       if (!n.keep || n.danger) continue;
       const o=n.owner;
-      if (n.markets.length && n.stops.length) {
-        const market=n.markets[0];
-        let depot=null,d=0;
-        for (const b of n.stops) {
-          const dist=near(b,market);
-          if (dist>d && dist<44) { d=dist; depot=b; }
-        }
-        const path=depot && route(depot,market);
-        const arrived=caravanTime.get(o)??-40;
-        if (path && path.length>2 && (showDay || time-arrived<25)) {
-          const speed=.83, period=path.length/speed+4;
-          const t=time+period*.58;
-          const extra=s.pacts?.some(p=>(p.kind==='trade'||p.kind==='water') && (p.from===o||p.to===o));
-          const size=Math.min(Math.floor(path.length/1.35),1+Number(n.count>=6)+Number(extra || time-arrived<25));
-          // The guide turns at each end. Followers turn in place without
-          // crossing or piling up while the merchant is unloading.
-          const span=size*1.35, run=Math.max(.4,path.length-span), leg=run/speed;
-          const part=(t%(2*(leg+4)))/(leg+4), out=part<1;
-          const tm=(part%1)*(leg+4), move=paced(tm,leg,run), wait=Math.max(0,tm-leg);
-          for (let i=0;i<=size;i++) {
-            const pos=along(path,(out?move:run-move)+i*1.35,out,0);
-            const turn=smooth(clamp((wait-2-.12*i)*.8));
-            pos.dir+=turn*Math.PI;
-            pos.walk=tm<leg; pos.stride=move+.5*turn;
-            pos.gait=pos.walk?gaitAt(tm,leg):.7*Math.sin(Math.PI*turn);
-            if (i===size) draw.person(o,pos,'merchant',i);
-            else draw.camel(o,pos,i);
-          }
-        }
-      }
       if (!n.social.length && !n.yards.length) continue;
       const count=n.social.length ? Math.floor(n.count*(showDay?1:.26)) : 0;
       for (let i=0;i<count;i++) {
@@ -260,7 +228,7 @@ export function cityWalks() {
       }
     }
   }
-  return { frame, clear, caravan(owner=PLAYER){caravanTime.set(owner,time);}, get routes(){return routes;} };
+  return { frame, clear, get routes(){return routes;} };
 }
 
 // Two hens scratch about a doorstep: a few steps along a ring, a stop, some pecks, on again. Heading follows the ring,
@@ -284,20 +252,4 @@ export function circlePlace(out,i) {
   const r=(ring?1.42:.97)+(tileHash(i,17)-.5)*.13;
   out.dx=Math.cos(a)*r; out.dz=Math.sin(a)*r; out.dir=a+Math.PI+(tileHash(i,29)-.5)*.5;
   return out;
-}
-
-// Inverse kinematics for a pacing dromedary. Both legs on the same side
-// swing together. The foot stays planted during stance while the torso moves.
-// Fore knees bend forward and the hind hocks bend back.
-export function camelLeg(phase,back,moving,height=.41) {
-  const f=(phase+(back ? .065 : 0))%1;
-  const stance=f<.6, swing=(f-.6)/.4;
-  const x=moving ? stance ? .138-.46*f : -.138*Math.cos(Math.PI*swing) : back?-.026:.012;
-  const lift=moving && !stance ? .072*Math.sin(Math.PI*swing) : 0;
-  const y=height-lift-.024, a=.224,b=.196;
-  const d=Math.min(a+b-.00001,Math.hypot(x,y));
-  const tilt=Math.atan2(x,y), arc=Math.acos(Math.max(-1,Math.min(1,(a*a+d*d-b*b)/(2*a*d))));
-  const hip=tilt+(back?-arc:arc), kneeX=Math.sin(hip)*a, kneeY=height-Math.cos(hip)*a;
-  const shin=Math.atan2(x-kneeX,kneeY-lift-.024);
-  return {x,lift,hip,kneeX,kneeY,shin};
 }

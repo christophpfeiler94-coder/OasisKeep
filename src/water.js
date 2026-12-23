@@ -2,7 +2,7 @@
 // Adjacent hydraulic structures share capacity. Disconnected reservoirs draw
 // down their own finite reserves, never the water elsewhere in the town.
 import { BUILDINGS, MAP_W, MAP_H, MONTH_SECONDS, PLAYER, TERRAIN } from './defs.js';
-import { idx, inBounds, isHuman, purseOf, rlvl } from './core.js';
+import { idx, inBounds, isHuman, purseOf, rlvl, tileCost } from './core.js';
 
 export const WATER = { well: 20, intake: 30, keep: 8, capacity: 100, discharge: 30, loss: 3 };
 export const CONDUITS = new Set(['well', 'aqueduct', 'reservoir']);
@@ -66,6 +66,18 @@ export function wagonBay(state, b) {
   if (!best) return null;
   const side = best.x < b.x ? 1 : best.x >= b.x + b.w ? -1 : 0, up = side ? 0 : best.y < b.y ? 1 : -1;
   return { x: best.x + .5 + side * .2, y: best.y + .5 + up * .2, tile: [best.x, best.y], dir: side ? Math.PI / 2 : 0 };
+}
+// Where a workplace without paving heaps its goods for the camels: on open ground against its wall, in front if it can be.
+export function heapPlace(state, b) {
+  const cx = b.x + b.w / 2, front = b.y + b.h; let best = -1, bd = 1e9;
+  around(b, i => {
+    const x = i % MAP_W, y = (i / MAP_W) | 0; if (state.map.occ[i] || !tileCost(state, x, y, b.owner)) return;
+    const d = Math.abs(x + .5 - cx) + 2 * Math.abs(y - front);
+    if (d < bd) { bd = d; best = i; }
+  });
+  if (best < 0) return null;
+  const x = best % MAP_W, y = (best / MAP_W) | 0, side = x < b.x ? 1 : x >= b.x + b.w ? -1 : 0;
+  return { x: x + .5, y: y + .5, tile: [x, y], dir: side ? Math.PI / 2 : 0, side: side || 0, up: side ? 0 : y < b.y ? 1 : -1 };
 }
 
 function district(state, buildings, owner, dt, imported, exported) {
