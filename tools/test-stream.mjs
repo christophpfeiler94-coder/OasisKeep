@@ -193,7 +193,7 @@ try{
     const roof=await page.evaluate(async()=>{
       const tower=A.getModel('observatory');
       const [deck,stand,rings,globe]=tower.parts;
-      const [cloth]=A.getModel('chaikhana').parts;
+      const tea=A.getModel('chaikhana');
       await deck.ready;
       const sizes=()=>[deck.resolution(),deck.facadeResolution(),deck.reliefResolution()];
       const preview=sizes();
@@ -201,12 +201,12 @@ try{
       const [other]=A.getModel('ulughbeg').parts;
       const downloads=performance.getEntriesByType('resource').map(e=>new URL(e.name).pathname);
       return {preview,full:sizes(),shared:deck.mat[0].colorNode===other.mat[0].colorNode,
-        moving:[rings.motion,globe.motion],wallLayers:tower.lods.length,clothLayers:cloth.lods.length,
+        moving:[rings.motion,globe.motion],wallLayers:tower.lods.length,teaHouse:[tea.lods.length,!!tea.geo.attributes._tile,tea.parts.length],
         furniture:stand.node,legacy:downloads.some(v=>/models\/observatory\.(glb|js)$/.test(v)),
         roofs:downloads.filter(v=>v.endsWith('/materials/observatory.webp')).length};
     });
     assert.deepEqual(roof,{preview:[1024,1024,512],full:[4096,4096,2048],shared:true,
-      moving:['sidereal','sidereal'],wallLayers:3,clothLayers:3,furniture:'furniture',legacy:false,roofs:1});
+      moving:['sidereal','sidereal'],wallLayers:3,teaHouse:[3,true,2],furniture:'furniture',legacy:false,roofs:1});
     console.log('Fitted roofs',roof);
     if(!wrapped){
       assert.deepEqual(await treeStatus(),[4096,2048,true,true]);

@@ -133,7 +133,7 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
       }
     }
   }
-  // The dairy goats, at the places in herd.js; the farm itself has none.
+  // The farm's goats, at the places in herd.js; the farm itself has none.
   const spot=new THREE.Vector3(), ahead=new THREE.Vector3();
   function goats(records) {
     for (const r of records.values()) {

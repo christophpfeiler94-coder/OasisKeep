@@ -65,12 +65,12 @@ test('the sun motif and metal, glaze, contact and relief maps ship with a compac
     }
   }
 });
-test('the build shelf uses transparent 256-pixel studio renders of both terraces, the canopy and the other landmarks',async()=>{
+test('the build shelf uses transparent 256-pixel studio renders of the landmarks, the stores and the yards',async()=>{
   const [{default:icons},{INFRASTRUCTURE}]=await Promise.all([
     import('../assets/icons/buildings.js'),import('../assets/icons/civic.js')
   ]);
   const art={...icons,...INFRASTRUCTURE};
-  for(const name of ['observatory','chaikhana','mausoleum','sultanhan','ulughbeg']){
+  for(const name of ['observatory','chaikhana','stockpile','granary','goatfarm','tannery','mausoleum','sultanhan','ulughbeg']){
     const path=new URL(art[name]).pathname;
     assert.ok(path.endsWith('/architecture/'+name+'.webp'));
     const img=await sharp(path).metadata();

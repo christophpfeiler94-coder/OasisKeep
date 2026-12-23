@@ -6,7 +6,7 @@
 set -e
 cd "$(dirname "$0")"
 [ -n "$SKIP_TEX" ] || { python3 ../citadel/gen_textures.py | tail -1; python3 gen_textures.py | tail -1; python3 gen_arms.py | tail -1; python3 gen_props.py | tail -1; python3 gen_yards.py | tail -1; node gen_domes.mjs; python3 ../citadel/gen_masonry.py | tail -1; node ../pack-layers.mjs; }
-for n in ${@:-cathedral university barracks tannery armoury}; do
+for n in ${@:-cathedral university barracks tannery armoury camelyard chaikhana goatfarm stockpile granary}; do
   N="$(tr '[:lower:]' '[:upper:]' <<< "${n:0:1}")${n:1}"
   python3 $n.py | grep -E "TRIS|SIZE"
   TILED=1 PACK=1 CELL=5 python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n 2048 | grep BAKE

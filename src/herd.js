@@ -1,4 +1,4 @@
-// The dairy yard, animal attachment points and trough share coordinates.
+// The goat yard, animal attachment points and trough share coordinates.
 // Animals face local +Z, on a packed-earth floor just above the field.
 export const drinkRate=.697;
 export const yard=.031;

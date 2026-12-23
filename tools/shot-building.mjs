@@ -4,7 +4,7 @@
 import { hostGame } from './serve.mjs';
 import { browser, testPage } from './browser.mjs';
 const types=process.argv.slice(2),views=(process.env.VIEWS||'front,back').split(',');
-const V={front:[.3,.5,1],back:[Math.PI+.5,.55,1],left:[-1.2,.5,1],right:[1.5,.5,1],wide:[.75,.8,2.2],top:[.3,1.2,1.1],close:[.3,.4,.6],court:[.12,.85,.75],stalls:[.05,.62,.5]};
+const V={front:[.3,.5,1],back:[Math.PI+.5,.55,1],left:[-1.2,.5,1],right:[1.5,.5,1],wide:[.75,.8,2.2],far:[.3,.85,4.2],top:[.3,1.2,1.1],close:[.3,.4,.6],court:[.12,.85,.75],stalls:[.05,.62,.5]};
 const game=await hostGame({port:0}),b=await browser(),ctx=await b.newContext();
 try{
   const {page,errors}=await testPage(ctx,game.url,{fast:false,viewport:{width:1000,height:750}});

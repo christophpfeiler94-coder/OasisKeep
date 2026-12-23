@@ -26,16 +26,21 @@ const extra=[],tris=[];
 while(next.size){
   const [start]=next.keys(),loop=[];for(let v=start;next.has(v);){const n=next.get(v);next.delete(v);loop.push(v);v=n;}
   const ring=loop.map(v=>vertex.get(v)??v),dark=ring.map(i=>[colour(i).reduce((a,b)=>a+b),i]).sort((a,b)=>a[0]-b[0]),paint=dark[dark.length>>1][1],base=count+extra.length;
-  for(const v of ring)extra.push([v,paint]);
+  ring.forEach((v,k)=>extra.push([v,paint,2*Math.PI*k/ring.length]));
   for(let k=1;k<loop.length-1;k++)tris.push(base,base+k,base+k+1);
   console.log('closed a hole of',loop.length,'corners with',colour(paint));
 }
-const out=[...keep.flat(),...tris],done=new Set();
+// each patch lies on a spot of cloth a pixel across, round the corner whose colour it takes: a single point would have no surface
+const out=[...keep.flat(),...tris],done=new Set(),texel=1.2/img.info.width;
 for(const p of prims){
   for(const name of p.listSemantics()){
     const a=p.getAttribute(name);if(done.has(a))continue;done.add(a);
     const src=a.getArray(),n=a.getElementSize(),dst=new src.constructor((count+extra.length)*n);dst.set(src);
-    extra.forEach(([v,paint],i)=>{const from=(name.startsWith('TEXCOORD')?paint:v)*n;dst.set(src.subarray(from,from+n),(count+i)*n);});a.setArray(dst);
+    const painted=name.startsWith('TEXCOORD'),one=painted&&a.getNormalized()?(src instanceof Uint8Array?255:65535):1;
+    extra.forEach(([v,paint,turn],i)=>{
+      const from=(painted?paint:v)*n,to=(count+i)*n;dst.set(src.subarray(from,from+n),to);
+      if(painted){dst[to]+=Math.cos(turn)*texel*one;dst[to+1]+=Math.sin(turn)*texel*one;}
+    });a.setArray(dst);
   }
   const ix=p.getIndices();if(!done.has(ix)){done.add(ix);ix.setArray(new Uint16Array(out));}
 }

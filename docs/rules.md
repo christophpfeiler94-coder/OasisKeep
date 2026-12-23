@@ -38,6 +38,12 @@ Omitting `weather` leaves random events enabled. An empty array keeps the weathe
 
 `crossbowman` is trained at any barracks for 18 gold, a crossbow and a leather armour. His bolt does 30 damage, more to swordsmen, halberdiers, Immortals and camel knights, less to archers, spearmen and war elephants, and he shoots every 3.2 seconds. Crossbows (`crossbows`) come from the fletcher, whose panel chooses between bows and crossbows. A new order takes effect after the batch on the bench. Leather armour (`armour`) comes from the tannery, two hides (`leather`) each. While a lord has a tannery, every third load his goatherds bring is hides for the stockpile instead of cheese. If the stockpile has no room it stays cheese. Computer lords field crossbowmen in battles begun since he was added, not in campaign missions or older saves and recordings.
 
+`camelyard` is the camel yard. Its trainer raises up to three pack camels, 30 seconds each. A workplace within 48 tiles that no road joins to its store heaps its goods beside the wall and goes on working; the camels fetch them, up to three loads at a time. Where a road leads to the store there is no heap: its own worker carries the goods, or a goods wagon does.
+
+A meeting point can lie on a building. Set on the keep, the Ark Citadel, a tower or a wall, it sends new foot soldiers inside or up as long as there is a free place and a way in. Riders, engines and those who find it full gather at its foot.
+
+The stockpile and the granary show what is really in store. One pile stands for 10 units of a kind; where you own several stores, the goods are shared among them.
+
 The editor names each resource, unit and workplace. Export a file after changing a value to see its key. See [the full list](../src/mods.js) for spelling. Unspecified multipliers default to one.
 
 # Dunes

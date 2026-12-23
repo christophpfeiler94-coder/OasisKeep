@@ -285,7 +285,7 @@ export function attachInput(app, canvas) {
     if (app.mode.kind === 'build') refreshGhost(false);
     hoverStore(e);
   });
-  // Stronghold: hovering a granary or stockpile shows what is inside (see-through model + tooltip); hovering a tower lifts its roof
+  // Stronghold: hovering a granary or stockpile lists what is in it, an armoury turns see-through as well; hovering a tower lifts its roof
   let hoverT = 0;
   function hoverStore(e) {
     const now = performance.now(); if (now - hoverT < 60) return; hoverT = now;

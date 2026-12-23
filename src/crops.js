@@ -52,9 +52,13 @@ export function wheatTile(far=false){
       s.card(box,[x,0,z],up,side,h*box[2]/box[3]*(far?1.6:1.15),h,{bend,parts:far?1:2,low:.42,high:1.1,tint});
     }
   }
-  for(let i=0,n=far?44:120;i<n;i++){                    // ears that hang over and close the field towards the sky
+  // Fallen leaves and straw between the drills, right across the tile: ripe wheat shows no bare soil from above.
+  const n=far?7:21,uv=at(...stem),mat=Array.from({length:n+1},(_,i)=>Array.from({length:n+1},(_,j)=>{
+    const e=i%n&&j%n,t=(far?.72:.62)+(e?(r()-.5)*.4:0);return s.point([i/n-.5,e?.014+r()*.03:.018,j/n-.5],[0,1,0],uv,[t,t*.92,t*.78]);}));
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++)s.quad(mat[i][j],mat[i][j+1],mat[i+1][j+1],mat[i+1][j]);
+  for(let i=0,n=far?72:120;i<n;i++){                    // ears that hang over and close the field towards the sky
     const a=r()*6.283,k=1.1+r()*1.6,up=unit([Math.cos(a)*k,1,Math.sin(a)*k]),h=.19+r()*.05,box=wheat[Math.floor(r()*8)],t=.84+r()*.24,o=(i*.618)%1-.5,q=(i*.4142+r()*.06)%1-.5;
-    s.card(box,[o-up[0]*h*.5,.25+r()*.06,q-up[2]*h*.5],up,[-Math.sin(a),0,Math.cos(a)],h*2*box[2]/box[3]*(far?1.5:1.1),h,{low:.6,high:1.02,normal:[0,1,0],tint:[t,t*.98,t*.95],from:.45,to:1});
+    s.card(box,[o-up[0]*h*.5,.25+r()*.06,q-up[2]*h*.5],up,[-Math.sin(a),0,Math.cos(a)],h*2*box[2]/box[3]*(far?1.9:1.1),h,{low:.6,high:1.02,normal:[0,1,0],tint:[t,t*.98,t*.95],from:.45,to:1});
   }
   return s.done();
 }
