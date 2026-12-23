@@ -13,6 +13,7 @@ import { updateAir } from './atmosphere.js';
 import { dustAmount, rainAmount, groundWetness } from './building-detail.js';
 import { lightDirection } from './render-water.js';
 import { crafted } from './crafted.js';
+import { loadLanterns, flameTime } from './lanterns.js';
 import { tileHash } from './core.js';
 import { BUILDINGS } from './defs.js';
 import { precipitation } from './render-precipitation.js';
@@ -104,6 +105,17 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
   lamp.setLod(crafted('lanternFar'));
   const glassMat = new THREE.MeshBasicMaterial({color:0xfcc46c});
   const glass = new ChunkInst(scene,crafted('lanternGlass'),glassMat,128);
+  let panes=null;
+  loadLanterns().then(kit=>{
+    if(!kit)return;
+    const {metal,glass:clear,mat,distant,pane,bright}=kit.street;
+    for(const [batch,geom,skin] of [[lamp,metal[0],mat],[glass,clear[0],pane]]){
+      batch.geom=geom;batch.mat=skin;
+      for(const m of batch.cells.values()){m.geometry=geom;m.material=skin;}
+    }
+    lamp.mid=metal[1];lamp.distant=distant;lamp.extent=.5;lamp.setLod(metal[2]);
+    panes=new Map(metal.map((g,i)=>[g,[clear[i],i?bright:pane]]));      // far off, the pierced screens are painted on the panes
+  });
   const halo = new Inst(scene,new THREE.PlaneGeometry(1,1),glowMaterial(),64);
   halo.mesh.userData.noMirror=true;
   const fall=precipitation(scene,BUILDING_H);
@@ -177,21 +189,26 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
     scene.fog.near*=haze; scene.fog.far*=haze;
     updateAir(scene,hour,sun,l,t,overcast,storm,low?'Low':quality,weatherFx());
     lamp.lodPick(camera.position,range);
+    if(panes)for(const [k,m] of lamp.cells){const g=glass.cells.get(k);if(g&&m.count)[g.geometry,g.material]=panes.get(m.geometry);}
+    flameTime.value=t;
     const power=lamps*(.96 + .025*Math.sin(t*5.1)+.018*Math.cos(t*9.3));
     lanternPower.value=power;
     glassMat.color.copy(lampColour(power));
-    halo.mat.opacity=power*1.32;
     halo.begin();
-    let a=null,b=null,d1=Infinity,d2=Infinity;
+    let a=null,b=null,d1=Infinity,d2=Infinity,eye=9;
     if (power>.01) for (const pt of points) {
       const d=(pt.x-cam.x)**2+(pt.z-cam.y)**2;
       if (d>Math.max(14,cam.dist*1.2)**2) continue;
       if (d<d1) { b=a;d2=d1;a=pt;d1=d; } else if (d<d2) { b=pt;d2=d; }
+      // The glow hangs in the air just behind the lantern, whose dome and bars stay dark and sharp against it.
+      eye=Math.min(eye,Math.hypot(camera.position.x-pt.x,camera.position.y-pt.y,camera.position.z-pt.z));
       const m=camera.matrixWorld.elements, j=halo.next(),size=1.34+.09*Math.sin(t*6+pt.phase);
-      halo.put(j,pt.x+.064*m[8],pt.y+.064*m[9],pt.z+.064*m[10],0,1,1,1);
+      halo.put(j,pt.x-.12*m[8],pt.y-.12*m[9],pt.z-.12*m[10],0,1,1,1);
       for (let k=0;k<12;k++) halo.M[16*j+k]=m[k]*size;
     }
     halo.end();
+    // From a few steps away one sees the flame itself. The haze round it is for the view from above.
+    halo.mat.opacity=power*(.05+1.27*Math.min(1,Math.max(0,(eye-1.2)/7)));
     // Let fire borrow the nearest local lights, including in daylight.
     // Keeping the light count fixed avoids recompiling all lit materials.
     for (const pt of burning) {

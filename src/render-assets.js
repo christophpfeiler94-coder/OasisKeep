@@ -23,6 +23,7 @@ import { LANDMARKS } from './civilizations.js';
 import { stoneLayers } from './landmarks.js';
 import { plantMaterial } from './render-light.js';
 import { colourMesh } from './crafted.js';
+import { loadLanterns } from './lanterns.js';
 import { repairAtlas } from './repair-uv.js';
 import { setCivicTranscoder, civicPreview, civicDetail } from './civic-materials.js';
 import { loadArms } from './arms.js';
@@ -274,12 +275,15 @@ const replacements=['bridge','palmlog','palmstump','bzpot','naphthapot','bzcrate
 const cargo=['jar','sack','tea','dates','bread','crate','wood','wheat','stone','iron','gold','swords','spears','bows','cheese','fish','flour'];
 const inlay=new Set(['bridge','bzpot','naphthapot','bzlamp','bzrug','jar']);
 async function prepareWorkshop(loadOriginal,loadCarry){
+  const fanoos=loadLanterns();
   try{
     const kit=await loadWorkshop('workshop');
     const items={},goods={};
     for(const id of replacements)items[id]=workshopItem(id,kit,{decorated:inlay.has(id)});
     for(const id of cargo)goods[id]=workshopItem(id,kit,{decorated:inlay.has(id),outdoors:false});
     const core=workshopItem('palCore',kit),arm=workshopItem('palArm',kit);
+    const lanterns=await fanoos;
+    if(lanterns)items.bzlamp=lanterns.hand;
     Object.assign(props,items);
     Object.assign(carry,goods);
     Object.assign(structures,{core,arm});
