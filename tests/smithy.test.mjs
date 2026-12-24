@@ -59,7 +59,7 @@ test('the hearth turns with the building',()=>{
     assert.ok(h.x>10&&h.x<12&&h.z>20&&h.z<22);
   }
 });
-test('the fire burns only while the smith works, keeps its embers when he is away and goes out without him',()=>{
+test('the fire burns only while the smith works, keeps its embers when they are away and goes out without them',()=>{
   const hand={id:5,anim:'work'},b={id:1,type:'blacksmith',owner:0,x:4,y:4,w:2,h:2,worker:5};
   const s={time:9,buildings:new Map([[1,b]]),units:new Map([[5,hand]]),mil:{}};
   const fires=()=>plumeSources(s,{},()=>0,(x,y,z,w)=>({depth:z,pixels:99}),8);

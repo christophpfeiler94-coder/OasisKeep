@@ -155,7 +155,7 @@ const SPECS = {
   blacksmith: { file: 'blacksmith', unit: .1, origin: true, cloth: CLOTH.blacksmith, smoke: [[1.1, 16.2, -7.4, 'smoke'], [1.75, 16.2, -7.0, 'smoke']], parts: [ // tools/civic/blacksmith.py; its fire: hearth-glow.js
     { node: 'bellowsL', pivot: [5.35, 3.6, -3.95], axis: [.087, 0, .996], motion: 'pump', amp: .085, speed: 1.9 },
     { node: 'bellowsR', pivot: [5.35, 3.6, -6.15], axis: [-.087, 0, .996], motion: 'pump', amp: -.085, speed: 1.9 },
-    { node: 'rocker', pivot: [9.25, 7.35, -5.05], axis: [1, 0, 0], motion: 'pump', amp: .30, speed: 1.9 }] },
+    { node: 'rocker', pivot: [9.25, 7.35, -5.05], axis: [1, 0, 0], motion: 'pump', amp: -.30, speed: 1.9 }] }, // each end of the beam rises with the board that hangs from it
   mercpost:   { file: 'mercpost', fit: 1.96, yaw: -0.192 },
   stairs:     { file: 'stairs',     fit: 0.98, top: 1.0, yaw: -Math.PI / 2 }, // Tripo steps rise toward -Z; turned to rise toward +X like the gray-box
 };

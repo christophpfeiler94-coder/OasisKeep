@@ -444,8 +444,8 @@ out again over the larger rectangle: the inner walls go, the floors meet, and th
 ## The forge
 
 The smithy (`blacksmith`) is built by `tools/civic/blacksmith.py` on the same shared materials, with eight of its own from
-`tools/civic/gen_forge.py`. The game shows @TRI@ triangles near and simplifies them for the two farther levels. The model file is
-@SIZE@ MB; the eight layers add about 2.8 MB to the download of the shared set.
+`tools/civic/gen_forge.py`. The game shows about 38,500 triangles near and simplifies them for the two farther levels. The model file is
+1.4 MB; the eight layers add about 2.8 MB to the download of the shared set.
 
 | Source of `tools/civic/photos/` | Origin | Licence |
 | --- | --- | --- |

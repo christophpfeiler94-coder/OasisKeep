@@ -6,7 +6,7 @@ Moving nodes: bellowsL, bellowsR, rocker (src/render-assets.js). Soot, ash and t
 Units: 10 = 1 tile, front = -Y."""
 from yards import *
 from lamps import strap
-random.seed(23); RNG.seed(23); E_ = 9.85; F = .6                       # half the plot, the floor
+random.seed(23); RNG.seed(23); F = .6                                 # the floor
 for n, t, r in (('forge_coals', 2.6, .95), ('charcoal', 2.5, .85), ('forge_floor', 6.6, .95), ('anvil_steel', 1.5, .35), ('watered_steel', .9, .35), ('hot_iron', 1, .7), ('bellows_hide', 2.6, .55), ('hearth_clay', 3.2, .95)):
     TILE[n] = t; MAT[n] = g['make_mat'](n, dict(tex=n, rough=r, metal=float(n in ('anvil_steel', 'watered_steel'))))
 for n in ('forge_coals', 'hot_iron'):                                 # what is orange gives light, here as in the game
@@ -92,12 +92,9 @@ def finesword(mb, M, s, straight): n0 = len(mb.m); sword(mb, M, s, straight); sw
 
 # ---- the ground: trodden earth to the edge of the plot, the working floor a hand higher behind a kerb of split stones
 ease = lambda a, c, x: (lambda t: t * t * (3 - 2 * t))(clampv((x - a) / (c - a), 0, 1))
-b = part('Ground'); ground(b, -E_, E_, -E_, E_, .16, 'earth', 1.05, .05, .16)
-for i, p in enumerate(b.v):                                            # its edge frays into the sand instead of running along a ruler
-    x, y, z = p; f = max(0, .5 + .75 * nz((x, y, 3), .33) + .35 * nz((x, y, 8), 1.1)); d = ease(-8.6, -9.8, y); e = ease(8.6, 9.8, y); b.v[i] = V((x * (1 - .05 * f * max(d, e) * (abs(x) > 9)), y + .95 * f * d - .5 * f * e, z))
-hid = [all(-8.6 < b.v[i][0] < 9.0 and -6.9 < b.v[i][1] < 7.8 for i in f) for f in b.f]; b.f, b.m, b.uv = ([x for x, h in zip(l, hid) if not h] for l in (b.f, b.m, b.uv))      # none under the floor
+b = part('Ground')                                                     # no apron: outside the kerb the desert's own ground runs up to the stones
 def floor_z(x, y):                                                    # worn hollow where the smith stands, a dip at the way in, swept up to the walls
-    return F + nz((x, y, 0), .3, .04) - .07 * ease(1.9, .3, math.hypot(x - .6, y + 1.5)) - .32 * ease(-5.0, -7.1, y) * ease(2.0, .9, abs(x - 1.1)) + .10 * ease(6.4, 7.4, y)
+    return F + nz((x, y, 0), .3, .04) - .07 * ease(2.1, .8, math.hypot(x - 1.6, y + 1.2)) - .32 * ease(-5.0, -7.1, y) * ease(2.0, .9, abs(x - 1.1)) + .10 * ease(6.4, 7.4, y)
 X, Y = ruler(-8.6, 9.3, 0, 0, 1.2), ruler(-7.1, 7.6, 0, 0, 1.15); P = lambda x, y: V((x, y, floor_z(x, y)))
 for a, c in zip(X, X[1:]):
     for d, e in zip(Y, Y[1:]): q = [P(a, d), P(c, d), P(c, e), P(a, e)]; b.face_o(q, 'forge_floor', (0, 0, 1), [(p.x + .06 * p.y, p.y - .06 * p.x) for p in q])
@@ -105,10 +102,12 @@ x = -9.0
 while x < 9.3:                                                        # the kerb: worn low at the way in
     l = U_(1.0, 1.75); m = x + l / 2; way = abs(m - 1.1) < 1.75; block(b, T(m, -7.4 + U_(-.07, .07), 0) @ rotz(U_(-3, 3)), l - .07, U_(.62, .8), (.38 if way else F + U_(.02, .16)), 'stone_split', .1); x += l
     if way: block(b, T(m, -8.1 + U_(-.06, .06), 0) @ rotz(U_(-5, 5)), l - .1, .74, .24 + U_(0, .03), 'stone_split', .09)
+y = -6.95
+while y < -4.5: l = U_(.9, 1.3); block(b, T(-8.95 + U_(-.04, .04), y + l / 2, 0) @ rotz(90 + U_(-3, 3)), l - .07, U_(.6, .72), F + U_(.0, .1), 'stone_split', .1); y += l   # where the wall stops short
 y = -6.9
 while y < 7.4: l = U_(1.0, 1.7); block(b, T(9.42 + U_(-.05, .05), y + l / 2, 0) @ rotz(90 + U_(-3, 3)), l - .07, U_(.55, .7), F + U_(.02, .16), 'stone_split', .1); y += l
-for x, y, r, n in ((-9.0, -9.0, .4, 5), (5.6, -8.9, .35, 4), (9.0, -8.6, .3, 4), (-2.6, -8.9, .25, 3), (-6.4, -9.3, .5, 6), (.4, -9.35, .55, 6), (3.4, -9.4, .4, 5), (7.6, -9.4, .45, 5)): rubble(b, x, y, r * .8, n, -.03, 'stone_split')
-for x, y, h in ((-9.3, -9.3, .8), (9.35, -9.1, .7), (4.4, -9.2, .55), (-9.5, 9.2, .8), (9.5, 8.9, .7), (-5.2, -9.35, .5)): weeds(b, x, y, .02, 11, h)
+for x, y, r, n in ((-9.0, -9.0, .4, 5), (5.6, -8.9, .35, 4), (9.0, -8.6, .3, 4), (-6.4, -9.2, .35, 3), (3.2, -8.9, .3, 3)): rubble(b, x, y, r * .7, n, -.03, 'stone_split')
+for x, y, h in ((-9.3, -9.3, .8), (9.35, -9.1, .7), (4.4, -9.2, .55), (-9.5, 9.2, .8), (9.5, 8.9, .7), (-5.2, -9.35, .5)): weeds(b, x, y, -.01, 11, h)
 
 # ---- walls of fired brick on fieldstone, clay render outside
 b = part('Walls'); DOOR = (-7.75, -5.55, 0, 6.3)
@@ -264,20 +263,21 @@ for i in range(16): a = U_(-.35, .35); p = V((-7.6 + U_(-.7, .7), 7.1 + U_(-.35,
 lash(b, (-7.6, 7.1, 10.72), (1, 0, 0), .52, 2, .045); jar(b, -3.2, 7.2, 10.18, .62); basket(b, 7.7, 6.9, 10.05, .55, .5, 'charcoal'); coil(b, 6.2, 5.0, 9.96, .42, 3)
 
 # ---- the anvil on its stump, the bar on it, the hammer laid down
-AX, AY = 2.55, -1.25; b = part('Anvil'); SH = 2.05; M = T(AX, AY, 0) @ rotz(6); n = 14; rad = [(F - .15, 1.22), (F + .25, 1.10), (F + .9, 1.0), (F + 1.6, .985), (F + SH - .06, 1.0), (F + SH, .95)]
-loft(b, [[M @ V(((r * (1 + .05 * math.sin(3 * TAU * k / n + 1) * (1.6 - i * .2) + .02 * math.sin(k * 5))) * cs(TAU * k / n)[0], (r * (1 + .05 * math.sin(3 * TAU * k / n + 1) * (1.6 - i * .2))) * cs(TAU * k / n)[1], z)) for k in range(n)] for i, (z, r) in enumerate(rad)], 'log_bark')
-b.face_o([M @ V((.95 * cs(TAU * k / n)[0], .95 * cs(TAU * k / n)[1], F + SH)) for k in range(n)], 'log_sawn', (0, 0, 1), [(.5 + .47 * cs(TAU * k / n)[0], .5 + .47 * cs(TAU * k / n)[1]) for k in range(n)])
-for z in (F + 1.45, F + .55): r = 1.02 if z > 1.6 else 1.09; lathe(b, [(r + .02, z), (r + .055, z + .02), (r + .055, z + .2), (r + .02, z + .22)], 'scaled', 14, M); [nail(b, M @ rotz(a) @ T(0, -r - .05, z + .11) @ RX(90), .05) for a in (20, 140, 260)]
+AX, AY = 2.55, -1.25; b = part('Anvil'); SH = 2.05; M = T(AX, AY, 0) @ rotz(6); BX = 2.72   # a squared baulk set in the floor, narrow enough for the smith to stand astride of it
+baulk = lambda z, g=0.0, k=1.0: [V((BX + x, AY + y, z)) for x, y in oct_(.80 * k + g, .54 * k + g, .13)]
+loft(b, [baulk(F - .15, .05), baulk(F + .2, .03), baulk(F + .9), baulk(F + 1.6, -.01), baulk(F + SH - .05), baulk(F + SH, -.05)], 'yard_beam')
+b.face_o(baulk(F + SH, -.05), 'log_sawn', (0, 0, 1), [(.5 + .55 * (p.x - BX), .5 + .55 * (p.y - AY)) for p in baulk(F + SH, -.05)])
+for z in (F + 1.5, F + .5): loft(b, [baulk(z, .01), baulk(z + .02, .05), baulk(z + .2, .05), baulk(z + .22, .01)], 'scaled', None, None); [nail(b, T(BX - .84, AY + q, z + .11) @ RY(-90), .05) for q in (-.3, .3)]
 A_ = M @ T(0, 0, F + SH); ring8 = lambda x, y, z, e=.09: [A_ @ V((p, q, z)) for p, q in oct_(x, y, e)]
-loft(b, [ring8(.66, .98, 0), ring8(.66, .98, .13), ring8(.55, .84, .24), ring8(.34, .55, .5), ring8(.32, .5, .72), ring8(.42, .74, .98)], 'scaled', None, None)
+loft(b, [ring8(.68, .56, 0), ring8(.68, .56, .13), ring8(.55, .52, .24), ring8(.34, .47, .5), ring8(.32, .5, .72), ring8(.42, .74, .98)], 'scaled', None, None)
 def section(x, y, z0, z1, e): return [A_ @ V((p, y, (z0 + z1) / 2 + q)) for p, q in oct_(x, (z1 - z0) / 2, e)]
 body = [section(.36, 1.72, 1.33, 1.55, .03), section(.42, .98, 1.02, 1.555, .035), section(.42, .3, .90, 1.545, .035), section(.42, -.3, .90, 1.545, .035), section(.42, -.98, 1.0, 1.555, .035)]
 loft(b, body, lambda i, k: 'scaled', 'scaled', 'scaled'); [b.face_o([A_ @ V((s * .385, body_y0, 1.5625 - d0)), A_ @ V((-s * .385, body_y0, 1.5625 - d0)), A_ @ V((-s * .385, body_y1, 1.5625 - d1)), A_ @ V((s * .385, body_y1, 1.5625 - d1))], 'anvil_steel', (0, 0, 1)) for s, body_y0, body_y1, d0, d1 in ((1, 1.71, .98, .005, 0), (1, .98, .3, 0, .009), (1, .3, -.3, .009, .009), (1, -.3, -.97, .009, 0))]
 for s in (-1, 1): [b.face_o([A_ @ V(p) for p in ((s * .385, y0, 1.557), (s * .424, y0, 1.518), (s * .424, y1, 1.518), (s * .385, y1, 1.557))], 'anvil_steel', dirv(A_, (s, 0, 1))) for y0, y1 in ((.97, .3), (.3, -.3), (-.3, -.97))]
 loft(b, [section(.33, -.97, 1.02, 1.42, .08), section(.33, -1.24, 1.03, 1.43, .09), section(.30, -1.55, 1.1, 1.45, .12), section(.21, -1.95, 1.22, 1.46, .10), section(.12, -2.25, 1.33, 1.47, .05), section(.035, -2.5, 1.44, 1.49, .012)], lambda i, k: 'anvil_steel' if i > 1 else 'scaled', None, 'anvil_steel')
-box(b, -.075, .075, 1.2, 1.35, 1.5, 1.559, 'dark', A_); [nail(b, A_ @ T(x, y, .1), .09) for x in (-.57, .57) for y in (-.8, .8)]
-bar(b, A_ @ V((-1.55, .32, 1.80)), A_ @ V((.62, -.02, 1.60)), .26, .085, 'hot_iron', .02, v=(.16, .52))                                     # the piece in work
-hammer(b, M @ T(.52, .66, F + SH + .15) @ rotz(150) @ RX(90), 1.5, .8); tube(b, [M @ V((.95, -.3, F + 1.75)), M @ V((1.13, -.34, F + 1.72)), M @ V((1.15, -.3, F + 1.4))], .04, 'scaled', 5); tongs(b, M @ T(1.2, -.3, F + 1.32) @ rotz(80) @ RY(180), 2.1)
+box(b, -.075, .075, 1.2, 1.35, 1.5, 1.559, 'dark', A_); [nail(b, A_ @ T(x, y, .1), .09) for x in (-.58, .58) for y in (-.4, .4)]
+bar(b, A_ @ V((-1.55, .54, 1.80)), A_ @ V((.62, .20, 1.60)), .26, .085, 'hot_iron', .02, v=(.16, .52))                                     # the piece in work
+hammer(b, T(4.0, -2.35, F + .16) @ rotz(150) @ RX(90), 1.5, .8); tube(b, [M @ V((.95, -.3, F + 1.75)), M @ V((1.13, -.34, F + 1.72)), M @ V((1.15, -.3, F + 1.4))], .04, 'scaled', 5); tongs(b, M @ T(1.2, -.3, F + 1.32) @ rotz(80) @ RY(180), 2.1)
 for i in range(26): a = RNG.random() * TAU; r = U_(1.25, 2.3); lump(b, (AX + r * math.cos(a), AY + r * math.sin(a), floor_z(AX, AY) + .02), U_(.07, .17), 'charcoal' if i % 3 else 'scaled', .4)
 
 # ---- water: the long stone trough for blades, a clay tub by the fire
@@ -418,10 +418,10 @@ chain(b, (-1.9, 4.05, 8.95), (-1.9, 4.05, 6.2), .0, .42, .042); tube(b, [V((-1.9
 b = part('Back')
 for k in range(5):
     x = 4.0 + .2 * (k % 2)
-    while x < 9.1 - .12 * k: r = U_(.2, .29); y = 9.18 + U_(-.06, .06); n0 = len(b.m); tube(b, [(x + r, y - .55, .25 + k * .47), (x + r + U_(-.04, .04), y + .55, .25 + k * .47 + U_(-.03, .03))], [r, r * .96], 'log_bark', 7, up=(0, 0, 1), turn=U_(0, 1)); f_ = len(b.m); x += 2 * r + .02; b.m[f_ - 2] = b.m[f_ - 1] = 'log_sawn'; b.uv[f_ - 2] = b.uv[f_ - 1] = [(.5 + .46 * cs(TAU * i / 7)[0], .5 + .46 * cs(TAU * i / 7)[1]) for i in range(7)]
+    while x < 9.1 - .12 * k: r = U_(.2, .29); y = 9.18 + U_(-.06, .06); n0 = len(b.m); tube(b, [(x + r, y - .55, .2 + k * .47), (x + r + U_(-.04, .04), y + .55, .2 + k * .47 + U_(-.03, .03))], [r, r * .96], 'log_bark', 7, up=(0, 0, 1), turn=U_(0, 1)); f_ = len(b.m); x += 2 * r + .02; b.m[f_ - 2] = b.m[f_ - 1] = 'log_sawn'; b.uv[f_ - 2] = b.uv[f_ - 1] = [(.5 + .46 * cs(TAU * i / 7)[0], .5 + .46 * cs(TAU * i / 7)[1]) for i in range(7)]
 for x in (3.72, 9.42): timber(b, (x, 9.2, 0), (x, 9.12, 2.9), .2, .2, 'yard_beam')
-jar(b, -3.2, 9.25, .1, .72, KHUM, 'terracotta', False); jar(b, -4.45, 9.3, .1, .55)
-for s in (-1, 1): pole(b, (-1.72 + s * .42, 9.62, .05), (-1.72 + s * .38, 8.72, 10.7), .1, .085, 'oldwood', 6, .006)
+jar(b, -3.2, 9.25, -.03, .72, KHUM, 'terracotta', False); jar(b, -4.45, 9.3, -.02, .55)
+for s in (-1, 1): pole(b, (-1.72 + s * .42, 9.62, -.05), (-1.72 + s * .38, 8.72, 10.7), .1, .085, 'oldwood', 6, .006)
 for i in range(9): t = (i + .7) / 9.6; y, z = 9.62 - .9 * t, .05 + 10.65 * t; pole(b, (-2.28, y, z), (-1.16, y, z), .065, .06, 'oldwood', 5, 0, 1)
 for b in parts.values(): black(b)
 finish('Blacksmith', 'OasisKeep_Blacksmith.blend')

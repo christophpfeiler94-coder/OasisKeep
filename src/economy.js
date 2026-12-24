@@ -81,7 +81,7 @@ export const WORK_SPOTS = {
   fletcher:   { x: -0.15, y: 0.15, h: 0.092, dir: Math.PI / 2 },  // at the workbench under the awning
   spearmaker: { x: 0.05, y: 0.15, h: 0.107, dir: Math.PI / 2 },   // under the awning
   tannery:    { x: -0.42, y: 0.5, h: 0.02, dir: Math.PI / 2 },    // at the scraper's beam in the yard
-  blacksmith: { x: 0.065, y: 0.15, h: 0.055, dir: 0 },            // at the anvil
+  blacksmith: { x: 0.065, y: 0.115, h: 0.056, dir: 0 },            // at the anvil
   camelyard:  { x: -0.6, y: 0.66, h: 0.02, dir: Math.PI / 2 },     // in the middle of the training ring
   chaikhana:  { x: 1.35, y: -0.62, h: 0.16, dir: -Math.PI / 2 },               // at the samovar counter
 };
