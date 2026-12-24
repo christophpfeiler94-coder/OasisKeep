@@ -444,7 +444,7 @@ out again over the larger rectangle: the inner walls go, the floors meet, and th
 ## The forge
 
 The smithy (`blacksmith`) is built by `tools/civic/blacksmith.py` on the same shared materials, with eight of its own from
-`tools/civic/gen_forge.py`. The game shows about 38,500 triangles near and simplifies them for the two farther levels. The model file is
+`tools/civic/gen_forge.py`. The game shows about 38,500 triangles near and simplifies them to about half and a quarter for the two farther levels. The model file is
 1.4 MB; the eight layers add about 2.8 MB to the download of the shared set.
 
 | Source of `tools/civic/photos/` | Origin | Licence |
@@ -461,7 +461,7 @@ their beam move only while they work. The Low profile has small sprite flames in
 
 The bow- and arrow-maker's house (`fletcher`) is built by `tools/civic/fletcher.py` on the shared materials, with four of its own from
 `tools/civic/gen_fletcher.py`: limewash, a floor under shavings, carved cedar, and a sheet of eight bands with what a composite bow is
-made of. It has 29,600 triangles near, about 14,200 in the middle and 5,300 far; the model file is 0.9 MB (4.7 MB before) and the
+made of. It has 29,600 triangles near, about 14,200 in the middle and 8,000 far; the model file is 0.9 MB (4.7 MB before) and the
 four layers add about 1.3 MB to the download of the shared set.
 
 | Source of `tools/civic/photos/` | Origin | Licence |
