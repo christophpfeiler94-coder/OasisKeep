@@ -9,11 +9,14 @@ import { finishes } from './surface-library.js';
 import { projectedFinish, surfaceCavity } from './render-surfaces.js';
 import { civicPaint, civicNormal, civicRoughness, civicMetal } from './civic-materials.js';
 import { hearthGlow } from './hearth-glow.js';
+import { fortColour, dressFort } from './fort-stone.js';
+import { lightDirection } from './render-water.js';
 
 export const surfaceQuality = uniform(1);
 export const dustAmount = uniform(.14);
 export const rainAmount = uniform(0);
 export const groundWetness = uniform(0);
+export const outside = { dust: dustAmount, rain: rainAmount, wetness: groundWetness, day: daylight, get sun() { return lightDirection; } }; // asked for later: the water imports this file too
 const p = positionGeometry, footprint = max(length(dFdx(p)), length(dFdy(p)));
 const close = float(1).sub(smoothstep(.004, .022, footprint)).mul(surfaceQuality);
 // Keep the painted colour and material identity of every building.
@@ -62,6 +65,7 @@ function tint(col, layer, fade) {
   return snowTint(surface,roofSnow(layer.r,shelter),layer.r);
 }
 export function buildingColor(map,flags) {
+  if(flags.fort)return fortColour(map,outside);
   const detail=surface(flags).sample;
   if(flags.tiled)return tint(flags.building==='blacksmith'?forgePaint(map).paint:tiledPaint(map),detail,close.mul(.35).add(.05));
   const color = texture(map).bias(float(-.44)).rgb;
@@ -72,6 +76,7 @@ export function buildingColor(map,flags) {
 // seem to float. Both sides are drawn into the shadow map, so the shadow starts at the foot.
 export function dressBuilding(mat) {
   mat.shadowSide = THREE.DoubleSide;
+  if(mat.userData.fort)return dressFort(mat,outside);
   if(mat.userData.tiled)return dressCivic(mat);
   const rgb = texture(mat.map).rgb, glaze = mat.userData.building==='mercpost' ? float(0) : mat.userData.cloth ?
     ceramic(rgb).mul(attribute('_sway','vec4').x.lessThan(0).select(1,0)) : ceramic(rgb); // blue cloth is not glazed tile

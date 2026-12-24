@@ -611,9 +611,10 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (!ok) return;
     const w = getModel('wall');
     if (w) { // modular wall kit cut from the one Tripo segment (see rebuildWalls)
-      const parts = wallKit(w.geo);
-      mWalls = {};
-      for (const k in parts) mWalls[k] = [0, 1].map((o) => new Inst(scene, parts[k], w.mat[o], k === 'crest' ? 1024 : 512, { cast: true, receive: true }));
+      const parts = wallKit(w.kit), far = wallKit(w.kit.far);
+      mWalls = {}; wallFloor ||= new Inst(scene, walkPlane(w.geo), w.mat[0], 512, { receive: true });
+      for (const k in parts) mWalls[k] = [0, 1].map((o) => Object.assign(new Inst(scene, parts[k], w.mat[o], k === 'crest' ? 1024 : 512, { cast: true, receive: true }), { near: parts[k], far: far[k] }));
+      wallsFar = false;
     }
     buildingModelsIn();
     setupUnits();
@@ -670,29 +671,28 @@ export function createRenderer(canvas,forceWebGL=false) {
   });
 
   // Stronghold-style adaptive walls: every wall tile looks at its neighbours and picks pieces from a kit
-  // cut out of the Tripo segment (1.02 long on X, 0.43 thick on Z, walkway at ~1.04, merlons above WALL_CRENEL):
+  // cut out of the segment of tools/stone/build.py (1 long on X, 0.41 thick on Z, walk at 1.035, merlons above WALL_CRENEL):
   //  full   - the whole segment (isolated tile, straight run, wall end)
   //  half   - centre -> +X half, rotated toward each connected neighbour (corners, T, crosses, diagonals)
-  //  core   - the 0.44 x 0.44 centre block, placed twice (0 and 90 deg) so a junction has merlons all round
+  //  pier   - the square block in the middle of a junction; side: its battlement towards open ground; post: one of its corners
   //  body   - the plain masonry below the wall-walk, stretched over the whole tile for thick (2+ wide) walls
-  //  crest  - wall-walk + merlons, moved to the outer edges of a thick wall; a paved floor fills the middle
-  const WALL_CRENEL = 1.06, WALL_HALF_T = 0.215, WALK_Y = 0.9, CREST_HALF_T = 0.17, CAP_Y = 1.035;
-  // paved wall-walk on thick walls: a small procedural flagstone texture in the wall's sandstone
-  const wallFloor = new Inst(scene, (() => { const g = new THREE.PlaneGeometry(1.0, 1.0); g.rotateX(-Math.PI / 2); return g; })(),
-    new THREE.MeshLambertMaterial({ map: (() => {
-      const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
-      x.fillStyle = '#5f4630'; x.fillRect(0, 0, 128, 128);
-      let sd = 7; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-      for (let r = 0; r < 4; r++) for (let i = -1; i < 4; i++) { // running-bond flagstones of uneven tone
-        const o = (r % 2) * 16, l = 0.72 + rnd() * 0.3, w = 28 + Math.round(rnd() * 2);
-        x.fillStyle = `rgb(${Math.round(186 * l)},${Math.round(150 * l)},${Math.round(104 * l)})`;
-        x.fillRect(i * 32 + o + 2, r * 32 + 2, w, 28);
-      }
-      for (let k = 0; k < 2200; k++) { const v = rnd(); x.fillStyle = v < 0.5 ? 'rgba(60,40,20,0.10)' : 'rgba(255,235,200,0.08)'; x.fillRect(rnd() * 128, rnd() * 128, 1 + rnd() * 2, 1 + rnd() * 2); }
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
-    })() }), 512, { receive: true });
-  function wallKit(geo) {
-    const p = geo.attributes.position, ix = geo.index.array;
+  //  crest  - a strip of wall-walk with the outer (+Z) battlement, along the edges of a thick wall; a paved floor fills the middle
+  const WALL_CRENEL = 1.06, WALL_HALF_T = 0.215, WALK_Y = 0.9, CREST_HALF_T = 0.2;
+  // paved wall-walk on thick walls, of the wall's own stone (made once the wall's model is here)
+  let wallFloor = null, wallsFar = false;
+  function wallDetail(px) { // px: how many pixels a tile covers in the middle of the view
+    const far = px < (wallsFar ? 54 : 48); if (!mWalls || far === wallsFar) return;
+    wallsFar = far; for (const k in mWalls) for (const I of mWalls[k]) I.geom = I.mesh.geometry = far ? I.far : I.near;
+  }
+  function walkPlane(like) {
+    const g = new THREE.PlaneGeometry(1, 1), n = 4; g.rotateX(-Math.PI / 2);
+    g.setAttribute('_stone', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [0, WALK_Y, 3, 0]).flat(), 4));
+    g.setAttribute('_shelter', new THREE.Float32BufferAttribute(new Array(n).fill(.8), 1));
+    for (const k in like.attributes) if (!g.attributes[k]) g.setAttribute(k, new THREE.Float32BufferAttribute(new Array(n * like.attributes[k].itemSize).fill(0), like.attributes[k].itemSize));
+    return g;
+  }
+  function wallKit({ run, pier, side, post, step }) {
+    const geo = run, p = geo.attributes.position, ix = geo.index.array;
     const cut = (keep) => {
       const out = [];
       for (let t = 0; t < ix.length; t += 3) {
@@ -705,20 +705,18 @@ export function createRenderer(canvas,forceWebGL=false) {
     };
     return {
       full: geo,
-      half: cut((x) => x > -0.02),
-      core: cut((x) => Math.abs(x) < WALL_HALF_T + 0.01),
+      half: cut((x, y) => x > -0.02 && (x > .19 || y <= WALL_CRENEL)),
+      pier, side, post, step,
       body: cut((x, y) => y < WALK_Y),
-      crest: cut((x, y) => y >= WALK_Y),
+      crest: cut((x, y, z) => y >= WALK_Y && z > -.12),
       // the same pieces without merlons: the battlement opens where stairs come up onto the wall
       // A broken stretch loses sections of the crest first, then the
       // parapet. Share the authored vertex buffers across all damage states.
       fullChipped: cut((x, y) => y <= WALL_CRENEL || x < -.18 || x > .22),
       halfChipped: cut((x, y) => x > -.02 && (y <= WALL_CRENEL || x > .22)),
-      coreChipped: cut((x, y) => Math.abs(x) < WALL_HALF_T + .01 && (y <= WALL_CRENEL || x < 0)),
-      crestChipped: cut((x, y) => y >= WALK_Y && (y <= WALL_CRENEL || Math.abs(x) > .21)),
+      crestChipped: cut((x, y, z) => y >= WALK_Y && z > -.12 && (y <= WALL_CRENEL || Math.abs(x) > .21)),
       fullFlat: cut((x, y) => y <= WALL_CRENEL),
       halfFlat: cut((x, y) => x > -0.02 && y <= WALL_CRENEL),
-      coreFlat: cut((x, y) => Math.abs(x) < WALL_HALF_T + 0.01 && y <= WALL_CRENEL),
     };
   }
   const ORTH = [[1, 0], [0, 1], [-1, 0], [0, -1]], DIAG = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -775,11 +773,10 @@ export function createRenderer(canvas,forceWebGL=false) {
     const stage = breachStage(b), stair = stairTo.get(b.x + ',' + b.y);
     const open = stage === 2 || stair;
     const P = k => ((open && mWalls[k + 'Flat']) || (stage && mWalls[k + 'Chipped']) || mWalls[k])[MI(b.owner)], cx = b.x + 0.5, cz = b.y + 0.5;
-    const cap = (x, z, yaw, lx, lz) => { if (open) wallFloor.put(wallFloor.next(), x, CAP_Y, z, yaw, lx, 1, lz); };
     const conn = ORTH.filter(([dx, dy]) => connAt(state, b.x + dx, b.y + dy, b.owner));
     // towers, gatehouses and the keep stand inset in their footprint: run an extra half segment into them so no gap shows
     for (const [dx, dy] of conn) {
-      const nb = connAt(state, b.x + dx, b.y + dy, b.owner); if (!nb || nb.type === 'wall' || nb.type === 'gatehouse') continue;
+      const nb = connAt(state, b.x + dx, b.y + dy, b.owner); if (!nb || nb.type === 'wall' || GATES[nb.type]) continue; // a gate brings its own piece of wall
       if (nb.type === 'watchtower' || nb.type === 'bastion') { // round shaft / drum in the middle of its plot: angle the last run into it, not past its side
         const ox = cx + dx * 0.35, oz = cz + dy * 0.35, ux = nb.x + nb.w / 2 - ox, uz = nb.y + nb.h / 2 - oz, L = Math.hypot(ux, uz);
         const reach = Math.max(0.4, L - (nb.type === 'bastion' ? 0.85 : 0.3)), W = mWalls.half[MI(b.owner)]; // stop inside the shaft (0.52) / the drum (radius ~1.0-1.2 at wall height: its base flares out to 1.45)
@@ -794,24 +791,26 @@ export function createRenderer(canvas,forceWebGL=false) {
       for (const [dx, dy] of ORTH) {
         if (connAt(state, b.x + dx, b.y + dy, b.owner)) continue; // battlements only where the wall faces open ground
         if (stage === 2 || stair && stair.some((d) => d[0] === dx && d[1] === dy)) continue; // ...and not where stairs come up
-        W.put(W.next(), cx + dx * (0.5 - CREST_HALF_T), 0, cz + dy * (0.5 - CREST_HALF_T), dx ? Math.PI / 2 : 0, 1.0, 1, 1);
+        W.put(W.next(), cx + dx * (0.5 - CREST_HALF_T), 0, cz + dy * (0.5 - CREST_HALF_T), Math.atan2(dx, dy), 1, 1, 1);
+        const S = mWalls.step[MI(b.owner)]; S.put(S.next(), cx + dx * (0.5 - CREST_HALF_T), 0, cz + dy * (0.5 - CREST_HALF_T), Math.atan2(dx, dy), 1, 1, 1);
       }
       return;
     }
     const { conn: oc, diag, ns, full } = wallShape(state, b);
     if (!oc.length && diag.length === 2 && diag[0][0] === -diag[1][0] && diag[0][1] === -diag[1][1]) { // the middle of a 45-degree run: one whole segment along the diagonal
-      const yaw = Math.atan2(-diag[0][1], diag[0][0]), W = P('full'); W.put(W.next(), cx, 0, cz, yaw, Math.SQRT2 * 1.01, 1, 1);
-      cap(cx, cz, yaw, 1.02 * Math.SQRT2, 2 * WALL_HALF_T); return;
+      const yaw = Math.atan2(-diag[0][1], diag[0][0]), W = P('full'); W.put(W.next(), cx, 0, cz, yaw, Math.SQRT2 * 1.01, 1, 1); return;
     }
     if (full) { // isolated, wall end or straight run: the whole segment along its axis
-      const W = P('full'); W.put(W.next(), cx, 0, cz, ns ? Math.PI / 2 : 0, 1, 1, 1);
-      cap(cx, cz, ns ? Math.PI / 2 : 0, 1.02, 2 * WALL_HALF_T); return;
+      const W = P('full'); W.put(W.next(), cx, 0, cz, (ns ? Math.PI / 2 : 0) + ((b.x * 7 + b.y * 13) % 5 > 1 ? Math.PI : 0), 1, 1, 1); return; // either way round, so that the same broken merlon does not return on every tile
     }
-    let W = P('core'); W.put(W.next(), cx, 0, cz, 0, 1, 1.02, 1); W.put(W.next(), cx, 0, cz, Math.PI / 2, 1, 1.02, 1);
-    cap(cx, cz, 0, 2 * WALL_HALF_T + 0.02, 2 * WALL_HALF_T + 0.02);
+    let W = P('pier'); W.put(W.next(), cx, 0, cz, 0, 1, 1, 1);
+    if (!open) { // battlements where nothing joins; the corners stand unless a diagonal run comes in there
+      W = P('side'); if (!stage) for (const [dx, dy] of ORTH) if (!oc.some((c) => c[0] === dx && c[1] === dy)) W.put(W.next(), cx, 0, cz, Math.atan2(-dy, dx), 1, 1, 1);
+      W = P('post'); for (const [dx, dy] of DIAG) if (!diag.some((c) => c[0] === dx && c[1] === dy)) W.put(W.next(), cx, 0, cz, Math.atan2(-dy, dx) + Math.PI / 4, 1, 1, 1);
+    }
     W = P('half');
-    for (const [dx, dy] of conn) { W.put(W.next(), cx, 0, cz, Math.atan2(-dy, dx), 1, 1, 1); cap(cx + dx * 0.25, cz + dy * 0.25, Math.atan2(-dy, dx), 0.52, 2 * WALL_HALF_T); }
-    for (const [dx, dy] of diag) { W.put(W.next(), cx, 0, cz, Math.atan2(-dy, dx), Math.SQRT2, 1, 1); cap(cx + dx * 0.25, cz + dy * 0.25, Math.atan2(-dy, dx), 0.52 * Math.SQRT2, 2 * WALL_HALF_T); }
+    for (const [dx, dy] of oc) W.put(W.next(), cx, 0, cz, Math.atan2(-dy, dx), 1, 1, 1);
+    for (const [dx, dy] of diag) W.put(W.next(), cx, 0, cz, Math.atan2(-dy, dx), Math.SQRT2, 1, 1);
   }
   // pitch trenches: the tile's diagonals cut the model into four sectors. Toward a neighbouring trench a tile shows the open
   // sector ('arm'), elsewhere the planked bank ('bank'), so straights, corners, crossings and closed ends all fit together
@@ -833,7 +832,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     const b = state.buildings.get(id); return b && b.owner === owner && CONNECTS[b.type] ? b : null;
   }
   function rebuildWalls(state) {
-    walls.begin(); arms.begin(); wallFloor.begin(); palCore.begin(); palArm.begin(); if (mWalls) for (const k in mWalls) { mWalls[k][0].begin(); mWalls[k][1].begin(); }
+    walls.begin(); arms.begin(); wallFloor?.begin(); palCore.begin(); palArm.begin(); if (mWalls) for (const k in mWalls) { mWalls[k][0].begin(); mWalls[k][1].begin(); }
     const pk = pitchKit(); pitchTiles.length = 0; if (pk) { pk.arm.begin(); pk.bank.begin(); }
     collectStairs(state);
     for (const rec of bRecs.values()) {
@@ -863,7 +862,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       }
     }
     if (pk) { pk.arm.end(); pk.bank.end(); }
-    walls.end(); arms.end(); wallFloor.end(); palCore.end(); palArm.end(); if (mWalls) for (const k in mWalls) { mWalls[k][0].end(); mWalls[k][1].end(); }
+    walls.end(); arms.end(); wallFloor?.end(); palCore.end(); palArm.end(); if (mWalls) for (const k in mWalls) { mWalls[k][0].end(); mWalls[k][1].end(); }
   }
   // towers: the domed roof over the fighting platform is its own material group, so hovering can make it see-through
   // watchtower: the tiled roof starts above the balcony railing
@@ -885,6 +884,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   function updateBuildingLods() {
     const focal = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
     const view = camera.matrixWorldInverse.elements;
+    wallDetail(detailMode === 'max' ? Infinity : focal * quality.lod / Math.max(0.1, cam.dist));
     for (const rec of bRecs.values()) {
       if (!rec.real) continue;
       const md = getModel(rec.mk);

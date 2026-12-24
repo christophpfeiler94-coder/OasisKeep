@@ -27,6 +27,7 @@ import { colourMesh } from './crafted.js';
 import { loadLanterns } from './lanterns.js';
 import { repairAtlas } from './repair-uv.js';
 import { setCivicTranscoder, civicPreview, civicDetail } from './civic-materials.js';
+import { setFortTranscoder, fortPreview, fortDetail, fortPattern, splitPieces } from './fort-stone.js';
 import { loadArms, loadStores } from './arms.js';
 import { buildingColor, dressBuilding, masonryMaterial } from './building-detail.js';
 import { windForce } from './light-field.js';
@@ -88,14 +89,15 @@ function goodsSized(name, size, table) { // like sizeProp, but keeps the shipped
 // target size in tiles. sx = size along X, y/z multipliers relative to sx (non-uniform for modular walls)
 const SPECS = {
   keep:      { file: 'keep',      fit: 3.0, platform: 0.5 }, // platform = the roof terrace soldiers man (measured from the mesh)
-  tower:     { file: 'tower',     fit: 1.75, platform: 0.6 },
+  // Walls, towers, gates and stairs are laid of one stone (tools/stone/, src/fort-stone.js) and modelled in tiles.
+  tower:     { file: 'tower',     unit: 1, origin: true, platform: 0.6 },
   // Meshy watchtower (Chris): slim sandstone shaft with a roofed balcony; platform = balcony floor as a fraction of the height
-  watchtower: { file: 'watchtower', fit: 1.6, platform: 0.765 }, // ~5.9 tiles tall: about 1.5x the Tower (3.9)
-  wall:      { file: 'wall',      length: 1.05, ym: 1.94, zm: 2.04 },
-  gatehouse: { file: 'gatehouse', length: 1.6,  ym: 1.95, zm: 2.0 },
+  watchtower: { file: 'watchtower', unit: 1, origin: true, platform: 0.765 }, // ~5.9 tiles tall: about 1.5x the Tower (3.9)
+  wall:      { file: 'wall',      unit: 1, origin: true },
+  gatehouse: { file: 'gatehouse', unit: 1, origin: true },
   // Meshy round bastion and great gatehouse (Chris), 3x3 plots. platform = the bastion's roof deck as a fraction of its height
-  bastion:   { file: 'bastion',   fit: 2.9, platform: 0.62 },
-  greatgate: { file: 'greatgate', fit: 3.2, top: 2.2 }, // passage along Z like the small gatehouse; runs into the walls either side and stands a little taller than it is wide-proportioned
+  bastion:   { file: 'bastion',   unit: 1, origin: true, platform: 0.62 },
+  greatgate: { file: 'greatgate', unit: 1, origin: true }, // passage along Z like the small gatehouse; runs into the walls either side and stands a little taller than it is wide-proportioned
   armoury:   { file: 'armoury',   fit: 1.96, origin: true, cloth: CLOTH.armoury }, // tools/civic/armoury.py
   goatfarm:  { file: 'goatfarm', unit: .1, origin: true, trough: true }, // tools/civic/goatfarm.py; its goats: render-life.js
   bazaar:    { file: 'bazaar',    fit: 5.88 }, // Trading Domes (Tripo, from the ChatGPT concept)
@@ -157,7 +159,7 @@ const SPECS = {
     { node: 'bellowsR', pivot: [5.35, 3.6, -6.15], axis: [-.087, 0, .996], motion: 'pump', amp: -.085, speed: 1.9 },
     { node: 'rocker', pivot: [9.25, 7.35, -5.05], axis: [1, 0, 0], motion: 'pump', amp: -.30, speed: 1.9 }] }, // each end of the beam rises with the board that hangs from it
   mercpost:   { file: 'mercpost', fit: 1.96, yaw: -0.192 },
-  stairs:     { file: 'stairs',     fit: 0.98, top: 1.0, yaw: -Math.PI / 2 }, // Tripo steps rise toward -Z; turned to rise toward +X like the gray-box
+  stairs:     { file: 'stairs',     unit: 1, origin: true }, // rise toward +X like the gray-box
 };
 
 // Units: Tripo characters baked into pose frames (tools/pose-units.mjs). Height in tiles before the renderer's unit scale.
@@ -285,7 +287,7 @@ async function prepareWorkshop(loadOriginal,loadCarry){
   try{
     const kit=await loadWorkshop('workshop');
     const items={},goods={};
-    for(const id of replacements)items[id]=workshopItem(id,kit,{decorated:inlay.has(id)});
+    for(const id of replacements)items[id]=workshopItem(id,kit,{decorated:inlay.has(id),masonry:id==='bridge'});
     for(const id of cargo)goods[id]=workshopItem(id,kit,{decorated:inlay.has(id),outdoors:false});
     const core=workshopItem('palCore',kit),arm=workshopItem('palArm',kit);
     const lanterns=await fanoos;
@@ -460,9 +462,11 @@ async function prepare(type, gltf) {
   if (spec.unit) sx = sy = sz = spec.unit; // modelled at a known size (tools/civic/: 10 units a tile)
   else if (spec.fit) { sx = sz = spec.fit / Math.max(size.x, size.z); sy = spec.top ? spec.top / size.y : sx; }
   else { sx = spec.length / size.x; sy = sx * spec.ym; sz = sx * spec.zm; }
-  geo.scale(sx, sy, sz); geo.computeBoundingBox(); geo.computeVertexNormals();
+  const fort = !!geo.attributes._stone; // masonry: brings its own normals and shade
+  geo.scale(sx, sy, sz); geo.computeBoundingBox(); if (!fort) geo.computeVertexNormals();
   const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); if (['armoury', 'tannery', 'barracks'].includes(type)) loadArms(goods => { arms = goods; }); if (type === 'stockpile' || type === 'granary') loadStores(goods => { stores = goods; }); }
-  repairAtlas(type, geo, sx * mesh.matrixWorld.getMaxScaleOnAxis());
+  if (fort) { await fortPreview(); fortDetail(); }
+  else repairAtlas(type, geo, sx * mesh.matrixWorld.getMaxScaleOnAxis());
   const parts = [];
   for (const ps of spec.parts || []) { // moving parts: same placement as the body, re-centred on their pivot
     const part = found[ps.node]; if (!part) continue;
@@ -477,20 +481,21 @@ async function prepare(type, gltf) {
   // The ambient lighting attribute is shared by the wall kit, tower splits and every LOD.
   // Reserve it before preparing any draw, then the worker fills it in place.
   for (const g of [geo, ...parts.map(p => p.geo)]) {
-    g.setAttribute('_shelter', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1));
+    if (!g.attributes._shelter) g.setAttribute('_shelter', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1));
   }
+  const kit = fort ? splitPieces(geo) : null;
   const base = new THREE.MeshStandardNodeMaterial({ map: src.map || null, color: 0xffffff });
-  if (base.map) {
-    base.map.colorSpace = THREE.SRGBColorSpace;
-    base.map.anisotropy = ANISO;
+  if (base.map || fort) {
+    if (base.map) { base.map.colorSpace = THREE.SRGBColorSpace; base.map.anisotropy = ANISO; }
     base.userData.building = type;
     base.userData.tiled = tiled;
+    base.userData.fort = fort;
     base.userData.cloth = !!geo.attributes._sway;
     refreshNodes(base);
   }
   withNormals(base, src);
   if(type==='observatory')base.side=THREE.DoubleSide;
-  if (base.map) dressBuilding(base);
+  if (base.map || fort) dressBuilding(base);
   const enemy = base.clone(); if (base.map) teamSwap(enemy);
   if (geo.getAttribute('_sway')) { clothShader(base); clothShader(enemy); for (const p of parts) if (!p.geo.getAttribute('_sway')) p.geo.setAttribute('_sway', new THREE.BufferAttribute(new Float32Array(p.geo.attributes.position.count * 4).fill(-1), 4)); } // a part is no cloth unless it says so
   if (spec.trough) parts.push(troughPart(WIND));
@@ -506,7 +511,7 @@ async function prepare(type, gltf) {
     standard: spec.standard ? [(spec.standard[0] - ctr.x) * sx, (spec.standard[1] - minY) * sy, (spec.standard[2] - ctr.z) * sz] : null,
     lamps: spec.lamps ? spec.lamps.map(([x, z]) => [(x - ctr.x) * sx, (z - ctr.z) * sz]) : null,
     posts: spec.walk ? wallPosts(spec.walk, spec.gate || 0).map(([x, z, d]) => [(x - ctr.x) * sx, (z - ctr.z) * sz, d]) : null,
-    parts, smoke, extent: Math.max(extent.x, extent.y, extent.z), floor: spec.floor, kerb: spec.kerb };
+    parts, smoke, extent: Math.max(extent.x, extent.y, extent.z), floor: spec.floor, kerb: spec.kerb, kit };
   if (geo.index && geo.index.count > 24000 && geo.attributes.uv) queueBuildingLods(type, model);
 }
 
@@ -525,7 +530,7 @@ function queueBuildingLods(type, model) {
       worker.onerror = failed;
       worker.onmessage = ({ data: { type, levels, shelter } }) => {
         const md = models[type];
-        if (shelter) {
+        if (shelter && !md.geo.attributes._stone) { // masonry brings its shade along
           const attr = md.geo.attributes._shelter;
           for (let i=0;i<attr.count;i++) attr.array[i] = shelter[i] / 255;
           attr.needsUpdate = true;
@@ -541,7 +546,7 @@ function queueBuildingLods(type, model) {
     }
     const { index, attributes: a } = model.geo;
     pending++;
-    worker.postMessage({ type, index: index.array, position: a.position.array, normal: a.normal.array, uv: a.uv.array, sway: a._sway?.array, tile: a._tile?.array });
+    worker.postMessage({ type, index: index.array, position: a.position.array, normal: a.normal.array, uv: a._stone ? fortPattern(model.geo) : a.uv.array, sway: a._sway?.array, tile: a._tile?.array });
   } catch (err) { failed(err); }
 }
 
@@ -555,6 +560,12 @@ function toFloat(geo) {
     for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) out[i * a.itemSize + k] = a[get[k]](i);
     if (name === '_sway') for (let i = 0; i < out.length; i++) out[i] /= i % 4 === 0 ? 21 : 127; // packed int8: x*21, dir*127
     g.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize));
+  }
+  for (const [name, to] of [['_stone', '_stone'], ['_piece', '_piece'], ['_shade', '_shelter']]) { // masonry (src/fort-stone.js)
+    const a = geo.getAttribute(name); if (!a) continue;
+    const out = new Float32Array(a.count * a.itemSize);
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) out[i * a.itemSize + k] = a.getComponent(i, k);
+    g.setAttribute(to, new THREE.BufferAttribute(out, a.itemSize));
   }
   const at = geo.getAttribute('uv1'), kind = geo.getAttribute('uv2'); // a building of repeating tiles (src/civic-materials.js)
   if (at && kind) {
@@ -1236,6 +1247,7 @@ export async function finishBuildings(records,includeEngines=true){
   if(includeEngines&&Object.values(units).some(m=>m.gear?.joinery))detail.push(loadJoinery(true));
   if(props.palm?.refine)detail.push(props.palm.refine());
   if([...kinds].some(type=>models[type]?.geo?.attributes._tile))detail.push(civicDetail());
+  if([...kinds].some(type=>models[type]?.geo?.attributes._stone))detail.push(fortDetail());
   for(const type of kinds)for(const sp of models[type]?.parts||[]){
     if(sp.ready)detail.push(sp.ready);
     if(sp.refine)detail.push(sp.refine());
@@ -1259,7 +1271,7 @@ async function ktx2Loader(renderer, baseUrl) {
 }
 export async function loadModels(baseUrl = '../assets/models/', onMore = null, renderer = null, onUnits = null) {
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder); // models ship meshopt-compressed (EXT_meshopt_compression)
-  if (renderer) { try { const ktx2 = await ktx2Loader(renderer, baseUrl); loader.setKTX2Loader(ktx2); setCivicTranscoder(ktx2); } catch (e) { console.warn('KTX2 transcoder unavailable', e); } }
+  if (renderer) { try { const ktx2 = await ktx2Loader(renderer, baseUrl); loader.setKTX2Loader(ktx2); setCivicTranscoder(ktx2); setFortTranscoder(ktx2); } catch (e) { console.warn('KTX2 transcoder unavailable', e); } }
   let engineAssets;
   const equipment=loadForge();
   const unitJob = async kind => {

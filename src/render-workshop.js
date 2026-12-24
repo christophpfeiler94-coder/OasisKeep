@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { attribute, texture, uv, vec2, vec3, float, mix, normalMap, smoothstep, positionGeometry } from 'three/tsl';
-import { rainAmount, groundWetness } from './building-detail.js';
+import { rainAmount, groundWetness, outside } from './building-detail.js';
+import { fortress, fortNormal, masonryParts } from './fort-stone.js';
 import { lamplight,localLight,lanternPower } from './light-field.js';
 import { snowTint,roofSnow } from './render-snow.js';
 import { sampleFinish,paintSurface,surfaceCavity,surfaceResolution } from './render-surfaces.js';
@@ -70,8 +71,8 @@ function loadOrnament(high){
   }
   return jobs.get(n);
 }
-export function workshopMaterial({far=false,rival=false,decorated=false,outdoors=true,twoSided=false}={}){
-  const key=[far,rival,decorated,outdoors,twoSided].join('/');
+export function workshopMaterial({far=false,rival=false,decorated=false,outdoors=true,twoSided=false,masonry=false}={}){
+  const key=[far,rival,decorated,outdoors,twoSided,masonry].join('/');
   if(cache.has(key))return cache.get(key);
   const m=far?new T.MeshLambertNodeMaterial():new T.MeshStandardNodeMaterial();
   m.side=twoSided?T.DoubleSide:T.FrontSide;
@@ -114,6 +115,14 @@ export function workshopMaterial({far=false,rival=false,decorated=false,outdoors
       const lit=window.select(smoothstep(.015,.1,pattern.r).oneMinus(),0).mul(lanternPower);
       m.emissiveNode=m.emissiveNode.add(vec3(.76,.25,.046).mul(lit));
     }
+    if(masonry){ // the bridge: its stone is that of the walls
+      const cut=float(layer.lessThan(1.5)),f=fortress(outside);
+      m.colorNode=mix(m.colorNode,f.colour,cut);
+      m.normalNode=mix(m.normalNode,fortNormal(f.snow.oneMinus()),cut);
+      m.roughnessNode=mix(m.roughnessNode,f.rough,cut);
+      m.aoNode=mix(m.aoNode,sky.mul(open).mul(f.cavity),cut);
+      m.emissiveNode=mix(m.emissiveNode,bounce.mul(open).add(lamplight()).mul(f.colour),cut);
+    }
   }
   m.userData.workshop=true;
   m.userData.decorated=decorated;
@@ -122,6 +131,7 @@ export function workshopMaterial({far=false,rival=false,decorated=false,outdoors
 export function workshopItem(name,kit,flags={}){
   const geo=kit[name+'0'],mid=kit[name+'1'],lo=kit[name+'2'];
   if(!geo||!lo)throw Error('Missing workshop mesh '+name);
+  if(flags.masonry)[geo,mid,lo].forEach(g=>g&&masonryParts(g));
   const mat=workshopMaterial(flags),distant=workshopMaterial({...flags,far:true});
   return {geo,mid,lo,mat,distant,resolution:surfaceResolution,art:flags.decorated?tileResolution:undefined,
     relief:flags.decorated?reliefResolution:undefined};

@@ -506,6 +506,61 @@ chamfers, a round struck face, a wedge in the eye and an oval ash haft that swel
 oasis renders for its own water (`optics` in `src/render-water.js`), with an oily film, slow bubbles and drifting haze over it.
 When it burns, the skin breaks into glowing cracks. In a view without water the mirror is rendered only if a trench is visible.
 
+## Fortress masonry (walls, towers, gates, stairs, bridge)
+
+`wall`, `tower`, `bastion`, `watchtower`, `gatehouse`, `greatgate`, `stairs` and the masonry of the `bridge` share one family of
+stone. `src/fort-stone.js` holds its material: texture arrays of single stones, dealt out by the shader by course and place in the
+world. No tile of wall repeats, and courses run on from a wall into towers and gates because every course is counted from the ground
+(`course()` in `tools/stone/mason.py`, `KIND` in `src/fort-stone.js`; the two must agree).
+
+**Files**
+
+| File | What it is | Size |
+|---|---|---|
+| `assets/materials/fort-colour.bin` | colour, 5 layers of 2048 px, KTX2 | 4.02 MB |
+| `assets/materials/fort-surface.webp` | relief, cavity and weather, 6 layers of 1024 px | 3.95 MB |
+| `assets/materials/fort-small.webp`, `fort-surface-small.webp` | the first look while the large ones load | 78 KB |
+| `assets/models/{wall,tower,bastion,watchtower,gatehouse,greatgate,stairs}.js` | the pieces | 12.2 MB |
+| `tools/stone/` | everything needed to build them again | |
+
+**Sources and licences.** `tools/stone/photos/{ashlar,boss,walk,plain}.webp` were cut from pictures of masonry made with an image
+model for this project (five made, four kept); their use follows the terms of that service. No third-party photograph or texture is
+used. Timber, iron, cloth, tiles, domes and carving are kept from the models which stood here before and keep their licences. The
+masonry itself is built by `tools/stone/build.py`. The bridge keeps its geometry in `workshop.bin`; only its stone is new.
+
+**Building the stone** (Python with numpy, opencv and Pillow; `npm i --no-save ktx2-encoder@0.5.4`)
+
+    python3 tools/stone/gen_stone.py        # sheets, relief, small ones; colours to tools/stone/out/
+    node tools/stone/pack-stone.mjs         # colours -> fort-colour.bin
+
+`tools/stone/out/` is scratch and can be deleted afterwards.
+
+**Building the pieces** (also `@gltf-transform/core`, `/extensions`, `/functions`, installed with `--no-save` like for the other models)
+
+`build.py` takes the kept parts from the *earlier* models, which these ones replaced. Take those from the commit before this change
+(`ac3bbbb`), not from the working tree. For every piece but the wall, which needs no source:
+
+    git show ac3bbbb:assets/models/tower.js > /tmp/old/tower.js
+    node tools/plain-glb.mjs /tmp/old/tower.js /tmp/plain/tower.glb
+    python3 tools/stone/build.py /tmp/plain /tmp/built tower
+    node tools/stone/pack-fort.mjs /tmp/built tower
+
+A build is repeatable to the byte. The great gate takes about 90 seconds, the others less.
+
+**Settings**
+
+- `TWIN_BATTLEMENTS` in `src/fort-stone.js`: `true` is a row of merlons on both edges with a walk between, `false` the single row in
+  the middle as before. Both are in the wall's file, nothing has to be built again.
+- `QUARRY` in the same file is the tone of all the stone, for all eight pieces at once.
+
+**Testing**
+
+    node --test tests/fort-stone.test.mjs   # sheets, heights, budgets, courses from the ground, a free walk on the wall
+    CHROME=<path> node tools/test-render.mjs
+
+A face wound the wrong way is a hole in the game and the tests do not look for it. After a change to `build.py` look at every piece
+from above and from behind, and hover the tower: its roof opens and shows the parapet from within.
+
 ## The paved road
 
 A road tile is one flat square, two triangles at every distance. All that shows is in a sheet of its own, 5 by 5 tiles large:
