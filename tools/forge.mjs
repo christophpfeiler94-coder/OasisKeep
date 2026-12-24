@@ -1,6 +1,6 @@
 // Hand-space props. The longitudinal axis of a haft is +Y, and the
 // knuckles point along +X. Keep the grip at the origin on every tool.
-import { finish,dark,panel,crest,tau,pi,lerp } from './meshcraft.mjs';
+import { finish,dark,panel,crest,tau,pi,lerp,sample,v } from './meshcraft.mjs';
 import { chart } from './faience.mjs';
 import { wicker,tray,loaves } from './market.mjs';
 
@@ -237,6 +237,109 @@ function hammer(g,y,w,h,d){
   }
   collar(g,y-h*.77,r*1.16,.024,brass,8);
 }
+// The smith's cross-peen hammer. Head and haft are lofted, so that faces run into
+// each other over rounded arrises, and every ring carries its own wear: bare steel
+// where it strikes, black scale round the eye, soot and hand polish on the ash.
+const blend=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t);
+const rgb=n=>[n>>>16&255,n>>>8&255,n&255];
+function loft(g,rings,outline,base,place){
+  const zero=place(0,[0,0]),axis=place(1,[0,0]).map((x,d)=>x-zero[d]);
+  const slope=(k,o)=>rings[o]&&(rings[o].a+rings[o].b-rings[k].a-rings[k].b)*.5/(rings[o].at-rings[k].at);
+  let along=0;
+  const rows=rings.map((r,k)=>{
+    if(k)along+=Math.hypot(r.at-rings[k-1].at,r.a-rings[k-1].a);
+    const lean=((slope(k,k-1)??slope(k,k+1))+(slope(k,k+1)??slope(k,k-1)))*.5,shape=outline(r);
+    const mottle=[];
+    let round=0;
+    return shape.map((q,j)=>{
+      if(j)round+=Math.hypot(q.p[0]-shape[j-1].p[0],q.p[1]-shape[j-1].p[1]);
+      const n=place(0,q.n).map((x,d)=>x-zero[d]-axis[d]*Math.max(-4,Math.min(4,lean))),l=Math.hypot(...n);
+      const wear=q.edge||0,grime=mottle[q.id]??=(g.rand()-.5)*(r.vary??.12);
+      const c=blend(r.col,r.worn||r.col,wear).map(x=>Math.round(Math.max(0,Math.min(255,x*(1+grime)))));
+      const m={...base,c,rough:r.rough-wear*.09+grime*.3};
+      return g.vertex(place(r.at,q.p),n.map(x=>x/l),sample(base,q.u??round,along),m);
+    });
+  });
+  // the rings may run either way along the axis
+  const flip=(rings.at(-1).at>rings[0].at)===(axis[1]>0);
+  const cut=outline(rings[0]).map(q=>q.start);
+  for(let k=0;k+1<rows.length;k++)for(let j=0;j+1<rows[k].length;j++){
+    if(j&&cut[j+1])continue;
+    const a=rows[k][j],b=rows[k][j+1],c=rows[k+1][j+1],d=rows[k+1][j];
+    g.index.push(...(flip?[a,c,b,a,d,c]:[a,b,c,a,c,d]));
+  }
+}
+// Four flats joined by rounded arrises; a and b are the half sizes, c the arris.
+// Each flat is a chart of its own which ends in the middle of the arris.
+const bar=({a,b,c})=>{
+  const corner=(q,t,id,more)=>{
+    const [sx,sy]=[[1,1],[-1,1],[-1,-1],[1,-1]][q%4],x=Math.cos(t),y=Math.sin(t);
+    return {p:[sx*(a-c)+x*c,sy*(b-c)+y*c],n:[x,y],id,...more};
+  };
+  return [0,1,2,3].flatMap(q=>{
+    const t=(q+1)*pi/2,k=q*3,n=(k+3)%12,T=[-Math.sin(t),Math.cos(t)];
+    return [corner(q,t-pi/4,k,{edge:1,start:true}),corner(q,t,k+1,{edge:.25}),
+      corner(q+1,t,k+2,{edge:.25}),corner(q+1,t+pi/4,n,{edge:1})].map(o=>({...o,u:o.p[0]*T[0]+o.p[1]*T[1]}));
+  });
+};
+const oval=n=>({a,b})=>Array.from({length:n+1},(_,i)=>{
+  const t=tau*i/n,x=Math.cos(t),y=Math.sin(t),l=Math.hypot(x*b,y*a);
+  return {p:[x*a,y*b],n:[x*b/l,y*a/l],id:i%n,u:t*.0098};
+});
+function smithHammer(g){
+  const y=.15,scale=finish(0,'steel',.062,.5,.86),wood=finish(0,'timber',.13,.55);
+  const black=rgb(0x373433),blue=rgb(0x45454a),bare=rgb(0xc9cac8),dull=rgb(0x85848a);
+  const head=(at,a,b,c,col,rough,worn=dull,more)=>({at,a,b,c,col,rough,worn,...more});
+  // struck face first, then neck, cheeks round the eye, and the peen drawn out to a wedge
+  const rows=[
+    head(.0397,.0122,.0128,.0060,bare,.21,bare,{vary:.05}),
+    head(.0389,.0152,.0158,.0055,bare,.23,bare,{vary:.06}),
+    head(.0372,.0170,.0176,.0050,dull,.29,bare),
+    head(.0335,.0174,.0180,.0046,blue,.5),
+    head(.0290,.0168,.0174,.0046,black,.62),
+    head(.0245,.0146,.0150,.0052,black,.68),
+    head(.0185,.0138,.0142,.0054,black,.72),
+    head(.0138,.0150,.0164,.0040,black,.7),
+    head(.0110,.0168,.0190,.0030,blue,.6),
+    head(0,.0172,.0202,.0030,black,.7),
+    head(-.0110,.0168,.0190,.0030,blue,.6),
+    head(-.0142,.0150,.0168,.0038,black,.7),
+    head(-.0200,.0128,.0162,.0040,black,.7),
+    head(-.0290,.0080,.0170,.0032,blue,.52),
+    head(-.0350,.0046,.0174,.0024,dull,.32,bare),
+    head(-.0385,.0028,.0170,.0018,bare,.24,bare,{vary:.06}),
+    head(-.0397,.0012,.0160,.0009,bare,.22,bare,{vary:.05})];
+  const across=(x,[u,w])=>[x,y+u,w];
+  loft(g,rows,bar,scale,across);
+  for(const [r,s] of [[rows[0],1],[rows.at(-1),-1]]){ // the crowned face and the end of the peen
+    const m={...scale,c:bare,rough:.2},rim=bar(r).filter(q=>!q.start);
+    const mid=g.vertex([r.at+s*.0009,y,0],[s,0,0],sample(m,0,0),m);
+    const ids=rim.map(q=>{
+      const n=v([s,q.p[0]*13,q.p[1]*13]).normalize().toArray();
+      return g.vertex(across(r.at,q.p),n,sample(m,q.p[0],q.p[1]),m);
+    });
+    ids.forEach((a,i)=>{const b=ids[(i+1)%ids.length];g.index.push(mid,...(s>0?[a,b]:[b,a]));});
+  }
+  const ash=rgb(0xb98a55),palm=rgb(0x8a5a33),soot=rgb(0x4a382b),pale=rgb(0xc79a63);
+  const haft=(at,a,b,col,rough)=>({at,a,b,col,rough,vary:.16});
+  const stick=[
+    haft(-.0910,.0068,.0052,palm,.62),haft(-.0895,.0104,.0082,palm,.55),haft(-.0850,.0126,.0100,palm,.49),
+    haft(-.0740,.0128,.0101,palm,.45),haft(-.0560,.0112,.0088,palm,.42),haft(-.0250,.0110,.0085,palm,.42),
+    haft(.0100,.0119,.0092,blend(palm,ash,.5),.47),haft(.0450,.0114,.0088,ash,.56),haft(.0800,.0098,.0077,pale,.62),
+    haft(.1060,.0092,.0073,blend(ash,soot,.45),.67),haft(.1260,.0099,.0078,soot,.72),haft(.1345,.0106,.0083,soot,.74)];
+  const upright=(h,q)=>[q[0],h,q[1]];
+  loft(g,stick,oval(12),wood,upright);
+  const cap=(h,a,b,m,up)=>{
+    const rim=oval(12)({a,b}).slice(0,-1),mid=g.vertex([0,h,0],[0,up,0],[.5,.5],m);
+    const ids=rim.map(q=>g.vertex([q.p[0],h,q.p[1]],[0,up,0],[.5+q.p[0]*18,.5+q.p[1]*18],m));
+    ids.forEach((i,k)=>{const j=ids[(k+1)%ids.length];g.index.push(mid,...(up>0?[j,i]:[i,j]));});
+  };
+  cap(-.091,.0068,.0052,finish(0x7b5233,'endgrain',1,.7),-1);
+  // the haft stands a little proud of the eye and is spread by an iron wedge
+  loft(g,[haft(.1650,.0104,.0082,soot,.7),haft(.1705,.0106,.0084,ash,.66),haft(.1716,.0098,.0076,pale,.66)],oval(12),wood,upright);
+  cap(.1716,.0098,.0076,finish(0xb58a58,'endgrain',1,.68),1);
+  g.block([0,.1716,0],[.0030,.0026,.0118],finish(0x9b9da0,'steel',.12,.36,.86),.0006);
+}
 function axe(g){
   g.post([.003,-.06,0],[0,.343,0],.012,ash,8,.014);
   grip(g,-.052,.044,.014,ox,6);
@@ -275,7 +378,7 @@ function rod(g){
 }
 Object.assign(weapons,{halberd,staff,arrow,axe,knife,sickle,rod,
   engineerHammer:g=>hammer(g,.265,.15,.055,.056),
-  hammer:g=>hammer(g,.15,.075,.035,.036),
+  hammer:smithHammer,
   sledge:g=>g.at(origin,pi/2,()=>hammer(g,.46,.122,.059,.059))});
 
 function shovel(g){
