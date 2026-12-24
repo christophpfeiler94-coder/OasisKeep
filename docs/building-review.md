@@ -3,9 +3,10 @@
 A review of all 58 building models in Oasis Keep: look, geometry, textures, materials, historical fit, consistency and speed.
 Six specialists reviewed the models, then challenged each other's findings, and two further checkers tested the result.
 Two parts of the game were changed on request along the way: the stockpile and its goods got new materials (each store
-now shows only its own goods), and shadows now start at the foot of every building. Everything else is a proposal.
+now shows only its own goods), and shadows now start at the foot of every building. Since then the road was rebuilt with a real
+texture and twelve of the quick wins went in; findings solved that way are marked "Done". Everything else is a proposal.
 
-The game moved on during the review. The stockpile, granary, goat farm, tannery and tea house were rebuilt and the camel yard is new;
+The game moved on during the review. The road, stockpile, granary, goat farm, tannery and tea house were rebuilt and the camel yard is new;
 their entries were written afresh by one reviewer from new pictures, without the second opinion the others had.
 
 **The verdict.** Most models are good; shared faults hold them back. The best work in the set (observatory, fishing hut, great madrasa, bridge)
@@ -16,7 +17,7 @@ shows the level the rest can reach. Four things stand between today and that lev
 3. One surface finish per building, so stone, cloth and metal react alike.
 4. Western castle forms where Bukhara and Khiva offer better ones.
 
-The list holds 457 findings: 9 P0, 146 P1, 237 P2 and 65 P3.
+The list holds 434 open findings: 6 P0, 135 P1, 228 P2 and 65 P3.
 
 | Priority | Meaning |
 | --- | --- |
@@ -34,18 +35,16 @@ values from rendered pictures, not paint values.
 | Building | What is wrong | Fix | Effort |
 | --- | --- | --- | --- |
 | Bakery | A solid twisted grey sculpture about 0.37 tile high stands in the chimney as frozen smoke, also when the bakery is idle, beside the real particle smoke. | Delete all vertices above the rim (y above about 0.75, x 0.27 to 0.39, z -0.30 to -0.20), close the flue with a dark disc 0.03 tile down. | S |
-| Wall | Wall pieces don't touch: the middle of the body ends at x = ±0.49, so every joint leaves a slit of about 0.02 tile. Daylight shows through when you look nearly square-on. | Stretch the segment 3% in x only (SPECS wall length 1.02 to 1.05, ym 2.0 to 1.94, zm 2.1 to 2.04, which keeps height and depth). The body then reaches +-0.504 and closes. Check wallKit cuts, corners and stairs. Not tested yet. | S |
 | Kalyan Minaret | The banner on the left wall is a flat, saturated violet-blue patch with frayed white edges and no emblem. All other buildings have the palm banner or a clean cloth. | Delete the polygons and hang the shared cloth banner (0.32 x 0.75 tile) there with a rod, wind data and team colour. | S |
 | Pitch Trench | The outer edge is a razor-straight square of orange soil and paving bits lying on the sand, one tile wide, with even a flat green grass smudge. | Delete the soil apron. Let the terrain shader paint disturbed earth along the trench with a noisy falloff of 0.2 to 0.3 tile, the way canals are painted into the ground. | M |
-| Gatehouse | Built into a wall line, both neighbouring walls run into the archway: rough block ends stand between the carved jambs, cover the open leaves and narrow the passage to about 0.24 tile, half a man's height. The arch springs from nothing. | One condition in putWall (src/render.js): add no extra half segment when the neighbour is a 'gatehouse'. Keep it for the great gate, where the piece ends inside the drum. The arch then regains its full 0.55 tile instead of 0.22. | S |
-| Spearmaker | The awning is torn into one white and two blue triangles that end over nothing; stripes don't continue across the tear and one dissolves into a smear. It shows in the default view as a white star on the roof. | Cut the canvas along the middle rafter (delete the cloth triangles behind local z = -0.02), add a straight rolled hem and repaint the smeared stripe. No new cloth mesh needed. | S |
 | Killing Pit | It is a pit that stands above the ground: a kerbed block about 0.12 tile high with vertical sides sits on the sand like a tray, because the floor was lifted to ground level so the stakes show. | Quick version: drop the slab at load, keep a 0.03-tile lip and lay a dark disc with painted depth just above the ground. Real version: cut a hole into the terrain. The game has no terrain cut to reuse (canals are only painted onto flat ground), so that is a large job. | M |
-| Paved Road | The far version is one flat brown box without any joints, and it switches in while the road is still large on screen. In one straight run some tiles are paved and the next three are blank, so the road looks unfinished. | Today: pass a distance for paving and kerb only, setLod(geo, 60), as the foliage already does with 55; the near tile is only about 490 triangles. Then add the baked slab texture for the far quad and drop the distance again. | S |
+| Spearmaker | The awning is torn into one white and two blue triangles that end over nothing; stripes don't continue across the tear and one dissolves into a smear. It shows in the default view as a white star on the roof. | Cut the canvas along the middle rafter (delete the cloth triangles behind local z = -0.02), add a straight rolled hem and repaint the smeared stripe. No new cloth mesh needed. | S |
 | Fletcher | The rear wall is corrupted across its full width: a net of thin yellow veins over mauve-brown, ending dead at the pale corner stones. It is hidden in the default view and shows as soon as the player turns the camera. It is hidden in the starting view and shows as soon as the camera is turned. | Put one flat cover panel with the sandstone finish over the three mauve fields and keep the two legible tile bands (costs one draw). Clean alternative: repaint those charts and rebuild the compressed texture. | M |
 
 ## Quick wins in code
 
-Each is a small change in one or two places. All 14 were tried in a copy of the game, with pictures before and after. With all of them applied, the copy passed the game's full test run.
+Each is a small change in one or two places. All 14 were tried in a copy of the game, with pictures before and after. Numbers 1 to 5, 7 to 12 and 14 are now in the game. Number 6 became
+unnecessary when the road was rebuilt, and 13 was left out because it changes nothing visible.
 
 | # | Change | Helps | Exact change | Tested |
 | --- | --- | --- | --- | --- |
@@ -54,7 +53,7 @@ Each is a small change in one or two places. All 14 were tried in a copy of the 
 | 3 | Close the gaps between wall pieces | Every wall in the game | src/render-assets.js:92: `wall: { file: 'wall', length: 1.02, ym: 2.0, zm: 2.1 }` -> `length: 1.05, ym: 1.94, zm: 2.04` | Works. Good one: the thin light streaks in the wall's shadow vanish as well. Two-wide walls (scaled .99 in putWall) close too. Merlons of neighbouring tiles overlap by .03 tile, not visible. |
 | 4 | Bring the civic stone into the city's colour | Barracks, armoury, tannery, cathedral, university | src/civic-materials.js:2: add `vec3` to the import from 'three/tsl'; src/civic-materials.js:71: `export const civicPaint=()=>paint.sample(tile.xy).depth(layer).bias(-.35).rgb;` -> `const grade=select(layer.equal(0),vec3(.86,.76,.94),select(layer.equal(5),vec3(.92,.77,.95),select(layer.equal(11),vec3(.80,.74,.98),vec3(1))));` and `export const civicPaint=()=>paint.sample(tile.xy).depth(layer).bias(-.35).rgb.mul(grade);` | Works with change. Reaches every building with these three layers: walls are about 6% darker. Chaikhana improves too; goat farm and camel yard change only in small parts (2-3% limestone). The rebuilt tannery hardly has these layers and does not need the grade. Keep unaffected. src/arms.js uses civicPaint as well, so any siege engine part with these layers gets the same tint; not pictured. |
 | 5 | Make metal look like metal | Brass, gold and steel on seven civic and castle models | src/building-detail.js:92: `civicMetal.mul(.25)` -> `civicMetal.mul(.85)`; at the end of dressCivic add `mat.envNode=glossySky();`; at the top add `import { glossySky } from './render-reflections.js';` | Works. Metal gets a bit darker between its highlights. Visible close up only; the whole picture changes by less than 1 level. |
-| 6 | Keep the road's paving at normal zoom (done: the road was rebuilt) | Every road at the starting camera | src/render-civic.js:39: `if (!wet) set.setLod(surface(make[key](true)));` -> `if (!wet) set.setLod(surface(make[key](true)),key==='paving'\|\|key==='kerb'?60:null);` | Works. The distance is fixed, so the Low profile also draws the slabs out to 60. Only roads change. Checked in stills only; whether the fine slabs shimmer at 45 while the camera moves was not tested. |
+| 6 | Keep the road's paving at normal zoom | Every road at the starting camera | src/render-civic.js:39: `if (!wet) set.setLod(surface(make[key](true)));` -> `if (!wet) set.setLod(surface(make[key](true)),key==='paving'\|\|key==='kerb'?60:null);` | Works. The distance is fixed, so the Low profile also draws the slabs out to 60. Only roads change. Checked in stills only; whether the fine slabs shimmer at 45 while the camera moves was not tested. |
 | 7 | Make a dry aqueduct look dry | Aqueducts without water | src/architecture.js:60: `block(blue, 0, .848, 0, .31, .022, .31)` -> `block(0x76634e, 0, .848, 0, .31, .022, .31)` | Works. Flowing water is a separate quad at height .913, above this block (top .87), so a working aqueduct is unchanged. `blue` is still used elsewhere in the file. |
 | 8 | Take the white smears off the canal | All canals | src/render.js:1028: `glint.mul(0.25)` -> `glint.mul(0.06)` | Works. Only the canal overlay. The weak current (flow * 0.1) remains, so movement is now very faint. |
 | 9 | Lower the palisade | Timber walls, now as tall as stone ones | src/render.js:843: `hash(b.x, b.y) * 6, 1, 1, 1);` -> `hash(b.x, b.y) * 6, 1, .74, 1);` and src/render.js:844: `palArm.put(palArm.next(), cx, 0, cz, yaw, 1, 1, 1);` -> `..., yaw, 1, .74, 1);` | Works. The siege ladder for palisades (already scaled .76, top about 1.04) now rises .15 above the stakes instead of ending below them, an improvement. src/dimensions.js:6 still says palisade: 1.1 (health bar, projectile height); set it to .9 to match, optional and not in the patch. |
@@ -70,7 +69,7 @@ Each is a small change in one or two places. All 14 were tried in a copy of the 
 
 The quick wins in code first, then the faults inside single models. Nothing here needs a new model.
 
-- **The 14 quick wins** (S each). All tried in a copy of the game: ten work as written, three with a small change, one brings nothing visible. A finished patch exists, but it still has to be merged with the stockpile work by hand.
+- **The 14 quick wins** (done). Twelve are in the game. The one for the road became unnecessary when the road was rebuilt, and one brought nothing visible.
 - **Trim boxes at load** (M). Drop named triangles when a model loads, as the observatory deck already does. Removes the bakery's solid smoke, palm crowns growing out of walls, baked-in weeds and solid flames without repacking any model.
 - **Fletcher wall, spearmaker awning, Kalyan lantern floor and banner** (S to M). Four local repairs of visible damage.
 
@@ -78,7 +77,7 @@ The quick wins in code first, then the faults inside single models. Nothing here
 
 Today three families stand side by side: warm worn workshops, lemon-cream civic buildings and orange generated monuments. These steps bring them together before anybody spends time on single models.
 
-- **Colour grade per building** (S). One table in the shader. Turns about nine texture repaints from days into hours, among them the garden, dungeon, Shah-i-Zinda and the royal stables.
+- **Colour grade per building** (S). The first grade is in: lemon civic stone is ochre now. One table in the shader. Turns about nine texture repaints from days into hours, among them the garden, dungeon, Shah-i-Zinda and the royal stables.
 - **Full materials for the other new yards** (M). Give granary, tannery, goat farm and camel yard the kind of materials the stockpile now has: colour, relief and roughness for every pixel.
 - **A finish for every surface, not for every building** (L). Give each vertex a finish number so stone, wood, cloth, metal and glaze behave differently in one model. It reaches 36 buildings and is what the three dynasty landmarks need most.
 - **Lit windows at night** (S for civic, M for the rest). The lantern control and an example on the observatory exist already. 28 buildings stay dark today.
@@ -168,45 +167,13 @@ Keep: Bread shelves, flour sack and peel are readable and appetising; Beehive ov
   *Fix:* Bake a far model offline instead of relying on the automatic reducer. Keep the dome, chimney, two cloths and the shelf line. Target 35,593 / 9,000 / 2,000.
 - **P2 · materials · effort M · gain 3.** Stone pits and crack lines from the one limestone finish run over the bread, the door and the cream awning stripes.  
   *Fix:* Use the per-vertex finish ID: limestone on walls, linen on awnings, oak on door and shelves, no finish on bread.
-- **P2 · materials · effort S · gain 2.** The blue roof cloth looks like plastic. The paint is clean; the shader treats blue cloth as glazed tile.  
-  *Fix:* Same cloth switch as for the stockpile: no glaze where the cloth tag is set.
 - **P3 · readability · effort L · gain 4.** Shelves are always full, even when there is no flour.  
   *Fix:* Split bread into three shelf groups that fill with output and empty on pick-up, plus a baker's peel sliding in and out of the oven.  
   *In this codebase:* Pooled bread props on empty shelves, updated on change, near only. L holds because the shelves must be cut empty.
+- **Done · P2 · materials · effort S · gain 2.** The blue roof cloth looks like plastic. The paint is clean; the shader treats blue cloth as glazed tile.  
+  *Fix:* Same cloth switch as for the stockpile: no glaze where the cloth tag is set.
 
-### 3. Wall
-
-The most repeated piece in the game. The sculpted stone is good, but the pieces don't quite touch, every tile is identical, and the masonry belongs to a western castle.
-
-Scores: silhouette 5, geometry 4, textures 7, materials 7, authenticity 3, consistency 6, performance 4 (average 5.1).  
-Triangles close / mid / far: 4,766 / 4,766 / 4,766 → 4,766 / 2,600 / 900. Textures on the GPU: 28.0 → 4.2 MB. Download: 4.64 MB.
-
-Keep: Real sculpted relief with a proper normal map: the crispest masonry of the set at 1,476 texels per tile; String course, corbels and darker plinth give the wall a base, middle and top; The kit in render.js handles corners, diagonals, thick walls, breaches and stair openings.
-
-- **P0 · geometry · effort S · gain 5.** Wall pieces don't touch: the middle of the body ends at x = ±0.49, so every joint leaves a slit of about 0.02 tile. Daylight shows through when you look nearly square-on.  
-  *Fix:* Stretch the segment 3% in x only (SPECS wall length 1.02 to 1.05, ym 2.0 to 1.94, zm 2.1 to 2.04, which keeps height and depth). The body then reaches +-0.504 and closes. Check wallKit cuts, corners and stairs. Not tested yet.  
-  *In this codebase:* src/render-assets.js:89: length 1.02 to 1.05, ym 2.0 to 1.94, zm 2.1 to 2.04 (keeps height and depth). Test straight, corner, T and diagonal.
-- **P1 · authenticity · effort L · gain 5.** Square-block masonry with box machicolations and square merlons is a western castle wall. Khiva and Bukhara have tall battered mud-brick walls with half-round buttresses and rounded or stepped merlons over a continuous parapet.  
-  *Fix:* New segment: foot 0.55 tile deep and wall-walk 0.38 deep (battered outside face), mud plaster with straw flecks and exposed brick at the plinth, a parapet 0.25 tile high with round-topped merlons and a slit in every second one. Every fourth tile of a straight run gets a half-round buttress of 0.35 tile radius.
-- **P1 · consistency · effort M · gain 4.** Each tile is the same mesh with the same stains, and its two end merlons land side by side at the joint. The result is a stamp repeated every tile with a doubled tooth.  
-  *Fix:* Space merlons so half a gap falls at each end (five merlons at 0.2 tile pitch), make three body variants chosen by a position hash, and add a world-space tint and dirt mask of 3 to 5 tiles wavelength.  
-  *In this codebase:* Vary by position hash in the shader (tint, stain offset, mirrored end merlon). No new pools.
-- **P1 · geometry · effort M · gain 4.** There is no wall-walk. Merlons run through the full wall thickness, so soldiers have teeth on both sides of them and no floor or parapet to stand behind.  
-  *Fix:* Put merlons 0.10 tile thick on the outer edge only, a floor 0.22 tile wide behind them at the present walking height, and a low 0.05 tile kerb on the town side: 0.37 tile in all.
-- **P1 · performance · effort M · gain 3.** The wall has no mid or far LOD: 4,766 triangles per tile at every distance, so a 100-tile enceinte costs about 477,000 triangles plus the shadow passes.  
-  *Fix:* Reduced versions of every wall piece, swapped by distance, with the block relief left to the normal map. Target 4,766 / 2,600 / 900; with a rebuilt wall 1,200 and 250.  
-  *In this codebase:* Lower the limit at src/render-assets.js:474 from 24000 to 3000 indices and cut the wall kit once per level. Changing the limit alone does nothing for the kit pieces.
-- **P2 · geometry · effort S · gain 3.** Where stairs meet the wall the crest is cut and a paved plane is laid on top at y = 1.035. The merlon stubs poke through it, so stone and paving interlock in a jagged pattern.  
-  *Fix:* Cut the flat variants at y = 1.02 and lift the paved plane to 1.045, or ship a modelled landing tile with side kerbs.
-- **P2 · geometry · effort M · gain 3.** The corbels exist on one face only, and putWall rotates a tile only by 0 or 90 degrees. On half of a closed city wall the corbels therefore face the town.  
-  *Fix:* Give putWall an outward direction (flood fill from the keep, or the side with fewer own buildings) and turn the segment by 180 degrees where needed. This becomes essential once the parapet is one-sided.  
-  *Code:* src/render.js
-- **P2 · textures · effort S · gain 1.** 1476 texels/tile on a 1-tile object: a full 4096 sheet and a 4.64 MB download.  
-  *Fix:* Re-encode at 2048: still 738 texels/tile for a quarter of the memory.
-- **P3 · animation · effort M · gain 2.** A wall looks the same new, old, wet or patched after a siege.  
-  *Fix:* Add a repair variant with fresh, paler plaster patches and timber scaffolding while hit points are being restored, and rain-darkened streaks below the parapet.
-
-### 4. Kalyan Minaret
+### 3. Kalyan Minaret
 
 Good at a glance: the banded brick shaft and the bulging lantern are unmistakably Kalyan. Up close the crown is melted, the lantern floor has a hole and the banner is a raw blue patch. As the 'tallest tower of the desert' it hardly tops an ordinary watchtower.
 
@@ -238,7 +205,7 @@ Keep: Banded relief brick with changing patterns is the strongest brickwork amon
   *Fix:* Place two archers and a muezzin in the lantern, give a dawn and dusk call with a ring of light over the city, and light a signal fire in the lantern at night. By legend the tower guided caravans as a beacon.  
   *Code:* src/defs.js
 
-### 5. Samanid Mausoleum
+### 4. Samanid Mausoleum
 
 Correct plan, wrong skin. The cube, dome, corner domelets, gallery and corner columns are all there, but the famous woven brick has become a patchwork of orange and white blocks, and the dome is covered with cliff rock. The jewel of brick architecture deserves the finest brickwork in the game.
 
@@ -273,41 +240,7 @@ Keep: Right typology: tapering effect of the cube, four identical sides, arcaded
 - **P3 · animation · effort M · gain 3.** This is the building where light itself is the ornament. At present nothing changes over the day.  
   *Fix:* Once the brick is uniform: tune relief depth to low sun, open the gallery for moving light spots on the chamber floor, and glow all openings warm at night. When soldiers recover morale, send a faint golden dust ring from the plinth.
 
-### 6. Barracks
-
-Well-built geometry in the wrong costume. It is yellower and much cleaner than its neighbours, says 'jewelled palace' where it should say 'garrison', and is the odd one out on any street.
-
-Scores: silhouette 7, geometry 7, textures 6, materials 5, authenticity 4, consistency 3, performance 5 (average 5.3).  
-Triangles close / mid / far: 41,870 / 26,617 / 22,838 → 41,870 / 10,000 / 2,500. Textures on the GPU: 5.6 → 2.8 MB. Download: 1.93 MB.
-
-Keep: Rich, readable massing: round tower, gate block, square flag tower and walled drill yard give four distinct heights; Shared repeating materials stay sharp at any zoom (masonry repeats every 0.64 tile on a 1024 px layer, about 1600 px per tile) in a 1.4 MB file; Yard storytelling is right: sparring ring, straw men, butts, spear racks, crossbow bench.
-
-- **P1 · consistency · effort S · gain 5.** Every stone surface is a greenish yellow cream while the rest of the town is warm ochre. This, more than brightness, is what makes it look like a toy from another set. The same shift affects armoury and tannery because they share the material set.  
-  *Fix:* Grade the shared stone layers (blocks, limestone, flags, then stucco) from lemon to warm sand. This corrects all five lemon-coloured civic buildings at once and leaves the keep alone, because it uses other layers.  
-  *In this codebase:* Add a gain per layer in civicPaint(), src/civic-materials.js. See quick win 4 for the tested values.
-- **P1 · authenticity · effort M · gain 5.** It reads as a palace: star tile covers the whole gate front, tower drum, parapet bands, square tower and even the dwarf yard wall, with two gold-ribbed domes. A 15-stone recruit building competes with the madrasa and cathedral.  
-  *Fix:* Strip about 70% of the tile. Keep one glazed inscription band over the arch and a turquoise fillet on the gate. Remove tile from the yard wall, Hall bands, tower drum and the 'Keep' tower; use brick laid in relief patterns (hazarbaf) in its place. Drop the drill-hall dome to a low bare-brick dome. Model it on a fortified ribat: Ribat-i Malik near Navoi (11th c.) has a severe wall articulated by engaged half-columns and one ornate portal.
-- **P1 · textures · effort M · gain 4.** No wear at all. Walls are the same tone from plinth to parapet, the drill ring is a clean disc, steps are unworn, and there is no soot above the four fire bowls and no water streak under the parapet. The older workshops beside it carry painted grime, edge wear and cracks.  
-  *Fix:* Bake broad wear into the existing 2048 px shade sheet, which already multiplies the tile: dust 0-0.25 tile up the walls at 35-45% strength, runs about 0.1 tile wide under the merlon gaps, 6-8% tone variation. The sheet is too coarse for fine soot and chips, so put those in decal quads or a worn variant layer of the shared array.
-- **P1 · geometry · effort M · gain 4.** Everything is ruler-straight with near-sharp arrises and machine-equal merlons. The generated buildings have 0.02-0.04 tile rounded, chipped edges that catch a highlight, so the two families do not share an edge language.  
-  *Fix:* In kit.py give box(), merlons() and ledge() a 0.015-0.02 tile chamfer with bevel-averaged normals on close LOD only, jitter merlon height and yaw by +-3% / 1.5 deg, break one merlon in twelve. Drop hidden box backs to pay for it.  
-  *In this codebase:* Merlons, copings and stair edges only, close model only, at most 35,000 triangles close; middle and far stay without.
-- **P1 · readability · effort M · gain 4.** Seen from the usual height the yard props vanish and the building differs from the armoury only by the round tower; both have tiled gate, turquoise dome, square flag tower and flag at the same corner.  
-  *Fix:* Take the domes off the barracks, keep the round tower as its signature with an open timber lookout roof, and double the size of the drill ring (0.8 to 1.2 tile across) with a trampled sand floor in place of polished paving.
-- **P2 · textures · effort S · gain 3.** The star tile is far too fine: one repeat is 0.3 tile, so the lines are under a pixel at normal zoom and the facade becomes a grey-green shimmer rather than glazed pattern.  
-  *Fix:* Double the repeat to 0.6 tile (1.2 on the gate spandrel) and give each star a plain brick surround; cross-fade to a flat averaged colour once a repeat is under 20 px.  
-  *In this codebase:* S: .bias(-.35) to .bias(-.1). A larger tile repeat needs new UVs, so M.
-- **P2 · consistency · effort S · gain 3.** The palm crest on the gate banner and flag is a stubby dome of fronds on a post and reads as a mushroom or umbrella; the tower banner carries a different, thin palm. The generated buildings share a clear seven-frond palm.  
-  *Fix:* Draw one master palm (seven separated fronds, visible trunk, base line) and use it in the shared banner layer for all civic buildings.
-- **P2 · geometry · effort M · gain 3.** Two storeys fit in 1.16 tiles, about 4.4 m at 0.45 tile per man, and the terrace parapet is only about a quarter of a man high. The straw men are 0.30 tile tall, two thirds of a recruit. It reads as a doll's house as soon as a unit stands beside it.  
-  *Fix:* Make the Hall one tall storey with a mezzanine slit row in place of the lattice gallery, raise merlons to 0.22 tile on a 0.10 tile base, scale straw men by 1.45 and the butts by 1.2.
-- **P2 · performance · effort M · gain 3.** The far mesh keeps 22,838 of 41,870 triangles (55%) for a building about 100 px wide, more than the mercenary post or blacksmith at that distance.  
-  *Fix:* Have tools/civic/barracks.py export its own far part (boxes, 8-sided drum and domes, merlon rows as one toothed strip, no props) instead of simplifying at runtime. Target 25,886 / 10,000 / 2,500; up to 35,000 close if the edges are bevelled.  
-  *Code:* src/building-worker.js
-- **P3 · animation · effort L · gain 4.** The drill yard is static although it is the building's best idea.  
-  *Fix:* While a unit is training, show one or two recruits striking the straw men with the existing swordsman and spearman animation sets, let a straw man rock on its post, and light the four fire bowls at dusk.
-
-### 7. Sultan Han
+### 5. Sultan Han
 
 The plan is right and rare in games: gate, court with raised kiosk mosque, side arcades and vaulted winter hall. But it is a grey-box: plain blocks, cube merlons, a hall roof made of half-pipes and none of the carved stone that makes Seljuk portals famous.
 
@@ -338,7 +271,7 @@ Keep: Convincing plan of Sultan Han near Aksaray (1229): court, kiosk on four ar
   *Fix:* At each payout, let a small caravan pass through the open gate, unload and leave a coin flash. At dusk the gates close and lanterns light up in the arcades.  
   *Code:* src/civilizations.js
 
-### 8. Shah-i-Zinda
+### 6. Shah-i-Zinda
 
 The best idea among the monuments: the climbing street of tombs is instantly recognisable. The execution betrays its generated source: melted steps, smeared tile, cut-off cones for finials, a five-tile-high blank back wall and a broken front edge.
 
@@ -366,7 +299,7 @@ Keep: Genuine to the site: entrance portal below, stairs, two rows of tombs with
 - **P3 · authenticity · effort L · gain 3.** Two famous signatures are missing: the pair of high-drummed domes at the foot of the stairs and the glittering relief-tile portals of the middle group.  
   *Fix:* Give the two domes behind the left entrance wing drums 0.7 tile high with a Kufic band and group them as twins. Make one middle portal a hero asset with real carved relief (normal plus 0.02-tile displacement in geometry) and pilgrims with lamps climbing at dusk.
 
-### 9. Pitch Trench
+### 7. Pitch Trench
 
 Connected in a run it works as a dark line of danger. Seen alone or close up it is an above-ground plank planter with holes in the mesh and a hard square of foreign soil.
 
@@ -391,63 +324,41 @@ Keep: The sector kit makes straights, corners and ends join up; The dark strip b
 - **P3 · animation · effort M · gain 4.** Before and after ignition deserve their own look; naphtha throwers and fire traps were a speciality of Islamic armies.  
   *Fix:* Add idle fumes, a flame front that travels along the run at about 3 tiles per second, and a burnt trench with ash, embers and cracked glassy residue for a minute.
 
-### 10. Gatehouse
+### 8. Barracks
 
-Alone on the stage this is one of the richest models in the set, with real openwork carving and studded leaves. In a wall, which is the only place it is ever used, the walls push into the arch and brick up half the passage.
+Well-built geometry in the wrong costume. It is yellower and much cleaner than its neighbours, says 'jewelled palace' where it should say 'garrison', and is the odd one out on any street.
 
-Scores: silhouette 6, geometry 7, textures 8, materials 7, authenticity 4, consistency 3, performance 7 (average 6).  
-Triangles close / mid / far: 21,014 / 13,986 / 6,558 → 21,014 / 8,000 / 2,000. Textures on the GPU: 28.0 → 4.2 MB. Download: 4.39 MB.
+Scores: silhouette 7, geometry 7, textures 6, materials 5, authenticity 4, consistency 3, performance 5 (average 5.3).  
+Triangles close / mid / far: 41,870 / 26,617 / 22,838 → 41,870 / 10,000 / 2,500. Textures on the GPU: 5.6 → 2.8 MB. Download: 1.93 MB.
 
-Keep: Carved arabesque spandrels and jambs with true relief on both faces; Leaves, studs, ring handles and arch are well scaled: opening about 1.2 tiles high at the apex against a 0.45-tile human; Shares stone and corbel detailing with the wall kit.
+Keep: Rich, readable massing: round tower, gate block, square flag tower and walled drill yard give four distinct heights; Shared repeating materials stay sharp at any zoom (masonry repeats every 0.64 tile on a 1024 px layer, about 1600 px per tile) in a 1.4 MB file; Yard storytelling is right: sparring ring, straw men, butts, spear racks, crossbow bench.
 
-- **P0 · geometry · effort S · gain 5.** Built into a wall line, both neighbouring walls run into the archway: rough block ends stand between the carved jambs, cover the open leaves and narrow the passage to about 0.24 tile, half a man's height. The arch springs from nothing.  
-  *Fix:* One condition in putWall (src/render.js): add no extra half segment when the neighbour is a 'gatehouse'. Keep it for the great gate, where the piece ends inside the drum. The arch then regains its full 0.55 tile instead of 0.22.  
-  *In this codebase:* src/render.js:771: if (!nb || nb.type === 'wall' || nb.type === 'gatehouse') continue; Keep it for greatgate.  
-  *Code:* src/render.js
-- **P1 · authenticity · effort M · gain 4.** It reads as a western town gate through the sum of its parts: visible portcullis, box corbels and square teeth. The regional gate is a deep vaulted passage between two half-round towers behind a tall flat frame.  
-  *Fix:* Keep the carved frame but raise it as a pishtaq 0.3 tile above the parapet, flank it with half-round towers of 0.3 tile radius, and close the opening with two studded leaves. If the portcullis must stay, hide it in the arch head. References for form: Ata Darvoza and Tash Darvoza in Khiva (19th century as they stand).
-- **P1 · readability · effort M · gain 4.** The leaves are frozen half open for friend and foe, although the gate keeps enemies out. Besiegers batter a gate that visibly stands open, and no gate animation exists in the code (unverified beyond a text search).  
-  *Fix:* Split the leaves into two hinged parts: open by day, closed when enemies are within about 8 tiles, 0.6 s swing with a dust puff, splintered variant below 40% hit points.  
-  *In this codebase:* Cost: 2 more draws per gate and pass, fine for a few gates. One leaf is a separate mesh piece (1,160 triangles); the other is welded to the shell, so it must be cut and the jamb capped. M holds.
-- **P2 · materials · effort S · gain 3.** The torches are lumpy solid yellow flames in the mesh and look like bananas or paintbrushes, also in daylight. They are the brightest pixels on the building.  
-  *Fix:* Delete the flame geometry, keep the iron holders and attach the game's fire effect with a small light, active from dusk.  
-  *In this codebase:* Trim the solid flame at load, flame card at dusk, light-field lamp entry (src/render-light.js:25).
-- **P2 · geometry · effort S · gain 3.** The banner hangs from the parapet over the apex of the arch, hiding the best carving and the keystone, and its castle emblem is garbled.  
-  *Fix:* Move to two narrow banners (0.18 x 0.6 tile) on the flanks with the correct shared emblem, leaving the arch clear.
-- **P2 · geometry · effort S · gain 3.** The merlons run front to back through the full 0.69-tile depth like piano keys, so there is no deck to stand on.  
-  *Fix:* Hollow the top: parapets 0.09 tile thick front and back, brick deck between, small stair hatch.
-- **P2 · performance · effort M · gain 2.** Far LOD is too heavy: 6,558 triangles below 125-155 px, about 1.5 per covered pixel at 100 px (estimate). Mid holds 13,986.  
-  *Fix:* Bake a far proxy offline: 2,500 triangles and one 512 px chart with colour and shade from the close model, in the shared far atlas.
-- **P3 · authenticity · effort L · gain 3.** The passage is only as deep as the wall and there is nothing to see inside.  
-  *Fix:* Extend the block 0.6 tile towards the town with a brick-vaulted passage, guard niches on both sides and a hanging lantern. Needs a footprint decision because the plot is 1 x 1.
+- **P1 · authenticity · effort M · gain 5.** It reads as a palace: star tile covers the whole gate front, tower drum, parapet bands, square tower and even the dwarf yard wall, with two gold-ribbed domes. A 15-stone recruit building competes with the madrasa and cathedral.  
+  *Fix:* Strip about 70% of the tile. Keep one glazed inscription band over the arch and a turquoise fillet on the gate. Remove tile from the yard wall, Hall bands, tower drum and the 'Keep' tower; use brick laid in relief patterns (hazarbaf) in its place. Drop the drill-hall dome to a low bare-brick dome. Model it on a fortified ribat: Ribat-i Malik near Navoi (11th c.) has a severe wall articulated by engaged half-columns and one ornate portal.
+- **P1 · textures · effort M · gain 4.** No wear at all. Walls are the same tone from plinth to parapet, the drill ring is a clean disc, steps are unworn, and there is no soot above the four fire bowls and no water streak under the parapet. The older workshops beside it carry painted grime, edge wear and cracks.  
+  *Fix:* Bake broad wear into the existing 2048 px shade sheet, which already multiplies the tile: dust 0-0.25 tile up the walls at 35-45% strength, runs about 0.1 tile wide under the merlon gaps, 6-8% tone variation. The sheet is too coarse for fine soot and chips, so put those in decal quads or a worn variant layer of the shared array.
+- **P1 · geometry · effort M · gain 4.** Everything is ruler-straight with near-sharp arrises and machine-equal merlons. The generated buildings have 0.02-0.04 tile rounded, chipped edges that catch a highlight, so the two families do not share an edge language.  
+  *Fix:* In kit.py give box(), merlons() and ledge() a 0.015-0.02 tile chamfer with bevel-averaged normals on close LOD only, jitter merlon height and yaw by +-3% / 1.5 deg, break one merlon in twelve. Drop hidden box backs to pay for it.  
+  *In this codebase:* Merlons, copings and stair edges only, close model only, at most 35,000 triangles close; middle and far stay without.
+- **P1 · readability · effort M · gain 4.** Seen from the usual height the yard props vanish and the building differs from the armoury only by the round tower; both have tiled gate, turquoise dome, square flag tower and flag at the same corner.  
+  *Fix:* Take the domes off the barracks, keep the round tower as its signature with an open timber lookout roof, and double the size of the drill ring (0.8 to 1.2 tile across) with a trampled sand floor in place of polished paving.
+- **P2 · textures · effort S · gain 3.** The star tile is far too fine: one repeat is 0.3 tile, so the lines are under a pixel at normal zoom and the facade becomes a grey-green shimmer rather than glazed pattern.  
+  *Fix:* Double the repeat to 0.6 tile (1.2 on the gate spandrel) and give each star a plain brick surround; cross-fade to a flat averaged colour once a repeat is under 20 px.  
+  *In this codebase:* S: .bias(-.35) to .bias(-.1). A larger tile repeat needs new UVs, so M.
+- **P2 · consistency · effort S · gain 3.** The palm crest on the gate banner and flag is a stubby dome of fronds on a post and reads as a mushroom or umbrella; the tower banner carries a different, thin palm. The generated buildings share a clear seven-frond palm.  
+  *Fix:* Draw one master palm (seven separated fronds, visible trunk, base line) and use it in the shared banner layer for all civic buildings.
+- **P2 · geometry · effort M · gain 3.** Two storeys fit in 1.16 tiles, about 4.4 m at 0.45 tile per man, and the terrace parapet is only about a quarter of a man high. The straw men are 0.30 tile tall, two thirds of a recruit. It reads as a doll's house as soon as a unit stands beside it.  
+  *Fix:* Make the Hall one tall storey with a mezzanine slit row in place of the lattice gallery, raise merlons to 0.22 tile on a 0.10 tile base, scale straw men by 1.45 and the butts by 1.2.
+- **P2 · performance · effort M · gain 3.** The far mesh keeps 22,838 of 41,870 triangles (55%) for a building about 100 px wide, more than the mercenary post or blacksmith at that distance.  
+  *Fix:* Have tools/civic/barracks.py export its own far part (boxes, 8-sided drum and domes, merlon rows as one toothed strip, no props) instead of simplifying at runtime. Target 25,886 / 10,000 / 2,500; up to 35,000 close if the edges are bevelled.  
+  *Code:* src/building-worker.js
+- **P3 · animation · effort L · gain 4.** The drill yard is static although it is the building's best idea.  
+  *Fix:* While a unit is training, show one or two recruits striking the straw men with the existing swordsman and spearman animation sets, let a straw man rock on its post, and light the four fire bowls at dusk.
+- **Done · P1 · consistency · effort S · gain 5.** Every stone surface is a greenish yellow cream while the rest of the town is warm ochre. This, more than brightness, is what makes it look like a toy from another set. The same shift affects armoury and tannery because they share the material set.  
+  *Fix:* Grade the shared stone layers (blocks, limestone, flags, then stucco) from lemon to warm sand. This corrects all five lemon-coloured civic buildings at once and leaves the keep alone, because it uses other layers.  
+  *In this codebase:* Add a gain per layer in civicPaint(), src/civic-materials.js. See quick win 4 for the tested values.
 
-### 11. Spearmaker
-
-Strong timber frame and good front, but it tells the wrong story, a second smithy, and the awning is badly broken from above, which is the angle players use.
-
-Scores: silhouette 6, geometry 6, textures 5, materials 4, authenticity 5, consistency 6, performance 4 (average 5.1).  
-Triangles close / mid / far: 44,206 / 31,536 / 21,688 → 44,206 / 10,000 / 2,500. Textures on the GPU: 28.0 → 4.2 MB. Download: 4.74 MB.
-
-Keep: Open frame with rope lashings and mud-brick back wall has excellent depth and warm shadow; Back is properly finished: coursed brick with timber ring beams, the best rear wall of the generated set; Torn canvas over open rafters breaks the box shape.
-
-- **P0 · geometry · effort S · gain 4.** The awning is torn into one white and two blue triangles that end over nothing; stripes don't continue across the tear and one dissolves into a smear. It shows in the default view as a white star on the roof.  
-  *Fix:* Cut the canvas along the middle rafter (delete the cloth triangles behind local z = -0.02), add a straight rolled hem and repaint the smeared stripe. No new cloth mesh needed.
-- **P1 · materials · effort S · gain 4.** Blue cloth gets a glazed-tile response. The shader treats any pixel bluer than red as ceramic, lowering roughness by up to 0.34 and adding metalness, so the awning flashes pale silver and shows its polygons.  
-  *Fix:* Turn the glaze off on tagged cloth (models with userData.cloth, where _sway.x >= 0) and give it roughness 0.9. The same change cures the siege workshop's roof flag and the stables' awning.  
-  *In this codebase:* On the mercenary post only the pole banner is tagged, not the canvas, so exclude that building by type.  
-  *Code:* src/building-detail.js
-- **P1 · readability · effort M · gain 4.** At play distance it is the fletcher's twin: both have a merloned rear wall, a blue-striped awning and a paved front. The spears it makes are four short poles lost against a post.  
-  *Fix:* Give it a plain ochre or madder canvas or drop the merlons, and put a tall A-frame of 10-12 full-length spears (0.55-0.6 tile, steel heads catching light) at the open corner, higher than the awning. Shrink the forge to a small brazier.
-- **P1 · materials · effort M · gain 3.** Anvil, tongs, spearheads and tub hoops are painted grey-brown with oak grain and no metal response.  
-  *Fix:* With per-vertex finish IDs, use hammered metal: metalness 0.9, roughness 0.45, brighter 0.3 on the anvil face and blade edges.
-- **P2 · textures · effort S · gain 2.** Water in the tub is a saturated cartoon blue with drawn ripples and pulls the eye before the spears do.  
-  *Fix:* Darken to a brown-black disc with roughness 0.08 and a sky reflection; 2-3 floating shavings.
-- **P2 · performance · effort M · gain 2.** The third-heaviest 2x2 building after the date grove and the market: 44,206 triangles close and 21,700 far.  
-  *Fix:* Most of the budget sits in rope coils and beam cracks that the normal map already carries. Target 44,206 / 10,000 / 2,500.
-- **P3 · animation · effort L · gain 3.** No sense of the long shaft being worked.  
-  *Fix:* Add a simple pole lathe or a steaming trough: a 0.6 tile shaft that turns while the worker is at his station, with curls of shavings building up on the floor between batches.
-
-### 12. Great Madrasa
+### 9. Great Madrasa
 
 The showpiece of the set: superb domes, deep cobalt portal, planted court. As Mir-i-Arab, however, it is an open horseshoe with four Indian-style minarets where the original has a closed court and a street front with a portal between two domes.
 
@@ -481,7 +392,7 @@ Keep: Best surfaces in the game: 839 texels per tile, gilded leaf bands on flute
 - **P3 · animation · effort L · gain 4.** Learning is this monument's bonus, but the cells and court are empty.  
   *Fix:* Lit cell windows that increase with research progress, students circling the pool, a teacher in the iwan, and turquoise light rings on the domes when a tier III research completes.
 
-### 13. Killing Pit
+### 10. Killing Pit
 
 The idea reads at once, but the 'hidden' trap is a raised orange stone podium with a flagpole, and it has the most toy-like shapes of all 13 pieces.
 
@@ -506,7 +417,7 @@ Keep: Stakes under a half-drawn reed mat explain the function without text; The 
 - **P3 · animation · effort M · gain 4.** The moment of springing is not visible in the model.  
   *Fix:* Break the mat into five pieces that fall inwards in 0.3 s with a sand burst, and leave it open afterwards for a few seconds as proof that the trap worked.
 
-### 14. Keep
+### 11. Keep
 
 The building a player looks at most reads as a Crusader or European toy castle: a square ashlar block with four drum turrets and a portcullis. It is readable and warm, but it is neither Persian nor commanding.
 
@@ -538,38 +449,39 @@ Keep: Clear four-turret silhouette that survives to the play and far LODs; Carve
   *Fix:* Swap the solid flames for the game's fire effect on two sockets, light window glow at night, and raise a naqqareh-khaneh (drum-house) crew over the gate that plays when the town is attacked.  
   *In this codebase:* Use the cheap flame card for torches and window emissive for the glow; leave the volume to real fires.
 
-### 15. Cathedral
+### 12. Wall
 
-A clean, crisp, well-lit model of the wrong building: a twin-towered Western Gothic front with a rose window, dressed in turquoise tile. It reads well as a trophy, but nothing on it says Eastern church, and up close it is too new, too even and too evenly tiled.
+The most repeated piece in the game. The sculpted stone is good, but the pieces don't quite touch, every tile is identical, and the masonry belongs to a western castle.
 
-Scores: silhouette 8, geometry 7, textures 8, materials 6, authenticity 4, consistency 5, performance 4 (average 6).  
-Triangles close / mid / far: 45,587 / 29,489 / 25,549 → 45,587 / 14,000 / 4,000. Textures on the GPU: 5.6 → 2.8 MB. Download: 2.05 MB.
+Scores: silhouette 5, geometry 4, textures 7, materials 7, authenticity 3, consistency 6, performance 4 (average 5.1).  
+Triangles close / mid / far: 4,766 / 4,766 / 4,766 → 4,766 / 2,600 / 900. Textures on the GPU: 28.0 → 4.2 MB. Download: 4.64 MB.
 
-Keep: Strong hierarchy: large crossing dome, two belfries, transepts and round apse stay readable even at play size; Bells really swing (parts bellL and bellR in render-assets.js); open belfries give depth and light; Shared civic material array keeps stone and tile sharp at close range; the 89 texels per tile in the measurements measures only the baked shade sheet, not the visible paint.
+Keep: Real sculpted relief with a proper normal map: the crispest masonry of the set at 1,476 texels per tile; String course, corbels and darker plinth give the wall a base, middle and top; The kit in render.js handles corners, diagonals, thick walls, breaches and stair openings.
 
-- **P1 · consistency · effort S · gain 4.** The five code-built civic buildings (cathedral, university, barracks, armoury, tannery) are lemon-cream while the rest of the city is warm tan to orange-brown. Next to hovels and sand their stone looks greenish, as if from another game.  
-  *Fix:* Regrade only these three of the 59 layers and pack them again; all five buildings change at once and the keep does not. Starting values (sRGB median): blocks 235/190/139, limestone 242/211/165, flags 224/186/139. This also takes the paint out of clipping (red is at 251-253 now). The medians come from the small preview sheet; the full pack civic-colour.bin must get the same grade. Then measure again: goal is hue 31-34 on the stage.
-- **P1 · authenticity · effort L · gain 4.** The west front is French or Rhenish: twin square towers, steep gable, traceried rose window, lancet stained glass and flying buttresses. No Christian building of Persia or Central Asia looked like this. There is also no cross anywhere on the visible model: every dome, gable and gate ends in the same plain brass spike.  
-  *Fix:* Restyle after Holy Saviour (Vank) in New Julfa, Isfahan, in two steps. First: brass crosses of the flared Armenian type, a flat-topped brick front with three blind pointed arches, no gable and no rose window. Both belfries stay, because they make the building readable at play size. Then judge whether one tower should become a free-standing belfry.  
-  *Code:* tools/civic/cathedral.py
-- **P1 · silhouette · effort M · gain 4.** All domes share one round profile with a nearly flat crown, so from the side the main dome reads as a ribbed ball with a spike in it and not as a pointed Persian dome.  
-  *Fix:* Leave the lower half alone. Change the last five points of ribdome() in tools/civic/kit.py so the shell rises to about 1.45 r and meets the finial at 35-40 degrees. University, barracks and armoury share it, so all four must be rebuilt.  
-  *In this codebase:* One shared function, but four models must be rebuilt and packed again (bpy toolchain, not installed here): M, counted once with university 3.  
-  *Code:* tools/civic/kit.py
-- **P1 · performance · effort M · gain 3.** The LODs hardly reduce: 45,587 close, 29,489 mid, 25,549 far. A cathedral about 60 px wide still draws 56% of the full mesh, whereas bazaar falls to under 10%.  
-  *Fix:* Build a separate far model: domes with 12 segments and no ribs, no balusters, lamps, plants or belfry interior. Target 45,587 / 14,000 / 4,000.
-- **P2 · authenticity · effort S · gain 3.** The same star field covers the tower mid-storeys, gable and drum at one scale, so no surface leads the eye. The portal has its own vine pattern.  
-  *Fix:* Keep the portal as it is. Replace the star field on towers and gable with plain brick plus a 0.12-tile glazed strip pattern (banna'i), and add a white-on-lapis inscription band 0.22 tile high below the main cornice.
-- **P2 · materials · effort M · gain 3.** Gold seams, turquoise shingles, brass and pale stone sit in one clean, evenly lit value range, with no rain streaks, dust or grout loss. Next to the worn hovels it looks like a new toy.  
-  *Fix:* Use the vertex shade or a mask layer: 0.25-tile sand bleaching at plinth and stair, vertical streaks (10-15% darker) under each tower ledge and window sill, 3-5% missing or mismatched roof tiles, and slightly darker verdigris on the seams of the main dome.
-- **P2 · textures · effort M · gain 3.** Nave, transepts and apse carry small fish-scale or slate-like turquoise shingles on steep European pitches. Glazed roofs of this region are domes or low vaults; the shingle pattern is also the noisiest area from above.  
-  *Fix:* Turn the nave and transept roofs into low brick barrel vaults (rise about 0.35 tile) with square-paver finish and a single glazed ridge band, or keep the pitch at 25 degrees or less with 0.12-tile plain square tiles. Keep turquoise for the domes so they stand out.
-- **P2 · consistency · effort S · gain 2.** Six dark-green cypresses, two lawns and two bright cyan pools fill a one-tile forecourt: the lawn blocks read as green carpet pads with hard edges, and the pools as flat paint.  
-  *Fix:* Replace the four rectangular beds by a sunken bed (0.06 tile below paving) with rose bushes and pomegranate trees, and give the two pools the game's real animated water with a 0.05-tile stone lip and an overflow channel.
-- **P3 · animation · effort M · gain 3.** At night the cathedral could be the lantern of the city, but the glass is opaque painted tile.  
-  *Fix:* Add an emissive mask for the windows and drum arcade (warm 2200 K), a soft coloured light pool on the paving below, and candle flicker during feast days, driven by the same event that adds the +2 popularity.
+- **P1 · authenticity · effort L · gain 5.** Square-block masonry with box machicolations and square merlons is a western castle wall. Khiva and Bukhara have tall battered mud-brick walls with half-round buttresses and rounded or stepped merlons over a continuous parapet.  
+  *Fix:* New segment: foot 0.55 tile deep and wall-walk 0.38 deep (battered outside face), mud plaster with straw flecks and exposed brick at the plinth, a parapet 0.25 tile high with round-topped merlons and a slit in every second one. Every fourth tile of a straight run gets a half-round buttress of 0.35 tile radius.
+- **P1 · consistency · effort M · gain 4.** Each tile is the same mesh with the same stains, and its two end merlons land side by side at the joint. The result is a stamp repeated every tile with a doubled tooth.  
+  *Fix:* Space merlons so half a gap falls at each end (five merlons at 0.2 tile pitch), make three body variants chosen by a position hash, and add a world-space tint and dirt mask of 3 to 5 tiles wavelength.  
+  *In this codebase:* Vary by position hash in the shader (tint, stain offset, mirrored end merlon). No new pools.
+- **P1 · geometry · effort M · gain 4.** There is no wall-walk. Merlons run through the full wall thickness, so soldiers have teeth on both sides of them and no floor or parapet to stand behind.  
+  *Fix:* Put merlons 0.10 tile thick on the outer edge only, a floor 0.22 tile wide behind them at the present walking height, and a low 0.05 tile kerb on the town side: 0.37 tile in all.
+- **P1 · performance · effort M · gain 3.** The wall has no mid or far LOD: 4,766 triangles per tile at every distance, so a 100-tile enceinte costs about 477,000 triangles plus the shadow passes.  
+  *Fix:* Reduced versions of every wall piece, swapped by distance, with the block relief left to the normal map. Target 4,766 / 2,600 / 900; with a rebuilt wall 1,200 and 250.  
+  *In this codebase:* Lower the limit at src/render-assets.js:474 from 24000 to 3000 indices and cut the wall kit once per level. Changing the limit alone does nothing for the kit pieces.
+- **P2 · geometry · effort S · gain 3.** Where stairs meet the wall the crest is cut and a paved plane is laid on top at y = 1.035. The merlon stubs poke through it, so stone and paving interlock in a jagged pattern.  
+  *Fix:* Cut the flat variants at y = 1.02 and lift the paved plane to 1.045, or ship a modelled landing tile with side kerbs.
+- **P2 · geometry · effort M · gain 3.** The corbels exist on one face only, and putWall rotates a tile only by 0 or 90 degrees. On half of a closed city wall the corbels therefore face the town.  
+  *Fix:* Give putWall an outward direction (flood fill from the keep, or the side with fewer own buildings) and turn the segment by 180 degrees where needed. This becomes essential once the parapet is one-sided.  
+  *Code:* src/render.js
+- **P2 · textures · effort S · gain 1.** 1476 texels/tile on a 1-tile object: a full 4096 sheet and a 4.64 MB download.  
+  *Fix:* Re-encode at 2048: still 738 texels/tile for a quarter of the memory.
+- **P3 · animation · effort M · gain 2.** A wall looks the same new, old, wet or patched after a siege.  
+  *Fix:* Add a repair variant with fresh, paler plaster patches and timber scaffolding while hit points are being restored, and rain-darkened streaks below the parapet.
+- **Done · P0 · geometry · effort S · gain 5.** Wall pieces don't touch: the middle of the body ends at x = ±0.49, so every joint leaves a slit of about 0.02 tile. Daylight shows through when you look nearly square-on.  
+  *Fix:* Stretch the segment 3% in x only (SPECS wall length 1.02 to 1.05, ym 2.0 to 1.94, zm 2.1 to 2.04, which keeps height and depth). The body then reaches +-0.504 and closes. Check wallKit cuts, corners and stairs. Not tested yet.  
+  *In this codebase:* src/render-assets.js:89: length 1.02 to 1.05, ym 2.0 to 1.94, zm 2.1 to 2.04 (keeps height and depth). Test straight, corner, T and diagonal.
 
-### 16. Ark Citadel
+### 13. Ark Citadel
 
 The most ambitious and most regional fortress in the game, with a real courtyard, palace and loggia. Oversized, repeating stone blocks, plain square ribs and black cut-out windows still make it look like a toy up close.
 
@@ -594,7 +506,7 @@ Keep: Superb layered massing: battered corner drums, twin gate towers, ramp, cou
   *Fix:* Swap the basin and four channels for the game's water material, add two or three idle courtiers or guards on fixed posts, and light the loggia and iwan at night so the lord's seat becomes the glowing centre of the city.  
   *In this codebase:* Put the planes into the shared water and basin pools of src/render-civic.js:25: no extra draw call. Light through the light field, not a PointLight: only 2 pooled lights exist (src/render-light.js:110-113).
 
-### 17. Great Gatehouse
+### 14. Great Gatehouse
 
 A lovely, very readable toy version of a castle gate with fine tile bands. It is far too small and low for its name, its colour does not match the walls it joins, and it is a sand castle more than a Khiva gate.
 
@@ -619,7 +531,7 @@ Keep: Twin domed towers and flag give an immediate 'main gate' read at every dis
 - **P3 · animation · effort L · gain 3.** As the city's ceremonial entrance it has no life of its own.  
   *Fix:* Animated leaves and a guard relief, lanterns lit at night, and a carpet of hoof and cart tracks that builds up through the passage with traffic.
 
-### 18. Mill
+### 15. Mill
 
 The most recognisable building at any distance, but it is a European tower mill: a Persian mill would be a vertical-axis asbad. Its turning sails also cut through its own banner.
 
@@ -647,68 +559,33 @@ Keep: Sails, dome and round body can be told from the bakery at 120 px without d
 - **P3 · animation · effort M · gain 3.** Milling is invisible: no turning stone, no flour.  
   *Fix:* With the asbad version leave the lower bay open to show a runner stone 0.35 tile wide on the same shaft, a trembling hopper and fine flour dust.
 
-### 19. Paved Road
+### 16. Spearmaker
 
-**Since rebuilt.** The road is now a textured flat tile without kerbs or a separate far version (`docs/asset-fidelity.md`, "The paved road").
-The entry below describes the old one. Still open: the bridge's ramp keeps its own stone, and there are no road grades.
+Strong timber frame and good front, but it tells the wrong story, a second smithy, and the awning is badly broken from above, which is the angle players use.
 
-A solid, readable stone road with real joints and good colour variety up close. It is laid on the desert like a carpet, though: dead-straight edges, identical tiles and a visible switch to plain brown slabs further off.
+Scores: silhouette 6, geometry 6, textures 5, materials 4, authenticity 5, consistency 6, performance 4 (average 5.1).  
+Triangles close / mid / far: 44,206 / 31,536 / 21,688 → 44,206 / 10,000 / 2,500. Textures on the GPU: 28.0 → 4.2 MB. Download: 4.74 MB.
 
-Scores: silhouette 6, geometry 5, textures 7, materials 7, authenticity 6, consistency 6, performance 6 (average 6.1).  
-Triangles close / mid / far: 632 / 36 / 36 → 500 / 36 / 2. Textures on the GPU: 0.0 → 0.0 MB. Download: 0.0 MB.
+Keep: Open frame with rope lashings and mud-brick back wall has excellent depth and warm shadow; Back is properly finished: coursed brick with timber ring beams, the best rear wall of the generated set; Torn canvas over open rafters breaks the box shape.
 
-Keep: Running-bond slabs with bevelled corners and height differences read well at play zoom; 488 + 72 triangles per tile, no texture of its own, instanced: cheap; Kerb is left out where a road meets another road, a store or a workshop, so runs join up.
-
-- **P0 · geometry · effort S · gain 4.** The far version is one flat brown box without any joints, and it switches in while the road is still large on screen. In one straight run some tiles are paved and the next three are blank, so the road looks unfinished.  
-  *Fix:* Today: pass a distance for paving and kerb only, setLod(geo, 60), as the foliage already does with 55; the near tile is only about 490 triangles. Then add the baked slab texture for the far quad and drop the distance again.  
-  *In this codebase:* src/render-civic.js:39: set.setLod(surface(make[key](true)), key==='paving'||key==='kerb' ? 60 : null). About 29,000 triangles for 60 tiles, acceptable. Baked slab quad later, then lower the distance again.
-- **P1 · silhouette · effort M · gain 4.** Edges are ruler-straight with no contact with the sand. Nothing drifts over the slabs and nothing wears the ground beside them, so the road floats on the desert.  
-  *Fix:* Paint a band of trodden earth 0.35 tile wide on both sides through the terrain splat (the game already has a 'road' layer and foot trails). Add an alpha sand-drift decal over 10 to 25% of the outer slab row, chosen by hash, and drop 1 kerb stone in 8.
-- **P1 · consistency · effort S · gain 3.** The road stone is orange-brown while bridge and aqueduct are cream-yellow. Where they meet, bridge and road look like two different games.  
-  *Fix:* Meet in the middle: make the road less orange but still darker than sand, about #A58A6B, and pave the bridge ramp with the same slabs so the change happens at the bridge posts. A cream road would vanish between the two sand tones.
-- **P2 · textures · effort S · gain 3.** Only one slab layout exists, turned by 0 or 180 degrees. The same dark slab returns at a fixed rhythm on long roads.  
-  *Fix:* Build 4 layouts (offset joints, one with a broken slab, one with two small stones, one with a drain) and pick by hash. Add per-instance value change of +/-5%.  
-  *In this codebase:* Keep one mesh; hash tint and slab height per instance in the shader, use the four rotations and mirroring.
-- **P2 · authenticity · effort M · gain 3.** Large dressed slabs suit a palace court. Ordinary streets in Yazd, Bukhara or Khiva were beaten earth or brick.  
-  *Fix:* Make three road grades from the same system: beaten earth edged with river stones, brick in herringbone (bricks 0.08 x 0.04 as normal map), and today's slabs near keep and landmarks.
-- **P2 · geometry · effort S · gain 2.** The dark inner strip of the kerb is 0.85 long on a 1.0 tile, so along a road it becomes a dashed brown line.  
-  *Fix:* Lengthen the strip to 1.0, or better turn it into a sunken gutter (jub) 0.05 wide and 0.02 deep, the usual water channel along Persian streets.
-- **P2 · performance · effort S · gain 1.** 488 triangles for a paving tile: 60 tiles are 29,000 triangles for slabs that stand 0.012 tile proud.  
-  *Fix:* Below about 200 px a tile use a quad with the ashlar normal.  
-  *Code:* src/architecture.js:31-46
-- **P3 · readability · effort M · gain 3.** Porters walk 35% faster on a connected road, but a connected and a cut-off road look the same.  
-  *Fix:* Show use: polish and lighten a 0.4 tile wide track in the middle as porter traffic grows, add wheel ruts and dung on busy roads, let sand cover roads nobody uses.
-
-### 20. Armoury
-
-The most accomplished silhouette of the code-built set and the wrong building for the job. It is a miniature royal palace, 2.4 tiles tall on a 2x2 plot, for a store that costs 10 wood and 5 stone.
-
-Scores: silhouette 7, geometry 7, textures 6, materials 5, authenticity 3, consistency 3, performance 5 (average 5.1).  
-Triangles close / mid / far: 33,839 / 20,426 / 16,659 → 33,839 / 10,000 / 2,500. Textures on the GPU: 5.6 → 2.8 MB. Download: 1.64 MB.
-
-Keep: Clear symmetrical front with corbelled corner turrets; reads well at play size; Weapon props are specific and correct to the goods stored: bows, crossbows, spears, sabres, leather coats; Light: 23k triangles close, 1.3 MB.
-
-- **P1 · consistency · effort S · gain 5.** Same greenish-yellow stone and spotless surface as the barracks; next to the market and hovels it looks like an unpainted plastic kit with decals.  
-  *Fix:* Shared civic regrade (see barracks), plus the baked wear mask: dust skirt to 0.2 tile, runs under turret corbels, scuffed plinth where crates are dragged.
-- **P1 · authenticity · effort L · gain 4.** Nothing says strongroom. Open arcades at ground level, a gallery of lattice windows, four domes and wall-to-wall star tile are palace language. A weapons store should have thick blind walls, one iron-bound door and high slits.  
-  *Fix:* Rebuild the ground floor as a blind battered wall (lean 0.05 tile over 0.65) with two rows of slits, keep one arcade bay as an issuing hatch with a counter, delete the upper gallery and its roof tiles. The Persian term is zarradkhana, an arsenal kept inside the citadel; the arsenal of the Ark of Bukhara is the right reference (check details).
-- **P1 · readability · effort M · gain 4.** It is a scaled barracks: same gate, same crest, same flag tower at the back right, same dome design, same cornices. A player looking for where weapons are delivered must read props 10 px high.  
-  *Fix:* Give it one unmistakable marker at 60 px: a big open-fronted rack wall 0.9 tile wide with full-size shields and spears (0.45 tile), and replace the central dome with a low vaulted roof of ribbed brick. Keep at most two corner turrets.
-- **P2 · materials · effort S · gain 3.** Metal does not look like metal. The shader multiplies the authored metalness by 0.25, so brass finials, lanterns, sabres and helmets are painted yellow and grey.  
-  *Fix:* Raise metalness to 0.85-1.0 for steel, iron, brass and gold layers and set roughness 0.35-0.5; check the environment reflection at noon and dusk so it does not go black. Applies to all civic buildings.  
-  *In this codebase:* S: .mul(.25) to .mul(.85), and mat.envNode=glossySky() as in src/armour.js:95, otherwise metal goes black. One change for seven buildings.  
+- **P0 · geometry · effort S · gain 4.** The awning is torn into one white and two blue triangles that end over nothing; stripes don't continue across the tear and one dissolves into a smear. It shows in the default view as a white star on the roof.  
+  *Fix:* Cut the canvas along the middle rafter (delete the cloth triangles behind local z = -0.02), add a straight rolled hem and repaint the smeared stripe. No new cloth mesh needed.
+- **P1 · readability · effort M · gain 4.** At play distance it is the fletcher's twin: both have a merloned rear wall, a blue-striped awning and a paved front. The spears it makes are four short poles lost against a post.  
+  *Fix:* Give it a plain ochre or madder canvas or drop the merlons, and put a tall A-frame of 10-12 full-length spears (0.55-0.6 tile, steel heads catching light) at the open corner, higher than the awning. Shrink the forge to a small brazier.
+- **P1 · materials · effort M · gain 3.** Anvil, tongs, spearheads and tub hoops are painted grey-brown with oak grain and no metal response.  
+  *Fix:* With per-vertex finish IDs, use hammered metal: metalness 0.9, roughness 0.45, brighter 0.3 on the anvil face and blade edges.
+- **P2 · textures · effort S · gain 2.** Water in the tub is a saturated cartoon blue with drawn ripples and pulls the eye before the spears do.  
+  *Fix:* Darken to a brown-black disc with roughness 0.08 and a sky reflection; 2-3 floating shavings.
+- **P2 · performance · effort M · gain 2.** The third-heaviest 2x2 building after the date grove and the market: 44,206 triangles close and 21,700 far.  
+  *Fix:* Most of the budget sits in rope coils and beam cracks that the normal map already carries. Target 44,206 / 10,000 / 2,500.
+- **P3 · animation · effort L · gain 3.** No sense of the long shaft being worked.  
+  *Fix:* Add a simple pole lathe or a steaming trough: a 0.6 tile shaft that turns while the worker is at his station, with curls of shavings building up on the floor between batches.
+- **Done · P1 · materials · effort S · gain 4.** Blue cloth gets a glazed-tile response. The shader treats any pixel bluer than red as ceramic, lowering roughness by up to 0.34 and adding metalness, so the awning flashes pale silver and shows its polygons.  
+  *Fix:* Turn the glaze off on tagged cloth (models with userData.cloth, where _sway.x >= 0) and give it roughness 0.9. The same change cures the siege workshop's roof flag and the stables' awning.  
+  *In this codebase:* On the mercenary post only the pole banner is tagged, not the canvas, so exclude that building by type.  
   *Code:* src/building-detail.js
-- **P2 · performance · effort M · gain 3.** The far mesh keeps 16,659 of 33,839 triangles (49%).  
-  *Fix:* Export a separate far part from tools/civic/armoury.py at about 3,000 triangles: props removed, turrets 6-sided, arcades as painted recesses.
-- **P2 · geometry · effort S · gain 2.** Turret and minor domes have 10 sides and faceted outlines, and the gold ribs are flat painted lines rather than relief.  
-  *Fix:* Use 16 sides and seg 3 on the close LOD for the three turrets (about 600 extra triangles) and swell the panels between ribs by 0.01 tile. Glazed ribs, not gilded: at the Gur-e Amir the ribs themselves are tiled.
-- **P2 · authenticity · effort S · gain 2.** Coopered barrels with metal hoops hold the arrows. They are a north-European marker, and the same prop appears at the fletcher, spearmaker and blacksmith.  
-  *Fix:* Swap for tall wicker quiver baskets, leather tubes and glazed khum jars; make one shared basket prop in tools/market.mjs style and reuse it.
-- **P3 · readability · effort M · gain 4.** The store looks the same with 0 and 200 weapons.  
-  *Fix:* Drive visible stock from state: five rack slots (bows, crossbows, spears, swords, coats) that each fill in three steps, using the cargo meshes the game already has. Remove the painted-on props to pay for them.  
-  *In this codebase:* Pooled weapon props, updated on change, near only.
 
-### 21. Siege Workshop
+### 17. Siege Workshop
 
 Chunky, characterful timber yard with an unmistakable roof flag. It is also the heaviest model of the military group, almost one single colour, and a post stands exactly where the engine has to come out.
 
@@ -739,7 +616,7 @@ Keep: Huge palm flag on the roof makes it the easiest building to identify from 
   *Fix:* Build the ordered engine in the lane in 3-4 stages from the existing engine meshes, driven by training progress, then roll it out. It is the single most memorable thing this building could do.  
   *In this codebase:* Reusing the engine pools makes this cheap to draw; stages need cut engine meshes. L holds.
 
-### 22. Tower
+### 18. Tower
 
 Handsome sculpted stonework on a completely European building: a square stone tower with a shingled hip roof belongs in the Alps or in a generic fantasy kit, not on the Silk Road. It has no way in.
 
@@ -765,33 +642,7 @@ Keep: Strong battered plinth and visible taper give it weight; The shaded fighti
   *Fix:* With a lower canopy covering just the rear half of the deck, archers stay visible at all times. Add a night brazier on the open half that doubles as an 'occupied' sign.  
   *Code:* src/render.js
 
-### 23. Quarry
-
-The strongest storytelling of the group: rock face, crane, treadwheel and cut blocks. The rock mass behind is a boxed-in brick wall and the crane does not work as a machine.
-
-Scores: silhouette 8, geometry 6, textures 6, materials 5, authenticity 6, consistency 7, performance 5 (average 6.1).  
-Triangles close / mid / far: 35,084 / 21,661 / 12,755 → 35,084 / 9,000 / 2,000. Textures on the GPU: 28.0 → 4.2 MB. Download: 4.01 MB.
-
-Keep: Diagonal crane against a stepped rock face gives an unmistakable outline; Clear work flow: face, hoist, dressing bench, tied blocks; Treadwheel already turns when the quarry is staffed.
-
-- **P1 · geometry · effort M · gain 4.** The rear and left sides are sheer and squared off like a wall of loaves, so the 'natural outcrop' ends on a straight cut and does not join the terrain.  
-  *Fix:* Break the footprint edge: extend 3-5 irregular ledges by 0.05-0.15 tile, step the height down to 0.2 tile at two corners and skirt with scree. Keep squared cuts only on the worked inner face.
-- **P1 · textures · effort M · gain 4.** Brick-like joint lines are painted over boulders and rear rock, so natural stone reads as masonry.  
-  *Fix:* Repaint with horizontal sandstone bedding and vertical cracks. Show rows of wedge holes (0.02 tile wide every 0.06) on worked faces, the actual trace of ancient quarrying.
-- **P1 · animation · effort M · gain 4.** The wheel turns while the hoist rope, sheave and hanging block stay still, so the crane is visibly disconnected.  
-  *Fix:* Split block with sling as a second part moving 0.35 tile up and down in step with the wheel; reverse the wheel at each end and stretch a simple rope mesh between sheave and hook.
-- **P2 · materials · effort S · gain 3.** Timber grain runs over the hoisted block and the stone on the dressing table, in a building whose whole subject is stone.  
-  *Fix:* Quick step: move the quarry from the wood to the stone set; most of its area is rock. The full fix is a finish per vertex, with oak on crane, wheel and stall.
-- **P2 · geometry · effort S · gain 3.** A round bulb-like plant with a hanging root floats beside the top boulder and touches nothing.  
-  *Fix:* Delete it, or replace with a camel-thorn tuft (0.12 tile) seated in a crack.
-- **P2 · consistency · effort S · gain 3.** The pit's yellow-brown stone differs from the pinkish layered outcrops the quarry must stand on.  
-  *Fix:* Sample the terrain rock colour (reuse the 'rock' prop texture) for the uncut mass; keep fresh cut faces 15-20 percent lighter.
-- **P2 · performance · effort M · gain 2.** 35,084 triangles close, 12,755 far, most of them in small rubble and block cracks.  
-  *Fix:* Move the block cracks into the normal map and draw the rubble as instances. Target 35,084 / 9,000 / 2,000.
-- **P3 · readability · effort L · gain 3.** A quarry looks the same on day one and after years of cutting.  
-  *Fix:* Three worked-out states: extra terraces cut into the face and a larger block stock as output grows, swapped behind a dust puff.
-
-### 24. Royal Stables
+### 19. Royal Stables
 
 Excellent layout and real architecture, the closest thing here to a bridge between the two families. But it is the darkest building in the set, coarse up close, and its big brown shingled barn roof belongs in Europe.
 
@@ -814,15 +665,15 @@ Keep: Plan is believable: tiled gate, walled court, stalls with half-doors, hay 
   *Fix:* Add a camel kneeling by the trough and one light grey horse. Use the existing mount meshes at low LOD, idle head movement.
 - **P2 · performance · effort M · gain 3.** The far mesh keeps 15,738 of 34,362 triangles, much of it in interior props that the dark court hides.  
   *Fix:* Far part at about 4,000 triangles: no hay, saddles, railings or jars; six small domes 8-sided.
-- **P2 · materials · effort S · gain 2.** The striped awning flashes white-violet as if glazed, from the same blue-means-ceramic rule.  
-  *Fix:* Exclude cloth from the glaze term (one-line change shared with spearmaker and siegeworks).  
-  *Code:* src/building-detail.js
 - **P2 · geometry · effort S · gain 2.** The kerb projects 0.1-0.15 tile as a thin broken lip only along the front and ends in raw stubs left and right.  
   *Fix:* Continue the kerb round all four sides inside the 2.94 fit, or stop it at the towers with a proper return stone.
 - **P3 · animation · effort L · gain 4.** The court could be a living stage.  
   *Fix:* While training, lead the actual unit round the court once before it leaves through the gate; open the gate leaves, kick up dust. Tail flicks and head bobs in the stalls otherwise.
+- **Done · P2 · materials · effort S · gain 2.** The striped awning flashes white-violet as if glazed, from the same blue-means-ceramic rule.  
+  *Fix:* Exclude cloth from the glaze term (one-line change shared with spearmaker and siegeworks).  
+  *Code:* src/building-detail.js
 
-### 25. Woodcutter
+### 20. Woodcutter
 
 A charming and instantly legible workshop from the front; the back is an unfinished pair of blank blocks with a palm growing out of a wall in mid-air.
 
@@ -850,7 +701,33 @@ Keep: Saw-horse, stump with axe and log stack explain the trade without a label;
 - **P3 · animation · effort S · gain 3.** The saw is stuck still in the log although it is the best place to show the building at work.  
   *Fix:* Split the saw as a sliding part (0.08 tile stroke, about 0.8 strokes a second, only while staffed) with a small sawdust puff.
 
-### 26. Market
+### 21. Quarry
+
+The strongest storytelling of the group: rock face, crane, treadwheel and cut blocks. The rock mass behind is a boxed-in brick wall and the crane does not work as a machine.
+
+Scores: silhouette 8, geometry 6, textures 6, materials 5, authenticity 6, consistency 7, performance 5 (average 6.1).  
+Triangles close / mid / far: 35,084 / 21,661 / 12,755 → 35,084 / 9,000 / 2,000. Textures on the GPU: 28.0 → 4.2 MB. Download: 4.01 MB.
+
+Keep: Diagonal crane against a stepped rock face gives an unmistakable outline; Clear work flow: face, hoist, dressing bench, tied blocks; Treadwheel already turns when the quarry is staffed.
+
+- **P1 · geometry · effort M · gain 4.** The rear and left sides are sheer and squared off like a wall of loaves, so the 'natural outcrop' ends on a straight cut and does not join the terrain.  
+  *Fix:* Break the footprint edge: extend 3-5 irregular ledges by 0.05-0.15 tile, step the height down to 0.2 tile at two corners and skirt with scree. Keep squared cuts only on the worked inner face.
+- **P1 · textures · effort M · gain 4.** Brick-like joint lines are painted over boulders and rear rock, so natural stone reads as masonry.  
+  *Fix:* Repaint with horizontal sandstone bedding and vertical cracks. Show rows of wedge holes (0.02 tile wide every 0.06) on worked faces, the actual trace of ancient quarrying.
+- **P1 · animation · effort M · gain 4.** The wheel turns while the hoist rope, sheave and hanging block stay still, so the crane is visibly disconnected.  
+  *Fix:* Split block with sling as a second part moving 0.35 tile up and down in step with the wheel; reverse the wheel at each end and stretch a simple rope mesh between sheave and hook.
+- **P2 · geometry · effort S · gain 3.** A round bulb-like plant with a hanging root floats beside the top boulder and touches nothing.  
+  *Fix:* Delete it, or replace with a camel-thorn tuft (0.12 tile) seated in a crack.
+- **P2 · consistency · effort S · gain 3.** The pit's yellow-brown stone differs from the pinkish layered outcrops the quarry must stand on.  
+  *Fix:* Sample the terrain rock colour (reuse the 'rock' prop texture) for the uncut mass; keep fresh cut faces 15-20 percent lighter.
+- **P2 · performance · effort M · gain 2.** 35,084 triangles close, 12,755 far, most of them in small rubble and block cracks.  
+  *Fix:* Move the block cracks into the normal map and draw the rubble as instances. Target 35,084 / 9,000 / 2,000.
+- **P3 · readability · effort L · gain 3.** A quarry looks the same on day one and after years of cutting.  
+  *Fix:* Three worked-out states: extra terraces cut into the face and a larger block stock as output grows, swapped behind a dust puff.
+- **Done · P2 · materials · effort S · gain 3.** Timber grain runs over the hoisted block and the stone on the dressing table, in a building whose whole subject is stone.  
+  *Fix:* Quick step: move the quarry from the wood to the stone set; most of its area is rock. The full fix is a finish per vertex, with oak on crane, wheel and stall.
+
+### 22. Market
 
 Full of life and colour and instantly a market. It is also the most untidy mesh here: torn awnings, broken arches and pieces of beam that end in the air, because one generation pass tried to do too much.
 
@@ -875,7 +752,38 @@ Keep: The red and white awnings are a strong landmark in the street view; Rugs, 
   *Fix:* Leave 6 empty anchor points on the counters and fill them with the cargo models of the last goods traded. Add a pair of scales that tips and a haggling merchant during a deal.  
   *Code:* docs/asset-fidelity.md
 
-### 27. Trading Domes
+### 23. Cathedral
+
+A clean, crisp, well-lit model of the wrong building: a twin-towered Western Gothic front with a rose window, dressed in turquoise tile. It reads well as a trophy, but nothing on it says Eastern church, and up close it is too new, too even and too evenly tiled.
+
+Scores: silhouette 8, geometry 7, textures 8, materials 6, authenticity 4, consistency 5, performance 4 (average 6).  
+Triangles close / mid / far: 45,587 / 29,489 / 25,549 → 45,587 / 14,000 / 4,000. Textures on the GPU: 5.6 → 2.8 MB. Download: 2.05 MB.
+
+Keep: Strong hierarchy: large crossing dome, two belfries, transepts and round apse stay readable even at play size; Bells really swing (parts bellL and bellR in render-assets.js); open belfries give depth and light; Shared civic material array keeps stone and tile sharp at close range; the 89 texels per tile in the measurements measures only the baked shade sheet, not the visible paint.
+
+- **P1 · authenticity · effort L · gain 4.** The west front is French or Rhenish: twin square towers, steep gable, traceried rose window, lancet stained glass and flying buttresses. No Christian building of Persia or Central Asia looked like this. There is also no cross anywhere on the visible model: every dome, gable and gate ends in the same plain brass spike.  
+  *Fix:* Restyle after Holy Saviour (Vank) in New Julfa, Isfahan, in two steps. First: brass crosses of the flared Armenian type, a flat-topped brick front with three blind pointed arches, no gable and no rose window. Both belfries stay, because they make the building readable at play size. Then judge whether one tower should become a free-standing belfry.  
+  *Code:* tools/civic/cathedral.py
+- **P1 · silhouette · effort M · gain 4.** All domes share one round profile with a nearly flat crown, so from the side the main dome reads as a ribbed ball with a spike in it and not as a pointed Persian dome.  
+  *Fix:* Leave the lower half alone. Change the last five points of ribdome() in tools/civic/kit.py so the shell rises to about 1.45 r and meets the finial at 35-40 degrees. University, barracks and armoury share it, so all four must be rebuilt.  
+  *In this codebase:* One shared function, but four models must be rebuilt and packed again (bpy toolchain, not installed here): M, counted once with university 3.  
+  *Code:* tools/civic/kit.py
+- **P1 · performance · effort M · gain 3.** The LODs hardly reduce: 45,587 close, 29,489 mid, 25,549 far. A cathedral about 60 px wide still draws 56% of the full mesh, whereas bazaar falls to under 10%.  
+  *Fix:* Build a separate far model: domes with 12 segments and no ribs, no balusters, lamps, plants or belfry interior. Target 45,587 / 14,000 / 4,000.
+- **P2 · authenticity · effort S · gain 3.** The same star field covers the tower mid-storeys, gable and drum at one scale, so no surface leads the eye. The portal has its own vine pattern.  
+  *Fix:* Keep the portal as it is. Replace the star field on towers and gable with plain brick plus a 0.12-tile glazed strip pattern (banna'i), and add a white-on-lapis inscription band 0.22 tile high below the main cornice.
+- **P2 · materials · effort M · gain 3.** Gold seams, turquoise shingles, brass and pale stone sit in one clean, evenly lit value range, with no rain streaks, dust or grout loss. Next to the worn hovels it looks like a new toy.  
+  *Fix:* Use the vertex shade or a mask layer: 0.25-tile sand bleaching at plinth and stair, vertical streaks (10-15% darker) under each tower ledge and window sill, 3-5% missing or mismatched roof tiles, and slightly darker verdigris on the seams of the main dome.
+- **P2 · textures · effort M · gain 3.** Nave, transepts and apse carry small fish-scale or slate-like turquoise shingles on steep European pitches. Glazed roofs of this region are domes or low vaults; the shingle pattern is also the noisiest area from above.  
+  *Fix:* Turn the nave and transept roofs into low brick barrel vaults (rise about 0.35 tile) with square-paver finish and a single glazed ridge band, or keep the pitch at 25 degrees or less with 0.12-tile plain square tiles. Keep turquoise for the domes so they stand out.
+- **P2 · consistency · effort S · gain 2.** Six dark-green cypresses, two lawns and two bright cyan pools fill a one-tile forecourt: the lawn blocks read as green carpet pads with hard edges, and the pools as flat paint.  
+  *Fix:* Replace the four rectangular beds by a sunken bed (0.06 tile below paving) with rose bushes and pomegranate trees, and give the two pools the game's real animated water with a 0.05-tile stone lip and an overflow channel.
+- **P3 · animation · effort M · gain 3.** At night the cathedral could be the lantern of the city, but the glass is opaque painted tile.  
+  *Fix:* Add an emissive mask for the windows and drum arcade (warm 2200 K), a soft coloured light pool on the paving below, and candle flicker during feast days, driven by the same event that adds the +2 popularity.
+- **Done · P1 · consistency · effort S · gain 4.** The five code-built civic buildings (cathedral, university, barracks, armoury, tannery) are lemon-cream while the rest of the city is warm tan to orange-brown. Next to hovels and sand their stone looks greenish, as if from another game.  
+  *Fix:* Regrade only these three of the 59 layers and pack them again; all five buildings change at once and the keep does not. Starting values (sRGB median): blocks 235/190/139, limestone 242/211/165, flags 224/186/139. This also takes the paint out of clipping (red is at 251-253 now). The medians come from the small preview sheet; the full pack civic-colour.bin must get the same grade. Then measure again: goal is hue 31-34 on the stage.
+
+### 24. Trading Domes
 
 Technically the best-built monument: crisp brick, real cloth, clear trade goods, working four-way passage. But the plan is a single giant dome with four corner turrets, closer to a tomb than to Bukhara's sprawling clusters of market domes.
 
@@ -914,7 +822,7 @@ Keep: Best close-up quality of the group: 839 texels per tile, 2048 normal map, 
 - **P3 · animation · effort L · gain 4.** A trade monument without visible trade: the crossing is empty and dark inside.  
   *Fix:* Add dusty light shafts below the lantern (two or three soft additive cards), a porter with a loaded donkey crossing once a minute, and let the stall goods change with the player's real stockpile. When the seasonal caravan buys, show camels at one arm.
 
-### 28. Fletcher
+### 25. Fletcher
 
 A lovely front with the warmest storytelling in the set, and a back wall that looks corrupted. Rotate the camera and the spell breaks.
 
@@ -940,7 +848,7 @@ Keep: Bows on the wall, half-made bow on the bench, feather basket and arrow bun
 - **P3 · readability · effort M · gain 3.** Bows and crossbows are switchable output, but the shop never shows which.  
   *Fix:* Swap the bench piece and the wall row between bow and crossbow meshes with the chosen product, and let finished ones accumulate up to the batch size.
 
-### 29. Round Bastion
+### 26. Round Bastion
 
 The best-modelled defence piece at close range, with crisp tile bands, a good door and a lovely turret. The machicolated crown and checkerboard deck still turn it into an artillery tower from a western castle set.
 
@@ -965,30 +873,7 @@ Keep: Excellent sculpted relief supported by a 2048 px normal map; measured UV q
 - **P3 · readability · effort M · gain 3.** A bastion reads the same empty or fully armed, and its wall connection is just a wall poking into the drum.  
   *Fix:* Add an arched passage portal at wall-walk height, attached on connection, and rows of shields and quivers along the parapet that fill up with the garrison.
 
-### 30. Palisade
-
-Clean, cheap and properly modular, but it is a northern log stockade in a land without logs, stands as tall as the stone wall and repeats a rope-bound bundle every tile.
-
-Scores: silhouette 5, geometry 5, textures 6, materials 6, authenticity 2, consistency 4, performance 9 (average 5.3).  
-Triangles close / mid / far: 3,222 / 528 / 186 → 3,222 / 528 / 186. Textures on the GPU: 0.0 → 0.0 MB. Download: 0.0 MB.
-
-Keep: Runs, corners and ends join in every direction without gaps; Good LOD chain (3,222 / 528 / 186 triangles for the core part); Highest texel density of the set, with readable bark and cut points.
-
-- **P1 · consistency · effort S · gain 4.** Above ground it stands 1.20 tiles high, level with the 1.18-tile stone wall, although it is the weak and cheap option (220 against 700 hit points).  
-  *Fix:* Lower it to 0.85 to 0.95 tile, a little under twice a man's height, and vary post heights by up to 0.1.  
-  *In this codebase:* src/render.js:837-838: the y scale of palCore.put and palArm.put from 1 to .74 (1.27 to 0.94 tile).
-- **P1 · authenticity · effort M · gain 4.** Thick straight conifer-like trunks sharpened like pencils, stacked shoulder to shoulder, imply forest. Timber was precious in the desert; quick works were brushwood, reed, palm trunks and earth.  
-  *Fix:* Build a field work: a 0.35-tile earth and gravel bank, split palm trunks (reuse the palm-bark finish) or poplar poles every 0.25 tile, woven tamarisk or saxaul hurdles between them and thorn brush on the outer face.
-- **P1 · silhouette · effort M · gain 4.** Every tile centre carries the same four-post bundle with rope rings, thicker and higher than the run between, so a long fence beats like a picket pattern and shows the build grid.  
-  *Fix:* Use the core only at corners, ends and every fourth tile; on straight runs place a plain in-line post. Add three arm variants with different lean (up to 4 degrees) and one missing post.
-- **P2 · materials · effort S · gain 3.** The wood is one saturated red-brown at the same value on every post, with a ruler-straight dark band at the foot. Dry desert timber bleaches to silver-grey.  
-  *Fix:* Desaturate by about 35%, tint each post between grey-tan and brown by instance colour, and replace the band with a noisy dirt gradient 0.05 to 0.2 tile high.
-- **P2 · geometry · effort S · gain 2.** The rope X's are straight sticks laid on the rail, not wrapped around post and rail, and where an arm meets the core the rope ring is cut and leaves loose fragments.  
-  *Fix:* Model each lashing as a square lashing with three turns that go behind the post, and hide the core ring when an arm is attached on that side.
-- **P3 · readability · effort M · gain 3.** Damage and fire leave no trace that fits the material (current look when damaged is unverified).  
-  *Fix:* Add a damaged variant with snapped posts and a charred one with glowing ends, and leave a low row of stumps when it is destroyed.
-
-### 31. Cistern
+### 27. Cistern
 
 A smart idea with four wind-catchers round a water tank and good live water. The execution is a box model: razor edges, stone pits on tiles, and a cold palette that stands out from every neighbour.
 
@@ -1018,7 +903,7 @@ Keep: Four badgirs round a square of blue are recognised from any height; Water 
 - **P3 · animation · effort M · gain 3.** Drawing water is not shown: the store empties by numbers and a slightly lower surface.  
   *Fix:* Add water marks on the wall at 25, 50 and 75 per cent, carriers who fill jars at the tap, green algae and mud when nearly empty, and swallows over a full tank at dusk.
 
-### 32. University
+### 28. University
 
 The most delightful civic model of the group: books, carpet, armillary sphere and a proper tiled portal tell the story at once. It loses authority on the bare back and roof, the box-shaped portal and a telescope that is centuries too early.
 
@@ -1048,7 +933,7 @@ Keep: Asymmetric composition of portal, round library tower and roof terrace is 
 - **P3 · animation · effort L · gain 3.** The outdoor class is empty: desks, books and carpet are ready, but no one learns.  
   *Fix:* Reuse a villager model for a teacher and four seated students during work hours; add a pointer gesture and turning pages. When a research completes, let the armillary sphere spin faster for 5 seconds with a brass glint.
 
-### 33. Tea Garden
+### 29. Tea Garden
 
 Clean modelling and a crisp banner, but it shows a wine press dripping blue paint, and one flat brown covers stone, mud, baskets and timber.
 
@@ -1075,7 +960,7 @@ Keep: Bright leaf baskets give an instant colour cue in the far view; Banner emb
 - **P3 · authenticity · effort S · gain 2.** Tea growing in a medieval Persian desert is a fantasy; Iranian cultivation began around 1900 in humid Lahijan.  
   *Fix:* Keep the mechanic and give it plausible props: Chinese-style ceramic jars, brick-tea bales and a reed shade over the bushes to suggest an experimental Silk Road garden.
 
-### 34. Garden
+### 30. Garden
 
 The strongest concept of the 13: a true charbagh with four channels and an eight-point star pool, readable from any height. The orange stone, plastic leaves and dead water keep it one step below excellent.
 
@@ -1106,35 +991,7 @@ Keep: Correct fourfold plan with crossing water channels and a central khatam-st
 - **P3 · geometry · effort S · gain 2.** Rose heads are about 0.1 tile wide, wider than the head of a 0.45 tile person.  
   *Fix:* Halve the heads to 0.045 tile and use three times as many as cards, together with the distance models.
 
-### 35. Irrigation Canal
-
-In the game the canal is good: it is painted into the ground, with wet edges, moving light and soft joins. It lacks everything people would build: banks, sluices and plants. The separate model used for previews is far below standard.
-
-Scores: silhouette 6, geometry 5, textures 7, materials 6, authenticity 5, consistency 7, performance 9 (average 6.4).  
-Triangles close / mid / far: 76 / 76 / 76 → 400 / 120 / 20. Textures on the GPU: 0.0 → 0.0 MB. Download: 0.0 MB.
-
-Keep: Uses the lake's own water, so canal and oasis join without a seam; Mud band and dark fringe give a believable wet edge; No mesh per tile: very cheap; Dug state is shown step by step with stakes and deepening mud.
-
-- **P1 · silhouette · effort M · gain 5.** The canal has no depth. The water lies level with the sand and the shore wobbles in and out, so a man-made channel looks like a natural puddle or stream.  
-  *Fix:* Keep the water plane where it is and raise instanced mud-brick banks 0.07 tile high beside it, so the water reads as lower. Truly lowered water would vanish under the flat ground; a terrain cut is a large job.
-- **P1 · materials · effort S · gain 4.** Bright white smears lie on the water at tile centres, some a full half tile long, like sticking plaster. They have hard edges and do not follow the light pattern beneath.  
-  *Fix:* Remove the glint term or cut it to 0.06, break it with the water normal map and scale it by daylight. Show flow with 4 to 6 thin foam lines that move along the channel instead.  
-  *In this codebase:* src/render.js:1025: glint.mul(0.25) to glint.mul(0.06).
-- **P2 · readability · effort S · gain 4.** Banks stay bare sand and mud even where the canal should turn the desert green, while the lake has reeds a few tiles away.  
-  *Fix:* Scatter small reeds, grass tufts and mint along wet canals by month since filling: 0 to 5 per tile, from the existing shore plants. It shows the benefit before the soil changes.
-- **P2 · geometry · effort S · gain 3.** The stand-alone model is a cyan slab on two brown boards with flickering, overlapping end faces. If it is shown in build menus or while placing, it sells the canal short.  
-  *Fix:* Replace the preview model with one tile of the real thing: sloped mud banks, the game's own water and two reed tufts. Pull the overlapping end faces 0.002 apart. It is also the icon of the whole waterworks group.
-- **P2 · textures · effort S · gain 3.** The light net on the canal is brighter and coarser than on the deep lake beside it, and equally strong everywhere. It reads as pool water, not as silty irrigation water.  
-  *Fix:* For canal tiles add silt: tint #6F8F7E, depth 0.15, light net x0.4, and slightly murkier with distance from the source.
-- **P2 · authenticity · effort M · gain 3.** There is no sluice, dividing weir or stone lining, the elements that make a Persian water network look managed.  
-  *Fix:* At each junction place a stone divider with 2 to 3 notches and a wooden sluice board 0.3 wide. Line canals in stone when a road or building touches them.
-- **P3 · authenticity · effort L · gain 4.** Digging leads only to open ditches. The best known water work of Iran, the qanat, is missing.  
-  *Fix:* Late upgrade: underground canal that costs more gold and labour, shown as a chain of crater-like spoil rings 0.5 wide every second tile, immune to enemies filling it in, opening into a stone-lined pool.
-- **P3 · performance · effort S · gain 1.** canal.js (0.51 MB, 4,000 triangles, normal map) ships but is in neither SPECS nor PROP_SPECS.  
-  *Fix:* Use it as the close LOD or delete it.  
-  *Code:* src/render-assets.js:85-163
-
-### 36. Blacksmith
+### 31. Blacksmith
 
 The best generated 2x2: one idea, clear props, great palm-frond roof. It is let down by the two things a smithy lives on, fire and steel, neither of which works as a material.
 
@@ -1162,35 +1019,37 @@ Keep: Reads instantly: hearth, anvil on a stump, sword rack, tub, chimney smoke;
 - **P3 · animation · effort M · gain 4.** The smith should be the heartbeat of the town at night.  
   *Fix:* Tie glow, flame height, sparks and the anvil sound to the actual hammer blow and to whether he has iron; cold dark hearth when idle. This doubles as a status signal without UI.
 
-### 37. Stairs
+### 32. Gatehouse
 
-Attractive, softly worn stonework in good proportion to the wall, spoiled by a pale yellow colour, giant blocks and a pasted-on ring of sand that say it came from a different kit.
+Alone on the stage this is one of the richest models in the set, with real openwork carving and studded leaves. In a wall, which is the only place it is ever used, the walls push into the arch and brick up half the passage.
 
-Scores: silhouette 6, geometry 6, textures 7, materials 6, authenticity 6, consistency 3, performance 6 (average 5.7).  
-Triangles close / mid / far: 5,256 / 5,256 / 5,256 → 5,256 / 3,300 / 1,100. Textures on the GPU: 28.0 → 4.2 MB. Download: 2.75 MB.
+Scores: silhouette 6, geometry 7, textures 8, materials 7, authenticity 4, consistency 3, performance 7 (average 6).  
+Triangles close / mid / far: 21,014 / 13,986 / 6,558 → 21,014 / 8,000 / 2,000. Textures on the GPU: 28.0 → 4.2 MB. Download: 4.39 MB.
 
-Keep: Worn steps with real thickness and shadow; the direction of climb is clear from every angle; The code stretches the flight so that it always meets the wall; Very high texel density (1,595 per tile) and a normal map.
+Keep: Carved arabesque spandrels and jambs with true relief on both faces; Leaves, studs, ring handles and arch are well scaled: opening about 1.2 tiles high at the apex against a 0.45-tile human; Shares stone and corbel detailing with the wall kit.
 
-- **P1 · consistency · effort S · gain 4.** Colour and scale do not match the wall it leans against: yellow-ochre smooth blocks up to 0.25 tile wide against red-brown blocks of about 0.1 tile. It looks like a prop placed in front of the wall.  
-  *Fix:* Retexture from the same masonry as the wall (same albedo ramp and course height). As a stop-gap, multiply the albedo by about (0.86, 0.80, 0.78) and add the wall's dark stain mask.  
-  *In this codebase:* Do the multiply as a per-building grade; retexture together with the wall.
-- **P1 · geometry · effort S · gain 4.** A jagged skirt of sand-coloured flakes is modelled around the foot. In game it stays lighter than the ground and outlines the stairs like a sticker.  
-  *Fix:* Delete the skirt and sink the base 0.04 tile. Let the terrain blend handle the drift.
-- **P2 · consistency · effort S · gain 3.** A soft dark contact patch lies in front of the lowest step, apart from the object, so the stairs seem to float. placeStairs moves the mesh towards the wall, but the ground paint uses the untouched tile centre.  
-  *Fix:* In paint, use mesh.position and mesh.scale rather than b.x + b.w/2 for the base outline.  
-  *In this codebase:* For stairs use mesh.position.x*samples and mesh.position.z*samples, and multiply the outline by mesh.scale.x. Check that the paint runs after placeStairs.
-- **P2 · geometry · effort S · gain 3.** The landing ends lower than the wall-walk (about 0.87 against 1.035) and stops at the corbels, so soldiers need a last step of a third of their height into the wall face.  
-  *Fix:* Add one more step and a 0.2-tile landing slab that bridges over the corbels at y = 1.03, with matching kerb on the wall tile.
-- **P2 · authenticity · effort M · gain 3.** A free-standing flight with one sloping balustrade and capped newel posts is a garden or villa stair. Town walls in Khiva and Bam have solid mud-brick ramps or stairs built along the inner face.  
-  *Fix:* Add an alternative along-the-wall layout: 0.4 tile wide, solid below, mud-plastered with timber-edged treads and no newels. Use it when the neighbouring tiles beside the stairs are free.
-- **P2 · performance · effort S · gain 2.** No mid or far LOD (0 and 0): 5,256 triangles at any distance.  
-  *Fix:* Two reductions that keep the step edges. Target 5,256 / 3,300 / 1,100; 1,400 and 300 once the stairs are remodelled.
-- **P2 · textures · effort S · gain 1.** 1595 texels/tile on a 1-tile object: a full 4096 sheet and a 2.75 MB download.  
-  *Fix:* Re-encode at 2048: still 797 texels/tile for a quarter of the memory.
-- **P3 · readability · effort S · gain 2.** Troops use the stairs constantly but nothing around them tells of it.  
-  *Fix:* Randomly dress the dead corner beneath or beside the flight: water jar, spear rack, sack or sleeping guard, chosen by a position hash.
+- **P1 · authenticity · effort M · gain 4.** It reads as a western town gate through the sum of its parts: visible portcullis, box corbels and square teeth. The regional gate is a deep vaulted passage between two half-round towers behind a tall flat frame.  
+  *Fix:* Keep the carved frame but raise it as a pishtaq 0.3 tile above the parapet, flank it with half-round towers of 0.3 tile radius, and close the opening with two studded leaves. If the portcullis must stay, hide it in the arch head. References for form: Ata Darvoza and Tash Darvoza in Khiva (19th century as they stand).
+- **P1 · readability · effort M · gain 4.** The leaves are frozen half open for friend and foe, although the gate keeps enemies out. Besiegers batter a gate that visibly stands open, and no gate animation exists in the code (unverified beyond a text search).  
+  *Fix:* Split the leaves into two hinged parts: open by day, closed when enemies are within about 8 tiles, 0.6 s swing with a dust puff, splintered variant below 40% hit points.  
+  *In this codebase:* Cost: 2 more draws per gate and pass, fine for a few gates. One leaf is a separate mesh piece (1,160 triangles); the other is welded to the shell, so it must be cut and the jamb capped. M holds.
+- **P2 · materials · effort S · gain 3.** The torches are lumpy solid yellow flames in the mesh and look like bananas or paintbrushes, also in daylight. They are the brightest pixels on the building.  
+  *Fix:* Delete the flame geometry, keep the iron holders and attach the game's fire effect with a small light, active from dusk.  
+  *In this codebase:* Trim the solid flame at load, flame card at dusk, light-field lamp entry (src/render-light.js:25).
+- **P2 · geometry · effort S · gain 3.** The banner hangs from the parapet over the apex of the arch, hiding the best carving and the keystone, and its castle emblem is garbled.  
+  *Fix:* Move to two narrow banners (0.18 x 0.6 tile) on the flanks with the correct shared emblem, leaving the arch clear.
+- **P2 · geometry · effort S · gain 3.** The merlons run front to back through the full 0.69-tile depth like piano keys, so there is no deck to stand on.  
+  *Fix:* Hollow the top: parapets 0.09 tile thick front and back, brick deck between, small stair hatch.
+- **P2 · performance · effort M · gain 2.** Far LOD is too heavy: 6,558 triangles below 125-155 px, about 1.5 per covered pixel at 100 px (estimate). Mid holds 13,986.  
+  *Fix:* Bake a far proxy offline: 2,500 triangles and one 512 px chart with colour and shade from the close model, in the shared far atlas.
+- **P3 · authenticity · effort L · gain 3.** The passage is only as deep as the wall and there is nothing to see inside.  
+  *Fix:* Extend the block 0.6 tile towards the town with a brick-vaulted passage, guard niches on both sides and a hanging lantern. Needs a footprint decision because the plot is 1 x 1.
+- **Done · P0 · geometry · effort S · gain 5.** Built into a wall line, both neighbouring walls run into the archway: rough block ends stand between the carved jambs, cover the open leaves and narrow the passage to about 0.24 tile, half a man's height. The arch springs from nothing.  
+  *Fix:* One condition in putWall (src/render.js): add no extra half segment when the neighbour is a 'gatehouse'. Keep it for the great gate, where the piece ends inside the drum. The arch then regains its full 0.55 tile instead of 0.22.  
+  *In this codebase:* src/render.js:771: if (!nb || nb.type === 'wall' || nb.type === 'gatehouse') continue; Keep it for greatgate.  
+  *Code:* src/render.js
 
-### 38. Bastion Trebuchet
+### 33. Bastion Trebuchet
 
 Technically the best object in this group: credible joinery, real materials and moving parts at a consistent standard. The weaknesses are its placement among the bastion's fixed flag and turret and a few anachronisms.
 
@@ -1221,7 +1080,7 @@ Keep: Frame, axle, counterweight box, sling and windlasses all make mechanical s
   *Fix:* A soft dark disc in the deck shade under the frame.  
   *Code:* src/render-ground.js
 
-### 39. Iron Mine
+### 34. Iron Mine
 
 Excellent colour separation and the cleanest texturing of the set, but the battlement, carpet and palm on top make no sense and rails with a mine tub are out of period.
 
@@ -1250,7 +1109,7 @@ Keep: Red rock against yellow sand identifies it at 60 px in the far view; Timbe
 - **P3 · animation · effort M · gain 3.** Only the cart moves; the tunnel is a black hole at night.  
   *Fix:* Add a flickering oil lamp 0.3 tile inside with a light cone on the rock, and a turning windlass on top while staffed.
 
-### 40. Hovel
+### 35. Hovel
 
 The best-textured small building in the set and the right idea for Yazd or Khiva, but a town is made of twenty of these and every one is the same house with the same ladder, rug and pot. The repetition, not the model, is what players will see.
 
@@ -1277,7 +1136,7 @@ Keep: Door is about 0.47 tile high against a 0.45 tile person: scale is right; L
 - **P3 · animation · effort M · gain 3.** Houses do not show who lives there or what hour it is.  
   *Fix:* Link props to state: washing on the roof line by day, a lit lattice window and hearth glow at night, bedding rolled out on the roof in summer (a real habit in Yazd), empty hovel with shut door and no props.
 
-### 41. Bathhouse
+### 36. Bathhouse
 
 Twin plaster domes with star openings make the function clear from the air, exactly how a hammam should read. The ground floor lets it down: an open tunnel with a Moorish arch and barn beams.
 
@@ -1303,7 +1162,7 @@ Keep: Star-pierced double dome is the right and unique roof signature; Pale plas
 - **P3 · animation · effort M · gain 3.** The bath costs upkeep every month, but there is no sign of whether it is running or who visits.  
   *Fix:* Drive steam strength and dome glow by time of day, dry red cloths (long) on a roof line that move in the wind, and have bathers leave with a towel. No steam when gold runs out.
 
-### 42. Dungeon
+### 37. Dungeon
 
 Instantly understood as a prison, and the cage and pit grate tell the story well. But it is a soft, toy-like European keep in strong orange with the weakest texture of the town group.
 
@@ -1332,7 +1191,7 @@ Keep: Hanging cage, floor grate and battered walls read at once, also at 100 px;
 - **P3 · readability · effort M · gain 3.** Fear is a number only; the building never changes.  
   *Fix:* Let the cage sway in the wind as a part, put a guard at the door, and show one ragged prisoner behind the pit bars when popularity is below 40. Crows on the wall when three or more dungeons stand.
 
-### 43. Watchtower
+### 38. Watchtower
 
 An elegant and instantly recognisable vertical accent with nice balcony carving, let down by a pagoda-like blue pantile hat, a bare pipe of a shaft and window holes that look like missing pixels.
 
@@ -1355,7 +1214,35 @@ Keep: Best landmark silhouette in the defence set at 5.86 tiles; legible even at
 - **P3 · readability · effort M · gain 3.** A lookout gives warning, but the model has no way to show it.  
   *Fix:* Add a signal brazier on the balcony that flares when enemies enter sight range, with a smoke column by day, plus a slowly turning sentry silhouette when garrisoned.
 
-### 44. Date Grove
+### 39. Stairs
+
+Attractive, softly worn stonework in good proportion to the wall, spoiled by a pale yellow colour, giant blocks and a pasted-on ring of sand that say it came from a different kit.
+
+Scores: silhouette 6, geometry 6, textures 7, materials 6, authenticity 6, consistency 3, performance 6 (average 5.7).  
+Triangles close / mid / far: 5,256 / 5,256 / 5,256 → 5,256 / 3,300 / 1,100. Textures on the GPU: 28.0 → 4.2 MB. Download: 2.75 MB.
+
+Keep: Worn steps with real thickness and shadow; the direction of climb is clear from every angle; The code stretches the flight so that it always meets the wall; Very high texel density (1,595 per tile) and a normal map.
+
+- **P1 · consistency · effort S · gain 4.** Colour and scale do not match the wall it leans against: yellow-ochre smooth blocks up to 0.25 tile wide against red-brown blocks of about 0.1 tile. It looks like a prop placed in front of the wall.  
+  *Fix:* Retexture from the same masonry as the wall (same albedo ramp and course height). As a stop-gap, multiply the albedo by about (0.86, 0.80, 0.78) and add the wall's dark stain mask.  
+  *In this codebase:* Do the multiply as a per-building grade; retexture together with the wall.
+- **P1 · geometry · effort S · gain 4.** A jagged skirt of sand-coloured flakes is modelled around the foot. In game it stays lighter than the ground and outlines the stairs like a sticker.  
+  *Fix:* Delete the skirt and sink the base 0.04 tile. Let the terrain blend handle the drift.
+- **P2 · geometry · effort S · gain 3.** The landing ends lower than the wall-walk (about 0.87 against 1.035) and stops at the corbels, so soldiers need a last step of a third of their height into the wall face.  
+  *Fix:* Add one more step and a 0.2-tile landing slab that bridges over the corbels at y = 1.03, with matching kerb on the wall tile.
+- **P2 · authenticity · effort M · gain 3.** A free-standing flight with one sloping balustrade and capped newel posts is a garden or villa stair. Town walls in Khiva and Bam have solid mud-brick ramps or stairs built along the inner face.  
+  *Fix:* Add an alternative along-the-wall layout: 0.4 tile wide, solid below, mud-plastered with timber-edged treads and no newels. Use it when the neighbouring tiles beside the stairs are free.
+- **P2 · performance · effort S · gain 2.** No mid or far LOD (0 and 0): 5,256 triangles at any distance.  
+  *Fix:* Two reductions that keep the step edges. Target 5,256 / 3,300 / 1,100; 1,400 and 300 once the stairs are remodelled.
+- **P2 · textures · effort S · gain 1.** 1595 texels/tile on a 1-tile object: a full 4096 sheet and a 2.75 MB download.  
+  *Fix:* Re-encode at 2048: still 797 texels/tile for a quarter of the memory.
+- **P3 · readability · effort S · gain 2.** Troops use the stairs constantly but nothing around them tells of it.  
+  *Fix:* Randomly dress the dead corner beneath or beside the flight: water jar, spear rack, sack or sleeping guard, chosen by a position hash.
+- **Done · P2 · consistency · effort S · gain 3.** A soft dark contact patch lies in front of the lowest step, apart from the object, so the stairs seem to float. placeStairs moves the mesh towards the wall, but the ground paint uses the untouched tile centre.  
+  *Fix:* In paint, use mesh.position and mesh.scale rather than b.x + b.w/2 for the base outline.  
+  *In this codebase:* For stairs use mesh.position.x*samples and mesh.position.z*samples, and multiply the outline by mesh.scale.x. Check that the paint runs after placeStairs.
+
+### 40. Date Grove
 
 Colourful, tactile and full of true date culture, but the floor plan is cramped, the frond roof is a tangle and the water spout looks like painted metal.
 
@@ -1381,86 +1268,7 @@ Keep: Red dates in baskets and drying trays read even in the far view; Channel, 
 - **P3 · authenticity · effort M · gain 2.** No tall palm is part of the central plot, and the shed says little about the climb-and-harvest story in the description.  
   *Fix:* Add a madbasa-style date press at the side: a sloped plaster floor with parallel ribs and a syrup pit 0.15 tile wide. Such rooms are well attested around the Gulf and southern Iran (check for inland sites).
 
-### 45. Well
-
-Crisp, readable and well-made, but it is a European village well: a clay-tile hip roof on timber posts has no place in Yazd or Khiva, and its bright yellow rope and saturated wood belong to a more cartoon-like game.
-
-Scores: silhouette 7, geometry 8, textures 7, materials 5, authenticity 3, consistency 5, performance 4 (average 5.6).  
-Triangles close / mid / far: 21,010 / 13,784 / 8,536 → 21,010 / 3,000 / 600. Textures on the GPU: 28.0 → 4.2 MB. Download: 4.6 MB.
-
-Keep: Clear outline and function at every zoom; Real thickness on stones, tiles and rope; no paper edges; Highest detail of the town group: 1371 texels per tile; Winch, crank and rope hang together and could be animated.
-
-- **P1 · authenticity · effort M · gain 4.** A four-sided roof of red barrel tiles is Mediterranean. Rain-poor Iran and Khwarazm roofed small structures with mud brick domes or left them open. No other building in the group has a red tile roof.  
-  *Fix:* Take the roof off. Two tapering mud-brick pillars 0.16 thick and 0.6 high carry a wooden windlass across an open kerb (a common village form in Iran, check). The water is then visible from above, with less geometry. A dome would hide the shaft just as this roof does.
-- **P1 · performance · effort M · gain 3.** 21,010 triangles on one tile and still 8,536 in the far mesh. Per tile of ground that is about 2.5 times a hovel (8,470), plus a 4096 px sheet of 4.5 MB for one 1x1 prop.  
-  *Fix:* Turn the rope coils into a ridged cylinder with a normal map and halve the paint sheet to 2048 px. Target 21,010 / 3,000 / 600, and 10,000 close after the rebuild.
-- **P2 · readability · effort S · gain 4.** There is no water to see. The shaft is a dry brown tube, so the well does not say 'fresh water' and cannot show a dry or cut supply.  
-  *Fix:* Add a water disc 0.3 tile below the rim (reuse the basin material from render-civic.js), a wet ring on the kerb, and a small overflow trough 0.35 x 0.12 with water in it.
-- **P2 · materials · effort S · gain 3.** Everything on the well, stone and roof tiles included, gets the oak wood grain layer. The ridge tiles look like split logs and the stone ring shows wood-like streaks.  
-  *Fix:* Move the well from the wood to the stone set in src/building-detail.js:21-23 today; the per-vertex finish ID is the full fix.  
-  *Code:* src/building-detail.js
-- **P2 · consistency · effort S · gain 3.** Rope and banner trim are pure light yellow, wood is striped orange-brown with black lines. Next to the hovel's dusty wood this reads as a different art style.  
-  *Fix:* Regrade the sheet: rope to #B39763, cut wood contrast by 35%, banner trim to the old gold of the hovel banner. Add the same dust gradient at the foot as on the hovel.
-- **P2 · geometry · effort S · gain 2.** Winch supports sit on tiny iron boxes on top of the kerb without a post going into the ground, and the bucket stands full size on the floor while the rope ends in nothing.  
-  *Fix:* Hang the bucket on the rope 0.1 tile above the rim and carry the winch posts down the outside of the ring to the floor.
-- **P2 · textures · effort S · gain 1.** 1371 texels/tile on a 1-tile object: a full 4096 sheet and a 4.6 MB download.  
-  *Fix:* Re-encode at 2048: still 685 texels/tile for a quarter of the memory.
-- **P3 · animation · effort M · gain 3.** Fire fighting is the well's special power, but it stays still while buckets are drawn.  
-  *Fix:* Split crank, drum and bucket into parts. Turn them while a carrier stands at the well, faster during a fire. Alternative hero variant on oasis maps: an ox-drawn gav-chah ramp well.
-
-### 46. Chaikhana
-
-The scale fault is repaired: carpeted platforms, fountain, carved red columns and plane tree now fit the townsfolk. It is the liveliest place in the city, and the heaviest building beside it.
-
-Scores: silhouette 9, geometry 8, textures 8, materials 7, authenticity 7, consistency 6, performance 3 (average 6.9).  
-Triangles close / mid / far: 81,301 / 48,241 / 29,419 → 81,301 / 20,000 / 5,000. Textures on the GPU: 5.6 → 2.8 MB. Download: 3.1 MB.
-
-Keep: A working fountain, rugs with crisp patterns and a stocked tea counter; Red carved columns and carpeted platforms are right for Khiva and Bukhara; Reads as a meeting place at any distance.
-
-- **P1 · performance · effort M · gain 4.** 81,301 triangles close, 48,241 mid and 29,419 far: heavier than before and still the heaviest far mesh of the small buildings.  
-  *Fix:* Plant the plane tree as a grove tree with its own distance levels, drop tea sets, cushions and lantern strings from mid on, and bake a far part.
-- **P1 · consistency · effort S · gain 4.** Paving, kerbs and parapets are the lemon yellow of the older civic stone beside the warm new plaster.  
-  *Fix:* Quick win 4 (tested) turns it to warm sand; it improves this building visibly.
-- **P2 · geometry · effort M · gain 3.** The back is one long wall with four identical blind windows.  
-  *Fix:* Make it the service side: tannur oven with soot, wood stack, water jars and a door.
-- **P2 · textures · effort S · gain 2.** The coloured glass arch is a copy of a European rose window.  
-  *Fix:* Draw a local sash (orosi): small stars and hexagons in a wooden lattice.
-- **P2 · authenticity · effort S · gain 2.** The big brass samovar and served tea are later than the medieval setting.  
-  *Fix:* Keep the tea, which the rules need, but swap the samovar for a tinned copper cauldron on a clay hearth.
-- **P3 · animation · effort L · gain 5.** The platforms are empty although the house is full of guests in the rules.  
-  *Fix:* Seat 2 to 8 townspeople by guests served, with steam and a keeper carrying a tray.
-
-### 47. Aqueduct
-
-Reads perfectly in the landscape as a row of arches and joins the city cleanly. Up close it is a stack of sharp boxes with stone pits printed on the glazed tiles.
-
-Scores: silhouette 8, geometry 5, textures 4, materials 4, authenticity 5, consistency 4, performance 8 (average 5.4).  
-Triangles close / mid / far: 960 / 300 / 300 → 960 / 400 / 150. Textures on the GPU: 0.0 → 0.0 MB. Download: 0.0 MB.
-
-Keep: Row of arches gives a strong line on the map and people can walk under it; Turns, branches, ends and links all handled by five parts; Under about 1,100 triangles per tile with a lighter far version; Water in the channel is a real animated surface when it flows.
-
-- **P1 · readability · effort S · gain 4.** A dry aqueduct still shows bright blue squares, one on each pier, so it looks half full. In the game this is the signal for whether water arrives.  
-  *Fix:* Make the pier top the same colour as the channel floor (0x76634e). Show blue only through the water planes. When dry add a cracked silt decal.  
-  *In this codebase:* src/architecture.js:60: block(blue, 0, .848, ...) to 0x76634e. The water planes at .913 still cover it when flowing (src/render-civic.js:68).
-- **P1 · authenticity · effort M · gain 3.** Round arch, alternating cream and red wedge stones and a hanging blue keystone recall Cordoba or a Roman kit. Persian and Central Asian arches are pointed and built of thin brick.  
-  *Fix:* Replace the semicircle by a four-centred curve: springing 0.33, crown 0.70. Use 21 thin brick voussoirs in two close browns, keystone flush. Keep head clearance at 0.68, enough for a 0.45 tile walker.
-- **P2 · materials · effort S · gain 5.** Limestone pits and cracks are printed over everything, glazed tile included. Blue tile looks like painted concrete, and the fake block joints in the texture cross the real modelled joints.  
-  *Fix:* In masonryMaterial() fade the stone colour, cracks and relief by (1 - glaze) and use the tile finish there, with 0.03-tile joints and roughness 0.25. For the stone parts use a finish without printed joints.  
-  *In this codebase:* One shader edit. It also repairs the cistern, the street fittings and three landmarks, so count it once.  
-  *Code:* src/building-detail.js
-- **P2 · consistency · effort S · gain 3.** Continuous navy band with diamonds along every tile makes a utility line more ornate than the houses it serves, and repeats like wallpaper over ten or more arches.  
-  *Fix:* Plain brick parapet with lime-plastered channel as standard. Put the tile only on the ends, on corners and on every fourth pier.
-- **P2 · geometry · effort S · gain 3.** Pale see-through triangles lie on the ground between the piers where the line runs beside a dune, like broken glass. Similar pale wedges stand on the dune itself.  
-  *Fix:* Find the transparent layer by switching off dune, dust and light shaft passes one by one at this camera; then fade it by depth or end it at the dune foot.
-- **P2 · silhouette · effort S · gain 2.** The channel ends as a flat block in mid-air and the link into the cistern is a plain box.  
-  *Fix:* Give the end a spout 0.12 long with a small splash basin at the foot, and the link two corbels 0.06 deep under the box.
-- **P3 · geometry · effort M · gain 4.** Piers are ruler-straight boxes with razor edges and no visible courses or wear. Next to the hand-shaped hovels it looks like a prototype.  
-  *Fix:* Spend it on shapes that show in play: pier faces leaning in by 3 degrees, a wider foot, courses offset by 0.01 and 5% colour variation per pier. Bevel only the coping; a small bevel elsewhere is half a pixel at default zoom.  
-  *In this codebase:* P3, near level only, on coping and pier edges; keep the course offsets.
-- **P3 · readability · effort L · gain 4.** Pressure falls with distance but the line looks the same all along.  
-  *Fix:* Lower the visible water level in the channel with pressure, make leaks drip on damaged spans, with a wet patch and weeds below. Offer an underground qanat with a row of spoil-ring shafts as the desert variant: the region's true answer.
-
-### 48. Bridge
+### 41. Bridge
 
 The finest small asset of the group: crisp tile, brick arch and a deck soldiers really walk on. It is overdressed for a two-coin ditch and too narrow for the road that leads to it.
 
@@ -1491,34 +1299,86 @@ Keep: Real faience pattern, sharp at any zoom (1191 texels per tile, normal map)
 - **P3 · authenticity · effort L · gain 4.** A bridge three or more tiles long is the same model stretched, one flat arch over wide water.  
   *Fix:* Build a repeatable middle bay 1.0 long with pier and cutwater, so long bridges get a row of arches and a shaded pavilion in the middle, after Khaju and Si-o-se-pol in Isfahan.
 
-### 49. Mercenary Post
+### 42. Armoury
 
-A charming, clear pavilion silhouette with weak painting. The tent colours melt into each other, and what stands inside says 'treasure' far more than 'hire swords'.
+The most accomplished silhouette of the code-built set and the wrong building for the job. It is a miniature royal palace, 2.4 tiles tall on a 2x2 plot, for a store that costs 10 wood and 5 stone.
 
-Scores: silhouette 8, geometry 5, textures 4, materials 5, authenticity 6, consistency 7, performance 8 (average 6.1).  
-Triangles close / mid / far: 21,786 / 11,982 / 5,976 → 21,786 / 8,000 / 2,000. Textures on the GPU: 28.0 → 4.2 MB. Download: 4.02 MB.
+Scores: silhouette 7, geometry 7, textures 6, materials 5, authenticity 3, consistency 3, performance 5 (average 5.1).  
+Triangles close / mid / far: 33,839 / 20,426 / 16,659 → 33,839 / 10,000 / 2,500. Textures on the GPU: 5.6 → 2.8 MB. Download: 1.64 MB.
 
-Keep: Only round tent in the city, so it is recognisable even at 40 px; Cloth fold sculpting, scalloped valance and guy ropes are convincing; Lightest generated model: 21.8k close, 6.0k far, with the highest density (745 texels per tile).
+Keep: Clear symmetrical front with corbelled corner turrets; reads well at play size; Weapon props are specific and correct to the goods stored: bows, crossbows, spears, sabres, leather coats; Light: 23k triangles close, 1.3 MB.
 
-- **P1 · textures · effort M · gain 4.** Roof stripes bleed. Two front panels change from blue to cream half-way down inside one seam, and the whole rear half is a mauve-brown mud in which blue and cream can no longer be told apart.  
-  *Fix:* Mask the 14 gores by their modelled cream seams and flood each with one of two flat colours, then overlay the existing fold shading at 60% and a sun fade of 15% near the crown. Keep it strictly alternating.  
-  *In this codebase:* Flooding 14 gores in the atlas is M with the re-encode, not S.
-- **P1 · geometry · effort S · gain 3.** The whole model is turned 11 degrees on its plot, so its plinth never lines up with neighbours or roads. The base itself is a clean near-square.  
-  *Fix:* Add yaw: -0.192 to SPECS.mercpost (src/render-assets.js:148), then judge the pulled-out corner. The sign was checked by calculation, not yet by a render.
-- **P2 · textures · effort S · gain 3.** The carpet at the entrance dissolves: a few centimetres of clear blue key pattern, then brown cobble smear leading into the tent.  
-  *Fix:* Replace with a flat 0.5 x 0.9 tile rug mesh using the game's shared rug inlay (tools/bake-faience.mjs), fringe at both ends, one corner turned up.  
-  *In this codebase:* Use the inlay pool, after KTX2.
-- **P2 · readability · effort M · gain 3.** The message is an open chest of gold. There are no arms on view from play height; the sword stand is hidden in the dark doorway. The shackle rail only makes sense for the slaves the building also sells.  
-  *Fix:* Bring the stand outside, add a round shield, two spears and a helmet on a pole at the left post, a recruiter's low table with a ledger and purse in place of the overflowing chest, and a tethered camel saddle.
-- **P2 · materials · effort M · gain 3.** Linen weave covers stone, wood, rope and gold alike, and gold coins have no shine.  
-  *Fix:* Finish IDs: linen on canvas only, oak on posts, sandstone on kerb, metal (0.9 / roughness 0.35) on coins, finial and shackles.  
+- **P1 · authenticity · effort L · gain 4.** Nothing says strongroom. Open arcades at ground level, a gallery of lattice windows, four domes and wall-to-wall star tile are palace language. A weapons store should have thick blind walls, one iron-bound door and high slits.  
+  *Fix:* Rebuild the ground floor as a blind battered wall (lean 0.05 tile over 0.65) with two rows of slits, keep one arcade bay as an issuing hatch with a counter, delete the upper gallery and its roof tiles. The Persian term is zarradkhana, an arsenal kept inside the citadel; the arsenal of the Ark of Bukhara is the right reference (check details).
+- **P1 · readability · effort M · gain 4.** It is a scaled barracks: same gate, same crest, same flag tower at the back right, same dome design, same cornices. A player looking for where weapons are delivered must read props 10 px high.  
+  *Fix:* Give it one unmistakable marker at 60 px: a big open-fronted rack wall 0.9 tile wide with full-size shields and spears (0.45 tile), and replace the central dome with a low vaulted roof of ribbed brick. Keep at most two corner turrets.
+- **P2 · performance · effort M · gain 3.** The far mesh keeps 16,659 of 33,839 triangles (49%).  
+  *Fix:* Export a separate far part from tools/civic/armoury.py at about 3,000 triangles: props removed, turrets 6-sided, arcades as painted recesses.
+- **P2 · geometry · effort S · gain 2.** Turret and minor domes have 10 sides and faceted outlines, and the gold ribs are flat painted lines rather than relief.  
+  *Fix:* Use 16 sides and seg 3 on the close LOD for the three turrets (about 600 extra triangles) and swell the panels between ribs by 0.01 tile. Glazed ribs, not gilded: at the Gur-e Amir the ribs themselves are tiled.
+- **P2 · authenticity · effort S · gain 2.** Coopered barrels with metal hoops hold the arrows. They are a north-European marker, and the same prop appears at the fletcher, spearmaker and blacksmith.  
+  *Fix:* Swap for tall wicker quiver baskets, leather tubes and glazed khum jars; make one shared basket prop in tools/market.mjs style and reuse it.
+- **P3 · readability · effort M · gain 4.** The store looks the same with 0 and 200 weapons.  
+  *Fix:* Drive visible stock from state: five rack slots (bows, crossbows, spears, swords, coats) that each fill in three steps, using the cargo meshes the game already has. Remove the painted-on props to pay for them.  
+  *In this codebase:* Pooled weapon props, updated on change, near only.
+- **Done · P1 · consistency · effort S · gain 5.** Same greenish-yellow stone and spotless surface as the barracks; next to the market and hovels it looks like an unpainted plastic kit with decals.  
+  *Fix:* Shared civic regrade (see barracks), plus the baked wear mask: dust skirt to 0.2 tile, runs under turret corbels, scuffed plinth where crates are dragged.
+- **Done · P2 · materials · effort S · gain 3.** Metal does not look like metal. The shader multiplies the authored metalness by 0.25, so brass finials, lanterns, sabres and helmets are painted yellow and grey.  
+  *Fix:* Raise metalness to 0.85-1.0 for steel, iron, brass and gold layers and set roughness 0.35-0.5; check the environment reflection at noon and dusk so it does not go black. Applies to all civic buildings.  
+  *In this codebase:* S: .mul(.25) to .mul(.85), and mat.envNode=glossySky() as in src/armour.js:95, otherwise metal goes black. One change for seven buildings.  
   *Code:* src/building-detail.js
-- **P2 · authenticity · effort L · gain 3.** It is a European campaign pavilion with a striped conical top. Mercenaries here would be Turkmen or Bedouin riders.  
-  *Fix:* Cheap version: recolour the wall band to a Turkmen tent band (red, madder, ivory) and add a felt panel over the crown. Full version: a trellis yurt, about 1.5 tiles across with a low domed felt roof, which keeps the round silhouette and is authentic to the steppe edge of Bukhara.
-- **P3 · animation · effort L · gain 3.** A tent should breathe. Only the pole banner has sway data; canvas, valance and door flaps stand still.  
-  *Fix:* Let the door flaps and valance ripple in gusts, tighten the guy ropes, and have mercenaries of the types on sale lounge outside when gold is sufficient.
 
-### 50. Wheat Farm
+### 43. Well
+
+Crisp, readable and well-made, but it is a European village well: a clay-tile hip roof on timber posts has no place in Yazd or Khiva, and its bright yellow rope and saturated wood belong to a more cartoon-like game.
+
+Scores: silhouette 7, geometry 8, textures 7, materials 5, authenticity 3, consistency 5, performance 4 (average 5.6).  
+Triangles close / mid / far: 21,010 / 13,784 / 8,536 → 21,010 / 3,000 / 600. Textures on the GPU: 28.0 → 4.2 MB. Download: 4.6 MB.
+
+Keep: Clear outline and function at every zoom; Real thickness on stones, tiles and rope; no paper edges; Highest detail of the town group: 1371 texels per tile; Winch, crank and rope hang together and could be animated.
+
+- **P1 · authenticity · effort M · gain 4.** A four-sided roof of red barrel tiles is Mediterranean. Rain-poor Iran and Khwarazm roofed small structures with mud brick domes or left them open. No other building in the group has a red tile roof.  
+  *Fix:* Take the roof off. Two tapering mud-brick pillars 0.16 thick and 0.6 high carry a wooden windlass across an open kerb (a common village form in Iran, check). The water is then visible from above, with less geometry. A dome would hide the shaft just as this roof does.
+- **P1 · performance · effort M · gain 3.** 21,010 triangles on one tile and still 8,536 in the far mesh. Per tile of ground that is about 2.5 times a hovel (8,470), plus a 4096 px sheet of 4.5 MB for one 1x1 prop.  
+  *Fix:* Turn the rope coils into a ridged cylinder with a normal map and halve the paint sheet to 2048 px. Target 21,010 / 3,000 / 600, and 10,000 close after the rebuild.
+- **P2 · readability · effort S · gain 4.** There is no water to see. The shaft is a dry brown tube, so the well does not say 'fresh water' and cannot show a dry or cut supply.  
+  *Fix:* Add a water disc 0.3 tile below the rim (reuse the basin material from render-civic.js), a wet ring on the kerb, and a small overflow trough 0.35 x 0.12 with water in it.
+- **P2 · consistency · effort S · gain 3.** Rope and banner trim are pure light yellow, wood is striped orange-brown with black lines. Next to the hovel's dusty wood this reads as a different art style.  
+  *Fix:* Regrade the sheet: rope to #B39763, cut wood contrast by 35%, banner trim to the old gold of the hovel banner. Add the same dust gradient at the foot as on the hovel.
+- **P2 · geometry · effort S · gain 2.** Winch supports sit on tiny iron boxes on top of the kerb without a post going into the ground, and the bucket stands full size on the floor while the rope ends in nothing.  
+  *Fix:* Hang the bucket on the rope 0.1 tile above the rim and carry the winch posts down the outside of the ring to the floor.
+- **P2 · textures · effort S · gain 1.** 1371 texels/tile on a 1-tile object: a full 4096 sheet and a 4.6 MB download.  
+  *Fix:* Re-encode at 2048: still 685 texels/tile for a quarter of the memory.
+- **P3 · animation · effort M · gain 3.** Fire fighting is the well's special power, but it stays still while buckets are drawn.  
+  *Fix:* Split crank, drum and bucket into parts. Turn them while a carrier stands at the well, faster during a fire. Alternative hero variant on oasis maps: an ox-drawn gav-chah ramp well.
+- **Done · P2 · materials · effort S · gain 3.** Everything on the well, stone and roof tiles included, gets the oak wood grain layer. The ridge tiles look like split logs and the stone ring shows wood-like streaks.  
+  *Fix:* Move the well from the wood to the stone set in src/building-detail.js:21-23 today; the per-vertex finish ID is the full fix.  
+  *Code:* src/building-detail.js
+
+### 44. Palisade
+
+Clean, cheap and properly modular, but it is a northern log stockade in a land without logs, stands as tall as the stone wall and repeats a rope-bound bundle every tile.
+
+Scores: silhouette 5, geometry 5, textures 6, materials 6, authenticity 2, consistency 4, performance 9 (average 5.3).  
+Triangles close / mid / far: 3,222 / 528 / 186 → 3,222 / 528 / 186. Textures on the GPU: 0.0 → 0.0 MB. Download: 0.0 MB.
+
+Keep: Runs, corners and ends join in every direction without gaps; Good LOD chain (3,222 / 528 / 186 triangles for the core part); Highest texel density of the set, with readable bark and cut points.
+
+- **P1 · authenticity · effort M · gain 4.** Thick straight conifer-like trunks sharpened like pencils, stacked shoulder to shoulder, imply forest. Timber was precious in the desert; quick works were brushwood, reed, palm trunks and earth.  
+  *Fix:* Build a field work: a 0.35-tile earth and gravel bank, split palm trunks (reuse the palm-bark finish) or poplar poles every 0.25 tile, woven tamarisk or saxaul hurdles between them and thorn brush on the outer face.
+- **P1 · silhouette · effort M · gain 4.** Every tile centre carries the same four-post bundle with rope rings, thicker and higher than the run between, so a long fence beats like a picket pattern and shows the build grid.  
+  *Fix:* Use the core only at corners, ends and every fourth tile; on straight runs place a plain in-line post. Add three arm variants with different lean (up to 4 degrees) and one missing post.
+- **P2 · materials · effort S · gain 3.** The wood is one saturated red-brown at the same value on every post, with a ruler-straight dark band at the foot. Dry desert timber bleaches to silver-grey.  
+  *Fix:* Desaturate by about 35%, tint each post between grey-tan and brown by instance colour, and replace the band with a noisy dirt gradient 0.05 to 0.2 tile high.
+- **P2 · geometry · effort S · gain 2.** The rope X's are straight sticks laid on the rail, not wrapped around post and rail, and where an arm meets the core the rope ring is cut and leaves loose fragments.  
+  *Fix:* Model each lashing as a square lashing with three turns that go behind the post, and hide the core ring when an arm is attached on that side.
+- **P3 · readability · effort M · gain 3.** Damage and fire leave no trace that fits the material (current look when damaged is unverified).  
+  *Fix:* Add a damaged variant with snapped posts and a charred one with glowing ends, and leave a low row of stumps when it is destroyed.
+- **Done · P1 · consistency · effort S · gain 4.** Above ground it stands 1.20 tiles high, level with the 1.18-tile stone wall, although it is the weak and cheap option (220 against 700 hit points).  
+  *Fix:* Lower it to 0.85 to 0.95 tile, a little under twice a man's height, and vary post heights by up to 0.1.  
+  *In this codebase:* src/render.js:837-838: the y scale of palCore.put and palArm.put from 1 to .74 (1.27 to 0.94 tile).
+
+### 45. Wheat Farm
 
 One of the best compositions of the group: the round threshing floor names the building from above. Mud cracks printed over sacks, straw and floor, and fronds growing out of a wall, spoil the close view.
 
@@ -1544,7 +1404,35 @@ Keep: Round threshing floor 0.7 tile across is a unique, true and readable roof-
 - **P3 · animation · effort L · gain 4.** Nothing on the farm moves apart from cloth, though threshing is the most visual farm job in the region.  
   *Fix:* Add an ox pulling a wooden threshing sledge round the disc (0.28 tile radius, one turn in 9 s) after a harvest, with chaff puffs while the farmer winnows.
 
-### 51. Chapel
+### 46. Irrigation Canal
+
+In the game the canal is good: it is painted into the ground, with wet edges, moving light and soft joins. It lacks everything people would build: banks, sluices and plants. The separate model used for previews is far below standard.
+
+Scores: silhouette 6, geometry 5, textures 7, materials 6, authenticity 5, consistency 7, performance 9 (average 6.4).  
+Triangles close / mid / far: 76 / 76 / 76 → 400 / 120 / 20. Textures on the GPU: 0.0 → 0.0 MB. Download: 0.0 MB.
+
+Keep: Uses the lake's own water, so canal and oasis join without a seam; Mud band and dark fringe give a believable wet edge; No mesh per tile: very cheap; Dug state is shown step by step with stakes and deepening mud.
+
+- **P1 · silhouette · effort M · gain 5.** The canal has no depth. The water lies level with the sand and the shore wobbles in and out, so a man-made channel looks like a natural puddle or stream.  
+  *Fix:* Keep the water plane where it is and raise instanced mud-brick banks 0.07 tile high beside it, so the water reads as lower. Truly lowered water would vanish under the flat ground; a terrain cut is a large job.
+- **P2 · readability · effort S · gain 4.** Banks stay bare sand and mud even where the canal should turn the desert green, while the lake has reeds a few tiles away.  
+  *Fix:* Scatter small reeds, grass tufts and mint along wet canals by month since filling: 0 to 5 per tile, from the existing shore plants. It shows the benefit before the soil changes.
+- **P2 · geometry · effort S · gain 3.** The stand-alone model is a cyan slab on two brown boards with flickering, overlapping end faces. If it is shown in build menus or while placing, it sells the canal short.  
+  *Fix:* Replace the preview model with one tile of the real thing: sloped mud banks, the game's own water and two reed tufts. Pull the overlapping end faces 0.002 apart. It is also the icon of the whole waterworks group.
+- **P2 · textures · effort S · gain 3.** The light net on the canal is brighter and coarser than on the deep lake beside it, and equally strong everywhere. It reads as pool water, not as silty irrigation water.  
+  *Fix:* For canal tiles add silt: tint #6F8F7E, depth 0.15, light net x0.4, and slightly murkier with distance from the source.
+- **P2 · authenticity · effort M · gain 3.** There is no sluice, dividing weir or stone lining, the elements that make a Persian water network look managed.  
+  *Fix:* At each junction place a stone divider with 2 to 3 notches and a wooden sluice board 0.3 wide. Line canals in stone when a road or building touches them.
+- **P3 · authenticity · effort L · gain 4.** Digging leads only to open ditches. The best known water work of Iran, the qanat, is missing.  
+  *Fix:* Late upgrade: underground canal that costs more gold and labour, shown as a chain of crater-like spoil rings 0.5 wide every second tile, immune to enemies filling it in, opening into a stone-lined pool.
+- **P3 · performance · effort S · gain 1.** canal.js (0.51 MB, 4,000 triangles, normal map) ships but is in neither SPECS nor PROP_SPECS.  
+  *Fix:* Use it as the close LOD or delete it.  
+  *Code:* src/render-assets.js:85-163
+- **Done · P1 · materials · effort S · gain 4.** Bright white smears lie on the water at tile centres, some a full half tile long, like sticking plaster. They have hard edges and do not follow the light pattern beneath.  
+  *Fix:* Remove the glint term or cut it to 0.06, break it with the water normal map and scale it by daylight. Show flow with 4 to 6 thin foam lines that move along the channel instead.  
+  *In this codebase:* src/render.js:1025: glint.mul(0.25) to glint.mul(0.06).
+
+### 47. Chapel
 
 A charming, well-finished model from the wrong country: with a bell, a gabled front and round arches it is a Spanish mission or Greek chapel. It also shares its star-dome idea with nothing around it.
 
@@ -1570,7 +1458,7 @@ Keep: Strong outline: dome plus bell arch is recognised at 60 px; Finished on al
 - **P3 · geometry · effort S · gain 2.** The cornice arcade is not one design: large blue trefoils in the middle of the back wall shrink to a ragged row of brown notches on both sides and on the right flank.  
   *Fix:* Replace the band with one repeating strip: niche 0.09 wide, 0.07 high, pitch 0.11 tile, starting from the corners so each side ends on a full niche.
 
-### 52. Observatory
+### 48. Observatory
 
 The best of the code-built family and close to release quality. Warm stone, true relief and wonderful instruments. Its weak points are the raw slit side, giant desk-toy instruments and a missing base.
 
@@ -1594,7 +1482,86 @@ Keep: Correct idea: a cylindrical three-tier drum with a sunken meridian arc, af
 - **P3 · geometry · effort S · gain 2.** The drum shows its polygon at the ground line in the back view, roughly two dozen flats on the largest round form in the game.  
   *Fix:* Raise the outer wall and footing rings to 48 segments on the close LOD only.
 
-### 53. Fishing Hut
+### 49. Mercenary Post
+
+A charming, clear pavilion silhouette with weak painting. The tent colours melt into each other, and what stands inside says 'treasure' far more than 'hire swords'.
+
+Scores: silhouette 8, geometry 5, textures 4, materials 5, authenticity 6, consistency 7, performance 8 (average 6.1).  
+Triangles close / mid / far: 21,786 / 11,982 / 5,976 → 21,786 / 8,000 / 2,000. Textures on the GPU: 28.0 → 4.2 MB. Download: 4.02 MB.
+
+Keep: Only round tent in the city, so it is recognisable even at 40 px; Cloth fold sculpting, scalloped valance and guy ropes are convincing; Lightest generated model: 21.8k close, 6.0k far, with the highest density (745 texels per tile).
+
+- **P1 · textures · effort M · gain 4.** Roof stripes bleed. Two front panels change from blue to cream half-way down inside one seam, and the whole rear half is a mauve-brown mud in which blue and cream can no longer be told apart.  
+  *Fix:* Mask the 14 gores by their modelled cream seams and flood each with one of two flat colours, then overlay the existing fold shading at 60% and a sun fade of 15% near the crown. Keep it strictly alternating.  
+  *In this codebase:* Flooding 14 gores in the atlas is M with the re-encode, not S.
+- **P2 · textures · effort S · gain 3.** The carpet at the entrance dissolves: a few centimetres of clear blue key pattern, then brown cobble smear leading into the tent.  
+  *Fix:* Replace with a flat 0.5 x 0.9 tile rug mesh using the game's shared rug inlay (tools/bake-faience.mjs), fringe at both ends, one corner turned up.  
+  *In this codebase:* Use the inlay pool, after KTX2.
+- **P2 · readability · effort M · gain 3.** The message is an open chest of gold. There are no arms on view from play height; the sword stand is hidden in the dark doorway. The shackle rail only makes sense for the slaves the building also sells.  
+  *Fix:* Bring the stand outside, add a round shield, two spears and a helmet on a pole at the left post, a recruiter's low table with a ledger and purse in place of the overflowing chest, and a tethered camel saddle.
+- **P2 · materials · effort M · gain 3.** Linen weave covers stone, wood, rope and gold alike, and gold coins have no shine.  
+  *Fix:* Finish IDs: linen on canvas only, oak on posts, sandstone on kerb, metal (0.9 / roughness 0.35) on coins, finial and shackles.  
+  *Code:* src/building-detail.js
+- **P2 · authenticity · effort L · gain 3.** It is a European campaign pavilion with a striped conical top. Mercenaries here would be Turkmen or Bedouin riders.  
+  *Fix:* Cheap version: recolour the wall band to a Turkmen tent band (red, madder, ivory) and add a felt panel over the crown. Full version: a trellis yurt, about 1.5 tiles across with a low domed felt roof, which keeps the round silhouette and is authentic to the steppe edge of Bukhara.
+- **P3 · animation · effort L · gain 3.** A tent should breathe. Only the pole banner has sway data; canvas, valance and door flaps stand still.  
+  *Fix:* Let the door flaps and valance ripple in gusts, tighten the guy ropes, and have mercenaries of the types on sale lounge outside when gold is sufficient.
+- **Done · P1 · geometry · effort S · gain 3.** The whole model is turned 11 degrees on its plot, so its plinth never lines up with neighbours or roads. The base itself is a clean near-square.  
+  *Fix:* Add yaw: -0.192 to SPECS.mercpost (src/render-assets.js:148), then judge the pulled-out corner. The sign was checked by calculation, not yet by a render.
+
+### 50. Chaikhana
+
+The scale fault is repaired: carpeted platforms, fountain, carved red columns and plane tree now fit the townsfolk. It is the liveliest place in the city, and the heaviest building beside it.
+
+Scores: silhouette 9, geometry 8, textures 8, materials 7, authenticity 7, consistency 6, performance 3 (average 6.9).  
+Triangles close / mid / far: 81,301 / 48,241 / 29,419 → 81,301 / 20,000 / 5,000. Textures on the GPU: 5.6 → 2.8 MB. Download: 3.1 MB.
+
+Keep: A working fountain, rugs with crisp patterns and a stocked tea counter; Red carved columns and carpeted platforms are right for Khiva and Bukhara; Reads as a meeting place at any distance.
+
+- **P1 · performance · effort M · gain 4.** 81,301 triangles close, 48,241 mid and 29,419 far: heavier than before and still the heaviest far mesh of the small buildings.  
+  *Fix:* Plant the plane tree as a grove tree with its own distance levels, drop tea sets, cushions and lantern strings from mid on, and bake a far part.
+- **P2 · geometry · effort M · gain 3.** The back is one long wall with four identical blind windows.  
+  *Fix:* Make it the service side: tannur oven with soot, wood stack, water jars and a door.
+- **P2 · textures · effort S · gain 2.** The coloured glass arch is a copy of a European rose window.  
+  *Fix:* Draw a local sash (orosi): small stars and hexagons in a wooden lattice.
+- **P2 · authenticity · effort S · gain 2.** The big brass samovar and served tea are later than the medieval setting.  
+  *Fix:* Keep the tea, which the rules need, but swap the samovar for a tinned copper cauldron on a clay hearth.
+- **P3 · animation · effort L · gain 5.** The platforms are empty although the house is full of guests in the rules.  
+  *Fix:* Seat 2 to 8 townspeople by guests served, with steam and a keeper carrying a tray.
+- **Done · P1 · consistency · effort S · gain 4.** Paving, kerbs and parapets are the lemon yellow of the older civic stone beside the warm new plaster.  
+  *Fix:* Quick win 4 (tested) turns it to warm sand; it improves this building visibly.
+
+### 51. Aqueduct
+
+Reads perfectly in the landscape as a row of arches and joins the city cleanly. Up close it is a stack of sharp boxes with stone pits printed on the glazed tiles.
+
+Scores: silhouette 8, geometry 5, textures 4, materials 4, authenticity 5, consistency 4, performance 8 (average 5.4).  
+Triangles close / mid / far: 960 / 300 / 300 → 960 / 400 / 150. Textures on the GPU: 0.0 → 0.0 MB. Download: 0.0 MB.
+
+Keep: Row of arches gives a strong line on the map and people can walk under it; Turns, branches, ends and links all handled by five parts; Under about 1,100 triangles per tile with a lighter far version; Water in the channel is a real animated surface when it flows.
+
+- **P1 · authenticity · effort M · gain 3.** Round arch, alternating cream and red wedge stones and a hanging blue keystone recall Cordoba or a Roman kit. Persian and Central Asian arches are pointed and built of thin brick.  
+  *Fix:* Replace the semicircle by a four-centred curve: springing 0.33, crown 0.70. Use 21 thin brick voussoirs in two close browns, keystone flush. Keep head clearance at 0.68, enough for a 0.45 tile walker.
+- **P2 · materials · effort S · gain 5.** Limestone pits and cracks are printed over everything, glazed tile included. Blue tile looks like painted concrete, and the fake block joints in the texture cross the real modelled joints.  
+  *Fix:* In masonryMaterial() fade the stone colour, cracks and relief by (1 - glaze) and use the tile finish there, with 0.03-tile joints and roughness 0.25. For the stone parts use a finish without printed joints.  
+  *In this codebase:* One shader edit. It also repairs the cistern, the street fittings and three landmarks, so count it once.  
+  *Code:* src/building-detail.js
+- **P2 · consistency · effort S · gain 3.** Continuous navy band with diamonds along every tile makes a utility line more ornate than the houses it serves, and repeats like wallpaper over ten or more arches.  
+  *Fix:* Plain brick parapet with lime-plastered channel as standard. Put the tile only on the ends, on corners and on every fourth pier.
+- **P2 · geometry · effort S · gain 3.** Pale see-through triangles lie on the ground between the piers where the line runs beside a dune, like broken glass. Similar pale wedges stand on the dune itself.  
+  *Fix:* Find the transparent layer by switching off dune, dust and light shaft passes one by one at this camera; then fade it by depth or end it at the dune foot.
+- **P2 · silhouette · effort S · gain 2.** The channel ends as a flat block in mid-air and the link into the cistern is a plain box.  
+  *Fix:* Give the end a spout 0.12 long with a small splash basin at the foot, and the link two corbels 0.06 deep under the box.
+- **P3 · geometry · effort M · gain 4.** Piers are ruler-straight boxes with razor edges and no visible courses or wear. Next to the hand-shaped hovels it looks like a prototype.  
+  *Fix:* Spend it on shapes that show in play: pier faces leaning in by 3 degrees, a wider foot, courses offset by 0.01 and 5% colour variation per pier. Bevel only the coping; a small bevel elsewhere is half a pixel at default zoom.  
+  *In this codebase:* P3, near level only, on coping and pier edges; keep the course offsets.
+- **P3 · readability · effort L · gain 4.** Pressure falls with distance but the line looks the same all along.  
+  *Fix:* Lower the visible water level in the channel with pressure, make leaks drip on damaged spans, with a wet patch and weeds below. Offer an underground qanat with a row of spoil-ring shafts as the desert variant: the region's true answer.
+- **Done · P1 · readability · effort S · gain 4.** A dry aqueduct still shows bright blue squares, one on each pier, so it looks half full. In the game this is the signal for whether water arrives.  
+  *Fix:* Make the pier top the same colour as the channel floor (0x76634e). Show blue only through the water planes. When dry add a cracked silt decal.  
+  *In this codebase:* src/architecture.js:60: block(blue, 0, .848, ...) to 0x76634e. The water planes at .913 still cover it when flowing (src/render-civic.js:68).
+
+### 52. Fishing Hut
 
 The best model of the twelve: hand-built, rich in true working detail and well married to the shore. It needs quieter roof texture, calmer colours and a lighter far mesh.
 
@@ -1619,7 +1586,7 @@ Keep: Boat, jetty, nets and drying fish give a silhouette no other building shar
 - **P3 · animation · effort L · gain 4.** Only the boat bobs and the smoke rises; the catch never changes.  
   *Fix:* Let the boat go out 1.5 tiles and return with the worker's cycle, and fill the drying rack from 0 to 12 fish with stored catch.
 
-### 54. Camel Yard
+### 53. Camel Yard
 
 New since the review began, and a good start: a tall guest room over an open stall, a wind tower with a blue cap, and a sand ring where the camels rest. It needs dirt, life at the back and a stronger sign of its trade when the camels are out.
 
@@ -1634,8 +1601,6 @@ Keep: The step from low shed to tall tower gives a clear outline; Saddle rugs, m
   *Fix:* Close the seam with a buttress, frame the holes, and lean poles, baskets and a fodder stack against it.
 - **P2 · textures · effort S · gain 3.** The resting ring is a hard-edged lemon disc that looks like a rug.  
   *Fix:* Fade its rim into the trodden earth over 0.15 tile, warm the sand and press kneeling hollows into it.
-- **P2 · consistency · effort S · gain 2.** Kerbs and gate caps are lemon yellow against warm clay and white lime.  
-  *Fix:* Quick win 4, or the new yard sandstone of the stockpile.
 - **P2 · geometry · effort S · gain 2.** The wind tower has plain dark slots, so at play distance it reads as a lantern or a shrine.  
   *Fix:* Give it deep vertical fins with projecting poles, and leave off the glazed dome.
 - **P2 · animation · effort S · gain 2.** Saddle cloths and rugs do not move.  
@@ -1643,8 +1608,10 @@ Keep: The step from low shed to tall tower gives a clear outline; Saddle rugs, m
   *Code:* src/render-assets.js
 - **P2 · performance · effort S · gain 2.** The far mesh keeps 9,964 of 23,043 triangles.  
   *Fix:* Export a far part of about 2,000 triangles.
+- **Done · P2 · consistency · effort S · gain 2.** Kerbs and gate caps are lemon yellow against warm clay and white lime.  
+  *Fix:* Quick win 4, or the new yard sandstone of the stockpile.
 
-### 55. Tannery
+### 54. Tannery
 
 Rebuilt in working clothes: six dye vats in a clay deck, hides on frames and under a wide awning, lamellar coats on stands. The bath-house tile is gone apart from a few bands.
 
@@ -1667,7 +1634,7 @@ Keep: The six coloured vats are a landmark from above; Every step from raw hide 
 - **P3 · textures · effort S · gain 1.** Tile bands on the vat deck and the cornice are neater than the trade deserves.  
   *Fix:* Break them: lose every fifth tile and let clay show.
 
-### 56. Granary
+### 55. Granary
 
 Rebuilt, and now it says 'food store' at a glance: a beehive clay silo beside a whitewashed house, with bread, dates, cheese and fish laid out in the yard.
 
@@ -1685,7 +1652,7 @@ Keep: The clay silo gives it a silhouette no other building has; Food in the yar
 - **P2 · materials · effort M · gain 2.** The food pieces still have one roughness each, unlike the goods of the stockpile.  
   *Fix:* Give bread, dates, cheese, fish and basket the same full material sets (tools/civic/gen_stock.py).
 
-### 57. Goat Farm
+### 56. Goat Farm
 
 Rebuilt as a proper smallholding: a thatched open shed with mangers, a whitewashed dairy with cheese and drying fruit on its roof, and living goats in the yard. The modern hay bales are gone.
 
@@ -1705,6 +1672,22 @@ Keep: Thatch in overlapping courses reads well at every distance; Cheese moulds,
 - **P3 · animation · effort M · gain 3.** Thatch, awning and cloth are still: the farm has no cloth regions.  
   *Fix:* Add a CLOTH entry for the awning and hanging cloths.  
   *Code:* src/render-assets.js
+
+### 57. Paved Road
+
+Rebuilt after the review: worn, irregular stone slabs with patches of small setts, sand in the joints and creeping over the edges. It looks the same at every zoom and finally lies in the desert instead of on it.
+
+Scores: silhouette 8, geometry 8, textures 9, materials 9, authenticity 8, consistency 8, performance 9 (average 8.4).  
+Triangles close / mid / far: 2 / 2 / 2 → 2 / 2 / 2. Textures on the GPU: 28.0 → 7.0 MB. Download: 1.43 MB.
+
+Keep: No two stretches look alike: the pattern repeats only after about 27 tiles; Sand covers the edge unevenly, and the middle is worn pale; Two triangles a tile instead of up to 560.
+
+- **P2 · consistency · effort S · gain 3.** The bridge ramp keeps its own cream stone, so the change of colour at the bridge is softer but still visible.  
+  *Fix:* Lay the same slabs over the ramp, so the change happens at the bridge posts.
+- **P2 · authenticity · effort M · gain 3.** Every street has the same paving, from the palace to the goat farm.  
+  *Fix:* Add two more grades from the same system: beaten earth edged with river stones, and brick in herringbone.
+- **P3 · readability · effort M · gain 3.** Porters walk faster on a connected road, but only slightly more sand marks a road that leads nowhere.  
+  *Fix:* Strengthen the difference: more sand on unused roads, a paler track on busy ones.
 
 ### 58. Stockpile
 
@@ -1731,6 +1714,6 @@ Keep: Goods are readable from play distance and match what is stored; Brick, bar
 - A separate checker compared 126 of the findings for the first 57 buildings with the pictures and the code: 117 were true, 7 partly true and 2 false. The false ones were removed and the partly true ones corrected. The other findings were not checked a second time.
 - The 14 quick wins were built and pictured in a copy of the game.
 
-**What is not certain.** Apart from the quick wins and the stockpile, no fix was tried. Historical remarks rest partly on general
+**What is not certain.** Apart from the quick wins, the road and the stockpile, no fix was tried. Historical remarks rest partly on general
 knowledge, not on sources looked up. Colours are relative, from rendered pictures. No frame rates were measured. The town-wide figures are
 calculated, and were made before the latest rebuilds. The smaller colour format was not tested for banding.
