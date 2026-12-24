@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { attribute, texture, int, dFdx, dFdy, cross, dot, normalize, select, float, normalView, positionView, max, mix, smoothstep } from 'three/tsl';
+import { attribute, texture, int, dFdx, dFdy, cross, dot, normalize, select, float, normalView, positionView, max, mix, smoothstep, vec3 } from 'three/tsl';
 import { materialSheet } from './material-sheets.js';
 
 // The great buildings (cathedral, university, barracks, tannery, armoury) share one set of repeating materials instead of a
@@ -69,7 +69,9 @@ export function civicDetail(){
 }
 
 const tile=attribute('_tile','vec4'),layer=int(tile.z.add(.5));
-export const civicPaint=()=>paint.sample(tile.xy).depth(layer).bias(-.35).rgb;
+// Pulls the lemon-coloured blocks, limestone and flags towards the ochre of the town.
+const grade=select(layer.equal(0),vec3(.86,.76,.94),select(layer.equal(5),vec3(.92,.77,.95),select(layer.equal(11),vec3(.80,.74,.98),vec3(1))));
+export const civicPaint=()=>paint.sample(tile.xy).depth(layer).bias(-.35).rgb.mul(grade);
 // 1 where the material has a roughness sheet: there the metal is bare only where it is not dulled by rust.
 export const civicFull=select(tile.z.greaterThan(civicLayers-civicPbr-.5),float(1),float(0));
 const grain=relief.sample(tile.xy).depth(layer.add(int(civicFull.mul(civicPbr)))).r,metal=select(tile.w.greaterThan(1.5),float(1),float(0));

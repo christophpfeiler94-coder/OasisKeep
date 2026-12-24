@@ -4,9 +4,10 @@ import { roofSnow, snowTint } from './render-snow.js';
 import { attribute, texture, positionGeometry, positionWorld, positionView, materialNormal,
   vec3, float, smoothstep, length, dFdx, dFdy, max, clamp, mix, uniform, dot, cross, normalize } from 'three/tsl';
 
+import { glossySky } from './render-reflections.js';
 import { finishes } from './surface-library.js';
 import { projectedFinish, surfaceCavity } from './render-surfaces.js';
-import { civicPaint, civicNormal, civicRoughness, civicMetal, civicFull } from './civic-materials.js';
+import { civicPaint, civicNormal, civicRoughness, civicMetal } from './civic-materials.js';
 
 export const surfaceQuality = uniform(1);
 export const dustAmount = uniform(.14);
@@ -18,8 +19,8 @@ const close = float(1).sub(smoothstep(.004, .022, footprint)).mul(surfaceQuality
 // The second layer is measured in world tiles and independent of atlas
 // resolution. Sway marks the cloth pieces, including flags and awnings.
 const surfaces=new Map();
-const wood=new Set(['blacksmith','woodcutter','siegeworks','spearmaker','quarry','stockpile','fletcher','well']);
-const stone=new Set(['market','hovel','dungeon','granary','stables','teafarm','chaikhana','chapel']);
+const wood=new Set(['blacksmith','woodcutter','siegeworks','spearmaker','stockpile','fletcher']);
+const stone=new Set(['market','hovel','dungeon','granary','stables','teafarm','chaikhana','chapel','quarry','well']);
 const adobe=new Set(['shahizinda','bazaar','kalyan','wheatfarm']);
 function surface(f){
   const type=f.building,key=type+(f.cloth?':cloth':'');
@@ -71,7 +72,8 @@ export function buildingColor(map,flags) {
 export function dressBuilding(mat) {
   mat.shadowSide = THREE.DoubleSide;
   if(mat.userData.tiled)return dressCivic(mat);
-  const rgb = texture(mat.map).rgb, glaze = ceramic(rgb);
+  const rgb = texture(mat.map).rgb, glaze = mat.userData.building==='mercpost' ? float(0) : mat.userData.cloth ?
+    ceramic(rgb).mul(attribute('_sway','vec4').x.lessThan(0).select(1,0)) : ceramic(rgb); // blue cloth is not glazed tile
   const swatch=surface(mat.userData),detail=swatch.sample;
   mat.normalNode = swatch.normal(close.mul(.51));
   const cap=roofSnow(detail.r,shelter);
@@ -92,10 +94,11 @@ function dressCivic(mat) {
   mat.normalNode=swatch.normal(close.mul(.22),civicNormal(own));
   const cap=roofSnow(detail.r,shelter);
   mat.roughnessNode=mix(clamp(mix(float(.82),civicRoughness,own).add(detail.a.sub(.7).mul(.3)).sub(rainAmount.mul(.22)),.2,.98),.82,cap);
-  mat.metalnessNode=civicMetal.mul(mix(float(.25),float(.85),civicFull)).mul(own).mul(cap.oneMinus());
+  mat.metalnessNode=civicMetal.mul(.85).mul(own).mul(cap.oneMinus());
   const {sky,bounce}=localLight();
   mat.emissiveNode=lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(rgb).mul(shelter));
   mat.aoNode=sky.mul(shelter).mul(foot.mul(.16).oneMinus());
+  mat.envNode=glossySky(); // metal needs something to mirror
 }
 export function masonryMaterial(baked=false) {
   const mat = new THREE.MeshStandardNodeMaterial({shadowSide:THREE.DoubleSide});

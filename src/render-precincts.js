@@ -26,8 +26,8 @@ export async function buildPrecinct(type,props,clock){
     const plant=props[kind];
     if(!plant?.grove)continue;
     const {geo,mid,lo,mat,refine,resolution,distant}=plant;
-    parts.push({node:kind,geo,mat:[mat,mat],pivot:new T.Vector3(x,y,z),yaw,size,
-      lods:[geo,mid,lo],refine,resolution,farMat:[distant,distant]});
+    parts.push({node:kind,geo:mid,mat:[mat,mat],pivot:new T.Vector3(x,y,z),yaw,size,
+      lods:[mid,mid,lo],refine,resolution,farMat:[distant,distant]});
   }
   return {...item,mat,farMat,lods:[geo,mid,lo],height,extent,platform:plan.platform||0,parts};
 }

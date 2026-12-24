@@ -774,7 +774,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     const conn = ORTH.filter(([dx, dy]) => connAt(state, b.x + dx, b.y + dy, b.owner));
     // towers, gatehouses and the keep stand inset in their footprint: run an extra half segment into them so no gap shows
     for (const [dx, dy] of conn) {
-      const nb = connAt(state, b.x + dx, b.y + dy, b.owner); if (!nb || nb.type === 'wall') continue;
+      const nb = connAt(state, b.x + dx, b.y + dy, b.owner); if (!nb || nb.type === 'wall' || nb.type === 'gatehouse') continue;
       if (nb.type === 'watchtower' || nb.type === 'bastion') { // round shaft / drum in the middle of its plot: angle the last run into it, not past its side
         const ox = cx + dx * 0.35, oz = cz + dy * 0.35, ux = nb.x + nb.w / 2 - ox, uz = nb.y + nb.h / 2 - oz, L = Math.hypot(ux, uz);
         const reach = Math.max(0.4, L - (nb.type === 'bastion' ? 0.85 : 0.3)), W = mWalls.half[MI(b.owner)]; // stop inside the shaft (0.52) / the drum (radius ~1.0-1.2 at wall height: its base flares out to 1.45)
@@ -840,8 +840,8 @@ export function createRenderer(canvas,forceWebGL=false) {
         for (const [dx, dy, yaw] of DIRS) { const open = pitchAt(state, b.x + dx, b.y + dy), I = open ? pk.arm : pk.bank; I.put(I.next(), b.x + 0.5, 0, b.y + 0.5, open ? yaw : yaw + Math.PI / 2, 1, 1, 1); }
       }
       else if (b.type === 'palisade') {
-        const cx = b.x + 0.5, cz = b.y + 0.5; palCore.put(palCore.next(), cx, 0, cz, hash(b.x, b.y) * 6, 1, 1, 1);
-        for (const [dx, dy, yaw] of DIRS) if (connAt(state, b.x + dx, b.y + dy, b.owner)) palArm.put(palArm.next(), cx, 0, cz, yaw, 1, 1, 1);
+        const cx = b.x + 0.5, cz = b.y + 0.5; palCore.put(palCore.next(), cx, 0, cz, hash(b.x, b.y) * 6, 1, .74, 1);
+        for (const [dx, dy, yaw] of DIRS) if (connAt(state, b.x + dx, b.y + dy, b.owner)) palArm.put(palArm.next(), cx, 0, cz, yaw, 1, .74, 1);
       } else if (b.type === 'wall' && mWalls) putWall(state, b);
       else if (b.type === 'wall') {
         const c = _wc[b.owner] || _wc[0], k = 0.9 + hash(b.x, b.y) * 0.14, cx = b.x + 0.5, cz = b.y + 0.5;
@@ -1025,7 +1025,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     const glint = smoothstep(0.9, 1.0, flow.mul(flow2));
     const ex = mod(m, 2.0), wx = mod(floor(m.div(2.0)), 2.0), ez = mod(floor(m.div(4.0)), 2.0), wz = mod(floor(m.div(8.0)), 2.0);
     const side = (open, v) => select(open.lessThan(0.5), smoothstep(0.2, 0.5, v).oneMinus(), float(1)); // open sides fade out toward the bank
-    return smoothstep(0.6, 1.0, flow).mul(0.1).add(glint.mul(0.25)).mul(side(ex, off.x)).mul(side(wx, off.x.negate())).mul(side(ez, off.y)).mul(side(wz, off.y.negate()));
+    return smoothstep(0.6, 1.0, flow).mul(0.1).add(glint.mul(0.06)).mul(side(ex, off.x)).mul(side(wx, off.x.negate())).mul(side(ez, off.y)).mul(side(wz, off.y.negate()));
   })();
   const canalWaterGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); // unit quad, one per tile
   canalI.water = new Inst(scene, canalWaterGeo, canalWaterMat, 1024, { order: 2 });

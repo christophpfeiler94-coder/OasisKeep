@@ -57,7 +57,7 @@ export function pier(lo = false) {
     block(0xcf9969, 0, .078, 0, .26, .67, .33),
     block(limestone, 0, .296, 0, .31, .035, .36),
     block(plaster, 0, .748, 0, .37, .1, .41),
-    block(blue, 0, .848, 0, .31, .022, .31)
+    block(0x76634e, 0, .848, 0, .31, .022, .31)
   ];
   if (!lo) {
     for (let i = 0; i < 6; i++) p.push(block(stone(i), 0, .079 + .109 * i, 0, .265, .104, .337));

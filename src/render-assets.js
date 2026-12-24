@@ -89,7 +89,7 @@ const SPECS = {
   tower:     { file: 'tower',     fit: 1.75, platform: 0.6 },
   // Meshy watchtower (Chris): slim sandstone shaft with a roofed balcony; platform = balcony floor as a fraction of the height
   watchtower: { file: 'watchtower', fit: 1.6, platform: 0.765 }, // ~5.9 tiles tall: about 1.5x the Tower (3.9)
-  wall:      { file: 'wall',      length: 1.02, ym: 2.0, zm: 2.1 },
+  wall:      { file: 'wall',      length: 1.05, ym: 1.94, zm: 2.04 },
   gatehouse: { file: 'gatehouse', length: 1.6,  ym: 1.95, zm: 2.0 },
   // Meshy round bastion and great gatehouse (Chris), 3x3 plots. platform = the bastion's roof deck as a fraction of its height
   bastion:   { file: 'bastion',   fit: 2.9, platform: 0.62 },
@@ -151,7 +151,7 @@ const SPECS = {
   fletcher:   { file: 'fletcher', fit: 1.96 },
   spearmaker: { file: 'spearmaker', fit: 1.96 },
   blacksmith: { file: 'blacksmith', fit: 1.96, smoke: [[0.103, 0.85, -0.28, 'smoke']] },
-  mercpost:   { file: 'mercpost', fit: 1.96 },
+  mercpost:   { file: 'mercpost', fit: 1.96, yaw: -0.192 },
   stairs:     { file: 'stairs',     fit: 0.98, top: 1.0, yaw: -Math.PI / 2 }, // Tripo steps rise toward -Z; turned to rise toward +X like the gray-box
 };
 
