@@ -16,6 +16,7 @@ const glyphs={
   place:'M3 12l6 6L21 5',
   remove:'M4 7h16M9 4h6m-9 3 1 14h10l1-14m-8 4v6m4-6v6',
   follow:'M5 12a7 7 0 1 1 14 0 7 7 0 1 1-14 0zM12 2v6m0 8v6M2 12h6m8 0h6',
+  heel:'M8 4a2 2 0 1 0 .1 0zM5 11h6v5H5zm1 5v4m4-4v4M14 13h7m-3-3 3 3-3 3',
   flag:'M5 21V4q4-3 8 0t7 0v9q-4 3-7 0t-8 0',
   signal:'M12 20l5-8a6 6 0 1 0-10 0zM10 9a2 2 0 1 0 4 0 2 2 0 1 0-4 0z',
   hide:'M5 9l7 7 7-7',show:'M5 15l7-7 7 7'
@@ -59,7 +60,8 @@ export function touchOrders(app,canvas,controls){
       else app.ui.toast('You have no soldiers yet.','info');
     }else if(action==='clear')app.select(null,0);
     else if(action==='queue')queuedSelection=queueing()?null:app.sel.units;
-    else if(action==='follow')controls.follow();
+    else if(action==='follow')controls.aimFollow();
+    else if(action==='camera'){controls.follow();if(mode==='follow')app.setMode({kind:'select'});}
     else if(action==='rotate'&&mode==='build')controls.rotate();
     else if(action==='place'&&mode==='build')controls.place();
     else if(action==='remove'&&mode==='demolish'){
@@ -116,6 +118,7 @@ export function touchOrders(app,canvas,controls){
       button('remove','Remove','remove',null,!demo);
       cancel('Done');
     }else if(mode==='amove')cancel('Cancel attack');
+    else if(mode==='follow'){button('camera','Camera','follow',controls.following());cancel();}
     else if(tool==='signals'){
       for(const type of signals)button(type,type[0].toUpperCase()+type.slice(1),'signal');
       cancel();
@@ -125,7 +128,8 @@ export function touchOrders(app,canvas,controls){
       if(command){
         button('line','Line');
         button('queue','Queue','queue',queueing());
-        button('follow','Follow','follow',controls.following());
+        button('follow','Follow','heel');
+        if(controls.following())button('camera','Camera','follow',true);
       }else if(!selected)button('army','Army');
       if(canAim)button('aim','Aim','follow');
       else if(canRally)button('rally','Rally','flag');
@@ -160,6 +164,7 @@ export function touchOrders(app,canvas,controls){
     if(mode==='build')controls.site(p,p);
     else if(mode==='demolish')previewRemoval(R.pickBuilding(s,p.x,p.y));
     else if(mode==='amove')controls.attack(p.x,p.y);
+    else if(mode==='follow')controls.followAt(p.x,p.y);
     else if(mode==='aim'||mode==='rally'){
       controls.order(e);choose('');
     }else if(signals.includes(mode)){

@@ -40,6 +40,7 @@ const RUN = {
   sap(s, l, mode) { return siege.setSapper(s, mine(s, l), mode); },
   defend(s, id, action) { return siege.defensiveOrder(s, house(s, id), action); },
   supply(s, ids) { if (Array.isArray(ids)) return siege.supplySelected(s, ids.slice(0, 2048)); },
+  follow(s, l, id) { return mil.orderFollow(s, mine(s, l), id); },
   horn(s, l) { return mil.soundHorn(s, mine(s, l)); },
   stop(s, l) { mil.stopUnits(s, mine(s, l)); },
   stance(s, l, k) { if (has(mil.STANCES, k)) mil.setStance(s, mine(s, l), k); },
@@ -114,6 +115,7 @@ export function queueOrder(s,ids,cmd) {
 export const cancelQueue = (s, ids) => go(s,['unqueue',pack(ids)],undefined,()=>dropOrders(s,ids));
 export const orderAttack = (s, ids, t) => go(s,['attack', pack(ids), t], { sent: ids.length, cannot: [] }, () => mil.orderAttack(s, ids, t));
 export const orderBoard = (s, ids, t) => go(s,['board', pack(ids), t], OK, () => mil.orderBoard(s, ids, t));
+export const orderFollow = (s, ids, t) => go(s,['follow', pack(ids), t], OK, () => mil.orderFollow(s, ids, t));
 export const setSapper = (s, ids, mode) => go(s,['sap', pack(ids), mode], OK, () => siege.setSapper(s, ids, mode));
 export const defend = (s, id, action) => go(s,['defend', id, action], OK, () => siege.defensiveOrder(s, house(s, id), action));
 export const supply = (s, ids) => go(s,['supply', ids], OK, () => siege.supplySelected(s, ids));

@@ -69,6 +69,9 @@ try{
   assert.ok(formed.orders.at(-1).at(-1).width>3);
   assert.equal(formed.orders.length,3);
   await use('follow');
+  assert.equal((await state()).mode,'follow');
+  await use('camera');
+  assert.equal((await state()).mode,'select');
   assert.equal(await page.evaluate(()=>app.input.following),true);
   await drag([570,325],[483,280]);
   assert.equal(await page.evaluate(()=>app.input.following),false);
@@ -184,7 +187,7 @@ try{
   await page.mouse.move(473,212);await page.mouse.down({button:'right'});
   await page.mouse.move(630,210,{steps:5});await page.mouse.up({button:'right'});
   await page.keyboard.press('g');await page.keyboard.up('Shift');
-  await page.mouse.click(708,296);
+  await page.mouse.click(708,296,{button:'right'});
   const desktop=await state();
   assert.deepEqual(desktop.orders.slice(-3).map(o=>[o[0],o[2]?.[0]]),
     [['queue','move'],['queue','move'],['queue','amove']]);

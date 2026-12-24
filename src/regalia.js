@@ -1,62 +1,94 @@
 import * as T from 'three';
 import { merge } from './render-models.js';
-import { block,round,face,turn,diamond } from './architecture.js';
+import { block,round,turn,diamond } from './architecture.js';
 import { windForce } from './light-field.js';
 import { LORD_COLORS, PLAYER } from './defs.js';
 import { standardId } from './campaign.js';
 import { campaignStandard } from './standard-art.js';
 import { silk } from './silk.js';
 import { HOUSES } from './civilizations.js';
+import { builder,feather,insigniaMaterial,insigniaReady,loadInsignia,looks } from './insignia.js';
+import { helmetProfile } from './helmet-fit.js';
+import { turbans,wound,outline,seamAt,PILE } from './turban.js';
 
 const pi=Math.PI;
-const gold=0xf5bd50,ivory=0xffe6bc,ruby=0x932e22,
+const gold=0xf5bd50,ivory=0xffe6bc,
   jade=0x155345,felt=0x48322e,lapis=0x174177,cyan=0x0faac5;
-const tie=(c,x,y,z,r,w,tilt=0)=>({c,g:new T.TorusGeometry(r,w,7,24),
-  p:[x,y,z],r:[pi/2+tilt*.46,tilt,0],s:[1.07,.975,.95]});
-function crest(id){
-  // The soldiers face +X. The origin follows the interpolated helmet crown.
-  const p=[];
-  if(id==='samanid'){
-    p.push(tie(ruby,0,-.029,0,.043,.009,-.071),
-      tie(gold,0,-.017,0,.041,.004),round(gold,0,-.018,0,.02,.031,10,.012));
-    const feather=[[-.004,-.003],[.003,.022],[-.008,.042],[-.039,.061],
-      [-.067,.061],[-.096,.044],[-.113,.011],[-.095,.019],
-      [-.098,.013],[-.077,.026],[-.068,.022],[-.039,.037],[-.018,.031]];
-    p.push(face(ruby,feather,0,.015,.003));
-    for(const z of [-.012,.012])p.push(face(gold,[[-.007,.014],[-.021,.038],[-.051,.045],[-.019,.032]],z,.003));
-  }else if(id==='seljuk'){
-    p.push(round(jade,0,-.03,0,.048,.072,16,.006),
-      tie(felt,0,-.024,0,.046,.01,-.11),tie(0x9e7547,0,-.019,0,.047,.005,.14),tie(ivory,0,-.012,0,.043,.005,-.05),
-      tie(gold,0,-.001,0,.024,.004),round(gold,0,.035,0,.013,.024,8,.004));
-    for(const z of [-.042,.042])p.push(face(felt,[[-.035,-.019],[.017,-.015],[-.017,-.067],[-.04,-.063]],z,.008));
-  }else{
-    p.push(tie(0x162e4b,0,-.025,0,.044,.008,.09),tie(0x10768c,0,-.014,0,.042,.007,.19),
-      tie(0xd6c6a9,0,-.009,0,.038,.006,-.14),tie(lapis,0,-.005,0,.033,.007,-.15),
-      ...turn([diamond(gold,0,-.017,0,.019,.009),diamond(cyan,0,-.017,.006,.009,.006)],.051,0,pi/2));
-    p.push(face(cyan,[[-.037,-.009],[-.053,-.024],[-.083,-.113],[-.052,-.095]],-.019,.023));
+// The dynasties' own troops wear their people's headgear over the helmet, wound and fitted to its measured shape. Cloth, fleece
+// and gilding use the equipment's photographed materials. He faces +X; the origin follows the helmet's crown.
+const TAU=2*pi;
+const quilted=fit=>{ // the Turkmen cap: a soft felt crown above the fleece, wherever it stands out further than the steel
+  const crown=d=>d>=.05?.043:.043*Math.sqrt(Math.max(0,1-(1-d/.05)**2.4));
+  return {neck:.0015,radius:(a,d)=>Math.max(fit.radius(a,d)+.001,crown(d)*(.965+.05*Math.abs(Math.cos(3*a))))};
+};
+// A wound turban: the mesh follows its outline and the pile of its cloths, the picture and relief bring every pleat.
+const outside=(turban,fit,a,q,pile)=>{
+  const {depth,out,lean}=outline(turban,a,q),r=fit.radius(-a,depth)+out+lean[0]*pile-.001;
+  return [r*Math.cos(a),-depth+lean[1]*pile,-r*Math.sin(a)];
+};
+function windTurban(b,fit,house){
+  const turban=turbans[house],look=looks.turban(Object.keys(turbans).indexOf(house)),rows=18,cols=54;
+  const p=new T.Vector3(),q=new T.Vector3(),o=new T.Vector3(),at=(v,a,t)=>v.fromArray(outside(turban,fit,a,t,PILE*.6));
+  b.weave(rows,cols,look,(j,i)=>{
+    const u=i/cols,a=seamAt(u),t=j/rows,k=Math.max(.02,Math.min(.98,t));
+    at(o,a,k-.02);at(p,a,k+.02).sub(o);at(o,a-.06,k);at(q,a+.06,k).sub(o);
+    const n=p.cross(q).normalize();if(n.x*Math.cos(a)-n.z*Math.sin(a)<0)n.negate(); // the outline alone: the folds are in the relief
+    return [outside(turban,fit,a,t,wound(turban,a,t).h*PILE),u,t,1,[n.x,n.y,n.z]];
+  });
+}
+const looseEnd=(f,hex,z,lean,depth,len)=>f.weave(9,6,looks.end(hex),(j,i)=>{ // the end of the cloth, gathered under the turban, falls down the neck
+  const t=j/9,s=i/3-1,w=.0085+.0125*Math.min(1,t*1.5),fold=.0026*Math.cos(s*7+t*1.4)*(1-.35*t);
+  return [[-lean-.013*Math.sin(t*2.2)+fold,-depth-len*t,z+s*w+.005*Math.sin(t*3)],i/6,t,.45+.55*Math.min(1,t*2.5),[-.93,.3,s*.22]];
+});
+const brooch=(b,x,depth)=>{
+  b.stud(x,-depth,0,.0088,looks.gilt);b.stud(x+.0045,-depth,0,.0046,looks.turquoise);
+  for(const y of [-1,1])b.stud(x-.001,-depth+y*.0085,0,.0026,looks.gilt);
+  return x;
+};
+export function headgear(house,fit){
+  const b=builder(),f=builder();
+  if(house==='seljuk'){                                      // black karakul fleece around a quilted green felt crown
+    const hat=quilted(fit),rows=8,per=5;
+    b.weave(rows,6*per,looks.felt,(j,i)=>{                   // six gores, two to a picture, that meet where the quilting draws in
+      const a=(i/per+.5)*TAU/6,g=Math.min(5,Math.floor(i/per)),s=i/per-g,half=g%2?.455+.545*s:.455*s,d=.053*(j/rows);
+      const r=hat.radius(-a,d)+.0012;
+      return [[j?r*Math.cos(a):0,-d+.001,j?-r*Math.sin(a):0],(g>>1)%2?1-half:half,.04+.92*j/rows];
+    });
+    b.wrap(hat,{depth:.055,half:.0165,thick:.0125,tilt:.002,toward:pi,look:looks.fleece,around:2,n:34,m:8,lift:0});
+    return {solid:b.done(),hair:null};
   }
-  return merge(p);
+  // a crimson silk turban with a gold border and a hawk's feather; or, from Samarkand, indigo and undyed cotton wound together
+  const samanid=house==='samanid',q=samanid?.44:.5,[x,y]=outside(turbans[house],fit,0,q,PILE);
+  windTurban(b,fit,house);
+  brooch(b,x+.0005,-y);
+  looseEnd(f,samanid?0x7a2a23:0xc4b592,samanid?.006:-.008,fit.radius(pi,.058)+.013,.052,samanid?.07:.084);
+  if(samanid)feather(f,[x-.003,y+.004,0],[x-.052,y+.082,.004],[.012,.03],.013,0x7d5a3e);
+  return {solid:b.done(),hair:f.done()};
 }
 export function crests(scene,Inst){
-  const batches=new Map();
-  const mat=new T.MeshStandardMaterial({vertexColors:true,metalness:.18,roughness:.52});
-  const fit=new T.Matrix4(),size=new T.Vector3();
-  function put(house,frame){
-    if(!house || !HOUSES[house]?.kind)return;
-    if(!batches.has(house))batches.set(house,new Inst(scene,crest(house),mat,16,{cast:true,receive:true}));
-    const b=batches.get(house);
-    const scale=house==='seljuk'?.88:house==='samanid'?.81:.86;
-    fit.copy(frame).scale(size.setScalar(scale));
-    // Seat the bottom braid around the lowest edge of the metal cap.
-    const inset=house==='seljuk'?.029:house==='samanid'?.018:.014;
-    const m=fit.elements;
-    for(let i=0;i<3;i++)m[12+i]-=m[4+i]*inset;
-    const index=b.next();
-    fit.toArray(b.M,16*index);
+  const batches=new Set(),byHelmet=new WeakMap();
+  function wear(house,model){
+    let own=byHelmet.get(model);if(!own)byHelmet.set(model,own={});
+    if(!own[house]){
+      const fit=helmetProfile(model),{solid,hair}=headgear(house,fit),pieces=[new Inst(scene,solid,insigniaMaterial({cloth:true}),16,{cast:true,receive:true})];
+      if(hair)pieces.push(new Inst(scene,hair,insigniaMaterial({hair:true}),16,{cast:true,receive:true}));
+      for(const b of pieces)batches.add(b);
+      own[house]={house,fit:house==='seljuk'?quilted(fit):fit,pieces};
+    }
+    return own[house];
   }
-  return {put,begin(){for(const b of batches.values())b.begin();},
-    end(){for(const b of batches.values())b.end();},
-    get meshes(){return [...batches.values()].map(b=>b.mesh);}};
+  return {
+    // returns what the soldier now wears, for the mark of experience on top of it
+    put(house,frame,model){
+      if(!house || !HOUSES[house]?.kind)return null;
+      if(!insigniaReady()){loadInsignia();return null;}
+      const hat=wear(house,model);
+      for(const b of hat.pieces)frame.toArray(b.M,16*b.next());
+      return hat;
+    },
+    begin(){for(const b of batches)b.begin();},
+    end(){for(const b of batches)b.end();},
+    get meshes(){return [...batches].map(b=>b.mesh);}};
 }
 
 // Scaled, repeated fittings at plot corners use the same material and

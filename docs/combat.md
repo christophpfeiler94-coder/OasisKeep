@@ -21,3 +21,10 @@ Click any unit, yours or an enemy's, to see its stat card: health, damage with i
 Spearmen do 2.5 times the damage to riders and 3 times to war elephants, halberdiers 2.5 and 5 times, Immortals 2 and 2.5 times.
 
 Damage to buildings keeps its own fixed values. Battles saved or recorded before these rules are played on with the old ones (`state.roster` below 4). Dice come from the battle's own seeded generator, so replays and online matches agree on every roll.
+
+## Following
+
+**Follow** (C), then a right-click on one of your units or an ally's, sends the selected soldiers after it. They march in ranks
+behind it at its pace, catch up when they fall behind, fight what their stance allows around their place in the ranks and then
+return to it. Any other order ends it, and so does the death of the leader: they hold where they stand. Two units never follow
+each other in a ring; the one you point at takes the lead. The order is `orderFollow` in `src/military.js`.

@@ -494,6 +494,15 @@ stubble, and tea hedges that lose their light new leaf when picked. `tools/make-
 for this game with ElevenLabs (Nano Banana) into `assets/materials/crops.webp`, with every smaller size kept as full as the first
 so that a distant field does not thin out. A coarser tile takes over far away.
 
+## Helmets, plumes and turbans
+
+`src/helmet-fit.js` measures each soldier's own helmet, and `src/insignia.js` beats the gilded caps of the three ranks to that
+shape. The dynasties' headgear in `src/regalia.js` is cloth: `src/turban.js` says how the windings cross, and both the mesh and
+the picture come from those numbers. `tools/bake-insignia.mjs` presses two photographed sheets in `tools/sources` (generated for
+this game with ElevenLabs) into colour, normal, roughness and occlusion, in `assets/materials/insignia*.webp`. Dyes are set in
+`src/turban.js`; run the tool again after changing them. `VIEWS=ranks,houses,housesnear node tools/shot-units.mjs swordsman archer
+horsearcher` photographs the result.
+
 ## The archer's back
 
 The archer's model carried a second bow welded to his back. `tools/archer-back.mjs` takes it out of every pose and closes the

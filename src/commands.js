@@ -48,7 +48,7 @@ export function validOrder(cmd){
     case 'amove':return n===4&&packed(a)&&xy(b,c);
     case 'queue':return n===3&&packed(a)&&a.length>0&&validWaypoint(b);
     case 'unqueue':return n===2&&packed(a);
-    case 'attack':case 'board':return n===3&&packed(a)&&id(b);
+    case 'attack':case 'board':case 'follow':return n===3&&packed(a)&&id(b);
     case 'sap':case 'stance':case 'form':return n===3&&packed(a)&&token(b);
     case 'pack':return n===3&&packed(a)&&(b===1||b===0);
     case 'horn':case 'stop':case 'disband':case 'unload':return n===2&&packed(a);

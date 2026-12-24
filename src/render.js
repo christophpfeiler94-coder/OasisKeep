@@ -1448,8 +1448,8 @@ export function createRenderer(canvas,forceWebGL=false) {
     // The load stays level even as the porter turns and nods. Follow the
     // animated crown, including stride, lean, idle breathing and fallback poses.
     if(burden)burden.setFromMatrixPosition(helmet);
-    if(regiment)regalia.put(regiment,helmet);
-    if(level)ranks.put(level,own,helmet,regiment?.012:Math.min(0,.022-ca.taper),.05*Math.sin(clock*2.6+x*1.7+z));
+    const hat=regiment?regalia.put(regiment,helmet,ref):null;
+    if(level)ranks.put(level,own,helmet,ref,hat,.05*Math.sin(clock*2.6+x*1.7+z));
   }
   function rememberFall(e) {
     const def = UNITS[e.kind];
