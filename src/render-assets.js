@@ -110,7 +110,7 @@ const SPECS = {
   // upgraded (research.js moveCampfireForArk)
   arkkeep:   { file: 'citadel',   fit: 7.13, platform: 0.595, origin: true, walk: 24.6, gate: 12.5, standard: [-3.0, 39.67, 29.0], lamps: [[-5.3, 47.5], [5.3, 47.5]] }, // on the 7x7 plot it takes when upgraded
   observatory: { file: 'observatory', fit: 3.92 }, // Original fallback for the purpose-built observatory
-  kalyan:    { file: 'kalyan',    fit: 5.88 }, // Kalyan Minaret, Bukhara (Tripo)
+  kalyan:    { file: 'kalyan',    fit: 5.88, cloth: CLOTH.kalyan }, // Kalyan Minaret, Bukhara (Tripo)
   madrasa:   { file: 'madrasa',   fit: 7.84 }, // Mir-i-Arab Madrasa, Bukhara (Tripo)
   // Both built and baked in code (tools/civic/) from the observatory's own stone and tile, 10 units a tile.
   cathedral: { file: 'cathedral', fit: 5.88, origin: true, parts: [{ node: 'bellL', pivot: [-12, 28.5, 8.9], axis: [1, 0, 0], motion: 'ring', amp: 0.42, speed: 2.7 }, { node: 'bellR', pivot: [12, 28.5, 8.9], axis: [1, 0, 0], motion: 'ring', amp: 0.42, speed: 2.45 }] },
@@ -136,14 +136,14 @@ const SPECS = {
   // parts: moving pieces cut out by tools/split-parts.mjs (see PIPELINE.md). pivot/axis are in the GLB's world space.
   // motion: spin (turns while staffed) · swing/ring (bell) · sway (hanging things) · bob (boat on water) · slide (cart on rails)
   mill:       { file: 'mill', fit: 1.96, parts: [{ node: 'sails', pivot: [0.0092, 0.6601, 0.1654], axis: [-0.1723, 0.0747, 0.9822], motion: 'spin', speed: 1.2 }] },
-  bakery:     { file: 'bakery', fit: 1.96, smoke: [[0.29, 0.88, -0.238, 'smoke']] },
+  bakery:     { file: 'bakery', fit: 1.96, smoke: [[0.3035, 0.75, -0.2195, 'smoke']] },
   chapel:     { file: 'chapel', fit: 1.96, parts: [{ node: 'bell', pivot: [0.307, 0.785, 0.022], axis: [1, 0, 0], motion: 'ring', amp: 0.5, speed: 3.2 }, { node: 'lanternL', pivot: [-0.12, 0.45, 0.105], axis: [1, 0, 0], motion: 'sway', amp: 0.1, speed: 1.6 }, { node: 'lanternR', pivot: [0.19, 0.45, 0.115], axis: [1, 0, 0], motion: 'sway', amp: 0.1, speed: 1.45 }] },
   bathhouse:  { file: 'bathhouse', fit: 1.96, smoke: [[-0.153, 0.78, -0.055, 'steam'], [0.163, 0.715, -0.098, 'steam']] },
   market:     { file: 'market', fit: 1.96 },
   garden:     { file: 'garden', fit: 1.96 }, // charbagh courtyard (Tripo, Chris)
   dungeon:    { file: 'dungeon', fit: 1.96 }, // gaol with a barred pit and a hanging cage (Tripo, from the ChatGPT concept)
-  pitch:      { file: 'pitch', fit: 1.0 }, // one straight, mirrored trench tile along X (Tripo); render.js pitchKit cuts it into sectors so runs, corners and ends join up
-  killingpit: { file: 'killingpit', fit: 0.98 }, // stakes under a thatch mat (Tripo); its floor is lifted to ground level so the stakes show
+  pitch:      { file: 'pitch', fit: 1.0, sunk: true }, // one straight, mirrored trench tile along X (Tripo); render.js pitchKit cuts it into sectors so runs, corners and ends join up
+  killingpit: { file: 'killingpit', fit: 0.98, sunk: true }, // stakes under a thatch mat (Tripo, tools/repair)
   well:       { file: 'well', fit: 0.98 }, // Meshy well (Chris, from the wiki concept): tiled roof on posts over a stone shaft, 1x1
   // Built and baked in code like the university (tools/civic/): a brick caserne with an iwan gate, drill yard and watch turret; the tanner's yard
   barracks:   { file: 'barracks', fit: 2.94, origin: true, cloth: CLOTH.barracks },
@@ -438,7 +438,8 @@ async function prepare(type, gltf) {
   if (spec.cloth && !geo.attributes._sway) geo.setAttribute('_sway', new THREE.BufferAttribute(swayRegions(geo.attributes.position.array, spec.cloth), 4));
   if (spec.yaw) geo.rotateY(spec.yaw);
   geo.computeBoundingBox();
-  const bb = geo.boundingBox, size = bb.getSize(new THREE.Vector3()), ctr = bb.getCenter(new THREE.Vector3()), minY = bb.min.y; // bb is updated in place below
+  const bb = geo.boundingBox, size = bb.getSize(new THREE.Vector3()), ctr = bb.getCenter(new THREE.Vector3()); let minY = bb.min.y; // bb is updated in place below
+  if (spec.sunk) minY = bb.min.y = 0; // reaches below the ground, which is open there (render-ground.js)
   if (spec.origin) { ctr.x = 0; ctr.z = 0; } // keep the model's own ground origin as the plot centre
   geo.translate(-ctr.x, -bb.min.y, -ctr.z);
   let sx, sy, sz;

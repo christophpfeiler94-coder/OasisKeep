@@ -468,3 +468,14 @@ so that a distant field does not thin out. A coarser tile takes over far away.
 
 The archer's model carried a second bow welded to his back. `tools/archer-back.mjs` takes it out of every pose and closes the
 three holes with the cloth around them.
+
+## Repairs to finished models
+
+`tools/repair` mends a packed model without making it again. `glb.mjs unpack` writes its arrays and paint, `repair.py` changes
+them (it looks at the model straight from one side, cuts, adds and repaints there), `glb.mjs pack` puts them back. The recipes
+for the bakery, minaret, pitch trench, spearmaker, killing pit and fletcher are in `repair.py`; each starts from the model as it
+was before the repair (commit `d325f52`), so do not run one on its own result.
+
+The trench and the killing pit reach below the ground (`sunk` in `render-assets.js`). `render-ground.js` keeps the shape of the
+opening in the blue channel of the footprint atlas, and the ground and the dune sand are left out there. Whoever walks in a
+trench stands .12 below the ground.

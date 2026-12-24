@@ -332,6 +332,7 @@ export function createTerrain(scene) {
   soilMat.roughnessNode=soil.b.mul(.6).add(.22);
   soilMat.aoNode=soil.a;
 
+  footprint.pierce([mat,suv],[plain,suv],[duneFull,suv],[dunePlain,suv]); // the foot of a dune runs on just below what is built there
   const geo = new THREE.PlaneGeometry(MAP_W, MAP_H, 16, 16); geo.rotateX(-Math.PI / 2); geo.translate(MAP_W / 2, 0, MAP_H / 2);
   const ground = new THREE.Mesh(geo, mat); ground.receiveShadow = true; scene.add(ground);
 

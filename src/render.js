@@ -13,6 +13,7 @@ import { meadow } from './meadow.js';
 import { impactRig, hitStop, reducedMotion } from './feedback.js';
 import { fitPart } from './precincts.js';
 import { loadSurfaces } from './render-surfaces.js';
+import { opening } from './render-ground.js';
 import { loadRoad } from './render-road.js';
 import { loadInlay } from './render-workshop.js';
 import { bridgeLevel,span,approach } from './crossing.js';
@@ -1355,11 +1356,14 @@ export function createRenderer(canvas,forceWebGL=false) {
     if(bridgeI?.mid)return bridgeLevel(d/g.s)*g.s;
     return d <= g.half ? g.deck : d < g.half + g.ramp ? g.deck * (1 - (d - g.half) / g.ramp * 0.65) : 0;
   }
+  // Who steps into a trench stands in the pitch, not on the air above it.
+  const wadeH = (state, x, y) => pitchI && opening('pitch', (dx, dy) => pitchAt(state, (x | 0) + dx, (y | 0) + dy), x - (x | 0), y - (y | 0)) > .02 ? -.12 : 0;
   function standH(state, x, y) { // height a soldier stands at: tower top, wall-walk, or partway up the stairs
     const tx = x | 0, ty = y | 0; if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return 0;
     const id = state.map.occ[ty * MAP_W + tx]; if (!id) return bridgeHAt(x, y);
     const b = state.buildings.get(id); if (!b) return 0;
     if (b.type === 'road') return .026;
+    if (b.type === 'pitch') return wadeH(state, x, y);
     if (b.type === 'tower') return towerTop;
     if (b.type === 'watchtower') return watchTop;
     if (b.type === 'bastion') return bastionTop;
@@ -1372,10 +1376,10 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     return 0;
   }
-  function unitH(state, u) { const h = unitH0(state, u); return h > 0.001 ? h : duneH(u.x, u.y); } // on the ground: over any dune
+  function unitH(state, u) { const h = unitH0(state, u); return Math.abs(h) > 0.001 ? h : duneH(u.x, u.y); } // on the ground: over any dune
   function unitH0(state, u) { // military marks garrisoned units with u.tw = tower id
     if (u.tw) { const b = state.buildings.get(u.tw); if (b) return b.type === 'watchtower' ? watchTop : b.type === 'bastion' ? bastionTop : b.type === 'keep' ? (b.ark ? arkTop : keepTop) : towerTop; }
-    if (u.kind === 'peasant') { if (u.floorH) return u.floorH; const b = state.buildings.get(state.map.occ[(u.y | 0) * MAP_W + (u.x | 0)]); return b?.type === 'road' ? .026 : b && !(b.type === 'canal' && b.bridge) ? 0 : bridgeHAt(u.x, u.y); } // a workshop floor or jetty, or a bridge and its ramps
+    if (u.kind === 'peasant') { if (u.floorH) return u.floorH; const b = state.buildings.get(state.map.occ[(u.y | 0) * MAP_W + (u.x | 0)]); return b?.type === 'road' ? .026 : b?.type === 'pitch' ? wadeH(state, u.x, u.y) : b && !(b.type === 'canal' && b.bridge) ? 0 : bridgeHAt(u.x, u.y); } // a workshop floor or jetty, or a bridge and its ramps
     return UNITS[u.kind] && UNITS[u.kind].siege ? 0 : standH(state, u.x, u.y);
   }
   // ---------- campfire ----------
@@ -1517,7 +1521,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const gait = pushing || um?.gaits?.[cart ? 'push' : carrying ? 'carry' : 'walk'] || (def.siege ? .9 : def.mounted ? 1.68 : 1.12); // ground covered by two steps (gait.js)
       r.stride = ((r.stride ?? r.phase / 6.283) + distance / gait) % 1;
       const support=unitH0(state,u);
-      const targetH=support>.001?support:duneH(r.x,r.y);
+      const targetH=Math.abs(support)>.001?support:duneH(r.x,r.y);
       r.h += (targetH - r.h) * Math.min(1, dt * 8); r.stamp = frameNo;
       let px = r.x, pz = r.y, py = r.h, sy = 1;
       if (u.tw) { const wb = state.buildings.get(u.tw); if (wb && (wb.type === 'watchtower' || wb.type === 'bastion' || wb.type === 'keep')) { const cx = wb.x + wb.w / 2, cz = wb.y + wb.h / 2, k = wb.type === 'bastion' ? 0.68 : wb.type === 'keep' ? (wb.ark ? 0.7 : 0.55) : 0.5; if (post) { px = post[0]; pz = post[1]; } else { px = cx + (px - cx) * k; pz = cz + (pz - cz) * k; } } } // the balcony is narrower than the 2x2 plot
@@ -1526,7 +1530,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       if(an==='walk' && animationTime>0 && !u.tw)vegetation.disturb(px,pz,r.dir,def.mounted||def.siege);
       const foot=Math.floor(r.stride*2);
       const walking=an==='walk'&&animationTime>0&&distance>.0001;
-      const canPrint=walking&&!u.tw&&!u.wl&&!u.floorH&&support<=.001&&cam.dist<24;
+      const canPrint=walking&&!u.tw&&!u.wl&&!u.floorH&&Math.abs(support)<=.001&&cam.dist<24;
       if(canPrint&&def.siege){
         r.wheel=(r.wheel||0)+distance;
         while(r.wheel>=.15){
@@ -1549,7 +1553,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       px += Math.cos(r.dir) * motion.forward; pz += Math.sin(r.dir) * motion.forward;
       const near=detailMode==='max' || cam.dist<26*lodScale;
       const vehicle=def.mounted||def.siege;
-      const graded=!u.tw && !u.wl && !u.floorH && support<=.001 &&
+      const graded=!u.tw && !u.wl && !u.floorH && Math.abs(support)<=.001 &&
         targetH>0 && Math.abs(r.h-targetH)<.22;
       const spin=def.whirl && um?.attackT && an==='attack' && !declined('anims',u.kind+'.attack');
       let poseDir=spin?r.dir-whirlAngle(Math.max(0,def.cd-cd),um.attackT):r.dir;
