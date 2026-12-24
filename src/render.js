@@ -13,6 +13,7 @@ import { meadow } from './meadow.js';
 import { impactRig, hitStop, reducedMotion } from './feedback.js';
 import { fitPart } from './precincts.js';
 import { loadSurfaces } from './render-surfaces.js';
+import { loadRoad } from './render-road.js';
 import { loadInlay } from './render-workshop.js';
 import { bridgeLevel,span,approach } from './crossing.js';
 import { whirlAngle } from './dervish.js';
@@ -175,7 +176,7 @@ class ChunkInst {
       if (!m || m.instanceMatrix.count < idx.length) {
         if (m) { this.scene.remove(m); m.dispose(); }
         const cap = Math.max(8, Math.ceil(idx.length * 1.25));
-        m = new THREE.InstancedMesh(this.geom, this.mat, cap); m.castShadow = !!this.opts.cast; m.receiveShadow = !!this.opts.receive;
+        m = new THREE.InstancedMesh(this.geom, this.mat, cap); m.castShadow = !!this.opts.cast; m.receiveShadow = !!this.opts.receive; if (this.opts.order) m.renderOrder = this.opts.order;
         if (this.Cl) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
         m.visible = this._vis; this.cells.set(k, m); this.scene.add(m);
       }
@@ -2198,6 +2199,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       detailMode==='max' || profile==='Cinematic',performance.now()/1000);
     if(detailMode==='max'||(!lowQ&&profile!=='Low'&&cam.dist<25*lodScale)){
       loadSurfaces(true);loadInlay(true);
+      if(civic.pools.get('paving').count)loadRoad(true);
     }
     updateBuildingLods();
     for (const rec of bRecs.values()) assembly(rec,state.time);

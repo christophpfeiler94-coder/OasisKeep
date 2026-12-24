@@ -58,7 +58,7 @@ export function createFootprint() {
         const pts = baseOf(mesh.geometry), c=Math.round(Math.cos(mesh.rotation.y)), s=Math.round(Math.sin(mesh.rotation.y));
         for (let i=0;i<pts.length;i+=2) dab(x+c*pts[i]+s*pts[i+1], y+c*pts[i+1]-s*pts[i],low);
       } else {
-        const weight=b.type === 'road' ? .38 : .9;
+        const weight=b.type === 'road' ? .52 : .9;
         for (let u=0;u<b.w*samples;u+=2) for (let v=0;v<b.h*samples;v+=2) dab(b.x*samples+u+1,b.y*samples+v+1,weight);
       }
     }

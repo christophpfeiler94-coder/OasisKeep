@@ -437,6 +437,26 @@ roughness for every pixel, and for iron a metalness that gives way where it rust
 `tools/civic/layers.json`, always the last ones; their roughness sheets follow the normals in `civic-normal.bin`. The two seals on
 each ingot are relief in the `iron_seal` layer.
 
+## The paved road
+
+A road tile is one flat square, two triangles at every distance. All that shows is in a sheet of its own, 5 by 5 tiles large:
+worn slabs with patches of small setts between them. `src/render-road.js` lays it over the world by position and at an angle, so a
+straight street doesn't meet the same stones again for some 27 tiles. There is no second version for far away; the mipmaps do that work.
+
+`src/road-map.js` keeps a small map of the distance to the road's edge, four texels to a tile. From it the shader sets the sand that
+fills the joints and buries the outer stones (the real ground shows through there, so it is always the right sand, mud or snow), and
+the pale polish along the middle. A road that leads to no store gets a little more sand. Rain darkens the stones and gives them a sheen, snow
+settles on them, and lamps light them.
+
+`tools/road/gen_road.py` makes the sheets `assets/materials/paving*.webp` from the pictures in `tools/road/photos/`: it turns the
+two pictures against each other, sews them together along the joints and tints single stones. The full sheets load when a road
+comes near; the small ones (120 KB together) come with the first models and are all that Low quality uses. `tests/road.test.mjs`
+holds the road map, the tiling and the download size to account.
+
+| Source of `tools/road/photos/` | Origin | Licence |
+| --- | --- | --- |
+| `flagstones`, `cobbles` and their `_height` maps | generated for this game with ElevenLabs (Nano Banana) | project's own |
+
 ## Wheat and tea fields
 
 `src/crops.js` grows the fields from cut-out stalks, ears, blades and tea sprigs on real geometry: shoots, green and ripe wheat,
