@@ -1,9 +1,9 @@
 // Photograph soldiers in the real renderer: SHOTS=dir node tools/shot-units.mjs immortal swordsman halberdier spearman
-// The first kind is the star. VIEWS=close,line,normal,both,attack,march,back,wall,panel picks the scenes; PREFIX names the files. PACKED=1 loads the trebuchet on its wagon.
+// The first kind is the star. VIEWS=close,line,normal,both,attack,march,back,wall,ranks,ranksnear,ranksback,ranksfight,houses,panel picks the scenes; PREFIX names the files. DPR=3 CLIP=x,y,width,height photographs a detail. PACKED=1 loads the trebuchet on its wagon.
 import { hostGame } from './serve.mjs';
 import { browser, testPage } from './browser.mjs';
 const kinds=process.argv.slice(2),views=(process.env.VIEWS||'close,line,normal,both,attack,march,back,wall,panel').split(',');
-const [star,...others]=kinds,game=await hostGame({port:0}),b=await browser(),ctx=await b.newContext();
+const [star,...others]=kinds,game=await hostGame({port:0}),b=await browser(),ctx=await b.newContext({deviceScaleFactor:+process.env.DPR||1});
 const name=v=>`${process.env.SHOTS||'.'}/${process.env.PREFIX||''}${star}-${v}.png`;
 try{
   const {page,errors}=await testPage(ctx,game.url,{fast:false,viewport:{width:1280,height:800}});
@@ -19,6 +19,7 @@ try{
     window.put=(kind,own,x,y,dir,o={})=>{const u=core.spawnUnit(s,kind,own,x,y);Object.assign(u,{dir,ord:0,hx:x,hy:y},packed?{packed:true}:{},o);return u;};
     window.shot=(x,z,d,yaw,pitch)=>{Object.assign(R.cam,{x,y:z,dist:d,yaw,pitch});R.frame(s,.0001,0);R.frame(s,.0001,0);};
   },!!process.env.PACKED);
+  await page.evaluate(async()=>{await (await import('./src/insignia.js')).loadInsignia();});
   const canvas=()=>page.evaluate(()=>{const c=app.R._dbg.renderer.domElement;window.stage||=[...document.body.children];document.body.replaceChildren(c);Object.assign(c.style,{position:'fixed',inset:'0'});});
   const scenes={ // [setup, camera x y dist yaw pitch]; the sim is not running, poses are set by hand
     close:[(k,o)=>{put(k,0,59.5,60,1.35);put(k,1,60.5,60,1.75);},[60,59.55,2.7,0,.3]],
@@ -30,6 +31,13 @@ try{
     march:[(k,o)=>{for(let i=0;i<8;i++)put(k,i>>2,58.2+(i%4)*1.15,59.4+(i>>2)*1.6,.9,{anim:'walk'});},[60,60,7,.35,.5]],
     back:[(k,o)=>{[k,k,...o].forEach((q,i,a)=>put(q,i===1?1:0,60+(i-(a.length-1)/2)*.95,60,-1.5));},[60,59.7,5.4,0,.5]],
     wall:[(k,o)=>{for(let i=0;i<9;i++)put(k,0,57.6+i*.6,60.6,1.57,{form:'shield',cohesion:true});for(let i=0;i<9;i++)put(o[0]||k,1,57.6+i*.6,62.6,-1.57,{form:'shield',cohesion:true});},[60,60.9,7.4,.5,.5]],
+    // marks of experience: recruit, seasoned, veteran, royal guard, and a rival's royal guard. ranksback and ranksnear look closer; houses and housesnear show the dynasties' troops
+    ranks:[k=>{[0,50,130,280,280].forEach((xp,i)=>put(k,i>3?1:0,58.2+i*.9,60,1.35,{xp}));},[60,59.8,4.6,0,.32]],
+    ranksnear:[k=>{[50,130,280].forEach((xp,i)=>put(k,0,59.35+i*.65,60,1.1,{xp}));},[60,59.95,2.1,0,.3]],
+    ranksback:[k=>{[50,130,280].forEach((xp,i)=>put(k,0,59.35+i*.65,60,-1.2,{xp}));},[60,59.95,2.1,0,.42]],
+    ranksfight:[k=>{[50,130,280,280].forEach((xp,i)=>put(k,i>2?1:0,58.6+i*.95,60,.4,{xp,anim:i%2?'walk':'attack',cd:.5+.2*i}));},[60,59.9,4,0,.4]],
+    houses:[()=>{[['swordsman','samanid'],['archer','timurid'],['horsearcher','seljuk']].forEach(([q,regiment],i)=>[0,130].forEach((xp,j)=>put(q,0,57.9+i*1.45+j*.7,60,1.2,{regiment,xp})));},[60,59.8,5,0,.32]],
+    housesnear:[()=>{[['swordsman','samanid',1.9],['swordsman','samanid',-1.2],['archer','timurid',.9],['archer','timurid',-1.5]].forEach(([q,regiment,face],i)=>put(q,0,59.25+i*.5,60,face,{regiment}));},[60,60,1.55,0,.3]],
     drum:[(k,o)=>{app.state.time=30.4;const d=put(k,0,60,60.6,1.4,{anim:'work',drumming:true});put(k,1,63.4,60.9,1.75,{anim:'work',drumming:true});
       for(let i=0;i<6;i++)put(o[0]||'swordsman',0,57+i*1.15,62.4,1.5,{anim:'attack',cd:.2*i});for(let i=0;i<5;i++)put(o[1]||'spearman',0,55.4+i*1.6,57.6,1.4);app.R.setSelection(new Set([d.id]),0);},[60,60.4,13,.1,.75]],
     beat:[(k,o)=>{for(let i=0;i<5;i++)put(k,i%2,57.8+i*1.1,60,[1.5,1.2,1.9,-1.2,.6][i],{anim:'work',drumming:true});},[60,59.7,5.4,0,.42]],
@@ -46,7 +54,7 @@ try{
     await canvas();const [set,cam]=scenes[v];
     await page.evaluate(([src,k,o])=>{app.state.units.clear();(0,eval)('('+src+')')(k,o);},[set.toString(),star,others]);
     await page.evaluate(a=>shot(...a),cam);await page.waitForTimeout(1200);await page.evaluate(a=>shot(...a),cam);
-    await page.screenshot({path:name(v)});console.log(v);
+    await page.screenshot({path:name(v),...(process.env.CLIP?{clip:Object.fromEntries(process.env.CLIP.split(',').map((n,i)=>[['x','y','width','height'][i],+n]))}:{})});console.log(v);
   }
   if(errors.length)console.log('errors',errors.slice(0,5));
 }finally{await b.close();await game.close();}

@@ -184,7 +184,7 @@ try{
   await page.mouse.move(473,212);await page.mouse.down({button:'right'});
   await page.mouse.move(630,210,{steps:5});await page.mouse.up({button:'right'});
   await page.keyboard.press('g');await page.keyboard.up('Shift');
-  await page.mouse.click(708,296);
+  await page.mouse.click(708,296,{button:'right'});
   const desktop=await state();
   assert.deepEqual(desktop.orders.slice(-3).map(o=>[o[0],o[2]?.[0]]),
     [['queue','move'],['queue','move'],['queue','amove']]);

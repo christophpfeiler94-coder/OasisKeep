@@ -157,7 +157,7 @@ export function attachInput(app, canvas) {
     R.marker(x, y, 0); app.audio.ack(tw || wl ? 'walls' : 'move');
   }
 
-  // attack-move (G, then click): march there, fighting every enemy met on the way; clicking an enemy attacks it
+  // attack-move (G, then right-click): march there, fighting every enemy met on the way; clicking an enemy attacks it
   function attackMoveAt(cx, cy, shift=false) {
     const queued=shift||app.mode.queue||touch.queueing;
     const s = S(), ids = soldiers(); app.setMode({ kind: 'select' });
@@ -261,8 +261,9 @@ export function attachInput(app, canvas) {
         const g = R.pickGround(e.clientX, e.clientY), def = BUILDINGS[m.type];
         if (g && def.drag) { left.tile = footprintOrigin(def, g.x, g.y); refreshGhost(true); } else { refreshGhost(true); commitBuild(); left = null; }
       } else if (m.kind === 'demolish') demolishAt(e.clientX, e.clientY, false);
-      else if (m.kind === 'amove') { attackMoveAt(e.clientX, e.clientY,e.shiftKey); left = null; }
-    } else if (e.button === 2 && app.mode.kind === 'select' && soldiers().length) { const g = R.pickGround(e.clientX, e.clientY); fdrag = g ? { a: g, sx: e.clientX, sy: e.clientY, moved: false } : null; if (!g) pan = { x: e.clientX, y: e.clientY, moved: false, button: 2 }; }
+      else if (m.kind === 'amove') { app.setMode({ kind: 'select' }); left = null; } // the left button never gives an order: it puts the aim down and keeps the army
+    } else if (e.button === 2 && app.mode.kind === 'amove') attackMoveAt(e.clientX, e.clientY, e.shiftKey);
+    else if (e.button === 2 && app.mode.kind === 'select' && soldiers().length) { const g = R.pickGround(e.clientX, e.clientY); fdrag = g ? { a: g, sx: e.clientX, sy: e.clientY, moved: false } : null; if (!g) pan = { x: e.clientX, y: e.clientY, moved: false, button: 2 }; }
     else if (e.button === 1 || e.button === 2) { pan = { x: e.clientX, y: e.clientY, moved: false, button: e.button }; }
     e.preventDefault();
   });
@@ -438,7 +439,7 @@ export function attachInput(app, canvas) {
       const turning = (id) => keyOf(id) === keyOf('turn') && app.mode.kind === 'build' && !BUILDINGS[app.mode.type].drag; // a key shared with 'turn' turns the building while placing one
       if (held('rotL') && !turning('rotL')) R.cam.yaw += dt * 1.6; if (held('rotR') && !turning('rotR')) R.cam.yaw -= dt * 1.6;
       ghostT += dt; if (ghostT > 0.25) { ghostT = 0; if (app.mode.kind === 'build') refreshGhost(true); }
-      canvas.style.cursor = app.mode.kind === 'build' ? 'copy' : app.mode.kind === 'demolish' ? 'not-allowed' : pan && pan.moved ? 'grabbing' : 'default';
+      canvas.style.cursor = app.mode.kind === 'build' ? 'copy' : app.mode.kind === 'amove' ? 'crosshair' : app.mode.kind === 'demolish' ? 'not-allowed' : pan && pan.moved ? 'grabbing' : 'default';
     },
     release() {
       touch.reset();

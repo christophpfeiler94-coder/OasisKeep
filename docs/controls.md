@@ -12,14 +12,14 @@ Press **?** in the top bar to see the in-game guide. Custom key bindings appear 
 | Select a group | Drag a box | Choose **Select** and draw a box |
 | Add or remove a soldier | Shift-click | Choose **Select** and tap the soldier |
 | Select all troops | Z | Tap **Army** with nothing selected |
-| Add to a route | Shift + right-click, Shift + right-drag or Shift + G then click | Toggle **Queue** and tap destinations or use **Line** |
+| Add to a route | Shift + right-click, Shift + right-drag or Shift + G then right-click | Toggle **Queue** and tap destinations or use **Line** |
 | Clear future orders | Backspace | **Orders** → **Clear route** |
 | Halt and clear the whole route | T | **Orders** → **Stop** |
 | Move or attack | Right-click ground or an enemy | Tap ground or an enemy |
 | Set rank width and facing | Right-drag | **Line**, then drag, or hold and drag |
 | Follow the selection | C | **Follow** |
 | Change stance or formation | Use the army panel | Open **Stance** or **Formation** |
-| Attack while advancing | G, then choose a point | **Orders**, then **Attack-move** and tap a destination |
+| Attack while advancing | G, then right-click a point or an enemy | **Orders**, then **Attack-move** and tap a destination |
 | Garrison or board | Right-click a tower, wall or one of your elephants | Tap your tower, wall or elephant with suitable troops selected |
 | Set a rally point | Select a barracks and right-click | Select the building, choose **Rally** and tap the map |
 | Signal teammates | Alt-click to gather, add Shift for attack or Ctrl for defence | **Ping**, choose a signal and tap the map |

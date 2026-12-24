@@ -112,7 +112,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #hud #panel h3{margin:-8px -10px 9px;padding:6px 26px 8px 10px;font-size:17px;background:linear-gradient(90deg,#30675f35,#0b15151f),var(--pattern);border-bottom:1px solid #ecc57f66}
 #panel h4{color:#8edaca;letter-spacing:.1em}
 #panel .x{position:absolute;top:7px;right:9px}
-#panel button:hover:not(:disabled),#combat .ob:hover,#combat .ub:hover{background-color:#2b4a43;border-color:#a1e7d8}
+#panel button:hover:not(:disabled),#combat :is(.ob,.ub):hover{background-color:#2b4a43;border-color:#a1e7d8}
 #panel button.develop{background:linear-gradient(110deg,#124d43,#1f3934);border-color:#6ec6ae8f;margin-block:8px 6px}
 #panel button.develop.off{opacity:.68}
 #panel .chain{gap:4px}
@@ -122,12 +122,36 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #panel .subpanel{padding-block:7px}
 #panel .row{gap:6px}
 #hud #combat{align-items:stretch;padding:11px 12px 10px;overscroll-behavior:contain;gap:12px}
-#combat .cg:first-child{max-width:290px}
-#combat .cg:first-child .row2{max-height:151px;scrollbar-width:thin}
+#combat .army{min-width:176px;max-width:290px}
+#combat .army .row2{max-height:151px;overflow:auto;scrollbar-width:thin}
 #combat .ub{width:53px;height:71px;padding:2px 3px;gap:1px}
 #combat .ub img{height:42px}
-#combat .cg:nth-child(3){flex:0 0 86px}
-#combat .cg:nth-child(3) button{width:100%}
+#combat .stances .row2{display:grid;grid-template-columns:86px;grid-auto-rows:minmax(50px,1fr)}
+#combat .formations .row2{display:grid;grid-template-columns:repeat(3,74px);grid-auto-rows:minmax(50px,1fr)}
+#combat .fmTip{grid-column:span 2;align-self:center;margin:0;padding:0 2px 0 6px;font:500 12px/1.3 var(--sans);color:var(--dim)}
+#combat .fmTip b{display:block;color:var(--gold2)}
+#combat .orders .row2{display:grid;grid-template-columns:repeat(3,92px);grid-auto-rows:minmax(50px,1fr)}
+#combat .cg>.row2{flex:0 0 auto}
+#hud #combat .cg:not(.army){flex:none}
+@media (max-width:1290px){
+ #hud #combat{gap:7px}
+ #combat .army{min-width:182px;max-width:240px}
+ #combat .stances .row2{grid-template-columns:72px}
+ #combat .formations .row2{grid-template-columns:repeat(3,66px)}
+ #combat .orders .row2{grid-template-columns:repeat(2,80px)}
+ #combat .ob{padding-inline:2px}
+ #combat .fmTip{font-size:11px}
+}
+#combat .ob{position:relative;min-width:0;justify-content:center}
+#combat kbd{position:absolute;top:3px;right:4px;font:600 11px var(--sans);color:var(--gold2);opacity:.85;border:0;padding:0;background:none}
+#combat .meter{display:grid;grid-template-columns:52px minmax(0,1fr) 24px;align-items:center;gap:6px}
+#combat .meter b{text-align:right}
+#combat .meter .hp i{background:#7fd08a}
+#combat .meter+.meter .hp i{background:#e6bd5a}
+#combat .meter.low .hp i{background:#e2694d}
+#combat .readiness p{margin:2px 0 0;min-height:1.3em}
+#combat .ob.sure{animation:sure .5s ease-in-out infinite alternate}
+@keyframes sure{to{filter:brightness(1.45)}}
 #combat .cg h5{color:#f5d490;font-size:11px;margin-bottom:3px}
 #combat .ob,#combat .ub{border-radius:5px;background:linear-gradient(#233c36,#102320)}
 #combat .ob.on{background:linear-gradient(#316c62,#153d36);box-shadow:inset 0 0 0 1px #86d6bc;border-color:#e4c380}
@@ -183,6 +207,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 [data-hud=small] #mapBar button{gap:3px;font-size:11px;padding-inline:3px}
 [data-hud=small] #mapLegend{font-size:10px}
 [data-hud=small] #recruit .niche{width:76px}
+#hud #combat{max-height:min(56vh,340px)}
 [data-hud=small] #combat{flex-wrap:wrap}
 .shallow #mapLegend{display:none}
 .shallow .expanded #mapLegend{display:flex}
@@ -423,6 +448,12 @@ canvas#view{touch-action:none;-webkit-touch-callout:none;user-select:none}
 }
 .touch-play #hud #combat .cg .row2 button{width:auto;min-width:58px;flex:0 0 auto;min-height:62px;font-size:13px}
 .touch-play #hud #combat .cg .row2 .ub{width:59px;height:68px;min-width:0}
+.touch-play #hud #combat .cg .row2{display:flex}
+.touch-play #hud #combat .cg .row2 .ob{min-width:66px}
+.touch-play #combat :is(.fmTip,kbd,.readiness p:empty){display:none}
+.touch-play #combat .readiness{display:flex;gap:14px;align-items:center}
+.touch-play #combat .readiness p{margin:0}
+.touch-play #combat .meter{flex:0 1 190px}
 .touch-play #combat .readiness{font-size:12px;white-space:nowrap;overflow-x:auto}
 .touch-play #hud #panel{max-height:calc(100% - var(--top,48px) - var(--dock) - 92px)}
 .touch-play #hud button{touch-action:manipulation}
@@ -521,7 +552,7 @@ canvas#view{touch-action:none;-webkit-touch-callout:none;user-select:none}
   border-bottom:1px solid #e2b85a8c;box-shadow:0 1px 0 #0a101e}
 [data-ui~=tilework] #panel h4{color:#8fdce6}
 [data-ui~=tilework] :is(.btn,.menubtn):not(.primary){background:var(--lapis);border-color:#e2b85a8c}
-[data-ui~=tilework] :is(.btn:hover:not(:disabled),.menubtn:not(.primary):hover,#panel button:hover:not(:disabled),#combat .ob:hover,#combat .ub:hover){background:var(--lapis-hi);border-color:var(--gold2)}
+[data-ui~=tilework] :is(.btn:hover:not(:disabled),.menubtn:not(.primary):hover,#panel button:hover:not(:disabled),#combat :is(.ob,.ub):hover){background:var(--lapis-hi);border-color:var(--gold2)}
 [data-ui~=tilework] :is(.btn.on,.btn[aria-pressed=true]){box-shadow:inset 0 0 0 1px var(--gold2),0 0 8px #2f8fa399}
 [data-ui~=tilework] #panel button.develop{background:linear-gradient(110deg,#1d5a72,#1a2f52);border-color:#7fd8e28f}
 [data-ui~=tilework] #panel .routeStop{background:linear-gradient(#0a1226,#24365a)}

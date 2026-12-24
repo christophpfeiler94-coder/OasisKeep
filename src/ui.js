@@ -282,7 +282,7 @@ export function createUI(app) {
     if(app.input?.touch){
       setHint(m.kind==='demolish'?'Tap a building to inspect it first.':m.kind==='amove'?'Tap a destination to march and fight.':
         m.kind==='build'?(BUILDINGS[m.type].drag?'Drag a route, then tap Place.':'Tap to preview, then tap Place.'):'',false);
-    }else setHint(m.kind === 'demolish' ? 'Demolish: click one of your buildings (drag across walls). Right-click or Esc to stop.' : m.kind === 'amove' ? 'Attack-move: click where to march — they fight every enemy on the way. Click an enemy to attack it. Right-click or Esc to cancel.' : '', false);
+    }else setHint(m.kind === 'demolish' ? 'Demolish: click one of your buildings (drag across walls). Right-click or Esc to stop.' : m.kind === 'amove' ? 'Attack-move: right-click where to march — they fight every enemy on the way. Right-click an enemy to attack him. Left-click or Esc to cancel.' : '', false);
   }
   function showTip(anchor, type) {
     const d = BUILDINGS[type], t = $('tip'), req = requirementText(d), miss = missing(S().res, d.cost);
@@ -705,7 +705,7 @@ export function createUI(app) {
   function ownSoldiers() { const out = []; for (const id of app.sel.units) { const u = S().units.get(id); if (u && u.owner === PLAYER && isSoldier(u)) out.push(u); } return out; }
   function renderCombat() {
     const box = $('combat'), us = ownSoldiers();
-    const show = us.length > 0 && app.mode.kind === 'select';
+    const show = us.length > 0 && (app.mode.kind === 'select' || app.mode.kind === 'amove'); // the orders stay in sight while the attack is aimed
     $('build').classList.toggle('hidden', show); box.classList.toggle('hidden', !show);
     if (!show) { combatKey = ''; combatRefresh = null; return; }
     const sum = unitSummary(us), key = sum.map((g) => g.kind).join(',') + '|' + us.length;
@@ -714,22 +714,29 @@ export function createUI(app) {
     const ids = () => ownSoldiers().map((u) => u.id);
     // portraits
     const g1 = el('div', 'cg'); g1.appendChild(el('h5', '', `Army · ${us.length}`)); const r1 = el('div', 'row2'); g1.appendChild(r1);
-    const ports = sum.map((g) => { const b = el('button', 'ub', `${thumb('units', g.kind)}<b class="num">× ${g.count}</b><div class="hp"><i></i></div>`); b.title = `${g.label} — click to select only these`;
-      b.onclick = () => app.select(ownSoldiers().filter((u) => u.kind === g.kind).map((u) => u.id), 0); r1.appendChild(b); return { kind: g.kind, n: b.querySelector('b'), bar: b.querySelector('i') }; });
-    const readiness = el('div', 'readiness');
+    const ports = sum.map((g) => { const b = el('button', 'ub', `${thumb('units', g.kind)}<b class="num">× ${g.count}</b><div class="hp"><i></i></div>`); b.title = `${g.label} — click to select only these, Shift-click to leave them out`;
+      b.onclick = (e) => app.select(ownSoldiers().filter((u) => (u.kind === g.kind) !== e.shiftKey).map((u) => u.id), 0); r1.appendChild(b); return { kind: g.kind, n: b.querySelector('b'), bar: b.querySelector('i') }; });
+    const readiness = el('div', 'readiness', ['Morale', 'Stamina'].map((n) => `<div class="meter"><span>${n}</span><div class="hp"><i></i></div><b class="num"></b></div>`).join('') + '<p></p>');
+    const meters = [...readiness.querySelectorAll('.meter')], note = readiness.querySelector('p');
     g1.appendChild(readiness);
     // stances
-    const g2 = el('div', 'cg'); g2.appendChild(el('h5', '', 'Stance')); const r2 = el('div', 'row2'); g2.appendChild(r2);
+    const g2 = el('div', 'cg stances'); g2.appendChild(el('h5', '', 'Stance')); const r2 = el('div', 'row2'); g2.appendChild(r2);
     const stB = Object.entries(STANCES).map(([k, label]) => { const b = el('button', 'ob', `${ic(k)}<span>${label}</span>`); b.title = { aggr: 'Chase enemies far from the post', def: 'Answer threats nearby, then return', hold: 'Never leave the spot — fight what comes into reach' }[k]; b.onclick = () => { setStance(S(), ids(), k); refresh(); }; r2.appendChild(b); return [k, b]; });
     // formations
-    const g3 = el('div', 'cg'); g3.appendChild(el('h5', '', app.input?.touch?'Formation · hold and drag to set the front':'Formation · right-drag to set the front')); const r3 = el('div', 'row2'); g3.appendChild(r3);
-    const fmB = Object.entries(FORMATIONS).map(([k, f]) => { const b = el('button', 'ob', `${ic(k)}<span>${f.label}</span>`); b.title = f.tip; b.onclick = () => { setFormation(S(), ids(), k); app.reform(k); refresh(); }; r3.appendChild(b); return [k, b]; });
+    const g3 = el('div', 'cg formations'); g3.appendChild(el('h5', '', 'Formation')); const r3 = el('div', 'row2'); g3.appendChild(r3);
+    const front = app.input?.touch ? 'Hold and drag to set the front.' : 'Right-drag to set the front.', fmTip = el('p', 'fmTip'); let fmOver = '', fmOn = '';
+    const fmSay = () => { const f = FORMATIONS[fmOver || fmOn], html = f ? `<b>${f.label}</b> ${f.tip.split(/ — |\. /)[0].replace(/\.$/, '')}.` : front; if (fmTip.innerHTML !== html) fmTip.innerHTML = html; };
+    const fmB = Object.entries(FORMATIONS).map(([k, f]) => { const b = el('button', 'ob', `${ic(k)}<span>${f.label}</span>`); b.title = `${f.tip}${/[.]$/.test(f.tip) ? '' : '.'} ${front}`; b.onclick = () => { setFormation(S(), ids(), k); app.reform(k); refresh(); };
+      b.onmouseenter = () => { fmOver = k; fmSay(); }; b.onmouseleave = () => { fmOver = ''; fmSay(); }; r3.appendChild(b); return [k, b]; });
+    r3.appendChild(fmTip);
     // actions
-    const g4 = el('div', 'cg'); g4.appendChild(el('h5', '', 'Orders')); const r4 = el('div', 'row2'); g4.appendChild(r4);
-    const amv = el('button', 'ob', `${ic('aggr')}<span>Attack-move</span>`); amv.title = fillKeys('Attack-move ({amove}), then click: they march there and fight every enemy on the way'); amv.onclick = () => app.setMode({ kind: 'amove' });
-    const stop = el('button', 'ob', `${ic('stop')}<span>Stop</span>`); stop.title = fillKeys('Halt where they stand ({stop})'); stop.onclick = () => stopUnits(S(), ids());
+    const g4 = el('div', 'cg orders'); const cap = (id) => `<kbd data-key="${id}" aria-hidden="true">${keyName(id)}</kbd>`; g4.appendChild(el('h5', '', 'Orders')); const r4 = el('div', 'row2'); g4.appendChild(r4);
+    const amv = el('button', 'ob', `${ic('aggr')}<span>Attack-move</span>${cap('amove')}`); amv.title = fillKeys('Attack-move ({amove}), then right-click: they march there and fight every enemy on the way'); amv.onclick = () => app.setMode({ kind: app.mode.kind === 'amove' ? 'select' : 'amove' });
+    const stop = el('button', 'ob', `${ic('stop')}<span>Stop</span>${cap('stop')}`); stop.title = fillKeys('Halt where they stand ({stop})'); stop.onclick = () => stopUnits(S(), ids());
     const dis = el('button', 'ob danger', `${ic('disband')}<span>Disband</span>`); dis.title = 'Send them home as peasants (weapons are lost)';
-    dis.onclick = () => { const { n, crew } = disband(S(), ids()); app.select(null, 0); toast(`${n} soldier${n === 1 ? '' : 's'} went home${crew ? ` · ${crew} engineer${crew === 1 ? '' : 's'} climbed down from the engines` : ''}`, 'info'); };
+    let sure = -1e9; // disbanding cannot be undone: the first click asks, a second one within 4 s sends them home
+    dis.onclick = () => { if (performance.now() - sure > 4000) { sure = performance.now(); refresh(); setTimeout(() => { if (dis.isConnected) refresh(); }, 4050); return; }
+      const { n, crew } = disband(S(), ids()); app.select(null, 0); toast(`${n} soldier${n === 1 ? '' : 's'} went home${crew ? ` · ${crew} engineer${crew === 1 ? '' : 's'} climbed down from the engines` : ''}`, 'info'); };
     // war elephants: archers in the howdah climb down
     const unl = el('button', 'ob', `${ic('unload')}<span>Climb down</span>`); unl.title = 'The archers in the howdah climb down. Right-click one of your war elephants with archers selected to send up to 3 aboard';
     unl.onclick = () => { const s = S(); const n = unloadHowdahs(s, ids().filter((id) => (s.units.get(id) || {}).kind === 'warelephant')); toast(n ? `${n} archer${n === 1 ? '' : 's'} climbed down` : 'No archers in the howdah', 'info'); refresh(); };
@@ -760,7 +767,7 @@ export function createUI(app) {
       };
       return { button, mode };
     });
-    const follow=el('button','ob',ic('follow')+'<span>Follow</span>');
+    const follow=el('button','ob',ic('follow')+'<span>Follow</span>'+cap('follow'));
     follow.title=fillKeys('Follow the selection ({follow}). Pan or press again to release the camera.');
     follow.onclick=()=>{app.input.follow();refresh();};
     const clearRoute=el('button','ob',ic('stop')+'<span>Clear route</span>');
@@ -768,7 +775,7 @@ export function createUI(app) {
     clearRoute.onclick=()=>{cancelQueue(S(),ids());refresh();};
     r4.append(amv, stop, horn, follow, clearRoute, unl, pk, refill, ...tools.map(t => t.button), dis);
     const grp = el('div', 'grp'); g4.appendChild(grp);
-    box.append(g1, el('div', 'sep'), g2, el('div', 'sep'), g3, el('div', 'sep'), g4);
+    g1.classList.add('army'); box.append(g1, el('div', 'sep'), g2, el('div', 'sep'), g3, el('div', 'sep'), g4);
     // On touch displays each group gets its own horizontal strip. Keep the
     // current group open when one of the selected soldiers dies or boards.
     const tabs=el('div','battleTabs');
@@ -792,14 +799,13 @@ export function createUI(app) {
       const troops = cur.filter(u => !UNITS[u.kind].siege);
       const n = troops.length, broken = troops.filter(u => u.routUntil).length;
       const avg = f => Math.round(troops.reduce((v, u) => v + f(u), 0) / Math.max(1, n));
-      const trained = troops.filter(u => rankOf(u) > 0).length;
-      const level = n === 1 ? RANKS[rankOf(troops[0])].title : trained + ' promoted';
-      readiness.textContent = n ? `Morale ${avg(morale)} · Stamina ${avg(stamina)} · ${broken ? broken + ' routing' : level}` : 'Siege crew';
+      meters.forEach((m, i) => { const v = n ? avg(i ? stamina : morale) : 0; m.classList.toggle('hidden', !n); m.classList.toggle('low', v < 35); m.querySelector('i').style.width = v + '%'; m.querySelector('b').textContent = v; });
+      let words = [!n ? 'Siege crew' : broken ? `${broken} routing` : n === 1 ? RANKS[rankOf(troops[0])].title : ''];
       readiness.title = n === 1 ? `${Math.floor(troops[0].xp || 0)} XP · ${troops[0].kills || 0} kills. Each promotion improves weapon damage and armour.` : 'Form ranks and rest away from enemies to recover morale and stamina.';
       readiness.classList.toggle('shaken', !!broken || avg(morale) < 35);
       const engines = cur.filter(u => ammunition(u).cap);
       if (engines.length) {
-        readiness.textContent = (n ? readiness.textContent + ' · ' : '') + ammoLabel(S(), engines);
+        words.push(ammoLabel(S(), engines));
         let price = 0;
         for (const u of engines) { const a = ammunition(u); if (!u.delivery) price += Math.ceil((a.cap - a.left) / 2); }
         refill.title = 'Request a cart for ' + price + ' stone. Idle engines also collect one stone every 6s within five tiles of a depot.';
@@ -807,7 +813,10 @@ export function createUI(app) {
       }
       const count=S().mil.pendingOrders?.filter(job=>job.owner===PLAYER&&job.ids.some(id=>app.sel.units.has(id))).length||0;
       clearRoute.classList.toggle('hidden',!count);
-      if(count)readiness.textContent+=' · '+count+' queued';
+      if(count)words.push(count+' queued');
+      words = words.filter(Boolean).join(' · '); if (note.textContent !== words) note.textContent = words;
+      amv.classList.toggle('on', app.mode.kind === 'amove'); amv.setAttribute('aria-pressed', String(app.mode.kind === 'amove'));
+      dis.querySelector('span').textContent = performance.now() - sure < 4000 ? 'Sure?' : 'Disband'; dis.classList.toggle('sure', performance.now() - sure < 4000);
       refill.classList.toggle('hidden', !engines.length);
       for (const { button, mode } of tools) {
         const engineers = troops.filter(u => u.kind === 'engineer' && !u.sj);
@@ -822,6 +831,7 @@ export function createUI(app) {
       for (const [k, b] of stB) b.classList.toggle('on', k === st);
       const fm = cur.length && cur.every((u) => (u.form || 'square') === (cur[0].form || 'square')) ? cur[0].form || 'square' : '';
       for (const [k, b] of fmB) { b.classList.toggle('on', k === fm); b.setAttribute('aria-pressed', String(k === fm)); }
+      fmOn = fm; fmSay();
       const gn = app.groupOf ? app.groupOf(cur.map((u) => u.id)) : 0;
       const els = cur.filter((u) => u.kind === 'warelephant'), aboard = els.reduce((n, u) => n + (u.howdah || 0), 0);
       unl.classList.toggle('hidden', !els.length); unl.classList.toggle('off', !aboard);
