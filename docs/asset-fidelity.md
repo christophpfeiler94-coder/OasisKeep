@@ -457,6 +457,28 @@ the mesh, which rises when the smith goes to work, sinks to embers when they wal
 their beam move only while they work. The Low profile has small sprite flames instead of the fluid ones.
 `tests/smithy.test.mjs` checks the plot, the budget, the moving parts, the hearth's place and the fire.
 
+## The peasant's hands
+
+His body was cut down from five million triangles to six thousand, which left 64 of them for the right hand: a mitten with a spike
+for a thumb that never closed on a tool. `tools/peasant/hands.mjs` takes both hands off above the wrist in all 95 poses and sews on
+new ones: four jointed fingers and a thumb, with knuckles, nails and creases painted in his own skin tone on a strip added
+below his colour sheet (2048 x 2304). Each job has its posture: loose while walking, half closed, flat under a tray, or a fist
+bent joint by joint until the fingers touch a haft of the tool's own radius. Two hands on one haft turn at the wrist to lie along it,
+the smith's left fist gives way outwards for the tongs, and hands that hang loose swing out of the way of the robe.
+
+The figure has 6,770 triangles instead of 6,000 and the file grew by 0.3 MB. The script starts from the old model:
+
+```sh
+npm i --no-save @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions
+git show 098a4e6:assets/models/peasant.js > old.js
+node tools/peasant/hands.mjs old.js assets/models/peasant.js
+```
+
+A new tool radius belongs in its `jobs` table. `tests/peasant-hands.test.mjs` checks that the fists close round their tools.
+
+The smith's hammer is a forged cross-peen hammer in `tools/forge.mjs` (788 triangles; `node tools/bake-forge.mjs`): a waisted head with
+chamfers, a round struck face, a wedge in the eye and an oval ash haft that swells towards the hand. The spearmaker uses it too.
+
 ## Pitch
 
 `src/pitch-pool.js` lays one black, still surface into all trenches. It mirrors sky, posts and buildings through the picture the
