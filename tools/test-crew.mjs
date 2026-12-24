@@ -14,7 +14,7 @@ try{
   const {page,errors}=await testPage(ctx,game.url,{fast:false,
     viewport:shots?{width:1280,height:720}:{width:640,height:360}});
   await page.evaluate(async()=>{window.assets=await import('./src/render-assets.js');});
-  await page.waitForFunction(()=>assets.modelsReady()&&assets.LOD_STATS.engineer&&assets.LOD_STATS.hakim&&assets.LOD_STATS.dervish,
+  await page.waitForFunction(()=>assets.modelsReady()&&['engineer','hakim','dervish','horsearcher','camelknight'].every(k=>assets.LOD_STATS[k]),
     null,{timeout:180000});
   const setup=await page.evaluate(async()=>{
     const {app,assets}=window,{state:s,R}=app;
