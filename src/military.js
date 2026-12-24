@@ -90,7 +90,7 @@ function refreshTower(state, u) {
 const onTower = (state, u) => u.tw && state.buildings.has(u.tw);
 const onWall = (state, u) => u.wl && state.buildings.has(u.wl);
 const onHigh = (state, u) => onTower(state, u) || onWall(state, u);
-function clearOrders(u) { u.volley = null; u.marchSpeed = 0; u.board = 0; u.amove = false; u.kin = 0; u.tu = 0; u.ou = 0; u.ob = 0; u.blk = 0; u.alt = 0; u.pk = 0; u.path = null; u.arr = false; u.stuckT = 0; u.repT = 0; u.dirT = 0; }
+function clearOrders(u) { u.escort = 0; u.volley = null; u.marchSpeed = 0; u.board = 0; u.amove = false; u.kin = 0; u.tu = 0; u.ou = 0; u.ob = 0; u.blk = 0; u.alt = 0; u.pk = 0; u.path = null; u.arr = false; u.stuckT = 0; u.repT = 0; u.dirT = 0; }
 function holdHere(u) { clearOrders(u); u.ord = HOLD; u.hx = u.x; u.hy = u.y; }
 
 // ---------- connectivity (per owner, lazily per navVersion) ----------
@@ -841,10 +841,12 @@ function stepUnit(state, mil, u, dt) {
     return;
   }
   if (def.pack) { // an engine that is set up and wants to go somewhere packs up first
+    if (u.escort) keepUp(state, u, dt);
     const ox = u.x, oy = u.y; stepUnit0(state, mil, u, dt, def);
     if (!u.packed && (u.x !== ox || u.y !== oy)) { u.x = ox; u.y = oy; u.anim = 'idle'; startPack(state, u, def, true); }
     return;
   }
+  if (u.escort) keepUp(state, u, dt);
   stepUnit0(state, mil, u, dt, def);
   if (def.drum) beatDrum(state, u, dt);
 }
@@ -943,11 +945,66 @@ function stepUnit0(state, mil, u, dt, def) {
       if (def.dig && !u.tu && slaveWork(state, mil, u, def, dt)) return; // slaves dig canals near their post
       if (def.engineer && u.sj && !u.tu && engineerWork(state, mil, u, def, dt)) return; // engineers building an engine at the workshop
       if (u.face != null && !u.tu && dist(u.x, u.y, u.hx, u.hy) <= 0.3) u.dir = u.face;
+      if (u.escort) { // keep his place: at the leader's pace when near, as fast as he can when he has fallen behind
+        const d = dist(u.x, u.y, u.hx, u.hy), v = moveSpeed(u, def);
+        if (d > (u.es.v ? 0.12 : 0.3)) goTo(state, mil, u, dt, u.hx, u.hy, 8000000 + u.escort, false, u.es.v && d < 1.5 ? Math.min(v, u.es.v * (0.7 + 0.8 * d)) : v);
+        return;
+      }
       if (dist(u.x, u.y, u.hx, u.hy) > 0.3 && !onTower(state, u)) {
         const r = goTo(state, mil, u, dt, u.hx, u.hy, 4000000 + idx(Math.floor(u.hx), Math.floor(u.hy)), false, moveSpeed(u, def));
         if (r === -1) { u.hx = u.x; u.hy = u.y; u.pk = 0; }
       }
   }
+}
+
+// ---------- following (Follow, then right-click a friend) ----------
+// A follower stands guard over a post that travels with his leader: he marches along behind, fights what threatens him as
+// his stance allows, and comes back to his place. u.escort: the leader; u.es: { side, back } his place behind him, { face }
+// the way they are going, { ax, ay } where that was last measured, { x, y, v } the leader's last step and pace.
+const TURN = 0.7;                  // tiles the leader walks before his followers take up the new direction
+export function orderFollow(state, unitIds, leadId) {
+  ensureMil(state);
+  const lead = state.units.get(leadId);
+  if (!lead || lead.hp <= 0) return { ok: false, reason: 'Choose a unit to follow.' };
+  let units = militaryUnits(state, unitIds).filter((u) => u.id !== lead.id && u.hp > 0 && !u.routUntil);
+  if (units.some((u) => foe(state, u.owner, lead.owner))) return { ok: false, reason: 'They can only follow a friend.' };
+  // never in a ring: if he is himself on the heels of one of these, he takes the lead now. An ally keeps his own orders
+  const group = new Set(units.map((u) => u.id));
+  for (let t = lead, seen = new Set(); t && !seen.has(t.id); t = state.units.get(t.escort)) {
+    seen.add(t.id); if (!group.has(t.id)) continue;
+    if (lead.owner === t.owner) holdHere(lead); else units = units.filter((u) => u !== t);
+    break;
+  }
+  if (!units.length) return { ok: false, reason: 'A unit cannot follow itself.' };
+  dropOrders(state, units.map((u) => u.id));
+  const room = (u) => (UNITS[u.kind].siege || UNITS[u.kind].big ? 1.7 : UNITS[u.kind].mounted ? 1.2 : 0.8);
+  const gap = Math.max(...units.map(room)), files = units.length < 3 ? units.length : Math.min(8, Math.max(3, Math.ceil(Math.sqrt(units.length * 1.5))));
+  let back = 0.45 + (room(lead) + gap) / 2; // behind him, and behind those who follow him already
+  for (const o of state.units.values()) if (o.escort === lead.id && !group.has(o.id)) back = Math.max(back, o.es.back + gap);
+  const face = lead.dir ?? 0, rx = -sin(face), ry = cos(face);
+  units.sort((a, b) => (UNITS[a.kind].ranged || UNITS[a.kind].siege || UNITS[a.kind].healer ? 1 : 0) - (UNITS[b.kind].ranged || UNITS[b.kind].siege || UNITS[b.kind].healer ? 1 : 0) || a.id - b.id);
+  for (let r = 0; r * files < units.length; r++) { // from left to right as they stand, so nobody has to cross over
+    const row = units.slice(r * files, (r + 1) * files).sort((a, b) => (a.x - b.x) * rx + (a.y - b.y) * ry || a.id - b.id);
+    row.forEach((u, i) => {
+      clearOrders(u); u.ord = HOLD; u.hx = u.x; u.hy = u.y; u.repT = state.time + (i % 10) * 0.01; u.escort = lead.id;
+      u.es = { side: (i - (row.length - 1) / 2) * gap, back: back + r * gap, face, ax: lead.x, ay: lead.y, x: lead.x, y: lead.y, v: 0 };
+    });
+  }
+  return { ok: true, sent: units.length };
+}
+// where his place is now. The leader fell, left the map or changed sides: he holds where he stands
+function keepUp(state, u, dt) {
+  const t = state.units.get(u.escort), e = u.es;
+  if (!e || !t || t.hp <= 0 || foe(state, u.owner, t.owner)) { holdHere(u); return; }
+  const step = dist(t.x, t.y, e.x, e.y); e.x = t.x; e.y = t.y;
+  e.v += ((step < 1 ? step / dt : 0) - e.v) * Math.min(1, dt * 6); if (e.v < 0.02) e.v = 0;
+  if (dist(t.x, t.y, e.ax, e.ay) > TURN) { e.face = atan2(t.y - e.ay, t.x - e.ax); e.ax = t.x; e.ay = t.y; }
+  const c = cos(e.face), s = sin(e.face), ok = (x, y) => inBounds(Math.floor(x), Math.floor(y)) && canReachTile(state, u.owner, u.x, u.y, x, y, false, climbs(u));
+  const x = t.x - c * e.back - s * e.side, y = t.y - s * e.back + c * e.side;
+  if (ok(x, y)) { u.hx = x; u.hy = y; }
+  else if (dist(u.x, u.y, t.x, t.y) > 1.5 && ok(t.x, t.y)) { u.hx = t.x; u.hy = t.y; } // no room beside him (a bridge, a gate): in his steps
+  else { u.hx = u.x; u.hy = u.y; }
+  u.face = e.v ? null : t.dir ?? null;
 }
 
 const SIEGE_M = 40;                // a siege engine in the crowd: nobody shoves it along

@@ -280,9 +280,9 @@ export function createUI(app) {
     if (follow === true && m.kind === 'build') { const at = menuPlace(menu, m.type); if (at && (at[0] !== tab || (at[1] && sub[at[0]] !== at[1]))) { tab = at[0]; if (at[1]) sub[tab] = at[1]; renderTabs(); renderItems(); } }
     if (follow === true) info();
     if(app.input?.touch){
-      setHint(m.kind==='demolish'?'Tap a building to inspect it first.':m.kind==='amove'?'Tap a destination to march and fight.':
+      setHint(m.kind==='demolish'?'Tap a building to inspect it first.':m.kind==='amove'?'Tap a destination to march and fight.':m.kind==='follow'?'Tap the unit they should follow. Camera keeps them in view instead.':
         m.kind==='build'?(BUILDINGS[m.type].drag?'Drag a route, then tap Place.':'Tap to preview, then tap Place.'):'',false);
-    }else setHint(m.kind === 'demolish' ? 'Demolish: click one of your buildings (drag across walls). Right-click or Esc to stop.' : m.kind === 'amove' ? 'Attack-move: right-click where to march — they fight every enemy on the way. Right-click an enemy to attack him. Left-click or Esc to cancel.' : '', false);
+    }else setHint(m.kind === 'demolish' ? 'Demolish: click one of your buildings (drag across walls). Right-click or Esc to stop.' : m.kind === 'amove' ? 'Attack-move: right-click where to march — they fight every enemy on the way. Right-click an enemy to attack him. Left-click or Esc to cancel.' : m.kind === 'follow' ? fillKeys('Follow: right-click the unit they should follow. Left-click or Esc to cancel.') : '', false);
   }
   function showTip(anchor, type) {
     const d = BUILDINGS[type], t = $('tip'), req = requirementText(d), miss = missing(S().res, d.cost);
@@ -695,7 +695,7 @@ export function createUI(app) {
     square: '<g fill="currentColor">' + [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => `<rect x="${5 + c * 5}" y="${5 + r * 5}" width="3.4" height="3.4"/>`)).join('') + '</g>',
     wedge: '<g fill="currentColor"><rect x="10.3" y="4" width="3.4" height="3.4"/><rect x="7.3" y="9" width="3.4" height="3.4"/><rect x="13.3" y="9" width="3.4" height="3.4"/><rect x="4.3" y="14" width="3.4" height="3.4"/><rect x="10.3" y="14" width="3.4" height="3.4"/><rect x="16.3" y="14" width="3.4" height="3.4"/></g>',
     loose: '<g fill="currentColor"><rect x="2" y="5" width="3" height="3"/><rect x="11" y="4" width="3" height="3"/><rect x="19" y="6" width="3" height="3"/><rect x="6" y="15" width="3" height="3"/><rect x="15" y="16" width="3" height="3"/></g>',
-    follow: '<g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="7.5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></g><circle cx="12" cy="12" r="2" fill="currentColor"/>',
+    follow: '<circle cx="7" cy="5" r="2.6" fill="currentColor"/><path d="M4 10h6v6H9v5H5v-5H4z" fill="currentColor"/><path d="M13 13h8m-3.5-3.5L21 13l-3.5 3.5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/>',
     stop: '<rect x="6" y="6" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="2" fill="none"/>',
     disband: '<path d="M6 6 L18 18 M18 6 L6 18" stroke="currentColor" stroke-width="2"/>',
     unload: '<path d="M12 3 V15 M7 10 L12 15 L17 10" stroke="currentColor" stroke-width="2" fill="none"/><path d="M4 20 H20" stroke="currentColor" stroke-width="2"/>',
@@ -705,7 +705,7 @@ export function createUI(app) {
   function ownSoldiers() { const out = []; for (const id of app.sel.units) { const u = S().units.get(id); if (u && u.owner === PLAYER && isSoldier(u)) out.push(u); } return out; }
   function renderCombat() {
     const box = $('combat'), us = ownSoldiers();
-    const show = us.length > 0 && (app.mode.kind === 'select' || app.mode.kind === 'amove'); // the orders stay in sight while the attack is aimed
+    const show = us.length > 0 && (app.mode.kind === 'select' || app.mode.kind === 'amove' || app.mode.kind === 'follow'); // the orders stay in sight while one is aimed
     $('build').classList.toggle('hidden', show); box.classList.toggle('hidden', !show);
     if (!show) { combatKey = ''; combatRefresh = null; return; }
     const sum = unitSummary(us), key = sum.map((g) => g.kind).join(',') + '|' + us.length;
@@ -768,8 +768,8 @@ export function createUI(app) {
       return { button, mode };
     });
     const follow=el('button','ob',ic('follow')+'<span>Follow</span>'+cap('follow'));
-    follow.title=fillKeys('Follow the selection ({follow}). Pan or press again to release the camera.');
-    follow.onclick=()=>{app.input.follow();refresh();};
+    follow.title=fillKeys('Follow ({follow}), then right-click one of your units or an ally: they march behind him, guard him and stay with him until another order. With Shift the key makes the camera follow them');
+    follow.onclick=()=>app.input.aimFollow();
     const clearRoute=el('button','ob',ic('stop')+'<span>Clear route</span>');
     clearRoute.title=fillKeys('Cancel future orders, keep marching to the current target ({unqueue})');
     clearRoute.onclick=()=>{cancelQueue(S(),ids());refresh();};
@@ -793,8 +793,9 @@ export function createUI(app) {
     box.append(tabs);showTab(battleTab);
     function refresh() {
       const cur = ownSoldiers(); const m = unitSummary(cur);
-      follow.classList.toggle('on',!!app.input?.following);
-      follow.setAttribute('aria-pressed',String(!!app.input?.following));
+      const aiming=app.mode.kind==='follow',heels=cur.length>0&&cur.every(u=>u.escort),leads=new Set(cur.map(u=>u.escort).filter(Boolean));
+      follow.classList.toggle('on',aiming||heels);
+      follow.setAttribute('aria-pressed',String(aiming||heels));
       for (const p of ports) { const g = m.find((x) => x.kind === p.kind); p.n.textContent = '× ' + (g ? g.count : 0); p.bar.style.width = (g ? (g.hp / g.maxHp) * 100 : 0) + '%'; }
       const troops = cur.filter(u => !UNITS[u.kind].siege);
       const n = troops.length, broken = troops.filter(u => u.routUntil).length;
@@ -814,6 +815,7 @@ export function createUI(app) {
       const count=S().mil.pendingOrders?.filter(job=>job.owner===PLAYER&&job.ids.some(id=>app.sel.units.has(id))).length||0;
       clearRoute.classList.toggle('hidden',!count);
       if(count)words.push(count+' queued');
+      if(leads.size){const l=S().units.get([...leads][0]);if(l)words.push(leads.size>1?'Following '+leads.size+' units':'Following the '+UNITS[l.kind].label.toLowerCase());}
       words = words.filter(Boolean).join(' · '); if (note.textContent !== words) note.textContent = words;
       amv.classList.toggle('on', app.mode.kind === 'amove'); amv.setAttribute('aria-pressed', String(app.mode.kind === 'amove'));
       dis.querySelector('span').textContent = performance.now() - sure < 4000 ? 'Sure?' : 'Disband'; dis.classList.toggle('sure', performance.now() - sure < 4000);

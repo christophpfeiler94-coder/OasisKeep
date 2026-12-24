@@ -17,7 +17,8 @@ Press **?** in the top bar to see the in-game guide. Custom key bindings appear 
 | Halt and clear the whole route | T | **Orders** → **Stop** |
 | Move or attack | Right-click ground or an enemy | Tap ground or an enemy |
 | Set rank width and facing | Right-drag | **Line**, then drag, or hold and drag |
-| Follow the selection | C | **Follow** |
+| Follow another unit | C, then right-click one of your units or an ally's | **Follow**, then tap the unit |
+| Camera follows the selection | Shift + C | **Follow**, then **Camera** |
 | Change stance or formation | Use the army panel | Open **Stance** or **Formation** |
 | Attack while advancing | G, then right-click a point or an enemy | **Orders**, then **Attack-move** and tap a destination |
 | Garrison or board | Right-click a tower, wall or one of your elephants | Tap your tower, wall or elephant with suitable troops selected |

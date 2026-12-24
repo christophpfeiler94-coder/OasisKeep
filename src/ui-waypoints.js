@@ -8,9 +8,9 @@ function objective(s,id) {
   return s.units.get(id);
 }
 export function routeSketch(s,selected) {
-  if(!s.mil?.pendingOrders?.length||!selected.size)return null;
+  if(!selected.size)return null;
   const previous=new Map(),edges=[],points=[];
-  for(const {ids,cmd,owner} of s.mil.pendingOrders){
+  for(const {ids,cmd,owner} of s.mil?.pendingOrders||[]){
     if(owner!==PLAYER)continue;
     const pos=cmd[0]==='attack'?objective(s,cmd[1]):{x:cmd[1],y:cmd[2]};
     if(!pos)continue;
@@ -42,6 +42,16 @@ export function routeSketch(s,selected) {
     }
     for(const from of incoming)edges.push([from,dest]);
     points.push(dest);
+  }
+  // followers: one line from each party to the unit it marches behind
+  const parties=new Map();
+  for(const id of selected){
+    const u=s.units.get(id);if(!u?.escort||u.owner!==PLAYER||previous.has(id))continue;
+    const p=parties.get(u.escort)||{x:0,y:0,n:0};p.x+=u.x;p.y+=u.y;p.n++;parties.set(u.escort,p);
+  }
+  for(const [id,p] of parties){
+    const t=s.units.get(id);if(!t)continue;
+    const lead={x:t.x,y:t.y,index:0};edges.push([{x:p.x/p.n,y:p.y/p.n},lead]);points.push(lead);
   }
   return points.length?{edges,points}:null;
 }

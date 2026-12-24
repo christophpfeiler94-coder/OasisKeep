@@ -69,6 +69,9 @@ try{
   assert.ok(formed.orders.at(-1).at(-1).width>3);
   assert.equal(formed.orders.length,3);
   await use('follow');
+  assert.equal((await state()).mode,'follow');
+  await use('camera');
+  assert.equal((await state()).mode,'select');
   assert.equal(await page.evaluate(()=>app.input.following),true);
   await drag([570,325],[483,280]);
   assert.equal(await page.evaluate(()=>app.input.following),false);

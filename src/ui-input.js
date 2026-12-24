@@ -6,13 +6,14 @@ import { touchOrders } from './ui-touch.js';
 import { keyOf, isKey, anyKey, norm } from './keys.js';
 import { BUILDINGS, UNITS, PLAYER, STORES, TOWERS, GARRISON } from './defs.js';
 import { canPlace, findPath, stockpileLoss } from './core.js';
-import { queueOrder, cancelQueue, placeBuilding, removeBuilding, removeBridge, orderMove, orderAttack, setRally, stopUnits, setStance, orderAttackMove, orderBoard, setTrebTarget } from './orders.js';
+import { queueOrder, cancelQueue, placeBuilding, removeBuilding, removeBridge, orderMove, orderAttack, setRally, stopUnits, setStance, orderAttackMove, orderBoard, setTrebTarget, orderFollow } from './orders.js';
 import { previewFormation, RALLY_BUILDINGS } from './military.js';
 import { FLAMMABLE } from './realm.js';
 import { footprintOrigin, wallLineTiles, planSingle, planDrag, isSoldier, canDemolish, costText } from './ui-logic.js';
 
 export function attachInput(app, canvas) {
   const chase=pursuit();
+  // the camera keeps the selection in view
   function follow(){
     if(!app.sel.units.size){app.ui.toast('Select a unit to follow.','info');return;}
     const active=chase.toggle();
@@ -171,6 +172,24 @@ export function attachInput(app, canvas) {
     else orderAttackMove(s,ids,g.x,g.y);
     R.marker(g.x, g.y, 1); app.audio.ack('attack');
   }
+  // Follow (C), then right-click a friend: the selected soldiers march behind him until they get another order
+  function aimFollow(){
+    if(!soldiers().length){follow();return;}
+    app.setMode({kind:app.mode.kind==='follow'?'select':'follow'});
+  }
+  function followAt(cx,cy){
+    const s=S(),ids=soldiers();
+    if(!ids.length){app.setMode({kind:'select'});return;}
+    const lead=R.pickUnit(s,cx,cy,u=>u.hp>0&&s.team[u.owner]===s.team[PLAYER]&&!(ids.length===1&&ids[0]===u.id));
+    if(!lead){ // the aim stays up: he may just have walked on
+      app.ui.toast(R.pickUnit(s,cx,cy,u=>s.team[u.owner]!==s.team[PLAYER])?'They can only follow a friend. Cancel, then right-click an enemy to attack.':'Choose one of your units, or an ally\'s, to follow.','info');return;
+    }
+    app.setMode({kind:'select'});
+    const r=orderFollow(s,ids,lead.id);
+    if(!r?.ok){if(r?.reason)app.ui.toast(r.reason,'info');return;}
+    R.marker(lead.x,lead.y,0);app.audio.ack('move');app.ui.selectionChanged();
+    app.ui.toast(`Following the ${UNITS[lead.kind].label.toLowerCase()}. Any other order ends it.`,'info');
+  }
   // Rome: Total War style: right-drag with soldiers selected draws the front line; they face away from the camera side
   let fdrag = null; // {a:{x,y}, b, face, width}
   function camForward() { const r = canvas.getBoundingClientRect(), a = R.pickGround(r.left + r.width / 2, r.top + r.height * 0.75), b = R.pickGround(r.left + r.width / 2, r.top + r.height * 0.3); return a && b ? [b.x - a.x, b.y - a.y] : [0, -1]; }
@@ -212,7 +231,7 @@ export function attachInput(app, canvas) {
     if(app.mode.kind==='build')app.ui.setHint('',false);
   }
   touch=touchOrders(app,canvas,{
-    soldiers,follow,rotate,following:()=>chase.active,stop:chase.stop,
+    soldiers,follow,aimFollow,followAt,rotate,following:()=>chase.active,stop:chase.stop,
     select:clickSelect,order:rightClick,attack:attackMoveAt,remove:demolish,plan:()=>ghost,
     box:drawBox,commitBox:finishBox,commitLine:()=>sendFormation(null),
     begin(){
@@ -261,8 +280,9 @@ export function attachInput(app, canvas) {
         const g = R.pickGround(e.clientX, e.clientY), def = BUILDINGS[m.type];
         if (g && def.drag) { left.tile = footprintOrigin(def, g.x, g.y); refreshGhost(true); } else { refreshGhost(true); commitBuild(); left = null; }
       } else if (m.kind === 'demolish') demolishAt(e.clientX, e.clientY, false);
-      else if (m.kind === 'amove') { app.setMode({ kind: 'select' }); left = null; } // the left button never gives an order: it puts the aim down and keeps the army
+      else if (m.kind === 'amove' || m.kind === 'follow') { app.setMode({ kind: 'select' }); left = null; } // the left button never gives an order: it puts the aim down and keeps the army
     } else if (e.button === 2 && app.mode.kind === 'amove') attackMoveAt(e.clientX, e.clientY, e.shiftKey);
+    else if (e.button === 2 && app.mode.kind === 'follow') followAt(e.clientX, e.clientY);
     else if (e.button === 2 && app.mode.kind === 'select' && soldiers().length) { const g = R.pickGround(e.clientX, e.clientY); fdrag = g ? { a: g, sx: e.clientX, sy: e.clientY, moved: false } : null; if (!g) pan = { x: e.clientX, y: e.clientY, moved: false, button: 2 }; }
     else if (e.button === 1 || e.button === 2) { pan = { x: e.clientX, y: e.clientY, moved: false, button: e.button }; }
     e.preventDefault();
@@ -379,7 +399,7 @@ export function attachInput(app, canvas) {
     if (app.overlayOpen()) { if (k === 'Escape' || k === 'Enter' || is('help')) app.dismissOverlay(k === 'Escape' || k === 'Enter' ? k : 'h'); return; }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Tab'].includes(k) || anyKey(k)) e.preventDefault(); // only in the game: menus keep Tab, Space and the arrows
     // soldiers selected: attack-move, stop, hold ground (keys.js; the defaults are G, T and H)
-    const cmd = app.mode.kind === 'select' || app.mode.kind === 'amove' ? soldiers() : [];
+    const cmd = ['select', 'amove', 'follow'].includes(app.mode.kind) ? soldiers() : [];
     if (cmd.length && is('unqueue')&&!e.target?.closest?.('input,textarea,select,[contenteditable]')) {
       e.preventDefault();
       if(!e.repeat){cancelQueue(S(),cmd);app.ui.selectionChanged();app.ui.toast('Route cleared. Current order retained.','info');}
@@ -393,7 +413,7 @@ export function attachInput(app, canvas) {
     }
     keys.set(e.code || k, k); if (e.repeat) return;
     if (is('photo')) { app.photo.open(); return; }
-    if (is('follow')) { follow();return; }
+    if (is('follow')) { if (e.shiftKey) follow(); else aimFollow(); return; }
     if (is('map') || (k==='Escape' && app.ui.atlas.expanded)) { app.ui.atlas.toggle(); return; }
     if (is('layer')) { app.ui.atlas.cycle(e.shiftKey?-1:1); return; }
     if (k === 'Escape') { if (app.mode.kind !== 'select') app.setMode({ kind: 'select' }); else if (app.sel.units.size || app.sel.building || app.realmOpen) { app.realmOpen = false; app.select(null, 0); } else app.openPause(); } // nothing to cancel: game menu
@@ -419,7 +439,7 @@ export function attachInput(app, canvas) {
   return {
     drawRoutes:routeDisplay(app,canvas),
     get touch(){return touch.active;},
-    follow,stopFollowing:chase.stop,get following(){return chase.active;},
+    follow,aimFollow,stopFollowing:chase.stop,get following(){return chase.active;},
     frame(dt) { // real-time dt
       touch.redraw();
       if(!app.replay?.active&&app.overlayOpen()){keys.clear();return;}
@@ -439,7 +459,7 @@ export function attachInput(app, canvas) {
       const turning = (id) => keyOf(id) === keyOf('turn') && app.mode.kind === 'build' && !BUILDINGS[app.mode.type].drag; // a key shared with 'turn' turns the building while placing one
       if (held('rotL') && !turning('rotL')) R.cam.yaw += dt * 1.6; if (held('rotR') && !turning('rotR')) R.cam.yaw -= dt * 1.6;
       ghostT += dt; if (ghostT > 0.25) { ghostT = 0; if (app.mode.kind === 'build') refreshGhost(true); }
-      canvas.style.cursor = app.mode.kind === 'build' ? 'copy' : app.mode.kind === 'amove' ? 'crosshair' : app.mode.kind === 'demolish' ? 'not-allowed' : pan && pan.moved ? 'grabbing' : 'default';
+      canvas.style.cursor = app.mode.kind === 'build' ? 'copy' : app.mode.kind === 'amove' || app.mode.kind === 'follow' ? 'crosshair' : app.mode.kind === 'demolish' ? 'not-allowed' : pan && pan.moved ? 'grabbing' : 'default';
     },
     release() {
       touch.reset();
