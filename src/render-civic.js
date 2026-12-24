@@ -3,14 +3,15 @@ import { houseId } from './civilizations.js';
 import { createRoads } from './render-road.js';
 import { fountainMaterial, fountainGeometry, civicWater } from './render-fountain.js';
 import { construction } from './street-life.js';
+import { RAMPART } from './siege.js';
 import { masonryMaterial } from './building-detail.js';
 import { shelterBake } from './occlusion.js';
 import * as THREE from 'three';
 import { merge } from './render-models.js';
-import { BUILDINGS, MAP_W, MAP_H } from './defs.js';
+import { BUILDINGS, GATES, MAP_W, MAP_H } from './defs.js';
 import { CONDUITS, DEPOTS, tankCapacity } from './water.js';
 import { stageOf } from './town.js';
-import { tileHash } from './core.js';
+import { tileHash, rlvl } from './core.js';
 import { pier, span, chute, stopEnd, reservoir, frontage, gardenPot, shadeCanopy, finial } from './architecture.js';
 
 const TURN = Math.PI / 2;
@@ -21,7 +22,7 @@ const make = { pier, span, chute, stopEnd, reservoir, frontage, gardenPot, shade
   samanid:lo=>dynasticPier('samanid',lo),seljuk:lo=>dynasticPier('seljuk',lo),
   balustrade: lo => frontage(lo,true), pavilion: lo => shadeCanopy(lo,true), turret: lo => finial(lo,true) };
 export function createCivicView(scene, ChunkInst, clock) {
-  const roads = createRoads(scene, ChunkInst), pools = new Map([['paving', roads.lane]]), surfaces = masonryMaterial();
+  const pools = new Map(), roads = createRoads(scene, ChunkInst, pools), surfaces = masonryMaterial();
   let greenery;
   const water = civicWater(clock,false), waters={water,basin:civicWater(clock,true),jet:fountainMaterial(clock)};
   function surface(parts) {
@@ -56,8 +57,30 @@ export function createCivicView(scene, ChunkInst, clock) {
       const o = at(s,b.x+dx,b.y+dz);
       return o?.owner === b.owner && (o.type === 'road' || !!o.bridge || DEPOTS.has(o.type) || !!BUILDINGS[o.type].workers);
     };
-    put('paving',b.x+.5,0,b.y+.5);
-    roads.tile({x:b.x,y:b.y,linked:!!b.road,joined});
+    // The royal roads have low walls: those must also leave gates and the front doors of houses free.
+    const mine = (x,y) => { const o = at(s,x,y); return o?.owner === b.owner ? o : null; };
+    const way = {
+      road:(x,y) => mine(x,y)?.type === 'road',
+      open(x,y,dx,dz) {
+        const o = mine(x+dx,y+dz); if (!o) return false;
+        if (o.type === 'road' || o.bridge || GATES[o.type] || DEPOTS.has(o.type) || BUILDINGS[o.type].workers) return true;
+        if (o.w < 2 || BUILDINGS[o.type].cat === 'castle') return false;
+        const a = (o.rot || 0) * TURN, fx = Math.round(Math.sin(a)), fz = Math.round(Math.cos(a));
+        return dx === -fx && dz === -fz && Math.abs((x+.5-o.x-o.w/2)*fz+(y+.5-o.y-o.h/2)*fx) < .9;
+      },
+    };
+    roads.tile({x:b.x,y:b.y,linked:!!b.road,joined,way}, fine(s,b.owner));
+  }
+  // A royal road goes on through the gate it leads to, instead of stopping in the sand before the arch.
+  function passage(s,b) {
+    const level = fine(s,b.owner); if (!level) return;
+    const mx = b.x + (b.w >> 1), my = b.y + (b.h >> 1), own = (x,y) => { const o = at(s,x,y); return o?.owner === b.owner ? o : null; };
+    const line = (x0,y0,x1,y1) => RAMPART(own(x0,y0)) || RAMPART(own(x1,y1)), across = line(mx,b.y-1,mx,b.y+b.h) && !line(b.x-1,my,b.x+b.w,my);
+    const [ux,uy] = across ? [1,0] : [0,1], n = across ? b.w : b.h, x0 = across ? b.x : mx, y0 = across ? my : b.y;     // as the gate itself stands (render.js)
+    const road = (x,y) => own(x,y)?.type === 'road', ends = [[x0-ux,y0-uy],[x0+n*ux,y0+n*uy]].map(p => own(...p)).filter(o => o?.type === 'road');
+    if (!ends.length) return;
+    const way = { road, open:(x,y,dx,dy) => !!dx === across && (own(x+dx,y+dy) === b || road(x+dx,y+dy)) };
+    for (let i = 0; i < n; i++) roads.tile({x:x0+i*ux,y:y0+i*uy,linked:ends.some(o => o.road),way,bare:true}, level);
   }
   function aqueduct(s,b) {
     const x = b.x+.5, z = b.y+.5;
@@ -126,13 +149,16 @@ export function createCivicView(scene, ChunkInst, clock) {
       for (const u of [-1,1]) side('gardenPot',u*.61,0,.896,0,.79,1.03,.79);
     }
   }
-  let previous, nav = -1;
+  // How finely each lord's roads are drawn. A finished study shows at the next frame, as soon as its first sheets have arrived.
+  const fine = (s,owner) => { const n = rlvl(s,owner,'roads'); return n ? roads.standing(n) : 0; };
+  let previous, nav = -1, laid = 0;
   function rebuild(s) {
     greenery?.begin();
     for (const set of pools.values()) set.begin();
     roads.begin();
     for (const b of s.buildings.values()) {
       if (b.type === 'road') road(s,b);
+      else if (GATES[b.type]) passage(s,b);
       else if (b.type === 'aqueduct') aqueduct(s,b);
       else if (b.type === 'reservoir') {
         const x = b.x + 1, z = b.y + 1;
@@ -156,7 +182,9 @@ export function createCivicView(scene, ChunkInst, clock) {
     previous = s; nav = s.navVersion;
   }
   function frame(s, records, eye, range) {
-    let dirty = previous !== s || nav !== s.navVersion;
+    let dirty = previous !== s || nav !== s.navVersion, finish = 0;
+    for (const owner in s.research) finish = finish * 3 + fine(s,owner);
+    if (finish !== laid) { laid = finish; dirty = true; }
     for (const rec of records.values()) {
       const b = rec.b;
       if (b.w === 1 && b.type !== 'aqueduct') continue;
@@ -168,7 +196,7 @@ export function createCivicView(scene, ChunkInst, clock) {
     if (dirty) rebuild(s);
     for (const set of pools.values()) set.lodPick(eye,range);
   }
-  return {frame,pools,surfaces,water,
+  return {frame,pools,surfaces,water,sharpen:roads.sharpen,
     setPlanters(plants){greenery=plants;previous=null;},
     get greenery(){return greenery;},
     get meshes(){return [...pools.values()].flatMap(set=>set.meshes).concat(greenery?.meshes||[]);}

@@ -3,6 +3,7 @@ import { appendOrder, dropOrders } from './waypoints.js';
 import { logOrder, readOnly } from './journal.js';
 import * as diplomacy from './diplomacy.js';
 import * as town from './town.js';
+import * as yards from './yards.js';
 // Orders: everything a player can do to the battle. The UI calls these instead of the simulation.
 // Against the computer an order takes effect at once. In an online battle (link is set by net.js) it is sent as a short list
 // [name, ...values] to everyone, and all computers carry it out at the same moment through runOrder().
@@ -56,6 +57,8 @@ const RUN = {
   levy(s, group, n) { return town.setLevy(s, group, n); },
   make(s, id, k) { return eco.setProduct(s, house(s, id), k); },
   develop(s, id) { return town.develop(s, house(s, id)); },
+  join(s, ids) { return Array.isArray(ids) ? yards.join(s, ids.slice(0, yards.JOIN.most)) : null; },
+  split(s, id) { return yards.split(s, house(s, id), (x, y) => core.placeBuilding(s, 'stockpile', x, y, PLAYER, { free: true })); },
   merchant(s, turn) { return town.merchantDeal(s, turn); },
   dunes(s) { core.settleDunes(s); }, // only in a journal: a save from before the dunes was opened here (save.js)
   tax(s, n) { eco.setTax(s, n); }, rations(s, n) { eco.setRations(s, n); },
@@ -131,6 +134,8 @@ export const answer = (s,yes) => go(s,['answer',yes],OK,()=>realm.answer(s,yes))
 export const setProduct = (s, b, k) => go(s, ['make', b.id, k], OK, () => eco.setProduct(s, b, k));
 export const setLevy = (s, group, n) => go(s,['levy', group, n], OK, () => town.setLevy(s, group, n));
 export const develop = (s, id) => go(s,['develop', id], OK, () => town.develop(s, house(s, id)));
+export const joinStores = (s, ids) => { const i = yards.joinInfo(s, ids); return i.ok ? go(s,['join', i.list.map(b => b.id)], OK, () => RUN.join(s, ids)) : i; };
+export const splitStore = (s, id) => go(s,['split', id], OK, () => RUN.split(s, id));
 export const acceptMerchant = (s, turn) => go(s,['merchant', turn], OK, () => town.merchantDeal(s, turn));
 export const setTax = (s, n) => go(s,['tax', n], undefined, () => eco.setTax(s, n));
 export const setRations = (s, n) => go(s,['rations', n], undefined, () => eco.setRations(s, n));

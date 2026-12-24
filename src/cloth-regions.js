@@ -26,6 +26,9 @@ export const CLOTH={
     { kind: 1, box: [-.336, .08, -.0895, -.262, .2086, -.07], dir: [-.18, 0, .98], ramp: [1, .2085, .083] }],
   armoury: [ // the flag on the square tower
     { kind: 0, box: [6.3, 20.9, -6.9, 9.3, 23.1, -6.1], dir: [0, 0, 1], ramp: [0, 6.35, 9.15] }],
+  blacksmith: [ // the striped awning over the finished blades, its scallops
+    { kind: 1, box: [-9.7, 6.55, 7.95, -3.4, 7.3, 8.6], dir: [0, 0, 1], ramp: [1, 7.3, 6.6] },
+    { kind: 2, box: [-9.7, 7.3, 3.7, -3.4, 8.6, 8.2], dir: [0, 1, 0], ramp: [2, 8.05, 3.75], arch: true }],
   barracks: [ // the company's flag on the watch turret
     { kind: 0, box: [10.45, 24.0, -10.9, 15.3, 27.4, -9.8], dir: [0, 0, 1], ramp: [0, 10.5, 15.2] }],
   stables: [ // the horse banner on its mast, the farrier's striped awning

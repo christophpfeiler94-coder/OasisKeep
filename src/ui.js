@@ -1,3 +1,4 @@
+import { yardPanels } from './ui-yards.js';
 import { HOUSES, houseOf, regimentOf } from './civilizations.js';
 import { INFRASTRUCTURE, STUDIES } from '../assets/icons/civic.js';
 import { createMap } from './ui-map.js';
@@ -22,11 +23,11 @@ import { cancelQueue, soundHorn, removeBuilding, setTax, setRations, trade, recr
 import * as eco from './economy.js';
 import { tradePrice, getPopularityBreakdown } from './economy.js';
 import { getWaveInfo, FORMATIONS, STANCES, RALLY_BUILDINGS, engineersOf, siegeBuilds, openPlaces, HOWDAH } from './military.js';
-import { researchInfo, arkInfo, hasArk, roman, studySpeed } from './research.js';
+import { researchInfo, arkInfo, hasArk, roman, studySpeed, RESEARCH_SITES, seatOf, studiesAt, studyOf, forged } from './research.js';
 import { getAIInfo, DIFFICULTIES, lordName } from './enemy-ai.js';
 import { skirmishMaps } from './maps.js';
 import { workshop } from './ui-workshop.js';
-import { repairInfo, damaged, wonderInfo, WONDER, ROUTES, CARAVAN_MAX, routeGold } from './realm.js';
+import { repairInfo, damaged, wonderInfo, WONDER, ROUTES, CARAVAN_MAX, routeGold, roadOf } from './realm.js';
 import { traitOf, TRAITS } from './enemy-ai.js';
 import {
   buildMenu, menuPlace, costEntries, affordable, missing, fmtTime, countWorkers, mood, canDemolish, unitSummary, requirementText,
@@ -300,7 +301,7 @@ export function createUI(app) {
     const st = STORES[b.type], s = S(), cap = storeCap(s, b.type), used = storeUsed(s, b.type);
     const own = YARDS[b.type] ? b.goods || {} : s.res, many = YARDS[b.type] && cap > capOf(s, b) + 1, held = many ? Math.floor(heldIn(b) + 1e-6) : used, full = many ? Math.round(capOf(s, b)) : cap;
     const rows = st.goods.filter((r) => (own[r] || 0) >= 1).map((r) => `<li>${ICON[r] || ''} ${r[0].toUpperCase() + r.slice(1)}: <b class="num">${Math.floor(own[r] + 1e-6)}</b></li>`).join('');
-    t.innerHTML = `<b>${BUILDINGS[b.type].label}</b><p>${held} / ${full} ${many ? 'here' : 'stored'}${held >= full ? ' — <span class="neg">full</span>' : ''}${many ? `<br>${used} / ${cap} in all of them` : ''}</p>${rows ? '<ul class="store">' + rows + '</ul>' : '<p>Empty</p>'}`;
+    t.innerHTML = `<b>${b.cells > 1 ? `Storage yard · ${b.cells} stockpiles` : BUILDINGS[b.type].label}</b><p>${held} / ${full} ${many ? 'here' : 'stored'}${held >= full ? ' — <span class="neg">full</span>' : ''}${many ? `<br>${used} / ${cap} in all of them` : ''}</p>${rows ? '<ul class="store">' + rows + '</ul>' : '<p>Empty</p>'}`;
     t.dataset.store = '1'; t.classList.remove('hidden');
     const w = t.offsetWidth, hgt = t.offsetHeight;
     t.style.left = Math.max(6, Math.min(window.innerWidth - w - 6, x + 16)) + 'px'; t.style.top = Math.max(6, Math.min(window.innerHeight - hgt - 6, y + 16)) + 'px';
@@ -312,7 +313,7 @@ export function createUI(app) {
   const hpRow = () => { const r = el('div', '', '<div class="hp"><i></i></div><div class="row"><span class="g">Condition</span><span class="num"></span></div>'); return { node: r, bar: r.querySelector('i'), txt: r.querySelector('.num') }; };
   function setHp(h, hp, max) { const f = Math.max(0, Math.min(1, hp / max)); h.bar.style.width = f * 100 + '%'; h.bar.style.background = f > 0.5 ? 'var(--good)' : f > 0.25 ? 'var(--warn)' : 'var(--bad)'; h.txt.textContent = `${Math.max(0, Math.ceil(hp))} / ${max}`; }
 
-  const towns = townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON });
+  const towns = townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON }), yards = yardPanels({ app, el, toast, thumb, ICON });
   function realmSection(p) {
     const s = S();
     p.appendChild(el('h4', '', 'General tax rate'));
@@ -464,17 +465,17 @@ export function createUI(app) {
       btn.classList.toggle('off', !i.ok);
     };
   }
-  // research, Warcraft 3 style: one study at a time per site, each line levelled up one step after another; the observatory
-  // studies for the army, the university for the town
-  const studyArt = k => STUDIES[k] || RESEARCH_ART[k] || RESEARCH_ART[RESEARCH[k]?.requires] || RESEARCH_ART.masonry;
+  // research, Warcraft 3 style: one study at a time per building, each line levelled up one step after another (research.js
+  // says which building studies what)
+  const studyArt = k => k === 'astronomy' && !forged(S()) ? RESEARCH_ART.starcharts : STUDIES[k] || RESEARCH_ART[k] || RESEARCH_ART[RESEARCH[k]?.requires] || RESEARCH_ART.masonry;
   function researchSection(p, b) {
-    p.appendChild(el('h4', '', 'Research'));
+    const seat = seatOf(S(), b), craft = seat === 'blacksmith' || seat === 'siegeworks'; p.appendChild(el('h4', '', craft ? 'Upgrades' : 'Research'));
     const cur = el('div', 'rescur'); p.appendChild(cur);
-    const who = b.type === 'university' ? 'scholars' : 'astronomers';
+    const who = RESEARCH_SITES[seat], known = new Set(studiesAt(S(), b));
     let branch = '';
     const keys = [...new Set([...branches.keys(), ...Object.keys(RESEARCH)])];
-    const rows = keys.filter((k) => RESEARCH[k] && (RESEARCH[k].site || 'observatory') === b.type).map((k) => {
-      const R = RESEARCH[k], area = branches.get(k) || 'Studies';
+    const rows = keys.filter((k) => known.has(k)).map((k) => {
+      const R = studyOf(S(), k), area = branches.get(k) || 'Studies';
       if (branch !== area) { branch = area; p.appendChild(el('h4', '', area)); }
       const btn = el('button', 'btn wide res', `<img class="ric" src="${studyArt(k)}" alt=""><span class="g"><b><span class="rn"></span> <span class="lv"></span></b><small>${R.desc}</small><span class="cs"></span><small class="why"></small></span>`);
       btn.onclick = () => { const r = startResearch(S(), S().buildings.get(b.id), k, PLAYER); if (!r.ok) { toast(r.reason || 'Cannot research that'); return; } updateTop(); refresh(); };
@@ -486,13 +487,13 @@ export function createUI(app) {
       const rk = ob.res ? ob.res.k : '';
       if (rk !== curKey) {
         curKey = rk;
-        cur.innerHTML = rk ? `<div class="row"><img class="ric" src="${studyArt(rk)}" alt=""><span class="g">Studying <b>${RESEARCH[rk].label} ${roman(rlvl(s, PLAYER, rk) + 1)}</b></span><span class="num rt"></span></div><div class="hp"><i style="background:var(--good)"></i></div><button class="btn rescancel">Cancel (refund)</button>`
-          : `<p>The ${who} are idle. Pick a study below.</p>`;
+        cur.innerHTML = rk ? `<div class="row"><img class="ric" src="${studyArt(rk)}" alt=""><span class="g">${craft ? 'At work on' : 'Studying'} <b>${studyOf(s, rk).label} ${roman(rlvl(s, PLAYER, rk) + 1)}</b></span><span class="num rt"></span></div><div class="hp"><i style="background:var(--good)"></i></div><button class="btn rescancel">Cancel (refund)</button>`
+          : `<p>The ${who} have ${craft ? 'no upgrade in hand. Pick one' : 'nothing to study. Pick a study'} below.</p>`;
         const c = cur.querySelector('.rescancel'); if (c) c.onclick = () => { cancelResearch(S(), S().buildings.get(b.id)); updateTop(); refresh(); };
       }
       if (ob.res) { cur.querySelector('i').style.width = (ob.res.t / ob.res.T * 100) + '%'; cur.querySelector('.rt').textContent = fmtTime((ob.res.T - ob.res.t) / studySpeed(s, ob)); }
       for (const r of rows) {
-        const i = researchInfo(s, ob, r.k, PLAYER), R = RESEARCH[r.k], max = i.level >= R.levels;
+        const i = researchInfo(s, ob, r.k, PLAYER), R = studyOf(s, r.k), max = i.level >= R.levels;
         r.rn.textContent = R.label; r.lv.textContent = max ? `${roman(i.level)} — done` : `${roman(i.next)} / ${roman(R.levels)}`;
         const html = max ? '' : costHTML(i.cost, s.res) + ` · ${fmtTime(i.time / studySpeed(s, ob))}`; if (html !== r.key) { r.key = html; r.cs.innerHTML = html; }
         const why = !max && !i.ok && i.reason !== 'Not enough resources' ? i.reason : ''; if (r.why.textContent !== why) r.why.textContent = why;
@@ -533,13 +534,13 @@ export function createUI(app) {
     p.appendChild(el('h4', '', 'Send a caravan'));
     const goods = Object.keys(PRICES).filter((r) => !WEAPONS.includes(r)), row = el('div', 'row'), a = el('select'), b = el('select'); row.append(a, b);
     a.setAttribute('aria-label', 'Goods'); b.setAttribute('aria-label', 'Destination');
-    a.innerHTML = goods.map((r) => `<option value="${r}">${r[0].toUpperCase() + r.slice(1)}</option>`).join(''); b.innerHTML = Object.entries(ROUTES).map(([k, r]) => `<option value="${k}">${r.label}, ${r.months} months</option>`).join('');
+    a.innerHTML = goods.map((r) => `<option value="${r}">${r[0].toUpperCase() + r.slice(1)}</option>`).join(''); b.innerHTML = Object.entries(ROUTES).map(([k, r]) => `<option value="${k}">${r.label}, ${+roadOf(S(), k).months.toFixed(1)} months</option>`).join('');
     a.value = carRes; b.value = carTo; a.onchange = () => { carRes = a.value; refresh(); }; b.onchange = () => { carTo = b.value; refresh(); };
     const go = el('button', 'btn wide', '<span class="g"><b></b><small></small></span>'), road = el('p'); p.append(row, go, road);
     const load = () => Math.min(CARAVAN_MAX, Math.floor((S().res[carRes] || 0) / 5) * 5);
     go.onclick = () => { const r = sendCaravan(S(), carRes, load(), carTo); if (!r.ok) toast(r.reason); else toast('The caravan sets out', 'info'); updateTop(); refresh(); };
     function refresh() {
-      const s = S(), n = load(), R = ROUTES[carTo]; go.classList.toggle('off', n < 5);
+      const s = S(), n = load(), R = roadOf(s, carTo); go.classList.toggle('off', n < 5);
       go.querySelector('b').textContent = n >= 5 ? `Send ${n} ${carRes} for ${routeGold(carRes, n, carTo)} gold` : `No ${carRes} to send`; go.querySelector('small').textContent = `${Math.round((R.gain - 1) * 100)}% above the base price · ${Math.round(R.risk * 100)}% chance of robbers · up to ${CARAVAN_MAX}`;
       road.textContent = (s.caravans || []).map((c) => `${c.n} ${c.res} to ${ROUTES[c.to].label}: back in ${fmtTime(c.back - s.time)}`).join(' · ');
     }
@@ -604,7 +605,8 @@ export function createUI(app) {
     const close = el('button', 'x', '×'); close.title = 'Close'; close.onclick = () => { app.realmOpen = false; app.select(null, 0); renderPanel(); };
     const refreshers = [];
     const b = sel.building && s.buildings.get(sel.building);
-    if (sel.units.size) {
+    if (sel.group) { refreshers.push(yards.group(p, sel.group)); }
+    else if (sel.units.size) {
       const us = []; for (const id of sel.units) { const u = s.units.get(id); if (u) us.push(u); }
       if (us.length && us[0].owner === PLAYER && us.every(isSoldier)) { // orders are in the combat bar; here, what these soldiers are worth in a fight
         const c = app.input?.touch && us.length > 1 ? null : statCard(S, () => app.sel.units, thumb); if (!c) { // a phone keeps the field in view while an army is led
@@ -625,7 +627,7 @@ export function createUI(app) {
       }
     } else if (b) {
       const d = b.type === 'keep' && b.ark ? { ...BUILDINGS.keep, label: BUILDINGS.ark.label, desc: 'Your lord\'s seat, raised into the Ark Citadel. Lose it and the game is over.' } : BUILDINGS[b.type], own = b.owner === PLAYER;
-      p.appendChild(el('h3', '', `${thumb('buildings', b.type === 'keep' && b.ark ? 'ark' : b.type).replace('<img', '<img style="width:38px;height:38px"')}${d.label} <span class="tag${own ? '' : ' enemy'}">${own ? 'Yours' : 'Enemy'}</span>`));
+      p.appendChild(el('h3', '', `${thumb('buildings', b.type === 'keep' && b.ark ? 'ark' : b.type).replace('<img', '<img style="width:38px;height:38px"')}${b.type === 'stockpile' ? yards.title(b) : d.label} <span class="tag${own ? '' : ' enemy'}">${own ? 'Yours' : 'Enemy'}</span>`));
       p.appendChild(el('p', '', d.desc || ''));
       const hp = hpRow(); p.appendChild(hp.node);
       let wl = null; if (own && d.workers) { wl = el('p'); p.appendChild(wl); }
@@ -634,13 +636,14 @@ export function createUI(app) {
         if (wl) wl.textContent = cur.worker && S().units.has(cur.worker) ? 'A worker is on the job.' : S().pop.idle > 0 ? 'A peasant is on the way…' : 'Waiting for a worker — no idle peasants.';
       });
       if (RAMPART(b) || b.type === 'keep') refreshers.push(fortSection(p, b, own));
+      if (own && b.type === 'stockpile') refreshers.push(yards.single(p, b));
       if (own) refreshers.push(repairSection(p, b), towns.site(p, b));
       if (own && b.type === 'pitch') { const x = el('button', 'btn danger', 'Light it now'); x.onclick = () => { const cur = S().buildings.get(b.id); if (cur) lightPitch(S(), cur); }; p.appendChild(x); }
       if (own && BUILDINGS[b.type].monument && S().opts && S().opts.wonder) refreshers.push(wonderSection(p));
       if (own && (b.type === 'keep' || b.type === 'granary')) refreshers.push(realmSection(p));
       if (own && b.type === 'keep' && !declined('buildings', 'ark')) refreshers.push(arkSection(p));
       if (own && eco.PRODUCTS[b.type]) refreshers.push(productSection(p, b));
-      if (own && (b.type === 'observatory' || b.type === 'university')) refreshers.push(researchSection(p, b));
+      if (own && studiesAt(S(), b).length) refreshers.push(researchSection(p, b));
       if (own && (b.type === 'market' || b.type === 'bazaar')) { refreshers.push(marketSection(p)); refreshers.push(caravanSection(p)); }
       if (own && (b.type === 'barracks' || b.type === 'mercpost' || b.type === 'siegeworks' || b.type === 'stables' || b.type === 'cathedral')) refreshers.push(rallyNote(p)); // recruiting itself happens in the bar at the bottom
       if (own && b.type === 'tower') p.appendChild(el('p', '', 'Select archers and right-click this tower to garrison it.'));

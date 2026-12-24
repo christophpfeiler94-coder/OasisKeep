@@ -16,6 +16,7 @@ the stylesheet shows the painted icon in the same box.
 | `menu.webp`, `logo.webp`, `scroll.webp`, `title.webp` | Main menu and title card |
 | `cornice.webp`, `crest.webp`, `rule.webp`, `tiles.webp` | Top beam, dome over the dock, dividers, wall tiles |
 | `plate-*.webp`, `slot*.webp`, `medal*.webp`, `niche.webp` | Buttons, orders, build tabs, recruits |
+| `plate-develop.webp`, `develop.webp` | The Develop button. The sheet is 8 × 6: one picture for every building, a joined storage yard and a plain house. The order is `EMBLEMS` in `src/ui-town.js` |
 | `goods.webp` | 5 × 5 sheet: goods, people, month and moods |
 | `orders.webp` | 5 × 5 sheet: build tabs, stances, formations and orders |
 | `signs.webp` | 4 × 3 sheet: photo, sound, help, menu and lock |

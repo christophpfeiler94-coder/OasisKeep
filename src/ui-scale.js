@@ -49,7 +49,7 @@ export function interfaceScale(){
     if(!strip.clientWidth)return;
     const at=strip.scrollLeft;
     for(const b of [back,more])b.classList.add('hidden');
-    const overflow=strip.scrollWidth>strip.clientWidth+1;
+    const overflow=strip.scrollWidth>strip.clientWidth+4; // less is rounding in the scaled menu
     for(const b of [back,more])b.classList.toggle('hidden',!overflow);
     if(strip.scrollLeft!==at)strip.scrollLeft=at;
     ends();
@@ -62,7 +62,12 @@ export function interfaceScale(){
   new MutationObserver(()=>{strip.scrollLeft=0;paging();}).observe(strip,{childList:true});
   if(typeof ResizeObserver!=='undefined')new ResizeObserver(paging).observe(strip);
   strip.addEventListener('scroll',ends);
-  // Small windows show a real scrollbar, and the wheel can browse the strip.
+  // The recruiting row has no arrows: it gets a scroll bar, but only when a soldier is out of sight.
+  const recruit=$('recruit');
+  const reach=()=>{for(const row of recruit.querySelectorAll('.row'))row.classList.toggle('scrolls',row.scrollWidth>row.clientWidth+2);};
+  new MutationObserver(reach).observe(recruit,{childList:true,subtree:true});
+  if(typeof ResizeObserver!=='undefined')new ResizeObserver(reach).observe(recruit);
+  // The wheel can browse the strip.
   for(const strip of [$('items'),$('tabs'),$('recruit')]){
     strip.addEventListener('wheel',e=>{
       const row=strip.id==='recruit'?strip.querySelector('.row'):strip;

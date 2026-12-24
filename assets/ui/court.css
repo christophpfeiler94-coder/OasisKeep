@@ -128,7 +128,11 @@
 [data-ui~=court] #top #envoyBtn:not(.waiting){color:#a9ece2;background:linear-gradient(#1f5f69,#123c4b)}
 [data-ui~=court] #top #envoyBtn.waiting{background:linear-gradient(#8a5a1c,#53330d);border-color:var(--gold2)}
 [data-ui~=court] .btn.danger{background:linear-gradient(#7c2b1f,#43130c);border-color:#c98a5a}
-[data-ui~=court] #panel button.develop{background:linear-gradient(110deg,#1f6f77,#16344f);border-color:#8fd8c9a6}
+/* Develop: a gilded turquoise plate of its own */
+[data-ui~=court] #panel button.develop{padding:14px 15px 15px 14px;background:none;border:1px solid transparent;border-radius:0;box-shadow:none;overflow:visible;
+  border-image:url('plate-develop.webp') 62 fill/19px/0 stretch;text-shadow:0 1px 2px #000;filter:drop-shadow(0 2px 3px #0008)}
+[data-ui~=court] #panel button.develop:is(:hover,:focus-visible):not(:disabled){filter:brightness(1.17) drop-shadow(0 0 6px #ffd98a90)}
+[data-ui~=court] #panel button.develop:active:not(:disabled){filter:brightness(.92)}
 [data-ui~=court] #photoTools #closePhoto{background:none;border:0;box-shadow:none}
 /* pictures for the glyph buttons; the glyphs stay for screen readers and the other styles */
 [data-ui~=court] #top :is(#photoBtn,#helpBtn,#muteBtn,#menuBtn){position:relative;font-size:0}

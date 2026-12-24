@@ -10,15 +10,23 @@ import { roadNear, pressureAt, waterFor, housing, tankCapacity, WATER_NEED, COND
 import { irrigatedAt, FARMS } from './irrigation.js';
 import { setLevy, setTax, acceptMerchant, develop } from './orders.js';
 
+// The pictures on the Develop button (assets/ui/develop.webp, eight in a row): every building has its own.
+const EMBLEMS = ('hovel chapel reservoir garden dungeon chaikhana cathedral university bathhouse market granary datefarm teafarm wheatfarm goatfarm fishinghut '
+  + 'mill bakery stockpile woodcutter quarry ironmine camelyard armoury barracks fletcher tannery spearmaker blacksmith mercpost stables siegeworks '
+  + 'observatory keep tower watchtower bastion greatgate mausoleum sultanhan ulughbeg shahizinda bazaar kalyan madrasa ark yard house').split(' ');
+export const emblemOf = b => { const i = EMBLEMS.indexOf((b.cells || 1) > 1 ? 'yard' : b.type); return i < 0 ? EMBLEMS.length - 1 : i; };
 const pct = n => Math.round(n * 100) + '%';
 const row = (title, value) => `<div class="row"><span class="g">${title}</span><b class="num">${value}</b></div>`;
 const cache = (e, html) => { if (html !== e._last) { e.innerHTML = html; e._last = html; } };
 const groups = [
-  ['Agriculture', ['farming', 'rotation', 'vaults', 'medicine']],
-  ['Architecture', ['masonry', 'hydraulics', 'stores', 'racks']],
-  ['Craft & trade', ['tools', 'wagons', 'trade']],
-  ['Military', ['armour', 'drill', 'blades', 'arrows']],
-  ['Engineering', ['astronomy', 'naphtha']],
+  ['Bows', ['arrows', 'astronomy', 'firearrows']],
+  ['Blades & armour', ['blades', 'armour', 'drill']],
+  ['Shot', ['naphtha', 'boulders', 'winches']],
+  ['Frames & wheels', ['frames', 'axles']],
+  ['Harvest', ['farming', 'rotation', 'vaults']],
+  ['Water & roads', ['hydraulics', 'roads', 'wagons', 'starcharts']],
+  ['Buildings', ['masonry', 'stores', 'racks']],
+  ['Craft, trade & healing', ['tools', 'trade', 'medicine']],
 ];
 export const branches = new Map(groups.flatMap(([label, keys]) => keys.map(k => [k, label])));
 export function sitePreview(s, type, x, y) {
@@ -163,6 +171,7 @@ export function townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON })
 
   function site(p, b) {
     const box = el('div', 'siteStatus'), button = el('button', 'btn wide develop');
+    const mark = emblemOf(b); button.style.setProperty('--ex', mark % 8 / 7 * 100 + '%'); button.style.setProperty('--ey', (mark >> 3) / 5 * 100 + '%');
     p.append(box);
     if (canDevelop(b)) p.append(button);
     const routes = chain(p, b);
@@ -200,11 +209,13 @@ export function townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON })
       if (!canDevelop(cur)) { button.hidden = true; return; }
       const info = developmentInfo(s, cur);
       button.disabled = !!job || info.complete;
-      button.classList.toggle('off', !info.ok && !job);
-      const title = job ? 'Building · ' + pct(job.work / job.seconds) : info.complete ? LEVELS[n - 1] : 'Develop · ' + LEVELS[n];
+      button.classList.toggle('off', !info.ok && !job && !info.complete);
+      const over = job ? 'Building ' + pct(job.work / job.seconds) : info.complete ? 'Fully developed' : 'Develop to', title = LEVELS[job ? n : info.complete ? n - 1 : n];
       const caption = job ? cur.fire || cur.hp < cur.maxHp / 2 ? 'Paused for repairs' : Math.ceil(job.seconds - job.work) + ' seconds left'
-        : info.complete ? info.reason : info.benefit + ' · +15% base health' + (info.reason ? '<br>' + info.reason : '');
-      cache(button, `<span class="g"><b>${title}</b><small>${caption}</small></span>` + (job || !info.cost ? '' : '<span class="price">' + costHTML(info.cost, s.res) + '</span>'));
+        : info.complete ? cur.type === 'keep' ? info.reason : 'The finest of its kind in town.' : info.benefit + '<br>+15% base health' + (info.reason ? `<em>${info.reason}</em>` : '');
+      button.classList.toggle('busy', !!job); button.classList.toggle('done', !!info.complete); button.style.setProperty('--done', job ? Math.min(1, job.work / job.seconds).toFixed(3) : 0);
+      const stages = `<i class="stages" aria-hidden="true">${LEVELS.map((_, i) => `<i class="${i < n ? 'on' : i === n && !info.complete ? 'next' : ''}"></i>`).join('')}</i>`;
+      cache(button, `<span class="emblem" aria-hidden="true">${stages}</span><span class="g"><i class="over">${over}</i><b>${title}</b>${job ? '<i class="bar"><i></i></i>' : ''}<small>${caption}</small>` + (job || !info.cost ? '' : '<span class="price">' + costHTML(info.cost, s.res) + '</span>') + '</span>');
     }
     return refresh;
   }

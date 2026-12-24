@@ -6,18 +6,12 @@ import { lamplight, localLight } from './light-field.js';
 import { rainAmount, groundWetness } from './building-detail.js';
 import { roofSnow, snowTint } from './render-snow.js';
 import { W, H, roadRaster, paintRoads } from './road-map.js';
+import { sheet, createRoyal } from './render-royal.js';
 
 // The paved road is one flat piece per tile. Its slabs, joints and wear are in a sheet of its own (tools/road/gen_road.py) that
 // covers five by five tiles and is laid over the world askew, so a street of any length and shape crosses ever new stones.
 // The sand is not painted: where it lies over the edge or has blown in, the road lets the real ground through between its stones.
 const SPAN=5,ASKEW=Math.atan(.4),co=Math.cos(ASKEW),si=Math.sin(ASKEW);
-const sheet=(bytes,n,srgb)=>{
-  const t=new T.DataTexture(bytes,n,n);
-  if(srgb)t.colorSpace=T.SRGBColorSpace;
-  t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;
-  t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.generateMipmaps=true;
-  t.needsUpdate=true;return t;
-};
 const paint=texture(sheet(new Uint8Array([157,132,103,255]),1,true)),relief=texture(sheet(new Uint8Array([128,128,208,200]),1,false));
 paint.mergeable=relief.mergeable=false;
 let size=0;
@@ -89,16 +83,24 @@ function laneMaterial(map){
 }
 export const laneGeometry=()=>new T.PlaneGeometry(1,1).rotateX(-Math.PI/2).translate(0,.012,0);
 
-export function createRoads(scene,ChunkInst){
-  const map=field();
+// pools: where the caller keeps all his instanced pieces; the royal roads add theirs when the first one is laid.
+export function createRoads(scene,ChunkInst,pools=new Map()){
+  const map=field(),royal=createRoyal(scene,ChunkInst,pools,laneGeometry);
   const lane=new ChunkInst(scene,laneGeometry(),laneMaterial(map.node),32,{receive:true,order:-1});
   let tiles=[],seen='';
+  pools.set('paving',lane);
   return {
-    lane,
-    begin(){tiles=[];},
-    tile(t){tiles.push(t);},
+    lane,standing:royal.standing,
+    begin(){tiles=[];royal.begin();},
+    // level: how far this lord's scholars have come with the royal roads (0 plain paving)
+    tile(t,level=0){
+      if(level)return royal.tile(t,level);
+      lane.put(lane.next(),t.x+.5,0,t.y+.5,0,1,1,1);tiles.push(t);
+    },
+    sharpen(){if(lane.count)loadRoad(true);royal.sharpen();},
     // Lay the map out again only when a road, or what it leads to, has changed.
     end(){
+      royal.end();
       const key=tiles.map(t=>{let k=t.linked?1:0;for(let y=-1;y<2;y++)for(let x=-1;x<2;x++)k=k*2+(t.joined(x,y)?1:0);return t.x+','+t.y+','+k;}).join(' ');
       if(key!==seen){seen=key;map.lay(tiles);}
     },

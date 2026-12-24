@@ -1,7 +1,7 @@
 import { readySite } from './civilizations.js';
 import { societyOf, stageOf } from './town.js';
-// Observatory research (Warcraft 3 style) and the Ark Citadel keep upgrade.
-// state.research[owner][key] = level reached; an observatory researching carries b.res = { k, t, T, cost }.
+// Research (Warcraft 3 style) and the Ark Citadel keep upgrade.
+// state.research[owner][key] = level reached; a building that studies carries b.res = { k, t, T, cost }.
 // Effects are read where they apply: military.js (damage, armour, range), economy.js (work speed), core.js (masonry).
 import { PLAYER, BUILDINGS, RESEARCH, ARK_KEEP, TERRAIN, MONUMENTS } from './defs.js';
 import { pushMsg, rlvl, emit, idx, inBounds, evictUnits } from './core.js';
@@ -11,10 +11,16 @@ export const roman = (n) => ROMAN[n] || String(n);
 const has = (res, cost) => { for (const k in cost) if ((res[k] || 0) < cost[k]) return false; return true; };
 const keepOf = (state, o) => state.buildings.get(state.keepId[o]);
 export const hasArk = (state, o) => { const k = keepOf(state, o); return !!(k && k.ark); };
-// an observatory of this lord already busy with this line (only one research of a kind at a time)
-// where research happens: the observatory (the army's studies) and the university (the town's), each line at its own
-// site (RESEARCH[k].site); a university makes every study of its lord UNIVERSITY_SPEED times as fast
-export const RESEARCH_SITES = { observatory: 1, university: 1 };
+// Where research happens: soldiers' arms at the blacksmith, engines at the siege workshop, the rest at the observatory and the
+// university, each line at its own site (RESEARCH[k].site). Battles begun before state.roster 7 keep the old order: the army's
+// studies at the observatory, the town's at the university (RESEARCH[k].before), and none of the lines that came later.
+// A university makes every study of its lord UNIVERSITY_SPEED times as fast.
+export const RESEARCH_SITES = { blacksmith: 'smiths', siegeworks: 'engineers', observatory: 'astronomers', university: 'scholars' };
+export const forged = (state) => state.roster >= 7;
+export const studyOf = (state, key) => { const R = RESEARCH[key]; return !R || R.since && !(state.roster >= R.since) ? null : forged(state) || !R.before ? R : { ...R, ...R.before }; };
+// Ulugh Beg's Observatory is a second seat for the astronomers: once it stands, it takes on the observatory's studies as well.
+export const seatOf = (state, b) => !b ? '' : b.type === 'ulughbeg' ? forged(state) && b.works === 1 ? 'observatory' : '' : RESEARCH_SITES[b.type] && (forged(state) || b.type === 'observatory' || b.type === 'university') ? b.type : '';
+export const studiesAt = (state, b) => { const seat = seatOf(state, b); return seat ? Object.keys(RESEARCH).filter((k) => studyOf(state, k)?.site === seat) : []; };
 export const UNIVERSITY_SPEED = 1.25;
 // the Great Madrasa's masters: every study faster and cheaper, and tier III without the Ark (MONUMENTS.madrasa)
 export const hasMadrasa = (state, o) => { for (const b of state.buildings.values()) if (b.owner === o && b.type === 'madrasa') return true; return false; };
@@ -24,18 +30,19 @@ export const researchSpeed = (state, o) => {
   return k*(hasMadrasa(state,o)?MONUMENTS.madrasa.speed:readySite(state,o,'ulughbeg')?1.25:1)*(state.mod?.research??1);
 };
 export const studySpeed = (state, b) => researchSpeed(state, b.owner) * (1 + .10 * (stageOf(b) - 1) + .002 * (societyOf(state, b.owner)?.education || 0));
+// a building of this lord already busy with this line (only one research of a kind at a time)
 function busyWith(state, o, key) { for (const b of state.buildings.values()) if (b.owner === o && b.res && b.res.k === key) return b; return null; }
 
-// can `owner` start the next level of `key` at observatory b? { ok, reason, level, cost, time }
+// can `owner` start the next level of `key` in building b? { ok, reason, level, cost, time }
 export function researchInfo(state, b, key, owner = PLAYER) {
-  const R = RESEARCH[key], lv = rlvl(state, owner, key), next = lv + 1;
+  const R = studyOf(state, key), lv = rlvl(state, owner, key), next = lv + 1;
+  if (!R) return { level: lv, next, max: 0, cost: null, time: 0, ok: false, reason: 'Not known in this battle' };
   const md = hasMadrasa(state, owner), rc = R.cost[lv] || null, cost = rc && md ? Object.fromEntries(Object.entries(rc).map(([k, v]) => [k, Math.round(v * MONUMENTS.madrasa.cost)])) : rc;
   const out = { level: lv, next, max: R.levels, cost, time: R.time[lv] || 0, ok: false, reason: '' };
   if (lv >= R.levels) { out.reason = 'Fully researched'; return out; }
-  if (R.requires && !rlvl(state, owner, R.requires)) { out.reason = 'Requires ' + RESEARCH[R.requires].label + ' I'; return out; }
-  const site = R.site || 'observatory';
-  if (!b || b.type !== site || b.owner !== owner) { out.reason = site === 'university' ? 'Studied at the university' : 'Studied at the observatory'; return out; }
-  if (b.res) { out.reason = b.res.k === key ? 'Researching…' : `The ${b.type === 'university' ? 'scholars' : 'astronomers'} are busy with another study`; return out; }
+  if (R.requires && !rlvl(state, owner, R.requires)) { const first = studyOf(state, R.requires); out.reason = `Requires ${first.label} I${first.site === R.site ? '' : ` (${BUILDINGS[first.site].label.toLowerCase()})`}`; return out; }
+  if (!b || b.owner !== owner || seatOf(state, b) !== R.site) { out.reason = `Studied at the ${BUILDINGS[R.site].label.toLowerCase()}`; return out; }
+  if (b.res) { out.reason = b.res.k === key ? 'Researching…' : `The ${RESEARCH_SITES[R.site]} are busy with another study`; return out; }
   if (busyWith(state, owner, key)) { out.reason = 'Already being researched'; return out; }
   if (next >= 3 && !hasArk(state, owner) && !md) { out.reason = 'Tier III needs the Ark Citadel (upgrade your keep)'; return out; }
   if (owner === PLAYER && !has(state.res, out.cost)) { out.reason = 'Not enough resources'; return out; }
@@ -59,7 +66,7 @@ export function stepResearch(state, dt) {
     const key = b.res.k, o = b.owner; b.res = null;
     const r = state.research || (state.research = {}), mine = r[o] || (r[o] = {});
     mine[key] = (mine[key] || 0) + 1;
-    if (o === PLAYER) { pushMsg(state, `Research complete: ${RESEARCH[key].label} ${roman(mine[key])}.`, 'good'); emit(state, { type: 'research', key, level: mine[key] }); }
+    if (o === PLAYER) { pushMsg(state, `Research complete: ${studyOf(state, key).label} ${roman(mine[key])}.`, 'good'); emit(state, { type: 'research', key, level: mine[key] }); }
   }
 }
 

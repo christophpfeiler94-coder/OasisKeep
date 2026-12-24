@@ -1,6 +1,6 @@
 // Neighbourhood development, crops, market demand and the household ledger.
 // The renderer reads these reports. Only fixed simulation steps change them.
-import { BUILDINGS, FOODS, MONTH_SECONDS, PLAYER, PRICES, STORES, TOWERS } from './defs.js';
+import { BUILDINGS, FOODS, MONTH_SECONDS, PLAYER, PRICES, RESEARCH, STORES, TOWERS } from './defs.js';
 import { canAfford, emit, isHuman, pay, purseOf, pushMsg, rlvl } from './core.js';
 import { housing, WATER_NEED } from './water.js';
 import { seasons } from './mods.js';
@@ -36,12 +36,12 @@ export function developmentInfo(state, b, owner = PLAYER) {
   if(b.works<1)return {ok:false,reason:'Finish the monument first.'};
   const n = stageOf(b);
   if (n === 3 || b.type === 'keep' && n === 2) return { ok: false, complete: true, reason: b.type === 'keep' ? 'The next step is the Ark Citadel.' : 'Fully developed.' };
-  const def = BUILDINGS[b.type], size = n * (b.w + b.h);
-  const cost = { wood: Math.ceil(size * 1.5), stone: size, gold: 6 * size };
+  const def = BUILDINGS[b.type], cells = b.cells || 1, size = n * (b.w + b.h) / (cells > 1 ? (b.w + b.h) / 4 : 1); // a joined yard: the price of all its stockpiles
+  const cost = { wood: Math.ceil(size * 1.5) * cells, stone: size * cells, gold: 6 * size * cells };
   const benefit = def.workers ? '18% faster work' : b.type === 'hovel' ? '2 more beds' : STORES[b.type]
     ? '25% more storage' : TOWERS[b.type] ? 'Improved archer cover' : b.type === 'reservoir' ? '25% more water storage' :
     b.type === 'observatory' || b.type === 'university' ? '10% faster studies' : 'Improved neighbourhood wealth';
-  const info = { level: n + 1, cost, seconds: 6 + size * .9, benefit, ok: false };
+  const info = { level: n + 1, cost, seconds: 6 + size * .9 * Math.sqrt(cells), benefit, ok: false };
   if (b.development) info.reason = 'Work in progress';
   else if (b.fire || b.hp < b.maxHp * .75 || b.mend) info.reason = 'Repair damage first.';
   else if (n === 2 && !b.road && !rlvl(state, owner, 'masonry')) info.reason = 'Connect a paved road or study Masonry I.';
@@ -74,7 +74,7 @@ export function stepDevelopment(state, dt) {
     job.work += dt;
     if (job.work + 1e-8 < job.seconds) continue;
     b.stage = job.next;
-    const gain = Math.round(BUILDINGS[b.type].hp * .15);
+    const gain = Math.round(BUILDINGS[b.type].hp * .15) * (b.cells || 1);
     b.maxHp += gain; b.hp += gain;
     state.developing.delete(id); delete b.development;
     emit(state, { type: 'developed', id, owner: b.owner, x: b.x + b.w / 2, y: b.y + b.h / 2 });
@@ -149,7 +149,7 @@ export function census(state, owner, plan) {
     const level = stageOf(home), occupied = housing(home);
     home.health = round(21 + .45 * diet + .23 * (home.pressure || 0) + Math.min(18, amenity) + 4 * (level - 1) + 6 * rlvl(state, owner, 'medicine') - (home.fire ? 30 : 0));
     home.education = round(10 + Math.min(72, school) + 6 * level + (home.road ? 7 : 0));
-    home.wealth = round(10 + 10 * level + Math.min(26, commerce) + Math.min(24, craft * 2) + income + (home.road ? 10 : 0));
+    home.wealth = round(10 + 10 * level + Math.min(26, commerce) + Math.min(24, craft * 2) + income + (home.road ? 10 + RESEARCH.roads.wealth * rlvl(state, owner, 'roads') : 0));
     home.quality = round((home.health * 2 + home.education + home.wealth) / 4);
     health += home.health * occupied; education += home.education * occupied;
     wealth += home.wealth * occupied; quality += home.quality * occupied; beds += occupied;

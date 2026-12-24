@@ -44,6 +44,27 @@ A meeting point can lie on a building. Set on the keep, the Ark Citadel, a tower
 
 The stockpile and the granary show what is really in store. One pile stands for 10 units of a kind. Every store holds what was brought to that very one: workers deliver to the nearest store with room and fetch from the nearest that has the good. Building costs, trade and meals come out of the fullest store, and bought goods go where their like lies. Point at a store to read what is in it and in all of its kind.
 
+Stockpiles that stand side by side and fill a rectangle can be joined into one storage yard of up to 16 stockpiles: one wall round them all, one store, one building to repair, develop or defend. Drag a box over them (without soldiers in it), or Shift+click one after the other, or double-click one to take all its neighbours; then choose Unify. The yard holds, costs to develop and withstands what its stockpiles did together, and counts as that many in missions. Split up again turns it back into single stockpiles and shares out the goods. They must be equally developed, and none may be burning or under construction.
+
+# Upgrades
+
+Each upgrade is made in the house whose craft it is. The third level needs the Ark Citadel or the Great Madrasa. Every house works on one at a time; a second house of the same kind can take on another.
+
+| House | Upgrades (levels) |
+| --- | --- |
+| Blacksmith | Everything for soldiers: Steel Arrowheads (3), Composite Bows (2), Fire Arrows (1), Damascus Steel (3), Lamellar Armour (3), Royal Drill (2) |
+| Siege Workshop | Everything for engines: Naphtha Pots (1), Hewn Boulders (2), Geared Winches (2), Ironbound Frames (2), Greased Axles (1) |
+| Observatory, Ulugh Beg's Observatory | What the sky and the land teach: Agronomy (3), Crop Rotation (2), Grain Vaults (2), Hydraulic Engineering (2), Goods Wagons (1), Star Charts (2) |
+| University | What is written in books: Masonry (2), Warehousing (2), Weapon Racks (2), Iron Tools (2), Bookkeeping (2), Canon of Medicine (2), Royal Roads (2) |
+
+The two observatories share one list. With both, a lord studies two of its subjects at once. Ulugh Beg's also makes every study in the realm 25% faster.
+
+**Fire Arrows** need Steel Arrowheads I. They set whoever they hit alight for three seconds. Engines take 60% more damage from them, wooden buildings and palisades catch fire, and so does pitch in a trench. Ironbound Frames protect an engine from the extra harm.
+
+**Royal Roads** lay all roads of a lord anew at once, first in fine pale brick, then in polished marble. Per level, people and hand wagons go 10% faster on their lord's linked paving (1.35 times the pace on sand becomes 1.485, then 1.62), and their routes count the road as that much shorter. Soldiers march 5% faster per level on their own lord's roads; plain paving gives them nothing. Homes on a road gain 5 wealth per level. The low walls on both sides are for looks only and block nobody. Rival lords may study it once they have paved more than two tiles.
+
+Battles saved or recorded before this change keep the old houses and rules.
+
 The editor names each resource, unit and workplace. Export a file after changing a value to see its key. See [the full list](../src/mods.js) for spelling. Unspecified multipliers default to one.
 
 # Dunes

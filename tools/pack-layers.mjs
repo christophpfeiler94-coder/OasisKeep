@@ -39,7 +39,8 @@ if(!isMainThread){
   for(const [i,normal] of workerData)parentPort.postMessage([normal==='rough'?i+pbr.length:i,normal,await encode(names[i],normal?512:1024,normal)]);
 }else{
   const jobs=names.flatMap((n,i)=>known(n)?[[i,false],[i,true],...(pbr.includes(n)?[[i,'rough']]:[])]:[]),done=[[],[]];
-  names.forEach((n,i)=>{if(!known(n)){if(!old[0][i])throw Error('No pictures for '+n);old.forEach((l,k)=>{done[k][i]=l[i];});console.log('kept',n);}});
+  const had=old[0].length,shift=pbr.length;                                         // the roughness sheets move up behind the normals of a longer list
+  names.forEach((n,i)=>{if(!known(n)){if(!old[0][i])throw Error('No pictures for '+n);old.forEach((l,k)=>{done[k][i]=l[i];});if(pbr.includes(n))done[1][i+shift]=old[1][i+old[1].length-had];console.log('kept',n);}});
   await Promise.all([0,1,2,3].map(k=>new Promise((ok,no)=>{const w=new Worker(new URL(import.meta.url),{workerData:jobs.filter((_,j)=>j%4===k)});w.on('message',([i,n,b])=>{done[n?1:0][i]=b;});w.on('error',no);w.on('exit',ok);})));
   done.forEach((list,n)=>{
     let o=0;const head=Buffer.from(JSON.stringify({layers:list.length,size:n?512:1024,at:list.map(b=>{const r=[o,b.length];o+=b.length;return r;})})),len=Buffer.alloc(4);len.writeUInt32LE(head.length);

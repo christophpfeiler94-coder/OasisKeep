@@ -5,7 +5,7 @@ import { armistice, breakArmistices } from './diplomacy.js';
 // weather, the mood of the streets (gardens and dungeons) and the caravans on the Silk Road.
 // Pure simulation (node-safe, deterministic), stepped by game.js. Skirmish switches: state.opts = { wonder, desert }.
 import { hypot } from './dmath.js';
-import { PLAYER, BUILDINGS, UNITS, PRICES, WEAPONS, MONTH_SECONDS, MAP_W, MAP_H } from './defs.js';
+import { PLAYER, BUILDINGS, UNITS, PRICES, WEAPONS, MONTH_SECONDS, MAP_W, MAP_H, RESEARCH, FIRE_ARROW } from './defs.js';
 import { rand, emit, pushMsg, foe, ally, foesOf, damageBuilding, damageUnit, removeBuilding, rlvl, idx, inBounds, storeCap, storeUsed, humansOf, asHuman } from './core.js';
 import { lordName, traitOf } from './enemy-ai.js';
 
@@ -49,8 +49,18 @@ function stepFires(state, dt) {
 // (defs.js TORCH_DUCK of the damage). One man can do it again and again, if he lives that long.
 export const TORCH = { time: 2, next: 9 };
 export const canBurn = (state, b) => !!b && FLAMMABLE.has(b.type) && !b.fire && !((b.wetT || 0) > state.time);
-// naphtha pots (observatory research): the stone that hits a building sets it and what stands against it on fire
+// naphtha pots (RESEARCH.naphtha): the stone that hits a building sets it and what stands against it on fire
 export function naphthaHit(state, owner, b) { if (!b || !rlvl(state, owner, 'naphtha')) return; ignite(state, b, owner); for (const o of state.buildings.values()) if (o !== b && o.owner === b.owner && FLAMMABLE.has(o.type) && gap(o, b) <= 0 && rand(state) < 0.35) ignite(state, o, owner); }
+
+// A burning arrow (RESEARCH.firearrows): the man it hits burns for a while. A second arrow keeps the fire going, it does not add another.
+export function singe(state, shooter, t) {
+  if (shooter?.kind !== 'archer' || UNITS[t.kind].siege || !rlvl(state, shooter.owner, 'firearrows')) return;
+  t.singe = state.time + FIRE_ARROW.burn; state.singed = t.singe;
+}
+function stepSinged(state, dt) {
+  if (!(state.singed > state.time)) return;
+  for (const u of [...state.units.values()]) if (u.singe > state.time) damageUnit(state, u, FIRE_ARROW.dps * dt);
+}
 
 // ---------- pitch trenches ----------
 // A ditch of pitch lies dark until an enemy steps in and a bowman of yours (or the keep) is near enough to light it; the fire
@@ -79,7 +89,7 @@ function stepPitch(state, dt) {
     }
     if (!foes.some((u) => Math.floor(u.x) === b.x && Math.floor(u.y) === b.y && foe(state, b.owner, u.owner))) continue;
     const k = state.buildings.get(state.keepId[b.owner]);
-    if ((k && rectD(b.x + 0.5, b.y + 0.5, k) < PITCH.keep) || foes.some((u) => u.owner === b.owner && UNITS[u.kind].ranged && !UNITS[u.kind].siege && hypot(u.x - b.x, u.y - b.y) < PITCH.archer)) lightPitch(state, b);
+    if ((k && rectD(b.x + 0.5, b.y + 0.5, k) < PITCH.keep) || foes.some((u) => u.owner === b.owner && UNITS[u.kind].ranged && !UNITS[u.kind].siege && hypot(u.x - b.x, u.y - b.y) < PITCH.archer * (u.kind === 'archer' && rlvl(state, u.owner, 'firearrows') ? FIRE_ARROW.pitch : 1))) lightPitch(state, b);
   }
   // burns: each enemy once, however many burning tiles he stands between
   for (const u of foes) {
@@ -96,7 +106,7 @@ export const REPAIR = { share: 0.5, calm: 8, rate: 0.05, keepStone: 80 };
 export function repairInfo(state, b) {
   const miss = b ? 1 - b.hp / b.maxHp : 0; if (miss < 0.01 || b.type === 'canal' || b.type === 'pitch') return { ok: false, done: true };
   const base = b.type === 'keep' ? { stone: REPAIR.keepStone * (b.ark ? 2 : 1) / REPAIR.share } : BUILDINGS[b.type].cost, cost = {};
-  for (const r in base) { const n = Math.ceil(base[r] * miss * REPAIR.share); if (n > 0) cost[r] = n; }
+  for (const r in base) { const n = Math.ceil(base[r] * miss * REPAIR.share * (b.cells || 1)); if (n > 0) cost[r] = n; }
   const out = { ok: false, cost, mending: b.mend > 0 };
   if (b.mend > 0) out.reason = 'The masons are at work';
   else if (b.fire) out.reason = 'Put the fire out first';
@@ -277,10 +287,12 @@ export function countFear(state) { let g = 0, d = 0; for (const b of state.build
 // further the city, the better the price and the likelier robbers are to take it.
 export const ROUTES = { bukhara: { label: 'Bukhara', months: 2, gain: 1.2, risk: 0.04 }, samarkand: { label: 'Samarkand', months: 4, gain: 1.35, risk: 0.09 }, changan: { label: "Chang'an", months: 8, gain: 1.55, risk: 0.15 } };
 export const CARAVAN_MAX = 100;
+// a caravan that knows the stars (RESEARCH.starcharts) travels by night: sooner home, and harder for robbers to find
+export const roadOf = (state, to) => { const R = ROUTES[to], n = rlvl(state, PLAYER, 'starcharts'); return n ? { ...R, months: R.months * (1 - RESEARCH.starcharts.per * n), risk: R.risk * (1 - .35 * n) } : R; };
 const markets = (state) => { let n = 0; for (const b of state.buildings.values()) if (b.owner === PLAYER && (b.type === 'market' || b.type === 'bazaar')) n++; return n; };
 export const routeGold = (res, n, to) => Math.round(PRICES[res][1] / 5 * n * ROUTES[to].gain);
 export function sendCaravan(state, res, n, to) {
-  const R = ROUTES[to]; n = Math.min(CARAVAN_MAX, Math.floor(n / 5) * 5);
+  const R = ROUTES[to] && roadOf(state, to); n = Math.min(CARAVAN_MAX, Math.floor(n / 5) * 5);
   if (!R || !PRICES[res] || WEAPONS.includes(res)) return { ok: false, reason: 'Caravans do not carry that' };
   if ((state.caravans || []).length >= markets(state)) return { ok: false, reason: markets(state) ? 'Your caravan is on the road. Another market can send another one' : 'Build a market first' };
   if (n < 5 || (state.res[res] || 0) < n) return { ok: false, reason: `Not enough ${res}` };
@@ -329,7 +341,7 @@ export function stepRealm(state, dt) {
   state.realmT = (state.realmT || 0) + dt; if (state.realmT < TICK) return;
   const t = state.realmT; state.realmT = 0;
   stepLandmarks(state,t);
-  stepFires(state, t); stepPitch(state, t); stepRepairs(state, t); stepWonders(state, t); for (const o of humansOf(state)) asHuman(state, o, () => stepCaravans(state));
+  stepFires(state, t); stepPitch(state, t); stepSinged(state, t); stepRepairs(state, t); stepWonders(state, t); for (const o of humansOf(state)) asHuman(state, o, () => stepCaravans(state));
   state.slowT = (state.slowT || 0) + t; if (state.slowT < 1) return; state.slowT = 0;
   for (const o of humansOf(state)) asHuman(state, o, () => countFear(state)); stepDesert(state); stepLetters(state);
   for (const ai of state.ais || []) if (ai && !ai.dead) aiWonder(state, ai);

@@ -40,14 +40,14 @@ export const idx = (x, y) => y * MAP_W + x;
 // storage room: buildings of the type x their capacity, raised by the university's storage studies (RESEARCH[k].store)
 const STORE_RESEARCH = Object.fromEntries(Object.entries(RESEARCH).filter(([, r]) => r.store).map(([k, r]) => [r.store, k]));
 export function storeCap(state, type, owner = PLAYER) {
-  let n = 0; for (const b of state.buildings.values()) if (b.type === type && b.owner === owner) n += 1 + .25 * ((b.stage || 1) - 1);
+  let n = 0; for (const b of state.buildings.values()) if (b.type === type && b.owner === owner) n += (b.cells || 1) * (1 + .25 * ((b.stage || 1) - 1));
   const rk = STORE_RESEARCH[type], up = rk ? 1 + RESEARCH[rk].per * rlvl(state, owner, rk) : 1;
   return Math.round(n * (STORES[type] ? STORES[type].cap : 0) * up);
 }
 // what one of these buildings holds when it is full
 export function capOf(state, b) {
   const rk = STORE_RESEARCH[b.type];
-  return STORES[b.type].cap * (1 + .25 * ((b.stage || 1) - 1)) * (rk ? 1 + RESEARCH[rk].per * rlvl(state, b.owner, rk) : 1);
+  return STORES[b.type].cap * (b.cells || 1) * (1 + .25 * ((b.stage || 1) - 1)) * (rk ? 1 + RESEARCH[rk].per * rlvl(state, b.owner, rk) : 1);
 }
 // weapons live in the armouries only
 export function storeUsed(state, type) {
@@ -188,7 +188,7 @@ export function canPlace(state, type, x, y, owner = PLAYER) {
   if (owner === PLAYER && declined('buildings', type)) return { ok: false, reason: 'Switched off in the wiki' };
   if (owner === PLAYER && state.allow && !state.allow.has(type)) return { ok: false, reason: 'Not yet available in this battle' };
   if (def.unique) for (const b of state.buildings.values()) if (b.type === type && b.owner === owner) return { ok: false, reason: `Only one ${def.label} per city` };
-  if (def.needsBuilding && owner >= 0 && ![...state.buildings.values()].some((b) => b.owner === owner && b.type === def.needsBuilding)) return { ok: false, reason: `Build ${/^[aeiou]/i.test(BUILDINGS[def.needsBuilding].label) ? 'an' : 'a'} ${BUILDINGS[def.needsBuilding].label} first` };
+  if (def.needsBuilding && owner >= 0 && ![...state.buildings.values()].some((b) => b.owner === owner && (b.type === def.needsBuilding || def.needsBuilding === 'observatory' && b.type === 'ulughbeg' && b.works === 1 && state.roster >= 7))) return { ok: false, reason: `Build ${/^[aeiou]/i.test(BUILDINGS[def.needsBuilding].label) ? 'an' : 'a'} ${BUILDINGS[def.needsBuilding].label} first` };
   if (def.monument) for (const b of state.buildings.values()) if (b.owner === owner && BUILDINGS[b.type] && BUILDINGS[b.type].monument) return { ok: false, reason: `You already have a monument (${BUILDINGS[b.type].label}): only one per lord` };
   const { terrain, occ } = state.map;
   let nearRock = false, nearPalm = false, nearWater = false;
@@ -318,8 +318,7 @@ export function evictUnits(state, b, owner = null) {
 // goods the player would lose if stockpile b went: what no longer fits the stockpiles that stay (Stronghold)
 export function stockpileLoss(state, b) {
   if (!b || b.type !== 'stockpile' || b.owner !== PLAYER) return 0;
-  const cap = STORES.stockpile.cap * (1 + .25 * ((b.stage || 1) - 1)) * (1 + RESEARCH.stores.per * rlvl(state, b.owner, 'stores'));
-  return Math.max(0, storeUsed(state, 'stockpile') - (storeCap(state, 'stockpile') - Math.round(cap)));
+  return Math.max(0, storeUsed(state, 'stockpile') - (storeCap(state, 'stockpile') - Math.round(capOf(state, b))));
 }
 export function removeBuilding(state, id, destroyed = false) {
   const b = state.buildings.get(id); if (!b) return;
@@ -349,6 +348,9 @@ export function removeBuilding(state, id, destroyed = false) {
 }
 // observatory research level of a lord (research.js; 0 = not researched)
 export const rlvl = (state, owner, key) => (state.research && state.research[owner] && state.research[owner][key]) || 0;
+// How much faster people and hand wagons go on this lord's linked paving than on sand (university: Royal Roads). The route
+// search below and the walk itself (economy.js) both ask here, so nobody plans with one speed and walks with another.
+export const roadPace = (state, owner) => 1.35 * (1 + RESEARCH.roads.per * rlvl(state, owner, 'roads'));
 export function damageBuilding(state, id, amount) {
   const b = state.buildings.get(id); if (!b) return true;
   amount*=state.mod?.damage??1;
@@ -490,7 +492,7 @@ export function findPath(state, sx, sy, tx, ty, opts = {}) {
     return true;
   };
   const roads = opts.porter && state.roadOwners?.[owner], sand = opts.cart ? 1.6 : 1; // a goods wagon keeps to the paving
-  const lower = roads ? 1 / 1.35 : 1;
+  const lower = roads ? 1 / roadPace(state, owner) : 1;
   const hx = (x, y) => { const dx = Math.max(x0 - x, 0, x - x1), dy = Math.max(y0 - y, 0, y - y1); return lower * (Math.max(dx, dy) + 0.414 * Math.min(dx, dy)); };
   if(++_run>0xffffffff){ _stamp.fill(0); _closed.fill(0); _run=1; }
   used=0;

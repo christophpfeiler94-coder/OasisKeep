@@ -5,6 +5,8 @@ PACK=1 repacks many small charts more tightly. CELL=5 first cuts big flat quads 
 floor or wall hidden behind something else are dropped too.
 TILED=1 keeps the materials as repeating tiles instead: each vertex carries its tile coordinates (second UV) and its material's
 number and roughness (third UV, tools/civic/layers.json), and the sheet holds only the soft occlusion (src/civic-materials.js).
+WASH=<file in tools/civic> multiplies the shade by that file's wash(position, normal, material): soot, ash, wet stone (the forge).
+GLOW=<samples> bakes the light its glowing materials throw into the sheet's alpha (src/building-detail.js brightens it while the fire burns).
 Faces nothing can see are dropped, so they cost neither triangles nor atlas. Vegetation shares small wrapped tiles."""
 import bpy, bmesh, math, os, sys, time, random
 import numpy as np, cv2
@@ -100,6 +102,35 @@ if TILED:
     L = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'civic', 'layers.json'))); names = list(L)
     f = np.clip(shade(cv2.medianBlur(bake('AO', RES, 16, False), 3)) * 255, 0, 255).astype(np.uint8)
     if veg: f[:RES // 16] = 255                                    # plants read plain white
+    if os.environ.get('WASH') or os.environ.get('GLOW'):              # the forge: colour in the shade, firelight in its alpha
+        import importlib.util
+        co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3); me.calc_loop_triangles(); T3 = me.loop_triangles; nt_ = len(T3)
+        tl, tv, tm = (np.empty(nt_ * k, np.int32) for k in (3, 3, 1)); tn = np.empty(nt_ * 3, np.float32); T3.foreach_get('loops', tl); T3.foreach_get('vertices', tv); T3.foreach_get('material_index', tm); T3.foreach_get('normal', tn)
+        au = np.empty(len(me.loops) * 2, np.float32); me.uv_layers['atlas'].data.foreach_get('uv', au); au = au.reshape(-1, 2)[tl].reshape(-1, 3, 2) * RES - .5; pv = co[tv].reshape(-1, 3, 3); tn = tn.reshape(-1, 3); own = np.full((RES, RES), -1, np.int32); pos = np.zeros((RES, RES, 3), np.float32)
+        for i in range(nt_):                                          # which triangle, and where in space, each texel shows
+            q = au[i]; x0, y0 = np.maximum(0, np.floor(q.min(0)).astype(int)); x1, y1 = np.minimum(RES - 1, np.ceil(q.max(0)).astype(int)); e, g = q[1] - q[0], q[2] - q[0]; det = e[0] * g[1] - e[1] * g[0]
+            if abs(det) < 1e-9: continue
+            X_, Y_ = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1)); dx, dy = X_ - q[0, 0], Y_ - q[0, 1]; u = (dx * g[1] - dy * g[0]) / det; v = (dy * e[0] - dx * e[1]) / det; k = (u > -.02) & (v > -.02) & (u + v < 1.02)
+            own[Y_[k], X_[k]] = i; pos[Y_[k], X_[k]] = pv[i, 0] + u[k][:, None] * (pv[i, 1] - pv[i, 0]) + v[k][:, None] * (pv[i, 2] - pv[i, 0])
+        own, pos = own[::-1], pos[::-1]; void = (own < 0).astype(np.uint8); _, lab = cv2.distanceTransformWithLabels(void, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL); src = np.zeros(lab.max() + 1, np.int64); src[lab[void == 0]] = np.flatnonzero(void == 0); near = src[lab]; log('texels', int((void == 0).sum()))
+        out = np.repeat(f[..., :1], 3, 2) if f.ndim == 3 else np.repeat(f[..., None], 3, 2)
+        if os.environ.get('WASH'):
+            sp = importlib.util.spec_from_file_location('wash', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'civic', os.environ['WASH'])); W = importlib.util.module_from_spec(sp); sp.loader.exec_module(W)
+            at_i = np.flatnonzero(void == 0); ti = own.ravel()[at_i]; nm_ = np.array([m.name[3:].split('.')[0] for m in me.materials]); c = np.empty((len(at_i), 3), np.float32)
+            for i in range(0, len(at_i), 400000): s = slice(i, i + 400000); c[s] = W.wash(pos.reshape(-1, 3)[at_i[s]], tn[ti[s]], nm_[tm[ti[s]]])
+            full = np.ones((RES * RES, 3), np.float32); full[at_i] = c[:, ::-1]; ao8 = (out.astype(np.float32) / 255 - .6) / .4; out = np.clip((.60 + .40 * ao8) * full[near] ** (1 / 2.2) * 255, 0, 255).astype(np.uint8); log('wash')
+        if os.environ.get('GLOW'):
+            sc.world.use_nodes = True; sc.world.node_tree.nodes['Background'].inputs[1].default_value = 0; sc.cycles.max_bounces = 3
+            img = bpy.data.images.new('DIFFUSE', RES, RES, alpha=False, float_buffer=True); img.colorspace_settings.name = 'Non-Color'; sc.cycles.samples = int(os.environ['GLOW'])
+            for m in me.materials: m.node_tree.nodes['BAKE'].image = img; m.node_tree.nodes.active = m.node_tree.nodes['BAKE']
+            sc.render.bake.margin = 4; bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}); g = np.empty(RES ** 2 * 4, np.float32); img.pixels.foreach_get(g); g = g.reshape(RES, RES, 4)[::-1, :, 0]; log('glow', np.percentile(g[g > 0], (50, 90, 99, 99.9)))
+            g = np.minimum(cv2.medianBlur(g.astype(np.float32), 3) * 3 + .02, g); nrm = np.where(void[..., None] == 0, tn[np.maximum(own, 0)], 0); s_, w_ = np.zeros_like(g), np.full_like(g, 1e-6)
+            for dy in range(-3, 4):                                   # smoothed over the surface: only texels close by in space and facing the same way count, so nothing leaks between charts
+                for dx in range(-3, 4):
+                    q = lambda a: np.roll(a, (dy, dx), (0, 1)); w = np.exp(-((q(pos) - pos) ** 2).sum(-1) * 18) * np.clip((q(nrm) * nrm).sum(-1), 0, 1) ** 4; s_ += q(g) * w; w_ += w
+            g = np.where(void == 0, s_ / w_, 0).ravel()[near].reshape(RES, RES); g = np.clip(g / float(os.environ.get('GLOWMAX', 1.2)), 0, 1) ** .5
+            out = np.dstack([out, (g * 255).astype(np.uint8)])
+        f = out
     n = len(me.loops); tile, ao_, lay = (np.empty(2 * n, np.float32) for _ in range(3)); me.uv_layers['UVMap'].data.foreach_get('uv', tile); me.uv_layers['atlas'].data.foreach_get('uv', ao_); lay = lay.reshape(-1, 2)
     A = dict(sandstone='masonry', sandstone_light='masonry_light', brick='masonry_light', capstone='sandstone_light', trim='trim_band', dome='dome_tile') if 'masonry' in L and 'citadel' in name else {}
     key = [A.get(k, k) for k in (m.name[3:].split('.')[0] for m in me.materials)]; ls, lt, mi = (np.empty(len(me.polygons), np.int32) for _ in range(3)); me.polygons.foreach_get('loop_start', ls); me.polygons.foreach_get('loop_total', lt); me.polygons.foreach_get('material_index', mi)

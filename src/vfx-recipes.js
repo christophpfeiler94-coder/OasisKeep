@@ -69,6 +69,11 @@ export function createRecipes(P){
     sparks(x,y,z,count=4,dx=0,dz=0){
       for(let i=0;i<count;i++){const a=R()*TAU,s=pick(.8,2.6);put(K.spark,x,y,z,s*cos(a)+dx*1.8,pick(.4,2.4),s*sin(a)+dz*1.8,pick(.22,.5),.095*eye.mag,.03*eye.mag,1,STEEL);}
     },
+    // glowing scale jumps off the hot iron under the smith's hammer
+    scale(x,y,z,count=11){
+      put(K.flash,x,y,z,0,0,0,.13,.07*eye.mag,.2*eye.mag,.6,FLAME);
+      for(let i=0;i<count;i++){const a=R()*TAU,s=pick(.35,1.7);put(K.spark,x,y,z,s*cos(a),pick(.3,1.9),s*sin(a),pick(.2,.5),pick(.022,.045)*eye.mag,.012*eye.mag,1,HOT_SCALE);}
+    },
     ring(x,z,size=1.6,col=SAND){put(K.skirt,x,P.ground(x,z)+.06,z,0,0,0,.8,size*.45,size*1.5,.7,col);},
     dot(x,y,z,color,count=3){                            // goods set down: a few bits of them hop up
       if(!near(x,z))return;const c=typeof color==='number'?rgb(color):color;
@@ -139,6 +144,31 @@ export function createRecipes(P){
     },
     // ---------- arrows ----------
     streak(x,y,z,dx,dy,dz,heavy=false){P.trail(x,y,z,dx*.62,dy*.62,dz*.62,heavy?.07:.045,TRAIL,heavy?.5:.34);},
+    // A burning arrow: the lump of tow behind its head glows and drags a tongue of flame (tx, ty, tz: the way it flies).
+    // tick: also leave something behind in the air, a few times a second.
+    fireArrow(x,y,z,tx,ty,tz,tick){
+      const f=.85+R()*.3,tongue=FRAME.flame+(R()*4|0);
+      P.trail(x-tx*.06,y-ty*.06,z-tz*.06,tx*.45,ty*.45,tz*.45,.44,FIRELIGHT,.6*f,FRAME.glow);          // the light round the tow
+      P.trail(x-tx*.22,y-ty*.22+.03,z-tz*.22,-tx*.56*f,-ty*.56*f+.07,-tz*.56*f,.19,TOW,.9,tongue);       // the flame, laid back by the wind of its flight
+      P.trail(x-tx*.12,y-ty*.12,z-tz*.12,tx*.17,ty*.17,tz*.17,.12,WHITE_HOT,.8,FRAME.glow);
+      P.trail(x-tx*.85,y-ty*.85,z-tz*.85,tx*1.1,ty*1.1,tz*1.1,.08,FLAME,.34);
+      if(!tick||!near(x,z))return;
+      if(R()<.7)put(K.ember,x-tx*.3,y-ty*.3,z-tz*.3,tx*1.2+sway(.5),.2,tz*1.2+sway(.5),pick(.3,.8),.034,.01,1,FLAME);
+      if(R()<.4)put(K.soot,x-tx*.7,y,z-tz*.7,sway(.1),.2,sway(.1),pick(.7,1.2),.07,.28,.26,SOOT);
+    },
+    fireArrowLand(x,y,z,dx=0,dz=0){
+      if(!near(x,z))return;
+      put(K.flash,x,y+.05,z,0,0,0,.16,.2,.62,.55,FLAME);
+      for(let i=0;i<2;i++)put(K.flame,x+sway(.1),y+.08,z+sway(.1),-dx*.2,.35,-dz*.2,pick(.3,.55),.2,.3,.85,FLAME,i*.05);
+      fx.embers(x,y+.06,z,4,.16);
+    },
+    // the arrow stands in a wall or in the sand and burns down
+    arrowBurns(x,y,z,left){
+      if(!near(x,z,.9))return;
+      if(R()<.62)put(K.flame,x+sway(.03),y+.07,z+sway(.03),0,.16,0,pick(.26,.44),.13+.11*left,.08,.85*Math.min(1,left*2.5),FLAME);
+      if(R()<.07)put(K.ember,x,y+.1,z,sway(.25),.5,sway(.25),pick(.5,.9),.03,.01,1,FLAME);
+      if(R()<.07)put(K.soot,x,y+.16,z,sway(.06),.4,sway(.06),pick(1.1,1.8),.07,.34,.2,SOOT);
+    },
     arrowLand(x,y,z,what,dx=0,dz=0){
       if(!near(x,z,.9))return;
       if(what==='stone'||what==='wood'){fx.strike(what,x,y,z,dx,dz,.6);return;}
@@ -277,4 +307,4 @@ export function createRecipes(P){
   };
   return fx;
 }
-const SHADE=[.1,.075,.06], FIRELIGHT=[1.25,.45,.1], TRAIL=[1.15,1.05,.9];
+const SHADE=[.1,.075,.06], HOT_SCALE=[4.2,1.5,.26], FIRELIGHT=[1.25,.45,.1], TOW=[2.7,.98,.2], WHITE_HOT=[4.2,2.4,.8], TRAIL=[1.15,1.05,.9];

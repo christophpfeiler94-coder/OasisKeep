@@ -1,7 +1,7 @@
 import { readySite } from './civilizations.js';
 // Fixed-step combat rules. Nothing here depends on a render frame, the local
 // seat, a worker finishing, or the choice of graphics settings.
-import { UNITS, COMBAT } from './defs.js';
+import { UNITS, COMBAT, RESEARCH } from './defs.js';
 import { atan2, cos, sin, sq } from './dmath.js';
 
 export const RANKS = [
@@ -35,7 +35,7 @@ export function strikePower(u) {
 export function moveSpeed(u, def) {
   const fitness = 1 - 0.0045 * Math.max(0, 55 - stamina(u));
   const traction = def.mounted ? 0.66 + Math.min(0.52, (u.run || 0) * 0.17) : 1;
-  const pace=def.speed*(u.regiment==='seljuk'?1.12:1);
+  const pace=def.speed*(u.regiment==='seljuk'?1.12:1)*(u.greased?1+RESEARCH.axles.per:1);
   const speed = u.marchSpeed && u.ord === 1 && !u.tu ? Math.min(pace, u.marchSpeed) : pace;
   return speed * fitness * traction;
 }

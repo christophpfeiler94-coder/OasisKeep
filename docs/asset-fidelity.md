@@ -437,6 +437,32 @@ roughness for every pixel, and for iron a metalness that gives way where it rust
 `tools/civic/layers.json`, always the last ones; their roughness sheets follow the normals in `civic-normal.bin`. The two seals on
 each ingot are relief in the `iron_seal` layer.
 
+A joined storage yard has no model of its own. `src/yard-model.js` takes the stockpile apart into its loose pieces and lays them
+out again over the larger rectangle: the inner walls go, the floors meet, and the hoist, ladder and scales stand only once.
+`yardBeds` spreads the goods over all of it.
+
+## The forge
+
+The smithy (`blacksmith`) is built by `tools/civic/blacksmith.py` on the same shared materials, with eight of its own from
+`tools/civic/gen_forge.py`. The game shows @TRI@ triangles near and simplifies them for the two farther levels. The model file is
+@SIZE@ MB; the eight layers add about 2.8 MB to the download of the shared set.
+
+| Source of `tools/civic/photos/` | Origin | Licence |
+| --- | --- | --- |
+| `firecoals`, `forgefloor`, `anvilface`, `bellowshide`, `burntclay`, `wateredsteel` | generated for this game with ElevenLabs | project's own |
+
+Coals and hot iron glow by themselves and light the yard: `src/hearth-glow.js` adds the baked firelight and lets it flicker, the
+fluid flames of `src/combustion.js` stand in the coals, and one real light follows them. All of it hangs on one number, the heat of
+the mesh, which rises when the smith goes to work, sinks to embers when they walk off and goes out without a smith. The bellows and
+their beam move only while they work. The Low profile has small sprite flames instead of the fluid ones.
+`tests/smithy.test.mjs` checks the plot, the budget, the moving parts, the hearth's place and the fire.
+
+## Pitch
+
+`src/pitch-pool.js` lays one black, still surface into all trenches. It mirrors sky, posts and buildings through the picture the
+oasis renders for its own water (`optics` in `src/render-water.js`), with an oily film, slow bubbles and drifting haze over it.
+When it burns, the skin breaks into glowing cracks. In a view without water the mirror is rendered only if a trench is visible.
+
 ## The paved road
 
 A road tile is one flat square, two triangles at every distance. All that shows is in a sheet of its own, 5 by 5 tiles large:
@@ -453,9 +479,13 @@ two pictures against each other, sews them together along the joints and tints s
 comes near; the small ones (120 KB together) come with the first models and are all that Low quality uses. `tests/road.test.mjs`
 holds the road map, the tiling and the download size to account.
 
+Royal Roads (university) replace the slabs with fine brick, then with marble: `src/render-royal.js` has the floors and the low walls,
+`roadShape` in `src/road-map.js` decides where walls, posts and openings stand. `tools/road/gen_royal.py` makes the sheets
+`assets/materials/royal1*.webp` and `royal2*.webp`. Nothing of them loads until a lord has the study.
+
 | Source of `tools/road/photos/` | Origin | Licence |
 | --- | --- | --- |
-| `flagstones`, `cobbles` and their `_height` maps | generated for this game with ElevenLabs (Nano Banana) | project's own |
+| `flagstones`, `cobbles` and their `_height` maps, `honeybricks`, `marblebricks`, `marbleslabs` | generated for this game with ElevenLabs (Nano Banana) | project's own |
 
 ## Wheat and tea fields
 

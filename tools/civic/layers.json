@@ -94,5 +94,13 @@
   "iron_seal": [0.45, 1, "pbr"],
   "sack_weave": [0.95, 0, "pbr"],
   "hide_tan": [0.55, 0, "pbr"],
-  "straw_cut": [0.75, 0, "pbr"]
+  "straw_cut": [0.75, 0, "pbr"],
+  "forge_coals": [0.95, 0, "pbr"],
+  "charcoal": [0.85, 0, "pbr"],
+  "forge_floor": [0.95, 0, "pbr"],
+  "anvil_steel": [0.35, 1, "pbr"],
+  "watered_steel": [0.35, 1, "pbr"],
+  "hot_iron": [0.65, 0, "pbr"],
+  "bellows_hide": [0.55, 0, "pbr"],
+  "hearth_clay": [0.95, 0, "pbr"]
 }

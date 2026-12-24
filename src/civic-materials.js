@@ -6,8 +6,8 @@ import { materialSheet } from './material-sheets.js';
 // painted sheet each: stone, tile, timber and pictures are the layers of a texture array, so a wall is as sharp on a 6x6
 // cathedral as on a 2x2 workshop. A model brings its shape, its tile coordinates and a sheet of baked shade.
 // Built by tools/pack-layers.mjs from tools/civic/layers.json; _tile holds u, v, layer, roughness (+2 on metals).
-// The last ones are full PBR sets (tools/civic/gen_stock.py): their roughness lies behind the normals, a layer for each.
-export const civicLayers=96,civicPbr=12;
+// The last ones are full PBR sets (tools/civic/gen_stock.py, gen_forge.py): their roughness lies behind the normals, a layer for each.
+export const civicLayers=104,civicPbr=20;
 const flat=(r,g,b,srgb,count)=>{
   const bytes=new Uint8Array(4*count);
   for(let i=0;i<count;i++)bytes.set(i<civicLayers?[r,g,b,255]:[210,210,210,255],4*i);
@@ -71,7 +71,11 @@ export function civicDetail(){
 const tile=attribute('_tile','vec4'),layer=int(tile.z.add(.5));
 // Pulls the lemon-coloured blocks, limestone and flags towards the ochre of the town.
 const grade=select(layer.equal(0),vec3(.86,.76,.94),select(layer.equal(5),vec3(.92,.77,.95),select(layer.equal(11),vec3(.80,.74,.98),vec3(1))));
-export const civicPaint=()=>paint.sample(tile.xy).depth(layer).bias(-.35).rgb.mul(grade);
+export const civicColour=()=>paint.sample(tile.xy).depth(layer).bias(-.35).rgb;
+export const civicPaint=()=>civicColour().mul(grade);
+// The layers whose light is looked after elsewhere (src/hearth-glow.js), by their place in tools/civic/layers.json.
+export const LIT_LAYERS={forge_coals:96,hot_iron:101};
+export const civicIs=name=>select(layer.equal(LIT_LAYERS[name]),float(1),float(0));
 // 1 where the material has a roughness sheet: there the metal is bare only where it is not dulled by rust.
 export const civicFull=select(tile.z.greaterThan(civicLayers-civicPbr-.5),float(1),float(0));
 const grain=relief.sample(tile.xy).depth(layer.add(int(civicFull.mul(civicPbr)))).r,metal=select(tile.w.greaterThan(1.5),float(1),float(0));

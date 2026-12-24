@@ -46,6 +46,8 @@ export const impressions=Fn(([p,fine])=>{
   return result;
 });
 export const lanternPower=uniform(0);
+// The renderer's own clock, so that flames hold still while the game is paused.
+export const flameTime=uniform(0);
 export const windForce=uniform(1);
 // The way the map's one wind blows (dunes.js), a unit vector over the ground.
 export const windWay=uniform(new THREE.Vector2(.84,-.54));

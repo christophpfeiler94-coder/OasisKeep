@@ -11,11 +11,14 @@ export const YARDS={
 };
 // How far one piece raises the next, and how far that one is turned.
 export const RISE={wood:.07,stone:.113,iron:.074,wheat:.092,flour:.086,tea:.142,leather:.074,bread:.062,dates:.124,cheese:.08,fish:.07};
-const near=Object.fromEntries(Object.entries(YARDS).map(([type,{pads,home}])=>{
-  const taken=new Set(Object.values(home));
-  return [type,Object.fromEntries(Object.entries(home).map(([good,h])=>[good,pads.map((_,i)=>i).filter(i=>!taken.has(i))
-    .sort((a,b)=>Math.hypot(pads[a][0]-pads[h][0],pads[a][1]-pads[h][1])-Math.hypot(pads[b][0]-pads[h][0],pads[b][1]-pads[h][1])||a-b)]))];
-}));
+const nearby=new WeakMap();                                // yard -> good -> the free bays, the nearest to its own first
+const nearOf=yard=>{
+  if(nearby.has(yard))return nearby.get(yard);
+  const {pads,home}=yard,taken=new Set(Object.values(home));
+  const near=Object.fromEntries(Object.entries(home).map(([good,h])=>[good,pads.map((_,i)=>i).filter(i=>!taken.has(i))
+    .sort((a,b)=>Math.hypot(pads[a][0]-pads[h][0],pads[a][1]-pads[h][1])-Math.hypot(pads[b][0]-pads[h][0],pads[b][1]-pads[h][1])||a-b)]));
+  nearby.set(yard,near);return near;
+};
 
 // ---------- what lies in which store ----------
 // The lord's purse stays the one true count (what he can spend, how full his stores are). Beside it every store keeps b.goods, its
@@ -82,9 +85,9 @@ export function shareOf(type,stock={}){
   }
   return out;
 }
-// -> [[good, bay, layer], ...]
-export function layOut(type,share){
-  const {pads,home}=YARDS[type],free=pads.length-Object.keys(home).length,goods=Object.keys(share);
+// -> [[good, bay, layer], ...]; yard: the bays of a joined yard (yard-model.js)
+export function layOut(type,share,yard=YARDS[type]){
+  const {pads,home}=yard,free=pads.length-Object.keys(home).length,goods=Object.keys(share);
   let layers=LAYERS;
   while(layers<12&&goods.reduce((n,g)=>n+Math.ceil(share[g]/layers)-1,0)>free)layers++;
   const taken=new Set(),out=[];
@@ -92,7 +95,7 @@ export function layOut(type,share){
     let bay=home[good];
     for(let k=0;k<share[good];k++){
       if(k&&k%layers===0){
-        const next=near[type][good].find(i=>!taken.has(i));
+        const next=nearOf(yard)[good].find(i=>!taken.has(i));
         if(next===undefined)break;
         taken.add(bay=next);
       }

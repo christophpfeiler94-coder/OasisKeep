@@ -2,7 +2,7 @@ import * as T from 'three';
 import { attribute, texture, uv, uniform, varying, instanceIndex, float, vec2, vec3, vec4, mix, smoothstep, dot, cross, exp, sin, max, min, normalize,
   dFdx, dFdy, normalView, positionView, positionWorld, positionGeometry, normalGeometry, normalWorldGeometry, cameraPosition, output } from 'three/tsl';
 import { materialSheet } from './material-sheets.js';
-import { lamplight, localLight, lanternPower, daylight } from './light-field.js';
+import { lamplight, localLight, lanternPower, daylight, flameTime } from './light-field.js';
 import { glossySky } from './render-reflections.js';
 import { rainAmount, dustAmount } from './building-detail.js';
 import { snowTint, roofSnow } from './render-snow.js';
@@ -45,8 +45,7 @@ export function joined(metal,glass){
 const blank=(rgba,srgb)=>{const t=new T.DataTexture(new Uint8Array(rgba),1,1);if(srgb)t.colorSpace=T.SRGBColorSpace;t.needsUpdate=true;return t;};
 const paint=texture(blank([120,96,62,255],true)),relief=texture(blank([128,128,0,180],false));
 paint.mergeable=relief.mergeable=false;
-// The renderer's own clock, so that flames hold still while the game is paused.
-export const flameTime=uniform(0);
+export { flameTime };
 const sheet=()=>{const m=relief.sample(uv());return {colour:paint.sample(uv()).rgb,slope:m.xy.mul(2).sub(1),metal:m.z,rough:m.w};};
 function grained({x,y},strength){
   const n=normalView,p=dFdx(positionView),q=dFdy(positionView),s=dFdx(uv()),t=dFdy(uv());

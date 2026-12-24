@@ -184,8 +184,8 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
     for (const p of pools.values()) { p.end(); p.mesh.visible=!!p.n; }
   }
   function smith(x,h,z,dir,r) {
-    const cycle=Math.floor(clock/.9+r.phase*.13+.48);
-    if (cycle!==r.hammer && visible(x,h,z,.83)) FX.sparks(x+.24*cos(dir),h+.32,z+.24*sin(dir),6);
+    const cycle=Math.floor(clock/1.2+r.phase*.13+.08); // the moment the hammer meets the bar on the anvil
+    if (cycle!==r.hammer && visible(x,h,z,.83)) FX.scale(x+.19*cos(dir),h+.375,z+.19*sin(dir));
     r.hammer=cycle;
   }
   return {begin,end,smith,circle,clear:()=>people.clear(),

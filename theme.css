@@ -114,7 +114,28 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #panel .x{position:absolute;top:7px;right:9px}
 #panel button:hover:not(:disabled),#combat .ob:hover,#combat .ub:hover{background-color:#2b4a43;border-color:#a1e7d8}
 #panel button.develop{background:linear-gradient(110deg,#124d43,#1f3934);border-color:#6ec6ae8f;margin-block:8px 6px}
-#panel button.develop.off{opacity:.68}
+#panel button.develop{position:relative;gap:11px;padding:8px 10px 8px 8px;text-align:left;overflow:hidden}
+#panel button.develop.off{opacity:1}
+#panel button.develop.off :is(.emblem,.g b){filter:saturate(.55) brightness(.8)}
+#panel button.develop:disabled{opacity:1;cursor:default}
+/* the picture says what kind of house is raised (src/ui-town.js), the three stones how far it has come */
+#panel .develop .emblem{position:relative;flex:none;align-self:center;width:64px;height:64px;border-radius:4px;
+  background:url('assets/ui/develop.webp') var(--ex,0) var(--ey,0)/800% 600%;box-shadow:0 0 0 1px #0a101e,0 0 0 2px #dcb468,0 0 0 3px #0a101e,0 3px 7px #0008}
+#panel .develop .stages{position:absolute;left:50%;bottom:-5px;display:flex;gap:4px;transform:translateX(-50%)}
+#panel .develop .stages i{width:9px;height:9px;transform:rotate(45deg);background:#0c1526;border:1px solid #c39a55;box-shadow:0 0 0 1px #0a101e}
+#panel .develop .stages i.on{background:linear-gradient(135deg,#fff0b4,#dd9f3a);border-color:#fff0c0}
+#panel .develop .stages i.next{background:linear-gradient(135deg,#9ff2ea,#23808a);border-color:#c8fbf4;animation:stagePulse 2.2s ease-in-out infinite}
+@keyframes stagePulse{50%{box-shadow:0 0 0 1px #0a101e,0 0 8px 2px #7fe8dcb0}}
+@media (prefers-reduced-motion:reduce){#panel .develop .stages i.next{animation:none}}
+#panel .develop .g{position:relative;display:flex;flex-direction:column;gap:3px}
+#panel .develop .g b{color:var(--gold2);font:700 17px/1.1 var(--serif,Georgia,'Times New Roman',serif)}
+#panel .develop .g small{line-height:1.25}
+#panel .develop .price{display:flex;flex-wrap:wrap;gap:2px 9px;max-width:none;text-align:left;margin-top:1px}
+#panel .develop .over{font-style:normal;font-size:11px;line-height:1;letter-spacing:.04em;color:#a9e8df}
+#panel .develop small em{display:block;margin-top:2px;font-style:normal;color:#ffb59c}
+/* while the masons are at it, a rod of gold grows under the name */
+#panel .develop .bar{display:block;height:8px;margin:2px 0;border-radius:4px;background:#08121f;box-shadow:0 0 0 1px #c39a55,inset 0 1px 2px #000;overflow:hidden}
+#panel .develop .bar i{display:block;height:100%;transform:scaleX(var(--done,0));transform-origin:0 0;transition:transform .5s linear;background:linear-gradient(#fff0b4,#e0a43f 55%,#a86c1d)}
 #panel .chain{gap:4px}
 #panel .routeStop{background:linear-gradient(#081615,#263a35)}
 #panel .hp,#combat .hp{height:6px;background:#100e0cd9;border:1px solid #efcd9238}
@@ -143,7 +164,11 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #parch .item.on{background:radial-gradient(ellipse 46px 36px at 50% 40px,#c98a2f80,#c98a2f00)}
 #parch .item.on span{text-decoration-color:#15655e}
 #parch #binfo{font-size:12px;bottom:2px;white-space:nowrap;overflow:hidden}
-#items,#tabs,#recruit .row{overscroll-behavior:contain;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:#a27842 #38281130}
+/* No bars on the building strip and its tabs: the arrows, the wheel and a swipe move it, and Safari drew a bar for a fraction of a
+   pixel the scaled menu was too wide. The recruiting row shows one only when soldiers are really out of sight (ui-scale.js). */
+#items,#tabs,#recruit .row{overscroll-behavior:contain;overflow-x:auto;overflow-y:hidden;scrollbar-color:#a27842 #38281130}
+#hud :is(#items,#tabs,#recruit .row:not(.scrolls)){scrollbar-width:none}
+#hud :is(#items,#tabs,#recruit .row:not(.scrolls))::-webkit-scrollbar{display:none}
 #items{min-width:0;align-items:center}
 #parch .turn{flex:0 0 22px;align-self:center;font:700 26px var(--serif);height:54%;padding:0;border:1px solid #845f30;color:#ffe4ae;background:linear-gradient(#3a635a,#17372f);border-radius:8px;cursor:pointer}
 #parch .turn:disabled{opacity:.42;cursor:default}

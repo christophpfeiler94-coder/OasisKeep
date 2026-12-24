@@ -1,3 +1,4 @@
+import { HEARTH, hearthOf, forging } from './hearth-place.js';
 // A 3D flipbook of temperature and soot. Six frames fit along the y
 // axis and eight along z so trilinear lookups can stay inside each brick.
 export const WIDTH=40, HEIGHT=72, ROW=6, FRAMES=48, FPS=25;
@@ -28,11 +29,11 @@ export function plumeBudget(profile,height){
 }
 export function plumeSources(s,heights,ground,project,limit){
   const list=[];
-  function source(id,x,y,z,width,smoke,amount,seed=0,building=null,slot=0) {
+  function source(id,x,y,z,width,smoke,amount,seed=0,building=null,slot=0,reach=0) {
     if(amount<=0)return;
     const screen=project(x,y,z,width);
     if(!screen)return;
-    list.push({id,x,y,z,width,smoke,amount:Math.min(1,amount),seed,building,slot,depth:screen.depth,pixels:screen.pixels});
+    list.push({id,x,y,z,width,smoke,amount:Math.min(1,amount),seed,building,slot,reach,depth:screen.depth,pixels:screen.pixels});
   }
   if(s.campfire){
     const x=s.campfire.x+.5,z=s.campfire.y+.5;
@@ -41,6 +42,10 @@ export function plumeSources(s,heights,ground,project,limit){
   for(const b of s.buildings.values()){
     const x=b.x+b.w/2,z=b.y+b.h/2;
     if(b.lit&&b.lit<=s.time)source(b.id,x,.022,z,1.33,.68,1,b.id);
+    if(b.type==='blacksmith'&&!b.fire&&forging(s,b)){
+      const h=hearthOf(b);
+      source(b.id+'/forge',h.x,h.y,h.z,HEARTH.width,.10,.62,b.id*.7,null,0,HEARTH.reach); // small, but it lights the whole yard
+    }
     if(!b.fire)continue;
     const h=heights[b.type]||1;
     const size=Math.min(2.3,.89+b.w*.33);
@@ -75,7 +80,7 @@ export function embers(lead=1.1,tail=.8){
       let k=known.get(key);
       if(!k){k={level:fresh||p.id==='camp'?1:.12};known.set(key,k);}
       k.live=true;k.level=Math.min(1,k.level+dt/lead);
-      k.x=p.x;k.y=p.y;k.z=p.z;k.width=p.width;k.smoke=p.smoke;k.seed=p.seed;k.id=p.id;k.slot=p.slot;k.amount=p.amount;
+      k.x=p.x;k.y=p.y;k.z=p.z;k.width=p.width;k.smoke=p.smoke;k.seed=p.seed;k.id=p.id;k.slot=p.slot;k.amount=p.amount;k.reach=p.reach;
       p.amount*=k.level;p.shown=k;
     }
     let ghosts=false;
@@ -85,7 +90,7 @@ export function embers(lead=1.1,tail=.8){
       const screen=k.level>0&&k.amount>.05&&list.length<CAPACITY&&project(k.x,k.y,k.z,k.width);
       if(k.level<=0||!screen){known.delete(key);continue;}
       list.push({id:k.id,x:k.x,y:k.y,z:k.z,width:k.width,smoke:k.smoke,amount:k.amount*k.level,seed:k.seed,
-        building:null,slot:k.slot,depth:screen.depth,pixels:screen.pixels});
+        building:null,slot:k.slot,reach:k.reach,depth:screen.depth,pixels:screen.pixels});
       ghosts=true;
     }
     return ghosts?list.sort((a,b)=>b.depth-a.depth):list;

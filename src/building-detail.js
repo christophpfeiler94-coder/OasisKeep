@@ -8,6 +8,7 @@ import { glossySky } from './render-reflections.js';
 import { finishes } from './surface-library.js';
 import { projectedFinish, surfaceCavity } from './render-surfaces.js';
 import { civicPaint, civicNormal, civicRoughness, civicMetal } from './civic-materials.js';
+import { hearthGlow } from './hearth-glow.js';
 
 export const surfaceQuality = uniform(1);
 export const dustAmount = uniform(.14);
@@ -19,7 +20,7 @@ const close = float(1).sub(smoothstep(.004, .022, footprint)).mul(surfaceQuality
 // The second layer is measured in world tiles and independent of atlas
 // resolution. Sway marks the cloth pieces, including flags and awnings.
 const surfaces=new Map();
-const wood=new Set(['blacksmith','woodcutter','siegeworks','spearmaker','stockpile','fletcher']);
+const wood=new Set(['woodcutter','siegeworks','spearmaker','stockpile','fletcher']);
 const stone=new Set(['market','hovel','dungeon','granary','stables','teafarm','chaikhana','chapel','quarry','well']);
 const adobe=new Set(['shahizinda','bazaar','kalyan','wheatfarm']);
 function surface(f){
@@ -62,7 +63,7 @@ function tint(col, layer, fade) {
 }
 export function buildingColor(map,flags) {
   const detail=surface(flags).sample;
-  if(flags.tiled)return tint(tiledPaint(map),detail,close.mul(.35).add(.05));
+  if(flags.tiled)return tint(flags.building==='blacksmith'?forgePaint(map).paint:tiledPaint(map),detail,close.mul(.35).add(.05));
   const color = texture(map).bias(float(-.44)).rgb;
   const contrast = clamp(color.sub(texture(map).bias(float(1)).rgb), -.07, .07);
   return tint(color.add(contrast.mul(.44).mul(close)).max(0), detail, close.mul(.77).add(.08));
@@ -89,14 +90,21 @@ function tiledPaint(map){
   const sheet=texture(map);
   return sheet.rgb.mul(mix(vec3(1),civicPaint(),sheet.a));
 }
+// In the forge's sheet the alpha is the firelight that falls there (src/hearth-glow.js).
+function forgePaint(map){
+  const sheet=texture(map);
+  return hearthGlow(sheet.rgb.mul(1.43).mul(civicPaint()),sheet.a); // clean material stands at .7 there
+}
 function dressCivic(mat) {
-  const rgb=tiledPaint(mat.map),own=texture(mat.map).a,swatch=surface(mat.userData),detail=swatch.sample;
+  const fire=mat.userData.building==='blacksmith'?forgePaint(mat.map):null;
+  const rgb=fire?fire.paint:tiledPaint(mat.map),own=fire?float(1):texture(mat.map).a,swatch=surface(mat.userData),detail=swatch.sample;
   mat.normalNode=swatch.normal(close.mul(.22),civicNormal(own));
   const cap=roofSnow(detail.r,shelter);
   mat.roughnessNode=mix(clamp(mix(float(.82),civicRoughness,own).add(detail.a.sub(.7).mul(.3)).sub(rainAmount.mul(.22)),.2,.98),.82,cap);
   mat.metalnessNode=civicMetal.mul(.85).mul(own).mul(cap.oneMinus());
   const {sky,bounce}=localLight();
-  mat.emissiveNode=lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(rgb).mul(shelter));
+  const glow=lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(rgb).mul(shelter));
+  mat.emissiveNode=fire?glow.add(fire.emissive):glow;
   mat.aoNode=sky.mul(shelter).mul(foot.mul(.16).oneMinus());
   mat.envNode=glossySky(); // metal needs something to mirror
 }

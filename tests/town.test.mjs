@@ -146,14 +146,14 @@ test('market contracts expire and pay once, demand moves bounded prices without 
 });
 
 test('research branches have real dependencies and crop rotation protects winter yields', () => {
-  const s = arena(); wealthy(s);
-  const uni = build(s, 'university', 63), farm = { type: 'wheatfarm', owner: 0 };
+  const s = arena(); wealthy(s); s.roster = 7;
+  const uni = build(s, 'observatory', 63), farm = { type: 'wheatfarm', owner: 0 };
   s.time = 9 * MONTH_SECONDS;
   assert.equal(season(s), 'Winter');
   const winter = localProduction(s, farm);
   assert.match(researchInfo(s, uni, 'rotation').reason, /Requires/);
   for (const key of ['farming', 'rotation']) {
-    assert.equal(branches.get(key), 'Agriculture');
+    assert.equal(branches.get(key), 'Harvest');
     assert.ok(startResearch(s, uni, key).ok);
     stepResearch(s, 120);
   }

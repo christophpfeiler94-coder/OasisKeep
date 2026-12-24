@@ -1,7 +1,7 @@
 // Who hurts whom, and by how much: attack types against armour types, dice, and armour points, after Warcraft III. Pure rules:
 // the simulation (military.js) and the stat card (ui-warfare.js) both read them here, so the card never tells a different story.
 // Battles saved or recorded before these rules (state.roster below 4) are fought out with the old ones: DAMAGE_VS in defs.js.
-import { UNITS, RESEARCH, SIEGE_SHOT } from './defs.js';
+import { UNITS, RESEARCH, SIEGE_SHOT, FIRE_ARROW } from './defs.js';
 import { FEAR } from './realm.js';
 import { rand, rlvl, isHuman, joyOf } from './core.js';
 import { strikePower, rankOf } from './tactics.js';
@@ -60,7 +60,7 @@ export function effect(attacker, target) {
 }
 export function armourOf(state, u) {
   const w = WAR[u.kind], own = w.points;
-  const bonus = UNITS[u.kind].siege ? 0 : 2 * rlvl(state, u.owner, 'armour') + rankOf(u);
+  const bonus = UNITS[u.kind].siege ? RESEARCH.frames.per * rlvl(state, u.owner, 'frames') : 2 * rlvl(state, u.owner, 'armour') + rankOf(u);
   return { type: w.armour, points: own, bonus, total: own + bonus };
 }
 // research, experience, courage, a contented realm and the drum: everything that strengthens a blow before it lands
@@ -94,4 +94,9 @@ export function fortArrow(state, owner, dmg) {
 }
 // what gets through: the type of the blow against the type of the armour, then the points
 export const through = (state, attacker, target) => effect(attacker, target.kind) * (1 - reduction(armourOf(state, target).total));
+// a burning arrow bites into timber engines, unless wet hides hang over them
+export const scorch = (state, shooter, target) => shooter?.kind === 'archer' && UNITS[target.kind].siege && rlvl(state, shooter.owner, 'firearrows') && !rlvl(state, target.owner, 'frames') ? FIRE_ARROW.engine : 1;
+// how long an engine takes between two shots (cd without any study), and how much harder it is on walls
+export const reloadOf = (state, owner, cd) => cd * (1 - RESEARCH.winches.per * rlvl(state, owner, 'winches'));
+export const batter = (state, owner) => 1 + RESEARCH.boulders.per * rlvl(state, owner, 'boulders');
 export const stoneThrough = (state, target) => EFFECT.siege[WAR[target.kind].armour] * (1 - reduction(armourOf(state, target).total));

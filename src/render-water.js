@@ -36,7 +36,7 @@ fn oasisWaves(p: vec2<f32>, t: f32, fine: f32) -> vec3<f32> {
 `);
 export const waves = Fn(([p,t,fine],{ renderer }) => (renderer.backend.isWebGPUBackend ? wavesGPU : wavesGL)(p,t,fine));
 export const lightDirection = uniform(new THREE.Vector3(-30,32,20).normalize());
-const level=.016;
+export const WATER_LEVEL=.016;const level=WATER_LEVEL;
 const world=vec2(MAP_W,MAP_H);
 function surfaceGeometry(distances) {
   const pos=[], index=[], flow=[], n=4;
@@ -99,10 +99,10 @@ function gravityWaves() {
   return texture3D(tex);
 }
 
-function createSurface(time,banks,bed,sand,reflection,target,patch,impulses,contacts) {
+function createSurface(time,banks,bed,sand,reflection,target,patch,impulses,contacts,normals) {
   const mat=liquid();
   mat.transparent=true;mat.depthWrite=false;mat.alphaTest=.002;
-  const normalMap=texture(data(waveField(),256,true));
+  const normalMap=normals;
   const volume=gravityWaves();
   const fft=p=>volume.sample(vec3(p.mul(1/SIDE),time.mul(1/PERIOD))).level(0).sub(128/255);
   const contact=texture(impulses);
@@ -232,12 +232,15 @@ export function createWater(scene,time,banks,bed,sand) {
         stains[k]=Math.max(stains[k],weight*255*Math.max(0,1-d));
       }
   }
-  const {mat,lean}=createSurface(time,banks,bed,sand,reflection,target,patch,impulses,contacts);
+  const normals=texture(data(waveField(),256,true));
+  const {mat,lean}=createSurface(time,banks,bed,sand,reflection,target,patch,impulses,contacts,normals);
   const mesh=new THREE.Mesh(new THREE.BufferGeometry(),mat);
   function setDetail(on){mesh.material=on?mat:lean;}
   mesh.name='Oasis and canals';mesh.receiveShadow=true;mesh.visible=false;
   mesh.userData.noMirror=true;mesh.renderOrder=1;scene.add(mesh);
   const point=new THREE.Vector3(), tiles=[];
+  let pits=[]; // trenches of pitch (pitch-pool.js) lie almost at the same level and look into the same mirror
+  const pools=list=>{pits=list;};
   let wet, distances, previousTime, revisionNo=0;
   function track(mask) {
     const active=new Uint8Array(MAP_W*MAP_H);
@@ -288,9 +291,9 @@ export function createWater(scene,time,banks,bed,sand) {
   function paint(renderer, camera, terrain, now, pixels, revision) {
     reflection.value=0;
     if (!init) {renderer.initRenderTarget(target);init=true;}
-    if(!tiles.length || !mesh.visible || !terrain.ground.visible) return;
+    if(!tiles.length && !pits.length || !terrain.ground.visible) return;
     clipped.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem);
-    if(!tiles.some(sphere=>clipped.intersectsSphere(sphere)))return;
+    if(!(mesh.visible && tiles.some(sphere=>clipped.intersectsSphere(sphere))) && !pits.some(sphere=>clipped.intersectsSphere(sphere)))return;
     simulate(camera,now,pixels>0);
     if(!pixels || failed)return;
     const width=Math.min(pixels,renderer.domElement.width);
@@ -323,5 +326,5 @@ export function createWater(scene,time,banks,bed,sand) {
     ripples.advance(0);impulses.needsUpdate=true;
   }
   reset();
-  return {mesh,paint,track,target,reset,ripples,setDetail,beginContacts,contact,endContacts,splash:ripples.splash,get captures(){return captures;}};
+  return {mesh,pools,optics:{target,reflection,normals},paint,track,target,reset,ripples,setDetail,beginContacts,contact,endContacts,splash:ripples.splash,get captures(){return captures;}};
 }

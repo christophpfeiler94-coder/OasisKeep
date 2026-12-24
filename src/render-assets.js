@@ -35,6 +35,7 @@ import { CLOTH, swayRegions } from './cloth-regions.js';
 // Every model is normalised (centred, base on y=0) and scaled to its footprint in tiles.
 // The enemy variant swaps the blue banner cloth to red in a copy of the texture.
 import * as THREE from 'three';
+import { yardGeometry } from './yard-model.js';
 import { Fn, If, uniform, texture, attribute, positionLocal, modelWorldMatrix, vec3, vec4, sin, floor, pow, clamp, min, select } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -151,7 +152,10 @@ const SPECS = {
   tannery:    { file: 'tannery', unit: .1, origin: true },
   fletcher:   { file: 'fletcher', fit: 1.96 },
   spearmaker: { file: 'spearmaker', fit: 1.96 },
-  blacksmith: { file: 'blacksmith', fit: 1.96, smoke: [[0.103, 0.85, -0.28, 'smoke']] },
+  blacksmith: { file: 'blacksmith', unit: .1, origin: true, cloth: CLOTH.blacksmith, smoke: [[1.1, 16.2, -7.4, 'smoke'], [1.75, 16.2, -7.0, 'smoke']], parts: [ // tools/civic/blacksmith.py; its fire: hearth-glow.js
+    { node: 'bellowsL', pivot: [5.35, 3.6, -3.95], axis: [.087, 0, .996], motion: 'pump', amp: .085, speed: 1.9 },
+    { node: 'bellowsR', pivot: [5.35, 3.6, -6.15], axis: [-.087, 0, .996], motion: 'pump', amp: -.085, speed: 1.9 },
+    { node: 'rocker', pivot: [9.25, 7.35, -5.05], axis: [1, 0, 0], motion: 'pump', amp: .30, speed: 1.9 }] },
   mercpost:   { file: 'mercpost', fit: 1.96, yaw: -0.192 },
   stairs:     { file: 'stairs',     fit: 0.98, top: 1.0, yaw: -Math.PI / 2 }, // Tripo steps rise toward -Z; turned to rise toward +X like the gray-box
 };
@@ -370,6 +374,16 @@ export function loadLandmark(type) {
   return sites.get(type);
 }
 export const getModel=type=>(ready||sites.has(type))?models[type]:null;
+// a yard of several joined stockpiles: made from the stockpile's own model once that is here
+export function getYard(key){
+  const base=getModel('stockpile');if(!base)return null;
+  if(!models[key]){
+    const geo=yardGeometry(base.geo,key),size=geo.boundingBox.getSize(new THREE.Vector3());
+    const model=models[key]={...base,geo,lods:undefined,parts:[],smoke:[],extent:Math.max(size.x,size.y,size.z)};
+    queueBuildingLods(key,model);
+  }
+  return models[key];
+}
 
 // Shader hooks, as TSL nodes (WebGPU / WebGL 2): a material's flags (userData.team / weapon / cloth) are turned into its
 // colour and position nodes. Buildings use physically based materials. A clone carries flags for the second livery.

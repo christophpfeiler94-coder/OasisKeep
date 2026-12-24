@@ -1,3 +1,4 @@
+import { neighbours } from './yards.js';
 import { routeDisplay } from './ui-waypoints.js';
 import { sitePreview } from './ui-town.js';
 import { pursuit } from './feedback.js';
@@ -81,6 +82,7 @@ export function attachInput(app, canvas) {
     lossAsk = { id: b.id, t: now }; app.ui.toast(`${lose} goods would no longer fit and be lost. Click again to demolish.`); return false;
   }
   app.confirmDemolish = confirmLoss;
+  const isYard = (b) => !!b && b.type === 'stockpile' && b.owner === PLAYER;
   function clickSelect(e) {
     const s = S(), u = R.pickUnit(s, e.clientX, e.clientY);
     if (u) {
@@ -92,7 +94,14 @@ export function attachInput(app, canvas) {
       } else app.select([u.id], 0);
       lastClick = { t: now, id: u.id }; return;
     }
-    const b = R.pickBuilding(s, e.clientX, e.clientY);
+    const b = R.pickBuilding(s, e.clientX, e.clientY), now = performance.now();
+    if (isYard(b)) { // several stockpiles, to join them: Shift+click adds one, a double-click takes all that would make one yard with it
+      const old = app.sel.group || (isYard(s.buildings.get(app.sel.building)) ? [app.sel.building] : []);
+      const near = now - lastClick.t < 350 && lastClick.id === b.id && !e.shiftKey ? neighbours(s, b) : null;
+      lastClick = { t: now, id: b.id };
+      if (near) { app.select(null, near[0], false, near); return; }
+      if (e.shiftKey && old.length) { const ids = old.includes(b.id) ? old.filter((id) => id !== b.id) : [...old, b.id]; app.select(null, ids[0] || 0, false, ids); return; }
+    }
     app.select(null, b ? b.id : 0);
   }
   // world-edge rule: a click out in the void past the edge of the map snaps to the nearest point on the map
@@ -202,6 +211,11 @@ export function attachInput(app, canvas) {
     selbox.classList.add('hidden');
     const ids=R.unitsInRect(S(),a.x,a.y,b.x,b.y,isSoldier).map(u=>u.id);
     if(append)for(const id of soldiers())if(!ids.includes(id))ids.push(id);
+    if(!ids.length){ // no soldiers in the box: the stockpiles in it
+      const yards=R.buildingsInRect(S(),a.x,a.y,b.x,b.y,isYard).map(b=>b.id);
+      if(append)for(const id of app.sel.group||(isYard(S().buildings.get(app.sel.building))?[app.sel.building]:[]))if(!yards.includes(id))yards.push(id);
+      if(yards.length){app.select(null,yards[0],false,yards);return;}
+    }
     if(ids.length||!append)app.select(ids,0);
   }
   function clearTouchPreview(){

@@ -5,6 +5,7 @@ import { GroveBatch } from './grove-batches.js';
 import { treeSite } from './grove.js';
 import { hearth } from './hearth.js';
 import { trackField, windWay, daylight } from './light-field.js';
+import { stoke, hearthOf, forging } from './hearth-place.js';
 import { arrowShape, missileMaterial } from './missiles.js';
 import { showEvent, boulderWeight, wallOf } from './effects.js';
 import { surface } from './acoustics.js';
@@ -14,7 +15,6 @@ import { impactRig, hitStop, reducedMotion } from './feedback.js';
 import { fitPart } from './precincts.js';
 import { loadSurfaces } from './render-surfaces.js';
 import { opening } from './render-ground.js';
-import { loadRoad } from './render-road.js';
 import { loadInlay } from './render-workshop.js';
 import { bridgeLevel,span,approach } from './crossing.js';
 import { whirlAngle } from './dervish.js';
@@ -58,7 +58,10 @@ import {
   BUILDING_H, TOWER_TOP, WALL_TINT, TEAM,
 } from './render-models.js';
 import { YARDS, RISE, shareOf, layOut } from './stores.js';
-import { loadModels, finishBuildings, getModel, getUnitModel, wantUnit, LIVING, getProp, getCarry, getStored, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { yardKey, yardBeds } from './yard-model.js';
+import { createPitch } from './pitch-pool.js';
+import { reloadOf } from './warfare.js';
+import { loadModels, finishBuildings, getModel, getYard, getUnitModel, wantUnit, LIVING, getProp, getCarry, getStored, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
 import { SunCascades } from './cascades.js';
@@ -81,7 +84,7 @@ const JOB_ANIM = {
   woodcutter: ['chop', 1.1, 'axe'], quarry: ['smash', 1.3, 'sledge'], ironmine: ['dig', 2.4, 'shovel'],
   datefarm: ['pick', 2.4, 'basket'], wheatfarm: ['harvest', 1.6, 'sickle'], teafarm: ['pick', 2.0, 'basket'], chaikhana: ['lift', 2.6, 'tray'], goatfarm: ['milk', 2.2, 'bucket'], camelyard: ['rope', 4.2],
   fishinghut: ['fish', 6.0, 'rod'], mill: ['rope', 2.8, 'rope'], bakery: ['lift', 2.6, 'tray'],
-  fletcher: ['craft', 2.0, 'knife'], spearmaker: ['bang', 1.2, 'hammer'], tannery: ['craft', 1.7, 'knife'], blacksmith: ['mine', 0.9, 'hammer'],
+  fletcher: ['craft', 2.0, 'knife'], spearmaker: ['bang', 1.2, 'hammer'], tannery: ['craft', 1.7, 'knife'], blacksmith: ['bang', 1.2, 'hammer'],
   saltpan: ['harvest', 1.8], granary: ['lift', 2.6], market: ['craft', 2.0],
 };
 const hash = tileHash;
@@ -353,7 +356,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     await finishBuildings(bRecs,siege);
   });
   const paintTerrain = (state) => terrain.paint(state), shapeGround = (state) => terrain.shape(state);
-  const water = terrain.water.mesh;
+  const water = terrain.water.mesh, pitchPool = createPitch(scene, terrain.time, terrain.water);
   const palms = new ChunkInst(scene, palmGeometry(), vcMat, 512, { cast: true });
   const rocks = new ChunkInst(scene, rockGeometry(), vcMat, 256, { cast: true, receive: true });
   let flora = null; // Tripo nature props once loaded: { palm, palmcluster, acacia, rock, shrub } -> Inst
@@ -812,7 +815,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   }
   // pitch trenches: the tile's diagonals cut the model into four sectors. Toward a neighbouring trench a tile shows the open
   // sector ('arm'), elsewhere the planked bank ('bank'), so straights, corners, crossings and closed ends all fit together
-  let pitchI = null;
+  let pitchI = null; const pitchTiles = [];
   function pitchKit() {
     const md = !pitchI && getModel('pitch'); if (!md) return pitchI;
     const p = md.geo.attributes.position, ix = md.geo.index.array, arm = [], bank = [];
@@ -831,14 +834,14 @@ export function createRenderer(canvas,forceWebGL=false) {
   }
   function rebuildWalls(state) {
     walls.begin(); arms.begin(); wallFloor.begin(); palCore.begin(); palArm.begin(); if (mWalls) for (const k in mWalls) { mWalls[k][0].begin(); mWalls[k][1].begin(); }
-    const pk = pitchKit(); if (pk) { pk.arm.begin(); pk.bank.begin(); }
+    const pk = pitchKit(); pitchTiles.length = 0; if (pk) { pk.arm.begin(); pk.bank.begin(); }
     collectStairs(state);
     for (const rec of bRecs.values()) {
       const b = rec.b;
       if (b.type === 'stairs') placeStairs(state, rec);
       else if (b.type === 'pitch') {
         if (!pk) continue; // the gray box stands in until the model arrives
-        if (rec.mesh) rec.mesh.visible = false;
+        if (rec.mesh) rec.mesh.visible = false; pitchTiles.push(b);
         for (const [dx, dy, yaw] of DIRS) { const open = pitchAt(state, b.x + dx, b.y + dy), I = open ? pk.arm : pk.bank; I.put(I.next(), b.x + 0.5, 0, b.y + 0.5, open ? yaw : yaw + Math.PI / 2, 1, 1, 1); }
       }
       else if (b.type === 'palisade') {
@@ -917,7 +920,8 @@ export function createRenderer(canvas,forceWebGL=false) {
   function syncBuildings(state) {
     let dirty = false;
     for (const b of state.buildings.values()) {
-      const requested = b.type === 'keep' && b.ark ? 'arkkeep' : b.type;
+      const yard = b.cells > 1 && getYard(yardKey(b));
+      const requested = b.type === 'keep' && b.ark ? 'arkkeep' : yard ? yardKey(b) : b.type;
       if(!LINEAR[b.type]&&!getModel(requested)){
         const view=eye||cam;
         const x=b.x+b.w*.5-view.x,y=b.y+b.h*.5-view.y;
@@ -932,7 +936,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         if (damage > old.damage) siegeView.breakApart(b.x + b.w * .5, b.y + b.h * .5, b.id, b.type, TOWERS[b.type] ? 2.4 : 1, damage * 6);
         old.damage = damage; dirty = true;
       }
-      if (old && old.mk === mk && (old.real || LINEAR[b.type] || !getModel(mk))) continue; // a gray box is replaced once its model arrives
+      if (old && old.mk === mk && old.px === b.x && old.py === b.y && (old.real || LINEAR[b.type] || !getModel(mk))) continue; // a gray box is replaced once its model arrives
       if (old) { if (old.mesh) scene.remove(old.mesh); bRecs.delete(b.id); }
       let mesh = null;
       if (!LINEAR[b.type]) {
@@ -947,9 +951,9 @@ export function createRenderer(canvas,forceWebGL=false) {
       if (md && md.parts) for (const sp of md.parts) { // moving parts: child meshes animated in animateParts()
         const m=fitPart(new THREE.Mesh(sp.geo,sp.mat?.[MI(b.owner)]||mesh.material),sp);
         m.castShadow=sp.shadow!==false;m.receiveShadow=true;mesh.add(m);
-        parts.push({ m, sp, t: hash(b.x + sp.node.length, b.y) * 40, rate: 0 });
+        parts.push({ m, sp, t: hash(b.x + (sp.motion === 'pump' ? 0 : sp.node.length), b.y) * 40, rate: 0 });
       }
-      bRecs.set(b.id, { mesh, b, parts, mk, damage, real: !!md }); dirty = true;
+      bRecs.set(b.id, { mesh, b, parts, mk, damage, real: !!md, px: b.x, py: b.y }); dirty = true;
     }
     if (bRecs.size !== state.buildings.size) {
       for (const [id, rec] of bRecs) if (!state.buildings.has(id)) { if (rec.mesh) scene.remove(rec.mesh); bRecs.delete(id); dirty = true; }
@@ -967,8 +971,9 @@ export function createRenderer(canvas,forceWebGL=false) {
       const hand = b.worker && state.units.get(b.worker);
       const at = b.owner !== PLAYER || hand?.anim === 'work'; // the hands on the wheel, the cart being pushed
       const busy = b.owner !== PLAYER ? true : def.workers ? !!hand : true; // enemy and worker-less buildings always run
+      const fire = b.type === 'blacksmith' ? rec.mesh.userData.heat = stoke(rec.mesh.userData.heat ?? (at ? 1 : 0), at, busy, dt) : 0; // the coals of the forge
       for (const p of rec.parts) {
-        const sp = p.sp, m = p.m;
+        const sp = p.sp, m = p.m; if (b.type === 'blacksmith') m.userData.heat = fire;
         if (sp.motion==='drink'){
           m.userData.grazeTime=state.time+hash(b.x,b.y)*12;
         } else if (sp.motion === 'sidereal') {
@@ -978,6 +983,8 @@ export function createRenderer(canvas,forceWebGL=false) {
         } else if (sp.motion === 'spin') { // ease between full speed (staffed) and a slow drift
           p.rate += ((sp.manned ? at ? 1 : 0 : busy ? 1 : 0.2) * sp.speed - p.rate) * Math.min(1, dt * 0.8); p.t += p.rate * dt;
           m.quaternion.setFromAxisAngle(sp.axis, p.t);
+        } else if (sp.motion === 'pump') { // the bellows and their beam, one breath in while the other goes out
+          p.rate += ((at ? 1 : 0) - p.rate) * Math.min(1, dt * 0.9); p.t += dt * sp.speed; m.quaternion.setFromAxisAngle(sp.axis, sp.amp * Math.sin(p.t) * p.rate);
         } else if (sp.motion === 'slide') { // there and back along the rails while staffed, parked otherwise
           p.rate += ((at ? 1 : 0) - p.rate) * Math.min(1, dt * 0.6); p.t += dt * sp.speed * p.rate;
           const k = (0.5 - 0.5 * Math.cos(p.t)) * p.rate; m.position.copy(sp.pivot).addScaledVector(sp.axis, sp.amp * k);
@@ -1098,7 +1105,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         const dir=b.treb.aim??(b.owner===PLAYER?0:Math.PI);
         const top=(b.type==='bastion'?bastionTop:towerTop)+.01;
         const own=state.team&&state.team[b.owner]===state.team[PLAYER]?0:1;
-        machines.put(p.gear,b,own,b.x+b.w/2,top,b.y+b.h/2,dir,.95*mountScale,0,0,since,TREBUCHET.cd,0,0,loadedRound(state,b,since));
+        machines.put(p.gear,b,own,b.x+b.w/2,top,b.y+b.h/2,dir,.95*mountScale,0,0,since,reloadOf(state,b.owner,TREBUCHET.cd),0,0,loadedRound(state,b,since));
       }
       return;
     }
@@ -1109,7 +1116,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const f in trebs) { trebs[f][0].begin(); trebs[f][1].begin(); }
     for (const b of state.buildings.values()) {
       if (!b.treb) continue;
-      const since = state.time - (b.treb.fired ?? -99), f = p.seq ? trebFrame(p.seq, since, TREBUCHET.cd) : 'idle';
+      const since = state.time - (b.treb.fired ?? -99), f = p.seq ? trebFrame(p.seq, since, reloadOf(state, b.owner, TREBUCHET.cd)) : 'idle';
       const yaw = -(b.treb.aim || (b.owner === PLAYER ? 0 : Math.PI)), s = 0.95, own = state.team && state.team[b.owner] === state.team[PLAYER] ? 0 : 1;
       const I = (trebs[f] || trebs.idle)[own]; I.put(I.next(), b.x + b.w / 2, (b.type === 'bastion' ? bastionTop : towerTop) + 0.01, b.y + b.h / 2, yaw, s, s, s);
     }
@@ -1570,12 +1577,13 @@ export function createRenderer(canvas,forceWebGL=false) {
         const kind=um.gear.kind;
         if(walking)r.spin=((r.spin||0)-distance/(US*wheelRadius))%(2*Math.PI);
         const dock=u.docked?1:u.dockW?1-(u.dockAt-state.time-fraction)/.9:0;
-        let since=an==='attack'?def.cd-cd:-1;
+        const cycle=reloadOf(state,u.owner,def.cd);
+        let since=an==='attack'?cycle-cd:-1;
         if(def.ranged&&u.lastLaunch!=null)since=state.time+fraction-u.lastLaunch;
         if(declined('anims',u.kind+'.attack'))since=-1;
-        machines.put(um.gear,r,own,px,py,pz,r.dir,US,pitch,roll,since,def.cd,r.spin,dock,
+        machines.put(um.gear,r,own,px,py,pz,r.dir,US,pitch,roll,since,cycle,r.spin,dock,
           def.ranged?loadedRound(state,u,since):null);
-        drawOperators(kind,u.crew??SIEGE_CREW[u.kind],own,px,py,pz,r.dir,US,pitch,roll,since,def.cd,
+        drawOperators(kind,u.crew??SIEGE_CREW[u.kind],own,px,py,pz,r.dir,US,pitch,roll,since,cycle,
           r.stride,an==='walk',near&&graded);
       }else if (um) {
         still(key);
@@ -1590,7 +1598,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           else samplePose(key, set, r.stride * set.length);
         } else if (cart && an === 'idle') still(key, cart[0]); // waiting with his hands on the bar
         else if (an === 'attack' && !declined('anims', u.kind + '.attack')) {
-          if (um.sync) enginePose(key, um.sync, um.attack, def.cd - cd, def.cd);
+          if (um.sync) enginePose(key, um.sync, um.attack, reloadOf(state, u.owner, def.cd) - cd, reloadOf(state, u.owner, def.cd));
           else {
             const duration = um.attackT || def.cd;
             const remaining = um.attackT ? duration - ((def.cd - cd) % duration) : cd;
@@ -1715,7 +1723,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         const aim = b.treb.aim ?? (b.owner === PLAYER ? 0 : Math.PI), own = state.team && state.team[b.owner] === state.team[PLAYER] ? 0 : 1, y = (b.type === 'bastion' ? bastionTop : towerTop) + 0.01;
         if(getProp('trebuchet')?.gear){
           const since=state.time+fraction-(b.treb.fired??-99);
-          drawOperators('trebuchet',2,own,b.x+b.w/2,y,b.y+b.h/2,aim,.95*mountScale,0,0,since,TREBUCHET.cd,0,false,false);
+          drawOperators('trebuchet',2,own,b.x+b.w/2,y,b.y+b.h/2,aim,.95*mountScale,0,0,since,reloadOf(state,b.owner,TREBUCHET.cd),0,false,false);
           continue;
         }
         const busy = state.time - (b.treb.fired ?? -99) < TREBUCHET.cd * 0.8;
@@ -1737,6 +1745,15 @@ export function createRenderer(canvas,forceWebGL=false) {
   const selBox = new THREE.Group(), selMat = new THREE.MeshBasicMaterial({ color: 0xffe27a, fog: false, depthTest: false, depthWrite: false, transparent: true, opacity: 0.95 });
   const selBars = [0, 1, 2, 3].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 0.02, 1), selMat); m.renderOrder = 15; m.frustumCulled = false; selBox.add(m); return m; });
   selBox.visible = false; scene.add(selBox);
+  const groupBars = new Inst(scene, new THREE.BoxGeometry(1, 0.02, 1), selMat, 64, { order: 15, cull: false }); let selGroup = null; // several stockpiles at once
+  function frameGroup(state) {
+    groupBars.begin();
+    for (const id of selGroup || []) {
+      const b = state.buildings.get(id); if (!b) continue; const T = .045, x0 = b.x + .03, y0 = b.y + .03, w = b.w - .06, h = b.h - .06, top = .07 + duneH(b.x + b.w / 2, b.y + b.h / 2);
+      for (const [x, z, sx, sz] of [[x0 + w / 2, y0, w + T, T], [x0 + w / 2, y0 + h, w + T, T], [x0, y0 + h / 2, T, h - T], [x0 + w, y0 + h / 2, T, h - T]]) groupBars.put(groupBars.next(), x, top, z, 0, sx, 1, sz);
+    }
+    groupBars.end();
+  }
   function frameBuilding(b) {
     const T = 0.09, x0 = b.x - 0.06, y0 = b.y - 0.06, w = b.w + 0.12, h = b.h + 0.12;
     [[x0 + w / 2, y0, w + T, T], [x0 + w / 2, y0 + h, w + T, T], [x0, y0 + h / 2, T, h - T], [x0 + w, y0 + h / 2, T, h - T]].forEach(([x, z, sx, sz], i) => { selBars[i].position.set(x, 0.07, z); selBars[i].scale.set(sx, 1, sz); });
@@ -1780,7 +1797,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     terrain.setDetail(!lowQ && (profile!=='Low' || detailMode==='max'),
       profile==='Ultra'||profile==='Cinematic'||detailMode==='max');
   }
-  const TRADES = { quarry: 'stone', ironmine: 'iron', mill: 'flour', woodcutter: 'wood', blacksmith: 'iron' };
+  const TRADES = { quarry: 'stone', ironmine: 'iron', mill: 'flour', woodcutter: 'wood' }; // the smith's sparks: life.smith
   const life = livingCity(scene,Inst,(s,x,z)=>standH(s,x,z)||duneH(x,z),FX,drawKey,uModel);
   const siegeView = createSiegeView(scene, Inst, FX, duneH, wallShape);
   // legacy helper: a small dust/colour burst (kept for any caller not yet on a named effect)
@@ -1790,13 +1807,13 @@ export function createRenderer(canvas,forceWebGL=false) {
   const aTarget = new Uint32Array(NA), aDue = new Float64Array(NA), aScale = new Float32Array(NA);
   let aN = 0;
   const aWall = new Uint8Array(NA), aWhole = new Uint32Array(NA), aLoosed = new Uint8Array(NA); // what it strikes: 0 the ground or a man, 1 masonry, 2 timber; whose wall; the engine has let go
-  const aHeft = new Float32Array(NA), aBase = new Float32Array(NA * 3);                        // weight of a stone; where its engine stands
+  const aBurn = new Uint8Array(NA), aHeft = new Float32Array(NA), aBase = new Float32Array(NA * 3);                        // weight of a stone; where its engine stands
   // Arrows left standing in the sand and the walls for a few seconds after a volley.
-  const NS = 96, stuck = Array.from({ length: NS }, () => ({ at: -99, x: 0, y: 0, z: 0, tx: 1, ty: 0, tz: 0, wall: 0 })); let stuckNext = 0;
-  const STAY = 11;
-  function stickArrow(x, y, z, tx, ty, tz, wall) {
+  const NS = 96, stuck = Array.from({ length: NS }, () => ({ at: -99, x: 0, y: 0, z: 0, tx: 1, ty: 0, tz: 0, wall: 0, burn: 0 })); let stuckNext = 0;
+  const STAY = 11, BURNS = 4.5; // seconds a stray arrow stays, and how long the tow of a burning one lasts
+  function stickArrow(x, y, z, tx, ty, tz, wall, burn = 0) {
     const a = stuck[stuckNext++ % (lowQ ? NS >> 2 : NS)]; const w = () => (Math.random() - .5) * .22, deep = .03 + Math.random() * .06; tx += w(); ty += w(); tz += w(); const l = Math.hypot(tx, ty, tz) || 1; tx /= l; ty /= l; tz /= l; // no two stand alike
-    a.at = clock; a.x = x + tx * deep; a.y = y + ty * deep; a.z = z + tz * deep; a.tx = tx; a.ty = ty; a.tz = tz; a.wall = wall;
+    a.at = clock; a.x = x + tx * deep; a.y = y + ty * deep; a.z = z + tz * deep; a.tx = tx; a.ty = ty; a.tz = tz; a.wall = wall; a.burn = burn;
   }
   function putArrow(x, y, z, tx, ty, tz) {
     let sx = -tz, sz = tx; const sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl; // side = tangent x up (normalised), up' = side x tangent
@@ -1842,13 +1859,14 @@ export function createRenderer(canvas,forceWebGL=false) {
         } else {
           const pitch = wall ? .12 : .75, len = Math.hypot(1, pitch), dy = duneH(ax, az);
           FX.arrowLand(ax, wall ? ay : dy, az, aTarget[i] ? 'body' : on, ux, uz);
-          if (wall) stickArrow(ax, ay, az, ux / len, -pitch / len, uz / len, aWhole[i]);
+          if (aBurn[i]) FX.fireArrowLand(ax, wall || aTarget[i] ? ay : dy, az, ux, uz);
+          if (wall) stickArrow(ax, ay, az, ux / len, -pitch / len, uz / len, aWhole[i], aBurn[i]);
           else if (on !== 'water' && on !== 'stone' && (!aTarget[i] || Math.random() < .3)) { // some pass the man by and stand in the sand behind him
             const past = aTarget[i] ? .25 + Math.random() * .5 : 0, off = aTarget[i] ? (Math.random() - .5) * .7 : 0, x = ax + ux * past - uz * off, z = az + uz * past + ux * off, steep = .75 + Math.random() * .5, m = Math.hypot(1, steep);
-            if (!state.map.occ[(z | 0) * MAP_W + (x | 0)]) stickArrow(x, duneH(x, z), z, ux / m, -steep / m, uz / m, 0);
+            if (!state.map.occ[(z | 0) * MAP_W + (x | 0)]) stickArrow(x, duneH(x, z), z, ux / m, -steep / m, uz / m, 0, aBurn[i]);
           }
         }
-        const l = --aN; if (l !== i) { for (let k = 0; k < 3; k++) { aFrom[i * 3 + k] = aFrom[l * 3 + k]; aTo[i * 3 + k] = aTo[l * 3 + k]; } aT[i] = aT[l]; aDur[i] = aDur[l]; for (let k = 0; k < 3; k++) aBase[i * 3 + k] = aBase[l * 3 + k]; aHeft[i] = aHeft[l]; aLoosed[i] = aLoosed[l]; aWhole[i] = aWhole[l]; aKind[i] = aKind[l]; aWall[i] = aWall[l]; aTarget[i] = aTarget[l]; aDue[i] = aDue[l]; aScale[i]=aScale[l]; }
+        const l = --aN; if (l !== i) { for (let k = 0; k < 3; k++) { aFrom[i * 3 + k] = aFrom[l * 3 + k]; aTo[i * 3 + k] = aTo[l * 3 + k]; } aT[i] = aT[l]; aDur[i] = aDur[l]; for (let k = 0; k < 3; k++) aBase[i * 3 + k] = aBase[l * 3 + k]; aHeft[i] = aHeft[l]; aBurn[i] = aBurn[l]; aLoosed[i] = aLoosed[l]; aWhole[i] = aWhole[l]; aKind[i] = aKind[l]; aWall[i] = aWall[l]; aTarget[i] = aTarget[l]; aDue[i] = aDue[l]; aScale[i]=aScale[l]; }
         continue;
       }
       if (aT[i] < 0) { i++; continue; } // boulder still in the cup: the catapult arm is mid-swing
@@ -1871,13 +1889,14 @@ export function createRenderer(canvas,forceWebGL=false) {
       // tangent
       let tx = dx, ty = dy + arc * 4 * (1 - 2 * t), tz = dz; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
       putArrow(x, y, z, tx, ty, tz);
-      FX.streak(x - tx * 0.62, y - ty * 0.62, z - tz * 0.62, tx, ty, tz);
+      if (aBurn[i]) FX.fireArrow(x, y, z, tx, ty, tz, trail); else FX.streak(x - tx * 0.62, y - ty * 0.62, z - tz * 0.62, tx, ty, tz);
       i++;
     }
     for (const a of stuck) {
       const age = clock - a.at; if (age >= STAY || a.wall && !state.buildings.has(a.wall)) continue;
       const gone = Math.max(0, age - STAY + 1.5) * .3; // at last the sand has them
       putArrow(a.x + a.tx * gone, a.y + a.ty * gone, a.z + a.tz * gone, a.tx, a.ty, a.tz);
+      if (trail && a.burn && age < BURNS) FX.arrowBurns(a.x - a.tx * .16, a.y - a.ty * .16, a.z - a.tz * .16, 1 - age / BURNS);
     }
     arrowNear.end(); arrowFar.end(); stones.end(); if (pots) pots.end();
   }
@@ -1921,6 +1940,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           aTarget[i] = e.target || 0; aDue[i] = e.due || 0; aScale[i]=1; aLoosed[i] = 0; aHeft[i] = boulderWeight(state, e);
           aT[i] = 0; aDur[i] = e.flight || (aKind[i] ? Math.max(0.6, d / 7) : Math.max(0.18, d / 16));
           const shooter = state.units.get(e.source);
+          aBurn[i] = !aKind[i] && shooter?.kind === 'archer' && rlvl(state, shooter.owner, 'firearrows') ? 1 : 0;
           if (!aKind[i] && shooter) {
             const seat = HOWDAH_SEATS[e.seat];
             const h = seat ? HOWDAH_Y + 0.31 : shooter.kind === 'horsearcher' ? 0.78 : 0.48;
@@ -2009,6 +2029,11 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     return out;
   }
+  function buildingsInRect(state, x0, y0, x1, y1, filter) { // by the middle of their plots
+    const out = []; if (x0 > x1) [x0, x1] = [x1, x0]; if (y0 > y1) [y0, y1] = [y1, y0];
+    for (const b of state.buildings.values()) if (filter(b) && toScreen(b.x + b.w / 2, .2, b.y + b.h / 2, _sp) && _sp.x >= x0 && _sp.x <= x1 && _sp.y >= y0 && _sp.y <= y1) out.push(b);
+    return out;
+  }
   function viewCorners() { // ground points of the 4 viewport corners (for the minimap)
     const r = canvas.getBoundingClientRect(), out = [];
     for (const [fx, fy] of [[0, 0], [1, 0], [1, 1], [0, 1]]) out.push(pickGround(r.left + fx * r.width, r.top + fy * r.height) || { x: cam.x, y: cam.y });
@@ -2040,15 +2065,15 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const a of all) {
       const [b, rec] = a, share = shareOf(b.type, b.goods);
       const d = camera.position.distanceTo(rec.mesh.position), level = detailMode === 'max' || d < 15 * lodScale ? 0 : d < 40 * lodScale ? 1 : 2;
-      a.push(share, level); seen += b.id + '@' + b.x + ',' + b.y + ',' + (b.rot || 0) + ',' + level + JSON.stringify(share);
+      a.push(share, level); seen += b.id + '@' + b.x + ',' + b.y + ',' + (b.rot || 0) + ',' + (b.cells || 1) + ',' + level + JSON.stringify(share);
     }
     if (all.length) seen += !!getStored('wood');
     if (seen === storedSeen) return;
     storedSeen = seen;
     for (const k in stored) stored[k].begin();
     for (const [b, rec, share, level] of all) {
-      const { floor, pads } = YARDS[b.type], turn = (b.rot || 0) * Math.PI / 2, c = Math.cos(turn), s = Math.sin(turn), { x, y, z } = rec.mesh.position;
-      for (const [good, bay, layer] of layOut(b.type, share)) {
+      const bed = b.cells > 1 ? yardBeds(yardKey(b), YARDS[b.type]) : YARDS[b.type], { floor, pads } = bed, turn = (b.rot || 0) * Math.PI / 2, c = Math.cos(turn), s = Math.sin(turn), { x, y, z } = rec.mesh.position;
+      for (const [good, bay, layer] of layOut(b.type, share, bed)) {
         const own = getStored(good), item = own || getCarry(good); if (!item) continue;
         const k = own ? 1 : 1.4, I = stored[good + level + (own ? '' : '~')] ||= new Inst(scene, [item.geo, item.mid, item.lo][level] || item.geo, item.mat, 32, { cast: true, receive: true });
         const [px, pz] = pads[bay], odd = Math.sin(bay * 7.3 + layer * 2.9 + b.id);
@@ -2203,7 +2228,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       detailMode==='max' || profile==='Cinematic',performance.now()/1000);
     if(detailMode==='max'||(!lowQ&&profile!=='Low'&&cam.dist<25*lodScale)){
       loadSurfaces(true);loadInlay(true);
-      if(civic.pools.get('paving').count)loadRoad(true);
+      civic.sharpen();
     }
     updateBuildingLods();
     for (const rec of bRecs.values()) assembly(rec,state.time);
@@ -2253,11 +2278,13 @@ export function createRenderer(canvas,forceWebGL=false) {
           continue;
         }
         if (b.lit && b.lit <= state.time) { FX.fire(b.x + 0.2 + Math.random() * 0.6, 0.25, b.y + 0.2 + Math.random() * 0.6); FX.fire(b.x + 0.2 + Math.random() * 0.6, 0.35, b.y + 0.2 + Math.random() * 0.6); if (Math.random() < 0.3) FX.smoke(b.x + 0.5, 0.8, b.y + 0.5, true, 0.8); }
+        if (b.type === 'blacksmith' && !b.fire && !plumes.active.has(b.id + '/forge') && forging(state, b)) { const h = hearthOf(b); FX.torch(h.x, h.y, h.z); } // small flames where the fluid ones are off or far
         if (!b.fire) continue;
         const H = BUILDING_H[b.type] || 1; for (let k = 0; k < 1 + b.w; k++) FX.fire(b.x + 0.2 + Math.random() * (b.w - 0.4), H * (0.35 + Math.random() * 0.5), b.y + 0.2 + Math.random() * (b.h - 0.4));
         FX.smoke(b.x + b.w * (0.3 + Math.random() * 0.4), H, b.y + b.h * (0.3 + Math.random() * 0.4), true, 1 + b.w * 0.2);
       }
       for (const u of state.units.values()) if (u.lt) { const r = uRecs.get(u.id); if (r) { const [x, y, z] = torchPos(u, r.f, r.x, r.h, r.y); FX.torch(x, y, z); } }
+      if (state.singed > state.time) for (const u of state.units.values()) if (u.singe > state.time && Math.random() < .75) FX.torch(u.x + (Math.random() - .5) * .16, unitH(state, u) + .22 + Math.random() * .2, u.y + (Math.random() - .5) * .16);
       if (state.aflame > state.time) for (const u of state.units.values()) if (u.burn > state.time) FX.fire(u.x, unitH(state,u)+.2, u.y, .7);
       if (state.storm > state.time && weatherFx()) FX.storm(reducedMotion() ? .4 : 1); // sand on the move through the view
       for (const rec of bRecs.values()) { // the last course is laid · men at their trade · pitch burnt into the ground
@@ -2278,7 +2305,8 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (!lowQ && profile !== 'Low') { const dark = Math.max(.07, 1 - daylight.value); for (const p of burning) FX.glow(p.x, p.z, p.width * 4.2, p.amount * dark * .3 * (1 + .1 * Math.sin(clock * 11 + p.seed) + .07 * Math.sin(clock * 23))); }
     vfx.step(dt, scene.fog, sun, skyLight); stepMarkers(perfDt);
     const sb = !eye && selBuilding && state.buildings.get(selBuilding);
-    if (sb) { selBox.visible = true; frameBuilding(sb); selMat.color.setHex(sb.owner === PLAYER ? 0xffe27a : 0xff7a5a); } else selBox.visible = false;
+    frameGroup(eye ? { buildings: new Map() } : state);
+    if (sb && selGroup) { selBox.visible = false; selMat.color.setHex(0xffe27a); } else if (sb) { selBox.visible = true; frameBuilding(sb); selMat.color.setHex(sb.owner === PLAYER ? 0xffe27a : 0xff7a5a); } else selBox.visible = false;
     if (sb && sb.rally) { // rally flag + dashed line from the building
       rallyFlag.visible = rallyLine.visible = true; rallyFlag.position.set(sb.rally[0], duneH(sb.rally[0], sb.rally[1]), sb.rally[1]);
       flutter(rallyFlag.userData.flag.geometry, clock);
@@ -2309,6 +2337,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     const hidden=hide?parts(hide).filter(o=>o?.visible):null;
     if(hidden)for(const o of hidden)o.visible=false;
     try {
+      if (pitchI) pitchPool.lay(pitchTiles, (x, y) => pitchAt(state, x, y), state.time);
       terrain.water.paint(renderer,camera,terrain,clock,
         reflectionSize(quality,cam.dist,lowQ || !terrain.ground.visible,detailMode==='max'),state.navVersion);
       drawScene();
@@ -2456,8 +2485,8 @@ export function createRenderer(canvas,forceWebGL=false) {
       resize();applyCamera();
     },
     capture:photo.capture,
-    cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, viewCorners, setGhost, marker,
-    wantModel, setSelection(units, buildingId) { selUnits = units; selBuilding = buildingId || 0; },
+    cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, buildingsInRect, viewCorners, setGhost, marker,
+    wantModel, setSelection(units, buildingId, group = null) { selUnits = units; selBuilding = buildingId || 0; selGroup = group; },
     setHoverStore(id) { hoverStore = id || 0; },
     setPreview(slots, face) { preview = slots && slots.length ? slots : null; previewFace = face || 0; },
     lightOverride: atmosphere.setOverride,

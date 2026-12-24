@@ -370,7 +370,7 @@ export function objectiveText(o, m) {
     default: return '';
   }
 }
-const own = (s, type) => { let n = 0; for (const b of s.buildings.values()) if (b.owner === PLAYER && b.type === type) n++; return n; };
+const own = (s, type) => { let n = 0; for (const b of s.buildings.values()) if (b.owner === PLAYER && b.type === type) n += b.cells || 1; return n; }; // a joined yard is as many stockpiles as went into it
 const soldiers = (s) => { let n = 0; for (const u of s.units.values()) if (u.owner === PLAYER && u.kind !== 'peasant' && !UNITS[u.kind].siege) n++; return n; };
 // current value toward an objective: [have, need]
 export function objectiveValue(s, o) {

@@ -85,7 +85,7 @@ export const BUILDINGS = {
   chaikhana:  { label: 'Chaikhana',   cat: 'town',     w: 4, h: 4, hp: 300,  cost: { wood: 20, gold: 60 }, workers: 1, desc: 'A teahouse under the plane trees. The chaikhana keeper fetches tea from the stockpile; every chaikhana with tea serves 25 people and drinks 1 tea per 5 guests a month. Tea for everyone: up to +6 popularity.' },
   // great town buildings (Tripo, from Chris's ChatGPT concepts): one of each per city
   cathedral:  { label: 'Cathedral',   cat: 'town',     w: 6, h: 6, hp: 1600, cost: { stone: 100, wood: 25, gold: 280 }, unique: true, desc: 'A great church of golden sandstone and blue tile, its bells heard across the oasis. Faith for 120 people (as many as eight chapels), and its feast days add +2 popularity on top. Trains the healers: the hakim and the whirling dervish. One per city.' },
-  university: { label: 'University',  cat: 'town',     w: 4, h: 4, hp: 1100, cost: { stone: 80, wood: 40, gold: 260 }, unique: true, needsBuilding: 'observatory', desc: 'Scholars, a library tower and an armillary sphere on the roof. The scholars research for your town: agronomy, iron tools, masonry, bigger stockpiles, granaries and armouries, bookkeeping for the market and medicine for your healers. With a university every research, here and at the observatory, finishes 25% faster. +1 popularity. Needs an observatory. One per city.' },
+  university: { label: 'University',  cat: 'town',     w: 4, h: 4, hp: 1100, cost: { stone: 80, wood: 40, gold: 260 }, unique: true, needsBuilding: 'observatory', desc: 'Scholars, a library tower and an armillary sphere on the roof. They study building, crafts and trade: masonry, warehousing, weapon racks, iron tools, bookkeeping, medicine and marble roads. With a university every study in your town finishes 25% faster. +1 popularity. Needs an observatory. One per city.' },
   bathhouse:  { label: 'Bathhouse',   cat: 'town',     w: 2, h: 2, hp: 400,  cost: { stone: 20, gold: 40 }, upkeep: 5, desc: 'A hammam: +2 popularity each (up to +4). Costs 5 gold a month.' },
   market:     { label: 'Market',      cat: 'town',     w: 2, h: 2, hp: 300,  cost: { wood: 15 }, desc: 'Buy and sell goods for gold.' },
   // monument after the covered bazaars of Bukhara: one per city, better prices at every trade (BAZAAR_TRADE)
@@ -94,22 +94,22 @@ export const BUILDINGS = {
   shahizinda: { label: 'Shah-i-Zinda', cat: 'monument', w: 6, h: 6, hp: 1800, cost: { stone: 120, wood: 20, gold: 450 }, unique: true, monument: true, desc: 'Faith. The avenue of blue-tiled tombs draws pilgrims from across the desert: newcomers settle in your city twice as fast, the pilgrims leave 8 gold every month, and your soldiers, blessed, heal their wounds once they are out of the fight. +3 popularity. Each lord may raise one monument.' },
   bazaar:     { label: 'Trading Domes', cat: 'monument',   w: 6, h: 6, hp: 1400,  cost: { stone: 40, wood: 20, gold: 300 }, unique: true, monument: true, desc: 'Trade. The grand covered bazaar of Bukhara. Merchants pay more and charge less: buy 20% cheaper and sell for 25% more, no market needed. Every season a caravan buys from your stockpiles and pays in gold for what you hold beyond your needs; it leaves your food alone. Each lord may raise one monument.' },
   kalyan:     { label: 'Kalyan Minaret', cat: 'monument', w: 6, h: 6, hp: 2100, cost: { stone: 110, wood: 20, gold: 320 }, unique: true, monument: true, desc: 'The watch. The great minaret of Bukhara, the tallest tower of the desert: its watchmen shoot at every enemy within 11 tiles, and your archers on towers and walls see one tile further. The call to prayer rings across the city: +4 popularity. Each lord may raise one monument.' },
-  madrasa:    { label: 'Great Madrasa', cat: 'monument', w: 8, h: 8, hp: 2700, cost: { stone: 150, wood: 30, gold: 420 }, unique: true, monument: true, desc: 'Learning. The great madrasa of Bukhara (after Mir-i-Arab), crowned with turquoise domes. Its masters teach at your observatory and university: every research is 35% faster and 30% cheaper, and the third tier needs no Ark Citadel. +2 popularity. Each lord may raise one monument.' },
+  madrasa:    { label: 'Great Madrasa', cat: 'monument', w: 8, h: 8, hp: 2700, cost: { stone: 150, wood: 30, gold: 420 }, unique: true, monument: true, desc: 'Learning. The great madrasa of Bukhara (after Mir-i-Arab), crowned with turquoise domes. Its masters teach in your whole town: every study is 35% faster and 30% cheaper, and the third tier needs no Ark Citadel. +2 popularity. Each lord may raise one monument.' },
   // an upgrade, not a building of its own: bought from the keep's panel, the keep then carries it (b.ark) and is drawn as the
-  // Oasis Keep citadel (render: SPECS.arkkeep). Unlocks the third tier of research at the observatory (WC3 keep -> castle)
+  // Oasis Keep citadel (render: SPECS.arkkeep). Unlocks the third tier of research (WC3 keep -> castle)
   ark:        { label: 'Ark Citadel', cat: 'castle', w: 3, h: 3, hp: 0, cost: { stone: 160, wood: 40, gold: 400 }, buildable: false, upgrade: 'keep', desc: 'Raise your keep into the citadel of the oasis: battered sandstone walls between four round bastions, a tiled gate flanked by domed towers, and a turquoise-domed palace around a palm courtyard. Needs a clear 7x7 plot around the keep. +2000 health, its stone shrugs off a third of every blow, a garrison of bowmen shoots at every enemy within 9 tiles, and the observatory can research the third tier of upgrades.' },
   // the observatory (Meshy, after Ulugh Beg's in Samarkand): research upgrades for the army and the economy (research.js), WC3 style
-  observatory: { label: 'Observatory', cat: 'military', w: 4, h: 4, hp: 900, cost: { stone: 60, wood: 30, gold: 150 }, unique: true, desc: 'The astronomers of the court research for your army: better arrows, blades and armour, and star charts for longer bow range. One research at a time; the third tier needs the Ark Citadel.' },
+  observatory: { label: 'Observatory', cat: 'military', w: 4, h: 4, hp: 900, cost: { stone: 60, wood: 30, gold: 150 }, unique: true, desc: 'The astronomers of the court read the seasons, the water and the roads: they study agronomy, crop rotation, grain vaults, water works, goods wagons and star charts for your caravans. One study at a time.' },
   // weapons store (Stronghold armoury): the only place weapons and leather armour can be kept
   armoury:    { label: 'Armoury',     cat: 'military', w: 2, h: 2, hp: 400,  cost: { wood: 10, stone: 5 }, desc: 'The only store for weapons: holds up to 200 bows, crossbows, spears, swords and leather coats. Fletchers, spearmakers, blacksmiths and tanners bring their work here, and wait when it is full.' },
   barracks:   { label: 'Barracks',    cat: 'military', w: 3, h: 3, hp: 600,  cost: { stone: 15 }, desc: 'Recruit troops here.' },
   fletcher:   { label: 'Fletcher',    cat: 'military', w: 2, h: 2, hp: 250,  cost: { wood: 20, gold: 30 }, workers: 1, desc: 'Turns wood into bows or, when you tell him to, into crossbows: slower work and more wood.' },
   tannery:    { label: 'Tannery',     cat: 'military', w: 2, h: 2, hp: 250,  cost: { wood: 20, gold: 30 }, workers: 1, desc: 'Turns goat leather into leather armour for crossbowmen. The hides come from your goat farms, which set them aside once a tannery stands.' },
   spearmaker: { label: 'Spearmaker',  cat: 'military', w: 2, h: 2, hp: 250,  cost: { wood: 10, gold: 20 }, workers: 1, desc: 'Turns wood into spears.' },
-  blacksmith: { label: 'Blacksmith',  cat: 'military', w: 2, h: 2, hp: 300,  cost: { wood: 20, gold: 40 }, workers: 1, desc: 'Forges iron into swords.' },
+  blacksmith: { label: 'Blacksmith',  cat: 'military', w: 2, h: 2, hp: 300,  cost: { wood: 20, gold: 40 }, workers: 1, desc: 'Forges iron into swords. All upgrades for your soldiers are made here too: arrowheads, bows, fire arrows, blades, armour and drill. Work on an upgrade does not hold up the swords; a second blacksmith can take on a second upgrade.' },
   mercpost:   { label: 'Mercenary Post', cat: 'military', w: 2, h: 2, hp: 400, cost: { wood: 20, stone: 10 }, desc: 'Hire desert mercenaries for gold alone — no weapons needed — and buy slaves to dig irrigation canals or set enemy buildings on fire.' },
   stables:    { label: 'Royal Stables', cat: 'military', w: 3, h: 3, hp: 500, cost: { wood: 25, stone: 15, gold: 40 }, desc: 'The lord\'s horses and camels, kept in style. Trains Horse Archers and Camel Knights, and your people are proud of it: +1 popularity (one stable counts).' },
-  siegeworks: { label: 'Siege Workshop', cat: 'military', w: 3, h: 3, hp: 500, cost: { wood: 30, stone: 20 }, desc: 'Trains engineers and builds battering rams, catapults, siege towers and trebuchets. Every engine needs a crew of engineers.' },
+  siegeworks: { label: 'Siege Workshop', cat: 'military', w: 3, h: 3, hp: 500, cost: { wood: 30, stone: 20 }, desc: 'Trains engineers and builds battering rams, catapults, siege towers and trebuchets. Every engine needs a crew of engineers. The upgrades for your engines are made here as well: naphtha, boulders, winches, frames and axles.' },
   // an upgrade, not a building of its own: bought from a selected round bastion's panel, the bastion then carries it (b.treb)
   trebuchet:  { label: 'Bastion Trebuchet', cat: 'castle', w: 2, h: 2, hp: 0, cost: { wood: 40, stone: 20, gold: 60 }, needs: 'onTower', buildable: false, upgrade: 'bastion', desc: 'Mount a trebuchet on top of this round bastion. It hurls boulders at attackers 4 to 13 tiles away: out of catapult range, and deadly to siege engines. Needs two engineers to work it. One per bastion.' },
 };
@@ -225,45 +225,67 @@ export const PLAYER_KEEP = { x: 10, y: 50 }, ENEMY_KEEP = { x: 51, y: 11 };
 
 // the Ark Citadel keep upgrade (BUILDINGS.ark): extra health, share of damage it takes
 export const ARK_KEEP = { hp: 2000, taken: 0.67, size: 7 }; // the citadel needs a clear 7x7 plot that takes in the 3x3 keep (2.5x its size)
-// observatory research (research.js), Warcraft 3 style: each line has levels bought one after another; per = effect per
-// level; tier 3 needs the Ark Citadel. cost[i] / time[i] (game seconds) are for level i+1
+// research (research.js), Warcraft 3 style: each line has levels bought one after another; per = effect per level; tier 3
+// needs the Ark Citadel. cost[i] / time[i] (game seconds) are for level i+1. site: the building that studies it: soldiers'
+// arms at the blacksmith, engines at the siege workshop, sky, water and harvest at the observatory, crafts and buildings at
+// the university. since: only in battles begun under that state.roster; before: how the line stood in battles older than 7
 export const RESEARCH = {
-  // observatory (astronomers, the army)
-  arrows:    { label: 'Steel Arrowheads', site: 'observatory', levels: 3, per: 0.15, cost: [{ wood: 40, gold: 100 }, { wood: 80, gold: 200 }, { wood: 120, iron: 20, gold: 320 }], time: [40, 60, 80],
+  // the blacksmith (smiths, your soldiers)
+  arrows:    { label: 'Steel Arrowheads', site: 'blacksmith', before: { site: 'observatory' }, levels: 3, per: 0.15, cost: [{ wood: 40, gold: 100 }, { wood: 80, gold: 200 }, { wood: 120, iron: 20, gold: 320 }], time: [40, 60, 80],
     desc: 'Archers, crossbowmen, horse archers and the keep\'s bowmen deal +15% damage per level.' },
-  blades:    { label: 'Damascus Steel', site: 'observatory', levels: 3, per: 0.12, cost: [{ iron: 15, gold: 120 }, { iron: 30, gold: 220 }, { iron: 50, gold: 340 }], time: [40, 60, 80],
+  astronomy: { label: 'Composite Bows', site: 'blacksmith', before: { site: 'observatory', label: 'Star Charts', desc: 'The astronomers teach your bowmen to judge distance: +1 range per level for archers, crossbowmen, horse archers and the keep.' },
+    levels: 2, per: 1, cost: [{ gold: 150 }, { gold: 300 }], time: [50, 70],
+    desc: 'Bows of horn, sinew and maple: +1 range per level for archers, crossbowmen, horse archers and the keep.' },
+  firearrows: { label: 'Fire Arrows', site: 'blacksmith', since: 7, requires: 'arrows', levels: 1, per: 1, cost: [{ wood: 40, iron: 10, gold: 200 }], time: [60],
+    desc: 'Your archers shoot burning arrows. Whoever is hit burns for 3 seconds, engines take 60% more damage, wooden buildings and palisades catch fire, and pitch lights from further away.' },
+  blades:    { label: 'Damascus Steel', site: 'blacksmith', before: { site: 'observatory' }, levels: 3, per: 0.12, cost: [{ iron: 15, gold: 120 }, { iron: 30, gold: 220 }, { iron: 50, gold: 340 }], time: [40, 60, 80],
     desc: 'Spearmen, swordsmen, halberdiers, Immortals and camel knights deal +12% damage per level.' },
-  armour:    { label: 'Lamellar Armour', site: 'observatory', levels: 3, per: 0.10, cost: [{ iron: 15, gold: 120 }, { iron: 30, gold: 220 }, { iron: 50, gold: 340 }], time: [45, 65, 85],
+  armour:    { label: 'Lamellar Armour', site: 'blacksmith', before: { site: 'observatory' }, levels: 3, per: 0.10, cost: [{ iron: 15, gold: 120 }, { iron: 30, gold: 220 }, { iron: 50, gold: 340 }], time: [45, 65, 85],
     desc: 'All your soldiers take 10% less damage per level.' },
-  astronomy: { label: 'Star Charts', site: 'observatory', levels: 2, per: 1, cost: [{ gold: 150 }, { gold: 300 }], time: [50, 70],
-    desc: 'The astronomers teach your bowmen to judge distance: +1 range per level for archers, crossbowmen, horse archers and the keep.' },
-  naphtha:   { label: 'Naphtha Pots', site: 'observatory', levels: 1, per: 1, cost: [{ iron: 10, gold: 250 }], time: [60],
+  drill: { label: 'Royal Drill', site: 'blacksmith', before: { site: 'observatory' }, requires: 'armour', levels: 2, per: .12, cost: [{ gold: 100, iron: 4 }, { gold: 170, iron: 10 }], time: [40, 60],
+    desc: 'Close-order drill reduces the fatigue of marching and fighting by 12% per level.' },
+  // the siege workshop (engineers, the engines)
+  naphtha:   { label: 'Naphtha Pots', site: 'siegeworks', before: { site: 'observatory' }, levels: 1, per: 1, cost: [{ iron: 10, gold: 250 }], time: [60],
     desc: 'Catapults and trebuchets throw burning naphtha: the wooden buildings they hit catch fire, and their shots hurt soldiers 40% more.' },
-  // university (scholars, the town)
-  farming:   { label: 'Agronomy', site: 'university', levels: 3, per: 0.15, cost: [{ wood: 30, gold: 80 }, { wood: 60, gold: 160 }, { wood: 90, gold: 260 }], time: [35, 50, 70],
-    desc: 'Farms, fishing huts, mills and bakeries work 15% faster per level: more food.' },
-  tools:     { label: 'Iron Tools', site: 'university', levels: 2, per: 0.15, cost: [{ iron: 10, gold: 90 }, { iron: 25, gold: 180 }], time: [35, 55],
-    desc: 'Woodcutters, quarries, mines and weapon makers work 15% faster per level.' },
+  boulders:  { label: 'Hewn Boulders', site: 'siegeworks', since: 7, levels: 2, per: .15, cost: [{ stone: 60, gold: 130 }, { stone: 110, iron: 10, gold: 240 }], time: [45, 65],
+    desc: 'Stones cut round and rams shod with iron: rams, catapults and trebuchets deal +15% damage to walls and buildings per level.' },
+  winches:   { label: 'Geared Winches', site: 'siegeworks', since: 7, levels: 2, per: .12, cost: [{ wood: 50, iron: 10, gold: 140 }, { wood: 90, iron: 20, gold: 260 }], time: [45, 65],
+    desc: 'Catapults, trebuchets and the trebuchets on your bastions reload 12% faster per level.' },
+  frames:    { label: 'Ironbound Frames', site: 'siegeworks', since: 7, levels: 2, per: 3, cost: [{ wood: 60, iron: 8, gold: 120 }, { wood: 110, iron: 18, gold: 220 }], time: [45, 65],
+    desc: 'Iron bands and wet hides: +3 armour per level for every siege engine, and fire arrows do them no extra harm.' },
+  axles:     { label: 'Greased Axles', site: 'siegeworks', since: 7, levels: 1, per: .25, cost: [{ wood: 40, iron: 6, gold: 120 }], time: [40],
+    desc: 'Your engines roll 25% faster, and trebuchets are packed and set up in three seconds instead of four.' },
+  // the observatory (astronomers: seasons, water and roads)
+  farming:   { label: 'Agronomy', site: 'observatory', before: { site: 'university' }, levels: 3, per: 0.15, cost: [{ wood: 30, gold: 80 }, { wood: 60, gold: 160 }, { wood: 90, gold: 260 }], time: [35, 50, 70],
+    desc: 'The almanac tells when to sow: farms, fishing huts, mills and bakeries work 15% faster per level.' },
+  rotation: { label: 'Crop Rotation', site: 'observatory', before: { site: 'university' }, requires: 'farming', levels: 2, per: .35, cost: [{ wheat: 12, gold: 85 }, { wheat: 25, gold: 150 }], time: [35, 55],
+    desc: 'Each level recovers 35% of the seasonal harvest penalty. Farms retain peak-season bonuses.' },
+  vaults:    { label: 'Grain Vaults', site: 'observatory', before: { site: 'university' }, store: 'granary', levels: 2, per: 0.25, cost: [{ stone: 40, gold: 90 }, { stone: 80, gold: 180 }], time: [35, 50],
+    desc: 'Cool, sealed vaults under the granaries: each granary holds 25% more food per level.' },
+  hydraulics: { label: 'Hydraulic Engineering', site: 'observatory', before: { site: 'university' }, requires: 'masonry', levels: 2, per: .12, cost: [{ stone: 35, gold: 105 }, { stone: 60, iron: 10, gold: 200 }], time: [40, 65],
+    desc: 'Each level increases well and intake capacity by 12% and reduces pressure loss along aqueducts.' },
+  wagons:    { label: 'Goods Wagons', site: 'observatory', before: { site: 'university' }, levels: 1, per: 3, cost: [{ wood: 60, iron: 5, gold: 140 }], time: [45],
+    desc: 'The roads are measured and a hand wagon is built for every workplace that a paved road links to its store. Peasants push three loads (weapon makers two) in one trip.' },
+  starcharts: { label: 'Star Charts', site: 'observatory', since: 7, levels: 2, per: .2, cost: [{ gold: 110 }, { gold: 210 }], time: [40, 55],
+    desc: 'Your caravans travel by night, guided by the stars: per level they are back 20% sooner and lose 35% fewer loads to robbers.' },
+  // the university (scholars: crafts, trade and buildings)
   masonry:   { label: 'Masonry', site: 'university', levels: 2, per: 0.15, cost: [{ stone: 60, gold: 100 }, { stone: 120, gold: 200 }], time: [40, 60],
     desc: 'All your buildings, walls and towers take 15% less damage per level.' },
-  trade:     { label: 'Bookkeeping', site: 'university', levels: 2, per: 0.05, cost: [{ wood: 20, gold: 120 }, { wood: 40, gold: 240 }], time: [40, 60],
-    desc: 'Scholars keep the ledgers: at the market you buy 5% cheaper and sell for 5% more per level.' },
   stores:    { label: 'Warehousing', site: 'university', store: 'stockpile', levels: 2, per: 0.25, cost: [{ wood: 60, gold: 90 }, { wood: 120, gold: 180 }], time: [35, 50],
     desc: 'Racks, lofts and better stacking: each stockpile holds 25% more wood, stone, iron, wheat, flour and tea per level.' },
-  vaults:    { label: 'Grain Vaults', site: 'university', store: 'granary', levels: 2, per: 0.25, cost: [{ stone: 40, gold: 90 }, { stone: 80, gold: 180 }], time: [35, 50],
-    desc: 'Cool, sealed vaults under the granaries: each granary holds 25% more food per level.' },
   racks:     { label: 'Weapon Racks', site: 'university', store: 'armoury', levels: 2, per: 0.5, cost: [{ wood: 40, iron: 10, gold: 100 }, { wood: 80, iron: 20, gold: 200 }], time: [35, 50],
     desc: 'The armouries are fitted with racks and chests: each holds 50% more weapons and armour per level.' },
-  wagons:    { label: 'Goods Wagons', site: 'university', levels: 1, per: 3, cost: [{ wood: 60, iron: 5, gold: 140 }], time: [45],
-    desc: 'Wheelwrights build a hand wagon for every workplace that a paved road links to its store. Peasants push three loads (weapon makers two) in one trip.' },
-  hydraulics: { label: 'Hydraulic Engineering', site: 'university', requires: 'masonry', levels: 2, per: .12, cost: [{ stone: 35, gold: 105 }, { stone: 60, iron: 10, gold: 200 }], time: [40, 65],
-    desc: 'Each level increases well and intake capacity by 12% and reduces pressure loss along aqueducts.' },
-  rotation: { label: 'Crop Rotation', site: 'university', requires: 'farming', levels: 2, per: .35, cost: [{ wheat: 12, gold: 85 }, { wheat: 25, gold: 150 }], time: [35, 55],
-    desc: 'Each level recovers 35% of the seasonal harvest penalty. Farms retain peak-season bonuses.' },
-  drill: { label: 'Royal Drill', site: 'observatory', requires: 'armour', levels: 2, per: .12, cost: [{ gold: 100, iron: 4 }, { gold: 170, iron: 10 }], time: [40, 60],
-    desc: 'Close-order drill reduces the fatigue of marching and fighting by 12% per level.' },
+  tools:     { label: 'Iron Tools', site: 'university', levels: 2, per: 0.15, cost: [{ iron: 10, gold: 90 }, { iron: 25, gold: 180 }], time: [35, 55],
+    desc: 'Woodcutters, quarries, mines and weapon makers work 15% faster per level.' },
+  trade:     { label: 'Bookkeeping', site: 'university', levels: 2, per: 0.05, cost: [{ wood: 20, gold: 120 }, { wood: 40, gold: 240 }], time: [40, 60],
+    desc: 'Scholars keep the ledgers: at the market you buy 5% cheaper and sell for 5% more per level.' },
   medicine:  { label: 'Canon of Medicine', site: 'university', levels: 2, per: 0.3, cost: [{ wood: 30, gold: 140 }, { wood: 60, gold: 260 }], time: [45, 65],
     desc: 'Ibn Sina\'s Canon is taught to your healers: hakims and dervishes heal 30% more per level.' },
+  roads:     { label: 'Royal Roads', site: 'university', since: 7, levels: 2, per: 0.1, march: 0.05, wealth: 5, cost: [{ stone: 80, gold: 130 }, { stone: 160, iron: 10, gold: 260 }], time: [45, 65],
+    desc: 'Your roads are laid in fine brick, then in polished marble, between low walls. Per level people and hand wagons go 10% faster on them, soldiers 5%, and homes on a road gain 5 wealth.' },
 };
+// burning arrows (RESEARCH.firearrows): seconds a man burns and the damage a second; more against timber engines; how often an
+// arrow sets a wooden building alight; how much further off a bowman may stand to light a pitch trench
+export const FIRE_ARROW = { burn: 3, dps: 3, engine: 1.6, torch: .12, pitch: 1.35 };
 export const RESEARCH_FOOD = { datefarm: 1, wheatfarm: 1, teafarm: 1, goatfarm: 1, fishinghut: 1, mill: 1, bakery: 1 };
 export const RESEARCH_TOOLS = { woodcutter: 1, quarry: 1, ironmine: 1, fletcher: 1, spearmaker: 1, blacksmith: 1, tannery: 1 };

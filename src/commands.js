@@ -52,11 +52,12 @@ export function validOrder(cmd){
     case 'sap':case 'stance':case 'form':return n===3&&packed(a)&&token(b);
     case 'pack':return n===3&&packed(a)&&(b===1||b===0);
     case 'horn':case 'stop':case 'disband':case 'unload':return n===2&&packed(a);
+    case 'join':return n===2&&list(a)&&a.length>1&&a.length<=16&&a.every(id);
     case 'supply':return n===2&&list(a)&&a.every(id);
     case 'rally':return id(a)&&(n===3&&b===null||n===4&&xy(b,c));
     case 'aim':return n===3&&id(a)&&target(b);
     case 'recruit':return n===4&&token(a)&&(b===0||typeof b==='boolean'||token(b))&&(c===0||id(c));
-    case 'raze':case 'unbridge':case 'treb':case 'develop':case 'unstudy':case 'repair':case 'pitch':
+    case 'raze':case 'unbridge':case 'treb':case 'develop':case 'split':case 'unstudy':case 'repair':case 'pitch':
       return n===2&&id(a);
     case 'study':case 'defend':case 'make':return n===3&&id(a)&&token(b);
     case 'reply':return n===3&&id(a)&&typeof b==='boolean';

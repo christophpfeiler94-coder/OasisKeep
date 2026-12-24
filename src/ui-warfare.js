@@ -1,7 +1,8 @@
 // The stat card of a selected unit, after Warcraft III: health, damage with its bonus, armour, speed, range, skills and
 // experience. Every number comes from warfare.js, the same rules the battle is fought with.
-import { UNITS, SIEGE_SHOT } from './defs.js';
-import { ATTACKS, ARMOURS, EFFECT, SKILLS, WAR, armourOf, attackOf, modern, reduction } from './warfare.js';
+import { UNITS, SIEGE_SHOT, FIRE_ARROW } from './defs.js';
+import { rlvl } from './core.js';
+import { ATTACKS, ARMOURS, EFFECT, SKILLS, WAR, armourOf, attackOf, modern, reduction, reloadOf, batter } from './warfare.js';
 import { RANKS, rankOf, moveSpeed } from './tactics.js';
 import { unitRange, drumPower } from './military.js';
 
@@ -47,9 +48,10 @@ export function stats(state, units) {
   const total = mean(x => armourOf(state, x).total), rank = rankOf(u);
   return {
     kind: u.kind, n, hp: Math.ceil(mean(x => x.hp)), maxHp: Math.round(mean(x => x.maxHp)),
-    attack: a && { type: a.type, min: a.min, max: a.max, bonus }, walls: def.siege || def.bdmg >= 20 ? def.bdmg : 0,
+    attack: a && { type: a.type, min: a.min, max: a.max, bonus }, walls: def.siege ? Math.round(def.bdmg * batter(state, u.owner)) : def.bdmg >= 20 ? def.bdmg : 0,
     armour: { type: arm.type, points: arm.points, bonus: Math.round(total - arm.points), cut: reduction(total) },
-    cd: def.cd, range: def.ranged ? unitRange(state, u, def) : 0, speed: moveSpeed(u, def),
+    fire: u.kind === 'archer' && !!rlvl(state, u.owner, 'firearrows'),
+    cd: def.siege ? +reloadOf(state, u.owner, def.cd).toFixed(1) : def.cd, range: def.ranged ? unitRange(state, u, def) : 0, speed: moveSpeed(u, def),
     rank, xp: Math.floor(u.xp || 0), next: RANKS[rank + 1]?.xp || 0, floor: RANKS[rank].xp || 0, kills: u.kills || 0,
   };
 }
@@ -78,6 +80,7 @@ function sheet(s) {
   if (def.trample) (skills['Trample'] = ['hurts everyone around the target']);
   if (def.mounted && !def.ranged && !def.trample) (skills['Charge'] = ['×1.8 on the first blow after a run']);
   if (def.torch) (skills['Torch'] = ['sets wooden buildings on fire']);
+  if (s.fire) (skills['Fire arrows'] = [`burn for ${FIRE_ARROW.burn} s, set wood and pitch alight`]);
   for (const k in skills) out.push(`<p class="skill"><b>${k}</b> ${skills[k].join(', ')}</p>`);
   if (!def.siege && s.kind !== 'peasant' && s.n === 1) {
     const f = s.next ? (s.xp - s.floor) / (s.next - s.floor) : 1;

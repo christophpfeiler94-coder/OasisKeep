@@ -213,20 +213,20 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
     // Keeping the light count fixed avoids recompiling all lit materials.
     for (const pt of burning) {
       if(pt.id==='camp')continue;
-      const d=((pt.x-cam.x)**2+(pt.z-cam.y)**2)/(4*pt.width*pt.width);
+      const d=((pt.x-cam.x)**2+(pt.z-cam.y)**2)/(4*(pt.reach||pt.width)**2);
       if(d<d1){b=a;d2=d1;a=pt;d1=d;}
       else if(d<d2){b=pt;d2=d;}
     }
     for (let i=0;i<lights.length;i++) {
       const light=lights[i], pt=i?b:a;
       if (pt && cam.dist<24 && !low) {
-        const flame=!!pt.width;
-        const intensity=flame?pt.amount*pt.width*(2.5+.43*Math.cos(12.1*t+pt.seed)+.26*Math.sin(29*t)):
+        const flame=!!pt.width,wide=pt.reach||pt.width;
+        const intensity=flame?pt.amount*(pt.reach?.6-.35*day:pt.width)*(2.5+.43*Math.cos(12.1*t+pt.seed)+.26*Math.sin(29*t)):
           power*(.77+.09*Math.cos(8*t+pt.phase));
-        if(flame)light.color.setHex(0xff7624);
+        if(flame)light.color.setHex(pt.reach?0xff8a3c:0xff7624);
         else light.color.setRGB(...temperature(2420));
-        light.distance=flame?pt.width*2.7:2.7;
-        light.position.set(pt.x,pt.y+(flame?pt.width*.43:0),pt.z);
+        light.distance=flame?wide*2.7:2.7;
+        light.position.set(pt.x,pt.y+(pt.reach?.17:flame?pt.width*.43:0),pt.z);
         light.intensity=intensity*Math.min(1,(24-cam.dist)/6);
       } else light.intensity=0;
     }

@@ -35,8 +35,8 @@ function work({s,b},seconds,each=()=>{}){
   return {carts,most,made:s.eco.produced.stone||s.eco.produced.flour||0};
 }
 
-test('the study belongs to the university and needs a price and a time',()=>{
-  const r=RESEARCH.wagons;assert.equal(r.site,'university');assert.equal(r.levels,1);assert.equal(r.per,3);
+test('the study belongs to the observatory and needs a price and a time',()=>{
+  const r=RESEARCH.wagons;assert.equal(r.site,'observatory');assert.equal(r.before.site,'university');assert.equal(r.levels,1);assert.equal(r.per,3);
   assert.equal(r.cost.length,1);assert.equal(r.time.length,1);
 });
 

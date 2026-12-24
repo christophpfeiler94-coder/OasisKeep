@@ -12,7 +12,7 @@ import { updateIrrigation, greenDesert, IRR } from './irrigation.js';
 const AIOF = (state) => (state.ais && state.ais[OWN]) || null; // the AI lord whose worker is being stepped
 import { duneSpeed } from './dunes.js';
 import { YARDS, putIn, takeFrom, roomIn } from './stores.js';
-import { rand, idx, findPath, moveAlong, spawnUnit, pushMsg, emit, setTerrain, tileCost, freeTileNear, trunkAt, storeCap, storeUsed, rlvl, humansOf, isHuman, asHuman, alive } from './core.js';
+import { rand, idx, findPath, moveAlong, spawnUnit, pushMsg, emit, setTerrain, tileCost, freeTileNear, trunkAt, storeCap, storeUsed, rlvl, roadPace, humansOf, isHuman, asHuman, alive } from './core.js';
 
 // ---------------------------------------------------------------- tunables
 export const ECO = {
@@ -81,7 +81,7 @@ export const WORK_SPOTS = {
   fletcher:   { x: -0.15, y: 0.15, h: 0.092, dir: Math.PI / 2 },  // at the workbench under the awning
   spearmaker: { x: 0.05, y: 0.15, h: 0.107, dir: Math.PI / 2 },   // under the awning
   tannery:    { x: -0.42, y: 0.5, h: 0.02, dir: Math.PI / 2 },    // at the scraper's beam in the yard
-  blacksmith: { x: 0.05, y: 0.4, h: 0.093, dir: 0 },              // at the anvil
+  blacksmith: { x: 0.065, y: 0.15, h: 0.055, dir: 0 },            // at the anvil
   camelyard:  { x: -0.6, y: 0.66, h: 0.02, dir: Math.PI / 2 },     // in the middle of the training ring
   chaikhana:  { x: 1.35, y: -0.62, h: 0.16, dir: -Math.PI / 2 },               // at the samovar counter
 };
@@ -229,7 +229,7 @@ function travel(state, u, dt, tx, ty, opts) {
     if (p && !tileCost(state, Math.floor(p[0]), Math.floor(p[1]), OWN)) { u.path = null; u.anim = 'idle'; return 0; } // route got blocked: re-path next tick
     const tile = state.map.occ[(u.y | 0) * MAP_W + (u.x | 0)];
     const paving = tile && state.buildings.get(tile);
-    const pace = paving?.type === 'road' && paving.road && paving.owner === OWN ? SPEED * 1.35 : u.cart ? SPEED * WAGON.sand : SPEED;
+    const pace = paving?.type === 'road' && paving.road && paving.owner === OWN ? SPEED * roadPace(state, OWN) : u.cart ? SPEED * WAGON.sand : SPEED;
     if (u.camel) { // no road quickens a camel, and no sand slows it
       if (moveAlong(u, dt, SPEED * CAMELS.pace * (p && state.map.dune ? duneSpeed(state.map, u.x, u.y, p[0] - u.x, p[1] - u.y, 2) : 1))) { u.arrived = true; return 1; }
       return 0;

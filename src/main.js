@@ -48,19 +48,19 @@ async function boot() {
     planner:createPlanner(),
     diff: savedDiff, skirmish: sk, state: skGame(firstSeed), seed: firstSeed, R, ui: null, input: null, audio: createAudio(),
     speed: 1, lastSpeed: 1, started: false, helpOpen: false, helpFrom: null, realmOpen: false, ended: false, screen: null, mission: null, menu: null,
-    mode: { kind: 'select' }, sel: { units: new Set(), building: 0 },
+    mode: { kind: 'select' }, sel: { units: new Set(), building: 0, group: null }, // group: ids when several stockpiles are selected at once
     setSpeed(n) { if (app.net.playing) { app.net.setSpeed(+n); return; } n = [0, 1, 2, 4].includes(+n) ? +n : 1; if (n) app.lastSpeed = n; app.speed = n; app.ui && app.ui.update(); },
     setMode(m) {
       if(app.replay?.active && m.kind!=='select')return;
       if (m.kind === 'build') { R.wantModel(m.type); app.select(null, 0, true); }
       app.mode = m; app.input.modeChanged(); app.ui.modeChanged();
     },
-    select(unitIds, buildingId, quiet) {
+    select(unitIds, buildingId, quiet, group = null) {
       const before = app.sel.units, next = new Set(unitIds || []);
       if(!next.size||[...next].some(id=>!before.has(id)))app.input?.stopFollowing();
       if ([...next].some((id) => { if (before.has(id)) return false; const u = app.state.units.get(id); return u && u.owner === PLAYER && u.kind !== 'peasant'; })) app.audio.ack('select');
-      app.sel.units = next; app.sel.building = app.sel.units.size ? 0 : buildingId || 0;
-      R.setSelection(app.sel.units, app.sel.building); if (app.ui) app.ui.selectionChanged();
+      app.sel.units = next; app.sel.building = app.sel.units.size ? 0 : buildingId || 0; app.sel.group = app.sel.building && group?.length > 1 ? [...group] : null;
+      R.setSelection(app.sel.units, app.sel.building, app.sel.group); if (app.ui) app.ui.selectionChanged();
     },
     overlayOpen() { return app.photo?.active || !app.started || app.helpOpen || app.ended || !!app.screen; },
     dismissOverlay(k) {
@@ -266,6 +266,7 @@ async function boot() {
     guard('select', () => {
       // prune dead selection
       if (app.sel.units.size) { let ch = false; for (const id of app.sel.units) if (!s.units.has(id)) { app.sel.units.delete(id); ch = true; } if (ch) app.ui.selectionChanged(); }
+      else if (app.sel.group?.some((id) => !s.buildings.has(id))) { const left = app.sel.group.filter((id) => s.buildings.has(id)); app.select(null, left[0] || 0, false, left); }
       else if (app.sel.building && !s.buildings.has(app.sel.building)) app.select(null, 0);
       if (s.over && !app.ended && !app.replay.active) { app.photo.close(); app.ended = true; app.setMode({ kind: 'select' }); app.ui.update(); app.replay.availability(); if (s.mission) app.menu.missionEnd(s.over); else app.ui.showEnd(s.over); }
     });

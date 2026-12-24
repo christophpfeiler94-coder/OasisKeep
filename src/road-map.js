@@ -49,3 +49,32 @@ export function paintRoads(data,tiles){
     }
   }
 }
+
+// The royal roads (university) have borders and low walls, so there each tile must know exactly how it meets its neighbours.
+// way.road(x,y): is this tile a road of the same lord? way.open(x,y,dx,dy): does the road at x,y go on over that side, onto a road,
+// a bridge, through a gate or up to a door? Sides are counted E, N, W, S and corners as [x,y] with 0 or 1 for each.
+export const SIDES=[[1,0],[0,-1],[-1,0],[0,1]];
+const CORNERS=[[1,1],[0,1],[1,0],[0,0]];
+export function roadShape(x,y,way){
+  const open=SIDES.map(([a,b])=>way.open(x,y,a,b)),ways=open.filter(Boolean).length;
+  // Where a road just ends, people walk off it into the sand: that side stays free between two posts.
+  const mouth=SIDES.map((_,i)=>!open[i]&&(ways===1?open[(i+2)%4]:!ways&&i%2===1));
+  const wall=SIDES.map((_,i)=>!open[i]&&!mouth[i]);
+  const bend=[],posts=[];
+  for(const [cx,cy] of CORNERS){
+    const i=cx?0:2,j=cy?3:1,dx=cx*2-1,dy=cy*2-1;            // the two sides that meet here
+    const beside=way.road(x+dx,y),below=way.road(x,y+dy);
+    // Both ways go on: is it the inner corner of a turn, where a neighbour's border arrives?
+    const turn=open[i]&&open[j]&&(beside&&!way.open(x+dx,y,0,dy)||below&&!way.open(x,y+dy,dx,0));
+    bend.push(turn);
+    if(turn||wall[i]&&wall[j]||wall[i]&&(mouth[j]||open[j]&&!below)||wall[j]&&(mouth[i]||open[i]&&!beside))posts.push([cx,cy]);
+  }
+  // Where three or four streets meet, and not on an open square, lies the inlaid star.
+  const star=SIDES.filter(([a,b])=>way.road(x+a,y+b)).length>2&&!CORNERS.some(([a,b])=>way.road(x+a*2-1,y)&&way.road(x,y+b*2-1)&&way.road(x+a*2-1,y+b*2-1));
+  return {open,mouth,wall,bend,posts,star};
+}
+const bits=list=>list.reduce((n,on,i)=>on?n|1<<i:n,0);
+// The same in one texel for the shader: R sides that are closed, G inner corners, B sides that end in the sand, A 1 linked, 2 star
+export function shapeTexel(shape,linked){
+  return [bits(shape.open.map(o=>!o)),bits(shape.bend),bits(shape.mouth),(linked?1:0)+(shape.star?2:0)];
+}
