@@ -28,29 +28,8 @@ const diamond = (c, x, y, z, size, d) => block(c, x, y - size * .5, z, size, siz
 const tints = [0xc79d75, 0xd5b080, 0xe3bd8c, 0xd7b88c, 0xb89269, 0xdcb587, 0xdaaa78];
 const stone = i => tints[(i * 13 + 19) % tints.length];
 
-export function paving(lo = false) {
-  if (lo) return [block(0xd0a780, 0, .002, 0, 1, .02, 1)];
-  const p = [block(0x926947, 0, -.01, 0, 1, .023, 1)];
-  // Running bond courses, with alternate courses starting on a half block.
-  for (let j = 0; j < 5; j++) {
-    for (let i = 0; i < 3 + j % 2; i++) {
-      const x0 = Math.max(0, (i - (j % 2) * .5) / 3), x1 = Math.min(1, (i + 1 - (j % 2) * .5) / 3);
-      const w = .5 * (x1 - x0) - .003, d = .096, e = .012;
-      const shape = new THREE.Shape([[-w+e, -d], [w-e, -d], [w, -d+e], [w, d-e], [w-e, d], [-w+e, d], [-w, d-e], [-w, -d+e]].map(([u, v]) => new THREE.Vector2(u, v)));
-      const g = new THREE.ExtrudeGeometry(shape, { bevelEnabled: false, depth: .012 });
-      g.rotateX(-pi / 2);
-      p.push({ g, c: stone(i + 5*j), p: [(x0 + x1 - 1) / 2, .012 + (i * 5 + j) % 3 * .001, (j - 2) * .2] });
-    }
-  }
-  return p;
-}
-export function kerb(lo = false) {
-  if (lo) return [block(shade, .46, .025, 0, .078, .019, .98)];
-  const p = [];
-  for (let i = 0; i < 5; i++) p.push(block(i % 2 ? 0xb48250 : 0xc8925b, .46, .013, (i - 2) * .2, .078, .031, .195));
-  p.push(block(0x965c38, .409, .024, 0, .018, .008, .85));
-  return p;
-}
+// Stands in for a road tile while it is being placed. The laid road is render-road.js.
+export const paving = () => [block(0xa58a6b, 0, .002, 0, 1, .012, 1)];
 export function pier(lo = false) {
   const p = [
     block(shade, 0, -.01, 0, .32, .088, .4),

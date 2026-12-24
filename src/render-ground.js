@@ -61,7 +61,7 @@ export function createFootprint() {
         const ox=moved ? mesh.position.x*samples : x, oy=moved ? mesh.position.z*samples : y;
         for (let i=0;i<pts.length;i+=2) dab(Math.round(ox+c*k*pts[i]+s*pts[i+1]), Math.round(oy+c*pts[i+1]-s*k*pts[i]),low);
       } else {
-        const weight=b.type === 'road' ? .38 : .9;
+        const weight=b.type === 'road' ? .52 : .9;
         for (let u=0;u<b.w*samples;u+=2) for (let v=0;v<b.h*samples;v+=2) dab(b.x*samples+u+1,b.y*samples+v+1,weight);
       }
     }

@@ -114,7 +114,7 @@ try{
       geo.setAttribute('_shelter',new T.BufferAttribute(Float32Array.from(mask,x=>x/255),1));
       add('kit',key,{geo,mat:masonry});
     }
-    for(const key of ['paving','kerb','pier','span','chute','stopEnd','reservoir','frontage','gardenPot','shadeCanopy','finial']){
+    for(const key of ['paving','pier','span','chute','stopEnd','reservoir','frontage','gardenPot','shadeCanopy','finial']){
       if(include('kit',key))blocks(key,kit[key](false));
     }
     for(const id of ['goatfarm','canal']){

@@ -8,6 +8,7 @@ import { fieldEngine,mountedEngine } from './render-engines.js';
 import { precincts } from './precincts.js';
 import { buildPrecinct } from './render-precincts.js';
 import { loadSurfaces } from './render-surfaces.js';
+import { loadRoad } from './render-road.js';
 import { loadWorkshop } from './workshop.js';
 import { workshopItem,loadInlay } from './render-workshop.js';
 import { simplifyIndex } from './lod-index.js';
@@ -1216,6 +1217,7 @@ export async function finishBuildings(records,includeEngines=true){
   for(const type of kinds)sites.push(wantModel(type));
   await Promise.all([...sites,stream.idle(),secondWave]);
   const detail=[loadSurfaces(true),loadInlay(true)];
+  if(kinds.has('road'))detail.push(loadRoad(true));
   if(includeEngines&&Object.values(units).some(m=>m.gear?.joinery))detail.push(loadJoinery(true));
   if(props.palm?.refine)detail.push(props.palm.refine());
   if([...kinds].some(type=>models[type]?.geo?.attributes._tile))detail.push(civicDetail());
@@ -1286,7 +1288,7 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
   const carryJob=n=>parseModule(loader,baseUrl+CARRY_GLB[n].file+'.js',g=>{carryGlb[n]=g;},CARRY_GLB[n].file);
   const jobs = Object.keys(SPECS).filter((t) => FIRST_WAVE.has(t)).map((type) => parseModule(loader, baseUrl + SPECS[type].file + '.js', (g) => prepare(type, g), type))
     .concat([...FIRST_UNITS].map(unitJob))
-    .concat(loadPlants(baseUrl),loadSurfaces(),loadJoinery())
+    .concat(loadPlants(baseUrl),loadSurfaces(),loadRoad(),loadJoinery())
     .concat(prepareWorkshop(propJob,carryJob),loadInlay())
     .concat(Object.keys(PROP_SPECS).filter(n=>!replacements.includes(n)).map(propJob));
   const unitsIn = () => { // the second wave: every other unit, and what is put together from them

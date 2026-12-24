@@ -1,5 +1,6 @@
 import { dynasticPier } from './regalia.js';
 import { houseId } from './civilizations.js';
+import { createRoads } from './render-road.js';
 import { fountainMaterial, fountainGeometry, civicWater } from './render-fountain.js';
 import { construction } from './street-life.js';
 import { masonryMaterial } from './building-detail.js';
@@ -10,17 +11,17 @@ import { BUILDINGS, MAP_W, MAP_H } from './defs.js';
 import { CONDUITS, DEPOTS, tankCapacity } from './water.js';
 import { stageOf } from './town.js';
 import { tileHash } from './core.js';
-import { paving, kerb, pier, span, chute, stopEnd, reservoir, frontage, gardenPot, shadeCanopy, finial } from './architecture.js';
+import { pier, span, chute, stopEnd, reservoir, frontage, gardenPot, shadeCanopy, finial } from './architecture.js';
 
 const TURN = Math.PI / 2;
 const DIRECTIONS = [[1,0,0], [0,-1,TURN], [-1,0,2*TURN], [0,1,-TURN]];
 const at = (s, x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? s.buildings.get(s.map.occ[y * MAP_W + x]) : null;
-const make = { paving, kerb, pier, span, chute, stopEnd, reservoir, frontage, gardenPot, shadeCanopy,
+const make = { pier, span, chute, stopEnd, reservoir, frontage, gardenPot, shadeCanopy,
   plantedPot:lo=>gardenPot(lo,false),
   samanid:lo=>dynasticPier('samanid',lo),seljuk:lo=>dynasticPier('seljuk',lo),
   balustrade: lo => frontage(lo,true), pavilion: lo => shadeCanopy(lo,true), turret: lo => finial(lo,true) };
 export function createCivicView(scene, ChunkInst, clock) {
-  const pools = new Map(), surfaces = masonryMaterial();
+  const roads = createRoads(scene, ChunkInst), pools = new Map([['paving', roads.lane]]), surfaces = masonryMaterial();
   let greenery;
   const water = civicWater(clock,false), waters={water,basin:civicWater(clock,true),jet:fountainMaterial(clock)};
   function surface(parts) {
@@ -34,7 +35,7 @@ export function createCivicView(scene, ChunkInst, clock) {
     const wet = !!waters[key];
     const geo = key==='jet'?fountainGeometry():wet ? new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2) : surface(make[key](false));
     const set = new ChunkInst(scene, geo, wet ? waters[key] : surfaces, 32, {
-      cast: !wet && key !== 'paving' && key !== 'kerb', receive: true,
+      cast: !wet, receive: true,
     });
     if (!wet) set.setLod(surface(make[key](true)));
     pools.set(key, set);
@@ -51,15 +52,12 @@ export function createCivicView(scene, ChunkInst, clock) {
     pieces.put(pieces.next(),x,y,z,yaw,w,h,d);
   }
   function road(s,b) {
-    const x = b.x + .5, z = b.y + .5;
-    let h = 0, v = 0;
-    for (const [dx,dz,yaw] of DIRECTIONS) {
+    const joined = (dx,dz) => {
       const o = at(s,b.x+dx,b.y+dz);
-      const connected = o?.owner === b.owner && (o.type === 'road' || o.bridge || DEPOTS.has(o.type) || BUILDINGS[o.type].workers);
-      if (!connected) put('kerb',x,0,z,yaw);
-      else if (dx) h++; else v++;
-    }
-    put('paving',x,0,z,(h > v ? TURN : 0) + (tileHash(b.x,b.y) > .5 ? Math.PI : 0));
+      return o?.owner === b.owner && (o.type === 'road' || !!o.bridge || DEPOTS.has(o.type) || !!BUILDINGS[o.type].workers);
+    };
+    put('paving',b.x+.5,0,b.y+.5);
+    roads.tile({x:b.x,y:b.y,linked:!!b.road,joined});
   }
   function aqueduct(s,b) {
     const x = b.x+.5, z = b.y+.5;
@@ -132,6 +130,7 @@ export function createCivicView(scene, ChunkInst, clock) {
   function rebuild(s) {
     greenery?.begin();
     for (const set of pools.values()) set.begin();
+    roads.begin();
     for (const b of s.buildings.values()) {
       if (b.type === 'road') road(s,b);
       else if (b.type === 'aqueduct') aqueduct(s,b);
@@ -152,6 +151,7 @@ export function createCivicView(scene, ChunkInst, clock) {
         fittings(b,stageOf(b),progress,house);
     }
     for (const set of pools.values()) set.end();
+    roads.end();
     greenery?.end();
     previous = s; nav = s.navVersion;
   }
