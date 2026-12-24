@@ -152,8 +152,6 @@ table.mk tr.mkh td{text-align:center;padding-left:6px;font-size:10.5px;color:var
 #combat .readiness.shaken{color:#ffb59c}
 #combat .ob:disabled{opacity:.6;cursor:default}
 #combat{max-height:min(50vh,320px);overflow:auto}
-#combat .cg:first-child{min-width:140px}
-#combat .cg:first-child .row2{max-height:150px;overflow:auto}
 @media (max-width:900px){#combat{flex-wrap:wrap;gap:8px}#combat .sep{display:none}}
 /* recruitment bar (Stronghold style): replaces the build menu while your barracks / mercenary post / siege workshop is selected */
 #recruit{position:absolute;left:208px;bottom:0;max-width:calc(100% - 220px);--sd:#d9c08e;--sd-hi:#ecdab0;--sd-lo:#b8965e;--sd-dk:#6c5030;color:#2b1f12}
@@ -670,10 +668,11 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
           <div>Left-drag</div><span>Box-select soldiers · draw walls (drag at a slant for a 45° wall)</span>
           <div>Right-click</div><span>Move / attack with selected soldiers · cancel a tool · set a barracks' rally point</span>
           <div>Right-drag</div><span>Form the selected soldiers up along the line you draw</span>
-          <div><kbd data-key="follow">C</kbd></div><span>Follow selected units. Pan or press again to release the camera.</span>
+          <div><kbd data-key="follow">C</kbd> then right-click</div><span>Soldiers selected: follow that unit — they march behind it, guard it and stay with it until another order</span>
+          <div><kbd>Shift</kbd> + <kbd data-key="follow">C</kbd></div><span>The camera follows the selected units. Pan or press again to release it.</span>
           <div><kbd>Shift</kbd> + right-click</div><span>Add a move, attack or right-dragged formation to the route. On touch, use Queue.</span>
           <div><kbd data-key="unqueue">⌫</kbd></div><span>Clear future orders while finishing the current one</span>
-          <div><kbd data-key="amove">G</kbd> then click</div><span>Soldiers selected: attack-move — they march there and fight every enemy on the way</span>
+          <div><kbd data-key="amove">G</kbd> then right-click</div><span>Soldiers selected: attack-move — they march there and fight every enemy on the way</span>
           <div><kbd data-key="stop">T</kbd> · <kbd data-key="hold">H</kbd></div><span>Soldiers selected: stop where they stand · hold ground (never leave the spot; spearmen holding still brace against cavalry)</span>
           <div>Drag a box over stockpiles</div><span>Select several (or <kbd>Shift</kbd> + click, or double-click one for all its neighbours), then <b>Unify</b> them into one large yard</span>
           <div>Mouse at the edge</div><span>Scroll the map</span>

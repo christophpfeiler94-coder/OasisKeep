@@ -12,6 +12,7 @@ export function checksum(s){
   for(const u of s.units.values()){
     label(u.kind);put(u.ord);label(u.form);label(u.stance);
     put(u.owner);put(u.tu);put(u.ou);put(u.ob);put(u.board);put(u.amove);
+    if(u.escort)put(u.escort);
     put(u.dx*1e4);put(u.dy*1e4);put(u.morale*1e3);put(u.xp);
   }
   for(const job of s.mil.pendingOrders||[]){
