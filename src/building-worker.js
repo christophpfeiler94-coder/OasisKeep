@@ -3,15 +3,27 @@ import { shelterBake } from './occlusion.js';
 // Return indices and an ambient lighting mask so every instance shares the original vertex buffers.
 import { MeshoptSimplifier as S } from 'https://cdn.jsdelivr.net/npm/meshoptimizer@1.3.0/meshopt_simplifier.js';
 
+// Houses of many small tiled pieces, where nearly every edge is a seam of the pattern: seams may be stitched and what is
+// smaller than the error dropped. Only the points where two materials meet stay apart, else one would be drawn with the other's picture.
+const LOOSE = new Set(['fletcher']);
+function keepMaterialsApart(position, tile, lock) {
+  const first = new Map(), key = i => [0, 1, 2].map(k => Math.round(position[3 * i + k] * 4000)).join();
+  const borders = new Set();
+  for (let i = 0; i < lock.length; i++) { const k = key(i), layer = tile[4 * i + 2]; if (!first.has(k)) first.set(k, layer); else if (first.get(k) !== layer) borders.add(k); }
+  for (let i = 0; i < lock.length; i++) if (borders.has(key(i))) lock[i] |= 2;
+}
+
 self.onmessage = async ({ data: { type, index, position, normal, uv, sway, tile } }) => {
   await S.ready;
   const lock = new Uint8Array(position.length / 3);
   if (sway) for (let i = 0; i < lock.length; i++) lock[i] = sway[i * 4] >= 0;
+  const loose = tile && LOOSE.has(type);
+  if (loose) keepMaterialsApart(position, tile, lock);
   // Buildings of repeating tiles: keep the pattern straight rather than the soft shade
   if (tile) { uv = new Float32Array(lock.length * 2); for (let i = 0; i < lock.length; i++) { uv[2 * i] = tile[4 * i] / 30; uv[2 * i + 1] = tile[4 * i + 1] / 30; } }
   const levels = [[0.48, 0.003], [0.18, 0.008]].map(([ratio, error]) => {
     const target = Math.max(1200, Math.round(index.length / 3 * ratio)) * 3;
-    const [out] = S.simplifyWithAttributes(index, position, 3, uv, 2, [1, 1], lock, target, error, ['PreserveFolds']);
+    const [out] = S.simplifyWithAttributes(index, position, 3, uv, 2, [1, 1], lock, target, error, loose ? ['Permissive', 'PreserveFolds', 'Prune'] : ['PreserveFolds']);
     return out.length < index.length * 0.9 ? out : null;
   });
   const shelter = shelterBake(position, normal, index);

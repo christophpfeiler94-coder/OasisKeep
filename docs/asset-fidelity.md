@@ -457,6 +457,27 @@ the mesh, which rises when the smith goes to work, sinks to embers when they wal
 their beam move only while they work. The Low profile has small sprite flames instead of the fluid ones.
 `tests/smithy.test.mjs` checks the plot, the budget, the moving parts, the hearth's place and the fire.
 
+## The fletcher
+
+The bow- and arrow-maker's house (`fletcher`) is built by `tools/civic/fletcher.py` on the shared materials, with four of its own from
+`tools/civic/gen_fletcher.py`: limewash, a floor under shavings, carved cedar, and a sheet of eight bands with what a composite bow is
+made of. It has 29,600 triangles near, about 14,200 in the middle and 5,300 far; the model file is 0.9 MB (4.7 MB before) and the
+four layers add about 1.3 MB to the download of the shared set.
+
+| Source of `tools/civic/photos/` | Origin | Licence |
+| --- | --- | --- |
+| `limecoat`, `woodshavings`, `bowbands`, `bowlacquer`, `carvedcedar` | generated for this game with ElevenLabs | project's own |
+
+The work reads from the street to the wall: wood laid to season, the shaving bench where the bowyer kneels with a stave under the
+drawknife, horn and sinew laid on a bow in its bending form, the tiller on the wall, finished bows strung and unstrung, and for the
+arrows shafts drying on the terrace, the fletching table, sheaves in wicker and an archery butt. `fletcher_wash.py` weathers the cedar,
+stains the lime and treads the paths into the baked shade sheet.
+
+A house of so many small pieces is nearly all seams, and the simplifier used to stop at them. For buildings listed in `LOOSE`
+(`src/building-worker.js`) it may stitch seams of the pattern and drop what is too small to see, while points where two materials meet
+stay as they are. `tests/fletcher.test.mjs` checks the plot, the budget at all three distances, the cloth, and that the bowyer kneels on
+the floor with the stave under their hands.
+
 ## The peasant's hands
 
 His body was cut down from five million triangles to six thousand, which left 64 of them for the right hand: a mitten with a spike

@@ -103,7 +103,7 @@ export const chases=count=>count>=11?2:count>=4?1:0;
 // Where a worker is drawn at his bench, in the model's own frame like economy.js WORK_SPOTS: those decide the walk and
 // must not change with the picture; these put him in front of the anvil, on the rug, clear of the hanging block.
 const STANCES = {
-  fletcher:   { x: -.46, y: .42, dir: 1.05 },        // kneels on the rug beside the bench, carving
+  fletcher:   { x: .355, y: .015, dir: 1.05 },       // kneels on the rug at the shaving bench, the stave under the knife
   spearmaker: { x: -.05, y: .3, dir: Math.PI },      // facing the anvil
   chaikhana:  { x: 1.35, y: -.5, dir: Math.PI/2 },   // before the samovar counter, serving the courtyard
   quarry:     { x: .01, y: -.12, dir: -Math.PI/2 },  // at the rock face, out from under the crane's load

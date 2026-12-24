@@ -4,63 +4,8 @@ quenching trough, tool wall, bench, grindstone, charcoal store, and by the stree
 stages, arrowheads, pitched arrows, a lamellar coat. The roof stands back from the fire, so the game's camera sees it burn.
 Moving nodes: bellowsL, bellowsR, rocker (src/render-assets.js). Soot, ash and the light of the fire: forge_wash.py.
 Units: 10 = 1 tile, front = -Y."""
-from yards import *
-from lamps import strap
+from craft import *
 random.seed(23); RNG.seed(23); F = .6                                 # the floor
-for n, t, r in (('forge_coals', 2.6, .95), ('charcoal', 2.5, .85), ('forge_floor', 6.6, .95), ('anvil_steel', 1.5, .35), ('watered_steel', .9, .35), ('hot_iron', 1, .7), ('bellows_hide', 2.6, .55), ('hearth_clay', 3.2, .95)):
-    TILE[n] = t; MAT[n] = g['make_mat'](n, dict(tex=n, rough=r, metal=float(n in ('anvil_steel', 'watered_steel'))))
-for n in ('forge_coals', 'hot_iron'):                                 # what is orange gives light, here as in the game
-    nt = MAT[n].node_tree; b_ = nt.nodes['Principled BSDF']; im = next(q for q in nt.nodes if q.type == 'TEX_IMAGE' and q.image.name.startswith(n + '.')); s_ = nt.nodes.new('ShaderNodeSeparateColor'); d_ = nt.nodes.new('ShaderNodeMath'); d_.operation = 'SUBTRACT'; e_ = nt.nodes.new('ShaderNodeMath'); e_.operation = 'MULTIPLY'; e_.inputs[1].default_value = 16
-    nt.links.new(im.outputs[0], s_.inputs[0]); nt.links.new(s_.outputs[0], d_.inputs[0]); nt.links.new(s_.outputs[2], d_.inputs[1]); nt.links.new(d_.outputs[0], e_.inputs[0]); nt.links.new(im.outputs[0], b_.inputs['Emission Color']); nt.links.new(e_.outputs[0], b_.inputs['Emission Strength'])
-U_ = RNG.uniform
-def black(mb):
-    """Iron as the hammer leaves it, black with scale: cut from the cold ends of hot_iron."""
-    for i, m in enumerate(mb.m):
-        if m == 'scaled': mb.m[i] = 'hot_iron'; mb.uv[i] = [(u * .4, .2 * abs(2 * ((v % 1.0) - .5)) - .1) for u, v in mb.uv[i]]
-        if m == 'flame': mb.m[i] = 'hot_iron'; mb.uv[i] = [(u, .5) for u, _ in mb.uv[i]]
-def shift(uv, a=0.0, c=0.0, turn=False): return [((v if turn else u) + a, (u if turn else v) + c) for u, v in uv]
-def loft(mb, rings, mat, cap0=None, cap1=None, off=None, turn=False):
-    """A skin over rings of equal count. mat: a name, or a function of (ring, side). off: where in the material it is cut from."""
-    R = [[V(p) for p in r] for r in rings]; mid = lambda r: sum(r, V((0, 0, 0))) / len(r); up = mid(R[-1]) - mid(R[0]); n = len(R[0]); a, c = off or (U_(0, 9), U_(0, 9))
-    wide = max(R, key=lambda r: newell(r).length)
-    if newell(wide).dot(up) < 0: R = [r[::-1] for r in R]; wide = wide[::-1]
-    u = [0.0]; v = [0.0]
-    for i in range(n): u.append(u[-1] + (wide[(i + 1) % n] - wide[i]).length)
-    for p, q in zip(R, R[1:]): v.append(v[-1] + max((e - d).length for d, e in zip(p, q)))
-    for i in range(len(R) - 1):
-        for k in range(n):
-            j = (k + 1) % n; mb.face([R[i][k], R[i][j], R[i + 1][j], R[i + 1][k]], mat(i, n - 1 - k) if callable(mat) else mat, shift([(u[k], v[i]), (u[k + 1], v[i]), (u[k + 1], v[i + 1]), (u[k], v[i + 1])], a, c, turn))
-    for r, m, w in ((R[0], cap0, -up), (R[-1], cap1, up)):
-        if m:
-            x = (r[1] - r[0]).normalized(); z = up.normalized().cross(x); mb.face_o(r, m, w, [((p - r[0]).dot(x) + a, (p - r[0]).dot(z) + c) for p in r])
-def oct_(l, w, e): return [(-l + e, -w), (l - e, -w), (l, -w + e), (l, w - e), (l - e, w), (-l + e, w), (-l, w - e), (-l, -w + e)]
-def block(mb, M, l, w, h, mat, e=.1, top=None, lean=.03):
-    """A worked stone or a brick lump standing on z = 0, its edges worn, no two alike."""
-    l, w = l / 2, w / 2; J = lambda k: k * U_(-1, 1); q = [(x + J(lean), y + J(lean)) for x, y in oct_(l, w, e * 1.3)]; k = [1 - e / l, 1 - e / w]
-    loft(mb, [[M @ V((x, y, 0)) for x, y in q], [M @ V((x, y, h - e)) for x, y in q], [M @ V((x * k[0], y * k[1], h + J(.02))) for x, y in q]], mat, None, top or mat)
-def bar(mb, a, b_, w, h, mat, e=None, up=(0, 0, 1), v=None):
-    """Bar stock with eased edges. v: (from, to) along hot_iron's heat."""
-    a, b_ = V(a), V(b_); d = (b_ - a).normalized(); s = d.cross(V(up)); s = s.normalized() if s.length > 1e-3 else d.orthogonal().normalized(); z = s.cross(d); e = min(w, h) * .22 if e is None else e; q = oct_(w / 2, h / 2, e) if e else [(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)]
-    n = 1 if v is None else 5; R = [[a.lerp(b_, i / n) + s * x + z * y for x, y in q] for i in range(n + 1)]
-    if v is None: return loft(mb, R, mat, mat, mat)
-    k = len(q); o = U_(0, 5); c = [v[0] + (v[1] - v[0]) * i / n for i in range(n + 1)]
-    for i in range(n):
-        for j in range(k): p = [R[i][j], R[i][(j + 1) % k], R[i + 1][(j + 1) % k], R[i + 1][j]]; mb.face_o(p, mat, sum(p, V((0, 0, 0))) / 4 - a.lerp(b_, (i + .5) / n), [(o + j * .09, c[i]), (o + j * .09 + .09, c[i]), (o + j * .09 + .09, c[i + 1]), (o + j * .09, c[i + 1])])
-    for i, w_ in ((0, -d), (n, d)): mb.face_o(R[i], mat, w_, [(o + .1 * x, c[i]) for x, _ in q])
-def swap(mb, n0, **k):
-    """The faces built since n0 in other materials."""
-    for i in range(n0, len(mb.m)): mb.m[i] = k.get(mb.m[i], mb.m[i])
-def lump(mb, p, s, mat, squash=.75, v=None):
-    """A broken piece of charcoal, slag or stone."""
-    M = T(*p) @ rotz(U_(0, 360)) @ RX(U_(-28, 28)) @ RY(U_(-28, 28)); l, w, h = s * U_(.8, 1.35), s * U_(.55, .9), s * squash * U_(.6, 1); j = lambda: U_(.72, 1.06)
-    a = [M @ V((x * l * j(), y * w * j(), z * h * j())) for z in (-.5, .5) for x, y in ((-.5, -.5), (.5, -.5), (.5, .5), (-.5, .5))]; o = (U_(0, 9), U_(0, 9))
-    for q in ((0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)): f = [a[i] for i in q]; c = sum(f, V((0, 0, 0))) / 4; mb.face_o(f, mat, c - M.to_translation(), shift(boxuv(f), *o))
-def heap(mb, z, x0, x1, y0, y1, nx, ny, mat, up=1):
-    """A loose heap: z(x, y) gives its height; what lies under the ground is left out."""
-    P = lambda i, j: (lambda x, y: V((x, y, z(x, y))))(x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny)
-    for i in range(nx):
-        for j in range(ny): mb.face_o([P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], mat, (0, 0, up))
-def nail(mb, M, r=.05, mat='scaled'): lathe(mb, [(r, 0), (r * .75, r * .5), (0, r * .8)], mat, 5, M)
 def tongs(mb, M, L=2.7, w=.2, open_=.05, mat='scaled'):
     """Smith's tongs in the plane facing -y, jaws up, the rivet at the origin."""
     X = lambda *p: M @ V(p); Y = dirv(M, (0, 1, 0))
@@ -82,16 +27,11 @@ def column(mb, x, y, z0, z1, r=.3, pad=.55):
     """A turned and carved post of the country: stone foot, slender neck, a full bud, a tapering shaft, a stepped bracket under the beam."""
     M = T(x, y, 0); h = z1 - z0; block(mb, M @ T(0, 0, z0 - .1) @ rotz(U_(-4, 4)), pad * 2, pad * 2, .5, 'yard_cope', .08); a = z0 + .4
     lathe(mb, [(r * 1.0, a), (r * 1.12, a + .12), (r * .72, a + .3), (r * .78, a + .4), (r * 1.3, a + .72), (r * 1.38, a + 1.0), (r * 1.12, a + 1.32), (r * .82, a + 1.5), (r * .98, a + 1.58), (r * .98, a + 1.72), (r * .9, a + 1.8), (r * .7, z1 - 1.05), (r * .86, z1 - 1.0), (r * .86, z1 - .86), (r * .7, z1 - .8), (r * .8, z1 - .62)], 'yard_beam', 10, M)
-def bracket(mb, x, y, z, along='x', w=.42):
-    """The saddle on a column, cut in steps, carrying a beam laid at z."""
-    M = T(x, y, z) @ rotz(0 if along == 'x' else 90)
-    for l, a, c in ((.5, -.62, -.4), (.95, -.4, -.2), (1.45, -.2, 0)): timber(mb, M @ V((-l, 0, (a + c) / 2)), M @ V((l, 0, (a + c) / 2)), w, c - a, 'yard_beam', .05)
 def peg(mb, p, r=.05): nail(mb, T(*p) @ RX(90), r, 'yard_beam')
 def finesword(mb, M, s, straight): n0 = len(mb.m); sword(mb, M, s, straight); swap(mb, n0, steel='watered_steel')
 
 
 # ---- the ground: trodden earth to the edge of the plot, the working floor a hand higher behind a kerb of split stones
-ease = lambda a, c, x: (lambda t: t * t * (3 - 2 * t))(clampv((x - a) / (c - a), 0, 1))
 b = part('Ground')                                                     # no apron: outside the kerb the desert's own ground runs up to the stones
 def floor_z(x, y):                                                    # worn hollow where the smith stands, a dip at the way in, swept up to the walls
     return F + nz((x, y, 0), .3, .04) - .07 * ease(2.1, .8, math.hypot(x - 1.6, y + 1.2)) - .32 * ease(-5.0, -7.1, y) * ease(2.0, .9, abs(x - 1.1)) + .10 * ease(6.4, 7.4, y)
@@ -171,7 +111,7 @@ adobe(b, PX1 - .25, HX + HW + .02, CY - .72, CY + .72, HT, HT + 1.25, 'hearth_cl
 b.face_o([T(PX1 - .33, CY, HT + .52) @ RY(-80) @ V((.2 * cs(TAU * i / 8)[0], .2 * cs(TAU * i / 8)[1], .05)) for i in range(8)], 'forge_coals', (-1, 0, .2))
 # work in the fire: a blade, a bar and a tang, their cool ends over the rim
 for a, c, w, h, q in (((HX - 1.0, HF - 1.15, HT + .52), (HX + .85, HF + 2.3, HT + .72), .24, .11, .5), ((HX + .55, HF - 1.5, HT + .50), (HX + 1.15, HF + 2.1, HT + .74), .16, .16, .46), ((HX + 2.35, HF - .55, HT + .46), (HX + 1.6, HF + 2.0, HT + .78), .2, .1, .42)): bar(b, a, c, w, h, 'hot_iron', .02, v=(.06, q))
-tongs(b, T(HX + .47, HF - 1.62, HT + .5) @ rotz(-9.5) @ RX(-86), 2.5)
+[RNG.random() for _ in range(2)]
 
 # ---- hood and chimney: piers, a pointed mouth, the breast narrowing to the flue
 b = part('Hood'); MZ, HOOD = HT + .3, 6.95; HD = 4.95
@@ -243,18 +183,6 @@ b = parts['Rocker']; tube(b, [(9.25, 2.75, 7.6), (9.27, 2.75, 6.2), (9.25, 2.74,
 # ---- the frame and the roofs: poles, reed and clay behind, bare beams over the fire
 b = part('Frame'); column(b, -2.55, 4.1, F, 8.95, .31); bracket(b, -2.55, 4.1, 8.95); timber(b, (-9.1, 4.1, 9.17), (-.35, 4.1, 9.17), .44, .46, 'yard_beam'); timber(b, (-3.9, 4.1, 9.46), (-1.0, 4.1, 9.46), .36, .16, 'yard_beam')
 timber(b, (2.95, 5.05, 8.97), (9.75, 5.05, 8.97), .42, .46, 'yard_beam')
-def flat_roof(mb, x0, x1, y0, y1, z0, z1, eave=.75, step=1.02):
-    """Poles from the wall to the eave, brushwood over them, a crust of clay on top."""
-    n = max(3, round((x1 - x0 - .5) / step)); H = lambda y: z0 + (z1 - z0) * (y - y0) / (y1 - y0)
-    for i in range(n + 1): x = x0 + .25 + (x1 - x0 - .5) * i / n + U_(-.06, .06); pole(mb, (x, y1, H(y1)), (x + U_(-.05, .05), y0 - U_(.25, .5), H(y0) - .02), .165, .14, 'yard_beam', 7, .012, 2)
-    m = max(4, round((x1 - x0) / .95)); k = max(3, round((y1 - y0) / .95)); Q = lambda i, j, h: V((x0 + (x1 - x0) * i / m + (.10 * nz((i, j, 2), .8) if 0 < i < m else 0), y0 + (y1 - y0) * j / k + (.16 * nz((i, 3, x0), 1.3) if j == 0 else 0), H(y0 + (y1 - y0) * j / k) + h + (.10 * nz((i * 1.3 + x0, j * 1.3, 4), .5) - .13 * (i in (0, m) or j in (0, k)) if h > .3 else 0)))
-    for i in range(m):
-        for j in range(k): mb.face_o([Q(i, j, .5), Q(i + 1, j, .5), Q(i + 1, j + 1, .5), Q(i, j + 1, .5)], 'earth', (0, 0, 1)); mb.face_o([Q(i, j, .17), Q(i + 1, j, .17), Q(i + 1, j + 1, .17), Q(i, j + 1, .17)], 'thatch', (0, 0, -1))
-        mb.face_o([Q(i, 0, .26), Q(i + 1, 0, .26), Q(i + 1, 0, .5), Q(i, 0, .5)], 'clay', (0, -1, 0)); mb.face_o([Q(i, k, .17), Q(i + 1, k, .17), Q(i + 1, k, .5), Q(i, k, .5)], 'clay', (0, 1, 0))
-    for i, s in ((0, -1), (m, 1)):
-        for j in range(k): mb.face_o([Q(i, j, .17), Q(i, j + 1, .17), Q(i, j + 1, .5), Q(i, j, .5)], 'clay', (s, 0, 0))
-    for i in range(int((x1 - x0) * 4.5)):                              # the brushwood stands out under the clay
-        x = U_(x0 + .05, x1 - .05); p = V((x, y0 + .2, H(y0) + U_(.16, .28))); d = V((U_(-.16, .16), -U_(.35, .8), U_(-.16, .02))); s = V((.05, 0, 0)); q = U_(0, 4); [mb.face_o([p - s, p + s, p + d + s * .3, p + d - s * .3], 'thatch', (0, -.3, w), [(q, 0), (q + .1, 0), (q + .08, .7), (q + .02, .7)]) for w in (-1, 1)]
 b = part('Roof'); flat_roof(b, -9.7, -1.75, 3.3, 8.55, 9.55, 9.75); flat_roof(b, 4.55, 9.75, 3.55, 8.55, 9.35, 9.75, step=.95)
 for x in (.15, 2.6): pole(b, (x, 6.7 if x > 1 else 7.0, 9.62), (x, 3.75, 9.55), .15, .13, 'yard_beam', 7, .01, 2)
 # on the roofs: a rolled mat, brushwood for lighting the fire, a jar, a ladder's foot worn into the clay
@@ -263,7 +191,7 @@ for i in range(16): a = U_(-.35, .35); p = V((-7.6 + U_(-.7, .7), 7.1 + U_(-.35,
 lash(b, (-7.6, 7.1, 10.72), (1, 0, 0), .52, 2, .045); jar(b, -3.2, 7.2, 10.18, .62); basket(b, 7.7, 6.9, 10.05, .55, .5, 'charcoal'); coil(b, 6.2, 5.0, 9.96, .42, 3)
 
 # ---- the anvil on its stump, the bar on it, the hammer laid down
-AX, AY = 2.55, -1.25; b = part('Anvil'); SH = 2.05; M = T(AX, AY, 0) @ rotz(6); BX = 2.72   # a squared baulk set in the floor, narrow enough for the smith to stand astride of it
+AX, AY = 2.55, -1.25; b = part('Anvil'); SH = 2.05; M = T(AX, AY, 0) @ rotz(-2); BX = 2.72   # a squared baulk set in the floor, narrow enough for the smith to stand astride of it
 baulk = lambda z, g=0.0, k=1.0: [V((BX + x, AY + y, z)) for x, y in oct_(.80 * k + g, .54 * k + g, .13)]
 loft(b, [baulk(F - .15, .05), baulk(F + .2, .03), baulk(F + .9), baulk(F + 1.6, -.01), baulk(F + SH - .05), baulk(F + SH, -.05)], 'yard_beam')
 b.face_o(baulk(F + SH, -.05), 'log_sawn', (0, 0, 1), [(.5 + .55 * (p.x - BX), .5 + .55 * (p.y - AY)) for p in baulk(F + SH, -.05)])
@@ -276,8 +204,12 @@ loft(b, body, lambda i, k: 'scaled', 'scaled', 'scaled'); [b.face_o([A_ @ V((s *
 for s in (-1, 1): [b.face_o([A_ @ V(p) for p in ((s * .385, y0, 1.557), (s * .424, y0, 1.518), (s * .424, y1, 1.518), (s * .385, y1, 1.557))], 'anvil_steel', dirv(A_, (s, 0, 1))) for y0, y1 in ((.97, .3), (.3, -.3), (-.3, -.97))]
 loft(b, [section(.33, -.97, 1.02, 1.42, .08), section(.33, -1.24, 1.03, 1.43, .09), section(.30, -1.55, 1.1, 1.45, .12), section(.21, -1.95, 1.22, 1.46, .10), section(.12, -2.25, 1.33, 1.47, .05), section(.035, -2.5, 1.44, 1.49, .012)], lambda i, k: 'anvil_steel' if i > 1 else 'scaled', None, 'anvil_steel')
 box(b, -.075, .075, 1.2, 1.35, 1.5, 1.559, 'dark', A_); [nail(b, A_ @ T(x, y, .1), .09) for x in (-.58, .58) for y in (-.4, .4)]
-bar(b, A_ @ V((-1.55, .54, 1.80)), A_ @ V((.62, .20, 1.60)), .26, .085, 'hot_iron', .02, v=(.16, .52))                                     # the piece in work
-hammer(b, T(4.0, -2.35, F + .16) @ rotz(150) @ RX(90), 1.5, .8); tube(b, [M @ V((.95, -.3, F + 1.75)), M @ V((1.13, -.34, F + 1.72)), M @ V((1.15, -.3, F + 1.4))], .04, 'scaled', 5); tongs(b, M @ T(1.2, -.3, F + 1.32) @ rotz(80) @ RY(180), 2.1)
+# the piece in work, held in tongs. GRIP is where the smith's left fist closes in the hammering poses (assets/models/peasant.js at WORK_SPOTS), its line and what it leaves free
+seen = RNG.getstate(); GRIP, GA, GE, FACE = V((1.73, -.34, 3.936)), math.radians(33), .286, F + SH + 1.56
+def along(t, side, z=None): a = GA if t < .2 else GA + math.radians(9) * ease(.2, .5, t); d, n = V((math.cos(a), -math.sin(a), 0)), V((math.sin(a), math.cos(a), 0)); return V((GRIP.x, GRIP.y, z if z is not None else GRIP.z + GE * t)) + d * t + n * side
+for s in (-1, 1): tube(b, [along(-.78, s * .10), along(-.35, s * .062), along(-.1, s * .048), along(.17, s * .048), along(.29, s * .05, FACE - .04), along(.40, 0, FACE + .052 + s * .018), along(.49, -s * .15, FACE + .05), along(.57, -s * .168, FACE + .05), along(.74, -s * .160, FACE + .046)], [.034, .042, .042, .042, .05, .07, .055, (.036, .044), (.03, .040)], 'scaled', 6)
+nail(b, T(*along(.40, 0, FACE + .11)), .06); bar(b, along(.52, 0, FACE + .047), along(1.42, 0, FACE + .047), .26, .085, 'hot_iron', .02, v=(.10, .44))
+RNG.setstate(seen); RNG.random(); hammer(b, T(4.0, -2.35, F + .16) @ rotz(150) @ RX(90), 1.5, .8); [RNG.random() for _ in range(3)]    # so that nothing after it lies differently
 for i in range(26): a = RNG.random() * TAU; r = U_(1.25, 2.3); lump(b, (AX + r * math.cos(a), AY + r * math.sin(a), floor_z(AX, AY) + .02), U_(.07, .17), 'charcoal' if i % 3 else 'scaled', .4)
 
 # ---- water: the long stone trough for blades, a clay tub by the fire

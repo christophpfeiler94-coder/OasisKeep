@@ -150,7 +150,7 @@ const SPECS = {
   barracks:   { file: 'barracks', fit: 2.94, origin: true, cloth: CLOTH.barracks },
   camelyard:  { file: 'camelyard', unit: .1, origin: true }, // tools/civic/camelyard.py; the camels in it: render-camels.js
   tannery:    { file: 'tannery', unit: .1, origin: true },
-  fletcher:   { file: 'fletcher', fit: 1.96 },
+  fletcher:   { file: 'fletcher', unit: .1, origin: true, cloth: CLOTH.fletcher },
   spearmaker: { file: 'spearmaker', fit: 1.96 },
   blacksmith: { file: 'blacksmith', unit: .1, origin: true, cloth: CLOTH.blacksmith, smoke: [[1.1, 16.2, -7.4, 'smoke'], [1.75, 16.2, -7.0, 'smoke']], parts: [ // tools/civic/blacksmith.py; its fire: hearth-glow.js
     { node: 'bellowsL', pivot: [5.35, 3.6, -3.95], axis: [.087, 0, .996], motion: 'pump', amp: .085, speed: 1.9 },

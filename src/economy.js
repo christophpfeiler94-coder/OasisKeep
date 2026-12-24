@@ -78,10 +78,10 @@ export const WORK_SPOTS = {
   fishinghut: { x: -0.22, y: 0.5, h: 0.148, dir: Math.PI / 2 },   // end of the jetty, over the water
   mill:       { x: -0.45, y: 0.3, h: 0.0, dir: -Math.PI / 2 },    // at the millstone and flour sacks
   bakery:     { x: 0.12, y: 0.3, h: 0.108, dir: Math.PI },        // at the bread stall by the door
-  fletcher:   { x: -0.15, y: 0.15, h: 0.092, dir: Math.PI / 2 },  // at the workbench under the awning
+  fletcher:   { x: 0.355, y: 0.015, h: 0.058, dir: 1.05 },          // kneeling at the shaving bench in the sun
   spearmaker: { x: 0.05, y: 0.15, h: 0.107, dir: Math.PI / 2 },   // under the awning
   tannery:    { x: -0.42, y: 0.5, h: 0.02, dir: Math.PI / 2 },    // at the scraper's beam in the yard
-  blacksmith: { x: 0.065, y: 0.115, h: 0.056, dir: 0 },            // at the anvil
+  blacksmith: { x: 0.035, y: 0.115, h: 0.056, dir: 0 },            // at the anvil, the tongs in his left fist
   camelyard:  { x: -0.6, y: 0.66, h: 0.02, dir: Math.PI / 2 },     // in the middle of the training ring
   chaikhana:  { x: 1.35, y: -0.62, h: 0.16, dir: -Math.PI / 2 },               // at the samovar counter
 };
