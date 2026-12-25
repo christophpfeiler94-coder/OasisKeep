@@ -32,6 +32,8 @@ export const CLOTH={
   fletcher: [ // the pennant on the mast, the town's banner beside the oriel
     { kind: 0, box: [-2.3, 15.4, -8.7, .9, 17.8, -7.9], dir: [0, 0, 1], ramp: [0, -2.2, .75] },
     { kind: 1, box: [-3.6, 9.0, -4.7, -1.9, 12.75, -4.4], dir: [0, 0, 1], ramp: [1, 12.7, 9.2] }],
+  woodcutter: [ // the pennant on the mast beside the vaulted store
+    { kind: 0, box: [-8.86, 11.4, -2.0, -5.8, 13.5, -1.35], dir: [0, 0, 1], ramp: [0, -8.75, -5.95] }],
   barracks: [ // the company's flag on the watch turret
     { kind: 0, box: [10.45, 24.0, -10.9, 15.3, 27.4, -9.8], dir: [0, 0, 1], ramp: [0, 10.5, 15.2] }],
   stables: [ // the horse banner on its mast, the farrier's striped awning
