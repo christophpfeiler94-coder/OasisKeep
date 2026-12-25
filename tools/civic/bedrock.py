@@ -4,7 +4,8 @@ anything may be dug out of it, then thinned until only the corners the shape nee
     rock = Bedrock(beds, dip, height, bounds); rock.dig(fn); faces = rock.mesh(12000)
 beds: [(thickness, recess, block length, block depth, name), ...] from the foot up; dip: (rise along x, rise along y) of the beds;
 height(x, y): how high the hill stands, given numpy arrays; dig(fn): fn(X, Y, Z) is negative where the rock is taken away.
-mesh(n) gives [(three corners, name of the bed, number of the block, upward part of the surface's direction), ...]."""
+mesh(n) gives [(three corners, name of the bed, number of the block, the surface's direction, the direction at each corner), ...]; the
+last are read from the solid itself, so light runs over the thinned mesh as it would over the full one."""
 import bpy, bmesh
 import numpy as np
 from scipy import ndimage as ndi
@@ -42,10 +43,10 @@ class Bedrock:
             tx, ty = nrm[:2] * .035; lift = nrm[2] * .05 * min(1, thick); top = wt + lift[own] + tx[own] * (s.X - px[own]) + ty[own] * (s.Y - py[own]) - s.tilt; bot = w - .10 - s.tilt
             side = np.maximum(side, np.maximum(np.maximum(edge[0] - s.X, s.X - edge[1]), np.maximum(edge[2] - s.Y, s.Y - edge[3])) + .12 * warp[0])
             i0, i1 = np.searchsorted(s.z, (float(bot.min()) - .4, float(top.max()) + .4)); Z = s.z[i0:i1][None, None]
-            b = smax(np.maximum(Z - top[..., None], bot[..., None] - Z), side[..., None], .16 * min(1, thick))
+            b = smax(np.maximum(Z - top[..., None], bot[..., None] - Z), side[..., None], .19 * min(1, thick))
             for th, el, far in cut:                                   # corners broken off
                 nx, ny, nz_ = np.cos(th) * np.cos(el), np.sin(th) * np.cos(el), np.sin(el); r = (np.abs(nx * c + ny * d) * l * .5 + np.abs(ny * c - nx * d) * m * .5 + np.abs(nz_) * thick * .5) * far
-                b = np.maximum(b, np.where(deep < .4, nx[own] * (s.X - px[own]) + ny[own] * (s.Y - py[own]) - r[own], -9)[..., None] + nz_[own][..., None] * (Z - zc[own][..., None]))
+                b = smax(b, np.where(deep < .4, nx[own] * (s.X - px[own]) + ny[own] * (s.Y - py[own]) - r[own], -9)[..., None] + nz_[own][..., None] * (Z - zc[own][..., None]), .07 * min(1, thick))
             s.vol[..., i0:i1] = np.minimum(s.vol[..., i0:i1], b)
         s.foot(3.7); s.vol += s.bump
     def foot(s, reach):
@@ -70,7 +71,7 @@ class Bedrock:
         while k > 0 and c[k] > 0: k -= 1
         if c[k] > 0: return 0.0
         return float(s.z[k] + (s.h * c[k] / (c[k] - c[k + 1]) if k + 1 < len(c) and c[k + 1] > 0 else 0))
-    def mesh(s, n, low=-.12, smooth=2):
+    def mesh(s, n, low=-.12, smooth=2, clean=()):
         from skimage.measure import marching_cubes
         V_, F, _, _ = marching_cubes(np.pad(s.vol, 1, constant_values=1.0), 0.0); V_ = (V_ - 1) * s.h + s.o; me = bpy.data.meshes.new('rock'); me.from_pydata(V_.tolist(), [], F[:, ::-1].tolist())
         bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.delete(bm, geom=[f for f in bm.faces if max(v.co.z for v in f.verts) < low - .15], context='FACES')
@@ -86,9 +87,17 @@ class Bedrock:
             isles.append(isle)
         bmesh.ops.delete(bm, geom=[f for i in isles if len(i) < 600 for f in i], context='FACES'); bm.to_mesh(me); full = len(bm.faces); bm.free()
         o = bpy.data.objects.new('rock', me); bpy.context.scene.collection.objects.link(o); m = o.modifiers.new('d', 'DECIMATE'); m.ratio = min(1, n / full); m.use_collapse_triangulate = True
-        e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); bm = bmesh.new(); bm.from_mesh(e); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.normal_update(); bm.faces.ensure_lookup_table()
+        e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); bm = bmesh.new(); bm.from_mesh(e)
+        for k, (a, b_, name, own, first) in enumerate(s.grid):                # where a bed named in `clean` meets the rock the contact is a clean line, not the teeth of the mesh
+            if name not in clean: continue
+            a += .24; s.grid[k] = (a, b_, name, own, first); s.grid[k - 1] = (s.grid[k - 1][0], a, *s.grid[k - 1][2:])     # and lies clear of the uneven tops below it
+            [bmesh.ops.triangulate(bm, faces=[f for f in bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, w), plane_no=(s.dip[0], s.dip[1], 1), dist=.02)['geom'] if isinstance(f, bmesh.types.BMFace) and len(f.verts) > 3]) for w in (a, b_)]
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.normal_update(); bm.faces.ensure_lookup_table()
         area = [f.calc_area() for f in bm.faces]; N = [f.normal.copy() for f in bm.faces]; near = [[h.index for ed in f.edges for h in ed.link_faces if h is not f and h.normal.dot(f.normal) > .75] for f in bm.faces]; N1 = N
         for _ in range(smooth): N1 = [(N1[i] * area[i] + sum((N1[j] * min(area[j], 3 * area[i] + .02) for j in near[i]), Vector((0, 0, 0)))).normalized() for i in range(len(N))]
-        out = []
-        for f in bm.faces: c = f.calc_center_median() - f.normal * .12; name, b = s.bed(c); out.append(([v.co.copy() for v in f.verts], name, b, N1[f.index]))
+        soft = ndi.gaussian_filter(s.vol, .9); P = np.array([v.co for v in bm.verts]); q = ((P - s.o) / s.h).T; bm.verts.index_update()
+        slope = np.stack([ndi.map_coordinates(ndi.sobel(soft, k), q, order=1, mode='nearest') for k in range(3)], 1); slope /= np.maximum(np.linalg.norm(slope, axis=1), 1e-9)[:, None]
+        mean = np.array([v.normal for v in bm.verts]); lean = (slope * mean).sum(1) > .35; slope = np.where(lean[:, None], slope + .5 * mean, mean); slope /= np.linalg.norm(slope, axis=1)[:, None]; out = []
+        for f in bm.faces:
+            c = f.calc_center_median() - f.normal * .04; name, b = s.bed(c); out.append(([v.co.copy() for v in f.verts], name, b, N1[f.index], slope[[v.index for v in f.verts]].tolist()))
         bm.free(); o.to_mesh_clear(); bpy.data.objects.remove(o); bpy.data.meshes.remove(me); print('rock', full, '->', len(out)); return out

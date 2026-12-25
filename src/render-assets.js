@@ -126,7 +126,7 @@ const SPECS = {
   siegeworks: { file: 'siegeworks', fit: 2.94 },
   stables:    { file: 'stables', fit: 2.94, cloth: CLOTH.stables }, // Royal Stables v2 (Tripo, from the ChatGPT concept)
   // tools/civic/ironmine.py, its foot in the ground; the lamps in the adit: hearth-glow.js. Parts whose names are equally long keep the same time.
-  ironmine:   { file: 'ironmine', unit: .1, origin: true, sunk: true, flush: .034, cloth: CLOTH.ironmine, parts: [
+  ironmine:   { file: 'ironmine', unit: .1, origin: true, sunk: true, normals: true, flush: .034, cloth: CLOTH.ironmine, parts: [
     { node: 'cart', pivot: [-1.9, 0, 4.55], axis: [0, 0, 1], motion: 'slide', amp: .9, speed: .55 },
     { node: 'drum', pivot: [-5.4, 11.1, -5.2], axis: [1, 0, 0], motion: 'wind', amp: -3.7, speed: .55 },
     { node: 'pail', pivot: [-5.4, 0, -4.92], axis: [0, 1, 0], motion: 'slide', amp: 1.0, speed: .55 }] },
@@ -467,7 +467,7 @@ async function prepare(type, gltf) {
   else if (spec.fit) { sx = sz = spec.fit / Math.max(size.x, size.z); sy = spec.top ? spec.top / size.y : sx; }
   else { sx = spec.length / size.x; sy = sx * spec.ym; sz = sx * spec.zm; }
   const fort = !!geo.attributes._stone; // masonry: brings its own normals and shade
-  geo.scale(sx, sy, sz); geo.computeBoundingBox(); if (!fort) geo.computeVertexNormals();
+  geo.scale(sx, sy, sz); geo.computeBoundingBox(); if (!fort && !spec.normals) geo.computeVertexNormals(); // normals: true keeps the rounded ones of the model (SMOOTH in tools/bake-building.py)
   const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); if (['armoury', 'tannery', 'barracks'].includes(type)) loadArms(goods => { arms = goods; }); if (type === 'stockpile' || type === 'granary') loadStores(goods => { stores = goods; }); }
   if (fort) { await fortPreview(); fortDetail(); }
   else repairAtlas(type, geo, sx * mesh.matrixWorld.getMaxScaleOnAxis());
@@ -478,7 +478,7 @@ async function prepare(type, gltf) {
     const pivot = new THREE.Vector3(...ps.pivot), axis = new THREE.Vector3(...ps.axis).normalize();
     if (spec.yaw) { pg.rotateY(spec.yaw); pivot.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw); axis.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw); }
     pg.translate(-ctr.x, -minY, -ctr.z); pg.scale(sx, sy, sz); pivot.set((pivot.x - ctr.x) * sx, (pivot.y - minY) * sy, (pivot.z - ctr.z) * sz);
-    pg.translate(-pivot.x, -pivot.y, -pivot.z); pg.computeVertexNormals();
+    pg.translate(-pivot.x, -pivot.y, -pivot.z); if (!spec.normals) pg.computeVertexNormals();
     parts.push({ ...ps, geo: pg, pivot, axis, amp: ps.motion === 'slide' ? (ps.amp || 0) * sx : ps.amp || 0 });
   }
   const src = mesh.material;

@@ -481,8 +481,8 @@ the floor with the stave under their hands.
 ## The iron mine
 
 The mine (`ironmine`) is built by `tools/civic/ironmine.py` on the shared materials, with four of its own from `tools/civic/gen_mine.py`:
-ironstone, its weathered top, haematite and the trodden floor. It has 30,900 triangles near, about 17,000 in the middle and 8,200
-far; the model file is 1.3 MB (4.2 MB before) and the four layers add about 1.3 MB to the download of the shared set.
+ironstone, its weathered top, haematite and the trodden floor. It has 44,000 triangles near, about 19,600 in the middle and 9,900
+far; the model file is 2.0 MB (4.2 MB before) and the four layers add about 1.3 MB to the download of the shared set.
 
 | Source of `tools/civic/photos/` | Origin | Licence |
 | --- | --- | --- |
@@ -496,7 +496,8 @@ Before it stood a crenellated wall with a carpet and a palm on a rock, over rail
 medieval Iran: a low adit held up by timber sets follows the seam, a hand windlass stands in its ring of spoil over the air shaft, the ore
 comes out on a wooden sledge over worn planks, and the miner breaks and shovels it on the sorting floor. The hill is worked out as a solid
 (`tools/civic/bedrock.py`): beds of unequal thickness on a slope, broken by joints into blocks that lean on each other, with the ore as one
-of the beds, so it comes to light all round the hill and where the ledge cuts it.
+of the beds, so it comes to light all round the hill and where the ledge cuts it. The light on the rock follows that solid, not the
+thinned mesh, and bevels and curves of timber, rope and wicker are rounded off the same way (`SMOOTH` in `tools/bake-building.py`).
 
 While a miner works here the windlass turns, the sledge goes in and out and three oil lamps light the tunnel; without one they stop and
 go out. `tests/ironmine.test.mjs` checks the plot, the budget at all three distances, the materials, that the moving parts keep time, and

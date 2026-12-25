@@ -60,7 +60,9 @@ and how fast the fire is worked up; move `HEARTH` there if the hearth moves in `
 the yard where the ore is broken, sorted and loaded on a sledge. `bedrock.py` makes the hill, and any other rock that lies in beds:
 `Bedrock(beds, dip, height, bounds)` takes the beds from the foot up (thickness, how far the weather has eaten them back, size of their
 blocks, a name), how they slope and how high the hill stands; `dig` and `fill` cut into it, `floor(x, y)` says where something can stand
-on it, `mesh(n)` thins it to n triangles and names the bed of each.
+on it, `mesh(n)` thins it to n triangles and names the bed of each. It also gives the direction of the solid at every corner; put into
+`MB.facing` it goes past the general rounding of `SMOOTH=1` in `../bake-building.py`, so that light runs over the rock without facets.
+`clean` names beds whose contact with the rock is cut as a clean line.
 
 `gen_mine.py` makes four materials with relief and roughness: `ironstone` (faces, with the strata along u), `rockback` (weathered tops),
 `haematite` (ore, a metal where it breaks clean) and `minefloor`. `WASH=mine_wash.py` lets rust run down from the seam, varnishes old

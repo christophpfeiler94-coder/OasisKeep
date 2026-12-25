@@ -936,7 +936,7 @@ Keep: Frame, axle, counterweight box, sling and windlasses all make mechanical s
 ### 29. Iron Mine
 
 Rebuilt from code after the review (`tools/civic/ironmine.py`): a hill of bedded, jointed ironstone with a timbered tunnel, a hand windlass over an air shaft and a sorting yard. The findings below are those of the old model; all but the far mesh went in with the new one.  
-Triangles close / mid / far now: 30,900 / 17,000 / 8,200. Download: 1.35 MB.
+Triangles close / mid / far now: 44,000 / 19,600 / 9,900. Download: 1.97 MB.
 
 Old model: scores: silhouette 9, geometry 7, textures 8, materials 6, authenticity 4, consistency 6, performance 6 (average 6.6).  
 Triangles close / mid / far: 25,847 / 15,866 / 7,439 → 25,847 / 9,000 / 2,000. Textures on the GPU: 28.0 → 4.2 MB. Download: 4.17 MB.

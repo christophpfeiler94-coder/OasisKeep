@@ -5,8 +5,9 @@ import { MeshoptSimplifier as S } from 'https://cdn.jsdelivr.net/npm/meshoptimiz
 
 // Houses of many small tiled pieces, where nearly every edge is a seam of the pattern: seams may be stitched and what is
 // smaller than the error dropped. Their far level keeps a little more, so that lattices and glowing bars survive. Only the points where two materials meet stay apart, else one would be drawn with the other's picture.
-// The number is how far (as a share of the building's size) the far level may stray: a rough hill forgives twice what a lattice does.
-const LOOSE = new Map([['fletcher', .0045], ['blacksmith', .0045], ['ironmine', .01]]);
+// The numbers: how far (as a share of the building's size) the middle and the far level may stray, and the share of triangles the far one
+// aims for. A rough hill forgives more than a lattice does.
+const LOOSE = new Map([['fletcher', [.003, .0045, .27]], ['blacksmith', [.003, .0045, .27]], ['ironmine', [.0045, .012, .20]]]);
 function keepMaterialsApart(position, tile, lock) {
   const first = new Map(), key = i => [0, 1, 2].map(k => Math.round(position[3 * i + k] * 4000)).join();
   const borders = new Set();
@@ -22,7 +23,7 @@ self.onmessage = async ({ data: { type, index, position, normal, uv, sway, tile 
   if (loose) keepMaterialsApart(position, tile, lock);
   // Buildings of repeating tiles: keep the pattern straight rather than the soft shade
   if (tile) { uv = new Float32Array(lock.length * 2); for (let i = 0; i < lock.length; i++) { uv[2 * i] = tile[4 * i] / 30; uv[2 * i + 1] = tile[4 * i + 1] / 30; } }
-  const levels = [[0.48, 0.003], loose ? [0.27, LOOSE.get(type)] : [0.18, 0.008]].map(([ratio, error]) => {
+  const levels = (([mid, far, share]) => [[0.48, mid], [share, far]])(loose ? LOOSE.get(type) : [0.003, 0.008, 0.18]).map(([ratio, error]) => {
     const target = Math.max(1200, Math.round(index.length / 3 * ratio)) * 3;
     const [out] = S.simplifyWithAttributes(index, position, 3, uv, 2, [1, 1], lock, target, error, loose ? ['Permissive', 'PreserveFolds', 'Prune'] : ['PreserveFolds']);
     return out.length < index.length * 0.9 ? out : null;

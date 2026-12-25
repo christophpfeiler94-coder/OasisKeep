@@ -19,13 +19,14 @@ async function mine(){
   const doc=await io.readBinary(new Uint8Array(Buffer.from((await import(file)).default,'base64'))),parts={};
   for(const node of doc.getRoot().listNodes().filter(n=>n.getMesh())){
     const m=node.getWorldMatrix(),prims=node.getMesh().listPrimitives();assert.equal(prims.length,1);
-    const get=n=>prims[0].getAttribute(n),n=get('POSITION').getCount(),at=new Float32Array(3*n),tile=new Float32Array(4*n),p=[];
+    const get=n=>prims[0].getAttribute(n),n=get('POSITION').getCount(),at=new Float32Array(3*n),normal=get('NORMAL')&&new Float32Array(3*n),tile=new Float32Array(4*n),p=[];
     for(let i=0;i<n;i++){
       get('POSITION').getElement(i,p);for(let r=0;r<3;r++)at[3*i+r]=m[r]*p[0]+m[4+r]*p[1]+m[8+r]*p[2]+m[12+r];
+      if(normal){get('NORMAL').getElement(i,p);for(let r=0;r<3;r++)normal[3*i+r]=m[r]*p[0]+m[4+r]*p[1]+m[8+r]*p[2];const l=Math.hypot(...normal.subarray(3*i,3*i+3));for(let r=0;r<3;r++)normal[3*i+r]/=l;}
       get('TEXCOORD_1').getElement(i,p);tile[4*i]=p[0];tile[4*i+1]=p[1];
       get('TEXCOORD_2').getElement(i,p);tile[4*i+2]=Math.round(p[0]);tile[4*i+3]=p[1];
     }
-    parts[node.getName()]={n,at,tile,index:new Uint32Array(prims[0].getIndices().getArray())};
+    parts[node.getName()]={n,at,normal,tile,index:new Uint32Array(prims[0].getIndices().getArray())};
   }
   return parts;
 }
@@ -34,8 +35,8 @@ const points=(name,from=H)=>{const o=[];for(let i=0;i<from.n;i++)if(from.tile[4*
 const extent=({n,at})=>{const lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(let i=0;i<3*n;i++){lo[i%3]=Math.min(lo[i%3],at[i]);hi[i%3]=Math.max(hi[i%3],at[i]);}return {lo,hi};};
 
 test('the iron mine keeps to its plot and its budget, with a banner and a shade in the wind',async()=>{
-  assert.ok((await stat(file)).size<1.5e6);
-  const faces=Object.values(parts).reduce((a,p)=>a+p.index.length/3,0);assert.ok(faces>20000&&faces<=38000,`${faces} triangles`);
+  assert.ok((await stat(file)).size<2.2e6);
+  const faces=Object.values(parts).reduce((a,p)=>a+p.index.length/3,0);assert.ok(faces>25000&&faces<=46000,`${faces} triangles`);
   const {lo,hi}=extent(H);assert.ok(Math.max(-lo[0],-lo[2],hi[0],hi[2])<10.45&&hi[1]>12&&hi[1]<14,`${lo} ${hi}`);
   assert.ok(lo[1]<0&&spec.sunk&&spec.origin,'its foot stands in the ground, and the game leaves it there');
   const cloth=CLOTH.ironmine.map(()=>0);
@@ -48,6 +49,16 @@ test('the iron mine keeps to its plot and its budget, with a banner and a shade 
 test('its four materials are in the shared set and all in use; the ore is a metal, the rest is stone and dust',()=>{
   for(const name of ['ironstone','rockback','haematite','minefloor'])assert.ok(points(name).length>300,name);
   for(let i=0;i<H.n;i++)if(['ironstone','haematite'].includes(layers[H.tile[4*i+2]]))assert.equal(H.tile[4*i+3]>=2,layers[H.tile[4*i+2]]==='haematite');
+});
+test('light runs smoothly over its rock: the model brings its own normals and the game keeps them',()=>{
+  assert.ok(spec.normals&&H.normal,'normals: true in SPECS, NORMALS=8 when it is packed');
+  // where triangles of one stone meet in a point, the light on them differs little, however sharply the thinned mesh is folded there
+  const at=new Map();let near=0,all=0;
+  for(let i=0;i<H.n;i++)if(['ironstone','rockback'].includes(layers[H.tile[4*i+2]])){
+    const k=[0,1,2].map(j=>Math.round(H.at[3*i+j]*100)).join(),n=[...H.normal.subarray(3*i,3*i+3)],l=Math.hypot(...n);assert.ok(l>.9&&l<1.1);
+    if(at.has(k)){all++;if(at.get(k).reduce((a,v,j)=>a+v*n[j],0)>.8)near++;}else at.set(k,n);
+  }
+  assert.ok(all>3000&&near/all>.8,`${near} of ${all} corners`);
 });
 test('sledge, drum and pail move together, each about its own place',()=>{
   assert.deepEqual(Object.keys(parts).sort(),['cart','drum','ironmine','pail']);
@@ -77,6 +88,6 @@ test('from afar it is a light hill whose materials do not run into each other',a
     await self.onmessage({data:{type:'ironmine',index:H.index,position,normal,uv:new Float32Array(2*H.n),tile:H.tile}});
   }finally{delete globalThis.self;}
   const [mid,far]=answer.levels.map(l=>l.length/3);
-  assert.ok(mid<=20000&&mid>8000,`${mid} triangles`);assert.ok(far<=9000&&far>2500,`${far} triangles`);
+  assert.ok(mid<=20000&&mid>8000,`${mid} triangles`);assert.ok(far<=10500&&far>2500,`${far} triangles`);
   for(const l of answer.levels)for(let i=0;i<l.length;i+=3)assert.ok(H.tile[4*l[i]+2]===H.tile[4*l[i+1]+2]&&H.tile[4*l[i]+2]===H.tile[4*l[i+2]+2]);
 });
