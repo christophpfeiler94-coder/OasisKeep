@@ -10,7 +10,7 @@ A = lambda *c: np.array(c, np.float32)
 F, CX, HALF, FY, BY, SP = .28, -5.6, 3.7, 2.0, 9.15, 5.35
 A0, B0 = A(-4.75, -6.35, F + .78), A(8.15, -5.75, 9.35)                    # the trunk on the saw stage
 BASE = dict(lime_coat=(1, .97, .92), clay=(.90, .86, .82), yard_wall=(.93, .89, .84), yard_beam=(1, .98, .96), oldwood=(.95, .94, .92), palm_board=(1, .98, .94), palm_cut=(.92, .89, .85), shavings=(1, .97, .86), stone_split=(.84, .77, .69),
-    straw=(.90, .84, .76), iron_forged=(.92, .90, .88), anvil_steel=(.80, .78, .76), terracotta=(.82, .76, .72), screen=(.55, .50, .46), brass=(.66, .58, .52), log_bark=(.88, .82, .76), blue_boards=(1, 1, 1), dark=(.6, .5, .4))
+    straw=(.90, .84, .76), iron_forged=(.92, .90, .88), anvil_steel=(1, .99, .97), terracotta=(.82, .76, .72), screen=(.55, .50, .46), brass=(.66, .58, .52), log_bark=(.88, .82, .76), blue_boards=(1, 1, 1), dark=(.6, .5, .4))
 def wash(p, n, mat):
     x, y, z = p.T; out = np.ones((len(p), 3), np.float32); m = lambda *k: np.isin(mat, k)
     for k, c in BASE.items(): out[mat == k] = c
@@ -20,14 +20,15 @@ def wash(p, n, mat):
     streak = fbm(np.stack([x, y, z * .11], 1), 1.5, 2); w = .6 * fine
     def seg(a, b): ax, ay, bx, by = *a, *b; t = np.clip(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0, 1); return np.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay))
     # the ground: dust lies golden where they saw and split; feet have swept the ways clear, down to the brown earth
-    floor = m('saw_floor'); out[floor] *= A(.82, .81, .76); path = np.minimum.reduce([seg((-6.1, -9.4), (-5.9, -4.5)), seg((-5.9, -4.5), (-5.6, 1.8)), seg((-5.7, -2.6), (1.0, 1.4)), seg((1.0, 1.4), (8.2, 1.9)), seg((-5.9, -5.0), (-7.2, -5.6))])
-    lay((.80, .73, .65), floor * ease(1.25, .25, path + w) * .85); lay((.88, .83, .76), floor * ease(-.1, .55, broad) * .6); dust = np.minimum.reduce([d(3.4, -6.1) * .72, d(1.9, -1.8), d(-8.2, -5.9) * .9]); lay((1.24, 1.25, 1.24), floor * ease(2.9, 1.0, dust + w) * .9)
+    floor = m('saw_floor'); out[floor] *= A(.92, .90, .84); path = np.minimum.reduce([seg((-6.1, -9.4), (-5.9, -4.5)), seg((-5.9, -4.5), (-5.6, 1.8)), seg((-5.7, -2.6), (1.0, 1.4)), seg((1.0, 1.4), (8.2, 1.9)), seg((-5.9, -5.0), (-7.2, -5.6))])
+    lay((.80, .73, .65), floor * ease(1.25, .25, path + w) * .85); lay((.88, .83, .76), floor * ease(-.1, .55, broad) * .6); dust = np.minimum.reduce([d(3.4, -6.1) * .72, d(1.9, -1.8), d(-8.2, -5.9) * .9]); lay((1.10, 1.12, 1.12), floor * ease(2.9, 1.0, dust + w) * .9)
     lay((.62, .53, .45), floor * ease(1.0, .1, 9.4 - np.maximum(abs(x), abs(y)) + .5 * fine) * .55); lay((.62, .54, .47), floor * (y > 2.2) * (x > -2.2) * .45)
     # palm trunks: brown and damp below, silver on the back; the one on the stage and the round on the horse are fresh, those in the pile are not
     pal = m('palm_trunk'); lay((.62, .53, .45), pal * ease(1.0, .1, z + .4 * fine) * .6); lay((.86, .82, .77), pal * ease(-.05, .6, fine + .6 * broad) * .5); lay((.80, .74, .68), pal * (y > 2.2) * .5); lay((.88, .90, .92), pal * up * .5)
     ends = m('palm_cut'); old = ends * (y > 2.0) * (y < 4.5); lay((.82, .76, .69), old * (.55 + .45 * np.sin(np.floor((x + 9) / 1.38) * 2.4 + np.floor(z / 1.2) * 1.7))); lay((.70, .66, .62), ends * (y > 9)); lay((.84, .78, .70), ends * (x < -7) * ease(-.2, .4, fine) * .6)
     # sawn wood: yellow on the stage, tea-brown in the stack, each board its own
     bd = m('palm_board'); stage = bd * (y < -3) * (x > .5); lay((1.06, 1.06, 1.02), stage * .8); own = np.sin(np.floor((x - 6.15) / .6) * 2.1 + np.floor((z - .4) / .3) * 3.7); lay((.74, .66, .57), bd * (x > 5.5) * (y > 2) * (.5 + .4 * own)); lay((.80, .73, .65), bd * (x < -7) * (.4 + .5 * fine)); lay((.70, .68, .67), bd * (y > 9) * .8)
+    out[m('log_bark') * (y < -3) * (x > .5)] *= A(1.0, .80, .58)                 # the bark left on the squared trunk is fresh and brown
     # thatch: bleached where the sun lies on it, brown in the folds and under it; the crowns in the yard are this morning's
     th = m('frond_roof'); green = th * (z < 3.4) * (y < 3) * (x > 3); roof = th * (z > 4); lay((.99, 1.0, 1.0), roof * up); lay((.86, .80, .70), roof * ease(-.15, .45, broad + .5 * fine) * .75); lay((.90, .95, .78), roof * ease(.05, .5, fbm(p, .35, 3)) * .6); lay((.62, .52, .42), roof * (n[:, 2] < -.3)); lay((.80, .73, .64), roof * ease(2.4, 1.2, y + .4 * fine) * .55)
     lay((.40, 1.0, .26), green); lay((.72, .80, .62), green * ease(-.3, .4, fine) * .6)

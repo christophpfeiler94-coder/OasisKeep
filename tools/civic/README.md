@@ -73,10 +73,13 @@ Far levels: `LOOSE` in `src/building-worker.js` lets the simplifier stitch the s
 
 `woodcutter.py` builds the yard of the woodcutter, whose timber is the date palm. `trunk` lays a palm trunk between two points with its
 leaf bases standing out where `stubs` and `see` say so, `frond2` cuts a frond leaf by leaf from the picture of the thatch, `sawn` and
-`split` make boards and billets, `crust` lays clay render that has fallen off in patches. The last line but one keeps every point inside
+`split` make boards and billets, `log` a pole with worn ends, `crust` lays clay render that has fallen off in patches. The last line but one keeps every point inside
 the plot.
 
 `gen_woodcutter.py` makes its six materials: `palm_trunk` (`ACROSS` x `UP` leaf bases in one repeat, the same numbers as in
 `woodcutter.py`), `palm_cut` (one round end, does not repeat), `palm_board`, `frond_roof`, `saw_floor` and `blue_boards`. The game shows
 them redder and lighter than Blender does, so judge them in the game. `WASH=woodcutter_wash.py` weathers the yard; it can only darken, so
 what should look fresh has to be bright in the material.
+
+`SMOOTH=1` for the bake, `NORMALS=8` for the pack and `normals: true` in `SPECS` round off its curves and bevels. For a soft edge the model needs
+a narrow bevel (up to 45 degrees a step); the normals do the rest. Corners sharper than 66 degrees stay crisp.

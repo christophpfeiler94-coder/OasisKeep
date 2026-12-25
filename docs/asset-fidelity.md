@@ -482,8 +482,8 @@ the floor with the stave under their hands.
 
 The woodcutter's yard (`woodcutter`) is built by `tools/civic/woodcutter.py` on the shared materials, with six of its own from
 `tools/civic/gen_woodcutter.py`: the trunk of a date palm under its trimmed leaf bases, its sawn end with strands and no rings, sawn palm
-wood, a roof of dry fronds, a floor of chips and dust, and a door painted blue long ago. It has 29,700 triangles near, about 14,800 in the
-middle and 8,000 far; the model file is 0.9 MB (4.4 MB before) and the six layers add about 2.1 MB to the download of the shared set.
+wood, a roof of dry fronds, a floor of chips and dust, and a door painted blue long ago. It has 38,300 triangles near, about 18,400 in the
+middle and 8,000 far; the model file is 1.4 MB (4.4 MB before) and the six layers add about 2.1 MB to the download of the shared set.
 
 | Source of `tools/civic/photos/` | Origin | Licence |
 | --- | --- | --- |
@@ -495,7 +495,11 @@ a roof of fronds that stands on palm trunks, billets are split on the block and 
 yard still green. `woodcutter_wash.py` greys the old ends, bleaches the thatch and treads the paths into the baked shade sheet.
 
 The leaf bases are cut from the photograph one by one and set on a grid that closes (4 round, 6 up); `trunk` in `woodcutter.py` builds
-raised ones on the same grid where they show. `tests/woodcutter.test.mjs` checks the plot, the budget at all three distances, the pennant,
+raised ones on the same grid where they show, the near ones full and round (`boot`).
+
+Its curves and bevels are rounded off by normals of its own: `SMOOTH=1` in `tools/bake-building.py` takes the mean of the faces that meet at a
+corner, across the seams of the pattern, and the baked shade follows the same surface. `normals: true` in `SPECS` (`src/render-assets.js`) makes
+the game keep them; without it the game computes its own, which are hard at every seam. `tests/woodcutter.test.mjs` checks the plot, the budget at all three distances, the pennant,
 the materials and the raised trunk.
 
 ## The peasant's hands

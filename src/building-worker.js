@@ -21,7 +21,7 @@ self.onmessage = async ({ data: { type, index, position, normal, uv, sway, tile 
   if (loose) keepMaterialsApart(position, tile, lock);
   // Buildings of repeating tiles: keep the pattern straight rather than the soft shade
   if (tile) { uv = new Float32Array(lock.length * 2); for (let i = 0; i < lock.length; i++) { uv[2 * i] = tile[4 * i] / 30; uv[2 * i + 1] = tile[4 * i + 1] / 30; } }
-  const levels = [[0.48, 0.003], loose ? [0.27, type === 'woodcutter' ? 0.008 : 0.0045] : [0.18, 0.008]].map(([ratio, error]) => {
+  const levels = [[0.48, 0.003], type === 'woodcutter' ? [0.21, 0.01] : loose ? [0.27, 0.0045] : [0.18, 0.008]].map(([ratio, error]) => {
     const target = Math.max(1200, Math.round(index.length / 3 * ratio)) * 3;
     const [out] = S.simplifyWithAttributes(index, position, 3, uv, 2, [1, 1], lock, target, error, loose ? ['Permissive', 'PreserveFolds', 'Prune'] : ['PreserveFolds']);
     return out.length < index.length * 0.9 ? out : null;

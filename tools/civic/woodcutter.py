@@ -14,7 +14,15 @@ def cut_end(mb, ring, want, turn=None):
     """A sawn end: the disc of palm_cut laid over any outline."""
     c = mean(ring); x = (ring[0] - c).normalized(); n = V(want).normalized(); y = n.cross(x); r = max((p - c).length for p in ring); t = U_(0, TAU) if turn is None else turn; q = [p - c for p in ring]
     mb.face_o(ring, 'palm_cut', want, [(.5 + .465 * (e.dot(x) * math.cos(t) - e.dot(y) * math.sin(t)) / r, .5 + .465 * (e.dot(x) * math.sin(t) + e.dot(y) * math.cos(t)) / r) for e in q])
-def trunk(mb, a, b_, r0, r1, cols, stubs=(0, 1), see=None, seg=None, ends=(1, 1), stand=.17, bow_=.0, up=Z_):
+def boot(mb, P, t, f, d, cols, rows, r, j, uv, fine):
+    """The foot of a cut leaf: broad where it grows out of the trunk, full in the middle, its rim worn round, the pale cut dished on top."""
+    X = (-1, -.60, 0, .60, 1) if fine else (-1, -.5, .5, 1); lean = U_(-.05, .05); k_ = [U_(.93, 1.07) for _ in X]; rim = lambda x: .80 + .20 * abs(x) ** 1.4 + lean * x; Q = lambda e, g_, h: P(t + TAU * e / cols, min(1.03, (r + g_) / rows), h); rows_ = []
+    for q in ((0, .55, 1) if fine else (0, 1)): rows_.append([(x * (.60 - .19 * q), .06 + (rim(x) - .06) * q, .012 + j * (1.28 - .34 * abs(x) ** 1.5) * (1, .85, .60)[(abs(x) > .7) + (abs(x) > .9)] ** (1 if fine else .4) * q ** .8 * k) for x, k in zip(X, k_)])
+    for q, h in (((.10, .97), (.45, .52), (1, 0)) if fine else ((1, 0),)): rows_.append([(x * (.41 - .15 * q), rim(x) + (1.17 - rim(x)) * q, rows_[-1][i][2] * h if q < .2 else rows_[2 if fine else 1][i][2] * h) for i, x in enumerate(X)])
+    n_ = P(t, f) - P(t, f, -1)
+    for i, (a, b_) in enumerate(zip(rows_, rows_[1:])):
+        for u in range(len(X) - 1): p = [a[u], a[u + 1], b_[u + 1], b_[u]]; mb.face_o([Q(*e) for e in p], 'palm_trunk', n_ + d * (.8 if i >= len(rows_) - (3 if fine else 1) - 1 else -.2), [uv(e * .94, g_ + .02) for e, g_, _ in p])
+def trunk(mb, a, b_, r0, r1, cols, stubs=(0, 1), see=None, seg=None, ends=(1, 1), stand=.17, bow_=.0, up=Z_, fine=False):
     """A palm trunk from its root a to b_, cols leaf bases round. stubs: the stretch (0..1) where they stand out of it; see(point, normal):
     which of them are worth building."""
     a, b_ = V(a), V(b_); d = b_ - a; L = d.length; d.normalize(); s = d.cross(up) if abs(d.dot(up)) < .95 else d.orthogonal(); s.normalize(); w = s.cross(d); cw = math.pi * (r0 + r1) / cols; rows = max(2, round(L / (cw * ACROSS / UP))); rh = L / rows; seg = seg or cols * 2; ph, u0, v0 = U_(0, TAU), RNG.randrange(ACROSS), RNG.randrange(UP // 2) * 2; side = s * math.cos(ph) + w * math.sin(ph)
@@ -28,9 +36,7 @@ def trunk(mb, a, b_, r0, r1, cols, stubs=(0, 1), see=None, seg=None, ends=(1, 1)
         for c in range(cols):
             m = c + .5 * ((r + v0) % 2) + .5; t = ph + TAU * m / cols; f = (r + .55) / rows
             if not stubs[0] <= f <= stubs[1] or see and not see(P(t, f), P(t, f) - P(t, f, -.5)): continue
-            j = stand * cw * U_(.8, 1.35); Q = lambda e, g_, h: P(t + TAU * e / cols, min(1.03, (r + g_) / rows), h); g1 = U_(.96, 1.06); k0, k1 = Q(-.42, 1.16, .0), Q(.42, 1.16, .0); f0, f1, t0, t1, tc = Q(-.6, .04, .012), Q(.6, .04, .012), Q(-.41, g1, j * .92), Q(.41, g1 + U_(-.05, .05), j), Q(0, .85, j * 1.32)
-            N_ = P(t, f) - P(t, f, -1); U = lambda e, g_: uv(m + e, r + g_); mb.face_o([f0, f1, t1, tc, t0], 'palm_trunk', N_, [U(-.57, .1), U(.57, .1), U(.40, 1.0), U(0, .76), U(-.40, 1.0)]); mb.face_o([t0, tc, t1, k1, k0], 'palm_trunk', d + N_ * .5, [U(-.36, 1.05), U(0, .84), U(.36, 1.05), U(.18, 1.16), U(-.18, 1.16)])
-            for p, q, k, e in ((f0, t0, k0, -1), (f1, t1, k1, 1)): mb.face_o([p, q, k], 'palm_trunk', P(t + e, f) - P(t, f), [U(e * .57, .1), U(e * .40, 1.0), U(e * .5, 1.0)])
+            boot(mb, P, t, f, d, cols, rows, r, stand * cw * U_(.8, 1.35), lambda e, g_: uv(m + e, r + g_), fine)
     return P
 def sawn(mb, a, b_, w, h, e=None, ends=True):
     """Sawn palm wood: the strands run along it and show as dots at its ends."""
@@ -39,7 +45,7 @@ def sawn(mb, a, b_, w, h, e=None, ends=True):
         for i in (len(mb.f) - 2, len(mb.f) - 1): q = [mb.v[k] for k in mb.f[i]]; c = mean(q); o = (U_(.36, .64), U_(.36, .64)); s = (q[0] - q[1]).normalized() if len(q) == 4 else (q[1] - q[0]).normalized(); z = s.cross(V(b_) - V(a)).normalized(); mb.m[i] = 'palm_cut'; mb.uv[i] = [(o[0] + (p - c).dot(s) * .22, o[1] + (p - c).dot(z) * .22) for p in q]
 def split(mb, M, L, r, a0=0.0, a1=90.0):
     """A billet split from a round, lying along x: bark outside, two torn faces."""
-    n = 3; A_ = [math.radians(a0 + (a1 - a0) * i / n) for i in range(n + 1)]; R = [[M @ V((x, r * math.cos(t), r * math.sin(t))) for t in A_] for x in (-L / 2, L / 2)]; O = [M @ V((x, 0, 0)) for x in (-L / 2, L / 2)]; o, v = U_(0, 4), RNG.randrange(3) * 2
+    n = 4 if a1 - a0 < 120 else 7; A_ = [math.radians(a0 + (a1 - a0) * i / n) for i in range(n + 1)]; R = [[M @ V((x, r * math.cos(t), r * math.sin(t))) for t in A_] for x in (-L / 2, L / 2)]; O = [M @ V((x, 0, 0)) for x in (-L / 2, L / 2)]; o, v = U_(0, 4), RNG.randrange(3) * 2
     for i in range(n): q = [R[0][i], R[0][i + 1], R[1][i + 1], R[1][i]]; mb.face_o(q, 'palm_trunk', mean(q) - mean(O), [((i / n * 1.5 + o) / ACROSS, v / UP), (((i + 1) / n * 1.5 + o) / ACROSS, v / UP), (((i + 1) / n * 1.5 + o) / ACROSS, (v + 2) / UP), ((i / n * 1.5 + o) / ACROSS, (v + 2) / UP)])
     for k, i in ((-1, 0), (1, n)): q = [O[0], R[0][i], R[1][i], O[1]]; mb.face_o(q, 'palm_board', mean(q) - mean([R[0][n - i], R[1][n - i]]), [(o, 0), (o + r, 0), (o + r, L), (o, L)])
     for k in (0, 1): q = [O[k]] + R[k]; mb.face_o(q, 'palm_cut', O[k] - O[1 - k], [(.5, .5)] + [(.5 + .45 * math.cos(t + o), .5 + .45 * math.sin(t + o)) for t in A_])
@@ -55,6 +61,10 @@ def frond2(mb, G, L=6.0, n=12, both=False, wide=1.0, rib='ash', thick=.05, bare=
             H = lambda p: .035 + dr * abs(p[0]) / x + .07 * math.sin(math.pi * min(1, abs(p[0]) / x))
             for f, up in ((1, 0), (-1, 1)) if both else ((1, 0),):
                 for q in ((a, b_, m1, m0), (m0, m1, e)): mb.face_o([G(p[0], p[1], H(p) - .012 * up) for p in q], mat, (G(0, y0, 1) - G(0, y0, 0)) * f, [uv(*p) for p in q])
+def log(mb, a, b_, r, r1=None, mat='oldwood', seg=10, bow_=.012, n=4, ease_=.22):
+    """A pole one looks at closely: rounder than pole, the edges of its ends worn off."""
+    a, b_ = V(a), V(b_); d = b_ - a; L = d.length; s = d.orthogonal().normalized(); q = d.normalized().cross(s); t = RNG.random() * TAU; r1 = r * .86 if r1 is None else r1; c = ease_ * r / L; F_ = [0, c * .35, c] + [i / n for i in range(1, n)] + [1 - c * r1 / r, 1 - c * .35 * r1 / r, 1]
+    K = [1 - ease_, 1 - ease_ * .35, 1] + [RNG.uniform(.95, 1.05) for _ in range(n - 1)] + [1, 1 - ease_ * .35, 1 - ease_]; tube(mb, [a + d * f + (s * math.cos(t) + q * math.sin(t)) * bow_ * L * .35 * math.sin(math.pi * f) for f in F_], [(r + (r1 - r) * f) * k for f, k in zip(F_, K)], mat, seg, up=s)
 # ---------------------------------------------------------------- tools
 def axe(mb, M, s=1.0, adze=False):
     """Its haft along z, foot at the origin; the bit points along x (an adze: turned across the haft)."""
@@ -68,7 +78,7 @@ def teeth(mb, M, L, w, n, t=.02, mat='iron_forged', both=False, belly=0.0):
     for k in (-1, 1):
         for i in range(n):
             a, c = X[i], X[i + 1]; p = [(a, w), (a, f(a)), ((a + c) / 2, f((a + c) / 2) - min(.16, L / n * .75)), (c, f(c)), (c, w)]
-            mb.face_o([M @ V((x, k * t, z)) for x, z in p], mat, dirv(M, (0, k, 0)))
+            e = min(.13, w * .35); mb.face_o([M @ V((x, k * t, z)) for x, z in ((a, w), (a, f(a) + e), (c, f(c) + e), (c, w))], mat, dirv(M, (0, k, 0))); mb.face_o([M @ V((x, k * t, z)) for x, z in [(a, f(a) + e)] + p[1:4] + [(c, f(c) + e)]], 'anvil_steel', dirv(M, (0, k, 0)))
 def bowsaw(mb, M, L=2.2):
     """A small frame saw: blade below, a stretcher, a cord twisted tight above."""
     teeth(mb, M, L, .16, 11)
@@ -108,20 +118,22 @@ for i, (x0, x1) in enumerate(zip(X, X[1:])):
         P = lambda x, y: V((x, y, Gz(x, y) if x not in (X[0], X[-1]) and y != Y[0] else (.03 if WAY[0] - .6 < x < WAY[1] + .6 and y == Y[0] else F - .2))); b.face_o([P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)], 'saw_floor', Z_)
 def kerb(a, b_, r):
     """A worn trunk end sunk into the edge of the yard, held by two pegs."""
-    pole(b, a, b_, r, r * .9, 'oldwood', 9, .02, 4); a, b_ = V(a), V(b_); s = (b_ - a).normalized().cross(Z_); s = s if s.dot(a + b_) > 0 else -s
+    log(b, a, b_, r, r * .9, 'oldwood', 12, .02, 4); a, b_ = V(a), V(b_); s = (b_ - a).normalized().cross(Z_); s = s if s.dot(a + b_) > 0 else -s
     for f in (.1, .9): p = a.lerp(b_, f) + s * (r + .03); tube(b, [V((p.x, p.y, -.05)), V((p.x + U_(-.05, .05), p.y + U_(-.05, .05), r + U_(.30, .46)))], [.10, .08], 'yard_beam', 6)
 for a, c, r in (((-4.55, -9.38, .12), (1.3, -9.46, .14), .34), ((9.42, -9.44, .13), (1.6, -9.40, .13), .37), ((-9.5, -9.42, .1), (-7.45, -9.42, .1), .33), ((9.55, -9.0, .12), (9.52, -3.4, .12), .35), ((9.6, 2.5, .1), (9.55, -3.1, .12), .32), ((-9.6, 1.4, .1), (-9.55, -3.9, .1), .31), ((-9.55, -9.0, .1), (-9.6, -4.2, .1), .34)): kerb(a, c, r)
 
 # ================================================================ the store: a room under a vault of mud brick, its front limewashed and drawn up like a sail
 CX, A_, SP, FY, BY = -5.6, 3.7, 5.35, 2.0, 9.15; b = part('Walls')
-def outline(a, sp, k, legs=4, n=8, foot=0.0): q = arch_pts(a, sp, n, k); return [(a, foot + (sp - foot) * i / legs) for i in range(legs)] + q + [(-a, sp - (sp - foot) * (i + 1) / legs) for i in range(legs)]
+def outline(a, sp, k, legs=4, n=12, foot=0.0): q = arch_pts(a, sp, n, k); return [(a, foot + (sp - foot) * i / legs) for i in range(legs)] + q + [(-a, sp - (sp - foot) * (i + 1) / legs) for i in range(legs)]
 def gable(mb, M, a, sp, k, ai, si, ki, t, deep, mat, rows=3, foot=0.0, back=1.3):
     """A wall under an arch, with an arched recess in it; its face a little uneven, as a hand leaves it."""
     O, I_ = outline(a, sp, k, foot=foot), outline(ai, si, ki, foot=foot); n = len(O); S = lambda j, r: (O[j][0] + (I_[j][0] - O[j][0]) * r / rows, O[j][1] + (I_[j][1] - O[j][1]) * r / rows)
     def P(p, y, soft=1): return M @ V((p[0], y - (.09 * nz((p[0] * 1.3, 3.1, p[1] * 1.3), .45) * soft if y == 0 else 0), p[1]))
+    g_ = .11; ins = [(p[0] * (1 - g_ / a), p[1] - (g_ if abs(p[0]) < .01 else 0)) for p in O]; S = lambda j, r: (ins[j][0] + (I_[j][0] - ins[j][0]) * r / rows, ins[j][1] + (I_[j][1] - ins[j][1]) * r / rows)     # its corners rounded by hand and weather
     for j in range(n - 1):
+        for (p, y0), (q, y1) in (((ins, 0), (O, g_ * .35)), ((O, g_ * .35), (O, g_ * 1.2))): e_ = lambda k, p, y: P((p[k][0] * (1 - .32 * g_ / a) if y == g_ * .35 else p[k][0], p[k][1]), y); mb.face_o([e_(j, p, y0), e_(j + 1, p, y0), e_(j + 1, q, y1), e_(j, q, y1)], mat, dirv(M, (O[j][0] + O[j + 1][0], -a, max(0, O[j][1] - sp))))
         for r in range(rows): mb.face_o([P(S(j, r), 0), P(S(j + 1, r), 0), P(S(j + 1, r + 1), 0), P(S(j, r + 1), 0)], mat, dirv(M, (0, -1, 0)))
-        p, q = O[j], O[j + 1]; m = V((p[0] + q[0], 0, p[1] + q[1] - sp * 1.2)); mb.face_o([P(p, 0), P(q, 0), P(q, t), P(p, t)], mat, dirv(M, m if p[1] > sp - .01 or q[1] > sp - .01 else (p[0], 0, 0)))
+        p, q = O[j], O[j + 1]; m = V((p[0] + q[0], 0, p[1] + q[1] - sp * 1.2)); mb.face_o([P(p, g_ * 1.2), P(q, g_ * 1.2), P(q, t), P(p, t)], mat, dirv(M, m if p[1] > sp - .01 or q[1] > sp - .01 else (p[0], 0, 0)))
         p, q = I_[j], I_[j + 1]; m = V((-p[0] - q[0], 0, 2 * si - p[1] - q[1] if p[1] > si - .01 else 0)); mb.face_o([P(p, 0), P(q, 0), P(q, deep), P(p, deep)], mat, dirv(M, m))
         if O[j][1] > sp - .4 and back: p, q = O[j], O[j + 1]; e = lambda p: (p[0] * (1 - back / a / 1.6), p[1] - back); mb.face_o([P(p, t), P(q, t), P(e(q), t), P(e(p), t)], mat, dirv(M, (0, 1, 0)))
     return O, I_
@@ -134,24 +146,28 @@ def coping(M, O, sp, y0, y1, h=.24, step=.40, out=.0):
     for i in range(n):
         s = (i + .5) / n * L[-1]; j = next(k for k in range(len(L) - 1) if L[k + 1] >= s); f = (s - L[j]) / (L[j + 1] - L[j]); p = (Q[j][0] + (Q[j + 1][0] - Q[j][0]) * f, Q[j][1] + (Q[j + 1][1] - Q[j][1]) * f); a = math.atan2(Q[j + 1][1] - Q[j][1], Q[j + 1][0] - Q[j][0]); u = V((math.cos(a), 0, math.sin(a))); v = V((-math.sin(a), 0, math.cos(a))); v = v if v.z > 0 or v.x * p[0] > 0 else -v
         c = V((p[0], 0, p[1])) + v * out; w = step * .455; j0, j1, k = U_(-.05, .05), U_(-.05, .05), U_(-.02, .04); e = [c - u * w, c + u * w, c + u * w + v * (h + k), c - u * w + v * (h + k)]; fr, bk = [M @ (q + V((0, y0 + j0, 0))) for q in e], [M @ (q + V((0, y1 + j1, 0))) for q in e]; o = (U_(0, 4), U_(0, 4))
-        b.face_o(fr, 'yard_wall', dirv(M, (0, -1, 0)), shift([(0, 0), (.36, 0), (.36, .24), (0, .24)], *o)); b.face_o(bk, 'yard_wall', dirv(M, (0, 1, 0)), shift([(0, 0), (.36, 0), (.36, .24), (0, .24)], *o))
+        g_ = .045; cc = mean(e); ins = [M @ (q + (cc - q).normalized() * g_ * 1.4 + V((0, y0 + j0 - g_, 0))) for q in e]; bu = [(0, 0), (.36, 0), (.36, .24), (0, .24)]
+        b.face_o(ins, 'yard_wall', dirv(M, (0, -1, 0)), shift([(.04, .04), (.32, .04), (.32, .20), (.04, .20)], *o)); b.face_o(bk, 'yard_wall', dirv(M, (0, 1, 0)), shift(bu, *o))
+        for x, y, w_ in ((0, 1, -v), (1, 2, u), (2, 3, v), (3, 0, -u)): b.face_o([fr[x], fr[y], ins[y], ins[x]], 'yard_wall', dirv(M, w_ + V((0, -1, 0))), shift([bu[x], bu[y], bu[y], bu[x]], *o))
         for x, y, w_ in ((2, 3, v), (1, 2, u), (0, 3, -u)): b.face_o([fr[x], fr[y], bk[y], bk[x]], 'yard_wall', dirv(M, w_), shift([(0, 0), (.36, 0), (.36, .8), (0, .8)], *o))
 coping(M, O, SP + .2, -.14, .84); coping(N, outline(A_, SP, 1.14), SP, -.08, .3, .2, .42, -.03); voussoirs(b, M @ T(0, -.02, 0), DW, DH, .42, .12, 'yard_wall', 7, 1.16, DH - .9); voussoirs(b, N @ T(0, -.02, 0), 1.05, 3.3, .36, .10, 'yard_wall', 6, 1.16, 2.4)
-b = part('Vault'); AV = arch_pts(A_ - .16, SP - .1, 8, 1.12); LV = cumlen(AV); V0, V1 = FY + .55, BY - .22
+b = part('Vault'); AV = arch_pts(A_ - .16, SP - .1, 12, 1.12); LV = cumlen(AV); V0, V1 = FY + .55, BY - .22
 def vault(u, y, h):
     j = next((k for k in range(len(LV) - 1) if LV[k + 1] >= u - 1e-6), len(LV) - 2); f = (u - LV[j]) / (LV[j + 1] - LV[j]); p, q = AV[j], AV[j + 1]; t = (V((q[0] - p[0], 0, q[1] - p[1]))).normalized(); n = V((t.z, 0, -t.x)); x, z = p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f; s = .05 * nz((x, y, z), .35); return V((CX + x, y, z)) + n * (h + s)
 YV = ruler(V0, V1, 0, 0, 1.7)
 for j in range(len(LV) - 1):
     for y0, y1 in zip(YV, YV[1:]): u0, u1 = LV[j], LV[j + 1]; b.face_o([vault(u0, y0, 0), vault(u1, y0, 0), vault(u1, y1, 0), vault(u0, y1, 0)], 'yard_wall', vault((u0 + u1) / 2, y0, 1) - vault((u0 + u1) / 2, y0, 0), [(y0, u0), (y0, u1), (y1, u1), (y1, u0)])
 crust(b, vault, 0, LV[-1], V0, V1, 'clay', 3.0, .12, .74, .30)
-b = part('Door'); door(b, M @ T(0, .42, F - .1), 2.0, DH - .35, 1, 0, .26, 'blue_boards', .2); Q = [p for p in arch_pts(DW, DH, 6, 1.16)]; zt = DH + .12; Q = [(x, max(z, zt)) for x, z in Q]; b.face_o([M @ V((x, .47, z)) for x, z in Q], 'screen', (0, -1, 0), [(.5 + x * .30, .12 + (z - zt) * .42) for x, z in Q])
+b = part('Door'); door(b, M @ T(0, .42, F - .1), 2.0, DH - .35, 1, 0, .26, 'blue_boards', .2); Q = [p for p in arch_pts(DW, DH, 9, 1.16)]; zt = DH + .12; Q = [(x, max(z, zt)) for x, z in Q]; b.face_o([M @ V((x, .47, z)) for x, z in Q], 'screen', (0, -1, 0), [(.5 + x * .30, .12 + (z - zt) * .42) for x, z in Q])
 door(b, N @ T(0, .34, .1), 1.55, 3.15, 1, 0, .2, 'blue_boards', .16); b.face_o([N @ V((x, .37, max(z, 3.4))) for x, z in arch_pts(1.05, 3.3, 5, 1.16)], 'dark', (0, 1, 0)); box(b, CX - 1.15, CX + 1.15, FY - .62, FY + .1, 0, F + .16, 'stone_split', M=I)
 for x, z in ((0, 8.15), (-.62, 7.45), (.62, 7.45), (0, 7.45), (-1.24, 6.75), (1.24, 6.75)):       # it breathes through holes a brick wide
     for K, dz in ((M, 0), (N, -.35)):
         if K is N and abs(x) > 1: continue
-        H = K @ T(x, -.09, z + dz); b.face_o([H @ V(p) for p in ((-.15, .03, 0), (.15, .03, 0), (.15, .03, .36), (0, .03, .5), (-.15, .03, .36))], 'dark', dirv(H, (0, -1, 0)))
-        for p, q in (((-.15, 0), (-.15, .36)), ((-.15, .36), (0, .5)), ((0, .5), (.15, .36)), ((.15, .36), (.15, 0)), ((.15, 0), (-.15, 0))): d = V((q[0] - p[0], 0, q[1] - p[1])).normalized(); o = V((-d.z, 0, d.x)) * .1; p, q = V((p[0], 0, p[1])), V((q[0], 0, q[1])); b.face_o([H @ (v + V((0, -.05, 0))) for v in (p, q, q + o, p + o)], 'lime_coat', dirv(H, (0, -1, 0))); b.face_o([H @ v for v in (p + V((0, -.05, 0)), q + V((0, -.05, 0)), q + V((0, .04, 0)), p + V((0, .04, 0)))], 'lime_coat', dirv(H, -o)); b.face_o([H @ v for v in (p + o + V((0, -.05, 0)), q + o + V((0, -.05, 0)), q + o + V((0, .06, 0)), p + o + V((0, .06, 0)))], 'lime_coat', dirv(H, o))
-b = part('Mast'); MX, MY, MZ = CX - A_ + .35, FY - .32, 13.6; pole(b, (MX, MY, 0), (MX + .05, MY, MZ), .15, .08, 'yard_beam', 7, .006, 4); lathe(b, [(.08, MZ - .05), (.15, MZ + .02), (.13, MZ + .14), (.05, MZ + .2), (.08, MZ + .3), (0, MZ + .46)], 'brass', 8, T(MX + .05, MY, 0))
+        H = K @ T(x, -.09, z + dz); q_ = [(.15, 0), (.15, .30)] + [(.15 - .15 * (1 - math.cos(t)) - .0, .30 + .22 * math.sin(t)) for t in (math.radians(v) for v in (28, 58))] + [(0, .53)]; q_ = q_ + [(-u, v) for u, v in q_[-2::-1]]; n = len(q_)
+        b.face_o([H @ V((u, .05, v)) for u, v in q_], 'dark', dirv(H, (0, -1, 0))); c = V((0, 0, .24)); at_ = lambda i, k, y: H @ V((q_[i % n][0] * (1 + .62 * k), y, .24 + (q_[i % n][1] - .24) * (1 + .42 * k)))
+        for i in range(n):                                            # a raised rim, rolled over with the thumb
+            for (k0, y0), (k1, y1) in (((0, .05), (0, -.03)), ((0, -.03), (.35, -.065)), ((.35, -.065), (.75, -.045)), ((.75, -.045), (1, .05))): p = [at_(i, k0, y0), at_(i + 1, k0, y0), at_(i + 1, k1, y1), at_(i, k1, y1)]; b.face_o(p, 'lime_coat', dirv(H, V((0, -1, 0))) + (mean(p) - H @ c) * ((-1 if k0 == k1 else 1) * (3 if y0 > 0 or y1 > 0 else .2)))
+b = part('Mast'); MX, MY, MZ = CX - A_ + .35, FY - .32, 13.6; pole(b, (MX, MY, 0), (MX + .05, MY, MZ), .15, .08, 'yard_beam', 10, .006, 4); lathe(b, [(.08, MZ - .05), (.15, MZ + .02), (.13, MZ + .14), (.05, MZ + .2), (.08, MZ + .3), (0, MZ + .46)], 'brass', 8, T(MX + .05, MY, 0))
 for z in (2.4, 4.9): lash(b, (MX + .02, MY, z), Z_, .18, 4, .035); tube(b, [(MX - .3, FY - .1, z), (MX + .32, FY - .1, z)], .07, 'yard_beam', 5)
 fl = part('Flag'); w_, h_, nx = 2.9, 1.5, 7                            # flies toward +x inside the plot; the game's wind moves it (src/cloth-regions.js)
 for i in range(nx):
@@ -162,7 +178,7 @@ for i in range(nx):
 WX0, WX1, WY = -1.95, 9.3, 8.3; PX = (-1.2, 3.9, 8.85); PY = 2.95; H = lambda y: 6.92 + .235 * (y - PY); b = part('Posts')
 for x in PX: trunk(b, (x, PY, 0), (x + U_(-.06, .06), PY + .04, 6.5), .46, .38, 4, stubs=(.06, .97), ends=(0, 1), stand=.15)
 for x in PX: pole(b, (x, WY - .28, 0), (x, WY - .28, H(WY) - .30), .20, .17, 'yard_beam', 7, .01, 2)
-for y, z, r in ((PY, 6.62, .21), (WY - .28, H(WY) - .16, .19)): pole(b, (WX0 - .1, y, z), (WX1 + .45, y, z + .04), r, r * .88, 'yard_beam', 8, .012, 4)
+for y, z, r in ((PY, 6.62, .21), (WY - .28, H(WY) - .16, .19)): pole(b, (WX0 - .1, y, z), (WX1 + .45, y, z + .04), r, r * .88, 'yard_beam', 10, .012, 4)
 for x in PX: [lash(b, (x + k * .02, PY + .02, 6.60), (k, .12, .75), .44, 3, .04, flat=.72, seg=10) for k in (-1, 1)]
 for x, s in ((PX[0], 1), (PX[1], -1), (PX[1], 1), (PX[2], -1)): pole(b, (x + s * .28, PY, 5.05), (x + s * 1.35, PY + .05, 6.52), .11, .10, 'yard_beam', 6, .01, 2); lash(b, (x + s * .30, PY, 5.1), (s * .6, 0, .8), .17, 3, .03)
 RX_ = [WX0 + .15 + (WX1 - WX0 + .1) * i / 8 for i in range(9)]
@@ -209,23 +225,27 @@ split(b, T(7.2, 4.6, F + 2.42) @ rotz(86) @ RX(0), 3.6, .52, 0, 180)
 
 # ================================================================ the saw stage: a trunk hauled up on crossed poles, half of it already sawn in two
 A0, B0 = V((-4.75, -6.35, F + .78)), V((8.15, -5.75, 9.35)); AX = (B0 - A0).normalized(); LT = (B0 - A0).length; at = lambda f: A0 + (B0 - A0) * f; SD = AX.cross(Z_).normalized(); UPP = SD.cross(AX); CUT = .60; b = part('Hero')
-trunk(b, at(0), at(.50), .95, .84, 6, stubs=(0, .97), seg=18, stand=.19, ends=(1, 1))
+trunk(b, at(0), at(.50), .95, .84, 6, stubs=(0, .97), seg=24, stand=.20, ends=(1, 1), fine=True)
+for i in range(22):                                                      # the brown fibre that wraps every leaf base, torn and hanging out between them
+    f, t = U_(.03, .46), U_(0, TAU); q = SD * math.cos(t) + UPP * math.sin(t); tuft(b, at(f) + q * .99, (q * .55 - Z_ * .5 + AX * U_(-.6, .3)), 4, U_(.28, .5), .9, .05, .10)
 def slab_(k, f0, f1, g_):
-    """Half of the squared trunk, on one side of the cut: k = -1 toward the street."""
-    w, h, e = .60, .62, .16; o = SD * k; pts = [(g_, -h), (w - e, -h), (w, -h + e), (w, h - e), (w - e, h), (g_, h)]; R = [[at(f) + o * (x + (sp if f == f1 else 0)) + UPP * y for x, y in pts] for f, sp in ((f0, 0), (f1, .07))]; u = U_(0, 3); L = (R[1][0] - R[0][0]).length; q = cumlen(pts + pts[:1])
-    for i in range(6): j = (i + 1) % 6; p = [R[0][i], R[0][j], R[1][j], R[1][i]]; b.face_o(p, 'palm_board', mean(p) - mean(R[0] + R[1]), [(u + q[i], 0), (u + q[i + 1], 0), (u + q[i + 1], L), (u + q[i], L)])
-    for r, w_ in ((R[0], -AX), (R[1], AX)): b.face_o(r, 'palm_cut', w_, [(.5 + .30 * (p - at(f0 if r is R[0] else f1)).dot(SD), .5 + .30 * (p - at(f0 if r is R[0] else f1)).dot(UPP)) for p in r])
-slab_(-1, .47, CUT + .01, 0); slab_(1, .47, CUT + .01, 0); slab_(-1, CUT, 1, .035); slab_(1, CUT, 1, .035)
+    """Half of the squared trunk, on one side of the cut: k = -1 toward the street. Its flats are hewn, on the corners the bark was left."""
+    w, h, e = .60, .62, .17; o = SD * k; c = .30 * e; pts = [(g_, -h), (w - e - c, -h), (w - e, -h + c * .5), (w - c * .5, -h + e), (w, -h + e + c), (w, h - e - c), (w - c * .5, h - e), (w - e, h - c * .5), (w - e - c, h), (g_, h)]; m = max(2, round((f1 - f0) * LT / .95)); u = U_(0, 3); q = cumlen(pts + pts[:1]); L = (f1 - f0) * LT; wob = lambda i, j: 0 if j in (0, m) or i in (0, 9) else .028 * nz((i * .9 + k, j * .8, f0 * 5), 1.0)
+    R = [[at(f0 + (f1 - f0) * j / m) + o * (x * (1 + wob(i, j)) + .07 * (j / m) ** 2) + UPP * y * (1 + wob(i, j)) for i, (x, y) in enumerate(pts)] for j in range(m + 1)]
+    for j in range(m):
+        for i in range(10): n = (i + 1) % 10; p = [R[j][i], R[j][n], R[j + 1][n], R[j + 1][i]]; bark = i in (2, 6); b.face_o(p, 'log_bark' if bark else 'palm_board', mean(p) - mean(R[j] + R[j + 1]), [(u + q[a_], L * j_ / m) for a_, j_ in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))])
+    for r, w_, f in ((R[0], -AX, f0), (R[-1], AX, f1)): b.face_o(r, 'palm_cut', w_, [(.5 + .30 * (p - at(f)).dot(SD), .5 + .30 * (p - at(f)).dot(UPP)) for p in r])
+slab_(-1, .47, CUT + .005, 0); slab_(1, .47, CUT + .005, 0); slab_(-1, CUT, 1, .035); slab_(1, CUT, 1, .035)
 b.face_o([at(f) + UPP * (.622) + SD * k * .012 for f, k in ((.48, -1), (CUT, -1), (CUT, 1), (.48, 1))], 'dark', UPP)      # the cord line snapped along the top, black with soot
 for f, k in ((.93, 0),): M_ = Matrix((SD, AX, UPP)).transposed().to_4x4(); M_.translation = at(f) + UPP * .52; loft(b, [[M_ @ V((x * w, y, z)) for x, y in ((-1, -.13), (1, -.13), (1, .13), (-1, .13))] for w, z in ((.03, -.3), (.12, .5))], 'yard_beam', None, 'yard_beam')
 b = part('Trestle')
 def shears(f, zc, y_, r, top):
     """Two poles crossed under the trunk at f and lashed; the trunk rests in the fork."""
     c = V((at(f).x, at(f).y, zc))
-    for k in (-1, 1): foot = V((c.x + .25 * k, c.y + k * y_, -.05)); d = (c - foot); pole(b, foot, c + d * ((top - zc) / d.z) + V((.10 * k, 0, 0)), r, r * .78, 'oldwood', 8, .012, 4)
+    for k in (-1, 1): foot = V((c.x + .25 * k, c.y + k * y_, -.05)); d = (c - foot); log(b, foot, c + d * ((top - zc) / d.z) + V((.10 * k, 0, 0)), r, r * .78, 'oldwood', 12, .012, 5)
     for k in (-1, 1): lash(b, c + V((0, 0, .02)), (0, k * .5, 1), r * 2.0, 4, .05, flat=.9, seg=11)
 shears(.865, 6.05, 2.75, .25, 9.6); shears(.375, 2.35, 1.55, .21, 5.6)
-for p, q, r in (((9.75, -6.2, 0), at(.90) + V((0, 0, -.72)), .19), ((3.9, -4.1, 0), at(.80) + V((0, .55, -.62)), .15)): pole(b, p, q, r, r * .8, 'oldwood', 7, .012, 3); lash(b, V(q) - (V(q) - V(p)).normalized() * .5, V(q) - V(p), r * 1.5, 4, .04)
+for p, q, r in (((9.75, -6.2, 0), at(.90) + V((0, 0, -.72)), .19), ((3.9, -4.1, 0), at(.80) + V((0, .55, -.62)), .15)): log(b, p, q, r, r * .8, 'oldwood', 10, .012, 4); lash(b, V(q) - (V(q) - V(p)).normalized() * .5, V(q) - V(p), r * 1.5, 4, .04)
 c = at(.865); lash(b, c, AX, .92, 4, .05, flat=.95, seg=14, up=UPP)       # and is tied down
 for s in (-1, 1): M_ = T(-4.1, -6.35 + s * 1.05, F - .05) @ rotz(3 * s); loft(b, [[M_ @ V((x, y * w, z)) for x, y in ((-.45, -.32), (.45, -.32), (.45, .32), (-.45, .32))] for w, z in ((1.25, 0), (.5, .55))], 'yard_beam', None, 'yard_beam')
 pole(b, (-5.35, -7.15, 0), (-5.45, -7.2, 1.5), .14, .12, 'yard_beam', 7); tube(b, [V((-5.4, -7.15, .9)), V((-5.0, -6.6, 1.25)), at(.055) + UPP * .98 - SD * -.35, at(.055) + UPP * 1.02, at(.06) - SD * .7 + UPP * .72, at(.06) - SD * 1.0], .055, 'rope', 5, .6)
@@ -244,8 +264,14 @@ def mound(x, y, r, h, mat='shavings', n=8):
     for i in range(4):
         for j in range(n * 2): q = [G_(i, j), G_(i, j + 1), G_(i + 1, j + 1), G_(i + 1, j)]; q = q[1:] if i == 0 else q; b.face_o([V((p.x, p.y, f(p.x, p.y))) for p in q], mat, Z_, [(p.x * 2.6, p.y * 2.6) for p in q])
 mound(3.45, -6.15, 2.1, .95); mound(1.9, -1.75, 1.1, .34, n=6)
+for i in range(64):                                                      # chips and splinters, thick where the saw and the axe work
+    cx, cy, sp_ = ((3.2, -5.6, 1.9), (2.0, -1.8, 1.3), (-7.9, -5.6, 1.1), (-3.2, -4.6, 2.2))[i % 4]; x, y = clampv(RNG.gauss(cx, sp_), -9.0, 9.0), clampv(RNG.gauss(cy, sp_ * .6), -8.9, 1.3); l, w = U_(.13, .34), U_(.05, .11); M_ = T(x, y, Gz(x, y) + .035 + (.10 if math.hypot(x - 3.45, y + 6.15) < 1.7 else 0)) @ rotz(U_(0, 360)) @ RX(U_(-14, 14)); c_ = U_(.03, .09); o = (U_(0, 3), U_(0, 3))
+    if math.hypot(x - 3.45, y + 6.15) < 1.3: continue
+    for a_, z0, z1 in ((-1, 0, c_), (0, c_, .01)): b.face_o([M_ @ V((a_ * l, -w, z0)), M_ @ V(((a_ + 1) * l, -w * .8, z1)), M_ @ V(((a_ + 1) * l, w * .8, z1)), M_ @ V((a_ * l, w, z0))], 'palm_board', Z_, shift([(0, 0), (0, l), (w * 2, l), (w * 2, 0)], *o))
+for i in range(26):                                                      # dry leaflets blown off the roof
+    x, y = U_(-1.6, 8.9), U_(-2.6, 1.6); l, w = U_(.5, 1.1), U_(.045, .075); M_ = T(x, y, Gz(x, y) + .04) @ rotz(U_(0, 360)); u, v = U_(.60, .78), U_(.35, .75); b.face_o([M_ @ V((0, -w, 0)), M_ @ V((l * .6, -w, .06)), M_ @ V((l, 0, .01)), M_ @ V((l * .6, w, .06)), M_ @ V((0, w, 0))], 'frond_roof', Z_, [(u, v), (u + .06, v - .09), (u + .10, v - .15), (u + .075, v - .08), (u + .015, v + .01)])
 b = part('Block'); KX, KY = -8.25, -5.9                                   # the chopping block is the foot of a palm, standing on its own roots
-trunk(b, (KX, KY, 0), (KX + .03, KY, 1.42), .88, .74, 5, stubs=(0, .93), seg=16, stand=.15, ends=(0, 1)); axe(b, T(KX + .16, KY - .08, 1.38) @ rotz(-28) @ RX(4) @ RY(118) @ T(-.46, 0, -2.12), 1.0)
+trunk(b, (KX, KY, 0), (KX + .03, KY, 1.42), .88, .74, 5, stubs=(0, .93), seg=20, stand=.16, ends=(0, 1), fine=True); axe(b, T(KX + .16, KY - .08, 1.38) @ rotz(-28) @ RX(4) @ RY(118) @ T(-.46, 0, -2.12), 1.0)
 for x, y, d, z, r in ((-7.1, -6.75, 20, 0, .42), (-8.0, -7.5, 100, 0, .4), (-7.15, -5.0, 65, 0, .38), (-8.85, -7.25, 150, 0, .4), (-8.7, -4.45, 10, 0, .43), (-6.55, -7.9, 130, 0, .36), (-8.35, -7.9, 60, .34, .36)): split(b, T(x, y, F + .06 + z) @ rotz(d) @ RX(U_(-20, 60)), U_(1.15, 1.45), r, 0, 92)
 b = part('Firewood')                                                     # split, stacked bark up against the fence, its ends to the yard
 for y in (-3.15, .95): [pole(b, (x, y, 0), (x + U_(-.05, .05), y, 2.75), .10, .085, 'yard_beam', 6, .01, 2) for x in (-9.0, -7.9)]
@@ -257,7 +283,7 @@ for s in (-1, 1):
     for k in (-1, 1): pole(b, M_ @ V((s * 1.15, k * 1.05, -.1)), M_ @ V((s * 1.15, -k * .62, 2.35)), .13, .11, 'yard_beam', 7, .008, 2)
     lash(b, M_ @ V((s * 1.15, 0, 1.43)), dirv(M_, (0, .4, 1)), .24, 3, .04)
 pole(b, M_ @ V((-1.35, 0, .62)), M_ @ V((1.35, 0, .62)), .09, .08, 'yard_beam', 6)
-trunk(b, M_ @ V((-2.15, .02, 2.32)), M_ @ V((2.2, .02, 2.36)), .66, .62, 5, stubs=(0, 1), see=lambda p, n: n.z > -.35, seg=14, stand=.15); twoman(b, M_ @ T(.35, 0, 2.62) @ rotz(90) @ RX(3), 4.5); M2 = M_ @ T(.35, 0, 0); b.face_o([M2 @ V(p) for p in ((-.035, -.75, 2.62), (.035, -.75, 2.62), (.035, .75, 2.62), (-.035, .75, 2.62))], 'dark', Z_)
+trunk(b, M_ @ V((-2.15, .02, 2.32)), M_ @ V((2.2, .02, 2.36)), .66, .62, 5, stubs=(0, 1), see=lambda p, n: n.z > -.35, seg=18, stand=.16, fine=True); twoman(b, M_ @ T(.35, 0, 2.62) @ rotz(90) @ RX(3), 4.5); M2 = M_ @ T(.35, 0, 0); b.face_o([M2 @ V(p) for p in ((-.035, -.75, 2.62), (.035, -.75, 2.62), (.035, .75, 2.62), (-.035, .75, 2.62))], 'dark', Z_)
 b = part('Fresh')                                                        # crowns brought in this morning, still green
 def tossed(x, y, z, d, el, sag): d = math.radians(d); a = V((math.cos(d), math.sin(d), 0)); s_ = V((-a.y, a.x, 0)); return lambda u, t, h: (lambda q: V((q.x, q.y, max(F + .05 + .02 * abs(u), q.z))))(V((x, y, z)) + a * t + s_ * u + Z_ * (h + math.sin(math.radians(el)) * t - sag * t * t - .10 * abs(u)))
 for x, y, z, d, el, L in ((8.6, .9, .35, 232, 6, 4.4), (8.9, -.4, .4, 205, 10, 4.5), (8.0, 1.2, .5, 252, 6, 4.6), (9.0, .3, .75, 218, 9, 4.7), (8.5, .8, .95, 240, 5, 4.4), (8.9, -.9, .8, 195, 12, 4.1), (8.7, .5, 1.2, 226, 8, 4.4)): frond2(b, tossed(x, y, F + z, d + U_(-6, 6), el, .055), L, 11, True, 1.05, 'frond_roof', .07, .2)

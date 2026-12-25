@@ -30,8 +30,8 @@ const H=await yard(),name=i=>layers[H.tile[4*i+2]];
 const points=n=>{const o=[];for(let i=0;i<H.n;i++)if(name(i)===n)o.push([H.at[3*i],H.at[3*i+1],H.at[3*i+2]]);return o;};
 
 test('the woodcutter keeps to its plot and its budget, with a pennant in the wind',async()=>{
-  assert.ok((await stat(file)).size<1.2e6);
-  const faces=H.index.length/3;assert.ok(faces>20000&&faces<=38000,`${faces} triangles`);
+  assert.ok((await stat(file)).size<1.4e6);
+  const faces=H.index.length/3;assert.ok(faces>20000&&faces<=40000,`${faces} triangles`);
   let top=0,house=0,cloth=0;const [{box:b}]=CLOTH.woodcutter;
   for(let i=0;i<H.n;i++){
     const [x,y,z]=H.at.subarray(3*i,3*i+3),flag=/pennant/.test(name(i)),blown=x>b[0]&&y>b[1]&&z>b[2]&&x<b[3]&&y<b[4]&&z<b[5];

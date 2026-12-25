@@ -577,7 +577,7 @@ Keep: Saw-horse, stump with axe and log stack explain the trade without a label;
   *Fix:* Give every vertex a finish number (first pass by script from colour, surface direction and cloth tag, then corrected by hand), and let surface() in building-detail.js choose wood, stone, clay, cloth or metal from it. Shared job for 36 buildings.
 - **Done · P2 · authenticity · effort M · gain 3.** The log on the saw-horse and the stacked rounds look like pale pine with bark flakes, though the worker fells date palms.  
   *Fix:* Model palm trunks: diamond pattern of old leaf bases, fibrous rope-like bark, cut ends with dark vascular dots and no growth rings. docs/asset-fidelity.md describes this end texture for the palisade already, so reuse it.
-- **P2 · performance · effort M · gain 3.** 38,892 triangles close and still 16,704 far, for an object about 60 px wide in the far view. The new model has 29,700 close, 14,800 in the middle and 8,000 far, which is half but not yet the target.  
+- **P2 · performance · effort M · gain 3.** 38,892 triangles close and still 16,704 far, for an object about 60 px wide in the far view. The new model has 38,300 close, 18,400 in the middle and 8,000 far, so only the far one is lighter.  
   *Fix:* Rebuild the frond roof as 6-8 bent cards per layer with the palm grove's leaf material; use closed, opaque roofs from the middle distance on. Target 38,892 / 9,000 / 2,000.
 - **P3 · animation · effort S · gain 3.** The saw is stuck still in the log although it is the best place to show the building at work.  
   *Fix:* Split the saw as a sliding part (0.08 tile stroke, about 0.8 strokes a second, only while staffed) with a small sawdust puff.
