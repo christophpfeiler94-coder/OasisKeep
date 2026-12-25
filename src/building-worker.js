@@ -5,7 +5,7 @@ import { MeshoptSimplifier as S } from 'https://cdn.jsdelivr.net/npm/meshoptimiz
 
 // Houses of many small tiled pieces, where nearly every edge is a seam of the pattern: seams may be stitched and what is
 // smaller than the error dropped. Their far level keeps a little more, so that lattices and glowing bars survive. Only the points where two materials meet stay apart, else one would be drawn with the other's picture.
-const LOOSE = new Set(['fletcher', 'blacksmith']);
+const LOOSE = new Set(['fletcher', 'blacksmith', 'quarry']);
 function keepMaterialsApart(position, tile, lock) {
   const first = new Map(), key = i => [0, 1, 2].map(k => Math.round(position[3 * i + k] * 4000)).join();
   const borders = new Set();
