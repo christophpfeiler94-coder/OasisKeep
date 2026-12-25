@@ -102,7 +102,7 @@ export function createCivicView(scene, ChunkInst, clock) {
     }
   }
   function fittings(b, stage, work,house) {
-    if (b.type === 'keep' && b.ark) return; // the citadel model is complete: dressing on the keep's 3x3 would stand in its courtyard
+    if (b.type === 'keep' && stage > 1) return; // the upper levels have models of their own, complete as they are
     const x = b.x + b.w / 2, z = b.y + b.h / 2, def = BUILDINGS[b.type];
     const fort = def.cat === 'castle', commerce = def.workers || def.cat === 'industry' || b.type === 'market';
     const yaw = (b.rot || 0) * TURN;
@@ -113,7 +113,7 @@ export function createCivicView(scene, ChunkInst, clock) {
       ['keep','stables','barracks','market','university','observatory','hovel','mercpost'].includes(b.type);
     if(decorated){ // the Timurids have none: their blue domed posts were not liked
       const size=b.type==='keep'?1.05:b.type==='hovel'?.64:.84;
-      const inset=b.type==='keep' && !b.ark?.22:.092;
+      const inset=b.type==='keep'?.22:.092;
       if(house!=='timurid')for(const u of [-1,1])side(house,u*(w/2-inset),0,d/2-inset*.48,0,size,size*(1+(stage-1)*.116),size);
     }
     if (stage > 1) {

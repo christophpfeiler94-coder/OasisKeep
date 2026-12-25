@@ -627,7 +627,7 @@ export function createUI(app) {
       }
     } else if (b) {
       const d = b.type === 'keep' && b.ark ? { ...BUILDINGS.keep, label: BUILDINGS.ark.label, desc: 'Your lord\'s seat, raised into the Ark Citadel. Lose it and the game is over.' } : BUILDINGS[b.type], own = b.owner === PLAYER;
-      p.appendChild(el('h3', '', `${thumb('buildings', b.type === 'keep' && b.ark ? 'ark' : b.type).replace('<img', '<img style="width:38px;height:38px"')}${b.type === 'stockpile' ? yards.title(b) : d.label} <span class="tag${own ? '' : ' enemy'}">${own ? 'Yours' : 'Enemy'}</span>`));
+      p.appendChild(el('h3', '', `${thumb('buildings', b.type !== 'keep' ? b.type : b.ark ? 'ark' : b.stage > 1 ? 'keep2' : 'keep').replace('<img', '<img style="width:38px;height:38px"')}${b.type === 'stockpile' ? yards.title(b) : d.label} <span class="tag${own ? '' : ' enemy'}">${own ? 'Yours' : 'Enemy'}</span>`));
       p.appendChild(el('p', '', d.desc || ''));
       const hp = hpRow(); p.appendChild(hp.node);
       let wl = null; if (own && d.workers) { wl = el('p'); p.appendChild(wl); }
