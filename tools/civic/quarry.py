@@ -1,10 +1,10 @@
 """The quarry (2 x 2 tiles): a hill of bedded sandstone cut down in steps. At the foot of the face a block has been trenched free on three
 sides and the quarryman drives a row of iron wedges into it; beside him a treadwheel crane, its jib stayed to the rock, swings the last one
 onto a sledge. In front the mason's awning with a merlon on the banker, a column base half carved, dressed blocks roped for the road.
-Rock: bedrock.py. Weather: quarry_wash.py. Materials: gen_quarry.py. Moving parts (wheel, load, falls): src/hoist.js.
+Rock: sandrock.py. Weather: quarry_wash.py. Materials: gen_quarry.py. Moving parts (wheel, load, falls): src/hoist.js.
 Units: 10 = 1 tile, front = -Y."""
 from craft import *
-import numpy as np, bedrock
+import numpy as np, sandrock
 for n, t, r in (('rock_bed', 9, .92), ('rock_crust', 7, .95), ('rock_cut', 9.6, .92), ('quarry_floor', 6.5, .95)): TILE[n] = t; MAT[n] = g['make_mat'](n, dict(tex=n, rough=r))
 F = .45                                                                # the floor of the quarry
 # ------------------------------------------------------------------ the hill, and what has been taken out of it
@@ -13,21 +13,21 @@ TOPS = np.array([(-6.6, 7.4, 13.4), (-3.2, 7.4, 12.0), (1.5, 8.0, 9.0), (5, 8.8,
 def height(x, y):
     """How high the hill stood: a hook in plan, its back along the rear edge, its arm down the left side."""
     w = [1 / ((x - a) ** 2 + (y - b_) ** 2 + 1.2) ** 1.6 for a, b_, _ in TOPS]; h = sum(q * c for q, (_, _, c) in zip(w, TOPS)) / sum(w); near = np.minimum.reduce
-    x, y = x + .8 * bedrock.fbm(x, y, 0 * x, .22, 31, 2), y + .8 * bedrock.fbm(x, y, 0 * x + 5, .22, 32, 2); round_ = lambda ax, ay, r: np.where((ax < r) & (ay < r), r - np.hypot(r - ax, r - ay), np.minimum(ax, ay))
+    x, y = x + .8 * sandrock.fbm(x, y, 0 * x, .22, 31, 2), y + .8 * sandrock.fbm(x, y, 0 * x + 5, .22, 32, 2); round_ = lambda ax, ay, r: np.where((ax < r) & (ay < r), r - np.hypot(r - ax, r - ay), np.minimum(ax, ay))
     back = near([y - 1.0, round_(9.35 - y, x + 9.35, 3.6), round_(9.35 - y, 9.4 - x, 4.6)]); arm = near([-4.4 - x, round_(x + 9.35, y + 3.7, 2.2), round_(9.35 - y, x + 9.35, 3.6)]); e = np.maximum(back, arm); return np.minimum(h, np.where(e > 0, 14 * e, 4 * e) + .3)
 CUTS = [(-5.5, 2.4, -20, 2.2, F), (2.3, 20, -20, 1.2, F), (-6.0, -5.4, -.6, 1.5, 2.0),                                                                # the floor
         (-4.8, .5, -20, 4.2, 3.4), (.4, 2.4, -20, 3.75, 3.4), (-5.2, -4.6, -20, 3.2, 3.4), (2.3, 20, -20, 6.6, 2.35), (4.4, 7.3, -20, 7.0, 2.9),        # the first bench, the crane's stand
         (-6.3, -3.6, -.9, 5.75, 6.2), (-3.7, .2, -.9, 6.2, 5.75), (.1, 2.6, -.9, 5.5, 6.2), (-6.7, -6.2, .6, 4.2, 7.1), (-2.6, -.6, 3, 6.6, 8.9),         # the second
         (-4.05, -3.7, 1.5, 4.1, .9), (-.35, 0, 1.5, 4.1, .9), (-4.05, 0, 3.75, 4.1, 1.5),                                                           # the trenches round the block in hand
         (-5.85, -5.6, .4, 5.9, 5.75), (-4.4, -4.15, 4.4, 6.0, 5.7), (-1.9, -1.65, 4.3, 6.3, 5.25), (-4.2, -1.8, 5.3, 5.55, 5.3)]                         # and round the next ones, just begun
-axes, G_, hill = bedrock.hill(height, BEDS, (-10.4, 10.4, -4.6, 10.4, -.9, 13.2), back=[0, 0, .1, .15, .5, .5, .55, .85, .85, .9, 1.0, 1.05]); hill = np.maximum(hill, np.maximum(np.maximum(abs(G_[0]), G_[1]) - 9.85, -.6 - G_[2])); air = np.full(hill.shape, 9, np.float32)
-for i, c in enumerate(CUTS): air = np.minimum(air, bedrock.cut(G_, (*c, 30), seed=20 + i))
-p, q = bedrock.thin(*bedrock.whole(*bedrock.skin(axes, np.maximum(hill, -air))), 13000); P = p[q]; mid = P.mean(1); n_ = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); n_ /= np.linalg.norm(n_, axis=1)[:, None] + 1e-9
-worked = -bedrock.probe(axes, air, mid) > bedrock.probe(axes, hill, mid) - .02; b = part('Rock')
+axes, G_, hill = sandrock.hill(height, BEDS, (-10.4, 10.4, -4.6, 10.4, -.9, 13.2), back=[0, 0, .1, .15, .5, .5, .55, .85, .85, .9, 1.0, 1.05]); hill = np.maximum(hill, np.maximum(np.maximum(abs(G_[0]), G_[1]) - 9.85, -.6 - G_[2])); air = np.full(hill.shape, 9, np.float32)
+for i, c in enumerate(CUTS): air = np.minimum(air, sandrock.cut(G_, (*c, 30), seed=20 + i))
+p, q = sandrock.thin(*sandrock.whole(*sandrock.skin(axes, np.maximum(hill, -air))), 13000); P = p[q]; mid = P.mean(1); n_ = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); n_ /= np.linalg.norm(n_, axis=1)[:, None] + 1e-9
+worked = -sandrock.probe(axes, air, mid) > sandrock.probe(axes, hill, mid) - .02; b = part('Rock')
 for t, w, n in zip(P, worked, n_): b.face([V(v) for v in t], ('quarry_floor' if n[2] > .6 else 'rock_cut') if w else 'rock_crust' if n[2] > .6 else 'rock_bed')
 def on(x, y):
     """Where a thing set down at x, y comes to lie."""
-    z = np.arange(13, -.5, -.05); f = np.maximum(bedrock.probe(axes, hill, np.stack([0 * z + x, 0 * z + y, z], 1)), -bedrock.probe(axes, air, np.stack([0 * z + x, 0 * z + y, z], 1))); k = np.flatnonzero(f < 0); return max(float(z[k[0]]) + .02 if len(k) and y > -4.4 else -9, floor(x, y))
+    z = np.arange(13, -.5, -.05); f = np.maximum(sandrock.probe(axes, hill, np.stack([0 * z + x, 0 * z + y, z], 1)), -sandrock.probe(axes, air, np.stack([0 * z + x, 0 * z + y, z], 1))); k = np.flatnonzero(f < 0); return max(float(z[k[0]]) + .02 if len(k) and y > -4.4 else -9, floor(x, y))
 # ------------------------------------------------------------------ the floor: trodden chips, running out into the desert without a kerb
 def floor(x, y):
     e = min(x + 9.7 + .5 * nz((y, 1, 0), .5), 9.75 - x + .5 * nz((y, 5, 0), .5), y + 9.65 + .6 * nz((x, 9, 0), .45), 9 + 0 * y); return -.12 + (F + .12) * ease(-.2, 1.7, e) + .07 * nz((x, y, 2), .55) * ease(.5, 1.5, e)

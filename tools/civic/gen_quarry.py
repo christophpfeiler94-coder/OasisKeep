@@ -15,7 +15,7 @@ def noise(cells, seed):
     """Smooth noise that repeats, cells = how many lumps lie across (u, v)."""
     g = np.random.default_rng(seed).standard_normal((cells[1], cells[0])).astype(np.float32); g = np.tile(g, (3, 3)); b = cv2.resize(g, (3 * N, 3 * N), interpolation=cv2.INTER_CUBIC); return b[N:2 * N, N:2 * N]
 # ---- the rock in the hill: beds with cracks across them; ledges catch dust, the undersides stay dark
-a, h = even(load('cliffside'), 150, .75), height('cliffside'); h = norm(h - .75 * blur(h, 120)); fine = fromlight(a, .8, 9)
+a, h = even(load('cliffbeds'), 150, .75), height('cliffbeds'); h = norm(h - .75 * blur(h, 120)); fine = fromlight(a, .8, 9)
 c = stain(even(a, 60, .35), col(.40, .265, .19), col(.70, .505, .375), col(.90, .71, .555), .30); beds = noise((2, 14), 5) * .5 + noise((3, 40), 6) * .3
 c = c * (1 + .07 * beds)[..., None]; up = np.roll(h, 3, 0) - np.roll(h, -3, 0); ledge = step(.02, .12, up); c = c * (1 - .28 * ledge)[..., None] + col(.90, .72, .56) * .28 * ledge[..., None]
 save('rock_bed', c, .78 * h + .22 * fine, 9, np.clip(.93 - .10 * step(.5, .9, h), .8, .96).astype(np.float32), .42, 7)

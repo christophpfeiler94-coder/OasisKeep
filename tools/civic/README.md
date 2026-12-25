@@ -70,7 +70,7 @@ through the shavings.
 ## The quarry
 
 `quarry.py` builds a sandstone hill cut open in steps, with a crane that is worked by a treadwheel. The hill is not put together from
-blocks. `bedrock.py` describes it as one solid: `hill` lays beds of different hardness over a height, `joints` cracks them, `cut` takes
+blocks. `sandrock.py` describes it as one solid: `hill` lays beds of different hardness over a height, `joints` cracks them, `cut` takes
 out what the quarrymen have taken, and `skin` puts a surface round what is left, `whole` keeps the one piece that stands and `thin` brings
 it to a budget of triangles. `on(x, y)` and `floor(x, y)` say how high the rock and the yard lie, so everything else stands on them.
 

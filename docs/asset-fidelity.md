@@ -487,7 +487,7 @@ bedded sandstone, its weathered crust, a face fresh from the pick, and a floor o
 
 | Source of `tools/civic/photos/` | Origin | Licence |
 | --- | --- | --- |
-| `cliffside` | Poly Haven `cliff_side`, James Ray Cock, Dario Barresi and Jenelle van Heerden | CC0 |
+| `cliffbeds` | Poly Haven `cliff_side`, James Ray Cock, Dario Barresi and Jenelle van Heerden | CC0 |
 | `sandcrust` | Poly Haven `sandstone_cracks`, Rob Tuytel | CC0 |
 | `limegravel` | Poly Haven `stadium_limestone_gravel_floor`, Dimitrios Savva | CC0 |
 | `stonechips` | Poly Haven `concrete_debris`, Amal Kumar | CC0 |
