@@ -6,13 +6,15 @@ export const VIEWS=[
   {eye:[1.6,1.6,3.3],look:[.3,1.2,-1.2],fov:36,focus:3.2},
   {eye:[-6.4,1.35,5.2],look:[-.2,1.5,-.4],fov:36,focus:6.6},
   {eye:[.2,1.5,1.6],look:[.55,1.1,-1.3],fov:42,focus:2.3}];
-let lab,mode='photo',at=0,moved=performance.now(),busy=false,drag=null;
+let lab,mode='photo',at=0,moved=performance.now(),busy=false,drag=null,ease=1;
 const orbit=v=>{const d=v.eye.map((x,i)=>x-v.look[i]),r=Math.hypot(...d);return {target:[...v.look],dist:r,yaw:Math.atan2(d[0],d[2]),pitch:Math.asin(d[1]/r),fov:v.fov,eye:null};};
 const touch=()=>{moved=performance.now();};
 function go(i){at=i;const v=VIEWS[i];Object.assign(lab.cam,orbit(v));lab.focus=v.focus;touch();}
-function size(){const r=stage.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2),cap=mode==='photo'?1920:1280,w=Math.min(cap,Math.round(r.width*d/16)*16);lab.resize(w,Math.round(w*9/16/8)*8);}
+function size(){const r=stage.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2),cap=mode==='photo'?1920:1280,w=Math.round(Math.min(cap,r.width*d)*ease/16)*16;lab.resize(w,Math.round(w*9/16/8)*8);}
 function setMode(m){mode=m;for(const k of ['photo','live','old'])$('m-'+k).setAttribute('aria-pressed',k===m);for(const k of ['old','cut','tl','tr'])$(k).hidden=m!=='old';if(m==='old'){go(0);Object.assign(lab.sun,VIEWS[0].sun);lab.light();sync();}size();touch();}
 function sync(){for(const k of ['height','azimuth'])$(k).value=lab.sun[k];for(const k of ['heat','exposure','aperture'])$(k).value=lab[k];}
+// a computer that can't keep up gets a smaller live picture, never a jerky one
+let slow=0;function relax(rate){slow=rate<24?slow+1:0;if(slow>2&&ease>.55){ease*=.8;slow=0;size();}}
 let frames=0,mark=performance.now();
 async function loop(){
   for(;;){
@@ -20,7 +22,7 @@ async function loop(){
     const t=performance.now(),still=t-moved>450&&mode!=='live',full=still&&lab.spp>=700;
     if(!still){lab.time=t/1000;lab.live();await lab.idle();}
     else if(!full){lab.photo();await lab.idle();lab.pace(performance.now()-t);}
-    frames++;const now=performance.now();if(now-mark>500){$('say').textContent=still?(full?'Photo finished':'Photo: '+lab.spp+' of 700 light samples'):Math.round(frames*1000/(now-mark))+' pictures a second';frames=0;mark=now;}
+    frames++;const now=performance.now();if(now-mark>500){$('say').textContent=still?(full?'Photo finished':'Photo: '+lab.spp+' of 700 light samples'):Math.round(frames*1000/(now-mark))+' pictures a second';if(!still&&lab.rounds>40)relax(frames*1000/(now-mark));frames=0;mark=now;}
     await new Promise(r=>requestAnimationFrame(r));
   }}
 try{
@@ -31,7 +33,7 @@ try{
   for(const k of ['photo','live','old'])$('m-'+k).onclick=()=>setMode(k);
   $('look').onclick=()=>{if(mode==='old')setMode('photo');go((at+1)%VIEWS.length);sync();};
   for(const k of ['height','azimuth'])$(k).oninput=e=>{lab.sun[k]=+e.target.value;lab.light();touch();};
-  for(const k of ['heat','exposure','aperture'])$(k).oninput=e=>{lab[k]=+e.target.value;if(k!=='exposure')touch();};
+  for(const k of ['heat','exposure','aperture'])$(k).oninput=e=>{lab[k]=+e.target.value;if(k!=='exposure')touch();else if(lab.spp>=700)lab.spp=699;};
   for(const k of ['bounce','air','materials','wear','camera'])$(k).onchange=e=>{lab.on[k]=e.target.checked;touch();};
   stage.addEventListener('pointerdown',e=>{if(e.target.id==='cut'){drag={cut:1};}else if(mode==='old')return;else drag={x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey};stage.setPointerCapture(e.pointerId);});
   stage.addEventListener('pointermove',e=>{if(!drag)return;const r=stage.getBoundingClientRect();if(drag.cut){stage.style.setProperty('--cut',Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100))+'%');return;}
