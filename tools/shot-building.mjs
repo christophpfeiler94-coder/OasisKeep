@@ -11,6 +11,7 @@ try{
   page.setDefaultTimeout(240000);
   page.on('console',e=>{if(e.type()==='warning')console.log('warn:',e.text().slice(0,200));});
   await page.evaluate(async t=>{window.assets=await import('./src/render-assets.js');for(const k of t)assets.wantModel(k);},types);
+  const kind=t=>/^hovel[23]$/.test(t)?'hovel':t; // the finer homes: hovel2, hovel3
   await page.waitForFunction(t=>assets.modelsReady()&&t.every(k=>assets.getModel(k)),types);
   if(types.includes('goatfarm'))await page.waitForFunction(()=>['nanny','billy'].every(k=>{assets.wantUnit(k);return assets.getUnitModel(k);}));
   await page.evaluate(async()=>{
@@ -23,12 +24,12 @@ try{
     window.shot=(x,z,d,yaw,pitch)=>{Object.assign(R.cam,{x,y:z,dist:d,yaw,pitch});R.frame(s,.04,.05);R.frame(s,.04,.05);};
   });
   for(const t of types){
-    const at=await page.evaluate(async([t,near,stock,grow])=>{const s=app.state;s.buildings.clear();s.map.occ.fill(0);s.navVersion++;s.mapVersion++;
+    const at=await page.evaluate(async([t,near,stock,grow,type])=>{const s=app.state;s.buildings.clear();s.map.occ.fill(0);s.navVersion++;s.mapVersion++;
       if(grow)for(let y=48;y<57;y++)for(let x=58;x<67;x++)s.map.terrain[y*defs.MAP_W+x]=green;
-      const b=core.placeBuilding(s,t,60,50,0,{free:true});b.raisedAt=null;b.works=1;if(stock)Object.assign(s.res,JSON.parse(stock));if(grow)(await import('./src/economy.js')).farmFields(b).forEach((f,i,a)=>{f.g=grow==='mix'?i/(a.length-1):+grow;});
+      const b=core.placeBuilding(s,type,60,50,0,{free:true});if(t!==type)b.stage=+t.at(-1);b.raisedAt=null;b.works=1;if(stock)Object.assign(s.res,JSON.parse(stock));if(grow)(await import('./src/economy.js')).farmFields(b).forEach((f,i,a)=>{f.g=grow==='mix'?i/(a.length-1):+grow;});
       if(near){core.placeBuilding(s,'barracks',55,50,0,{free:true});core.placeBuilding(s,'market',64,50,0,{free:true});core.placeBuilding(s,'watchtower',57,46,0,{free:true});core.placeBuilding(s,'hovel',61,46,0,{free:true});}
       const m=assets.getModel(t);
-      return {x:60+b.w/2,z:50+b.h/2,w:b.w,tris:m.geo?.index?.count/3,height:m.height};},[t,!!process.env.NEIGHBOURS,process.env.STOCK||'',process.env.GROW||'']);
+      return {x:60+b.w/2,z:50+b.h/2,w:b.w,tris:m.geo?.index?.count/3,height:m.height};},[t,!!process.env.NEIGHBOURS,process.env.STOCK||'',process.env.GROW||'',kind(t)]);
     console.log(t,at);
     for(const v of views){const [yaw,pitch,k]=V[v],a=[at.x-(+process.env.UP||.55)*Math.sin(yaw),at.z-(+process.env.UP||.55)*(Math.cos(yaw)),(at.w*1.5+2.2)*k,yaw,pitch];
       await page.evaluate(a=>shot(...a),a);await page.waitForTimeout(900);await page.evaluate(a=>shot(...a),a);

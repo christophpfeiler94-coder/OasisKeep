@@ -6,7 +6,7 @@
 set -e
 cd "$(dirname "$0")"
 [ -n "$SKIP_TEX" ] || { python3 ../citadel/gen_textures.py | tail -1; python3 gen_textures.py | tail -1; python3 gen_arms.py | tail -1; python3 gen_props.py | tail -1; python3 gen_yards.py | tail -1; python3 gen_forge.py | tail -1; python3 gen_fletcher.py | tail -1; node gen_domes.mjs; python3 ../citadel/gen_masonry.py | tail -1; node ../pack-layers.mjs; }
-for n in ${@:-cathedral university barracks tannery armoury camelyard chaikhana goatfarm stockpile granary blacksmith fletcher}; do
+for n in ${@:-cathedral university barracks tannery armoury camelyard chaikhana goatfarm stockpile granary blacksmith fletcher hovel hovel2 hovel3}; do
   N="$(tr '[:lower:]' '[:upper:]' <<< "${n:0:1}")${n:1}"
   python3 $n.py | grep -E "TRIS|SIZE"
   if [ $n = blacksmith ]; then # its sheet also carries soot and ash (forge_wash.py) and, in the alpha, the light of its fire (src/hearth-glow.js)
@@ -16,6 +16,12 @@ for n in ${@:-cathedral university barracks tannery armoury camelyard chaikhana 
   fi
   if [ $n = fletcher ]; then # weathered cedar, stained limewash and trodden shavings in its sheet (fletcher_wash.py)
     TILED=1 PACK=1 CELL=5 WASH=fletcher_wash.py python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n 1024 | grep BAKE
+    TILED=1 NORMALS=0 GRID=512 BITS=13,12 SHEET=game/$n/basecolor.png node ../pack-building.mjs game/$n/${n}_plain.glb ../../assets/models/$n.js 110
+    continue
+  fi
+  if [[ $n = hovel* ]]; then # the three homes of a family, weathered by homes_wash.py
+    L=${n#hovel}
+    TILED=1 PACK=1 CELL=5 LEVEL=${L:-1} WASH=homes_wash.py python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n 1024 | grep BAKE
     TILED=1 NORMALS=0 GRID=512 BITS=13,12 SHEET=game/$n/basecolor.png node ../pack-building.mjs game/$n/${n}_plain.glb ../../assets/models/$n.js 110
     continue
   fi

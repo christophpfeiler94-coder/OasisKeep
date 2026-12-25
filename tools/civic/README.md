@@ -3,7 +3,7 @@
 All are modelled in code, in the manner of the Observatory. `gen_textures.py` cuts stone, tile, friezes, doors, lattices and
 brass out of the Observatory's own trim sheet (`assets/materials/arcade*.webp`) and draws the stained glass, rose window, roof
 tiles, bookshelves and carpet. `kit.py` holds the shared pieces (arched bays, ribbed domes, parapets, friezes), `cathedral.py`
-`university.py`, `barracks.py`, `tannery.py`, `armoury.py`, `camelyard.py`, `chaikhana.py`, `goatfarm.py`, `stockpile.py`, `granary.py`, `blacksmith.py` and `fletcher.py` the buildings; `gen_arms.py` paints hides, vats and pennants, and `arms.py` with `gen_props.py` holds arms and yard gear (below): 10 units = 1 map tile, front = -Y.
+`university.py`, `barracks.py`, `tannery.py`, `armoury.py`, `camelyard.py`, `chaikhana.py`, `goatfarm.py`, `stockpile.py`, `granary.py`, `blacksmith.py`, `fletcher.py` and `hovel.py`, `hovel2.py`, `hovel3.py` the buildings; `gen_arms.py` paints hides, vats and pennants, and `arms.py` with `gen_props.py` holds arms and yard gear (below): 10 units = 1 map tile, front = -Y.
 
 `./build-game.sh [name ...]` rebuilds, bakes and packs them. `render.py out/<file>.blend front,back` makes quick
 previews. Moving parts are separate nodes: the bells (`bellL`, `bellR`) and the armillary sphere (`sphere`); their pivots are in
@@ -68,3 +68,10 @@ squares where the sun grazes it. `WASH=fletcher_wash.py` weathers the cedar, sta
 through the shavings.
 
 Far levels: `LOOSE` in `src/building-worker.js` lets the simplifier stitch the seams of the pattern but keeps two materials apart.
+
+## The homes
+
+`hovel.py`, `hovel2.py` and `hovel3.py` build one family's home on its three levels, with the front door in the same place (`DOOR` in
+`homes.py`, which also holds what they share: columns, kerbs, stairs, lattices, washing, trees). Level 1 is bare mud brick, level 2 brings
+lime, paving and cloth, level 3 tile, carved wood, a pool and a wind tower. They need no materials of their own.
+`WASH=homes_wash.py` weathers them, `LEVEL` says which. `src/homes.js` decides when a home rises or falls.

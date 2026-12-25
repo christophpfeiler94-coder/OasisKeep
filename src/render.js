@@ -1,3 +1,4 @@
+import { homeLevel, homeModel, isHome } from './homes.js';
 import { pushBars,drums,workStation,pushStation,crankTurn } from './siege-crew.js';
 import { wheelRadius,releasePoint,launchDelay } from './engines.js';
 import { enginePool,mountScale } from './render-engines.js';
@@ -565,7 +566,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   // Tripo models (loaded async). Until they arrive (or if they fail) the gray-box shapes are used.
   let mWalls = null, towerTop = TOWER_TOP, watchTop = 3.1, bastionTop = 1.5, keepTop = 1.6, arkTop = 2.2, arkH = 0, arkPosts = null, arkFlag = null; // watchtower: balcony floor; bastion: roof deck (both set from the model)
   const buildingModelsIn = () => { // heights and roof platforms of whichever building models have arrived
-    for (const t in BUILDINGS) { const m = getModel(t); if (m) BUILDING_H[t] = m.height; }
+    for (const t of [...Object.keys(BUILDINGS), 'hovel2', 'hovel3']) { const m = getModel(t); if (m) BUILDING_H[t] = m.height; }
     const tw = getModel('tower'); if (tw) towerTop = tw.platform;
     const wt = getModel('watchtower'); if (wt) watchTop = wt.platform;
     const bs = getModel('bastion'); if (bs) bastionTop = bs.platform;
@@ -917,11 +918,16 @@ export function createRenderer(canvas,forceWebGL=false) {
       }
     }
   }
+  // A finer home whose model is still on its way is drawn as the one it grew from.
+  function standIn(b,model){
+    if(b.type!==model&&!getModel('hovel'))wantModel('hovel',1);
+    return homeLevel(b)>2&&getModel('hovel2')?'hovel2':getModel('hovel')?'hovel':model;
+  }
   function syncBuildings(state) {
     let dirty = false;
     for (const b of state.buildings.values()) {
       const yard = b.cells > 1 && getYard(yardKey(b));
-      const requested = b.type === 'keep' && b.ark ? 'arkkeep' : yard ? yardKey(b) : b.type;
+      const requested = b.type === 'keep' && b.ark ? 'arkkeep' : yard ? yardKey(b) : homeModel(b);
       if(!LINEAR[b.type]&&!getModel(requested)){
         const view=eye||cam;
         const x=b.x+b.w*.5-view.x,y=b.y+b.h*.5-view.y;
@@ -929,7 +935,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         if(requested==='arkkeep')wantUnit('immortal');
         if(requested==='barracks'&&b.owner===PLAYER){wantUnit('drummer');wantUnit('crossbowman');}
       }
-      const mk = requested==='arkkeep'&&!getModel(requested)?'keep':requested;
+      const mk = getModel(requested)?requested:requested==='arkkeep'?'keep':isHome(b)?standIn(b,requested):requested;
       const old = bRecs.get(b.id);
       const damage = RAMPART(b) ? breachStage(b) : 0;
       if (old && old.damage !== damage) {
@@ -958,7 +964,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (bRecs.size !== state.buildings.size) {
       for (const [id, rec] of bRecs) if (!state.buildings.has(id)) { if (rec.mesh) scene.remove(rec.mesh); bRecs.delete(id); dirty = true; }
     }
-    if (dirty) { rebuildWalls(state); terrain.footprint.paint(bRecs); if (terrain.trails(state)) floraBuildings = -1; }
+    if (dirty) { atmosphere.relight(); rebuildWalls(state); terrain.footprint.paint(bRecs); if (terrain.trails(state)) floraBuildings = -1; }
   }
 
   // ---------- moving building parts (windmill sails, quarry wheel, bell, boat, cart, hanging sacks) ----------
@@ -1711,7 +1717,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     earshot.end(); drawFallen(state);
     if (uRecs.size !== state.units.size) for (const [id, r] of uRecs) if (r.stamp !== frameNo) uRecs.delete(id);
     for (const b of state.buildings.values()) {
-      if (b.hp < b.maxHp || b.id === selBuilding) putBar(b.x + b.w / 2, (b.ark && arkH ? arkH : BUILDING_H[b.type] || 1.2) + (b.type === 'wall' ? 1.03 : .35), b.y + b.h / 2, 0.5 + b.w * 0.3, Math.max(0, b.hp / b.maxHp), b.owner === PLAYER);
+      if (b.hp < b.maxHp || b.id === selBuilding) putBar(b.x + b.w / 2, (b.ark && arkH ? arkH : BUILDING_H[homeModel(b)] || 1.2) + (b.type === 'wall' ? 1.03 : .35), b.y + b.h / 2, 0.5 + b.w * 0.3, Math.max(0, b.hp / b.maxHp), b.owner === PLAYER);
     }
     // idle people gather around the campfire (Stronghold style): drawn from the idle pool, facing the fire
     const cf = state.campfire;
@@ -1825,7 +1831,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const facing = { x: 0, z: 0, b: null };
   function facade(state, fx, fz, tx, tz) {
     const at = (x, z) => x >= 0 && z >= 0 && x < MAP_W && z < MAP_H ? state.map.occ[(z | 0) * MAP_W + (x | 0)] : 0;
-    const id = at(tx, tz), b = id && state.buildings.get(id); if (!b || (BUILDING_H[b.type] || 1) < .45 || BUILDINGS[b.type].passable === 'all') return null;
+    const id = at(tx, tz), b = id && state.buildings.get(id); if (!b || (BUILDING_H[homeModel(b)] || 1) < .45 || BUILDINGS[b.type].passable === 'all') return null;
     const l = Math.hypot(tx - fx, tz - fz) || 1, dx = (tx - fx) / l, dz = (tz - fz) / l; let s = 0;
     while (s < Math.min(l - .3, 5) && at(tx - dx * s, tz - dz * s) === id) s += .06;
     facing.x = tx - dx * s; facing.z = tz - dz * s; facing.b = b; return facing;
@@ -1920,7 +1926,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const shown = { state: null, fx: FX, unit: id => shown.state.units.get(id), building: id => shown.state.buildings.get(id), ground: (x, y) => duneH(x, y),
     at: (x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? shown.state.buildings.get(shown.state.map.occ[(y | 0) * MAP_W + (x | 0)]) : null,
     height: (x, y) => standH(shown.state, x, y) || duneH(x, y), foot: u => unitH(shown.state, u), surface: (x, y) => surface(shown.state, x, y, weatherFx()),
-    top: b => b.ark && arkH ? arkH : BUILDING_H[b.type] || 1.2, colour: r => RES_COLOR[r] || 0xffffff, burning: id => !!bRecs.get(id)?.b.fire };
+    top: b => b.ark && arkH ? arkH : BUILDING_H[homeModel(b)] || 1.2, colour: r => RES_COLOR[r] || 0xffffff, burning: id => !!bRecs.get(id)?.b.fire };
   function handleEvents(state) {
     const evs = state.events; shown.state = state;
     for (let k = 0; k < evs.length; k++) {
@@ -1960,7 +1966,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           }
           const wall = e.target ? null : facade(state, e.from[0], e.from[1], e.to[0], e.to[1]);
           aWall[i] = wall ? wallOf(wall.b.type) === 'wood' ? 2 : 1 : 0; aWhole[i] = wall ? wall.b.id : 0;
-          if (wall) { aTo[i * 3] = wall.x; aTo[i * 3 + 2] = wall.z; aTo[i * 3 + 1] = Math.min(1.7, BUILDING_H[wall.b.type] || 1.2) * (aKind[i] ? .55 : .3 + .55 * Math.random()); }
+          if (wall) { aTo[i * 3] = wall.x; aTo[i * 3 + 2] = wall.z; aTo[i * 3 + 1] = Math.min(1.7, BUILDING_H[homeModel(wall.b)] || 1.2) * (aKind[i] ? .55 : .3 + .55 * Math.random()); }
           else if (!e.target) aTo[i * 3 + 1] = standH(state, e.to[0], e.to[1]) || duneH(e.to[0], e.to[1]);
           aBase[i * 3] = e.from[0]; aBase[i * 3 + 1] = standH(state, e.from[0], e.from[1]) || duneH(e.from[0], e.from[1]); aBase[i * 3 + 2] = e.from[1];
           if (aKind[i] && d > 0.01) { // released at the top of the swing: a moment after the shot, from above the catapult's front
@@ -2000,7 +2006,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const x = Math.floor(o.x + d.x * t), z = Math.floor(o.z + d.z * t), y = o.y + d.y * t;
       if (x < 0 || z < 0 || x >= MAP_W || z >= MAP_H) continue;
       const id = state.map.occ[z * MAP_W + x]; if (!id) continue;
-      const b = state.buildings.get(id); if (b && y <= (b.ark && arkH ? arkH : BUILDING_H[b.type] || 1.2)) return b;
+      const b = state.buildings.get(id); if (b && y <= (b.ark && arkH ? arkH : BUILDING_H[homeModel(b)] || 1.2)) return b;
     }
     return null;
   }
@@ -2259,7 +2265,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     smokeT += dt;
     if (smokeT > 0.25) { smokeT = 0;
       for (const rec of bRecs.values()) { // chimney smoke / bath steam while the building is working
-        const md = rec.mesh && getModel(rec.b.type); if (!md || !md.smoke || !md.smoke.length) continue;
+        const md = rec.mesh && getModel(rec.mk); if (!md || !md.smoke || !md.smoke.length) continue;
         const b = rec.b, def = BUILDINGS[b.type], busy = b.owner ? true : def.workers ? !!(b.worker && state.units.has(b.worker)) : true;
         if (!busy) continue;
         for (const c of md.smoke) {
@@ -2271,7 +2277,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       for (const b of state.buildings.values()) { // buildings on fire, and burning pitch (realm.js)
         if(plumes.active.has(b.id)){
           if(b.fire){
-            const height=BUILDING_H[b.type]||1;
+            const height=BUILDING_H[homeModel(b)]||1;
             for(let k=b.w>1?2:1;k--;)if(Math.random()<.8)FX.smoke(b.x+b.w*(.3+Math.random()*.4),height+.7,b.y+b.h*(.3+Math.random()*.4),true,.8+b.w*.22);
             if(Math.random()<.35)FX.embers(b.x+b.w*.5,height*.8,b.y+b.h*.5,1,b.w*.7);
           }
@@ -2280,7 +2286,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         if (b.lit && b.lit <= state.time) { FX.fire(b.x + 0.2 + Math.random() * 0.6, 0.25, b.y + 0.2 + Math.random() * 0.6); FX.fire(b.x + 0.2 + Math.random() * 0.6, 0.35, b.y + 0.2 + Math.random() * 0.6); if (Math.random() < 0.3) FX.smoke(b.x + 0.5, 0.8, b.y + 0.5, true, 0.8); }
         if (b.type === 'blacksmith' && !b.fire && !plumes.active.has(b.id + '/forge') && forging(state, b)) { const h = hearthOf(b); FX.torch(h.x, h.y, h.z); } // small flames where the fluid ones are off or far
         if (!b.fire) continue;
-        const H = BUILDING_H[b.type] || 1; for (let k = 0; k < 1 + b.w; k++) FX.fire(b.x + 0.2 + Math.random() * (b.w - 0.4), H * (0.35 + Math.random() * 0.5), b.y + 0.2 + Math.random() * (b.h - 0.4));
+        const H = BUILDING_H[homeModel(b)] || 1; for (let k = 0; k < 1 + b.w; k++) FX.fire(b.x + 0.2 + Math.random() * (b.w - 0.4), H * (0.35 + Math.random() * 0.5), b.y + 0.2 + Math.random() * (b.h - 0.4));
         FX.smoke(b.x + b.w * (0.3 + Math.random() * 0.4), H, b.y + b.h * (0.3 + Math.random() * 0.4), true, 1 + b.w * 0.2);
       }
       for (const u of state.units.values()) if (u.lt) { const r = uRecs.get(u.id); if (r) { const [x, y, z] = torchPos(u, r.f, r.x, r.h, r.y); FX.torch(x, y, z); } }
@@ -2296,7 +2302,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         if (hand && hand.anim === 'work' && Math.random() < .45) FX.work(trade, hand.x, unitH(state, hand) + (trade === 'flour' ? .5 : .1), hand.y, hand.dir);
       }
       for (const b of state.buildings.values()) if (!plumes.active.has(b.id) && b.hp < b.maxHp * 0.5 && Math.random() < 0.6) { // damaged: smoke, and fire once badly hurt
-        const x = b.x + 0.2 + Math.random() * (b.w - 0.4), y = (BUILDING_H[b.type] || 1) * (0.5 + Math.random() * 0.3), z = b.y + 0.2 + Math.random() * (b.h - 0.4);
+        const x = b.x + 0.2 + Math.random() * (b.w - 0.4), y = (BUILDING_H[homeModel(b)] || 1) * (0.5 + Math.random() * 0.3), z = b.y + 0.2 + Math.random() * (b.h - 0.4);
         FX.smoke(x, y, z, true, 0.8 + b.w * 0.15); if (b.hp < b.maxHp * 0.25) { FX.fire(x, y - 0.1, z); FX.fire(x + 0.15, y - 0.15, z - 0.1); }
       } }
     if (budgetMode !== particleMode()) applyBudget();

@@ -43,9 +43,9 @@ export function linkRoad(s,ai) {
 
 const FAVOUR = {
   1:['siegeworks','quarry','spearmaker','blacksmith'],
-  2:['woodcutter','datefarm','market','hovel'],
+  2:['woodcutter','datefarm','market'],
   3:['fletcher','spearmaker','stables','ironmine'],
-  4:['tower','keep','quarry','hovel','datefarm'],
+  4:['tower','keep','quarry','datefarm'],
   5:['observatory','university','ironmine','blacksmith','wheatfarm'],
 };
 export function steward(s,ai) {

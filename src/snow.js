@@ -1,3 +1,4 @@
+import { homeModel } from './homes.js';
 import { MAP_W as W, MAP_H as H } from './defs.js';
 import { heightGrid, elevation } from './elevation.js';
 
@@ -21,7 +22,7 @@ export function precipitationMap(data,s,heights){
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
     const i=y*W+x,b=s.buildings.get(s.map.occ[i]);
     let h=elevation(grid,x+.5,y+.5);
-    if(b)h=Math.max(h,(heights[b.ark?'ark':b.type]||0)*.81);
+    if(b)h=Math.max(h,(heights[b.ark?'ark':homeModel(b)]||0)*.81);
     data[i]=Math.round(32*Math.min(255/32,h));
   }
   return data;

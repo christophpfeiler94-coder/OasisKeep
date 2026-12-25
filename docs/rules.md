@@ -90,3 +90,19 @@ Dunes keep away from what matters. None lies within 17 tiles of a keep, or on wa
 In the map workshop **Raise** makes a dune, which the wind shapes, and **Lower** and **Level** take it away. A map you paint may put dunes anywhere outside the castle plots.
 
 A game saved before dunes had rules gets them when it is opened, laid round every building that stands. Older recordings still play on bare sand, as they were fought.
+
+## Homes that grow
+
+A Hovel grows into a House and then a Merchant's House by itself. Nobody pays for the work and there is no button for it.
+
+| Level | Needs, on top of the level before | Beds | Extra tax a month at the average rate |
+| --- | --- | --- | --- |
+| Hovel | nothing | 8 | none |
+| House | full rations, two kinds of food, fresh water (25% pressure), a Market within 12 tiles | 10 | 1.2 gold |
+| Merchant's House | bread, tea, faith, a Garden or watered Bathhouse within 10 tiles, a paved road | 12 | 3 gold |
+
+- Needs are counted at the end of each month. After two good months in a row the building work starts.
+- After three months in a row without what its present level needs, a home falls one level. The advisor warns first.
+- Bread, tea and faith reach only as many homes as the town can serve. Homes where all else is in order come first, then the finer ones, then the older ones.
+- Select a home to see what it has and what is missing. The Town ledger counts the homes of each level.
+- Rival lords follow the same rules. They build no chapels or tea houses, so their homes stop at the House.

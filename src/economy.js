@@ -1,4 +1,5 @@
 import { readySite } from './civilizations.js';
+import { HOME, homeNews, settleHomes } from './homes.js';
 import { census, commerceRate, finishMarketMonth, localProduction, recordTrade, season, spoil, stepDevelopment, taxes } from './town.js';
 import { updateWater, waterFor, housing, pavedBetween, wagonBay, heapPlace } from './water.js';
 // Economy: workers, production chains, food / tax / popularity, immigration, trade, advisor.
@@ -920,6 +921,26 @@ function foodPlan(state, n) {
   const kinds = take.filter((v) => v > 0).length;
   return { r, need, want, eat, eats, kinds, eb: eats.bread || 0, ed: eats.dates || 0, ratio: want > 0 ? eat / want : 1 };
 }
+function faithful(state, owner) { // how many people the chapels and the cathedral have room for
+  let chapels = 0, cath = 0; for (const b of state.buildings.values()) if (b.owner === owner) { if (b.type === 'chapel') chapels++; else if (b.type === 'cathedral') cath++; }
+  return { cath, served: chapels * ECO.chapelServes + cath * ECO.cathedralServes };
+}
+// What reaches the homes this month (homes.js). Asked before the meal is eaten and the tea poured.
+function provisions(state, n, plan) {
+  const { res } = state, stocked = FOODS.filter(k => plan.eats[k] > 0 || res[k] >= 1).length;
+  return { rations: n > 0 && plan.r >= 2 && plan.ratio >= 1, variety: stocked > 1,
+    bread: (res.bread || 0) / Math.max(1, plan.want * .25), tea: teaService(state, n, false).cover, faith: faithful(state, PLAYER).served / Math.max(1, n) };
+}
+// A rival's stores hold food of every kind together: what his farms, ovens and tea houses are tells the rest.
+function rivalProvisions(state, ai) {
+  const kinds = new Set(), n = Math.max(1, (ai.idle || 0) + (ai.workers || 0)); let tea = 0, bread = 0;
+  for (const b of state.buildings.values()) if (b.owner === ai.owner) {
+    if (FARMS_OF[b.type]) kinds.add(FARMS_OF[b.type]);
+    if (b.type === 'chaikhana') tea += ECO.chaikhana.serves; else if (b.type === 'bakery') bread += 60;
+  }
+  return { rations: !ai.starving && ai.res.food >= 1, variety: kinds.size > 1, bread: bread / n, tea: tea / n, faith: faithful(state, ai.owner).served / n };
+}
+const FARMS_OF = { datefarm: 'dates', goatfarm: 'cheese', fishinghut: 'fish', wheatfarm: 'bread' };
 function factors(state, n, plan) {
   const pop = state.pop, list = [];
   const r = plan.r, full = ECO.rationPop[r];
@@ -931,8 +952,7 @@ function factors(state, n, plan) {
   const city = state.eco.society;
   if (city && (city.quality >= 65 || city.health < 36)) list.push({ label: 'Living conditions', value: city.health < 36 ? -2 : 1 });
   list.push({ label: n > pop.max ? 'Housing (overcrowded)' : 'Housing', value: n > pop.max ? ECO.crowdPop : 0 });
-  let chapels = 0, cath = 0; for (const b of state.buildings.values()) if (b.owner === PLAYER) { if (b.type === 'chapel') chapels++; else if (b.type === 'cathedral') cath++; }
-  const served = chapels * ECO.chapelServes + cath * ECO.cathedralServes;
+  const { served, cath } = faithful(state, PLAYER);
   list.push({ label: 'Faith', value: served ? Math.max(1, Math.round(ECO.faithPop * Math.min(1, served / Math.max(1, n)))) : 0 });
   if (cath) list.push({ label: 'Cathedral feasts', value: ECO.cathedralPop });
   let wells = 0, baths = 0; for (const b of state.buildings.values()) if (b.owner === PLAYER) { if (b.type === 'well') wells++; else if (b.type === 'bathhouse' && b.pressure >= 15) baths++; }
@@ -979,6 +999,7 @@ function monthly(state) {
   if (PLAYER === humansOf(state)[0]) greenDesert(state); // the sand along watered canals turns green (once, however many play)
   const eco = state.eco, pop = state.pop, res = state.res, n = population(state);
   const plan = foodPlan(state, n);
+  const homes = eco.homes = settleHomes(state, PLAYER, provisions(state, n, plan));
   const report = census(state, PLAYER, plan), f = factors(state, n, plan);
   // eat
   for (const k in plan.eats) res[k] -= plan.eats[k];
@@ -996,6 +1017,9 @@ function monthly(state) {
     const go = Math.max(1, Math.ceil(n * ECO.starveShare)); for (let k = 0; k < go; k++) leaveTown(state);
     pushMsg(state, `${go} ${go === 1 ? 'person has' : 'people have'} left the town, starving. Your people need food!`, 'bad');
   }
+  for (const [text, kind] of homeNews(homes)) pushMsg(state, text, kind);
+  if (homes.fallen) { recount(state); for (let k = HOME.beds * homes.fallen; k > 0 && n - HOME.beds * homes.fallen + k > pop.max; k--) leaveTown(state); } // those who no longer find a bed move on
+  if (homes.slipping) advise(state, 'homes', `${homes.slipping === 1 ? 'A home lacks' : homes.slipping + ' homes lack'} what ${homes.slipping === 1 ? 'it was' : 'they were'} built on and will fall a level if that lasts. Select one to see what is missing.`, 'warn', 55);
   // tax
   const tax = clamp(pop.tax | 0, -2, 3);
   let gold = taxIncome(state);
@@ -1070,7 +1094,7 @@ export function stepEconomy(state, dt) {
   for (const o of H) asHuman(state, o, () => { if (!(state.pop.idle >= 0)) state.pop.idle = 0; OWN = PLAYER; staffing(state); });
   if (state.ais) for (const ai of state.ais) if (ai) {
     OWN = ai.owner; aiStaffing(state, dt);
-    if ((ai.censusAt || 0) <= state.time) { census(state, ai.owner); ai.censusAt = state.time + MONTH_SECONDS; }
+    if ((ai.censusAt || 0) <= state.time) { ai.homes = settleHomes(state, ai.owner, rivalProvisions(state, ai)); census(state, ai.owner); ai.censusAt = state.time + MONTH_SECONDS; }
   }
 
   const arriving = {};
