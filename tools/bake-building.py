@@ -7,6 +7,9 @@ TILED=1 keeps the materials as repeating tiles instead: each vertex carries its 
 number and roughness (third UV, tools/civic/layers.json), and the sheet holds only the soft occlusion (src/civic-materials.js).
 WASH=<file in tools/civic> multiplies the shade by that file's wash(position, normal, material): soot, ash, wet stone (the forge).
 GLOW=<samples> bakes the light its glowing materials throw into the sheet's alpha (src/building-detail.js brightens it while the fire burns).
+SMOOTH=1 (or an angle, 66) writes normals into the model that round off its curves and bevels: every corner takes the mean of the faces that
+meet there at less than that angle, the bigger ones counting more, whatever seams of the pattern run between them. Pack with NORMALS=8 and set
+`normals: true` in SPECS (src/render-assets.js), else the game computes its own, hard at every seam.
 Faces nothing can see are dropped, so they cost neither triangles nor atlas. Vegetation shares small wrapped tiles."""
 import bpy, bmesh, math, os, sys, time, random
 import numpy as np, cv2
@@ -38,6 +41,16 @@ if CELL:
                 k = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]; h = bm.faces.new([V_[a][b_] for a, b_ in k]); h.material_index = f.material_index; h[nl] = f[nl]; h.smooth = f.smooth
                 for l, (a, b_) in zip(h.loops, k): l[uvl].uv = q(U, a, b_)
     bmesh.ops.delete(bm, geom=big, context='FACES'); bm.normal_update(); bm.to_mesh(me); bm.free(); log('cut', len(big), 'big faces')
+SMOOTH = float(os.environ.get('SMOOTH', 0)); SMOOTH = 66 if SMOOTH == 1 else SMOOTH
+if SMOOTH:                                                             # worked out while the hidden faces are still there, laid on the model at the end
+    n_ = len(me.loops); vi, le = np.empty(n_, np.int32), np.empty(len(me.polygons), np.int32); me.loops.foreach_get('vertex_index', vi); me.polygons.foreach_get('loop_total', le); fi = np.repeat(np.arange(len(le)), le)
+    co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3); fn, fa = np.empty(len(le) * 3, np.float32), np.empty(len(le), np.float32); me.polygons.foreach_get('normal', fn); me.polygons.foreach_get('area', fa); fn = fn.reshape(-1, 3)
+    first = np.repeat(np.cumsum(le) - le, le); k_ = np.arange(n_) - first; p0, p1, p2 = co[vi[first + (k_ - 1) % le[fi]]], co[vi], co[vi[first + (k_ + 1) % le[fi]]]; e0, e1 = p0 - p1, p2 - p1
+    wide = np.arccos(np.clip((e0 * e1).sum(1) / np.maximum(1e-9, np.linalg.norm(e0, axis=1) * np.linalg.norm(e1, axis=1)), -1, 1)); w_ = wide * fa[fi]; N_ = fn[fi].copy()
+    _, at_ = np.unique(np.round(co[vi] * 400).astype(np.int32), axis=0, return_inverse=True); at_ = at_.ravel(); order = np.argsort(at_, kind='stable'); cut = np.flatnonzero(np.diff(at_[order])) + 1; lim = math.cos(math.radians(SMOOTH))
+    for g in np.split(order, cut):
+        if len(g) > 1: a = fn[fi[g]]; N_[g] = ((a @ a.T > lim) * w_[g]) @ a
+    N_ /= np.maximum(1e-9, np.linalg.norm(N_, axis=1))[:, None]; bad = ~(np.linalg.norm(N_, axis=1) > .5); N_[bad] = fn[fi[bad]]; me.attributes.new('round', 'FLOAT_VECTOR', 'CORNER').data.foreach_set('vector', N_.ravel()); log('smooth')
 bm = bmesh.new(); bm.from_mesh(me); bvh = BVHTree.FromBMesh(bm); random.seed(1)
 STEP = max(G.dimensions) / 50; dirs = []
 for i in range(180):
@@ -161,4 +174,7 @@ ids = [a.value for a in me.attributes['node'].data]; outobs = []
 for i, n in enumerate(nodes):
     o = G.copy(); o.data = me.copy(); sc.collection.objects.link(o); bm = bmesh.new(); bm.from_mesh(o.data); bm.faces.ensure_lookup_table()
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if ids[f.index] != i], context='FACES'); bm.to_mesh(o.data); bm.free(); o.data.attributes.remove(o.data.attributes['node']); outobs.append(o)
+    if SMOOTH:
+        N_ = np.empty(len(o.data.loops) * 3, np.float32); o.data.attributes['round'].data.foreach_get('vector', N_); o.data.attributes.remove(o.data.attributes['round'])
+        o.data.polygons.foreach_set('use_smooth', [True] * len(o.data.polygons)); o.data.normals_split_custom_set(N_.reshape(-1, 3).tolist())
 bpy.data.objects.remove(G); export(outobs)
