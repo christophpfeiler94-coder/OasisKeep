@@ -95,6 +95,12 @@ for f in bm.faces:
     else:
         for l in f.loops: l[dst].uv = l[dst].uv * S
 bmesh.update_edit_mesh(me); bpy.ops.object.mode_set(mode='OBJECT'); log('atlas')
+def rounded(m, off=False):
+    n = np.empty(len(m.loops) * 3, np.float32); m.attributes['round'].data.foreach_get('vector', n)
+    if off: m.attributes.remove(m.attributes['round'])
+    return n.reshape(-1, 3)
+def lay_on(m, n): m.polygons.foreach_set('use_smooth', [True] * len(m.polygons)); m.normals_split_custom_set(n.tolist())
+if SMOOTH: lay_on(me, rounded(me))                                     # the soft shade runs round the curves too
 sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.render.bake.margin = 8; sc.render.bake.use_clear = True; sc.world = sc.world or bpy.data.worlds.new('W')
 def bake(kind, res, spp, color=True, **kw):
     img = bpy.data.images.new(kind, res, res, alpha=False); sc.cycles.samples = spp
@@ -119,18 +125,18 @@ if TILED:
         import importlib.util
         co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3); me.calc_loop_triangles(); T3 = me.loop_triangles; nt_ = len(T3)
         tl, tv, tm = (np.empty(nt_ * k, np.int32) for k in (3, 3, 1)); tn = np.empty(nt_ * 3, np.float32); T3.foreach_get('loops', tl); T3.foreach_get('vertices', tv); T3.foreach_get('material_index', tm); T3.foreach_get('normal', tn)
-        au = np.empty(len(me.loops) * 2, np.float32); me.uv_layers['atlas'].data.foreach_get('uv', au); au = au.reshape(-1, 2)[tl].reshape(-1, 3, 2) * RES - .5; pv = co[tv].reshape(-1, 3, 3); tn = tn.reshape(-1, 3); own = np.full((RES, RES), -1, np.int32); pos = np.zeros((RES, RES, 3), np.float32)
+        au = np.empty(len(me.loops) * 2, np.float32); me.uv_layers['atlas'].data.foreach_get('uv', au); au = au.reshape(-1, 2)[tl].reshape(-1, 3, 2) * RES - .5; pv = co[tv].reshape(-1, 3, 3); tn = tn.reshape(-1, 3); own = np.full((RES, RES), -1, np.int32); face = np.zeros((RES, RES, 3), np.float32); rn = rounded(me)[tl].reshape(-1, 3, 3) if SMOOTH else np.repeat(tn[:, None], 3, 1); pos = np.zeros((RES, RES, 3), np.float32)
         for i in range(nt_):                                          # which triangle, and where in space, each texel shows
             q = au[i]; x0, y0 = np.maximum(0, np.floor(q.min(0)).astype(int)); x1, y1 = np.minimum(RES - 1, np.ceil(q.max(0)).astype(int)); e, g = q[1] - q[0], q[2] - q[0]; det = e[0] * g[1] - e[1] * g[0]
             if abs(det) < 1e-9: continue
             X_, Y_ = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1)); dx, dy = X_ - q[0, 0], Y_ - q[0, 1]; u = (dx * g[1] - dy * g[0]) / det; v = (dy * e[0] - dx * e[1]) / det; k = (u > -.02) & (v > -.02) & (u + v < 1.02)
-            own[Y_[k], X_[k]] = i; pos[Y_[k], X_[k]] = pv[i, 0] + u[k][:, None] * (pv[i, 1] - pv[i, 0]) + v[k][:, None] * (pv[i, 2] - pv[i, 0])
-        own, pos = own[::-1], pos[::-1]; void = (own < 0).astype(np.uint8); _, lab = cv2.distanceTransformWithLabels(void, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL); src = np.zeros(lab.max() + 1, np.int64); src[lab[void == 0]] = np.flatnonzero(void == 0); near = src[lab]; log('texels', int((void == 0).sum()))
+            own[Y_[k], X_[k]] = i; face[Y_[k], X_[k]] = rn[i, 0] + u[k][:, None] * (rn[i, 1] - rn[i, 0]) + v[k][:, None] * (rn[i, 2] - rn[i, 0]); pos[Y_[k], X_[k]] = pv[i, 0] + u[k][:, None] * (pv[i, 1] - pv[i, 0]) + v[k][:, None] * (pv[i, 2] - pv[i, 0])
+        own, pos, face = own[::-1], pos[::-1], face[::-1]; void = (own < 0).astype(np.uint8); _, lab = cv2.distanceTransformWithLabels(void, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL); src = np.zeros(lab.max() + 1, np.int64); src[lab[void == 0]] = np.flatnonzero(void == 0); near = src[lab]; log('texels', int((void == 0).sum()))
         out = np.repeat(f[..., :1], 3, 2) if f.ndim == 3 else np.repeat(f[..., None], 3, 2)
         if os.environ.get('WASH'):
             sp = importlib.util.spec_from_file_location('wash', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'civic', os.environ['WASH'])); W = importlib.util.module_from_spec(sp); sp.loader.exec_module(W)
             at_i = np.flatnonzero(void == 0); ti = own.ravel()[at_i]; nm_ = np.array([m.name[3:].split('.')[0] for m in me.materials]); c = np.empty((len(at_i), 3), np.float32)
-            for i in range(0, len(at_i), 400000): s = slice(i, i + 400000); c[s] = W.wash(pos.reshape(-1, 3)[at_i[s]], tn[ti[s]], nm_[tm[ti[s]]])
+            for i in range(0, len(at_i), 400000): s = slice(i, i + 400000); c[s] = W.wash(pos.reshape(-1, 3)[at_i[s]], face.reshape(-1, 3)[at_i[s]], nm_[tm[ti[s]]])
             full = np.ones((RES * RES, 3), np.float32); full[at_i] = c[:, ::-1]; ao8 = (out.astype(np.float32) / 255 - .6) / .4; out = np.clip((.60 + .40 * ao8) * full[near] ** (1 / 2.2) * 255, 0, 255).astype(np.uint8); log('wash')
         if os.environ.get('GLOW'):
             sc.world.use_nodes = True; sc.world.node_tree.nodes['Background'].inputs[1].default_value = 0; sc.cycles.max_bounces = 3
@@ -174,7 +180,5 @@ ids = [a.value for a in me.attributes['node'].data]; outobs = []
 for i, n in enumerate(nodes):
     o = G.copy(); o.data = me.copy(); sc.collection.objects.link(o); bm = bmesh.new(); bm.from_mesh(o.data); bm.faces.ensure_lookup_table()
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if ids[f.index] != i], context='FACES'); bm.to_mesh(o.data); bm.free(); o.data.attributes.remove(o.data.attributes['node']); outobs.append(o)
-    if SMOOTH:
-        N_ = np.empty(len(o.data.loops) * 3, np.float32); o.data.attributes['round'].data.foreach_get('vector', N_); o.data.attributes.remove(o.data.attributes['round'])
-        o.data.polygons.foreach_set('use_smooth', [True] * len(o.data.polygons)); o.data.normals_split_custom_set(N_.reshape(-1, 3).tolist())
+    if SMOOTH: lay_on(o.data, rounded(o.data, True))
 bpy.data.objects.remove(G); export(outobs)
