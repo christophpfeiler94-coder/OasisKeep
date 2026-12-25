@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Forge at sunset</title>
+<meta name="claude:search" content="An interactive light study of the Oasis Keep forge in a desert at sunset. Compare today's game picture with a live view that has real bounced light, dust, wear and fire, then stop moving and watch it sharpen into a path-traced photo. Drag to look around, move the sun, switch each effect on and off, and measure the speed on your own computer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--bg:#17110d;--ink:#f4e9dc;--dim:#c3ae99;--line:#4a382b;--panel:#241a14;--hot:#ff8a3d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+#stage{position:relative;width:min(100%,calc(100dvh*1.35));margin:auto;aspect-ratio:16/9;background:#000;overflow:hidden;touch-action:none;cursor:grab;user-select:none}
+#stage:active{cursor:grabbing}
+#stage canvas,#stage img{position:absolute;inset:0;width:100%;height:100%;display:block}
+#old{clip-path:inset(0 calc(100% - var(--cut,50%)) 0 0);pointer-events:none}
+#cut{position:absolute;top:0;bottom:0;left:var(--cut,50%);width:44px;margin-left:-22px;cursor:ew-resize;background:linear-gradient(#fff,#fff) center/2px 100% no-repeat;border:0;padding:0}
+#cut::after{content:"";position:absolute;left:8px;top:calc(50% - 14px);width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 6px #0008}
+.tag{position:absolute;top:14px;font-size:14px;background:#0009;padding:3px 10px;border-radius:4px;pointer-events:none}
+#tl{left:14px}#tr{right:14px}
+#wait{position:absolute;inset:0;display:grid;place-content:center;gap:14px;justify-items:center;background:#17110d;text-align:center;padding:20px}
+#wait progress{width:min(320px,70vw);accent-color:var(--hot)}
+.bar{width:min(100%,1240px);margin:auto;padding:14px 16px 40px;display:grid;gap:18px 32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.modes{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button.b{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:0 16px;cursor:pointer}
+button.b[aria-pressed=true]{background:var(--ink);color:#1c130d;border-color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+#say{color:var(--dim);margin-left:auto;font-variant-numeric:tabular-nums}
+h2{font-size:18px;margin:0 0 6px;font-weight:600}
+label{display:flex;align-items:center;gap:10px;min-height:40px}
+label span{flex:0 0 7.5em}input[type=range]{flex:1;accent-color:var(--hot);height:32px}input[type=checkbox]{width:20px;height:20px;accent-color:var(--hot)}
+p{margin:6px 0;color:var(--dim)}table{border-collapse:collapse;width:100%}td{padding:5px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+figure{margin:0;grid-column:1/-1}figure img{width:100%;display:block}figcaption{color:var(--dim);font-size:14px;padding-top:6px}a{color:var(--hot)}[hidden]{display:none!important}
+</style></head><body>
+<div id="stage"><canvas id="c"></canvas><img id="old" src="data/today.jpg" alt="The forge as the game draws it today" hidden><button id="cut" aria-label="Move the dividing line" hidden></button>
+<span class="tag" id="tl" hidden>Game today</span><span class="tag" id="tr" hidden>New light</span>
+<div id="wait"><b id="what">Loading the forge</b><progress id="far" max="1" value="0"></progress></div></div>
+<div class="bar">
+<div class="modes"><button class="b" id="m-photo" aria-pressed="true">Photo when I stop</button><button class="b" id="m-live" aria-pressed="false">Live only</button><button class="b" id="m-old" aria-pressed="false">Compare with the game today</button><button class="b" id="look" aria-pressed="false">Next viewpoint</button><span id="say"></span></div>
+<section><h2>Evening</h2>
+<label><span>Sun height</span><input type="range" id="height" min="1" max="50" step=".5"></label>
+<label><span>Sun direction</span><input type="range" id="azimuth" min="0" max="360" step="2"></label>
+<label><span>Fire</span><input type="range" id="heat" min="0" max="2" step=".05"></label>
+<label><span>Brightness</span><input type="range" id="exposure" min="-2" max="2" step=".1"></label>
+<label><span>Lens blur</span><input type="range" id="aperture" min="0" max=".06" step=".002"></label></section>
+<section><h2>Switch each step off to see what it does</h2>
+<label><input type="checkbox" id="bounce" checked>Bounced light</label><label><input type="checkbox" id="air" checked>Dust, smoke and haze</label><label><input type="checkbox" id="materials" checked>Different materials</label><label><input type="checkbox" id="wear" checked>Dirt and worn edges</label><label><input type="checkbox" id="camera" checked>Camera look</label></section>
+<section><h2>Speed on this computer</h2><p id="hint">Measures the picture above at its current size.</p><button class="b" id="test">Measure</button><table id="speed"></table></section>
+</div>
+<script type="module" src="app.js"></script></body></html>
