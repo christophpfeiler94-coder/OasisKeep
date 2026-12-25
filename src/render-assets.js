@@ -121,7 +121,7 @@ const SPECS = {
   // economy (Anno-style concepts, 2x2 footprints; the model's own ground base fills the plot)
   hovel:      { file: 'hovel',      fit: 1.96 },
   woodcutter: { file: 'woodcutter', fit: 1.96 },
-  quarry:     { file: 'quarry', unit: .1, origin: true, sunk: true, cloth: CLOTH.quarry, parts: [ // tools/civic/quarry.py, its hill rooted in the ground; the crane: hoist.js
+  quarry:     { file: 'quarry', unit: .1, origin: true, sunk: true, flush: .054, normals: true, cloth: CLOTH.quarry, parts: [ // tools/civic/quarry.py, its hill rooted in the ground; the crane: hoist.js
     { node: 'wheel', pivot: [5.15, 6.13, -4.26], axis: [.866, 0, .5], motion: 'hoist', role: 'wheel', sense: 1 },
     { node: 'load', pivot: [2.05, 5.28, 1.11], axis: [0, 1, 0], motion: 'hoist', role: 'load' },
     { node: 'falls', pivot: [2.05, 14.63, 1.11], axis: [0, 1, 0], motion: 'hoist', role: 'falls', fall: .935 }] },
@@ -466,7 +466,7 @@ async function prepare(type, gltf) {
   else if (spec.fit) { sx = sz = spec.fit / Math.max(size.x, size.z); sy = spec.top ? spec.top / size.y : sx; }
   else { sx = spec.length / size.x; sy = sx * spec.ym; sz = sx * spec.zm; }
   const fort = !!geo.attributes._stone; // masonry: brings its own normals and shade
-  geo.scale(sx, sy, sz); geo.computeBoundingBox(); if (!fort) geo.computeVertexNormals();
+  geo.scale(sx, sy, sz); geo.computeBoundingBox(); if (!fort && !spec.normals) geo.computeVertexNormals(); // normals: true keeps the rounded ones of the model (SMOOTH in tools/bake-building.py)
   const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); if (['armoury', 'tannery', 'barracks'].includes(type)) loadArms(goods => { arms = goods; }); if (type === 'stockpile' || type === 'granary') loadStores(goods => { stores = goods; }); }
   if (fort) { await fortPreview(); fortDetail(); }
   else repairAtlas(type, geo, sx * mesh.matrixWorld.getMaxScaleOnAxis());
@@ -477,7 +477,7 @@ async function prepare(type, gltf) {
     const pivot = new THREE.Vector3(...ps.pivot), axis = new THREE.Vector3(...ps.axis).normalize();
     if (spec.yaw) { pg.rotateY(spec.yaw); pivot.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw); axis.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw); }
     pg.translate(-ctr.x, -minY, -ctr.z); pg.scale(sx, sy, sz); pivot.set((pivot.x - ctr.x) * sx, (pivot.y - minY) * sy, (pivot.z - ctr.z) * sz);
-    pg.translate(-pivot.x, -pivot.y, -pivot.z); pg.computeVertexNormals();
+    pg.translate(-pivot.x, -pivot.y, -pivot.z); if (!spec.normals) pg.computeVertexNormals();
     parts.push({ ...ps, geo: pg, pivot, axis, amp: ps.motion === 'slide' ? (ps.amp || 0) * sx : ps.amp || 0 });
   }
   const src = mesh.material;
@@ -510,6 +510,7 @@ async function prepare(type, gltf) {
     return { at: new THREE.Vector3((v.x - ctr.x) * sx, (v.y - bb.min.y) * sy, (v.z - ctr.z) * sz), kind };
   });
   const extent = geo.boundingBox.getSize(new THREE.Vector3());
+  if (spec.flush) geo.userData.flush = spec.flush; // its floor runs out into the ground (render-ground.js)
   const model = models[type] = { geo, mat: [base, enemy], height, platform: spec.platform ? height * spec.platform : 0, walk: spec.walk ? spec.walk * sx : 0,
     standard: spec.standard ? [(spec.standard[0] - ctr.x) * sx, (spec.standard[1] - minY) * sy, (spec.standard[2] - ctr.z) * sz] : null,
     lamps: spec.lamps ? spec.lamps.map(([x, z]) => [(x - ctr.x) * sx, (z - ctr.z) * sz]) : null,
@@ -1394,6 +1395,7 @@ function loGeometry(g, idx) { // shares every vertex attribute with g; only the 
   for (const a in g.attributes) lg.setAttribute(a, g.attributes[a]);
   lg.setIndex(new THREE.BufferAttribute(g.attributes.position.count < 65536 ? Uint16Array.from(idx) : idx, 1));
   if (!g.boundingSphere) g.computeBoundingSphere(); lg.boundingSphere = g.boundingSphere; lg.boundingBox = g.boundingBox;
+  if (g.userData.flush) lg.userData.flush = g.userData.flush;
   return lg;
 }
 export async function buildUnitLods() {

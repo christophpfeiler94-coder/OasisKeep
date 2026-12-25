@@ -481,8 +481,8 @@ the floor with the stave under their hands.
 ## The quarry
 
 The quarry (`quarry`) is built by `tools/civic/quarry.py` on the shared materials, with four of its own from `tools/civic/gen_quarry.py`:
-bedded sandstone, its weathered crust, a face fresh from the pick, and a floor of dust and chips. It has 36,600 triangles near, about
-19,400 in the middle and 12,700 far with its moving parts; the model file is 1.1 MB (4.0 MB before) and the four layers add about
+bedded sandstone, its weathered crust, a face fresh from the pick, and a floor of dust and chips. It has 42,800 triangles near, about
+23,200 in the middle and 15,200 far with its moving parts; the model file is 1.4 MB (4.0 MB before) and the four layers add about
 1.3 MB to the download of the shared set.
 
 | Source of `tools/civic/photos/` | Origin | Licence |
@@ -496,7 +496,8 @@ bedded sandstone, its weathered crust, a face fresh from the pick, and a floor o
 The hill is one solid of beds, hard ones standing out and soft ones worn back, from which the quarrymen have cut their steps. It has the
 colour of the outcrops round it and goes down into the ground, so it stands in the terrain on every side. The work reads from the face to
 the gate: slots for the next wedges, a block being split off, one on rollers, one in the sling of the crane above the sledge, the mason's
-bench under an awning, and a column base, a drum and tied blocks ready to leave.
+bench under an awning, and a column base, a drum and tied blocks ready to leave. Its curves and worn edges are shaded round by normals
+of the model's own (`SMOOTH=1` in `tools/bake-building.py`).
 
 The crane is one machine (`src/hoist.js`): the treadwheel winds as much rope as the falls give up, the block goes up, hangs a while and
 comes down again. It starts only with a quarryman at work, and a block in the air is brought down before it rests.

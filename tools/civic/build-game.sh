@@ -20,8 +20,8 @@ for n in ${@:-cathedral university barracks tannery armoury camelyard chaikhana 
     continue
   fi
   if [ $n = quarry ]; then # the colour of the beds, rain streaks, stone dust and trodden paths in its sheet (quarry_wash.py)
-    TILED=1 PACK=1 CELL=5 WASH=quarry_wash.py python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n 1280 | grep BAKE
-    TILED=1 NORMALS=0 GRID=512 BITS=13,12 SHEET=game/$n/basecolor.png node ../pack-building.mjs game/$n/${n}_plain.glb ../../assets/models/$n.js 110
+    TILED=1 PACK=1 CELL=5 SMOOTH=1 WASH=quarry_wash.py python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n 1280 | grep BAKE
+    TILED=1 NORMALS=8 GRID=512 BITS=13,12 SHEET=game/$n/basecolor.png node ../pack-building.mjs game/$n/${n}_plain.glb ../../assets/models/$n.js 110
     continue
   fi
   TILED=1 PACK=1 CELL=5 python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n 2048 | grep BAKE

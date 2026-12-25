@@ -27,9 +27,9 @@ save('rock_crust', c * (1 + .06 * noise((5, 5), 8))[..., None], .6 * h + .4 * fi
 # is dark, so its light gives the relief; the lip between two bands is pale on top and throws a line of shadow
 a = cv2.resize(load('pickedface'), (N, N), interpolation=cv2.INTER_AREA); a = even(a, 140, .8)
 h = blur(norm(fromlight(a, 6, 44), .3, 99.7), 4)                    # only the bands: normals are packed four texels to one direction, which would turn the strokes into a weave. Those stay in the colour
-c = rich(a, 1.12) * col(.97, .665, .505) / a.mean((0, 1)); c = c + .10 * (c - c.mean((0, 1)))
+c = rich(a, .75) * col(.98, .685, .50) / a.mean((0, 1)); c = c + .10 * (c - c.mean((0, 1)))
 save('rock_cut', c, h, 4.0, (.87, .95), .16, 5)
 # ---- the floor: trodden dust, gravel, and chips that lie on it in drifts
 a, h = even(load('limegravel'), 140, .8), height('limegravel'); b, hb = even(load('stonechips'), 140, .8), height('stonechips'); hb = norm(hb - .85 * blur(hb, 70)); h = norm(h - blur(h, 60))
-c = stain(a, col(.53, .395, .295), col(.72, .55, .42), col(.86, .69, .545), .2); d = stain(rich(b, .35), col(.46, .345, .255), col(.75, .59, .455), col(.93, .79, .645), .1); m = step(.40, .66, blur(hb, 2.2)); m = np.maximum(m, .25 * step(-.2, 1, noise((4, 4), 21)))
+c = stain(a, col(.55, .42, .315), col(.74, .58, .44), col(.88, .72, .565), .2); d = stain(rich(b, .35), col(.48, .365, .27), col(.76, .605, .465), col(.93, .79, .645), .1); m = step(.40, .66, blur(hb, 2.2)); m = np.maximum(m, .25 * step(-.2, 1, noise((4, 4), 21)))
 save('quarry_floor', c * (1 - m)[..., None] + d * m[..., None], np.clip(.22 * h + .78 * hb * (.35 + .65 * m), 0, 1), 7, np.clip(.96 - .08 * m, .85, .97).astype(np.float32), .40, 5)

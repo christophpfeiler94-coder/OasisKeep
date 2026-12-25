@@ -26,7 +26,7 @@ async function parts(){
       get('TEXCOORD_1').getElement(i,p);tile[4*i]=p[0];tile[4*i+1]=p[1];
       get('TEXCOORD_2').getElement(i,p);tile[4*i+2]=Math.round(p[0]);tile[4*i+3]=p[1];
     }
-    o[node.getName()]={n,at,tile,index:new Uint32Array(prims[0].getIndices().getArray())};
+    o[node.getName()]={n,at,tile,round:!!get('NORMAL'),index:new Uint32Array(prims[0].getIndices().getArray())};
   }
   return o;
 }
@@ -35,9 +35,9 @@ const points=(name,P=H)=>{const o=[];for(let i=0;i<P.n;i++)if(P.tile[4*i+2]===la
 const box=P=>[0,1,2].map(r=>{let a=1/0,b=-1/0;for(let i=r;i<P.at.length;i+=3){a=Math.min(a,P.at[i]);b=Math.max(b,P.at[i]);}return [a,b];});
 
 test('the quarry keeps to its plot and its budget, with an awning and a banner in the wind',async()=>{
-  assert.ok((await stat(file)).size<1.3e6);
+  assert.ok((await stat(file)).size<1.5e6);
   assert.deepEqual(Object.keys(Q).sort(),['falls','load','quarry','wheel']);
-  const faces=Object.values(Q).reduce((a,P)=>a+P.index.length/3,0);assert.ok(faces>20000&&faces<=38000,`${faces} triangles`);
+  const faces=Object.values(Q).reduce((a,P)=>a+P.index.length/3,0);assert.ok(faces>20000&&faces<=44000,`${faces} triangles`);
   let top=0;const cloth=CLOTH.quarry.map(()=>0);
   for(const P of Object.values(Q))for(let i=0;i<P.n;i++){
     const [x,y,z]=P.at.subarray(3*i,3*i+3);
@@ -75,7 +75,7 @@ test('the crane starts for a hand at the quarry and never leaves a block in the 
 });
 test('the wheel winds as much rope as the falls give up, and the block hangs on their end',async()=>{
   const source=await readFile(new URL('../src/render-assets.js',import.meta.url),'utf8'),text=source.match(/quarry: +\{ file: 'quarry'[\s\S]*?\] \}/)[0];
-  assert.match(text,/sunk: true/);
+  assert.match(text,/sunk: true/);assert.match(text,/normals: true/);for(const P of Object.values(Q))assert.ok(P.round,'the model brings its rounded normals');
   const fall=+text.match(/fall: ([\d.]+)/)[1],wheel=box(Q.wheel),load=box(Q.load),falls=box(Q.falls);
   assert.ok(Math.abs(fall*10-(falls[1][1]-falls[1][0]))<.05,'the falls are as long as the game takes them to be');
   assert.ok(falls[1][0]<load[1][1]+.1&&HOIST.travel<fall,'the falls end at the block');
@@ -96,6 +96,6 @@ test('from afar it is a light model whose materials do not run into each other',
     await self.onmessage({data:{type:'quarry',index:H.index,position,normal,uv:new Float32Array(2*H.n),tile:H.tile}});
   }finally{delete globalThis.self;}
   const [mid,far]=answer.levels.map(l=>l.length/3);
-  assert.ok(mid<=20000&&mid>8000,`${mid} triangles`);assert.ok(far<=9000&&far>2500,`${far} triangles`);
+  assert.ok(mid<=20000&&mid>8000,`${mid} triangles`);assert.ok(far<=10500&&far>2500,`${far} triangles`);
   for(const l of answer.levels)for(let i=0;i<l.length;i+=3)assert.ok(H.tile[4*l[i]+2]===H.tile[4*l[i+1]+2]&&H.tile[4*l[i]+2]===H.tile[4*l[i+2]+2]);
 });

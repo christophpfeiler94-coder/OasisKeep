@@ -77,7 +77,9 @@ it to a budget of triangles. `on(x, y)` and `floor(x, y)` say how high the rock 
 `gen_quarry.py` makes four materials with relief and roughness: `rock_bed` (the wild side), `rock_crust` (its weathered top), `rock_cut`
 (a face fresh from the pick, also on the dressed blocks) and `quarry_floor` (dust, gravel, chips). They are tinted to the outcrops of
 `assets/models/rock.js` that the quarry stands among. `WASH=quarry_wash.py` gives every bed its own colour from the wild side round into
-the cut, lets rain and rust run down the faces and treads the paths.
+the cut, lets rain and rust run down the faces and treads the paths. `dressed` makes a mason's block with rounded arrises and a corner
+knocked off here and there; `SMOOTH=1` shades it, the rock, the wheel and the jars round. The floor's rim lies below `flush` in `SPECS`, so
+that the ground draws no dark shadow along it.
 
 The wheel, the block with its sling and the ropes above it are nodes of their own (`wheel`, `load`, `falls`). `quarry.py` prints a line
 `MOVING` with their places. Copy them to `SPECS` in `src/render-assets.js` if the crane moves; `src/hoist.js` holds the lift and its times.
