@@ -74,20 +74,23 @@ export function civicWater(clock,basin) {
   return mat;
 }
 
-// The basin of a courtyard: still water between its kerbs, more of it in the raised bowl, jets arching from the spout back
-// into the pool. Measures are the model's, k its scale in the game.
-export function courtyardPool({x,y,z,r,corners,bowl,jets,reach},k,clock) {
-  const still=civicWater(clock,false),spray=fountainMaterial(clock),flat=[],arcs=[];
-  const sheet=(radius,n,h)=>new THREE.CircleGeometry(radius,n,Math.PI/n).rotateX(-Math.PI/2).translate(0,h,0);
-  flat.push(sheet(r,corners,0),sheet(bowl.r,24,bowl.y-y));
-  for(let i=0;i<jets;i++){
-    // up out of the spout, over the bowl's lip and down: two halves of one parabola
-    const top=bowl.y+1.15,rise=top-(bowl.y+.5),turn=2*Math.PI*(i+.5)/jets,run=reach*(1+Math.sqrt(rise/(top-y)));
-    const down=fountainGeometry().scale(run/.23*.72,top-y,1.5/k*.55),up=fountainGeometry().scale(-run/.23*.28,rise,1.5/k*.55);
-    up.translate(run*.28,top-rise-y,0);down.translate(run*.28,0,0);
-    for(const g of [up,down])arcs.push(g.rotateY(turn));
+// The basins of a courtyard: still water between its kerbs, more of it in the raised bowl, jets arching from the spout back
+// into the pool. A basin is round with so many corners, or w by d. Measures are the model's, k its scale in the game.
+export function courtyardPool(basins,k,clock) {
+  basins=[].concat(basins);
+  const still=civicWater(clock,false),spray=fountainMaterial(clock),flat=[],arcs=[],[o]=basins;
+  for(const {x,y,z,r,corners,w,d,bowl,jets,reach} of basins){
+    const sheet=(g,h)=>g.rotateX(-Math.PI/2).translate(x-o.x,h-o.y,z-o.z),disc=(radius,n)=>new THREE.CircleGeometry(radius,n,Math.PI/n);
+    flat.push(sheet(w?new THREE.PlaneGeometry(w,d):disc(r,corners),y),sheet(disc(bowl.r,24),bowl.y));
+    for(let i=0;i<jets;i++){
+      // up out of the spout, over the bowl's lip and down: two halves of one parabola
+      const top=bowl.y+1.15,rise=top-(bowl.y+.5),turn=2*Math.PI*(i+.5)/jets,run=reach*(1+Math.sqrt(rise/(top-y)));
+      const down=fountainGeometry().scale(run/.23*.72,top-y,1.5/k*.55),up=fountainGeometry().scale(-run/.23*.28,rise,1.5/k*.55);
+      up.translate(run*.28,top-rise-y,0);down.translate(run*.28,0,0);
+      for(const g of [up,down])arcs.push(g.rotateY(turn).translate(x-o.x,y-o.y,z-o.z));
+    }
   }
-  const pivot=new THREE.Vector3(x*k,y*k,z*k),part=(node,list,mat)=>({node,pivot:pivot.clone(),geo:mergeGeometries(list).scale(k,k,k),mat:[mat,mat],shadow:false});
+  const pivot=new THREE.Vector3(o.x*k,o.y*k,o.z*k),part=(node,list,mat)=>({node,pivot:pivot.clone(),geo:mergeGeometries(list).scale(k,k,k),mat:[mat,mat],shadow:false});
   return [part('pool',flat,still),part('jets',arcs,spray)];
 }
 

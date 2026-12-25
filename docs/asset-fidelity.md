@@ -585,6 +585,23 @@ Royal Roads (university) replace the slabs with fine brick, then with marble: `s
 | --- | --- | --- |
 | `flagstones`, `cobbles` and their `_height` maps, `honeybricks`, `marblebricks`, `marbleslabs` | generated for this game with ElevenLabs (Nano Banana) | project's own |
 
+## The Ark Citadel
+
+The keep's third level is built of the same marble as the third level of the roads. `tools/ark/gen_marble.py` lays its ten sheets with
+the photographs and the rules of `tools/road/gen_royal.py`, `src/ark-marble.js` draws them, `tools/ark/ark.py` is the model and
+`tools/ark/README.md` tells the rest. The great buildings' shared set (`tools/civic/layers.json`) is not touched: the citadel's own
+materials have numbers from 200 up, and everything that is not marble comes from the shared set as before.
+
+- The herringbone doesn't repeat. The first sheet holds 128 single stones, each with its half of the joint, and the shader deals one to
+  every place in the bond, turned one way or the other. From afar the stones' own tones fade, so that the wall does not flicker.
+- The model's sheet is its baked shade with the weather in it (`tools/ark/ark_wash.py`), its alpha the light of the lamps, which comes up at night.
+- A rival's citadel has red jasper where one's own has lapis. The turquoise domes stay as they are.
+- The marble loads when a citadel does: 140 KB of small sheets first, the full ones (3 MB) after.
+
+| Source of `tools/ark/carvings/` | Origin | Licence |
+| --- | --- | --- |
+| `relief`, `islimi` (height maps of the tree panels and the vines) | generated for this game with ElevenLabs (Nano Banana 3) | project's own |
+
 ## Wheat and tea fields
 
 `src/crops.js` grows the fields from cut-out stalks, ears, blades and tea sprigs on real geometry: shoots, green and ripe wheat,

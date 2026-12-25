@@ -5,8 +5,10 @@ PACK=1 repacks many small charts more tightly. CELL=5 first cuts big flat quads 
 floor or wall hidden behind something else are dropped too.
 TILED=1 keeps the materials as repeating tiles instead: each vertex carries its tile coordinates (second UV) and its material's
 number and roughness (third UV, tools/civic/layers.json), and the sheet holds only the soft occlusion (src/civic-materials.js).
+MORE=<json in tools/> names further materials with the number each has: {name: [roughness, metal, number]} (the citadel's own marble).
 WASH=<file in tools/civic> multiplies the shade by that file's wash(position, normal, material): soot, ash, wet stone (the forge).
-GLOW=<samples> bakes the light its glowing materials throw into the sheet's alpha (src/building-detail.js brightens it while the fire burns).
+GLOW=<samples> bakes the light its glowing materials throw into the sheet's alpha (src/building-detail.js brightens it while the fire burns);
+GLOWRES=<pixels> does so on a smaller sheet, for buildings with much wall and many lamps.
 Faces nothing can see are dropped, so they cost neither triangles nor atlas. Vegetation shares small wrapped tiles."""
 import bpy, bmesh, math, os, sys, time, random
 import numpy as np, cv2
@@ -51,7 +53,14 @@ def seen(f):
         for d in dirs:
             if d.dot(n) > .02 and bvh.ray_cast(p + n * .004, d)[0] is None: return True
     return False
-kill = [f for f in bm.faces if not seen(f)]; n0 = len(bm.faces); bmesh.ops.delete(bm, geom=kill, context='FACES'); bm.to_mesh(me); bm.free(); log('hidden faces dropped', len(kill), 'of', n0)
+import multiprocessing as mp                                           # every face by itself: shared out among the processors
+bm.faces.ensure_lookup_table(); n0 = len(bm.faces); JOBS = mp.cpu_count() if hasattr(os, 'fork') and n0 > 20000 else 1
+hidden = lambda job: [i for i in range(job, n0, JOBS) if not seen(bm.faces[i])]
+def work(job, out): out.put(hidden(job))
+if JOBS > 1:
+    ctx = mp.get_context('fork'); box_ = ctx.SimpleQueue(); crew = [ctx.Process(target=work, args=(j, box_)) for j in range(JOBS)]; [c.start() for c in crew]; gone = sorted(sum((box_.get() for _ in crew), [])); [c.join() for c in crew]
+else: gone = hidden(0)
+kill = [bm.faces[i] for i in gone]; bmesh.ops.delete(bm, geom=kill, context='FACES'); bm.to_mesh(me); bm.free(); log('hidden faces dropped', len(kill), 'of', n0)
 # ---- atlas
 VEG = ['OK_foliage', 'OK_palmleaf', 'OK_palmdry', 'OK_palmbark']; S = 15 / 16
 veg = {i: VEG.index(m.name) for i, m in enumerate(me.materials) if m and m.name in VEG}
@@ -100,6 +109,8 @@ def export(outobs):
 if TILED:
     import json
     L = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'civic', 'layers.json'))); names = list(L)
+    if os.environ.get('MORE'): L.update(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), os.environ['MORE']))))
+    number = lambda k: names.index(k) if k in names else L[k][2]
     f = np.clip(shade(cv2.medianBlur(bake('AO', RES, 16, False), 3)) * 255, 0, 255).astype(np.uint8)
     if veg: f[:RES // 16] = 255                                    # plants read plain white
     if os.environ.get('WASH') or os.environ.get('GLOW'):              # the forge: colour in the shade, firelight in its alpha
@@ -121,9 +132,9 @@ if TILED:
             full = np.ones((RES * RES, 3), np.float32); full[at_i] = c[:, ::-1]; ao8 = (out.astype(np.float32) / 255 - .6) / .4; out = np.clip((.60 + .40 * ao8) * full[near] ** (1 / 2.2) * 255, 0, 255).astype(np.uint8); log('wash')
         if os.environ.get('GLOW'):
             sc.world.use_nodes = True; sc.world.node_tree.nodes['Background'].inputs[1].default_value = 0; sc.cycles.max_bounces = 3
-            img = bpy.data.images.new('DIFFUSE', RES, RES, alpha=False, float_buffer=True); img.colorspace_settings.name = 'Non-Color'; sc.cycles.samples = int(os.environ['GLOW'])
+            GR = int(os.environ.get('GLOWRES', RES)); img = bpy.data.images.new('DIFFUSE', GR, GR, alpha=False, float_buffer=True); img.colorspace_settings.name = 'Non-Color'; sc.cycles.samples = int(os.environ['GLOW'])
             for m in me.materials: m.node_tree.nodes['BAKE'].image = img; m.node_tree.nodes.active = m.node_tree.nodes['BAKE']
-            sc.render.bake.margin = 4; bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}); g = np.empty(RES ** 2 * 4, np.float32); img.pixels.foreach_get(g); g = g.reshape(RES, RES, 4)[::-1, :, 0]; log('glow', np.percentile(g[g > 0], (50, 90, 99, 99.9)))
+            sc.render.bake.margin = 4; bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}); g = np.empty(GR ** 2 * 4, np.float32); img.pixels.foreach_get(g); g = cv2.resize(g.reshape(GR, GR, 4)[::-1, :, 0].copy(), (RES, RES), interpolation=cv2.INTER_LINEAR); log('glow', np.percentile(g[g > 0], (50, 90, 99, 99.9)))
             g = np.minimum(cv2.medianBlur(g.astype(np.float32), 3) * 3 + .02, g); nrm = np.where(void[..., None] == 0, tn[np.maximum(own, 0)], 0); s_, w_ = np.zeros_like(g), np.full_like(g, 1e-6)
             for dy in range(-3, 4):                                   # smoothed over the surface: only texels close by in space and facing the same way count, so nothing leaks between charts
                 for dx in range(-3, 4):
@@ -134,7 +145,7 @@ if TILED:
     n = len(me.loops); tile, ao_, lay = (np.empty(2 * n, np.float32) for _ in range(3)); me.uv_layers['UVMap'].data.foreach_get('uv', tile); me.uv_layers['atlas'].data.foreach_get('uv', ao_); lay = lay.reshape(-1, 2)
     A = dict(sandstone='masonry', sandstone_light='masonry_light', brick='masonry_light', capstone='sandstone_light', trim='trim_band', dome='dome_tile') if 'masonry' in L and 'citadel' in name else {}
     key = [A.get(k, k) for k in (m.name[3:].split('.')[0] for m in me.materials)]; ls, lt, mi = (np.empty(len(me.polygons), np.int32) for _ in range(3)); me.polygons.foreach_get('loop_start', ls); me.polygons.foreach_get('loop_total', lt); me.polygons.foreach_get('material_index', mi)
-    idx = np.repeat(mi, lt); lay[:, 0] = np.array([names.index(k) for k in key])[idx]; lay[:, 1] = 1 - np.array([L[k][0] + 2 * (len(L[k]) > 1 and L[k][1]) for k in key])[idx]   # glTF turns v over; 2 + roughness marks a metal
+    idx = np.repeat(mi, lt); lay[:, 0] = np.array([number(k) for k in key])[idx]; lay[:, 1] = 1 - np.array([L[k][0] + 2 * (len(L[k]) > 1 and L[k][1]) for k in key])[idx]   # glTF turns v over; 2 + roughness marks a metal
     ao_ = ao_.reshape(-1, 2); ao_[np.isin(idx, list(veg))] = (.5, 1 - 1 / 32); cv2.imwrite(f'{OUT}/basecolor.png', f)
     while me.uv_layers: me.uv_layers.remove(me.uv_layers[0])
     for nm, a in (('UVMap', ao_), ('tile', np.round(tile * 2048) / 2048), ('layer', lay)): me.uv_layers.new(name=nm).data.foreach_set('uv', a.ravel())

@@ -1,0 +1,119 @@
+import * as T from 'three';
+import { attribute, texture, int, float, vec2, vec3, mix, select, smoothstep, dot, cross, normalize, max, length, fract, floor, pow,
+  dFdx, dFdy, normalView, normalWorldGeometry, positionView, positionWorld } from 'three/tsl';
+import { materialSheet } from './material-sheets.js';
+import { readPack, joinLayers, civicPaint, civicNormal, civicRoughness, civicMetal } from './civic-materials.js';
+import { roofSnow, snowTint } from './render-snow.js';
+import { lamplight, localLight, cloudField, lanternPower, flameTime } from './light-field.js';
+import { glossySky } from './render-reflections.js';
+
+// The Ark Citadel, the keep's third level, is built of the marble of the finest royal road (RESEARCH.roads level II): the same
+// stones, laid in the same herringbone, with the same inlaid border (tools/ark/gen_marble.py). What is not marble, such as brass,
+// cedar and carpets, comes from the materials all great buildings share (src/civic-materials.js).
+// _tile holds u, v, material, roughness. Materials from MARBLE on are this file's own sheets, in the order of LAYERS;
+// a roughness of LIT and more marks lamp glass and windows, which shine at night.
+export const LAYERS=['bond','ashlar','trims','jali','girih','medal','relief','gate','dome','islimi'];
+export const MARBLE=200,LIT=4;
+const flat=(rgba,srgb)=>sheet(new T.DataArrayTexture(new Uint8Array(4*LAYERS.length).map((_,i)=>rgba[i%4]),1,1,LAYERS.length),srgb);
+function sheet(t,srgb){
+  if(srgb)t.colorSpace=T.SRGBColorSpace;
+  t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=16;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.needsUpdate=true;
+  return t;
+}
+const paint=texture(flat([214,205,186,255],true)),relief=texture(flat([128,128,90,200],false));
+paint.mergeable=relief.mergeable=false;
+const at=name=>new URL('../assets/materials/ark-'+name,import.meta.url);
+export const marbleResolution=()=>paint.value.image.width;
+const swap=(node,t)=>{const old=node.value;node.value=t;old.dispose();};
+const planes=async(name,n,planar,srgb)=>{
+  const t=new T.DataArrayTexture(await materialSheet(at(name),n,LAYERS.length,1,planar),n,n,LAYERS.length);t.generateMipmaps=true;return sheet(t,srgb);
+};
+let transcoder=null,first,full,retry=0;
+export function setMarbleTranscoder(loader){transcoder=loader;}
+async function small(){
+  const [c,r]=await Promise.all([planes('small.webp',128,false,true),planes('surface-small.webp',128,true,false)]);
+  if(marbleResolution()>1)return;
+  swap(paint,c);swap(relief,r);
+}
+async function large(){
+  const colour=async()=>{
+    const response=await fetch(at('colour.bin'));
+    if(!response.ok)throw Error('Missing marble');
+    const pack=readPack(await response.arrayBuffer());
+    if(pack.layers!==LAYERS.length)throw Error('Unexpected number of marble sheets');
+    return sheet(joinLayers(await Promise.all(pack.files.map(f=>new Promise((ok,no)=>transcoder.parse(f,ok,no))))),true);
+  };
+  const [c,r]=await Promise.all([colour(),planes('surface.webp',512,true,false)]);
+  await first;swap(paint,c);swap(relief,r);
+}
+// The small sheets are there before the citadel is shown; the full ones follow by themselves.
+export const marblePreview=()=>first||=small().catch(e=>{first=null;console.warn('Marble preview unavailable',e);});
+export function marbleDetail(){
+  if(!transcoder||retry>performance.now())return Promise.resolve();
+  return full||=large().catch(e=>{full=null;retry=performance.now()+30000;console.warn('Using the current marble',e);});
+}
+
+const hash=p=>{const a=fract(vec3(p.x,p.y,p.x).mul(.1031)),b=a.add(dot(a,a.yzx.add(33.33)));return fract(b.x.add(b.y).mul(b.z));};
+const COLUMNS=8,ROWS=16;                                                    // the single stones on the first sheet
+// The herringbone is never the same twice: the first sheet holds single stones, each with its half of the joint, and every place
+// in the bond is dealt one of them, turned one way or the other. One stone is two wide and one high in the turned grid a, b.
+let laid;
+function marble(){
+  if(laid)return laid;
+  const tile=attribute('_tile','vec4'),own=select(tile.z.greaterThan(MARBLE-.5),float(1),float(0)),layer=int(tile.z.sub(MARBLE).add(.5).max(0));
+  const dealt=select(layer.equal(int(0)),own,float(0));
+  const p=tile.xy,q=vec2(p.x.add(p.y),p.y.sub(p.x)).mul(Math.SQRT1_2),i=q.x.floor(),j=q.y.floor(),r=i.sub(j).sub(i.sub(j).div(4).floor().mul(4));
+  const lying=r.lessThan(1.5),top=r.lessThan(2.5),start=select(lying,vec2(i.sub(r),j),vec2(i,select(top,j.sub(1),j)));
+  const along=select(lying,q.x.sub(start.x),q.y.sub(start.y)).mul(.5),across=select(lying,q.y.sub(start.y),q.x.sub(start.x));
+  const key=start.add(select(lying,vec2(.31,7.7),vec2(53.1,.9))),deal=hash(key),shade=hash(key.add(41.3)),lean=hash(key.yx.sub(23.7));
+  const cell=deal.mul(COLUMNS*ROWS*.9999).floor(),turn=vec2(select(fract(deal.mul(977)).greaterThan(.5),1,-1),select(fract(deal.mul(331)).greaterThan(.5),1,-1));
+  const f=vec2(along,across).clamp(.002,.998).sub(.5).mul(turn).add(.5),stone=f.add(vec2(cell.mod(COLUMNS),floor(cell.div(COLUMNS)))).div(vec2(COLUMNS,ROWS));
+  const gx=dFdx(p),gy=dFdy(p),qx=dFdx(q),qy=dFdy(q),per=vec2(.5/COLUMNS,1/ROWS),lay=v=>select(lying,v,v.yx).mul(per);
+  const uv=mix(p,stone,dealt),dx=mix(gx,lay(qx),dealt).mul(.8),dy=mix(gy,lay(qy),dealt).mul(.8);
+  const colour=paint.sample(uv).depth(layer).grad(dx,dy).rgb,s=relief.sample(uv).depth(layer).grad(dx,dy);
+  // From far off a stone is smaller than a pixel: there it must not differ from its neighbour.
+  const near=smoothstep(.35,1.1,max(length(qx),length(qy))).oneMinus(),apart=near.mul(dealt);
+  const slope=s.rg.sub(128/255).mul(2),set=slope.mul(turn).add(vec2(shade,lean).sub(.5).mul(.035)),A=select(lying,set.x,set.y),B=select(lying,set.y,set.x);
+  const bonded=vec2(A.sub(B),A.add(B)).mul(Math.SQRT1_2);
+  return laid={tile,own,layer,dealt,colour,s,apart,shade,lean,gx,gy,slope:mix(slope,bonded,dealt)};
+}
+const SAND=vec3(.50,.315,.145);
+// Colour, roughness and shade of the marble, weathered by where it stands.
+function weathered({dust,rain,wetness},rival){
+  const m=marble(),h=m.s.a,w=positionWorld,lying=smoothstep(.55,.85,normalWorldGeometry.y);
+  const side=normalize(vec2(normalWorldGeometry.z,normalWorldGeometry.x.negate()).add(1e-5)),run=dot(w.xz,side);
+  // Broad, faint clouds as on the road, and on walls the paths the winter rain takes.
+  const place=mix(vec2(run.mul(.09).add(w.x.mul(.013)),w.y.mul(.16)),w.xz.mul(.09),lying),broad=cloudField(place),fine=cloudField(place.mul(3.7).add(.37));
+  const tone=mix(vec3(.925,.925,.94),vec3(1.06,1.05,1.025),broad.mul(.6).add(fine.mul(.4))).mul(mix(float(1),mix(.90,1.09,m.shade),m.apart)).mul(mix(vec3(1),mix(vec3(1.025,1,.955),vec3(.98,1,1.03),m.lean),m.apart));
+  const streak=smoothstep(.52,.78,cloudField(vec2(run.mul(1.31),w.y.mul(.045).add(.2)))).mul(lying.oneMinus());
+  const blown=fine.sub(.5),low=smoothstep(.0,.34,w.y.add(blown.mul(.36)).add(h.sub(.7).mul(.12))).oneMinus();
+  const joint=smoothstep(.05,.45,h).oneMinus();
+  const sand=low.mul(dust.mul(1.4).add(.46)).add(joint.mul(.07)).add(lying.mul(fine).mul(.08)).clamp(0,.72);
+  const stone=(rival?jasper(m):m.colour).mul(tone).mul(mix(vec3(1),vec3(.80,.775,.735),streak.mul(.42)));
+  const soaked=rain.max(low.mul(wetness)),grain=h.mul(.5).add(fine.mul(.5));
+  return {stone:mix(stone,SAND.mul(h.mul(.25).add(.82)),sand),sand,soaked,grain,streak,cavity:smoothstep(.0,.55,h).mul(.22).add(.78)};
+}
+const shelter=attribute('_shelter','float');
+// The sheet of the model is its baked shade; the alpha is the light its lamps throw at night.
+// In a rival's citadel the lapis is red jasper; the turquoise of the domes stays.
+const jasper=({colour:c,layer})=>mix(c,vec3(c.b.mul(1.2),c.g.mul(.45),c.r.mul(.8)),select(layer.equal(int(LAYERS.indexOf('dome'))),float(0),smoothstep(1.03,1.4,c.b.div(max(c.r.mul(1.15),c.g).add(.004)))));
+export const shared=attribute('_tile','vec4').z.lessThan(MARBLE-.5);
+export function marbleColour(map,weather,rival=false){
+  const m=marble(),baked=texture(map).rgb,shade=mix(baked.mul(1.12),pow(baked,vec3(.75)).mul(1.22),m.own),f=weathered(weather,rival),snow=roofSnow(f.grain,shelter);
+  return snowTint(mix(civicPaint(),f.stone,m.own).mul(shade).mul(f.soaked.mul(.20).oneMinus()),snow,f.grain);
+}
+export function dressMarble(mat,weather){
+  const m=marble(),f=weathered(weather),rgb=marbleColour(mat.map,weather),light=texture(mat.map).a,snow=roofSnow(f.grain,shelter),calm=snow.max(f.sand.mul(.6)).oneMinus();
+  const n=normalView,p=dFdx(positionView),q=dFdy(positionView),a=cross(q,n),b=cross(n,p),U=a.mul(m.gx.x).add(b.mul(m.gy.x)),V=a.mul(m.gx.y).add(b.mul(m.gy.y));
+  const k=max(max(dot(U,U),dot(V,V)),1e-20).inverseSqrt(),slope=m.slope.mul(calm).mul(1.15);
+  mat.normalNode=normalize(mix(civicNormal(calm),normalize(n.add(U.mul(k).mul(slope.x)).add(V.mul(k).mul(slope.y))),m.own));
+  const lit=smoothstep(LIT-.6,LIT-.4,m.tile.w),rough=mix(civicRoughness,m.s.b.add(f.streak.mul(.08)),m.own).sub(f.soaked.mul(.2));
+  mat.roughnessNode=mix(mix(rough,float(.92),f.sand.mul(m.own)),float(.82),snow).clamp(.14,.98);
+  mat.metalnessNode=mix(civicMetal.mul(.85),f.sand.oneMinus().mul(.11),m.own).mul(snow.oneMinus()).mul(lit.oneMinus());
+  const shine=lit.mul(mix(float(1),smoothstep(.10,.32,m.s.a).oneMinus(),m.own));      // behind a pierced screen only the holes
+  const {sky,bounce}=localLight(),beat=flameTime.mul(5.1).add(positionWorld.x.mul(3)).sin().mul(.035).add(flameTime.mul(2.3).add(positionWorld.z.mul(2)).sin().mul(.05)).add(1);
+  const thrown=vec3(1,.50,.17).mul(light.mul(light)).mul(1.5).add(vec3(1.0,.56,.20).mul(shine).mul(2.1)).mul(lanternPower).mul(beat);
+  mat.emissiveNode=lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(rgb).mul(shelter)).add(thrown.mul(rgb.add(shine.mul(.35))));
+  mat.aoNode=sky.mul(shelter).mul(mix(float(1),f.cavity,m.own));
+  mat.envNode=glossySky();                                                   // polished stone mirrors a little of the sky, as the road does
+}

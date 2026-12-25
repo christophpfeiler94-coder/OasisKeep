@@ -357,6 +357,8 @@ Keep: Real sculpted relief with a proper normal map: the crispest masonry of the
 
 ### 9. Ark Citadel
 
+*Rebuilt since: the citadel is now the marble one of `tools/ark/`. What follows describes the sandstone model before it.*
+
 The most ambitious and most regional fortress in the game, with a real courtyard, palace and loggia. Oversized, repeating stone blocks, plain square ribs and black cut-out windows still make it look like a toy up close.
 
 Scores: silhouette 8, geometry 6, textures 6, materials 6, authenticity 6, consistency 6, performance 4 (average 6).  
