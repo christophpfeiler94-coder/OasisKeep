@@ -14,7 +14,7 @@ export function makeSky(height,azimuth,dust=1){
       const L=exit(0,Math.max(se,.002)),n=18;let p=0,x=0,y=0,z=0;const c=[0,0,0];
       for(let q=0;q<n;q++){const e1=((q+1)/n)**2*L,t=(p+e1)/2,dt=e1-p;p=e1;const X=d[0]*t,Y=R0+Math.max(se,.002)*t,Z=d[2]*t,r=Math.hypot(X,Y,Z),h=Math.max(0,r-R0),a1=Math.exp(-h/Hr)*dt,b1=Math.exp(-h/Hm)*dt,o1=Math.max(0,1-Math.abs(h-25000)/15000)*dt;
         x+=a1/2;y+=b1/2;z+=o1/2;const T=pass([x,y,z]),S=sunAt(h,(X*s[0]+Y*s[1]+Z*s[2])/r);x+=a1/2;y+=b1/2;z+=o1/2;
-        for(let k=0;k<3;k++)c[k]+=T[k]*(S[k]*(RAY[k]*a1*pr+mie*b1*pm*[1,.93,.80][k])+(.055+.05*S[k])*(RAY[k]*a1+mie*b1*.8)*1.15*Math.max(.1,s[1]+.22));}
+        for(let k=0;k<3;k++)c[k]+=T[k]*(S[k]*(RAY[k]*a1*pr+mie*b1*pm*[1,.93,.80][k])+(.030+.105*S[k])*(RAY[k]*a1+mie*b1*.8)*1.15*Math.max(.1,s[1]+.22));}
       const o=4*(j*W+i);for(let k=0;k<3;k++)out[o+k]=c[k]*SUN;out[o+3]=1;}}
   const T=pass(depth(0,s[1])),rise=Math.min(1,Math.max(0,(height*57.3+.6)/1.2)),E=T.map(x=>x*SUN*rise*Math.max(.25,1));
   // the average light and where it comes from, for whatever has no light map

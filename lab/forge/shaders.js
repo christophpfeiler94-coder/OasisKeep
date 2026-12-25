@@ -84,13 +84,13 @@ fn surface(h:Hit,o:vec3f,d:vec3f,cone:f32)->Surf{
   var n=normalize(unoct(att[a])*w+unoct(att[a+1u])*h.u+unoct(att[a+2u])*h.v);
   if(dot(s.g,n)<0.){s.g=-s.g;} let back=dot(s.g,d)>0.;
   let t0=vec2f(bitcast<f32>(att[a+6u]),bitcast<f32>(att[a+7u])); let ta=vec2f(bitcast<f32>(att[a+8u]),bitcast<f32>(att[a+9u]))-t0; let tb=vec2f(bitcast<f32>(att[a+10u]),bitcast<f32>(att[a+11u]))-t0;
-  let uv=t0+ta*h.u+tb*h.v; let id=att[a+12u]; let l=id&255u; let m=mats[l]; let lod=log2(max(cone*bitcast<f32>(att[a+13u])/sqrt(max(abs(dot(s.g,d)),.12)),1e-3));
+  let uv=t0+ta*h.u+tb*h.v; let id=att[a+12u]; let l=id&255u; let m=mats[l]; let lod=log2(max(cone*bitcast<f32>(att[a+13u])/sqrt(max(abs(dot(s.g,d)),.12)),1e-3))-.8;
   var c=textureSampleLevel(colours,tiled,uv,l,lod).rgb; let r=textureSampleLevel(reliefs,tiled,uv,l,lod-1.).rgb; let raw=c;
   s.rough=clamp(r.b*m.k.x,.05,1.); s.metal=m.k.y; s.thin=m.k.z; s.lm=vec3f(-1.); let kind=u32(m.k.w); let near=1.-smoothstep(.0015,.02,cone);
   if(m.tint.w>.5){c=m.tint.rgb;}else{c*=m.tint.rgb;}
   // relief
   let det=ta.x*tb.y-tb.x*ta.y;
-  if(abs(det)>1e-12&&V.opt.z>0.){ let T=(e1*tb.y-e2*ta.y)/det; let B=(e2*ta.x-e1*tb.x)/det; let q=(r.rg*2.-1.)*V.opt.z*select(1.,1.5,kind==1u);
+  if(abs(det)>1e-12&&V.opt.z>0.){ let T=(e1*tb.y-e2*ta.y)/det; let B=(e2*ta.x-e1*tb.x)/det; let q=(r.rg*2.-1.)*V.opt.z*select(1.55,2.4,kind==1u);
     let tt=normalize(T-n*dot(T,n)); let bb=normalize(B-n*dot(B,n)); n=normalize(n+tt*q.x-bb*q.y); }
   let big=fbm(s.p*vec3f(.9,1.3,.9)+4.); let dust=vec3f(.50,.335,.185);
   if((id&256u)!=0u){
