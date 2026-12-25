@@ -22,11 +22,11 @@ const ktx=await encodeToKTX2(new Uint8Array(process.env.SHEET?fs.readFileSync(pr
 doc.createExtension(KHRTextureBasisu).setRequired(true);col.setImage(ktx).setMimeType('image/ktx2');
 if(nrm){doc.createExtension(EXTTextureWebP).setRequired(true);nrm.setImage(await sharp(Buffer.from(nrm.getImage())).webp({quality:80,effort:6}).toBuffer()).setMimeType('image/webp');}
 console.log('colour',ktx.length,'normal',nrm?.getImage().length);
-// NORMALS=0 leaves them out once the corners are split by them: the game works them out again from the faces.
+// NORMALS=0 leaves them out once the corners are split by them: the game works them out again from the faces. NORMALS=8 keeps them in 8 bits (SMOOTH in bake-building.py).
 await doc.transform(dedup(),weld());
 if(process.env.NORMALS==='0')for(const m of root.listMeshes())for(const p of m.listPrimitives())p.setAttribute('NORMAL',null);
 if(process.env.GRID)for(const m of root.listMeshes())for(const p of m.listPrimitives()){const a=p.getAttribute('TEXCOORD_1'),x=a.getArray(),g=+process.env.GRID;for(let i=0;i<x.length;i++)x[i]=Math.round(x[i]*g)/g;a.setArray(x);}
-await doc.transform(prune({keepAttributes:TILED}),reorder({encoder:MeshoptEncoder}),quantize({quantizePosition:bits[0],quantizeNormal:10,quantizeTexcoord:bits[1]}));
+await doc.transform(prune({keepAttributes:TILED}),reorder({encoder:MeshoptEncoder}),quantize({quantizePosition:bits[0],quantizeNormal:+process.env.NORMALS||10,quantizeTexcoord:bits[1]}));
 doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({method:EXTMeshoptCompression.EncoderMethod[TILED?'QUANTIZE':'FILTER']});
 const bytes=await io.writeBinary(doc);fs.writeFileSync(out,"export default '"+Buffer.from(bytes).toString('base64')+"';\n");
 for(const n of root.listNodes())if(n.getMesh())console.log(n.getName(),n.getMesh().listPrimitives()[0].getIndices().getCount()/3,'tris');

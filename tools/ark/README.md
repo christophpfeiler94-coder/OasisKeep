@@ -16,6 +16,10 @@ road's own scale, so the paving seems to run up the ramp and on into the court.
 - `layers.json` gives the sheets their numbers, from 200 up. The shared set of `../civic` keeps its own and is used for wood, plants,
   cloth and metal. Where those textures have not been made, `ark.py` puts small stand-ins into `../civic/textures`: remove them before
   packing the shared set.
+- Curves and eased edges are real geometry: `eased()` takes the corners off a profile, `stone()` lets one whole stone run round an edge, and
+  the bake writes rounded normals (`SMOOTH`, and `LEAFY` for the plants, in `../bake-building.py`; `normals: true` in `SPECS`). Without
+  those the game works its own out of the faces and every seam of the pattern shows as a hard edge.
+- It has about 180,000 triangles close up. `FINE` in `src/building-worker.js` keeps the two far levels at about 50,000 and 28,000.
 - `build-game.sh` runs the whole chain, about ten minutes; `QUICK=1` leaves the marble and bakes a smaller sheet.
 
 In the game `src/ark-marble.js` draws it. The herringbone is not a repeating picture: the shader deals each stone out of 128, so no patch

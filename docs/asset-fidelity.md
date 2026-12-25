@@ -595,6 +595,8 @@ materials have numbers from 200 up, and everything that is not marble comes from
 - The herringbone doesn't repeat. The first sheet holds 128 single stones, each with its half of the joint, and the shader deals one to
   every place in the bond, turned one way or the other. From afar the stones' own tones fade, so that the wall does not flicker.
 - The model's sheet is its baked shade with the weather in it (`tools/ark/ark_wash.py`), its alpha the light of the lamps, which comes up at night.
+- Its edges are rounded in the model, and its normals come with it instead of being worked out in the game (`normals: true` in `SPECS`).
+  Noise on the marble must be placed by where a point stands, not by which way the wall faces: the latter draws stripes round the towers.
 - A rival's citadel has red jasper where one's own has lapis. The turquoise domes stay as they are.
 - The marble loads when a citadel does: 140 KB of small sheets first, the full ones (3 MB) after.
 

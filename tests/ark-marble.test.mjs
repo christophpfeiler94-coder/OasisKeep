@@ -53,7 +53,7 @@ test('most of what one sees of it is the marble of the road', () => {
   assert.ok(marble / all > .6, `${marble / all} of the surface`);
 });
 test('the citadel keeps to its plot and its budget', async () => {
-  assert.ok((await stat(asset('models/citadel.js'))).size < 3.4e6); assert.ok(faces > 60000 && faces <= 108000, `${faces} triangles`);
+  assert.ok((await stat(asset('models/citadel.js'))).size < 5.4e6); assert.ok(faces > 60000 && faces <= 185000, `${faces} triangles`);
   let top = 0;
   for (let i = 0; i < C.n; i++) {
     const [x, y, z] = C.at.subarray(3 * i, 3 * i + 3); top = Math.max(top, y);
