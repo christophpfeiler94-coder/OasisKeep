@@ -535,11 +535,13 @@ masonry itself is built by `tools/stone/build.py`. The bridge keeps its geometry
 
 `tools/stone/out/` is scratch and can be deleted afterwards.
 
-**Building the pieces** (also `@gltf-transform/core`, `/extensions`, `/functions`, installed with `--no-save` like for the other models)
+**Building the pieces** (Python 3.13 with `pip install bpy==5.3.1 numpy opencv-python pillow`: `mason.py` works out the soft shade with
+Blender's ray caster; `npm i --no-save ktx2-encoder@0.5.4 @gltf-transform/functions@4.5.1`)
 
 `build.py` takes the kept parts from the *earlier* models, which these ones replaced. Take those from the commit before this change
 (`ac3bbbb`), not from the working tree. For every piece but the wall, which needs no source:
 
+    mkdir -p /tmp/old /tmp/plain
     git show ac3bbbb:assets/models/tower.js > /tmp/old/tower.js
     node tools/plain-glb.mjs /tmp/old/tower.js /tmp/plain/tower.glb
     python3 tools/stone/build.py /tmp/plain /tmp/built tower
