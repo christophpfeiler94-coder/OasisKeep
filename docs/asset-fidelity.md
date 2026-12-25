@@ -478,6 +478,27 @@ A house of so many small pieces is nearly all seams, and the simplifier used to 
 stay as they are. `tests/fletcher.test.mjs` checks the plot, the budget at all three distances, the cloth, and that the bowyer kneels on
 the floor with the stave under their hands.
 
+## The date grove
+
+The date farmer's yard (`datefarm`) is built by `tools/civic/datefarm.py` on the shared materials, with six of its own from
+`tools/civic/gen_grove.py`: woven palm leaf, a roof of plaited fronds, heaped dates in four stages of ripeness, palm trunk, damp soil and
+straw clay. It has 31,800 triangles near, about 15,200 in the middle and 8,600 far; the model file is 1.1 MB (4.8 MB before) and the six
+layers add about 2.2 MB to the download of the shared set.
+
+| Source of `tools/civic/photos/` | Origin | Licence |
+| --- | --- | --- |
+| `grovesoil`, `grovesoil_height` | Poly Haven `farm_soil`, Amal Kumar | CC0 |
+| `kahgil` | generated for this game with ElevenLabs (Nano Banana) | project's own |
+
+Weave, fronds, dates and trunk are drawn in code. The yard tells the year of a date: this morning's bunches on a mat, sorting baskets under
+the arbour, four mats on the flat roof where the fruit turns from gold over red and amber to dark, sacks that bleed their syrup down the
+ribbed floor of the press, and the copper pan that boils it down. The well sweep swings, and the water moves (`src/render-runnel.js`): it
+falls from the turquoise tank into a runnel round the yard and stands in the four basins being watered.
+
+The twelve palms are `datepalm` in `tools/blender-grove.py`. Each carries seven bunches on arching stalks, with the dates threaded along
+their strands. They hang green after the harvest and ripen to gold, amber or brown, bunch by bunch. `tests/datefarm.test.mjs` checks the
+plot, the budget at all three distances, the cloth, the four mats, the water against its banks and beds, and the bunches.
+
 ## The peasant's hands
 
 His body was cut down from five million triangles to six thousand, which left 64 of them for the right hand: a mitten with a spike

@@ -1,7 +1,8 @@
 """Create original, UV-mapped trees for Oasis Keep with free Blender.
 
 blender --background --factory-startup --python tools/blender-grove.py
-Pass -- --blend to save an editable copy in artifacts. Geometry, wind
+Pass -- --blend to save an editable copy in artifacts, or -- --only datepalm
+to rebuild one plant and keep the others byte for byte. Geometry, wind
 weights, atlas coordinates and leaf colours travel together at all LODs.
 """
 import bpy
@@ -97,6 +98,20 @@ class Tree:
             for i in range(sides):
                 self.faces.append((ring[i],ring[i+1],top) if j else (ring[i+1],ring[i],bottom))
             last=ring
+
+    def date(self,p,r,h,axis,c,phase):
+        # One date is eight faces: it is seen by the hundred, never alone.
+        axis=axis.normalized()
+        side=axis.cross(Vector((1,0,0)) if abs(axis.x)<.8 else UP).normalized()
+        other=axis.cross(side)
+        dark=(c[0]*.62,c[1],c[2])
+        low=self.point(p-axis*h,chart(FIBRE,.5,.2),dark,FRUIT,.33,.13,phase)
+        high=self.point(p+axis*h,chart(FIBRE,.5,.8),c,FRUIT,.31,.1,phase)
+        ring=[self.point(p-axis*h*.12+(side*cos(i*pi/2)+other*sin(i*pi/2))*r,chart(FIBRE,.2+.2*i,.45),
+                         c,FRUIT,.32,.12,phase) for i in range(4)]
+        for i in range(4):
+            self.faces.append((ring[i],ring[(i+1)%4],high))
+            self.faces.append((ring[(i+1)%4],ring[i],low))
 
     def write(self,name):
         mesh=bpy.data.meshes.new(name)
@@ -194,7 +209,48 @@ def fruit(tree,start,size,seed):
             tree.pod(pos,.013*size,.021*size,rng.choice([(1.73,.65,.16),(1.41,.4,.09),
                       (1.74,1.1,.23),(1.35,.51,.22)]),k*.2,4)
 
-def palm(tree,base,size,bend,seed,height=1.59,dates=True,head=38):
+def bunches(tree,start,size,seed):
+    # The heavy crop of a tended palm. Each bunch hangs on a thick, arching
+    # stalk that ends in a broom of thin strands, with the dates threaded
+    # along every strand. Red says how bright a date is and blue how dark it
+    # ripens, because the crop shader paints the season itself.
+    if tree.lod==2:return
+    rng=random.Random(seed+1904)
+    for k in range(7):
+        a=k*tau/7+seed+rng.uniform(-.16,.16)
+        axis,side=radial(a),radial(a+pi/2)
+        phase=k*.143
+        reach=rng.uniform(.31,.41)
+        end=start+size*(axis*reach-UP*rng.uniform(.08,.16))
+        ripe=rng.uniform(.1,.75)
+        def stalk(t):
+            return start+axis*size*.035+(end-start-axis*size*.035)*t+UP*size*.17*sin(t*pi)*(1-.3*t)
+        tree.tube(stalk,lambda t:size*(.0155-.006*t),7 if not tree.lod else 3,6 if not tree.lod else 3,
+                  (1.93,1.27,.31),STEM,FIBRE,lambda t:(t*.27,0,phase))
+        if tree.lod:
+            # From the middle distance a bunch is a dozen clusters, ragged below.
+            for j in range(12):
+                t=(j+.5)/12
+                spot=end+axis*size*.018+radial(j*2.39996323+k)*size*(.03+.05*sin(pi*min(1,t*1.2)))-UP*size*(.01+.235*t)
+                tree.date(spot,size*.026,size*rng.uniform(.036,.05),radial(j*1.7)*.3+UP,
+                          (rng.uniform(1.0,1.7),.8,frac(ripe+rng.uniform(-.2,.24))),phase)
+            continue
+        for j in range(17):
+            turn=radial(j*2.39996323+k)
+            spread=size*(.014+.068*sqrt((j+.5)/17))
+            length=size*rng.uniform(.19,.29)*(1-.19*(j+.5)/17)
+            root=stalk(1-.13*rng.random())
+            def strand(t):
+                return root+turn*spread*sin(min(1,t*1.35)*pi/2)+axis*size*.03*t+UP*size*(.035*sin(pi*min(1,2*t)))-UP*length*max(0,t)**1.25
+            tree.tube(strand,lambda t:size*(.0032-.0014*t),5,3,(1.86,1.36,.42),STEM,FIBRE,
+                      lambda t:(.27+.06*t,.09*t,phase))
+            for i in range(7):
+                t=.3+.7*(i+rng.random()*.6)/7
+                d=radial(i*2.39996323+j)
+                tree.date(strand(t)+d*size*.0105,size*rng.uniform(.0106,.0138),size*rng.uniform(.0185,.0235),
+                          d*.42+UP,(rng.uniform(1.02,1.74),.8,frac(ripe+rng.uniform(-.2,.24))),phase)
+
+def palm(tree,base,size,bend,seed,height=1.59,dates=True,head=38,tended=False):
     lod=tree.lod
     axis=radial(seed*1.93)
     def trunk(t):
@@ -213,7 +269,8 @@ def palm(tree,base,size,bend,seed,height=1.59,dates=True,head=38):
             tree.tube(lambda t:trunk((.077+.015*sin(i*3))*(1-t))+d*size*(.058+(.097+.022*cos(i))*t*t),
                       lambda t:size*(.029-.018*t),6,6,(.79,.73,.68),WOOD,PALM)
     start=trunk(1)
-    if dates:fruit(tree,start,size,seed)
+    if tended:bunches(tree,start,size,seed)
+    elif dates:fruit(tree,start,size,seed)
     for k in range(head):
         # Same spine, age, tint, twist and placement at all three distances.
         if lod==2 and k%3==1:continue
@@ -448,16 +505,31 @@ links.new(combine.outputs[0],normal.inputs['Color'])
 links.new(separate.outputs[2],bsdf.inputs['Roughness'])
 links.new(normal.outputs[0],bsdf.inputs['Normal'])
 names=['palm','palm2','palmcluster','acacia','shrub','shrub2','scrubpatch','datepalm']
+target=ROOT/'assets/models/grove.bin'
+only=sys.argv[sys.argv.index('--only')+1] if '--only' in sys.argv else None
+if only and only not in names:raise ValueError('no plant is called '+only)
+kept={}
+if only:
+    old=gzip.decompress(target.read_bytes())
+    p=6
+    while p<len(old):
+        label,count,corners=struct.unpack_from('<16sII',old,p)
+        end=p+24+18*count+2*corners
+        kept[label.split(b'\0')[0].decode()]=old[p:end]
+        p=end
 data=bytearray(struct.pack('<4sH',b'OGV1',3*len(names)))
 for k,name in enumerate(names):
     for lod in range(3):
+        if only and name!=only:
+            data.extend(kept[name+str(lod)])
+            continue
         model=Tree(lod)
         if name=='palm':palm(model,ZERO,1,.083,821,1.63)
         if name=='palm2':palm(model,ZERO,1.057,.325,107,1.853,False,36)
         if name=='palmcluster':
             palm(model,ZERO,1.02,.148,41,1.61,True,34)
             palm(model,Vector((-.286,-.147,0)),.72,.24,53,1.33,False,27)
-        if name=='datepalm':palm(model,ZERO,.91,0,887,1.49,True,29)
+        if name=='datepalm':palm(model,ZERO,.91,0,887,1.49,True,26,tended=True)
         if name=='shrub':bush(model,4,.26)
         if name=='shrub2':bush(model,47,.34,dry=True)
         if name=='scrubpatch':bush(model,712,.351,silver=True)
@@ -465,7 +537,6 @@ for k,name in enumerate(names):
         record,obj=model.write(name+str(lod))
         data.extend(record)
         obj.location=(k*4,lod*4,0)
-target=ROOT/'assets/models/grove.bin'
 target.write_bytes(gzip.compress(data,compresslevel=9,mtime=0))
 print(target,target.stat().st_size,flush=True)
 if '--blend' in sys.argv:

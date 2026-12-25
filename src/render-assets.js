@@ -15,6 +15,7 @@ import { simplifyIndex } from './lod-index.js';
 import { loadGrove } from './render-grove.js';
 import { createObservatory, fitObservatory, fitTimurid } from './observatory.js';
 import { courtyardPool, troughPart } from './render-fountain.js';
+import { groveWater } from './render-runnel.js';
 import { modelStream, unwrapModel } from './model-stream.js';
 import { rigRider } from './rider-rig.js';
 import { bodyMotion, fitWalk, GAITS, groundTravel, hoofPath, solveLeg, strideFor, UNIT_SCALE } from './gait.js';
@@ -127,7 +128,8 @@ const SPECS = {
   stables:    { file: 'stables', fit: 2.94, cloth: CLOTH.stables }, // Royal Stables v2 (Tripo, from the ChatGPT concept)
   ironmine:   { file: 'ironmine', fit: 1.96, parts: [{ node: 'cart', pivot: [-0.136, 0.12, 0.22], axis: [0, 0, 1], motion: 'slide', amp: 0.07, speed: 0.55 }] },
   granary:    { file: 'granary', unit: .1, origin: true },
-  datefarm:   { file: 'datefarm', fit: 1.96 }, // the date farmer's shed in the middle 2x2; the grove palms around it are drawn by render.js
+  // tools/civic/datefarm.py: the farmer's yard in the middle 2x2, runnel and basins on the ring round it; the palms are drawn by render.js, the water by render-runnel.js
+  datefarm:   { file: 'datefarm', unit: .1, origin: true, cloth: CLOTH.datefarm, sunk: true, runnel: true, smoke: [[1.55, 1.7, 1.5, 'steam']], parts: [{ node: 'sweep', pivot: [1.05, 4.36, 7.3], axis: [0, 0, 1], motion: 'sway', amp: .055, speed: .85 }] },
   teafarm:    { file: 'teafarm', fit: 1.96 },  // tea grower's hut in the middle 2x2; the tea rows around it are drawn by render.js
   // tools/civic/chaikhana.py. pool: centre, height of the water, radius and corners, then the bowl the jets leave from.
   chaikhana:  { file: 'chaikhana', unit: .1, origin: true, cloth: CLOTH.chaikhana, smoke: [[7.6, 17.6, -17.4, 'smoke'], [14.5, 9.6, -8.5, 'steam']],
@@ -500,6 +502,7 @@ async function prepare(type, gltf) {
   if (geo.getAttribute('_sway')) { clothShader(base); clothShader(enemy); for (const p of parts) if (!p.geo.getAttribute('_sway')) p.geo.setAttribute('_sway', new THREE.BufferAttribute(new Float32Array(p.geo.attributes.position.count * 4).fill(-1), 4)); } // a part is no cloth unless it says so
   if (spec.trough) parts.push(troughPart(WIND));
   if (spec.pool) parts.push(...courtyardPool(spec.pool, sx, WIND));
+  if (spec.runnel) parts.push(...groveWater(sx, WIND));
   if(type==='observatory')parts.push(...await fitObservatory(geo,fromBase64,WIND));
   const height = geo.boundingBox.max.y;
   const smoke = (spec.smoke || []).map(([x, y, z, kind]) => { // chimney mouths, in the placed model's local space

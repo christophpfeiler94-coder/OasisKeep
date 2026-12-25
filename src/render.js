@@ -2154,7 +2154,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     return mergeGeometries(parts);
   };
   const _dGreen = [0.62, 0.74, 0.2], _dRipe = [0.95, 0.45, 0.08];
-  const GROVE_H = 0.72, GROVE_CROWN = 0.5; // grove palms are smaller than wild ones; the bunches hang where the fronds spring from the trunk
+  const GROVE_H = 0.68, GROVE_CROWN = 0.5; // grove palms are smaller than wild ones; the bunches hang where the fronds spring from the trunk
   const _gold = [1, 1, 1], _green = [0.56, 0.9, 0.5], _shoot = [0.4, 0.86, 0.34], _stub = [0.96, 0.92, 0.84], _plucked = [0.8, 0.84, 0.82];
   const between = (a, b, t, k = 1) => [(a[0] + (b[0] - a[0]) * t) * k, (a[1] + (b[1] - a[1]) * t) * k, (a[2] + (b[2] - a[2]) * t) * k];
   function fieldsView(state) {
@@ -2170,7 +2170,6 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (grovePalm) { grovePalm.begin(); groveDates?.begin(); }
     for (const b of state.buildings.values()) {
       const def = BUILDINGS[b.type]; if (!def || !def.fields || !b.fields) continue;
-      fieldYard?.put(fieldYard.next(), b.x + b.w / 2, 0.016, b.y + b.h / 2, 0, b.w - 2 + 0.04, 1, b.h - 2 + 0.04);
       if (b.type === 'datefarm') {
         for (let i = 0; i < b.fields.length; i++) {
           const f = b.fields[i], cx = f.x + 0.5 + (hash(f.x, f.y + 7) - 0.5) * 0.16, cz = f.y + 0.5 + (hash(f.y, f.x + 3) - 0.5) * 0.16, g = f.g;
@@ -2184,6 +2183,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         }
         continue;
       }
+      fieldYard?.put(fieldYard.next(), b.x + b.w / 2, 0.016, b.y + b.h / 2, 0, b.w - 2 + 0.04, 1, b.h - 2 + 0.04);
       const turn = (b.rot || 0) % 2 * Math.PI / 2, tea = b.type === 'teafarm'; // the drills run the same way over the whole farm
       const dx = camera.position.x - b.x - b.w / 2, dz = camera.position.z - b.y - b.h / 2, far = detailMode !== 'max' && dx * dx + dz * dz + camera.position.y ** 2 > (24 * lodScale) ** 2;
       if (b.w === 4 && b.h === 4) fieldBank?.put(fieldBank.next(), b.x + 2, 0.012, b.y + 2, 0, 1, 1, 1);
