@@ -2,6 +2,7 @@
 its door; a second storey stands where the dome was, and stairs moulded along the front lead to a terrace with a shade cloth, where they
 eat and sleep in summer. A paved yard with an orange tree, a striped awning and the town's banner. python3 hovel2.py"""
 from homes import *
+from homes import _lathe
 seed(12); F = .42
 b = part('Ground'); floor_(b, -9.2, 9.2, -9.0, 9.2, F, 'yard_floor', 1.9, .025, .04); kerb(b, -9.6, 9.6, -9.45, 9.5, F + .06, gap=(DOOR - 1.6, DOOR + 1.6))
 # ---------------------------------------------------------------- downstairs: limewash over a skirt of straw clay
@@ -34,9 +35,14 @@ adobe(b, 8.55, X1 + .02, SY0, SY1, RZ, RZ + 1.0, 'limewash', r=.2, hard='b', wob
 b.face_o([V((x, SY0 - .09, z)) for x, z in ((6.9, F), (8.5, F), (8.5, 3.1), (8.2, 3.7), (7.7, 3.95), (7.2, 3.7), (6.9, 3.1))], 'dark', (0, -1, 0)); [jar(b, x, SY0 - .35, F - .02, s) for x, s in ((7.35, .8), (8.35, .62))]          # the cool place under the landing
 b = part('Door'); door(b, T(DOOR, Y0 + .12, F - .05), 1.65, 4.45, 1, 0, .26, 'boards', .3); swap(b, 0, oldwood='yard_beam', iron='scaled'); frieze(b, I, DOOR - 1.3, DOOR + 1.3, 5.12, 5.62, 'star', Y0 - .2); [ced(b, (DOOR - 1.4, Y0 - .14, z), (DOOR + 1.4, Y0 - .14, z), .18, .1, 0) for z in (5.08, 5.66)]
 block(b, T(DOOR, Y0 - .75, F - .12), 2.8, 1.2, .3, 'yard_cope', .08); lattice(b, T((W1[0] + W1[1]) / 2, Y0 + .12, W1[2] + .15), W1[1] - W1[0] - .35, W1[3] - W1[2] - .3, False, .38)
+for x0, x1 in ((W1[0] - 1.02, W1[0] - .06), (W1[1] + .06, W1[1] + 1.02)):                                   # shutters folded back against the wall
+    [ced(b, (x0 + .16 + .32 * i, Y0 - .07, W1[2] + .02 * (i % 2)), (x0 + .16 + .32 * i, Y0 - .07, W1[3] - .02 * (i % 3)), .30, .08, 0) for i in range(3)]; [ced(b, (x0 + .02, Y0 - .15, z), (x1 - .02, Y0 - .15, z), .09, .2, 0) for z in (W1[2] + .4, W1[3] - .4)]
 b = part('Awning'); AZ = 6.55; awning(b, (-8.3, Y0 - 3.0, AZ - 1.35), (-1.0, Y0 - 3.0, AZ - 1.4), (-1.0, Y0 - .08, AZ), (-8.3, Y0 - .08, AZ), 14, 5, .22, .137, .62)
 for x in (-8.15, -1.15): pole(b, (x, Y0 - 2.9, F - .05), (x, Y0 - 2.95, AZ - 1.4), .12, .10, 'yard_beam', 6, .02, 2)
 pole(b, (-8.5, Y0 - 2.98, AZ - 1.45), (-.8, Y0 - 2.98, AZ - 1.48), .09, .08, 'yard_beam', 6, .01, 2)
+CG = V((-1.9, Y0 - 1.7, 3.75)); disc(b, CG.x, CG.y, CG.z + .03, .36, 'yard_beam', 12); _lathe(b, [(.36, 0), (.38, .03), (.36, .08)], 'yard_beam', 12, T(*CG))     # a songbird's cage under the shade
+for i in range(10): c = V((math.cos(TAU * i / 10), math.sin(TAU * i / 10), 0)); tube(b, [CG + c * .35, CG + c * .36 + V((0, 0, .62)), CG + c * .22 + V((0, 0, .92)), CG + V((0, 0, 1.04))], .016, 'brass', 4, .3, caps=False)
+tube(b, [CG + V((0, 0, 1.0)), CG + V((0, 0, 2.05))], .02, 'rope', 4, .8, caps=False); pole(b, CG + V((-.3, 0, .34)), CG + V((.3, 0, .34)), .02, .02, 'yard_beam', 4, 0, 1); _lathe(b, [(0, .36), (.07, .42), (.075, .5), (.045, .58), (.05, .64), (0, .7)], 'apricot', 7, T(*CG))
 b = part('Banner'); townbanner(b, T(-1.75, UY0 - .16, 12.2), 1.6, 3.5)
 # ---------------------------------------------------------------- the yard
 b = part('Yard'); block(b, T(6.6, -5.6, F - .1), 3.3, 3.0, .75, 'yard_wall', .1, 'soil'); tree(b, 6.6, -5.6, F + .6, 6.0, 2.0, 230, .72, 16, 4)

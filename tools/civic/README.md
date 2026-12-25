@@ -74,4 +74,5 @@ Far levels: `LOOSE` in `src/building-worker.js` lets the simplifier stitch the s
 `hovel.py`, `hovel2.py` and `hovel3.py` build one family's home on its three levels, with the front door in the same place (`DOOR` in
 `homes.py`, which also holds what they share: columns, kerbs, stairs, lattices, washing, trees). Level 1 is bare mud brick, level 2 brings
 lime, paving and cloth, level 3 tile, carved wood, a pool and a wind tower. They need no materials of their own.
-`WASH=homes_wash.py` weathers them, `LEVEL` says which. `src/homes.js` decides when a home rises or falls.
+`WASH=homes_wash.py` weathers them, `LEVEL` says which. `SMOOTH=1` rounds their curves and bevels off;
+`box` and `lathe` in `homes.py` take the edges off dressed stone and give pots and domes more sides than the ones in `kit.py`. `src/homes.js` decides when a home rises or falls.

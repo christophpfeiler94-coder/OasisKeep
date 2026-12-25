@@ -100,13 +100,13 @@ test('a rival\'s homes follow the same rules', () => {
 });
 
 const layers = Object.keys(JSON.parse(await readFile(new URL('../tools/civic/layers.json', import.meta.url))));
-for (const [name, top, most] of [['hovel', 10.8, 15000], ['hovel2', 15.1, 19000], ['hovel3', 22.2, 20000]]) test(`${name}: its plot, its budget, its height and its cloth`, async () => {
+for (const [name, top, most] of [['hovel', 10.8, 15000], ['hovel2', 15.1, 22000], ['hovel3', 22.2, 27000]]) test(`${name}: its plot, its budget, its height and its cloth`, async () => {
   await MeshoptDecoder.ready;
   const file = new URL(`../assets/models/${name}.js`, import.meta.url), io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
   const doc = await io.readBinary(new Uint8Array(Buffer.from((await import(file)).default, 'base64'))), node = doc.getRoot().listNodes().find(n => n.getMesh());
   const m = node.getWorldMatrix(), prim = node.getMesh().listPrimitives()[0], P = prim.getAttribute('POSITION'), K = prim.getAttribute('TEXCOORD_2'), n = P.getCount(), at = new Float32Array(3 * n), p = [], used = new Set(), layer = [];
   for (let i = 0; i < n; i++) { P.getElement(i, p); for (let r = 0; r < 3; r++) at[3 * i + r] = m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]; layer.push(layers[Math.round(K.getElement(i, p)[0])]); used.add(layer[i]); }
-  assert.ok((await stat(file)).size < 7e5); assert.ok(prim.getIndices().getCount() / 3 < most);
+  assert.ok((await stat(file)).size < 1.6e6); assert.ok(prim.getIndices().getCount() / 3 < most);
   let high = 0; for (let i = 0; i < n; i++) { const [x, y, z] = at.subarray(3 * i, 3 * i + 3); high = Math.max(high, y); assert.ok(y > -.3 && Math.abs(x) < 10.1 && Math.abs(z) < 10.1, `${x} ${y} ${z}`); }
   assert.ok(Math.abs(high - top) < .4, `${high} high`);
   assert.equal(used.has('banner'), name !== 'hovel'); assert.equal(used.has('dome_plain') || used.has('braid'), name === 'hovel3'); // colour and tile come with the levels

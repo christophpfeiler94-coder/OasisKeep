@@ -4,6 +4,38 @@ moulded along a wall, kerbs, small windows, ladders, washing, bedding, little tr
 fletcher.py. Every material is one the other yards already use. Units: 10 = 1 tile, front = -Y."""
 from craft import *
 _f = open(os.path.join(D, 'fletcher.py')).read(); exec(compile(_f[:_f.index('# ================')], 'fletcher.py', 'exec'), globals())      # its tools, not its house
+_box, _lathe = box, lathe
+def box(mb, x0, x1, y0, y1, z0, z1, mat, M=I, top=None, bottom=False, sides=None):
+    """kit.py's box; one of dressed stone gets its edges taken off, for the light to catch."""
+    e = min(.07, .28 * min(x1 - x0, y1 - y0, z1 - z0))
+    if mat != 'limestone' or top or sides or e < .02: return _box(mb, x0, x1, y0, y1, z0, z1, mat, M, top, bottom, sides)
+    lo, hi = V((x0, y0, z0)), V((x1, y1, z1)); mid = (lo + hi) / 2; H = (hi - lo) / 2; low = -1 if bottom else 0
+    def P(s, a):                                                       # the corner s on the face across axis a
+        return M @ V([mid[i] + s[i] * (H[i] - (e if i != a and not (i == 2 and s[2] < 0 and not bottom) else 0)) for i in range(3)])
+    def put(q, n): mb.face_o(q, mat, dirv(M, n))
+    for a in range(3):
+        o = [i for i in range(3) if i != a]
+        for s in (-1, 1):
+            if a == 2 and s < 0 and not bottom: continue
+            def S(p, q): c = [0, 0, 0]; c[a] = s; c[o[0]] = p; c[o[1]] = q; return c
+            put([P(S(p, q), a) for p, q in ((-1, -1), (1, -1), (1, 1), (-1, 1))], S(0, 0))
+    for a, c in ((0, 1), (0, 2), (1, 2)):
+        r = 3 - a - c
+        for s in (-1, 1):
+            for t in (-1, 1):
+                if c == 2 and t < 0 and not bottom: continue
+                def S(p): k_ = [0, 0, 0]; k_[a] = s; k_[c] = t; k_[r] = p; return k_
+                put([P(S(-1), a), P(S(1), a), P(S(1), c), P(S(-1), c)], S(0))
+    for s in [(i, j, k_) for i in (-1, 1) for j in (-1, 1) for k_ in ((-1, 1) if bottom else (1,))]: put([P(s, 0), P(s, 1), P(s, 2)], s)
+def lathe(mb, prof, mat, seg=16, M=I, **k):
+    """kit.py's lathe, rounder: these pots and domes are looked at from close by."""
+    return _lathe(mb, prof, mat, round(seg * 1.6), M, **k)
+def ball(mb, x, y, z, r, mat='limestone', M=I, seg=8): _lathe(mb, [(0, z)] + [(r * math.sin(math.pi * i / 5), z + r - r * math.cos(math.pi * i / 5)) for i in range(1, 5)] + [(0, z + 2 * r)], mat, seg, M @ T(x, y, 0))
+def quoins(mb, x, y, z0, z1, sx, sy, mat='limestone', h=.62):
+    """Dressed stones up the corner of a house, long and short by turns. sx, sy: which way the corner points."""
+    n = max(2, round((z1 - z0) / h)); h = (z1 - z0) / n
+    for i in range(n):
+        l, w = (1.05, .62) if i % 2 else (.62, 1.05); block(mb, T(x - sx * (l / 2 - .07), y - sy * (w / 2 - .07), z0 + i * h), l, w, h - .03, mat, .05, lean=.008)
 DOOR = -3.0                                                          # the middle of the door, on x
 def seed(n): random.seed(n); RNG.seed(n)
 def column(mb, x, y, z0, z1, r=.2, foot='yard_cope'):
@@ -34,14 +66,14 @@ def parapet_(mb, x0, x1, y0, y1, z, h=1.0, t=.55, mat='clay', sides='flrb', dips
         for p, q in L + [(a, c)]:
             if q - p < .3: continue
             k = {'f': (p, q, y0, y0 + t), 'b': (p, q, y1 - t, y1), 'l': (x0, x0 + t, p, q), 'r': (x1 - t, x1, p, q)}[s]; adobe(mb, *k, z - .25, z + h, mat, r=r, wob=wob, step=1.5)
-def muddome(mb, x, y, z, r, h=None, mat='clay', seg=18, vent=True):
+def muddome(mb, x, y, z, r, h=None, mat='clay', seg=32, vent=True):
     """A dome of mud brick under clay, laid without centring, a little lopsided; the hole at its crown lets the smoke out."""
-    h = h or r * .92; n = 6; O = V((x, y, z)); top = 1.42 if vent else math.pi / 2; pr = [(math.cos(top * i / n), math.sin(top * i / n) ** 1.05) for i in range(n + 1)]; L = cumlen([(a * r, b_ * h) for a, b_ in pr])
+    h = h or r * .92; n = 10; O = V((x, y, z)); top = 1.42 if vent else math.pi / 2; pr = [(math.cos(top * i / n), math.sin(top * i / n) ** 1.05) for i in range(n + 1)]; L = cumlen([(a * r, b_ * h) for a, b_ in pr])
     P = lambda i, j: (lambda a, k: O + V((pr[i][0] * r * k * math.cos(a), pr[i][0] * r * k * math.sin(a), pr[i][1] * h)))(TAU * (j % seg) / seg, 1 + .035 * nz((x + 3 * math.cos(TAU * j / seg), y + 3 * math.sin(TAU * j / seg), i), .7))
     for i in range(n):
         for j in range(seg): q = [P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i + 1, j)]; u = [(TAU * r * k / seg, L[e]) for e, k in ((i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j))]; (q, u) = (q, u) if pr[i + 1][0] > .01 else (q[:3], u[:3]); mb.face_o(q, mat, sum(q, V((0, 0, 0))) / len(q) - O + V((0, 0, .2)), u)
-    lathe(mb, [(r * 1.10, z - .05), (r * 1.09, z + .14), (r * .98, z + .26)], mat, seg, T(x, y, 0))
-    if vent: c = r * pr[-1][0]; lathe(mb, [(c * 1.25, z + h * .955), (c * 1.35, z + h + .10), (c * .95, z + h + .16), (c * .8, z + h - .1)], mat, 10, T(x, y, 0)); disc(mb, x, y, z + h, c * .9, 'dark', 10)
+    _lathe(mb, [(r * 1.10, z - .05), (r * 1.09, z + .14), (r * .98, z + .26)], mat, seg, T(x, y, 0))
+    if vent: c = r * pr[-1][0]; lathe(mb, [(c * 1.25, z + h * .955), (c * 1.35, z + h + .10), (c * .95, z + h + .16), (c * .8, z + h - .1)], mat, 12, T(x, y, 0)); disc(mb, x, y, z + h, c * .9, 'dark', 14)
 def patch(mb, M, x, z, w, h, mat='yard_wall', y=-.12, seed_=1.0):
     """Where the render has fallen off and the bricks show, in the plane facing -y."""
     n = 13; p = [(x + w / 2 * c * k, z + h / 2 * s * k) for c, s, k in ((*cs(TAU * i / n), .82 + .5 * nz((i * 1.7, seed_, x), .9)) for i in range(n))]; f = dirv(M, (0, -1, 0)); mb.face_o([M @ V((a, y, c)) for a, c in p], mat, f, p); k = [(x + (a - x) * 1.09, z + (c - z) * 1.09) for a, c in p]
@@ -49,7 +81,7 @@ def patch(mb, M, x, z, w, h, mat='yard_wall', y=-.12, seed_=1.0):
 def stair(mb, x0, x1, y0, y1, z0, z1, n, mat='clay', tread='yard_wall'):
     """Steps moulded against a wall, rising along x from x0 to x1 (either way)."""
     d = (x1 - x0) / n; s = 1 if d > 0 else -1
-    for i in range(n): a, c = x0 + d * i, x1; z = z0 + (z1 - z0) * (i + 1) / n; e = x0 + d * (i + 1); adobe(mb, min(a, e) - .02, max(a, e) + .02, y0, y1, 0, z - .1, mat, r=.1, hard='b' + ('r' if s > 0 else 'l') + 't', wob=.04, step=2.6); block(mb, T((a + e) / 2 - s * .04, (y0 + y1) / 2 - .03, z - .14), abs(d) + .1, y1 - y0 + .08, .16, tread, .05)
+    for i in range(n): a = x0 + d * i; z = z0 + (z1 - z0) * (i + 1) / n; e = x0 + d * (i + 1); _box(mb, min(a, e), max(a, e), y0, y1, 0, z - .1, mat); block(mb, T((a + e) / 2 - s * .04, (y0 + y1) / 2 - .03, z - .14), abs(d) + .1, y1 - y0 + .08, .16, tread, .05)
 def ladder(mb, a, b_, w=1.0, n=9, side=(1, 0, 0)):
     """Two peeled poles, rungs lashed on."""
     a, b_ = V(a), V(b_); s = V(side).normalized() * w / 2
@@ -69,9 +101,9 @@ def beams(mb, a, c, y, z, n, out=.7, side='f', r=.15):
     for i in range(n):
         q = a + (c - a) * i / max(1, n - 1) + U_(-.05, .05); e = out * U_(.8, 1.15); d = {'f': (0, -1), 'b': (0, 1), 'l': (-1, 0), 'r': (1, 0)}[side]; p = V((q, y, z)) if side in 'fb' else V((y, q, z)); d = V((*d, -.03)); pole(mb, p - d * .3, p + d * e, r, r * .92, 'yard_beam', 7, 0, 1)
 CLOTHS = dict(blue=('awning', .02, .11), white=('awning', .135, .235), stripe=('awning', 0, .5), kilim=('kilim', 0, 1), sack=('sack_weave', 0, 1))
-def cloth(mb, M, w, h, kind='white', nx=4, nz_=4, belly=.10, v=1.0):
+def cloth(mb, M, w, h, kind='white', nx=9, nz_=5, belly=.10, v=1.0):
     """Washing hung from a line along x at z = 0, facing -y, its folds deeper toward the hem."""
-    mat, u0, u1 = CLOTHS[kind]; o = U_(0, 9); P = lambda i, j: M @ V((-w / 2 + w * i / nx + .03 * math.sin(j + o), belly * (j / nz_) * math.sin(i * 1.9 + o), -h * j / nz_ - (.06 * math.sin(i * 2.3 + o) if j == nz_ else 0))); U = lambda i, j: ((u0 + (u1 - u0) * i / nx) * TILE[mat], (o + v * (1 - j / nz_)) * TILE[mat])
+    mat, u0, u1 = CLOTHS[kind]; o = U_(0, 9); P = lambda i, j: M @ V((-w / 2 + w * i / nx + .03 * math.sin(j + o), belly * (j / nz_) * math.sin(i * 7.6 / nx + o), -h * j / nz_ - (.06 * math.sin(i * 9.2 / nx + o) if j == nz_ else 0))); U = lambda i, j: ((u0 + (u1 - u0) * i / nx) * TILE[mat], (o + v * (1 - j / nz_)) * TILE[mat])
     if mat in ('kilim', 'sack_weave'): U = lambda i, j: ((u0 + (u1 - u0) * i / nx) * TILE[mat], v * (1 - j / nz_) * TILE[mat])
     for i in range(nx):
         for j in range(nz_): k = [(i, j + 1), (i + 1, j + 1), (i + 1, j), (i, j)]; q = [P(*e) for e in k]; [mb.face_o([p + dirv(M, (0, .012 * s, 0)) for p in q], mat, dirv(M, (0, s, 0)), [U(*e) for e in k]) for s in (-1, 1)]
@@ -79,14 +111,19 @@ def line(mb, a, b_, sag=.3, items=()):
     """A washing line from a to b with items (where 0..1, width, length, kind)."""
     a, b_ = V(a), V(b_); at = lambda t: a.lerp(b_, t) - V((0, 0, sag * 4 * t * (1 - t))); tube(mb, [at(i / 8) for i in range(9)], .028, 'rope', 4, .8, caps=False); d = math.degrees(math.atan2(b_.y - a.y, b_.x - a.x)); [cloth(mb, T(*at(t)) @ rotz(d), w, h, k) for t, w, h, k in items]
 def leaflet(mb, p, d, n, s, mat='leaf'):
-    d, n = V(d).normalized(), V(n); x = d.cross(n); x = x.normalized() if x.length > .01 else d.orthogonal().normalized(); n = x.cross(d); q = [V(p), V(p) + (x * .36 + d * .42) * s, V(p) + d * s - n * .12 * s, V(p) + (d * .42 - x * .36) * s]; uv = [(.5, .04), (.8, .40), (.5, .92), (.2, .40)]; [mb.face_o([v + n * .004 * w for v in q], mat, n * w, uv) for w in (1, -1)]
+    """A leaf folded along its midrib, its tip bent down, seen from both sides."""
+    d, n = V(d).normalized(), V(n); x = d.cross(n); x = x.normalized() if x.length > .01 else d.orthogonal().normalized(); n = x.cross(d); p = V(p)
+    rib = [p, p + (d * .5 + n * .02) * s, p + (d - n * .16) * s]; ru = [(.5, .04), (.5, .5), (.5, .92)]
+    for k in (-1, 1):
+        e = [p + (d * .24 + x * .26 * k + n * .07) * s, p + (d * .62 + x * .27 * k + n * .05) * s]; q = [rib[0], e[0], e[1], rib[2], rib[1]]; uv = [ru[0], (.5 + .24 * k, .26), (.5 + .25 * k, .62), ru[2], ru[1]]
+        for w in (1, -1): mb.face_o([v + n * .004 * w for v in q], mat, n * w, uv)
 def tree(mb, x, y, z, h=6.0, r=1.9, leaves=260, size=.62, fruit=0, sd=1):
     """A fruit tree of the courtyard: a forked trunk, leaves on the outside of a loose crown, fruit where the light reaches."""
     rr = random.Random(sd); c = V((x, y, z + h - r * .85)); f = V((x + .12, y, z + h * .36)); tube(mb, [(x, y, z - .1), (x - .1, y + .05, z + h * .2), f], [.26, .19, .16], 'planebark', 7, caps=False); hubs = []
     for i in range(6): a = i * 2.4 + sd; k = V((math.cos(a) * r * .55, math.sin(a) * r * .55, r * (.35 * math.sin(i * 1.7) + .1))); hubs.append(c + k); tube(mb, [f, f.lerp(c + k, .5) + V((0, 0, .15)), c + k], [.12, .075, .035], 'planebark', 5, caps=False)
     for i in range(leaves):
         u = rr.uniform(-.75, 1); a = rr.random() * TAU; s = math.sqrt(1 - u * u); d = V((s * math.cos(a), s * math.sin(a), u)); lump_ = 1 + .24 * math.sin(3 * a + sd) * s + .12 * math.sin(5 * u + a); p = c + V((d.x * r, d.y * r, d.z * r * .82)) * lump_ * rr.uniform(.62, 1.02); leaflet(mb, p, d + V((rr.uniform(-.7, .7), rr.uniform(-.7, .7), rr.uniform(-.9, .1))), d + V((0, 0, .7)), size * rr.uniform(.7, 1.2))
-    for i in range(fruit): a = i * 2.4; u = -.5 + 1.1 * ((i * .618) % 1); s = math.sqrt(1 - u * u); ball(mb, c.x + r * .98 * s * math.cos(a), c.y + r * .98 * s * math.sin(a), c.z + r * .78 * u, .13, 'apricot', seg=6)
+    for i in range(fruit): a = i * 2.4; u = -.5 + 1.1 * ((i * .618) % 1); s = math.sqrt(1 - u * u); ball(mb, c.x + r * .98 * s * math.cos(a), c.y + r * .98 * s * math.sin(a), c.z + r * .78 * u, .14, 'apricot', seg=9)
 def vine(mb, path, n=120, spread=.6, size=.55, out=(0, -1, 0), sd=2, trunk=.13):
     """A vine trained up a wall: a woody stem along path, leaves about it that face out."""
     rr = random.Random(sd); P = [V(p) for p in path]; tube(mb, P, [trunk * (1 - .6 * i / len(P)) for i in range(len(P))], 'planebark', 6, caps=False); o = V(out)

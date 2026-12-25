@@ -15,14 +15,14 @@ for n in ${@:-cathedral university barracks tannery armoury camelyard chaikhana 
     continue
   fi
   if [ $n = fletcher ]; then # weathered cedar, stained limewash and trodden shavings in its sheet (fletcher_wash.py)
-    TILED=1 PACK=1 CELL=5 WASH=fletcher_wash.py python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n 1024 | grep BAKE
+    TILED=1 PACK=1 CELL=5 WASH=fletcher_wash.py python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n 2048 | grep BAKE
     TILED=1 NORMALS=0 GRID=512 BITS=13,12 SHEET=game/$n/basecolor.png node ../pack-building.mjs game/$n/${n}_plain.glb ../../assets/models/$n.js 110
     continue
   fi
   if [[ $n = hovel* ]]; then # the three homes of a family, weathered by homes_wash.py
     L=${n#hovel}
-    TILED=1 PACK=1 CELL=5 LEVEL=${L:-1} WASH=homes_wash.py python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n 1024 | grep BAKE
-    TILED=1 NORMALS=0 GRID=512 BITS=13,12 SHEET=game/$n/basecolor.png node ../pack-building.mjs game/$n/${n}_plain.glb ../../assets/models/$n.js 110
+    TILED=1 PACK=1 CELL=5 SMOOTH=1 LEVEL=${L:-1} WASH=homes_wash.py python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n 2048 | grep BAKE
+    TILED=1 NORMALS=8 GRID=512 BITS=13,12 SHEET=game/$n/basecolor.png node ../pack-building.mjs game/$n/${n}_plain.glb ../../assets/models/$n.js 110
     continue
   fi
   TILED=1 PACK=1 CELL=5 python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n 2048 | grep BAKE

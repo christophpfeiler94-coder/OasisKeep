@@ -121,9 +121,9 @@ const SPECS = {
   university: { file: 'university', fit: 3.92, origin: true, parts: [{ node: 'sphere', pivot: [-12.6, 18.86, -1.6], axis: [0, 1, 0], motion: 'spin', speed: 0.22 }] },
   // economy (Anno-style concepts, 2x2 footprints; the model's own ground base fills the plot)
   // tools/civic/hovel.py, hovel2.py, hovel3.py: the same family's home on its three levels (src/homes.js)
-  hovel:      { file: 'hovel', unit: .1, origin: true, smoke: [[5.9, 2.6, 4.9, 'smoke']] },
-  hovel2:     { file: 'hovel2', unit: .1, origin: true, cloth: CLOTH.hovel2 },
-  hovel3:     { file: 'hovel3', unit: .1, origin: true, cloth: CLOTH.hovel3 },
+  hovel:      { file: 'hovel', unit: .1, origin: true, normals: true, smoke: [[5.9, 2.6, 4.9, 'smoke']] },
+  hovel2:     { file: 'hovel2', unit: .1, origin: true, normals: true, cloth: CLOTH.hovel2 },
+  hovel3:     { file: 'hovel3', unit: .1, origin: true, normals: true, cloth: CLOTH.hovel3 },
   woodcutter: { file: 'woodcutter', fit: 1.96 },
   quarry:     { file: 'quarry', fit: 1.96, parts: [{ node: 'wheel', pivot: [0.265, 0.447, -0.305], axis: [1, 0, 0], motion: 'spin', speed: 0.9, manned: true }] },
   stockpile:  { file: 'stockpile',  unit: .1, origin: true }, // empty bays: the goods are drawn by goodsView in render.js
@@ -467,7 +467,7 @@ async function prepare(type, gltf) {
   else if (spec.fit) { sx = sz = spec.fit / Math.max(size.x, size.z); sy = spec.top ? spec.top / size.y : sx; }
   else { sx = spec.length / size.x; sy = sx * spec.ym; sz = sx * spec.zm; }
   const fort = !!geo.attributes._stone; // masonry: brings its own normals and shade
-  geo.scale(sx, sy, sz); geo.computeBoundingBox(); if (!fort) geo.computeVertexNormals();
+  geo.scale(sx, sy, sz); geo.computeBoundingBox(); if (!fort && !spec.normals) geo.computeVertexNormals(); // normals: true keeps the rounded ones of the model (SMOOTH in tools/bake-building.py)
   const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); if (['armoury', 'tannery', 'barracks'].includes(type)) loadArms(goods => { arms = goods; }); if (type === 'stockpile' || type === 'granary') loadStores(goods => { stores = goods; }); }
   if (fort) { await fortPreview(); fortDetail(); }
   else repairAtlas(type, geo, sx * mesh.matrixWorld.getMaxScaleOnAxis());
@@ -478,7 +478,7 @@ async function prepare(type, gltf) {
     const pivot = new THREE.Vector3(...ps.pivot), axis = new THREE.Vector3(...ps.axis).normalize();
     if (spec.yaw) { pg.rotateY(spec.yaw); pivot.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw); axis.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw); }
     pg.translate(-ctr.x, -minY, -ctr.z); pg.scale(sx, sy, sz); pivot.set((pivot.x - ctr.x) * sx, (pivot.y - minY) * sy, (pivot.z - ctr.z) * sz);
-    pg.translate(-pivot.x, -pivot.y, -pivot.z); pg.computeVertexNormals();
+    pg.translate(-pivot.x, -pivot.y, -pivot.z); if (!spec.normals) pg.computeVertexNormals();
     parts.push({ ...ps, geo: pg, pivot, axis, amp: ps.motion === 'slide' ? (ps.amp || 0) * sx : ps.amp || 0 });
   }
   const src = mesh.material;
