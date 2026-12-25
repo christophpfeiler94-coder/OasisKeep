@@ -478,6 +478,30 @@ A house of so many small pieces is nearly all seams, and the simplifier used to 
 stay as they are. `tests/fletcher.test.mjs` checks the plot, the budget at all three distances, the cloth, and that the bowyer kneels on
 the floor with the stave under their hands.
 
+## The iron mine
+
+The mine (`ironmine`) is built by `tools/civic/ironmine.py` on the shared materials, with four of its own from `tools/civic/gen_mine.py`:
+ironstone, its weathered top, haematite and the trodden floor. It has 30,900 triangles near, about 17,000 in the middle and 8,200
+far; the model file is 1.3 MB (4.2 MB before) and the four layers add about 1.3 MB to the download of the shared set.
+
+| Source of `tools/civic/photos/` | Origin | Licence |
+| --- | --- | --- |
+| `cliffside` | Poly Haven `cliff_side`, James Ray Cock, Jenelle van Heerden and Dario Barresi | CC0 |
+| `rockface` | Poly Haven `rock_face`, Greg Zaal and Dario Barresi | CC0 |
+| `darkrock` | Poly Haven `dark_rock_02`, Amal Kumar | CC0 |
+| `laterite` | Poly Haven `red_laterite_soil_stones`, Amal Kumar | CC0 |
+| `tigerrock` | Poly Haven `tiger_rock`, Dario Barresi | CC0 |
+
+Before it stood a crenellated wall with a carpet and a palm on a rock, over rails with a tub. Now it is won the way iron was won in
+medieval Iran: a low adit held up by timber sets follows the seam, a hand windlass stands in its ring of spoil over the air shaft, the ore
+comes out on a wooden sledge over worn planks, and the miner breaks and shovels it on the sorting floor. The hill is worked out as a solid
+(`tools/civic/bedrock.py`): beds of unequal thickness on a slope, broken by joints into blocks that lean on each other, with the ore as one
+of the beds, so it comes to light all round the hill and where the ledge cuts it.
+
+While a miner works here the windlass turns, the sledge goes in and out and three oil lamps light the tunnel; without one they stop and
+go out. `tests/ironmine.test.mjs` checks the plot, the budget at all three distances, the materials, that the moving parts keep time, and
+that the miner stands on the floor with the ore before their shovel.
+
 ## The peasant's hands
 
 His body was cut down from five million triangles to six thousand, which left 64 of them for the right hand: a mitten with a spike

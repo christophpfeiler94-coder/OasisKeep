@@ -971,9 +971,10 @@ export function createRenderer(canvas,forceWebGL=false) {
       const hand = b.worker && state.units.get(b.worker);
       const at = b.owner !== PLAYER || hand?.anim === 'work'; // the hands on the wheel, the cart being pushed
       const busy = b.owner !== PLAYER ? true : def.workers ? !!hand : true; // enemy and worker-less buildings always run
-      const fire = b.type === 'blacksmith' ? rec.mesh.userData.heat = stoke(rec.mesh.userData.heat ?? (at ? 1 : 0), at, busy, dt) : 0; // the coals of the forge
+      const lamps = b.type === 'ironmine', burns = lamps || b.type === 'blacksmith', lit = lamps ? busy : at; // the coals of the forge; the lamps in the mine burn while it has a miner
+      const fire = burns ? rec.mesh.userData.heat = stoke(rec.mesh.userData.heat ?? (lit ? 1 : 0), lit, busy, dt) : 0;
       for (const p of rec.parts) {
-        const sp = p.sp, m = p.m; if (b.type === 'blacksmith') m.userData.heat = fire;
+        const sp = p.sp, m = p.m; if (burns) m.userData.heat = fire;
         if (sp.motion==='drink'){
           m.userData.grazeTime=state.time+hash(b.x,b.y)*12;
         } else if (sp.motion === 'sidereal') {
@@ -988,6 +989,9 @@ export function createRenderer(canvas,forceWebGL=false) {
         } else if (sp.motion === 'slide') { // there and back along the rails while staffed, parked otherwise
           p.rate += ((at ? 1 : 0) - p.rate) * Math.min(1, dt * 0.6); p.t += dt * sp.speed * p.rate;
           const k = (0.5 - 0.5 * Math.cos(p.t)) * p.rate; m.position.copy(sp.pivot).addScaledVector(sp.axis, sp.amp * k);
+        } else if (sp.motion === 'wind') { // a drum winding its rope up and paying it out, in step with what slides on the end of it
+          p.rate += ((at ? 1 : 0) - p.rate) * Math.min(1, dt * 0.6); p.t += dt * sp.speed * p.rate;
+          m.quaternion.setFromAxisAngle(sp.axis, sp.amp * (0.5 - 0.5 * Math.cos(p.t)) * p.rate);
         } else if (sp.motion === 'ring') { // the bell rings for a few seconds every half minute
           p.t += dt; const c = p.t % 30, env = c < 6 ? Math.sin(Math.PI * c / 6) : 0;
           m.quaternion.setFromAxisAngle(sp.axis, sp.amp * env * Math.sin(p.t * sp.speed));

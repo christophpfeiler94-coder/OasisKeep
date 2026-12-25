@@ -129,6 +129,7 @@ if TILED:
                 for dx in range(-3, 4):
                     q = lambda a: np.roll(a, (dy, dx), (0, 1)); w = np.exp(-((q(pos) - pos) ** 2).sum(-1) * 18) * np.clip((q(nrm) * nrm).sum(-1), 0, 1) ** 4; s_ += q(g) * w; w_ += w
             g = np.where(void == 0, s_ / w_, 0).ravel()[near].reshape(RES, RES); g = np.clip(g / float(os.environ.get('GLOWMAX', 1.2)), 0, 1) ** .5
+            if veg: g[:RES // 16] = 0                              # no fire shines on the plants' own strip
             out = np.dstack([out, (g * 255).astype(np.uint8)])
         f = out
     n = len(me.loops); tile, ao_, lay = (np.empty(2 * n, np.float32) for _ in range(3)); me.uv_layers['UVMap'].data.foreach_get('uv', tile); me.uv_layers['atlas'].data.foreach_get('uv', ao_); lay = lay.reshape(-1, 2)

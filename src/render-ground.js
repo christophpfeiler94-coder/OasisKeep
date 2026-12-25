@@ -7,14 +7,15 @@ import { tileHash } from './core.js';
 // Local ambient shadows survive even when the sun's shadow map is off.
 // Cache a footprint in model space. Sample only the base of each mesh, then
 // stamp that silhouette on the terrain, keeping open yards and arches clear.
+// What lies flush with the ground (userData.flush: the iron mine's floor of ore dust) has no foot to darken.
 const samples = 8, W = MAP_W * samples, H = MAP_H * samples;
 const bases = new WeakMap();
 function baseOf(g) {
   if (bases.has(g)) return bases.get(g);
-  const pts = [], a = g.attributes.position, seen = new Set();
+  const pts = [], a = g.attributes.position, seen = new Set(), flush = g.userData.flush ?? -Infinity;
   for (let i=0;i<a.count;i++) {
     const y = a.getY(i);
-    if (y > .29) continue;
+    if (y > .29 || y < flush) continue;
     const x = Math.round(a.getX(i)*samples), z = Math.round(a.getZ(i)*samples);
     const k=x*512+z;
     if (!seen.has(k)) { seen.add(k); pts.push(x,z); }
