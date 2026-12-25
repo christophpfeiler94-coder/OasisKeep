@@ -87,6 +87,11 @@ def picture_(mb, M, x0, x1, z0, z1, mat, uv, y=0.0):
 def relief(mb, M, x0, x1, z0, z1, kind=0, y=0.0): picture_(mb, M, x0, x1, z0, z1, 'ark_relief', ((.5 * kind, 0), (.5 * kind + .5, 1)), y)
 
 # ================================================================ battlements
+def marbled(build):
+    """kit.py's arches close their ends in sandstone; here those are marble too."""
+    def built(mb, *a, **k): n0 = len(mb.m); build(mb, *a, **k); swap(mb, n0, sandstone='ark_ashlar', sandstone_light='ark_ashlar')
+    return built
+arcade, arch_panel = marbled(arcade), marbled(arch_panel)
 def loophole(mb, N, w=.13, h=1.5):
     """An arrow slit: a raised frame of marble whose cheeks run in to the dark."""
     ring = lambda q, k, y: [N @ V((x, y, z)) for x, z in ((-w - q, -k), (w + q, -k), (w + q, h + k * .4), (0, h + .26 + k * 1.3), (-w - q, h + k * .4))]
@@ -272,7 +277,7 @@ def hipped(mb, x0, x1, y0, y1, z, h, mat='roofglaze', o=0.0):
     for i in range(4): j = (i + 1) % 4; l = (A[j] - A[i]).length; mb.face_o([A[i], A[j], B[j], B[i]], mat, (A[i] + A[j]) / 2 - (A[0] + A[2]) / 2 + V((0, 0, 9)), [(0, 0), (l, 0), (l - k, s), (k, s)]); bar(mb, A[i] + V((0, 0, .05)), B[i] + V((0, 0, .08)), .24, .2, 'ark_ashlar', 0)
     return B
 eaves(b, -5.7, 5.7, -32.3, -23.8, ZR + .84, .62, .35); B = hipped(b, -6.15, 6.15, -32.75, -23.35, ZR + 1.46, 1.5); x0, x1, y0, y1 = B[0].x, B[1].x, B[0].y, B[2].y; cz = ZR + 2.96
-solid(b, x0, x1, y0, y1, [(0, cz - .1, 'inlay'), (0, cz + .8, 'ashlar'), (.18, cz + .85, 'plain'), (.18, cz + 1.05, 'ashlar'), (-.6, cz + 1.1, None)]); hipped(b, x0 - .1, x1 + .1, y0 - .1, y1 + .1, cz + 1.05, .75); [spire(b, cz + 1.75, T(x, (y0 + y1) / 2, 0), .55) for x in (x0 + .9, x1 - .9)]
+solid(b, x0, x1, y0, y1, [(0, cz - .1, 'inlay'), (0, cz + .8, 'ashlar'), (.18, cz + .85, 'plain'), (.18, cz + 1.05, 'ashlar'), (-.6, cz + 1.1, None)]); B = hipped(b, x0 - .1, x1 + .1, y0 - .1, y1 + .1, cz + 1.05, .75); solid(b, B[0].x - .14, B[1].x + .14, B[0].y - .14, B[2].y + .14, [(0, cz + 1.7, 'plain'), (0, cz + 1.95, 'ashlar'), (-.18, cz + 2.05, None)]); b.face_o([V((x, y, cz + 2.05)) for x, y in ((B[0].x + .04, B[0].y + .04), (B[1].x - .04, B[0].y + .04), (B[1].x - .04, B[2].y - .04), (B[0].x + .04, B[2].y - .04))], 'ark_ashlar', (0, 0, 1)); [spire(b, cz + 2.0, T(x, (y0 + y1) / 2, 0), .55) for x in (x0 + .9, x1 - .9)]
 for s in (-1, 1): rail(b, (s * 5.45, -GY + .35), (s * 5.45, PY1 - .3), Z, .95, .3, posts=4)
 rail(b, (-5.45, -GY + .35), (5.45, -GY + .35), Z, .95, .3, (False, False), posts=3.65)
 for i, x in enumerate((-3.2, -1.1, 1.3)): s = (.95, .8, 1.05)[i]; N = T(x, -28.6 + .5 * (i % 2), Z); turned(b, N, [(.25 * s, 0), (.5 * s, .1), (.85 * s, .5 * s), (.98 * s, 1.0 * s), (1.0 * s, 1.15 * s)], 'brass', 14, inside='hide'); disc(b, x, -28.6 + .5 * (i % 2), Z + 1.16 * s, .97 * s, 'limewash', 14); lathe(b, [(1.0 * s, 1.08 * s), (1.05 * s, 1.12 * s), (1.0 * s, 1.18 * s)], 'cedar', 14, N)
@@ -302,12 +307,12 @@ for s in (-1, 1): pool(b, *sorted((s * 6.1, s * 10.6)), -5.0, 2.4, COURT)
 
 # ---- the throne under its gilt canopy
 b = part('Throne'); TY, TZ = 5.0, 16.2
-solid(b, -2.6, 2.6, TY - 2.0, 8.4, [(.2, COURT, 'plain'), (.2, COURT + .5, 'ashlar'), (0, COURT + .6, 'vine'), (0, TZ - .3, 'ashlar'), (.18, TZ - .25, 'cope'), (.18, TZ, None)], 'flr'); floor(b, -2.78, 2.78, TY - 2.18, 8.4, TZ, 'ark_girih', 'inlay', .7)
+solid(b, -2.6, 2.6, TY - 2.0, 8.4, [(.2, COURT, 'plain'), (.2, COURT + .5, 'ashlar'), (0, COURT + .6, 'vine'), (0, TZ - .3, 'ashlar'), (.18, TZ - .25, 'cope'), (.18, TZ, None)], 'flr'); floor(b, -2.78, 2.78, TY - 2.18, 7.83, TZ, 'ark_girih', 'inlay', .7)
 for x in (-2.1, 2.1):
     for y in (TY - 1.5, TY + 2.1): marble_column(b, T(x, y, 0), TZ, TZ + 5.0, .24, 8)
 for N, l in ((T(0, TY - 1.72, 0), 4.7), (T(0, TY + 2.32, 0) @ rotz(180), 4.7), (T(-2.32, TY + .3, 0) @ rotz(-90), 4.1), (T(2.32, TY + .3, 0) @ rotz(90), 4.1)): arch_panel(b, l, 2.6, l / 2 - .42, .15, .4, N @ T(0, 0, TZ + 4.4 - .1), front='ark_islimi', reveal='ark_ashlar', back='ark_ashlar', n=6, top=False); voussoirs(b, N @ T(0, 0, TZ + 4.3), l / 2 - .42, .15, .16, .07, 'gold', 6)
 solid(b, -2.35, 2.35, TY - 1.75, TY + 2.35, [(0, TZ + 6.9, 'ashlar'), (.4, TZ + 7.05, 'inlay'), (.4, TZ + 7.6, 'ashlar'), (-2.0, TZ + 7.8, None)]); cupola(b, 0, TY + .3, TZ + 8.2, 1.9, 16, 3, 'gold', neck=[(2.1, TZ + 7.6, 'ashlar'), (2.0, TZ + 7.7, 'inlay'), (1.95, TZ + 8.2, None)])
-solid(b, -1.15, 1.15, TY + .5, TY + 2.0, [(.12, TZ, 'plain'), (0, TZ + .15, 'vine'), (0, TZ + .9, 'ashlar'), (.1, TZ + .95, 'plain'), (.1, TZ + 1.1, 'ashlar'), (-1, TZ + 1.1, None)]); box(b, -1.15, 1.15, TY + 1.8, TY + 2.05, TZ + 1.1, TZ + 3.1, 'gold'); cushion(b, T(0, TY + 1.15, TZ + 1.1), 1.9, 1.2, .35, 'kilim', n=4); [box(b, *sorted((s * 1.02, s * 1.2)), TY + .5, TY + 2, TZ + 1.1, TZ + 1.8, 'gold') for s in (-1, 1)]
+solid(b, -1.15, 1.15, TY + .5, TY + 2.0, [(.12, TZ, 'plain'), (0, TZ + .15, 'vine'), (0, TZ + .9, 'ashlar'), (.1, TZ + .95, 'plain'), (.1, TZ + 1.1, 'ashlar'), (-1, TZ + 1.1, None)]); box(b, -1.15, 1.15, TY + 1.8, TY + 2.05, TZ + 1.1, TZ + 3.1, 'gold'); picture_(b, T(0, TY + 1.79, 0), -.94, .94, TZ + 1.3, TZ + 2.9, 'ark_islimi', ((0, 0), (2.1, 1.8))); lathe(b, [(0, TZ + 3.05), (.2, TZ + 3.2), (.26, TZ + 3.4), (.1, TZ + 3.65), (0, TZ + 3.95)], 'gold', 8, T(0, TY + 1.92, 0)); cushion(b, T(0, TY + 1.15, TZ + 1.1), 1.9, 1.2, .35, 'kilim', n=4); [box(b, *sorted((s * 1.02, s * 1.2)), TY + .5, TY + 2, TZ + 1.1, TZ + 1.8, 'gold') for s in (-1, 1)]
 rug(b, T(0, TY - .6, TZ + .03), 3.0, 1.9, 'carpet', (0, 0, 1, 1), (2, 2), .015, False)
 
 # ---- the talar and the hall behind it, under the great dome
@@ -352,12 +357,12 @@ MX, MY = -21.2, 12.6; turnp(b, T(MX, MY, 0), [(2.5, COURT, 'ashlar'), (2.4, COUR
 
 # ---- right the treasury and the emir's rooms: two storeys of arcades, pierced screens, three domes of white marble
 b = part('Treasury'); M = T(15.2, 0, 0) @ rotz(-90); L = 18.4; G1 = 19.8; G2 = 25.2
-arcade(b, L, G1 - COURT - .3, 5, 1.42, 2.7, .9, M @ T(0, 0, COURT), front='ark_bond', reveal='ark_ashlar', back_face=False, top=False, n=6)
+arcade(b, L - .05, G1 - COURT - .3, 5, 1.42, 2.7, .9, M @ T(0, 0, COURT), front='ark_bond', reveal='ark_ashlar', back_face=False, top=False, n=6)
 for i in range(5):
     N = M @ T(L / 5 * (i - 2), 0, COURT); voussoirs(b, N, 1.42, 2.7, .3, .16, 'ark_ashlar', 6, legs=2.7)
     if i == 2: picture_(b, N @ T(0, .88, 0), -1.45, 1.45, 0, 4.7, 'ark_gate', ((0, 0), (.398, .62)))
     else: picture_(b, N @ T(0, .88, 0), -1.45, 1.45, 0, 4.7, 'ark_window', ((0, 0), (2.9, 4.7))); box(b, -1.42, 1.42, .3, .8, 0, 1.0, 'ark_ashlar', N)
-run(b, M, -L / 2, L / 2, [(0, G1 - .3, 'ashlar'), (.3, G1 - .2, 'inlay'), (.3, G1 + .8, 'ashlar'), (.45, G1 + .85, 'plain'), (.45, G1 + 1.05, 'ashlar'), (-.2, G1 + 1.1, None)], (1, 1)); N = M @ T(0, .2, G1 + 1.1); arcade(b, L, G2 - G1 - 1.1, 9, .72, 2.1, .6, N, front='ark_ashlar', reveal='ark_ashlar', back_face=False, top=False, n=4)
+run(b, M, -L / 2, L / 2, [(0, G1 - .3, 'ashlar'), (.3, G1 - .2, 'inlay'), (.3, G1 + .8, 'ashlar'), (.45, G1 + .85, 'plain'), (.45, G1 + 1.05, 'ashlar'), (-.2, G1 + 1.1, None)], (1, 1)); N = M @ T(0, .2, G1 + 1.1); arcade(b, L - .05, G2 - G1 - 1.1, 9, .72, 2.1, .6, N, front='ark_ashlar', reveal='ark_ashlar', back_face=False, top=False, n=4)
 for i in range(9): Q = N @ T(L / 9 * (i - 4), 0, 0); voussoirs(b, Q, .72, 2.1, .18, .1, 'ark_islimi', 4, legs=2.1); picture_(b, Q @ T(0, .58, 0), -.75, .75, 0, 3.4, 'ark_window' if i % 2 else 'ark_jali', ((0, 0), (1.5, 3.4)))
 for y in (-L / 2, L / 2): s = 1 if y > 0 else -1; run(b, T(19.9, y, 0) @ rotz(180 if s > 0 else 0), -4.7, 4.7, [(0, COURT, 'ashlar'), (0, COURT + 2.2, 'bond'), (0, G1 - .3, 'ashlar'), (.3, G1 - .2, 'inlay'), (.3, G1 + .8, 'ashlar'), (0, G1 + 1.0, 'bond'), (0, G2, None)])
 solid(b, 15.2, IN, -L / 2, L / 2, [(0, G2, 'ashlar'), (.35, G2 + .1, 'stars'), (.35, G2 + 1.3, 'ashlar'), (.5, G2 + 1.35, 'cope'), (.5, G2 + 1.7, 'ashlar'), (-.3, G2 + 1.75, 'plain'), (-.3, G2 + .7, None)], 'fbl'); floor(b, 15, IN + .1, -L / 2, L / 2, G2 + .7, 'ark_bond', 'inlay'); run(b, T(IN, 0, 0) @ rotz(90), -L / 2, L / 2, [(0, WALK, 'bond'), (0, G2 + 1.7, 'ashlar'), (-.5, G2 + 1.75, None)])

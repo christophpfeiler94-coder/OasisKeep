@@ -96,7 +96,7 @@ function weathered({dust,rain,wetness},rival){
 const shelter=attribute('_shelter','float');
 // The sheet of the model is its baked shade; the alpha is the light its lamps throw at night.
 // In a rival's citadel the lapis is red jasper; the turquoise of the domes stays.
-const jasper=({colour:c,layer})=>mix(c,vec3(c.b.mul(1.2),c.g.mul(.45),c.r.mul(.8)),select(layer.equal(int(LAYERS.indexOf('dome'))),float(0),smoothstep(1.03,1.4,c.b.div(max(c.r.mul(1.15),c.g).add(.004)))));
+const jasper=({colour:c,layer})=>mix(c,vec3(c.b.mul(1.4),c.g.mul(.42),c.r.mul(.55)),select(layer.equal(int(LAYERS.indexOf('dome'))),float(0),smoothstep(.86,1.14,c.b.div(max(c.r.mul(1.15),c.g).add(.004)))));
 export const shared=attribute('_tile','vec4').z.lessThan(MARBLE-.5);
 export function marbleColour(map,weather,rival=false){
   const m=marble(),baked=texture(map).rgb,shade=mix(baked.mul(1.12),pow(baked,vec3(.75)).mul(1.22),m.own),f=weathered(weather,rival),snow=roofSnow(f.grain,shelter);
