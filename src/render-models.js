@@ -377,6 +377,7 @@ export function palisadeArmGeometry() { // spans x in [0,0.5]
 }
 
 const _bcache = new Map();
+export const hasShape = (type) => Object.hasOwn(builders, type); // the others come only as a loaded model
 export function buildingGeometry(type, owner) {
   const k = type + '|' + owner; let g = _bcache.get(k);
   if (!g) {
