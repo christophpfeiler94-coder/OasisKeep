@@ -22,6 +22,7 @@ struct Surf{ p:vec3f, g:vec3f, n:vec3f, col:vec3f, rough:f32, metal:f32, thin:f3
 @group(0) @binding(12) var edge:sampler;
 @group(0) @binding(13) var baked:texture_2d_array<f32>;
 const PI=3.14159265;
+const EYE=vec3f(.50,.20,.05);
 const FIELD=8.4;
 const HEARTH=vec3f(.602,1.17,-1.274);
 var<private> seed:u32;
@@ -99,11 +100,11 @@ fn surface(h:Hit,o:vec3f,d:vec3f,cone:f32)->Surf{
     c*=mix(vec3f(1.),shade/ls,.7)*pow(min(ls,1.25),.62);                                       // keep the soot and stains, not the painted-in shadow
     let wr=textureSampleLevel(wear,edge,sv,max(lod-2.,0.)).rg; let k=V.opt.y; let cav=wr.r*k; let bare=smoothstep(.35,.95,wr.g+(big-.5)*.5)*k;
     if(kind==2u){                                                                              // fire: the coals and what lies in them
-      let q=hot(raw)*textureSampleLevel(sheet,edge,sv,0.).r; let e0=raw.r*(.35+raw.g*2.2); let e=vec3f(1.,.30+.30*clamp(e0,0.,1.2),.045+.13*e0*e0)*e0*select(.62,1.7,m.k.y>.5);
+      let q=hot(raw)*textureSampleLevel(sheet,edge,sv,0.).r; let e0=raw.r*(.35+raw.g*2.2); let e=vec3f(1.,.20+.17*min(e0,1.6),.020+.035*min(e0,1.6)*min(e0,1.6))*e0*select(.62,1.7,m.k.y>.5);
       s.metal=0.; let bed=1.+.45*sin(s.p.x*7.+s.p.z*4.+V.up.w*1.9)*sin(s.p.z*8.-s.p.x*2.5-V.up.w*1.3);
       s.glow=e*hot(raw)*V.sunE.w*bed*beat(); c=mix(c,vec3f(.03),hot(raw)); s.rough=.9;
     }else{
-      if(s.metal>.5){ let rust=smoothstep(.55,.86,r.b)*.8+cav*.35; s.metal=1.-clamp(rust,0.,1.); c=mix(c,vec3f(.13,.062,.03),clamp(rust,0.,.85)*.6); c=mix(c,max(c,vec3f(.42,.40,.37)),bare*.8*(1.-clamp(rust,0.,1.))); s.rough=mix(s.rough,.26,bare*.75); }
+      if(s.metal>.5){ let rust=smoothstep(.70,.96,r.b)*.7+cav*.30; s.metal=1.-clamp(rust,0.,1.); c=mix(c,vec3f(.13,.062,.03),clamp(rust,0.,.85)*.6); c=mix(c,max(c,vec3f(.42,.40,.37)),bare*.8*(1.-clamp(rust,0.,1.))); s.rough=mix(s.rough,.26,bare*.75); }
       else{ c*=1.-cav*.42; c=mix(c,min(c*1.32+.02,vec3f(.8)),bare*.55); }
       c*=1.+(big-.5)*.30*k;
       // splashed and blown earth at the foot of every wall, a little on whatever faces up
@@ -178,8 +179,8 @@ fn air(o:vec3f,d:vec3f,t:f32)->Air{
   // the flames
   let f=boxed(o,d,HEARTH+vec3f(-.42,-.12,-.32),HEARTH+vec3f(.42,.62,.32),t); if(f.y>f.x&&V.sunE.w>0.){ let st=(f.y-f.x)/12.; let k0=rnd(); var S=vec3f(0.);
     for(var i=0;i<12;i++){ let p=o+d*(f.x+(f32(i)+k0)*st)-HEARTH; let h=(p.y+.12)/.74; let w=vec3f(p.x*7.5,p.y*4.-V.up.w*3.4,p.z*7.5); let bend=(noise(w*.7)-.5)*.24*h; let q=vec2f((p.x+bend)/.34,p.z/.25); let tongues=noise(w)*.65+noise(w*2.1+5.)*.35;
-      let den=smoothstep(.0,.35,(1.-dot(q,q))*(1.05-h)-.92+tongues*1.05*(1.-h*.25)); S+=den*mix(vec3f(1.,.50,.13),vec3f(1.,.20,.03),clamp(h*1.5,0.,1.))*st; }
-    add+=trans*S*V.sunE.w*2.1*beat(); }
+      let den=smoothstep(.0,.35,(1.-dot(q,q))*(1.05-h)-.92+tongues*1.05*(1.-h*.25)); S+=den*mix(vec3f(1.,.27,.03),vec3f(1.,.13,.01),clamp(h*1.5,0.,1.))*st; }
+    add+=trans*S*V.sunE.w*.75*beat(); }
   return Air(add,trans);
 }
 fn ray(px:vec2f)->vec3f{ let q=px/V.res.xy*2.-1.; return normalize(V.fwd.xyz+V.right.xyz*q.x-V.up.xyz*q.y); }
@@ -206,7 +207,7 @@ fn seen(o:vec3f,d:vec3f)->vec3f{ let h=walk(o,d,400.,false); if(h.id==0xffffffff
   let id=textureLoad(ids,q.xy,0).r; let d=ray(vec2f(q.xy)+.5+V.jit.xy); let o=V.eye.xyz; var c=vec3f(0.); var t=1e9; var flag=0.;
   if(id==0u){ c=heaven(d); let k=dot(d,V.sun.xyz); c+=V.sunE.rgb*(smoothstep(cos(.0052),cos(.0040),k)*900.+exp((k-1.)*2600.)*1.6); }
   else{ let i=id-1u; let e1=tris[i*3u+1u].xyz; let e2=tris[i*3u+2u].xyz; let P=cross(d,e2); let k=1./dot(e1,P); let s0=o-tris[i*3u].xyz; let r=cross(s0,e1); let u=clamp(dot(s0,P)*k,0.,1.); let v=clamp(dot(d,r)*k,0.,1.-u); t=max(dot(e2,r)*k,.01);
-    let s=surface(Hit(t,u,v,i),o,d,t*V.res.z); c=s.glow+sunOn(s,-d)+soft(s);
+    let s=surface(Hit(t,u,v,i),o,d,t*V.res.z); c=s.glow*EYE+sunOn(s,-d)+soft(s);
     if(s.metal>.35||s.rough<.4){ let F=f0of(s)+(1.-f0of(s))*pow(1.-max(dot(s.n,-d),0.),5.)*(1.-s.rough); var m=reflect(d,normalize(s.n+(cosine(s.n)-s.n)*s.rough*s.rough*.6)); if(dot(m,s.g)<.01){m=normalize(m+s.g*(.03-dot(m,s.g)));} c+=F*min(seen(s.p+s.g*.002,m),vec3f(30.)); }
   }
   let a=air(o,d,t); c=c*a.let_+a.add; let f=boxed(o,d,HEARTH+vec3f(-.42,-.12,-.32),HEARTH+vec3f(.42,.62,.32),t); if(f.y>f.x){flag=1.;}
@@ -277,7 +278,7 @@ fn sample(q:vec2u)->vec3f{
     let h=walk(o,d,3000.,false); let miss=h.id==0xffffffffu; let t=select(h.t,1e9,miss);
     if(b==0){ let a=air(o,d,t); c+=a.add; w*=a.let_; }
     if(miss){ if(b==0){ let e=dot(d,V.sun.xyz); c+=w*(heaven(d)+V.sunE.rgb*(smoothstep(cos(.0052),cos(.0040),e)*900.+exp((e-1.)*2600.)*1.6)); }else{ c+=w*skyAt(d); } break; }
-    let s=surface(h,o,d,h.t*cone); if(sharp){c+=w*s.glow;}
+    let s=surface(h,o,d,h.t*cone); if(sharp){c+=w*s.glow*select(vec3f(1.),EYE,b==0);}   // seen directly, the coals keep their colour as they would to the eye
     var l=sunOn(s,-d)+fire(s,-d)+flameLight(s,-d); if(b>0){l=min(l,vec3f(12.));} c+=w*l;
     if(b==5){break;}
     let F=f0of(s)+(1.-f0of(s))*pow(1.-max(dot(s.n,-d),0.),5.)*(1.-s.rough*.8); let ps=clamp(luma(F)/(luma(F)+luma(s.col)*(1.-s.metal)+1e-4),.06,1.); o=s.p;

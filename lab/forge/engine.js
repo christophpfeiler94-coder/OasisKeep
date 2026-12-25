@@ -88,7 +88,7 @@ export async function createLab(canvas,note=()=>{},opt={}){
     const vp=mul(P,Vw),P0=[...P];P0[8]=P0[9]=0;const plain=mul(P0,Vw);
     const key=JSON.stringify([eye,f,c.fov,W,H,lab.sun,o,lab.heat,lab.aperture,lab.focus]),still=key===oldKey;if(!still){lab.spp=0;}oldKey=key;
     const focus=lab.focus||c.dist;
-    view.set([...eye,o.camera?lab.aperture:0,...r.map(x=>x*tx_),focus,...u.map(x=>x*ty),lab.time,...f,seed,W,H,2*ty/H,seed*13.7%16777,...k.sun,Math.cos(.0048),...k.E,lab.heat*lab.fireScale*34,.014,.020,.00042,6.5,o.bounce?1:0,o.wear?1:0,o.materials?1:0,o.air?1:0,...j,still?1:0,oldVP&&!fresh?1:0,...vp,...(oldVP||plain),0,0,0,S.base,...k.sh.flatMap(x=>[...x,0])]);
+    view.set([...eye,o.camera?lab.aperture:0,...r.map(x=>x*tx_),focus,...u.map(x=>x*ty),lab.time,...f,seed,W,H,2*ty/H,seed*13.7%16777,...k.sun,Math.cos(.0048),...k.E,lab.heat*lab.fireScale*23,.014,.020,.00042,6.5,o.bounce?1:0,o.wear?1:0,o.materials?1:0,o.air?1:0,...j,still?1:0,oldVP&&!fresh?1:0,...vp,...(oldVP||plain),0,0,0,S.base,...k.sh.flatMap(x=>[...x,0])]);
     Q.writeBuffer(viewB,0,view);oldVP=plain;seed++;return still;}
   const halton=(i,b)=>{let f=1,r=0;i=i%1024+1;while(i>0){f/=b;r+=f*(i%b);i=Math.floor(i/b);}return r;};
   const groups=(p,x,y)=>p.dispatchWorkgroups(Math.ceil(x/8),Math.ceil(y/8));
