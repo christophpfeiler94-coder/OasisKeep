@@ -2,8 +2,8 @@
 // turquoise, the ribbon that falls from its lip, the runnel round the yard and the basins being watered. x to the right, y up, z to the front.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { attribute, cameraPosition, positionWorld, vec2, vec3, mix, smoothstep, length, abs, sin, normalize } from 'three/tsl';
-import { civicWater, fountainGeometry, fountainMaterial } from './render-fountain.js';
+import { attribute, cameraPosition, positionWorld, uv, float, vec2, vec3, mix, smoothstep, length, abs, normalize } from 'three/tsl';
+import { civicWater, fountainGeometry } from './render-fountain.js';
 import { waves, liquid, dielectric, waterNormal, viewNormal } from './render-water.js';
 import { daylight } from './light-field.js';
 import { runnelLine, RUNNEL, POOLS } from './runnel-line.js';
@@ -44,8 +44,8 @@ function silty(clock) {
   const mat = liquid(), p = positionWorld, d = cameraPosition.sub(p), V = normalize(d), flow = attribute('_flow', 'vec4');
   const close = smoothstep(4, 22, length(d)).oneMinus(), across = abs(flow.y);
   const q = waves(p.xz.mul(3.4), clock.mul(mix(.7, 1.5, flow.w)), close);
-  const drift = sin(flow.x.mul(7.3).sub(clock.mul(4.6)).add(flow.y.mul(2.1))).mul(sin(flow.x.mul(3.1).sub(clock.mul(2.9)).sub(flow.y.mul(3.7)))).mul(flow.w);
-  const slope = q.xy.mul(mix(.55, 1.25, flow.w)).add(vec2(drift.mul(.11), drift.mul(-.09)).mul(close));
+  const run = waves(vec2(flow.x.mul(1.5).sub(clock.mul(1.7)), flow.y.mul(1.1)), clock.mul(.8), close), drift = run.z.sub(.5).mul(2).mul(flow.w); // carried along by the water
+  const slope = q.xy.mul(mix(.55, 1.25, flow.w)).add(run.xy.mul(flow.w).mul(.5));
   const N = waterNormal(slope), f = dielectric(N, V), churn = smoothstep(.12, .85, flow.z.add(drift.mul(.22)).add(q.z.sub(.5).mul(.5)).mul(flow.z.min(1)));
   const bed = mix(vec3(.040, .046, .030), vec3(.120, .092, .054), across.mul(across)).mul(q.z.mul(.9).add(.55));
   mat.transparent = true; mat.depthWrite = false;
@@ -55,11 +55,18 @@ function silty(clock) {
   mat.opacityNode = smoothstep(.74, 1, across).oneMinus().mul(.86).max(churn.mul(.8));
   return mat;
 }
+// The ribbon from the lip: glassy, with threads of white that are drawn out as it falls.
+function falling(clock) {
+  const mat = liquid(), along = uv().y, thread = waves(vec2(uv().x.mul(5), along.mul(3.2).sub(clock.mul(5.5))), clock, float(1)).z.sub(.32).mul(1.9).clamp(0, 1).mul(along.mul(.75).add(.25));
+  mat.side = THREE.DoubleSide; mat.transparent = true; mat.depthWrite = false;
+  mat.colorNode = mix(vec3(.16, .40, .44), vec3(.80, .90, .88), thread); mat.opacityNode = thread.mul(.38).add(.46); mat.emissiveNode = vec3(.15, .24, .22).mul(daylight).mul(thread.mul(.8).add(.2));
+  return mat;
+}
 export function groveWater(k, clock) {
   const part = (node, geo, mat) => ({ node, pivot: new THREE.Vector3(), geo: geo.scale(k, k, k), mat: [mat, mat], shadow: false });
   const { x, y, z, w, d } = TANK, sheet = new THREE.PlaneGeometry(w, d, 1, 1).rotateX(-Math.PI / 2).translate(x, y, z);
   const chute = new THREE.PlaneGeometry(1.5, .32, 1, 1).rotateX(-Math.PI / 2).rotateZ(.045).translate(-9.2, y - .035, FALL.z);
   const fall = fountainGeometry().scale(-FALL.run / .23, FALL.y - LEVEL, 11).translate(FALL.x, LEVEL, FALL.z);
-  return [part('tank', mergeGeometries([sheet, chute]), civicWater(clock, false)), part('fall', fall, fountainMaterial(clock)),
+  return [part('tank', mergeGeometries([sheet, chute]), civicWater(clock, false)), part('fall', fall, falling(clock)),
     part('runnel', mergeGeometries([runnel(), ...POOLS.map(basin)]), silty(clock))];
 }

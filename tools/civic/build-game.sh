@@ -19,9 +19,9 @@ for n in ${@:-cathedral university barracks tannery armoury camelyard chaikhana 
     TILED=1 NORMALS=0 GRID=512 BITS=13,12 SHEET=game/$n/basecolor.png node ../pack-building.mjs game/$n/${n}_plain.glb ../../assets/models/$n.js 110
     continue
   fi
-  if [ $n = datefarm ]; then # wet basins, press juice and bleached fronds in its sheet (datefarm_wash.py); the palms are tools/blender-grove.py
-    TILED=1 PACK=1 CELL=5 WASH=datefarm_wash.py python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n 1280 | grep BAKE
-    TILED=1 NORMALS=0 GRID=512 BITS=13,12 SHEET=game/$n/basecolor.png node ../pack-building.mjs game/$n/${n}_plain.glb ../../assets/models/$n.js 110
+  if [ $n = datefarm ]; then # wet basins, press juice and bleached fronds in its sheet (datefarm_wash.py), clay, soil and fruit rounded off by normals of its own; the palms are tools/blender-grove.py
+    TILED=1 PACK=1 CELL=5 SMOOTH=75 WASH=datefarm_wash.py python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n 1280 | grep BAKE
+    TILED=1 NORMALS=8 GRID=512 BITS=13,12 SHEET=game/$n/basecolor.png node ../pack-building.mjs game/$n/${n}_plain.glb ../../assets/models/$n.js 110
     continue
   fi
   TILED=1 PACK=1 CELL=5 python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n 2048 | grep BAKE

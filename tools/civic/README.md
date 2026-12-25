@@ -74,7 +74,8 @@ Far levels: `LOOSE` in `src/building-worker.js` lets the simplifier stitch the s
 `datefarm.py` builds the date farmer's yard, the middle 2 x 2 tiles of a plot of 4 x 4: a store with a drying roof and a date press, a frond
 arbour, a tank, a well with its sweep, a syrup hearth, and round it the runnel and twelve basins for the palms. `fruit`, `bed`, `pile` and
 `bunch` make dates, one by one, spread, heaped and hanging; `weave`, `khous` and `frail` make mats, baskets and sacks of palm leaf; `fronds`
-lays a course of roof. The model holds no palms and no moving water: `src/render.js` plants the palms (`datepalm` in
+lays a course of roof; `cobble`, `post` and `blob` are stones, clay pillars and lumps without a hard edge, `grass` and `lucerne` what grows
+round the basins. The model holds no palms and no moving water: `src/render.js` plants the palms (`datepalm` in
 `tools/blender-grove.py`, `-- --only datepalm` rebuilds them and keeps the other plants byte for byte) and `src/render-runnel.js` pours the
 water. Change `src/runnel-line.js` with `LOOP` and the basins.
 

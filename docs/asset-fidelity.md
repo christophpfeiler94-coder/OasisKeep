@@ -482,8 +482,13 @@ the floor with the stave under their hands.
 
 The date farmer's yard (`datefarm`) is built by `tools/civic/datefarm.py` on the shared materials, with six of its own from
 `tools/civic/gen_grove.py`: woven palm leaf, a roof of plaited fronds, heaped dates in four stages of ripeness, palm trunk, damp soil and
-straw clay. It has 31,800 triangles near, about 15,200 in the middle and 8,600 far; the model file is 1.1 MB (4.8 MB before) and the six
-layers add about 2.2 MB to the download of the shared set.
+straw clay. It has 56,100 triangles near, about 19,700 in the middle and 8,700 far (52,400, 34,200 and 19,000 before); the model file is
+1.7 MB (4.8 MB before) and the six layers add about 2.2 MB to the download of the shared set.
+
+Basins, banks, posts, stones and jars are round in their shape (`post`, `cobble`, `blob`, `lathe`) and in their shade: `SMOOTH=75` in
+`tools/bake-building.py` writes normals that run round every edge below 75 degrees, so that a date of five sides looks like a fruit. The
+relief of clay and soil holds only soft forms. The packed normals keep one direction for 4 x 4 points, and single straws turned into
+squares; the straw is in the colour.
 
 | Source of `tools/civic/photos/` | Origin | Licence |
 | --- | --- | --- |

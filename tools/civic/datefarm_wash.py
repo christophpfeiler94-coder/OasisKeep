@@ -16,12 +16,12 @@ def wash(p, n, mat):
     out *= (.95 + .09 * broad + .06 * fine)[:, None]
     def lay(c, k): nonlocal out; k = np.clip(k, 0, 1).astype(np.float32)[:, None]; out = out * (1 - k) + out * A(*c) * k
     streak = fbm(np.stack([x, y, z * .11], 1), 1.5, 2); up = n[:, 2] > .5; side = abs(n[:, 2]) < .5
-    # soil: water stands in the basins and the runnel, the crests dry out first, the outer foot runs into the sand
+    # soil: water stands in the basins and the runnel, the crests dry out first, the outer foot takes the colour of the trodden ground
     soil = m('grove_soil'); q = np.stack([np.abs(x), np.abs(y)], 1); r = np.full(len(p), 99, np.float32)
     for a, b in ((15, 5), (5, 15), (15, 15)): r = np.minimum(r, np.hypot(q[:, 0] - a, q[:, 1] - b))
     ax, ay = q[:, 0], q[:, 1]; run = np.where((ax > LOOP - 1.4) & (ay > LOOP - 1.4), np.hypot(ax - LOOP + 1.4, ay - LOOP + 1.4) - 1.4, np.maximum(ax, ay) - LOOP); w = .16 * fine
     wet = np.maximum(ease(2.75, 2.15, r + w), ease(.72, .40, abs(run) + w)); lay((.55, .53, .54), soil * wet * (.82 + .25 * broad)); lay((.84, .83, .84), soil * ease(1.6, .5, r + w) * .6)
-    crest = ease(.20, .36, z + .06 * fine); lay((1.40, 1.36, 1.26), soil * crest * (1 - wet) * .85); lay((1.45, 1.40, 1.30), soil * ease(.16, .0, z) * (1 - wet) * (r > 2.9) * (abs(run) > .8)); lay((.72, .70, .60), soil * wet * ease(.0, .5, fbm(p, .7, 3)) * .6)
+    crest = ease(.20, .36, z + .06 * fine); lay((1.40, 1.36, 1.26), soil * crest * (1 - wet) * .85); lay((.75, .80, .79), soil * ease(.24, .02, z + .05 * fine) * (1 - wet) * (r > 2.9) * (run > .8)); lay((.72, .70, .60), soil * wet * ease(.0, .5, fbm(p, .7, 3)) * .6)
     # straw clay: damp foot, washed streaks, a coat renewed here and there, bleached on top
     clay = m('straw_clay'); wall = clay * side; lay((.72, .64, .56), wall * ease(2.0, .1, z + .8 * fine) * .8); lay((.80, .72, .64), wall * ease(-.05, .45, streak) * ease(1.5, 6.5, z) * .65); lay((1.10, 1.09, 1.07), clay * ease(.10, .35, fbm(p, .16, 3)) * .8); lay((.86, .80, .74), wall * ease(.12, .30, -fbm(p, .19, 1)) * .8)
     for bx in [-8.75, .55]: near = abs(x - bx + .12 * fine); lay((.55, .47, .39), wall * (y < HY0 + .3) * ease(.42, .10, near) * ease(RZ - .1, RZ - .5, z) * ease(1.0, 4.5, z) * .85)                    # below the spouts

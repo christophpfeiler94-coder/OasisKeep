@@ -33,13 +33,13 @@ const points=name=>{const o=[];for(let i=0;i<H.n;i++)if(H.tile[4*i+2]===layer[na
 
 test('the date grove keeps to its plot and its budget, with a well sweep to swing and a banner in the wind',async()=>{
   assert.deepEqual(Object.keys(model).sort(),['datefarm','sweep']);
-  assert.ok((await stat(file)).size<1.2e6);
-  const faces=(H.index.length+model.sweep.index.length)/3;assert.ok(faces>20000&&faces<=38000,`${faces} triangles`);
+  assert.ok((await stat(file)).size<1.8e6);
+  const faces=(H.index.length+model.sweep.index.length)/3;assert.ok(faces>20000&&faces<=57000,`${faces} triangles`);
   let top=0;const cloth=CLOTH.datefarm.map(()=>0);
   for(let i=0;i<H.n;i++){
     const [x,y,z]=H.at.subarray(3*i,3*i+3);
-    assert.ok(y>-.4&&Math.abs(z)<19&&Math.abs(x)<19,`${x} ${y} ${z} lies outside the plot`);top=Math.max(top,y);
-    if(y>1.2)assert.ok(Math.abs(z)<11.5&&Math.abs(x)<11.5,`${x} ${y} ${z} stands among the palms`);
+    assert.ok(y>-.4&&Math.abs(z)<19.5&&Math.abs(x)<19.5,`${x} ${y} ${z} lies outside the plot`);top=Math.max(top,y);
+    if(y>1.2)assert.ok(Math.abs(z)<12.3&&Math.abs(x)<12.3,`${x} ${y} ${z} stands among the palms`);
     CLOTH.datefarm.forEach(({box:b},k)=>{if(x>b[0]&&y>b[1]&&z>b[2]&&x<b[3]&&y<b[4]&&z<b[5]&&layers[H.tile[4*i+2]]==='banner')cloth[k]++;});
   }
   assert.ok(top>9&&top<10.5);assert.ok(cloth.every(n=>n>25),`${cloth} points of cloth`);

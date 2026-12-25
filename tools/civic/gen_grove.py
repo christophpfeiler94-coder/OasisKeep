@@ -130,7 +130,7 @@ if want('palm_trunk'):
 
 # ---- the ground under the palms: a field photograph, darker where water has stood, with what falls from a palm trodden into it
 if want('grove_soil'):
-    rng = np.random.default_rng(41); a = even(load('grovesoil'), 110, .7); H0 = height('grovesoil'); H0 = (H0 - H0.min()) / (H0.max() - H0.min()) * 13; big = lambda q: cv2.resize(q, (2 * N, 2 * N), interpolation=cv2.INTER_LINEAR); P = Pile(2 * N, 2 * N, (0, 0, 0)); P.C = big(rich(a, .82) * A(1.72, 1.66, 1.60)); P.H = big(H0) * 2; P.R[:] = .94
+    rng = np.random.default_rng(41); a = even(load('grovesoil'), 110, .7); H0 = height('grovesoil'); H0 = (H0 - H0.min()) / (H0.max() - H0.min()) * 13; big = lambda q: cv2.resize(q, (2 * N, 2 * N), interpolation=cv2.INTER_LINEAR); P = Pile(2 * N, 2 * N, (0, 0, 0)); P.C = big(rich(a, .82) * A(1.66, 1.70, 1.71)); P.H = big(H0) * 2; P.R[:] = .94
     for i in range(150):
         L, w = rng.uniform(70, 210), rng.uniform(3.5, 6); tone = A(*[(.62, .50, .32), (.55, .43, .26), (.46, .37, .25), (.66, .56, .40)][rng.integers(4)]) * rng.uniform(.75, 1.05); bow = rng.uniform(-14, 14); k = rng.uniform(0, 900)
         def straw(a, b): u = a / L; v = (b - bow * u * u * 4) / (w * np.clip(1.05 - np.abs(u) * 2, .1, 1) ** .4); f = look(GRAIN[0], a + k, b); return np.where((np.abs(v) < 1) & (np.abs(u) < .5), 2.4 + 1.6 * np.abs(v), -1), tone * (1 + .1 * f)[..., None], np.full_like(u, .8)
@@ -138,12 +138,12 @@ if want('grove_soil'):
     for i in range(26):
         L, W = rng.uniform(15, 19), rng.uniform(8, 10); tone = A(*[(.24, .11, .055), (.34, .15, .06), (.62, .36, .10)][rng.integers(3)])
         P.put(*rng.uniform(0, 2 * N, 2), rng.uniform(0, TAU), L, W, lambda a, b: ((lambda z: (W * 1.1 * z, tone * (.8 + .3 * z)[..., None], np.full_like(z, .5)))(np.sqrt(np.clip(1 - np.abs(a / L) ** 2.6 - (b / W) ** 2, 0, 1)))), .3)
-    keep('grove_soil', half(P.C * P.shade(((4, .22), (14, .22)))[..., None]), half(P.H) / 2, half(P.R), .5, .22)
+    keep('grove_soil', half(P.C * P.shade(((4, .22), (14, .22)))[..., None]), blur(half(P.H) / 2, 1.2), half(P.R), .34, .22)
 
 # ---- straw clay, the plaster of the store and the crust of its roof: chaff stands proud, cracks and the plasterer's hand lie deep
 if want('straw_clay'):
     p = load('kahgil'); w = 230; t = (np.arange(w, dtype=F) / w).reshape(-1, 1, 1); t = t * t * (3 - 2 * t)
     for ax in (0, 1): p = np.moveaxis(p, ax, 0); n = len(p) - w; q = p[:n].copy(); q[:w] = p[:w] * t + p[n:] * (1 - t); p = np.moveaxis(q, 0, ax)                     # it closes without a seam
     a = even(np.ascontiguousarray(cv2.resize(p, (N, N), interpolation=cv2.INTER_AREA)), 90, .75); l = lum(a); hue = a[..., 0] - a[..., 2] - .62 * (blur(a[..., 0], 14) - blur(a[..., 2], 14)); chaff = blur(step(.10, .24, hue - .02) * step(-.02, .10, l - blur(l, 12)), .7); crack = step(.05, .16, blur(l, 5) - blur(l, .8))
-    hand = blur(l, 12) - blur(l, 50); H = 3.0 * np.clip((blur(l, .9) - blur(l, 9)) / .06, -1.4, 1.4) + 2.4 * chaff - 3.4 * crack + 5 * hand / hand.std() * .5
-    keep('straw_clay', rich(a, 1.02) * (1 + .10 * chaff)[..., None], H, np.clip(.95 - .20 * chaff, .6, 1), .25, .20)
+    hand = blur(l, 12) - blur(l, 50); H = blur(3.0 * np.clip((blur(l, .9) - blur(l, 9)) / .06, -1.4, 1.4) + 2.4 * chaff - 3.4 * crack, 2.6) + 5 * hand / hand.std() * .5      # soft forms only: the game keeps one direction for every 4 x 4 points, so single straws would turn into squares
+    keep('straw_clay', rich(a, 1.02) * (1 + .10 * chaff)[..., None], H, np.clip(.95 - .20 * chaff, .6, 1), .16, .24)

@@ -1133,7 +1133,7 @@ Keep: Worn steps with real thickness and shadow; the direction of climb is clear
 Built anew in code (`tools/civic/datefarm.py`), with every finding below answered. The scores and findings are those of the old model.
 
 Scores: silhouette 7, geometry 5, textures 6, materials 6, authenticity 8, consistency 7, performance 3 (average 6).  
-Triangles close / mid / far: 52,392 / 34,212 / 19,002 before, 31,791 / 15,154 / 8,584 now. Download: 4.77 MB before, 1.1 MB now.
+Triangles close / mid / far: 52,392 / 34,212 / 19,002 before, 56,126 / 19,684 / 8,747 now. Download: 4.77 MB before, 1.7 MB now.
 
 Keep: Red dates in baskets and drying trays read even in the far view; Channel, ladder and palm-frond roof suit an oasis farm; Open frame gives depth and separates it from the houses.
 

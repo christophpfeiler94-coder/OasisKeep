@@ -129,7 +129,7 @@ const SPECS = {
   ironmine:   { file: 'ironmine', fit: 1.96, parts: [{ node: 'cart', pivot: [-0.136, 0.12, 0.22], axis: [0, 0, 1], motion: 'slide', amp: 0.07, speed: 0.55 }] },
   granary:    { file: 'granary', unit: .1, origin: true },
   // tools/civic/datefarm.py: the farmer's yard in the middle 2x2, runnel and basins on the ring round it; the palms are drawn by render.js, the water by render-runnel.js
-  datefarm:   { file: 'datefarm', unit: .1, origin: true, cloth: CLOTH.datefarm, sunk: true, runnel: true, smoke: [[1.55, 1.7, 1.5, 'steam']], parts: [{ node: 'sweep', pivot: [1.05, 4.36, 7.3], axis: [0, 0, 1], motion: 'sway', amp: .055, speed: .85 }] },
+  datefarm:   { file: 'datefarm', unit: .1, origin: true, cloth: CLOTH.datefarm, normals: true, sunk: true, runnel: true, smoke: [[1.55, 1.7, 1.5, 'steam']], parts: [{ node: 'sweep', pivot: [1.05, 4.36, 7.3], axis: [0, 0, 1], motion: 'sway', amp: .055, speed: .85 }] },
   teafarm:    { file: 'teafarm', fit: 1.96 },  // tea grower's hut in the middle 2x2; the tea rows around it are drawn by render.js
   // tools/civic/chaikhana.py. pool: centre, height of the water, radius and corners, then the bowl the jets leave from.
   chaikhana:  { file: 'chaikhana', unit: .1, origin: true, cloth: CLOTH.chaikhana, smoke: [[7.6, 17.6, -17.4, 'smoke'], [14.5, 9.6, -8.5, 'steam']],
@@ -465,7 +465,7 @@ async function prepare(type, gltf) {
   else if (spec.fit) { sx = sz = spec.fit / Math.max(size.x, size.z); sy = spec.top ? spec.top / size.y : sx; }
   else { sx = spec.length / size.x; sy = sx * spec.ym; sz = sx * spec.zm; }
   const fort = !!geo.attributes._stone; // masonry: brings its own normals and shade
-  geo.scale(sx, sy, sz); geo.computeBoundingBox(); if (!fort) geo.computeVertexNormals();
+  geo.scale(sx, sy, sz); geo.computeBoundingBox(); if (!fort && !spec.normals) geo.computeVertexNormals(); // normals: true keeps the rounded ones of the model (SMOOTH in tools/bake-building.py)
   const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); if (['armoury', 'tannery', 'barracks'].includes(type)) loadArms(goods => { arms = goods; }); if (type === 'stockpile' || type === 'granary') loadStores(goods => { stores = goods; }); }
   if (fort) { await fortPreview(); fortDetail(); }
   else repairAtlas(type, geo, sx * mesh.matrixWorld.getMaxScaleOnAxis());
@@ -476,7 +476,7 @@ async function prepare(type, gltf) {
     const pivot = new THREE.Vector3(...ps.pivot), axis = new THREE.Vector3(...ps.axis).normalize();
     if (spec.yaw) { pg.rotateY(spec.yaw); pivot.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw); axis.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw); }
     pg.translate(-ctr.x, -minY, -ctr.z); pg.scale(sx, sy, sz); pivot.set((pivot.x - ctr.x) * sx, (pivot.y - minY) * sy, (pivot.z - ctr.z) * sz);
-    pg.translate(-pivot.x, -pivot.y, -pivot.z); pg.computeVertexNormals();
+    pg.translate(-pivot.x, -pivot.y, -pivot.z); if (!spec.normals) pg.computeVertexNormals();
     parts.push({ ...ps, geo: pg, pivot, axis, amp: ps.motion === 'slide' ? (ps.amp || 0) * sx : ps.amp || 0 });
   }
   const src = mesh.material;
