@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { attribute, texture, int, float, vec2, vec3, mix, select, smoothstep, dot, cross, normalize, max, length, fract, floor, pow,
-  dFdx, dFdy, normalView, normalWorldGeometry, positionView, positionWorld } from 'three/tsl';
+import { abs, attribute, texture, int, float, vec2, vec3, mix, select, smoothstep, dot, cross, normalize, max, length, fract, floor, pow,
+  dFdx, dFdy, uv, normalView, normalWorldGeometry, positionView, positionWorld } from 'three/tsl';
 import { materialSheet } from './material-sheets.js';
 import { readPack, joinLayers, civicPaint, civicNormal, civicRoughness, civicMetal } from './civic-materials.js';
 import { roofSnow, snowTint } from './render-snow.js';
@@ -107,6 +107,14 @@ function weathered({dust,rain,wetness},rival){
 // The sheet of the model is its baked shade; the alpha is the light its lamps throw at night.
 // In a rival's citadel the lapis is red jasper; the turquoise of the domes stays.
 const jasper=({colour:c,layer})=>mix(c,vec3(c.b.mul(1.4),c.g.mul(.42),c.r.mul(.55)),select(layer.equal(int(LAYERS.indexOf('dome'))),float(0),smoothstep(.86,1.14,c.b.div(max(c.r.mul(1.15),c.g).add(.004)))));
+// The floor of the court's pools: white vines on lapis within a margin of marble, which a rival has in jasper. The water asks for the
+// colour of the point q of the world that lies under it (basinWater in render-basin.js); uv is the place in the basin. A bowl is plain marble.
+const poolFloor=(w,d,rival)=>q=>{
+  const at=q.sub(positionWorld.xz).add(uv()),rim=vec2(w/2,d/2).sub(abs(at)),edge=rim.x.min(rim.y),vine=int(LAYERS.indexOf('islimi'));
+  const vines=paint.sample(at.div(w*1.6).add(.25)).depth(vine).rgb,plain=paint.sample(at.mul(1.1).add(.31)).depth(int(LAYERS.indexOf('ashlar'))).rgb;
+  const joint=smoothstep(.002,.004,abs(edge.sub(w*.1))).mul(.55).add(.45);
+  return select(uv().x.greaterThan(5),vec3(.78,.74,.66),mix(plain,rival?jasper({colour:vines,layer:vine}):vines,smoothstep(w*.1,w*.1+.003,edge)).mul(joint));
+};
 function colour(map,weather,rival=false){
   const m=marble(),baked=texture(map).rgb,shade=mix(baked.mul(1.12),pow(baked,vec3(.75)).mul(1.22),m.own),f=weathered(weather,rival),snow=roofSnow(f.grain,shelter);
   return snowTint(mix(civicPaint(),f.stone,m.own).mul(shade).mul(f.soaked.mul(.20).oneMinus()),snow,f.grain);
@@ -128,6 +136,6 @@ function dress(mat,weather){
   mat.aoNode=sky.mul(shelter).mul(mix(float(1),f.cavity,m.own));
   mat.envNode=glossySky();                                                   // polished stone mirrors a little of the sky, as the road does
 }
-return {layers:LAYERS,resolution,preview,detail,colour,dress};
+return {layers:LAYERS,resolution,preview,detail,colour,dress,poolFloor};
 }
 export const SETS={ark:stones('ark',LAYERS,[214,205,186,255],true),honey:stones('honey',HONEY,[202,183,158,255],false)};

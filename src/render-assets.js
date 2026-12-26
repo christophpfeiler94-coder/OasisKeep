@@ -30,6 +30,7 @@ import { repairAtlas } from './repair-uv.js';
 import { setCivicTranscoder, civicPreview, civicDetail } from './civic-materials.js';
 import { setFortTranscoder, fortPreview, fortDetail, fortPattern, splitPieces } from './fort-stone.js';
 import { setMarbleTranscoder, SETS, shared } from './ark-marble.js';
+import { basinParts } from './render-basin.js';
 import { loadArms, loadStores } from './arms.js';
 import { buildingColor, dressBuilding, masonryMaterial } from './building-detail.js';
 import { windForce } from './light-field.js';
@@ -114,7 +115,7 @@ const SPECS = {
   // walls stand ~2.7 tiles high, and the stair foot ends short of the campfire, which moves out when the keep is
   // upgraded (research.js moveCampfireForArk)
   arkkeep:   { file: 'citadel', unit: .1, marble: 'ark', origin: true, normals: true, deck: 22, walk: 27.2, step: 3.9, gate: 13, standard: [30.2, 22, 30.2], lamps: [[-6.5, 39.4], [6.5, 39.4]],
-    pool: [-8.35, 8.35].map(x => ({ x, z: 1.3, y: 14.52, w: 3.5, d: 6.4, bowl: { y: 15.56, r: .7 }, jets: 5, reach: .95 })) }, // on the 7x7 plot it takes when upgraded; built by tools/ark/
+    pools: [-8.35, 8.35].map(x => ({ x, z: 1.3, y: 14.52, w: 3.5, d: 6.4, depth: 1.2, bowl: { y: 15.56, r: .7 }, jets: 5, reach: 1.15 })) }, // on the 7x7 plot it takes when upgraded; built by tools/ark/
   // The keep's second level, tools/kurgan/. posts: where its garrison stands on the deck, x, z and the way each man faces; standard is the crown of a rear tower.
   keep2:     { file: 'keep2', unit: .1, marble: 'honey', normals: true, origin: true, deck: 18, standard: [20.5, 23.9, -20.5], cloth: CLOTH.keep2,
     posts: [...[8.6, -8.6, 12.8, -12.8].map(x => [x, 17.6, Math.PI / 2]), ...[13.5, 9, 4.5, 0, -4.5, -9].flatMap(z => [[17.6, z, 0], [-17.6, z, Math.PI]]), ...[0, 5, -5, 10, -10].map(x => [x, -17.4, -Math.PI / 2])] },
@@ -510,6 +511,10 @@ async function prepare(type, gltf) {
   if (spec.trough) parts.push(troughPart(WIND));
   if (spec.pool) parts.push(...courtyardPool(spec.pool, sx, WIND));
   if(type==='observatory')parts.push(...await fitObservatory(geo,fromBase64,WIND));
+  if (spec.pools) { // the citadel's court: basins as in render-basin.js, their floor of its own marble, one's own and a rival's
+    const [own, rival] = [false, true].map(red => basinParts(spec.pools.map(b => ({ ...b, floor: SETS.ark.poolFloor(b.w * sx, b.d * sz, red) })), sx, WIND));
+    own.forEach((p, i) => { p.pivot.y -= minY * sy; p.mat[1] = rival[i].mat[0]; parts.push(p); });
+  }
   const height = geo.boundingBox.max.y;
   const smoke = (spec.smoke || []).map(([x, y, z, kind]) => { // chimney mouths, in the placed model's local space
     const v = new THREE.Vector3(x, y, z); if (spec.yaw) v.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw);
