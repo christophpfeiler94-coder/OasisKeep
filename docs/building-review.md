@@ -293,6 +293,8 @@ Keep: Best surfaces in the game: 839 texels per tile, gilded leaf bands on flute
 
 ### 7. Keep
 
+*Since then the second level has a model of its own (`tools/kurgan/`). What follows describes the first level.*
+
 The building a player looks at most reads as a Crusader or European toy castle: a square ashlar block with four drum turrets and a portcullis. It is readable and warm, but it is neither Persian nor commanding.
 
 Scores: silhouette 6, geometry 5, textures 6, materials 5, authenticity 3, consistency 5, performance 7 (average 5.3).  

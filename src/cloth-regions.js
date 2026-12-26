@@ -20,6 +20,9 @@ export function swayRegions(position,regions){
   return out;
 }
 export const CLOTH={
+  keep2: [ // the pennant on the watch-tower, the lord's banners on either side of the gate
+    { kind: 0, box: [-20.42, 29.2, -21.0, -15.8, 31.9, -20.0], dir: [0, 0, 1], ramp: [0, -20.35, -16.0] }, ...[-1,1].map(s=>(
+    { kind: 1, box: [s*8.9-1.25, 4.9, 21.2, s*8.9+1.25, 13.4, 22.2], dir: [0, 0, 1], ramp: [1, 13.3, 5.1] }))],
   chaikhana: [ // the striped awning, held at the eave and on its rail
     { kind: 2, box: [-7.6, 7.9, -2.6, 4.8, 12.3, 1.5], dir: [0, 1, 0], ramp: [2, -2.5, 1.0], arch: true }],
   kalyan: [ // the palm banner on the mosque's wall

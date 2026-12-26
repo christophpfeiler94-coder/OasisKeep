@@ -1,7 +1,7 @@
 import { sitePhase } from './civilizations.js';
 // Town records are projections of the fixed-step simulation. An open panel
 // must never change a price, run a census or change multiplayer state.
-import { BUILDINGS, PLAYER, WEAPONS, STORES, MONTH_SECONDS } from './defs.js';
+import { BUILDINGS, PLAYER, WEAPONS, STORES, MONTH_SECONDS, KEEP2 } from './defs.js';
 import { workSpeed, ECO, jobOf } from './economy.js';
 import { storeCap, storeUsed } from './core.js';
 import { season, merchant, commerceRate, taxes, CLASSES, LEVELS, canDevelop,
@@ -232,8 +232,8 @@ export function townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON })
       const info = developmentInfo(s, cur);
       button.disabled = !!job || info.complete;
       button.classList.toggle('off', !info.ok && !job && !info.complete);
-      const over = job ? 'Building ' + pct(job.work / job.seconds) : info.complete ? 'Fully developed' : 'Develop to', title = LEVELS[job ? n : info.complete ? n - 1 : n];
-      const caption = job ? cur.fire || cur.hp < cur.maxHp / 2 ? 'Paused for repairs' : Math.ceil(job.seconds - job.work) + ' seconds left'
+      const over = job?.waits ? 'Waiting for room' : job ? 'Building ' + pct(job.work / job.seconds) : info.complete ? 'Fully developed' : 'Develop to', title = LEVELS[job ? job.next - 1 : info.complete ? n - 1 : n];
+      const caption = job?.waits ? `Finished, but the keep needs a clear ${KEEP2.size}x${KEEP2.size} plot. Clear the ground around it.` : job ? cur.fire || cur.hp < cur.maxHp / 2 ? 'Paused for repairs' : Math.ceil(job.seconds - job.work) + ' seconds left'
         : info.complete ? cur.type === 'keep' ? info.reason : 'The finest of its kind in town.' : info.benefit + '<br>+15% base health' + (info.reason ? `<em>${info.reason}</em>` : '');
       button.classList.toggle('busy', !!job); button.classList.toggle('done', !!info.complete); button.style.setProperty('--done', job ? Math.min(1, job.work / job.seconds).toFixed(3) : 0);
       const stages = `<i class="stages" aria-hidden="true">${LEVELS.map((_, i) => `<i class="${i < n ? 'on' : i === n && !info.complete ? 'next' : ''}"></i>`).join('')}</i>`;

@@ -14,6 +14,7 @@ import { BUILDINGS, GATES, MAP_W, MAP_H } from './defs.js';
 import { CONDUITS, DEPOTS, tankCapacity } from './water.js';
 import { stageOf } from './town.js';
 import { tileHash, rlvl } from './core.js';
+import { keepModel } from './dimensions.js';
 import { pier, span, chute, stopEnd, reservoir, frontage, gardenPot, shadeCanopy, finial } from './architecture.js';
 
 const TURN = Math.PI / 2;
@@ -105,7 +106,7 @@ export function createCivicView(scene, ChunkInst, clock) {
     }
   }
   function fittings(b, stage, work,house) {
-    if (b.type === 'keep' && b.ark) return; // the citadel model is complete: dressing on the keep's 3x3 would stand in its courtyard
+    if (b.type === 'keep' && keepModel(b) !== 'keep') return; // the upper levels have models of their own, complete as they are
     if (isHome(b)) return; // homes show their level and their wealth themselves
     const x = b.x + b.w / 2, z = b.y + b.h / 2, def = BUILDINGS[b.type];
     const fort = def.cat === 'castle', commerce = def.workers || def.cat === 'industry' || b.type === 'market';
@@ -117,7 +118,7 @@ export function createCivicView(scene, ChunkInst, clock) {
       ['keep','stables','barracks','market','university','observatory','mercpost'].includes(b.type);
     if(decorated){ // the Timurids have none: their blue domed posts were not liked
       const size=b.type==='keep'?1.05:.84;
-      const inset=b.type==='keep' && !b.ark?.22:.092;
+      const inset=b.type==='keep'?.22:.092;
       if(house!=='timurid')for(const u of [-1,1])side(house,u*(w/2-inset),0,d/2-inset*.48,0,size,size*(1+(stage-1)*.116),size);
     }
     if (stage > 1) {

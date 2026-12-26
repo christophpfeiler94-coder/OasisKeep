@@ -224,6 +224,7 @@ export const WALL_RANGE_BONUS = 2, WALL_DAMAGE_TAKEN = 0.6; // standing on own w
 export const PLAYER_KEEP = { x: 10, y: 50 }, ENEMY_KEEP = { x: 51, y: 11 };
 
 // the Ark Citadel keep upgrade (BUILDINGS.ark): extra health, share of damage it takes
+export const KEEP2 = { size: 5 }; // the keep's second level stands on 5x5 tiles, one more on every side (keep-plot.js)
 export const ARK_KEEP = { hp: 2000, taken: 0.67, size: 7 }; // the citadel needs a clear 7x7 plot that takes in the 3x3 keep (2.5x its size)
 // research (research.js), Warcraft 3 style: each line has levels bought one after another; per = effect per level; tier 3
 // needs the Ark Citadel. cost[i] / time[i] (game seconds) are for level i+1. site: the building that studies it: soldiers'

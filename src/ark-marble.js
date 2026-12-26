@@ -7,32 +7,40 @@ import { roofSnow, snowTint } from './render-snow.js';
 import { lamplight, localLight, cloudField, lanternPower, flameTime } from './light-field.js';
 import { glossySky } from './render-reflections.js';
 
+// The upper levels of the keep are built of the roads' own stone. Each has a set of sheets, SETS below: `ark` and `honey`.
 // The Ark Citadel, the keep's third level, is built of the marble of the finest royal road (RESEARCH.roads level II): the same
 // stones, laid in the same herringbone, with the same inlaid border (tools/ark/gen_marble.py). What is not marble, such as brass,
 // cedar and carpets, comes from the materials all great buildings share (src/civic-materials.js).
 // _tile holds u, v, material, roughness. Materials from MARBLE on are this file's own sheets, in the order of LAYERS;
 // a roughness of LIT and more marks lamp glass and windows, which shine at night.
+// The second level is laid in the travertine bricks of the first royal road, upright as they lie there (tools/kurgan/gen_honey.py).
+// first: what is drawn before the sheets are there. slant: the bond runs across the wall on the slant.
 export const LAYERS=['bond','ashlar','trims','jali','girih','medal','relief','gate','dome','islimi'];
+const HONEY=['bond','ashlar','trims','jali','girih','medal','gate','dome'];
 export const MARBLE=200,LIT=4;
-const flat=(rgba,srgb)=>sheet(new T.DataArrayTexture(new Uint8Array(4*LAYERS.length).map((_,i)=>rgba[i%4]),1,1,LAYERS.length),srgb);
 function sheet(t,srgb){
   if(srgb)t.colorSpace=T.SRGBColorSpace;
   t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=16;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.needsUpdate=true;
   return t;
 }
-const paint=texture(flat([214,205,186,255],true)),relief=texture(flat([128,128,90,200],false));
+const shelter=attribute('_shelter','float');
+export const shared=attribute('_tile','vec4').z.lessThan(MARBLE-.5);
+let transcoder=null;
+export function setMarbleTranscoder(loader){transcoder=loader;}
+function stones(set,LAYERS,tone,slant){
+const flat=(rgba,srgb)=>sheet(new T.DataArrayTexture(new Uint8Array(4*LAYERS.length).map((_,i)=>rgba[i%4]),1,1,LAYERS.length),srgb);
+const paint=texture(flat(tone,true)),relief=texture(flat([128,128,90,200],false));
 paint.mergeable=relief.mergeable=false;
-const at=name=>new URL('../assets/materials/ark-'+name,import.meta.url);
-export const marbleResolution=()=>paint.value.image.width;
+const at=name=>new URL('../assets/materials/'+set+'-'+name,import.meta.url);
+const resolution=()=>paint.value.image.width;
 const swap=(node,t)=>{const old=node.value;node.value=t;old.dispose();};
 const planes=async(name,n,planar,srgb)=>{
   const t=new T.DataArrayTexture(await materialSheet(at(name),n,LAYERS.length,1,planar),n,n,LAYERS.length);t.generateMipmaps=true;return sheet(t,srgb);
 };
-let transcoder=null,first,full,retry=0;
-export function setMarbleTranscoder(loader){transcoder=loader;}
+let first,full,retry=0;
 async function small(){
   const [c,r]=await Promise.all([planes('small.webp',128,false,true),planes('surface-small.webp',128,true,false)]);
-  if(marbleResolution()>1)return;
+  if(resolution()>1)return;
   swap(paint,c);swap(relief,r);
 }
 async function large(){
@@ -47,14 +55,14 @@ async function large(){
   await first;swap(paint,c);swap(relief,r);
 }
 // The small sheets are there before the citadel is shown; the full ones follow by themselves.
-export const marblePreview=()=>first||=small().catch(e=>{first=null;console.warn('Marble preview unavailable',e);});
-export function marbleDetail(){
+const preview=()=>first||=small().catch(e=>{first=null;console.warn('Marble preview unavailable',e);});
+function detail(){
   if(!transcoder||retry>performance.now())return Promise.resolve();
   return full||=large().catch(e=>{full=null;retry=performance.now()+30000;console.warn('Using the current marble',e);});
 }
 
-const hash=p=>{const a=fract(vec3(p.x,p.y,p.x).mul(.1031)),b=a.add(dot(a,a.yzx.add(33.33)));return fract(b.x.add(b.y).mul(b.z));};
 const COLUMNS=8,ROWS=16;                                                    // the single stones on the first sheet
+const hash=p=>{const a=fract(vec3(p.x,p.y,p.x).mul(.1031)),b=a.add(dot(a,a.yzx.add(33.33)));return fract(b.x.add(b.y).mul(b.z));};
 // The herringbone is never the same twice: the first sheet holds single stones, each with its half of the joint, and every place
 // in the bond is dealt one of them, turned one way or the other. One stone is two wide and one high in the turned grid a, b.
 let laid;
@@ -62,7 +70,7 @@ function marble(){
   if(laid)return laid;
   const tile=attribute('_tile','vec4'),own=select(tile.z.greaterThan(MARBLE-.5),float(1),float(0)),layer=int(tile.z.sub(MARBLE).add(.5).max(0));
   const dealt=select(layer.equal(int(0)),own,float(0));
-  const p=tile.xy,q=vec2(p.x.add(p.y),p.y.sub(p.x)).mul(Math.SQRT1_2),i=q.x.floor(),j=q.y.floor(),r=i.sub(j).sub(i.sub(j).div(4).floor().mul(4));
+  const p=tile.xy,q=slant?vec2(p.x.add(p.y),p.y.sub(p.x)).mul(Math.SQRT1_2):p,i=q.x.floor(),j=q.y.floor(),r=i.sub(j).sub(i.sub(j).div(4).floor().mul(4));
   const lying=r.lessThan(1.5),top=r.lessThan(2.5),start=select(lying,vec2(i.sub(r),j),vec2(i,select(top,j.sub(1),j)));
   const along=select(lying,q.x.sub(start.x),q.y.sub(start.y)).mul(.5),across=select(lying,q.y.sub(start.y),q.x.sub(start.x));
   const key=start.add(select(lying,vec2(.31,7.7),vec2(53.1,.9))),deal=hash(key),shade=hash(key.add(41.3)),lean=hash(key.yx.sub(23.7));
@@ -74,11 +82,11 @@ function marble(){
   // From far off a stone is smaller than a pixel: there it must not differ from its neighbour.
   const near=smoothstep(.35,1.1,max(length(qx),length(qy))).oneMinus(),apart=near.mul(dealt);
   const slope=s.rg.sub(128/255).mul(2),set=slope.mul(turn).add(vec2(shade,lean).sub(.5).mul(.035)),A=select(lying,set.x,set.y),B=select(lying,set.y,set.x);
-  const bonded=vec2(A.sub(B),A.add(B)).mul(Math.SQRT1_2);
+  const bonded=slant?vec2(A.sub(B),A.add(B)).mul(Math.SQRT1_2):vec2(A,B);
   return laid={tile,own,layer,dealt,colour,s,apart,shade,lean,gx,gy,slope:mix(slope,bonded,dealt)};
 }
 const SAND=vec3(.50,.315,.145);
-// Colour, roughness and shade of the marble, weathered by where it stands.
+// Colour, roughness and shade of the stone, weathered by where it stands.
 function weathered({dust,rain,wetness},rival){
   const m=marble(),h=m.s.a,w=positionWorld,lying=smoothstep(.55,.85,normalWorldGeometry.y);
   // Along a wall, whichever way it faces. Measured by its normal this would race round the towers and draw stripes on them.
@@ -96,25 +104,23 @@ function weathered({dust,rain,wetness},rival){
   const soaked=rain.max(low.mul(wetness)),grain=h.mul(.5).add(fine.mul(.5));
   return {stone:mix(stone,SAND.mul(h.mul(.25).add(.82)),sand),sand,soaked,grain,streak,cavity:smoothstep(.0,.55,h).mul(.22).add(.78)};
 }
-const shelter=attribute('_shelter','float');
 // The sheet of the model is its baked shade; the alpha is the light its lamps throw at night.
 // In a rival's citadel the lapis is red jasper; the turquoise of the domes stays.
 const jasper=({colour:c,layer})=>mix(c,vec3(c.b.mul(1.4),c.g.mul(.42),c.r.mul(.55)),select(layer.equal(int(LAYERS.indexOf('dome'))),float(0),smoothstep(.86,1.14,c.b.div(max(c.r.mul(1.15),c.g).add(.004)))));
 // The floor of the court's pools: white vines on lapis within a margin of marble, which a rival has in jasper. The water asks for the
 // colour of the point q of the world that lies under it (basinWater in render-basin.js); uv is the place in the basin. A bowl is plain marble.
-export const poolFloor=(w,d,rival)=>q=>{
+const poolFloor=(w,d,rival)=>q=>{
   const at=q.sub(positionWorld.xz).add(uv()),rim=vec2(w/2,d/2).sub(abs(at)),edge=rim.x.min(rim.y),vine=int(LAYERS.indexOf('islimi'));
   const vines=paint.sample(at.div(w*1.6).add(.25)).depth(vine).rgb,plain=paint.sample(at.mul(1.1).add(.31)).depth(int(LAYERS.indexOf('ashlar'))).rgb;
   const joint=smoothstep(.002,.004,abs(edge.sub(w*.1))).mul(.55).add(.45);
   return select(uv().x.greaterThan(5),vec3(.78,.74,.66),mix(plain,rival?jasper({colour:vines,layer:vine}):vines,smoothstep(w*.1,w*.1+.003,edge)).mul(joint));
 };
-export const shared=attribute('_tile','vec4').z.lessThan(MARBLE-.5);
-export function marbleColour(map,weather,rival=false){
+function colour(map,weather,rival=false){
   const m=marble(),baked=texture(map).rgb,shade=mix(baked.mul(1.12),pow(baked,vec3(.75)).mul(1.22),m.own),f=weathered(weather,rival),snow=roofSnow(f.grain,shelter);
   return snowTint(mix(civicPaint(),f.stone,m.own).mul(shade).mul(f.soaked.mul(.20).oneMinus()),snow,f.grain);
 }
-export function dressMarble(mat,weather){
-  const m=marble(),f=weathered(weather),rgb=marbleColour(mat.map,weather),light=texture(mat.map).a,snow=roofSnow(f.grain,shelter),calm=snow.max(f.sand.mul(.6)).oneMinus();
+function dress(mat,weather){
+  const m=marble(),f=weathered(weather),rgb=colour(mat.map,weather),light=texture(mat.map).a,snow=roofSnow(f.grain,shelter),calm=snow.max(f.sand.mul(.6)).oneMinus();
   const n=normalView,p=dFdx(positionView),q=dFdy(positionView),a=cross(q,n),b=cross(n,p),U=a.mul(m.gx.x).add(b.mul(m.gy.x)),V=a.mul(m.gx.y).add(b.mul(m.gy.y));
   const k=max(max(dot(U,U),dot(V,V)),1e-20).inverseSqrt(),slope=m.slope.mul(calm).mul(1.15);
   const facing=normalize(mix(civicNormal(calm),normalize(n.add(U.mul(k).mul(slope.x)).add(V.mul(k).mul(slope.y))),m.own));mat.normalNode=facing;
@@ -130,3 +136,6 @@ export function dressMarble(mat,weather){
   mat.aoNode=sky.mul(shelter).mul(mix(float(1),f.cavity,m.own));
   mat.envNode=glossySky();                                                   // polished stone mirrors a little of the sky, as the road does
 }
+return {layers:LAYERS,resolution,preview,detail,colour,dress,poolFloor};
+}
+export const SETS={ark:stones('ark',LAYERS,[214,205,186,255],true),honey:stones('honey',HONEY,[202,183,158,255],false)};

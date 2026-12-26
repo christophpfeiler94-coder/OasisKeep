@@ -98,7 +98,7 @@ test('rival lords field crossbowmen in new battles, and recordings from before p
   const origin={mode:'skirmish',seed:91,setup:{map:'frontier',rivals:['hard']}};
   const s=recordBattle(newGame(91,['hard'],{map:'frontier'}),origin);
   for(let i=0;i<30;i++)tick(s);
-  const tape=recording(s);assert.equal(tape.origin.roster,7);
+  const tape=recording(s);assert.equal(tape.origin.roster,8);
   tape.origin.roster=1;assert.equal(playback(readReplay(tape)).state.roster,1);
   const run2=(roster)=>{const g=newGame(92,['hard']);if(roster)g.roster=roster;const ai=g.ais[1];for(const k of ['wood','stone','gold','iron','food'])ai.res[k]=4000;let men=0;
     for(let i=0;i<20*600;i++){tick(g);if(i%200===0)for(const u of g.units.values())if(u.owner===1&&u.kind==='crossbowman')men++;if(men)break;}

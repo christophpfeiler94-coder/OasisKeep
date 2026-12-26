@@ -1,0 +1,5 @@
+{
+ "ark_bond": [0.3, 0, 200], "ark_ashlar": [0.32, 0, 201], "ark_trims": [0.3, 0, 202], "ark_jali": [0.36, 0, 203], "ark_girih": [0.28, 0, 204],
+ "ark_medal": [0.25, 0, 205], "ark_gate": [0.6, 0, 206], "ark_dome": [0.2, 0, 207],
+ "ark_lamp": [4, 0, 53], "ark_window": [4, 0, 203]
+}

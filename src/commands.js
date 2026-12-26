@@ -66,7 +66,7 @@ export function validOrder(cmd){
     case 'levy':case 'trade':return n===3&&token(a)&&Number.isInteger(b)&&finite(b);
     case 'rations':case 'tax':case 'merchant':return n===2&&Number.isInteger(a)&&finite(a);
     case 'caravan':return n===4&&token(a)&&Number.isInteger(b)&&finite(b)&&token(c);
-    case 'ark':case 'repairAll':case 'proclaim':case 'bye':case 'dunes':return n===1;
+    case 'ark':case 'repairAll':case 'proclaim':case 'bye':case 'dunes':case 'keeps':return n===1;
     default:return false;
   }
 }
