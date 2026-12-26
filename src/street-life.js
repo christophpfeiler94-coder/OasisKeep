@@ -106,7 +106,7 @@ const STANCES = {
   fletcher:   { x: .355, y: .015, dir: 1.05 },       // kneels on the rug at the shaving bench, the stave under the knife
   spearmaker: { x: -.05, y: .3, dir: Math.PI },      // facing the anvil
   chaikhana:  { x: 1.35, y: -.5, dir: Math.PI/2 },   // before the samovar counter, serving the courtyard
-  quarry:     { x: .01, y: -.12, dir: -Math.PI/2 },  // at the rock face, out from under the crane's load
+  quarry:     { x: -.2, y: .02, dir: -Math.PI/2 },   // before the row of wedges, out from under the crane's load
 };
 // The milker squats at the flank of the nearest goat, on the side he came from, instead of inside her.
 const milking={};
