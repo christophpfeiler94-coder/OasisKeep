@@ -23,7 +23,7 @@ const close = float(1).sub(smoothstep(.004, .022, footprint)).mul(surfaceQuality
 // The second layer is measured in world tiles and independent of atlas
 // resolution. Sway marks the cloth pieces, including flags and awnings.
 const surfaces=new Map();
-const wood=new Set(['woodcutter','siegeworks','spearmaker','stockpile']);
+const wood=new Set(['siegeworks','spearmaker','stockpile']);
 const stone=new Set(['market','dungeon','granary','stables','teafarm','chaikhana','chapel','quarry','well']);
 const adobe=new Set(['shahizinda','bazaar','kalyan','wheatfarm','hovel','hovel2','hovel3']);
 function surface(f){

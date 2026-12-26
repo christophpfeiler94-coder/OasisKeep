@@ -478,6 +478,30 @@ A house of so many small pieces is nearly all seams, and the simplifier used to 
 stay as they are. `tests/fletcher.test.mjs` checks the plot, the budget at all three distances, the cloth, and that the bowyer kneels on
 the floor with the stave under their hands.
 
+## The woodcutter
+
+The woodcutter's yard (`woodcutter`) is built by `tools/civic/woodcutter.py` on the shared materials, with six of its own from
+`tools/civic/gen_woodcutter.py`: the trunk of a date palm under its trimmed leaf bases, its sawn end with strands and no rings, sawn palm
+wood, a roof of dry fronds, a floor of chips and dust, and a door painted blue long ago. It has 38,300 triangles near, about 18,400 in the
+middle and 8,000 far; the model file is 1.4 MB (4.4 MB before) and the six layers add about 2.1 MB to the download of the shared set.
+
+| Source of `tools/civic/photos/` | Origin | Licence |
+| --- | --- | --- |
+| `datepalm` (trunk, dry fronds, sawn end and ground in one picture) | generated for this game with ElevenLabs (Nano Banana 3) | project's own |
+
+Everything comes from the tree the worker fells. A whole trunk is hauled up on crossed poles, so that two can saw it lengthwise, one on
+top and one below; the frame saw stands in the cut. The store needs no beam, it is vaulted in mud brick. Trunks and sawn boards dry under
+a roof of fronds that stands on palm trunks, billets are split on the block and stacked by the door, and this morning's crowns lie in the
+yard still green. `woodcutter_wash.py` greys the old ends, bleaches the thatch and treads the paths into the baked shade sheet.
+
+The leaf bases are cut from the photograph one by one and set on a grid that closes (4 round, 6 up); `trunk` in `woodcutter.py` builds
+raised ones on the same grid where they show, the near ones full and round (`boot`).
+
+Its curves and bevels are rounded off by normals of its own: `SMOOTH=1` in `tools/bake-building.py` takes the mean of the faces that meet at a
+corner, across the seams of the pattern, and the baked shade follows the same surface. `normals: true` in `SPECS` (`src/render-assets.js`) makes
+the game keep them; without it the game computes its own, which are hard at every seam. `tests/woodcutter.test.mjs` checks the plot, the budget at all three distances, the pennant,
+the materials and the raised trunk.
+
 ## The peasant's hands
 
 His body was cut down from five million triangles to six thousand, which left 64 of them for the right hand: a mitten with a spike

@@ -12,7 +12,9 @@ def box(mb, x0, x1, y0, y1, z0, z1, mat, M=I, top=None, bottom=False, sides=None
     lo, hi = V((x0, y0, z0)), V((x1, y1, z1)); mid = (lo + hi) / 2; H = (hi - lo) / 2; low = -1 if bottom else 0
     def P(s, a):                                                       # the corner s on the face across axis a
         return M @ V([mid[i] + s[i] * (H[i] - (e if i != a and not (i == 2 and s[2] < 0 and not bottom) else 0)) for i in range(3)])
-    def put(q, n): mb.face_o(q, mat, dirv(M, n))
+    def put(q, n, like=None):                                          # like: the big face whose pattern runs on over this edge, so that far levels can drop the edge without smearing it
+        w = dirv(M, like or n); ax = max(range(3), key=lambda i: abs(w[i])); u = 1 if w[ax] > 0 else -1
+        mb.face_o(q, mat, dirv(M, n), [(p.x, p.y) if ax == 2 else (p.y * u, p.z) if ax == 0 else (-p.x * u, p.z) for p in q])
     for a in range(3):
         o = [i for i in range(3) if i != a]
         for s in (-1, 1):
@@ -25,8 +27,8 @@ def box(mb, x0, x1, y0, y1, z0, z1, mat, M=I, top=None, bottom=False, sides=None
             for t in (-1, 1):
                 if c == 2 and t < 0 and not bottom: continue
                 def S(p): k_ = [0, 0, 0]; k_[a] = s; k_[c] = t; k_[r] = p; return k_
-                put([P(S(-1), a), P(S(1), a), P(S(1), c), P(S(-1), c)], S(0))
-    for s in [(i, j, k_) for i in (-1, 1) for j in (-1, 1) for k_ in ((-1, 1) if bottom else (1,))]: put([P(s, 0), P(s, 1), P(s, 2)], s)
+                put([P(S(-1), a), P(S(1), a), P(S(1), c), P(S(-1), c)], S(0), [t if i == c else 0 for i in range(3)])
+    for s in [(i, j, k_) for i in (-1, 1) for j in (-1, 1) for k_ in ((-1, 1) if bottom else (1,))]: put([P(s, 0), P(s, 1), P(s, 2)], s, (0, 0, s[2]))
 def lathe(mb, prof, mat, seg=16, M=I, **k):
     """kit.py's lathe, rounder: these pots and domes are looked at from close by."""
     return _lathe(mb, prof, mat, round(seg * 1.6), M, **k)
