@@ -125,6 +125,7 @@ class MB:
 
     def __init__(self, S=None):
         self.v, self.f, self.uv, self.m = [], [], [], []
+        self.facing = {}                     # face number -> a direction per corner, for shapes that know their own roundness (tools/bake-building.py SMOOTH)
         self.S = VS if S is None else S      # vertical stretch of this piece
         self.anchor = None                   # set: rigid mode, the base height it is lifted from
 
@@ -168,6 +169,11 @@ class MB:
             for li, uv in zip(p.loop_indices, self.uv[i]):
                 uvl.data[li].uv = (uv[0] / t, uv[1] / t)
             p.material_index = mats.index(self.m[i])
+        if self.facing:
+            at = me.attributes.new('facing', 'FLOAT_VECTOR', 'CORNER')
+            for i, ns in self.facing.items():
+                for li, n in zip(me.polygons[i].loop_indices, ns):
+                    at.data[li].vector = n
         bm = bmesh.new()
         bm.from_mesh(me)
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0015)

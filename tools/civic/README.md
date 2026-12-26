@@ -3,7 +3,7 @@
 All are modelled in code, in the manner of the Observatory. `gen_textures.py` cuts stone, tile, friezes, doors, lattices and
 brass out of the Observatory's own trim sheet (`assets/materials/arcade*.webp`) and draws the stained glass, rose window, roof
 tiles, bookshelves and carpet. `kit.py` holds the shared pieces (arched bays, ribbed domes, parapets, friezes), `cathedral.py`
-`university.py`, `barracks.py`, `tannery.py`, `armoury.py`, `camelyard.py`, `chaikhana.py`, `goatfarm.py`, `stockpile.py`, `granary.py`, `blacksmith.py`, `fletcher.py`, `woodcutter.py` and `quarry.py` the buildings; `gen_arms.py` paints hides, vats and pennants, and `arms.py` with `gen_props.py` holds arms and yard gear (below): 10 units = 1 map tile, front = -Y.
+`university.py`, `barracks.py`, `tannery.py`, `armoury.py`, `camelyard.py`, `chaikhana.py`, `goatfarm.py`, `stockpile.py`, `granary.py`, `blacksmith.py`, `fletcher.py`, `woodcutter.py`, `quarry.py` and `ironmine.py` the buildings; `gen_arms.py` paints hides, vats and pennants, and `arms.py` with `gen_props.py` holds arms and yard gear (below): 10 units = 1 map tile, front = -Y.
 
 `./build-game.sh [name ...]` rebuilds, bakes and packs them. `render.py out/<file>.blend front,back` makes quick
 previews. Moving parts are separate nodes: the bells (`bellL`, `bellR`) and the armillary sphere (`sphere`); their pivots are in
@@ -53,6 +53,28 @@ The bellows (`bellowsL`, `bellowsR`) and the beam (`rocker`) are separate nodes.
 and how fast the fire is worked up; move `HEARTH` there if the hearth moves in `blacksmith.py`.
 
 `craft.py` holds what the forge and the fletcher share: both groups of materials, hand-shaped blocks, lofts, bars, nails, flat roofs.
+
+## The iron mine
+
+`ironmine.py` builds the mine: a hill of red ironstone with a seam of haematite, a timbered adit, a hand windlass over the air shaft, and
+the yard where the ore is broken, sorted and loaded on a sledge. `bedrock.py` makes the hill, and any other rock that lies in beds:
+`Bedrock(beds, dip, height, bounds)` takes the beds from the foot up (thickness, how far the weather has eaten them back, size of their
+blocks, a name), how they slope and how high the hill stands; `dig` and `fill` cut into it, `floor(x, y)` says where something can stand
+on it, `mesh(n)` thins it to n triangles and names the bed of each. It also gives the direction of the solid at every corner; put into
+`MB.facing` it goes past the general rounding of `SMOOTH=1` in `../bake-building.py`, so that light runs over the rock without facets.
+`clean` names beds whose contact with the rock is cut as a clean line.
+
+Ladders: `climb(x, y, u, land)` in `ironmine.py` measures the rock and sets a ladder so that it stands on firm ground, touches the brink
+below `land` and runs clear of the face between. Cut a plain face for it first (`hewn` with `rock.dig`); the build prints how each stands.
+
+`gen_mine.py` makes five materials with relief and roughness: `ironstone` (faces, with the strata along u), `rockback` (weathered tops),
+`haematite` (ore, with a dull shine where it breaks clean), `orefines` (the same ore broken small, for heaps) and `minefloor`. `WASH=mine_wash.py` lets rust run down from the seam, varnishes old
+faces, treads the ways into the yard and blackens the timber over the lamps; `GLOW` bakes the light of the three oil lamps, which burn
+while a miner works here.
+
+Moving nodes: `cart` (the sledge), `drum` and `pail` (the windlass). They keep time because their names are equally long. The hill goes
+below ground (`sunk`), and the yard runs out level with the sand: `flush` in `SPECS` keeps the ground from drawing a contact shadow along
+that edge. Move `WORK_SPOTS` in `src/economy.js` with the ore heap.
 
 ## The fletcher
 
