@@ -26,7 +26,7 @@ const close = float(1).sub(smoothstep(.004, .022, footprint)).mul(surfaceQuality
 const surfaces=new Map();
 const wood=new Set(['siegeworks','spearmaker','stockpile']);
 const stone=new Set(['market','dungeon','granary','stables','teafarm','chaikhana','chapel','quarry','well']);
-const adobe=new Set(['shahizinda','bazaar','kalyan','wheatfarm','hovel','hovel2','hovel3']);
+const adobe=new Set(['bazaar','wheatfarm','hovel','hovel2','hovel3']);
 function surface(f){
   const type=f.building,key=type+(f.cloth?':cloth':'');
   if(!surfaces.has(key)){
