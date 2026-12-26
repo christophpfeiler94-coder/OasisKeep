@@ -15,7 +15,7 @@ import { BUILDINGS, UNITS, SIEGE_COST, SIEGE_CREW, MERC_COST, ENEMY, PLAYER, MAP
 import { canPlace, placeBuilding, pushMsg, emit, rand, inBounds, idx, foe, foesOf, isHuman, humansOf, asHuman } from './core.js';
 import { declined } from './config.js';
 import { enemySpawn, marchArmy, ensureMilReady, orderAttack, orderMove, lordMil, orderBoard, howdahRiders, HOWDAH } from './military.js';
-import { researchInfo, startResearch, arkInfo, upgradeKeep, hasArk, seatOf, forged } from './research.js';
+import { researchInfo, startResearch, arkInfo, upgradeKeep, hasArk, seatOf, studyOf, forged, fletched } from './research.js';
 import { RESEARCH } from './defs.js';
 import { say } from './realm.js';
 import { homeLevel, isHome, RENT } from './homes.js';
@@ -102,7 +102,7 @@ export const monumentFor = (owner) => AI_MONUMENTS[(owner - 1 + AI_MONUMENTS.len
 // what his astronomers and scholars study first (he takes the lowest level of the first line he can afford)
 const AI_STUDIES_OLD = { observatory: ['armour', 'arrows', 'blades', 'astronomy', 'drill', 'naphtha'], university: ['masonry', 'tools', 'farming', 'medicine', 'hydraulics', 'rotation', 'wagons', 'trade'] };
 const AI_STUDIES = { blacksmith: ['armour', 'arrows', 'blades', 'astronomy', 'drill', 'firearrows'], siegeworks: ['naphtha', 'boulders', 'frames', 'winches', 'axles'], observatory: ['farming', 'hydraulics', 'rotation', 'wagons'], university: ['masonry', 'tools', 'medicine', 'trade', 'roads'] };
-const ARMS = { blacksmith: 1, siegeworks: 1 };
+const ARMS = { blacksmith: 1, fletcher: 1, siegeworks: 1 };
 const PRIORITY = {
   1: ['siegeworks'],
   2: ['market','well','hovel','mercpost'],
@@ -253,7 +253,8 @@ function buildLate(state, ai) {
 
 // ---------- research: his smiths, engineers, astronomers and scholars study like yours, paid from his stores ----------
 // One study for his army and one for his town at a time, however many workshops he has. In a campaign his smiths wait for his observatory:
-// the missions are measured on that.
+// the missions are measured on that. His smith and his fletcher work through one list (AI_STUDIES.blacksmith), from the day the
+// smithy stands: the bows and arrows on it are made at a fletcher.
 function research(state, ai) {
   const now = forged(state), plan = now ? AI_STUDIES : AI_STUDIES_OLD, busy = now ? { arms: 0, town: 0 } : null;
   if (now) for (const b of state.buildings.values()) if (b.owner === ai.owner && b.res) busy[ARMS[b.type] ? 'arms' : 'town'] = 1;
@@ -261,11 +262,12 @@ function research(state, ai) {
   for (const b of state.buildings.values()) {
     const seat = seatOf(state, b); if (b.owner !== ai.owner || b.res || !plan[seat] || busy?.[ARMS[seat] ? 'arms' : 'town']) continue;
     let best = null;
+    const fletcher = seat === 'blacksmith' && fletched(state) ? [...state.buildings.values()].find((x) => x.owner === ai.owner && x.type === 'fletcher' && !x.res) : null;
     for (const key of plan[seat]) {
       if (!RESEARCH[key] || key === 'wagons' && !(state.roster >= 3) || key === 'roads' && !(ai.paved > 2)) continue; // no fine roads for a lord who has laid none
-      const i = researchInfo(state, b, key, ai.owner); if (!i.ok || !i.cost || !affordable(ai.res,i.cost)) continue;
+      const at = studyOf(state, key)?.site === 'fletcher' ? fletcher : b, i = researchInfo(state, at, key, ai.owner); if (!i.ok || !i.cost || !affordable(ai.res,i.cost)) continue;
       if (i.level >= (getDifficulty(state, ai).studyMax || 1)) continue;   // an easy lord stops at the first level, a normal one at the second
-      if (!best || i.level < best.i.level) best = { key, i };
+      if (!best || i.level < best.i.level) best = { key, i, at };
     }
     if (!best || !affordable(ai.res, best.i.cost)) continue;
     // studies begin after his first attacks (a hard lord after one, the others after two), and only once the next
@@ -273,7 +275,7 @@ function research(state, ai) {
     if (!state.mission && ai.saveFor && (ai.attacks || state.research?.[ai.owner]) && ai.res.gold<best.i.cost.gold+(BUILDINGS[ai.saveFor]?.cost?.gold||0)) continue;
     if ((state.mission || ai.policy!==5) && ai.attacks < ((getDifficulty(state, ai).tech || 0) >= 3 ? 1 : 2)) continue;
     if (soldierCount(state, armyIds(state, ai)) < Math.ceil(attackTarget(state, ai) * 0.6)) continue;
-    if (startResearch(state, b, best.key, ai.owner).ok) { spend(ai.res, best.i.cost); if (now) busy[ARMS[seat] ? 'arms' : 'town'] = 1; }
+    if (startResearch(state, best.at, best.key, ai.owner).ok) { spend(ai.res, best.i.cost); if (now) busy[ARMS[seat] ? 'arms' : 'town'] = 1; }
   }
 }
 

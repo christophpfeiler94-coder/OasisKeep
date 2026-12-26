@@ -12,13 +12,17 @@ export const roman = (n) => ROMAN[n] || String(n);
 const has = (res, cost) => { for (const k in cost) if ((res[k] || 0) < cost[k]) return false; return true; };
 const keepOf = (state, o) => state.buildings.get(state.keepId[o]);
 export const hasArk = (state, o) => { const k = keepOf(state, o); return !!(k && k.ark); };
-// Where research happens: soldiers' arms at the blacksmith, engines at the siege workshop, the rest at the observatory and the
+// Where research happens: soldiers' arms at the blacksmith, bows and arrows at the fletcher, engines at the siege workshop, the rest at the observatory and the
 // university, each line at its own site (RESEARCH[k].site). Battles begun before state.roster 7 keep the old order: the army's
 // studies at the observatory, the town's at the university (RESEARCH[k].before), and none of the lines that came later.
+// Battles begun before state.roster 10 made the bows and arrows at the blacksmith (RESEARCH[k].was), until such a save is opened
+// again (openFletchers). An upgrade the smith already has in hand is finished where it is.
 // A university makes every study of its lord UNIVERSITY_SPEED times as fast.
-export const RESEARCH_SITES = { blacksmith: 'smiths', siegeworks: 'engineers', observatory: 'astronomers', university: 'scholars' };
+export const RESEARCH_SITES = { blacksmith: 'smiths', fletcher: 'fletchers', siegeworks: 'engineers', observatory: 'astronomers', university: 'scholars' };
 export const forged = (state) => state.roster >= 7;
-export const studyOf = (state, key) => { const R = RESEARCH[key]; return !R || R.since && !(state.roster >= R.since) ? null : forged(state) || !R.before ? R : { ...R, ...R.before }; };
+export const fletched = (state) => state.roster >= 10 || !!state.fletchers;
+export function openFletchers(state) { if (forged(state) && !fletched(state)) state.fletchers = true; }
+export const studyOf = (state, key) => { const R = RESEARCH[key]; return !R || R.since && !(state.roster >= R.since) ? null : !forged(state) ? R.before ? { ...R, ...R.before } : R : R.was && !fletched(state) ? { ...R, site: R.was } : R; };
 // Ulugh Beg's Observatory is a second seat for the astronomers: once it stands, it takes on the observatory's studies as well.
 export const seatOf = (state, b) => !b ? '' : b.type === 'ulughbeg' ? forged(state) && b.works === 1 ? 'observatory' : '' : RESEARCH_SITES[b.type] && (forged(state) || b.type === 'observatory' || b.type === 'university') ? b.type : '';
 export const studiesAt = (state, b) => { const seat = seatOf(state, b); return seat ? Object.keys(RESEARCH).filter((k) => studyOf(state, k)?.site === seat) : []; };
