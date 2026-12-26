@@ -7,7 +7,9 @@ import { MeshoptSimplifier as S } from 'https://cdn.jsdelivr.net/npm/meshoptimiz
 // smaller than the error dropped. Their far level keeps a little more, so that lattices and glowing bars survive. The woodcutter's thatch is cut leaf by leaf and may lose more. Only the points where two materials meet stay apart, else one would be drawn with the other's picture.
 // The numbers: how far (as a share of the building's size) the middle and the far level may stray, and the share of triangles the far one
 // aims for. A rough hill forgives more than a lattice does.
-const LOOSE = new Map([['fletcher', [.003, .0045, .27]], ['blacksmith', [.003, .0045, .27]], ['woodcutter', [.003, .01, .21]], ['quarry', [.003, .0045, .27]], ['ironmine', [.0045, .012, .20]]]);
+const LOOSE = new Map([['fletcher', [.003, .0045, .27]], ['blacksmith', [.003, .0045, .27]], ['woodcutter', [.003, .01, .21]], ['quarry', [.003, .0045, .27]], ['ironmine', [.0045, .012, .20]], ['arkkeep', [.003, .0045, .27]]]);
+// Models with much more detail close up than others of their size: from afar they need not cost more than those.
+const FINE = { arkkeep: .6 };
 function keepMaterialsApart(position, tile, lock) {
   const first = new Map(), key = i => [0, 1, 2].map(k => Math.round(position[3 * i + k] * 4000)).join();
   const borders = new Set();
@@ -27,7 +29,7 @@ self.onmessage = async ({ data: { type, index, position, normal, uv, sway, tile,
   let look = uv, weights = [1, 1];
   if (shade) { weights = [1, 1, 1]; look = new Float32Array(lock.length * 3); for (let i = 0; i < lock.length; i++) { look[3 * i] = uv[2 * i]; look[3 * i + 1] = uv[2 * i + 1]; look[3 * i + 2] = shade[i]; } }
   const levels = (([mid, far, share]) => [[0.48, mid], [share, far]])(loose ? LOOSE.get(type) : [0.003, 0.008, 0.18]).map(([ratio, error]) => {
-    const target = Math.max(1200, Math.round(index.length / 3 * ratio)) * 3;
+    const target = Math.max(1200, Math.round(index.length / 3 * ratio * (FINE[type] || 1))) * 3;
     const [out] = S.simplifyWithAttributes(index, position, 3, look, weights.length, weights, lock, target, error, loose ? ['Permissive', 'PreserveFolds', 'Prune'] : ['PreserveFolds']);
     return out.length < index.length * 0.9 ? out : null;
   });

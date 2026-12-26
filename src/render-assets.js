@@ -28,6 +28,8 @@ import { loadLanterns } from './lanterns.js';
 import { repairAtlas } from './repair-uv.js';
 import { setCivicTranscoder, civicPreview, civicDetail } from './civic-materials.js';
 import { setFortTranscoder, fortPreview, fortDetail, fortPattern, splitPieces } from './fort-stone.js';
+import { setMarbleTranscoder, marblePreview, marbleDetail, poolFloor, shared } from './ark-marble.js';
+import { basinParts } from './render-basin.js';
 import { loadArms, loadStores } from './arms.js';
 import { buildingColor, dressBuilding, masonryMaterial } from './building-detail.js';
 import { windForce } from './light-field.js';
@@ -111,7 +113,8 @@ const SPECS = {
   // fit 7.13 over the model's 82.9 m depth = 0.086 tiles a metre: the walled square spans ~5.9 of the 7x7 plot, the
   // walls stand ~2.7 tiles high, and the stair foot ends short of the campfire, which moves out when the keep is
   // upgraded (research.js moveCampfireForArk)
-  arkkeep:   { file: 'citadel',   fit: 7.13, platform: 0.595, origin: true, walk: 24.6, gate: 12.5, standard: [-3.0, 39.67, 29.0], lamps: [[-5.3, 47.5], [5.3, 47.5]] }, // on the 7x7 plot it takes when upgraded
+  arkkeep:   { file: 'citadel', unit: .1, marble: true, origin: true, normals: true, deck: 22, walk: 27.2, step: 3.9, gate: 13, standard: [30.2, 22, 30.2], lamps: [[-6.5, 39.4], [6.5, 39.4]],
+    pools: [-8.35, 8.35].map(x => ({ x, z: 1.3, y: 14.52, w: 3.5, d: 6.4, depth: 1.2, bowl: { y: 15.56, r: .7 }, jets: 5, reach: 1.15 })) }, // on the 7x7 plot it takes when upgraded; built by tools/ark/
   observatory: { file: 'observatory', fit: 3.92 }, // Original fallback for the purpose-built observatory
   kalyan:    { file: 'kalyan',    fit: 5.88, cloth: CLOTH.kalyan }, // Kalyan Minaret, Bukhara (Tripo)
   madrasa:   { file: 'madrasa',   fit: 7.84 }, // Mir-i-Arab Madrasa, Bukhara (Tripo)
@@ -403,7 +406,8 @@ function refreshNodes(mat) {
       const tx = map ? texture(map) : vec4(1.0), rgb = (f.building ? buildingColor(map,f) : tx.rgb).toVar();
       if (f.team) { // rival colours: blue faction cloth turns red, tested on the texel in sRGB (0..255) as the old canvas pass did
         const s = pow(clamp(rgb, 0.0, 1.0), vec3(1.0 / 2.2)).mul(255.0);
-        If(s.b.greaterThan(s.r.add(18.0)).and(s.b.greaterThan(s.g.add(8.0))), () => { rgb.assign(pow(vec3(min(255.0, s.b.mul(1.15)), s.g.mul(0.55), s.r.mul(0.6)).div(255.0), vec3(2.2))); });
+        const blue = s.b.greaterThan(s.r.add(18.0)).and(s.b.greaterThan(s.g.add(8.0)));
+        If(f.marble ? blue.and(shared) : blue, () => { rgb.assign(pow(vec3(min(255.0, s.b.mul(1.15)), s.g.mul(0.55), s.r.mul(0.6)).div(255.0), vec3(2.2))); });
       }
       const col = uniform(mat.color); // the material's own colour (materialColor would already include the map)
       const c = rgb.mul(col).toVar();
@@ -472,6 +476,7 @@ async function prepare(type, gltf) {
   const fort = !!geo.attributes._stone; // masonry: brings its own normals and shade
   geo.scale(sx, sy, sz); geo.computeBoundingBox(); if (!fort && !spec.normals) geo.computeVertexNormals(); // normals: true keeps the rounded ones of the model (SMOOTH in tools/bake-building.py)
   const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); if (['armoury', 'tannery', 'barracks'].includes(type)) loadArms(goods => { arms = goods; }); if (type === 'stockpile' || type === 'granary') loadStores(goods => { stores = goods; }); }
+  if (spec.marble) { await marblePreview(); marbleDetail(); }
   if (fort) { await fortPreview(); fortDetail(); }
   else repairAtlas(type, geo, sx * mesh.matrixWorld.getMaxScaleOnAxis());
   const parts = [];
@@ -497,6 +502,7 @@ async function prepare(type, gltf) {
     base.userData.building = type;
     base.userData.tiled = tiled;
     base.userData.fort = fort;
+    base.userData.marble = !!spec.marble;
     base.userData.cloth = !!geo.attributes._sway;
     refreshNodes(base);
   }
@@ -508,6 +514,10 @@ async function prepare(type, gltf) {
   if (spec.trough) parts.push(troughPart(WIND));
   if (spec.pool) parts.push(...courtyardPool(spec.pool, sx, WIND));
   if(type==='observatory')parts.push(...await fitObservatory(geo,fromBase64,WIND));
+  if (spec.pools) { // the citadel's court: basins as in render-basin.js, their floor of its own marble, one's own and a rival's
+    const [own, rival] = [false, true].map(red => basinParts(spec.pools.map(b => ({ ...b, floor: poolFloor(b.w * sx, b.d * sz, red) })), sx, WIND));
+    own.forEach((p, i) => { p.pivot.y -= minY * sy; p.mat[1] = rival[i].mat[0]; parts.push(p); });
+  }
   const height = geo.boundingBox.max.y;
   const smoke = (spec.smoke || []).map(([x, y, z, kind]) => { // chimney mouths, in the placed model's local space
     const v = new THREE.Vector3(x, y, z); if (spec.yaw) v.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw);
@@ -515,10 +525,10 @@ async function prepare(type, gltf) {
   });
   const extent = geo.boundingBox.getSize(new THREE.Vector3());
   if (spec.flush) geo.userData.flush = spec.flush; // its floor runs out into the ground (render-ground.js)
-  const model = models[type] = { geo, mat: [base, enemy], height, platform: spec.platform ? height * spec.platform : 0, walk: spec.walk ? spec.walk * sx : 0,
+  const model = models[type] = { geo, mat: [base, enemy], height, platform: spec.deck ? (spec.deck - minY) * sy : spec.platform ? height * spec.platform : 0, walk: spec.walk ? spec.walk * sx : 0,
     standard: spec.standard ? [(spec.standard[0] - ctr.x) * sx, (spec.standard[1] - minY) * sy, (spec.standard[2] - ctr.z) * sz] : null,
     lamps: spec.lamps ? spec.lamps.map(([x, z]) => [(x - ctr.x) * sx, (z - ctr.z) * sz]) : null,
-    posts: spec.walk ? wallPosts(spec.walk, spec.gate || 0).map(([x, z, d]) => [(x - ctr.x) * sx, (z - ctr.z) * sz, d]) : null,
+    posts: spec.walk ? wallPosts(spec.walk, spec.gate || 0, spec.step).map(([x, z, d]) => [(x - ctr.x) * sx, (z - ctr.z) * sz, d]) : null,
     parts, smoke, extent: Math.max(extent.x, extent.y, extent.z), floor: spec.floor, kerb: spec.kerb, kit };
   if (geo.index && geo.index.count > 24000 && geo.attributes.uv) queueBuildingLods(type, model);
 }
@@ -1256,6 +1266,7 @@ export async function finishBuildings(records,includeEngines=true){
   if(props.palm?.refine)detail.push(props.palm.refine());
   if([...kinds].some(type=>models[type]?.geo?.attributes._tile))detail.push(civicDetail());
   if([...kinds].some(type=>models[type]?.geo?.attributes._stone))detail.push(fortDetail());
+  if([...kinds].some(type=>SPECS[type]?.marble))detail.push(marbleDetail());
   for(const type of kinds)for(const sp of models[type]?.parts||[]){
     if(sp.ready)detail.push(sp.ready);
     if(sp.refine)detail.push(sp.refine());
@@ -1279,7 +1290,7 @@ async function ktx2Loader(renderer, baseUrl) {
 }
 export async function loadModels(baseUrl = '../assets/models/', onMore = null, renderer = null, onUnits = null) {
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder); // models ship meshopt-compressed (EXT_meshopt_compression)
-  if (renderer) { try { const ktx2 = await ktx2Loader(renderer, baseUrl); loader.setKTX2Loader(ktx2); setCivicTranscoder(ktx2); setFortTranscoder(ktx2); } catch (e) { console.warn('KTX2 transcoder unavailable', e); } }
+  if (renderer) { try { const ktx2 = await ktx2Loader(renderer, baseUrl); loader.setKTX2Loader(ktx2); setCivicTranscoder(ktx2); setFortTranscoder(ktx2); setMarbleTranscoder(ktx2); } catch (e) { console.warn('KTX2 transcoder unavailable', e); } }
   let engineAssets;
   const equipment=loadForge();
   const unitJob = async kind => {

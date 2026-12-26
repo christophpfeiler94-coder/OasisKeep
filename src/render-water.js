@@ -82,6 +82,10 @@ export const waterNormal=slope=>normalize(vec3(slope.x,1,slope.y));
 export const viewNormal=N=>normalize(cameraViewMatrix.mul(vec4(N,0)).xyz);
 export const dielectric=(N,V)=>clamp(dot(N,V),0,1).oneMinus().pow(5).mul(.97963).add(.02037);
 
+// One capillary field for the oasis and for every basin (render-basin.js).
+let field;
+export const waterField=()=>field||=texture(data(waveField(),256,true));
+
 function gravityWaves() {
   const zero=new Uint8Array(SIZE*SIZE*FRAMES*4).fill(128);
   const tex=new THREE.Data3DTexture(zero,SIZE,SIZE,FRAMES);
@@ -232,7 +236,7 @@ export function createWater(scene,time,banks,bed,sand) {
         stains[k]=Math.max(stains[k],weight*255*Math.max(0,1-d));
       }
   }
-  const normals=texture(data(waveField(),256,true));
+  const normals=waterField();
   const {mat,lean}=createSurface(time,banks,bed,sand,reflection,target,patch,impulses,contacts,normals);
   const mesh=new THREE.Mesh(new THREE.BufferGeometry(),mat);
   function setDetail(on){mesh.material=on?mat:lean;}
