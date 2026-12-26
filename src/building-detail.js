@@ -23,7 +23,7 @@ const close = float(1).sub(smoothstep(.004, .022, footprint)).mul(surfaceQuality
 // The second layer is measured in world tiles and independent of atlas
 // resolution. Sway marks the cloth pieces, including flags and awnings.
 const surfaces=new Map();
-const wood=new Set(['woodcutter','siegeworks','spearmaker','stockpile']);
+const wood=new Set(['siegeworks','spearmaker','stockpile']);
 const stone=new Set(['market','hovel','dungeon','granary','stables','teafarm','chaikhana','chapel','quarry','well']);
 const adobe=new Set(['shahizinda','bazaar','kalyan','wheatfarm']);
 function surface(f){
@@ -67,7 +67,7 @@ function tint(col, layer, fade) {
 export function buildingColor(map,flags) {
   if(flags.fort)return fortColour(map,outside);
   const detail=surface(flags).sample;
-  if(flags.tiled)return tint(flags.building==='blacksmith'?forgePaint(map).paint:tiledPaint(map),detail,close.mul(.35).add(.05));
+  if(flags.tiled)return tint(GLOWS.has(flags.building)?forgePaint(map).paint:tiledPaint(map),detail,close.mul(.35).add(.05));
   const color = texture(map).bias(float(-.44)).rgb;
   const contrast = clamp(color.sub(texture(map).bias(float(1)).rgb), -.07, .07);
   return tint(color.add(contrast.mul(.44).mul(close)).max(0), detail, close.mul(.77).add(.08));
@@ -95,13 +95,14 @@ function tiledPaint(map){
   const sheet=texture(map);
   return sheet.rgb.mul(mix(vec3(1),civicPaint(),sheet.a));
 }
-// In the forge's sheet the alpha is the firelight that falls there (src/hearth-glow.js).
+// In the sheets of the forge and the iron mine the alpha is the firelight or lamplight that falls there (src/hearth-glow.js).
+const GLOWS=new Set(['blacksmith','ironmine']);
 function forgePaint(map){
   const sheet=texture(map);
   return hearthGlow(sheet.rgb.mul(1.43).mul(civicPaint()),sheet.a); // clean material stands at .7 there
 }
 function dressCivic(mat) {
-  const fire=mat.userData.building==='blacksmith'?forgePaint(mat.map):null;
+  const fire=GLOWS.has(mat.userData.building)?forgePaint(mat.map):null;
   const rgb=fire?fire.paint:tiledPaint(mat.map),own=fire?float(1):texture(mat.map).a,swatch=surface(mat.userData),detail=swatch.sample;
   mat.normalNode=swatch.normal(close.mul(.22),civicNormal(own));
   const cap=roofSnow(detail.r,shelter);

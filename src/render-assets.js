@@ -124,13 +124,20 @@ const SPECS = {
     water: [{ x: 12.5, y: 1.19, z: 14.8, r: 1.99, n: 16, floor: 'glazed', bowl: { y: 2.43, r: .92 }, jets: 6, reach: 1.45 }] },
   // economy (Anno-style concepts, 2x2 footprints; the model's own ground base fills the plot)
   hovel:      { file: 'hovel',      fit: 1.96 },
-  woodcutter: { file: 'woodcutter', fit: 1.96 },
-  quarry:     { file: 'quarry', fit: 1.96, parts: [{ node: 'wheel', pivot: [0.265, 0.447, -0.305], axis: [1, 0, 0], motion: 'spin', speed: 0.9, manned: true }] },
+  woodcutter: { file: 'woodcutter', unit: .1, origin: true, normals: true, cloth: CLOTH.woodcutter }, // tools/civic/woodcutter.py
+  quarry:     { file: 'quarry', unit: .1, origin: true, sunk: true, flush: .054, normals: true, cloth: CLOTH.quarry, parts: [ // tools/civic/quarry.py, its hill rooted in the ground; the crane: hoist.js
+    { node: 'wheel', pivot: [5.15, 6.13, -4.26], axis: [.866, 0, .5], motion: 'hoist', role: 'wheel', sense: 1 },
+    { node: 'load', pivot: [2.05, 5.28, 1.11], axis: [0, 1, 0], motion: 'hoist', role: 'load' },
+    { node: 'falls', pivot: [2.05, 14.63, 1.11], axis: [0, 1, 0], motion: 'hoist', role: 'falls', fall: .935 }] },
   stockpile:  { file: 'stockpile',  unit: .1, origin: true }, // empty bays: the goods are drawn by goodsView in render.js
   siegeworks: { file: 'siegeworks', fit: 2.94 },
   stables:    { file: 'stables', fit: 2.94, cloth: CLOTH.stables, water: [{ x: 0, y: .147, z: -.1445, w: .608, d: .09, depth: .07, silt: .25 },
     ...[[-.083, -.325], [.258, .031], [.874, -.284]].map(([x, z]) => ({ x, y: .101, z, r: .036, n: 12, floor: 'dark', depth: .04 }))] }, // Royal Stables v2 (Tripo, from the ChatGPT concept)
-  ironmine:   { file: 'ironmine', fit: 1.96, parts: [{ node: 'cart', pivot: [-0.136, 0.12, 0.22], axis: [0, 0, 1], motion: 'slide', amp: 0.07, speed: 0.55 }] },
+  // tools/civic/ironmine.py, its foot in the ground; the lamps in the adit: hearth-glow.js. Parts whose names are equally long keep the same time.
+  ironmine:   { file: 'ironmine', unit: .1, origin: true, sunk: true, normals: true, flush: .034, cloth: CLOTH.ironmine, parts: [
+    { node: 'cart', pivot: [-1.9, 0, 4.55], axis: [0, 0, 1], motion: 'slide', amp: .9, speed: .55 },
+    { node: 'drum', pivot: [-5.4, 11.1, -5.2], axis: [1, 0, 0], motion: 'wind', amp: -3.7, speed: .55 },
+    { node: 'pail', pivot: [-5.4, 0, -4.92], axis: [0, 1, 0], motion: 'slide', amp: 1.0, speed: .55 }] },
   granary:    { file: 'granary', unit: .1, origin: true },
   // tools/civic/datefarm.py: the farmer's yard in the middle 2x2, runnel and basins on the ring round it; the palms are drawn by render.js, the water by render-runnel.js
   datefarm:   { file: 'datefarm', unit: .1, origin: true, cloth: CLOTH.datefarm, normals: true, sunk: true, runnel: true, smoke: [[1.55, 1.7, 1.5, 'steam']], parts: [{ node: 'sweep', pivot: [1.05, 4.36, 7.3], axis: [0, 0, 1], motion: 'sway', amp: .055, speed: .85 }] },
@@ -516,6 +523,7 @@ async function prepare(type, gltf) {
     return { at: new THREE.Vector3((v.x - ctr.x) * sx, (v.y - bb.min.y) * sy, (v.z - ctr.z) * sz), kind };
   });
   const extent = geo.boundingBox.getSize(new THREE.Vector3());
+  if (spec.flush) geo.userData.flush = spec.flush; // its floor runs out into the ground (render-ground.js)
   const model = models[type] = { geo, mat: [base, enemy], height, platform: spec.platform ? height * spec.platform : 0, walk: spec.walk ? spec.walk * sx : 0,
     standard: spec.standard ? [(spec.standard[0] - ctr.x) * sx, (spec.standard[1] - minY) * sy, (spec.standard[2] - ctr.z) * sz] : null,
     lamps: spec.lamps ? spec.lamps.map(([x, z]) => [(x - ctr.x) * sx, (z - ctr.z) * sz]) : null,
@@ -555,7 +563,7 @@ function queueBuildingLods(type, model) {
     }
     const { index, attributes: a } = model.geo;
     pending++;
-    worker.postMessage({ type, index: index.array, position: a.position.array, normal: a.normal.array, uv: a._stone ? fortPattern(model.geo) : a.uv.array, sway: a._sway?.array, tile: a._tile?.array });
+    worker.postMessage({ type, index: index.array, position: a.position.array, normal: a.normal.array, uv: a._stone ? fortPattern(model.geo) : a.uv.array, sway: a._sway?.array, tile: a._tile?.array, shade: a._stone && a._shelter.array });
   } catch (err) { failed(err); }
 }
 
@@ -1400,6 +1408,7 @@ function loGeometry(g, idx) { // shares every vertex attribute with g; only the 
   for (const a in g.attributes) lg.setAttribute(a, g.attributes[a]);
   lg.setIndex(new THREE.BufferAttribute(g.attributes.position.count < 65536 ? Uint16Array.from(idx) : idx, 1));
   if (!g.boundingSphere) g.computeBoundingSphere(); lg.boundingSphere = g.boundingSphere; lg.boundingBox = g.boundingBox;
+  if (g.userData.flush) lg.userData.flush = g.userData.flush;
   return lg;
 }
 export async function buildUnitLods() {

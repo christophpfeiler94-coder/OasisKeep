@@ -3,7 +3,7 @@
 All are modelled in code, in the manner of the Observatory. `gen_textures.py` cuts stone, tile, friezes, doors, lattices and
 brass out of the Observatory's own trim sheet (`assets/materials/arcade*.webp`) and draws the stained glass, rose window, roof
 tiles, bookshelves and carpet. `kit.py` holds the shared pieces (arched bays, ribbed domes, parapets, friezes), `cathedral.py`
-`university.py`, `barracks.py`, `tannery.py`, `armoury.py`, `camelyard.py`, `chaikhana.py`, `goatfarm.py`, `stockpile.py`, `granary.py`, `blacksmith.py`, `fletcher.py` and `datefarm.py` the buildings; `gen_arms.py` paints hides, vats and pennants, and `arms.py` with `gen_props.py` holds arms and yard gear (below): 10 units = 1 map tile, front = -Y.
+`university.py`, `barracks.py`, `tannery.py`, `armoury.py`, `camelyard.py`, `chaikhana.py`, `goatfarm.py`, `stockpile.py`, `granary.py`, `blacksmith.py`, `fletcher.py`, `woodcutter.py`, `quarry.py`, `ironmine.py` and `datefarm.py` the buildings; `gen_arms.py` paints hides, vats and pennants, and `arms.py` with `gen_props.py` holds arms and yard gear (below): 10 units = 1 map tile, front = -Y.
 
 `./build-game.sh [name ...]` rebuilds, bakes and packs them. `render.py out/<file>.blend front,back` makes quick
 previews. Moving parts are separate nodes: the bells (`bellL`, `bellR`) and the armillary sphere (`sphere`); their pivots are in
@@ -54,6 +54,28 @@ and how fast the fire is worked up; move `HEARTH` there if the hearth moves in `
 
 `craft.py` holds what the forge, the fletcher and the date grove share: both groups of materials, hand-shaped blocks, lofts, bars, nails, flat roofs.
 
+## The iron mine
+
+`ironmine.py` builds the mine: a hill of red ironstone with a seam of haematite, a timbered adit, a hand windlass over the air shaft, and
+the yard where the ore is broken, sorted and loaded on a sledge. `bedrock.py` makes the hill, and any other rock that lies in beds:
+`Bedrock(beds, dip, height, bounds)` takes the beds from the foot up (thickness, how far the weather has eaten them back, size of their
+blocks, a name), how they slope and how high the hill stands; `dig` and `fill` cut into it, `floor(x, y)` says where something can stand
+on it, `mesh(n)` thins it to n triangles and names the bed of each. It also gives the direction of the solid at every corner; put into
+`MB.facing` it goes past the general rounding of `SMOOTH=1` in `../bake-building.py`, so that light runs over the rock without facets.
+`clean` names beds whose contact with the rock is cut as a clean line.
+
+Ladders: `climb(x, y, u, land)` in `ironmine.py` measures the rock and sets a ladder so that it stands on firm ground, touches the brink
+below `land` and runs clear of the face between. Cut a plain face for it first (`hewn` with `rock.dig`); the build prints how each stands.
+
+`gen_mine.py` makes five materials with relief and roughness: `ironstone` (faces, with the strata along u), `rockback` (weathered tops),
+`haematite` (ore, with a dull shine where it breaks clean), `orefines` (the same ore broken small, for heaps) and `minefloor`. `WASH=mine_wash.py` lets rust run down from the seam, varnishes old
+faces, treads the ways into the yard and blackens the timber over the lamps; `GLOW` bakes the light of the three oil lamps, which burn
+while a miner works here.
+
+Moving nodes: `cart` (the sledge), `drum` and `pail` (the windlass). They keep time because their names are equally long. The hill goes
+below ground (`sunk`), and the yard runs out level with the sand: `flush` in `SPECS` keeps the ground from drawing a contact shadow along
+that edge. Move `WORK_SPOTS` in `src/economy.js` with the ore heap.
+
 ## The fletcher
 
 `fletcher.py` builds the bow- and arrow-maker's house: a limewashed house with a carved oriel and a drying terrace, a porch on slender
@@ -67,7 +89,40 @@ feather). The packed normals keep one direction for every 4 x 4 texels, so a pla
 squares where the sun grazes it. `WASH=fletcher_wash.py` weathers the cedar, stains the lime below the beam ends and treads the paths
 through the shavings.
 
+## The quarry
+
+`quarry.py` builds a sandstone hill cut open in steps, with a crane that is worked by a treadwheel. The hill is not put together from
+blocks. `sandrock.py` describes it as one solid: `hill` lays beds of different hardness over a height, `joints` cracks them, `cut` takes
+out what the quarrymen have taken, and `skin` puts a surface round what is left, `whole` keeps the one piece that stands and `thin` brings
+it to a budget of triangles. `on(x, y)` and `floor(x, y)` say how high the rock and the yard lie, so everything else stands on them.
+
+`gen_quarry.py` makes four materials with relief and roughness: `rock_bed` (the wild side), `rock_crust` (its weathered top), `rock_cut`
+(a face fresh from the pick, also on the dressed blocks) and `quarry_floor` (dust, gravel, chips). They are tinted to the outcrops of
+`assets/models/rock.js` that the quarry stands among. `WASH=quarry_wash.py` gives every bed its own colour from the wild side round into
+the cut, lets rain and rust run down the faces and treads the paths. `dressed` makes a mason's block with rounded arrises and a corner
+knocked off here and there; `SMOOTH=1` shades it, the rock, the wheel and the jars round. The floor's rim lies below `flush` in `SPECS`, so
+that the ground draws no dark shadow along it.
+
+The wheel, the block with its sling and the ropes above it are nodes of their own (`wheel`, `load`, `falls`). `quarry.py` prints a line
+`MOVING` with their places. Copy them to `SPECS` in `src/render-assets.js` if the crane moves; `src/hoist.js` holds the lift and its times.
+`WORK_SPOTS` in `src/economy.js` and `STANCES` in `src/street-life.js` put the quarryman where the sledge comes down on the wedges.
+
 Far levels: `LOOSE` in `src/building-worker.js` lets the simplifier stitch the seams of the pattern but keeps two materials apart.
+
+## The woodcutter
+
+`woodcutter.py` builds the yard of the woodcutter, whose timber is the date palm. `trunk` lays a palm trunk between two points with its
+leaf bases standing out where `stubs` and `see` say so, `frond2` cuts a frond leaf by leaf from the picture of the thatch, `sawn` and
+`split` make boards and billets, `log` a pole with worn ends, `crust` lays clay render that has fallen off in patches. The last line but one keeps every point inside
+the plot.
+
+`gen_woodcutter.py` makes its six materials: `palm_trunk` (`ACROSS` x `UP` leaf bases in one repeat, the same numbers as in
+`woodcutter.py`), `palm_cut` (one round end, does not repeat), `palm_board`, `frond_roof`, `saw_floor` and `blue_boards`. The game shows
+them redder and lighter than Blender does, so judge them in the game. `WASH=woodcutter_wash.py` weathers the yard; it can only darken, so
+what should look fresh has to be bright in the material.
+
+`SMOOTH=1` for the bake, `NORMALS=8` for the pack and `normals: true` in `SPECS` round off its curves and bevels. For a soft edge the model needs
+a narrow bevel (up to 45 degrees a step); the normals do the rest. Corners sharper than 66 degrees stay crisp.
 
 ## The date grove
 
@@ -80,5 +135,5 @@ round the basins. The model holds no palms and no moving water: `src/render.js` 
 water. Change `src/runnel-line.js` with `LOOP` and the basins.
 
 `gen_grove.py [name ...]` makes six materials with relief and roughness: `palm_weave` (from v = 0: a twill mat to .5, coiled basket to .75, a dyed
-border), `frond_thatch`, `date_heap` (four bands from v = 0: gold, red, amber, dark), `palm_trunk`, `grove_soil` and `straw_clay`.
+border), `frond_thatch`, `date_heap` (four bands from v = 0: gold, red, amber, dark), `date_trunk`, `grove_soil` and `straw_clay`.
 `WASH=datefarm_wash.py` wets the basins, runs juice through the press, bleaches fronds and mats and blackens the hearth.

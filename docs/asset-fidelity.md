@@ -478,6 +478,81 @@ A house of so many small pieces is nearly all seams, and the simplifier used to 
 stay as they are. `tests/fletcher.test.mjs` checks the plot, the budget at all three distances, the cloth, and that the bowyer kneels on
 the floor with the stave under their hands.
 
+## The iron mine
+
+The mine (`ironmine`) is built by `tools/civic/ironmine.py` on the shared materials, with five of its own from `tools/civic/gen_mine.py`:
+ironstone, its weathered top, haematite, the same ore broken small, and the trodden floor. It has 44,700 triangles near, about 19,900 in the middle and 9,700
+far; the model file is 2.0 MB (4.2 MB before) and the five layers add about 1.7 MB to the download of the shared set.
+
+| Source of `tools/civic/photos/` | Origin | Licence |
+| --- | --- | --- |
+| `cliffside` | Poly Haven `cliff_side`, James Ray Cock, Jenelle van Heerden and Dario Barresi | CC0 |
+| `rockface` | Poly Haven `rock_face`, Greg Zaal and Dario Barresi | CC0 |
+| `ironore` | made for the game with Nano Banana 3, cut by hand so that it repeats | own |
+| `laterite` | Poly Haven `red_laterite_soil_stones`, Amal Kumar | CC0 |
+| `redgravel` | Poly Haven `terrain_red_01`, Rob Tuytel | CC0 |
+
+Before it stood a crenellated wall with a carpet and a palm on a rock, over rails with a tub. Now it is won the way iron was won in
+medieval Iran: a low adit held up by timber sets follows the seam, a hand windlass stands in its ring of spoil over the air shaft, the ore
+comes out on a wooden sledge over worn planks, and the miner breaks and shovels it on the sorting floor. The hill is worked out as a solid
+(`tools/civic/bedrock.py`): beds of unequal thickness on a slope, broken by joints into blocks that lean on each other, with the ore as one
+of the beds, so it comes to light all round the hill and where the ledge cuts it. The light on the rock follows that solid, not the
+thinned mesh, and bevels and curves of timber, rope and wicker are rounded off the same way (`SMOOTH` in `tools/bake-building.py`).
+
+While a miner works here the windlass turns, the sledge goes in and out and three oil lamps light the tunnel; without one they stop and
+go out. `tests/ironmine.test.mjs` checks the plot, the budget at all three distances, the materials, that the moving parts keep time, and
+that the miner stands on the floor with the ore before their shovel.
+
+## The woodcutter
+
+The woodcutter's yard (`woodcutter`) is built by `tools/civic/woodcutter.py` on the shared materials, with six of its own from
+`tools/civic/gen_woodcutter.py`: the trunk of a date palm under its trimmed leaf bases, its sawn end with strands and no rings, sawn palm
+wood, a roof of dry fronds, a floor of chips and dust, and a door painted blue long ago. It has 38,300 triangles near, about 18,400 in the
+middle and 8,000 far; the model file is 1.4 MB (4.4 MB before) and the six layers add about 2.1 MB to the download of the shared set.
+
+| Source of `tools/civic/photos/` | Origin | Licence |
+| --- | --- | --- |
+| `datepalm` (trunk, dry fronds, sawn end and ground in one picture) | generated for this game with ElevenLabs (Nano Banana 3) | project's own |
+
+Everything comes from the tree the worker fells. A whole trunk is hauled up on crossed poles, so that two can saw it lengthwise, one on
+top and one below; the frame saw stands in the cut. The store needs no beam, it is vaulted in mud brick. Trunks and sawn boards dry under
+a roof of fronds that stands on palm trunks, billets are split on the block and stacked by the door, and this morning's crowns lie in the
+yard still green. `woodcutter_wash.py` greys the old ends, bleaches the thatch and treads the paths into the baked shade sheet.
+
+The leaf bases are cut from the photograph one by one and set on a grid that closes (4 round, 6 up); `trunk` in `woodcutter.py` builds
+raised ones on the same grid where they show, the near ones full and round (`boot`).
+
+Its curves and bevels are rounded off by normals of its own: `SMOOTH=1` in `tools/bake-building.py` takes the mean of the faces that meet at a
+corner, across the seams of the pattern, and the baked shade follows the same surface. `normals: true` in `SPECS` (`src/render-assets.js`) makes
+the game keep them; without it the game computes its own, which are hard at every seam. `tests/woodcutter.test.mjs` checks the plot, the budget at all three distances, the pennant,
+the materials and the raised trunk.
+
+## The quarry
+
+The quarry (`quarry`) is built by `tools/civic/quarry.py` on the shared materials, with four of its own from `tools/civic/gen_quarry.py`:
+bedded sandstone, its weathered crust, a face fresh from the pick, and a floor of dust and chips. It has 42,800 triangles near, about
+23,200 in the middle and 15,200 far with its moving parts; the model file is 1.4 MB (4.0 MB before) and the four layers add about
+1.3 MB to the download of the shared set.
+
+| Source of `tools/civic/photos/` | Origin | Licence |
+| --- | --- | --- |
+| `cliffbeds` | Poly Haven `cliff_side`, James Ray Cock, Dario Barresi and Jenelle van Heerden | CC0 |
+| `sandcrust` | Poly Haven `sandstone_cracks`, Rob Tuytel | CC0 |
+| `limegravel` | Poly Haven `stadium_limestone_gravel_floor`, Dimitrios Savva | CC0 |
+| `stonechips` | Poly Haven `concrete_debris`, Amal Kumar | CC0 |
+| `pickedface` | generated for this game with Nano Banana 3 through ElevenLabs | project's own |
+
+The hill is one solid of beds, hard ones standing out and soft ones worn back, from which the quarrymen have cut their steps. It has the
+colour of the outcrops round it and goes down into the ground, so it stands in the terrain on every side. The work reads from the face to
+the gate: slots for the next wedges, a block being split off, one on rollers, one in the sling of the crane above the sledge, the mason's
+bench under an awning, and a column base, a drum and tied blocks ready to leave. Its curves and worn edges are shaded round by normals
+of the model's own (`SMOOTH=1` in `tools/bake-building.py`).
+
+The crane is one machine (`src/hoist.js`): the treadwheel winds as much rope as the falls give up, the block goes up, hangs a while and
+comes down again. It starts only with a quarryman at work, and a block in the air is brought down before it rests.
+`tests/quarry.test.mjs` checks the plot, the budget at all three distances, the cloth, the crane, and that the sledge comes down on the
+wedges.
+
 ## The date grove
 
 The date farmer's yard (`datefarm`) is built by `tools/civic/datefarm.py` on the shared materials, with six of its own from
@@ -532,7 +607,7 @@ the smith's left fist gives way outwards for the tongs, and hands that hang loos
 The figure has 6,770 triangles instead of 6,000 and the file grew by 0.3 MB. The script starts from the old model:
 
 ```sh
-npm i --no-save @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions
+npm ci
 git show 098a4e6:assets/models/peasant.js > old.js
 node tools/peasant/hands.mjs old.js assets/models/peasant.js
 ```
@@ -570,14 +645,15 @@ model for this project (five made, four kept); their use follows the terms of th
 used. Timber, iron, cloth, tiles, domes and carving are kept from the models which stood here before and keep their licences. The
 masonry itself is built by `tools/stone/build.py`. The bridge keeps its geometry in `workshop.bin`; only its stone is new.
 
-**Building the stone** (Python with numpy, opencv and Pillow; `npm i --no-save ktx2-encoder@0.5.4`)
+**Building the stone** (Python 3.13 with `pip install bpy==5.3.1 numpy opencv-python pillow`; `npm ci`, then
+`npm i --no-save ktx2-encoder@0.5.4`)
 
     python3 tools/stone/gen_stone.py        # sheets, relief, small ones; colours to tools/stone/out/
     node tools/stone/pack-stone.mjs         # colours -> fort-colour.bin
 
 `tools/stone/out/` is scratch and can be deleted afterwards.
 
-**Building the pieces** (also `@gltf-transform/core`, `/extensions`, `/functions`, installed with `--no-save` like for the other models)
+**Building the pieces** (with the same packages; `build.py` needs `bpy`, which is Blender as a Python module)
 
 `build.py` takes the kept parts from the *earlier* models, which these ones replaced. Take those from the commit before this change
 (`ac3bbbb`), not from the working tree. For every piece but the wall, which needs no source:

@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from forge_wash import fbm, ease
 A = lambda *c: np.array(c, np.float32)
 HX0, HX1, HY0, HY1, RZ = -9.2, 1.0, 1.0, 9.15, 7.45; LOOP = 11.0
-BASE = dict(grove_soil=(.88, .90, .92), straw_clay=(1, .97, .93), earth=(1, .97, .92), palm_trunk=(.92, .88, .84), frond_thatch=(1, .95, .86), palm_weave=(.95, .90, .80), yard_beam=(1, .95, .90), stone_split=(.92, .88, .84), yard_cope=(.95, .92, .88), brass=(.80, .66, .56), liquor=(.55, .34, .18),
+BASE = dict(grove_soil=(.88, .90, .92), straw_clay=(1, .97, .93), earth=(1, .97, .92), date_trunk=(.92, .88, .84), frond_thatch=(1, .95, .86), palm_weave=(.95, .90, .80), yard_beam=(1, .95, .90), stone_split=(.92, .88, .84), yard_cope=(.95, .92, .88), brass=(.80, .66, .56), liquor=(.55, .34, .18),
     hide_tan=(.62, .50, .40), terracotta=(.88, .82, .76), braid=(.95, .95, .93), thatch=(.86, .78, .68), straw_cut=(.95, .86, .72), lime_coat=(.96, .93, .88), turquoise=(.86, .92, .92), boards=(.86, .80, .74), rope=(.9, .85, .8), date_heap=(1, 1, 1))
 def wash(p, n, mat):
     x, y, z = p.T; out = np.ones((len(p), 3), np.float32); m = lambda *k: np.isin(mat, k)
@@ -37,7 +37,7 @@ def wash(p, n, mat):
     # fronds: silver where sun and rain reach, brown and gold in the folds; every frond its own age
     leaf = m('frond_thatch'); one = fbm(np.stack([x * 1.0, y * .22, z * .22], 1), 1.25, 1); lay((.80, .66, .46), leaf * ease(.0, .45, one) * .8); lay((1.0, .82, .52), leaf * ease(.05, .5, -one) * .75); lay((.62, .48, .34), leaf * (n[:, 2] < .2) * .8); lay((.72, .60, .46), leaf * ease(-.1, .5, fbm(p, .35, 3)) * .5); lay((.80, .70, .56), leaf * (z > 9.0) * .5)
     # trunks: dark at the foot, rubbed smooth and dark by hands, grey in the sun
-    log = m('palm_trunk'); lay((.62, .55, .49), log * ease(1.2, .1, z + .5 * fine) * .8); lay((.78, .69, .60), log * ease(2.0, 3.0, z) * ease(4.8, 3.6, z) * .6); lay((1.05, 1.06, 1.06), log * up * .7); lay((.60, .50, .40), m('thatch') * side * ease(-.2, .5, fine) * .5)
+    log = m('date_trunk'); lay((.62, .55, .49), log * ease(1.2, .1, z + .5 * fine) * .8); lay((.78, .69, .60), log * ease(2.0, 3.0, z) * ease(4.8, 3.6, z) * .6); lay((1.05, 1.06, 1.06), log * up * .7); lay((.60, .50, .40), m('thatch') * side * ease(-.2, .5, fine) * .5)
     rung = m('yard_beam') * (x > -.6) * (x < .7) * (y < 1.2) * (y > -1.3) * up; lay((1.25, 1.18, 1.08), rung * ease(.45, .1, abs(x - .05)) * .8)
     # the yard: a path from the runnel to the ladder, the press and the arbour; wet earth at tank and well, soot round the syrup hearth
     dust = m('earth') * (z < 2); way = np.minimum.reduce([np.hypot(np.maximum(0, abs(x - .4) - .4), np.maximum(0, abs(y + 5) - 4.6)) + .3, np.hypot(np.maximum(0, abs(x + 3) - 3.2), y + .9), np.hypot(np.maximum(0, abs(x - 5.5) - 2.8), y + 1.2), np.hypot(x - 5.6, np.maximum(0, abs(y - 2) - 3))])

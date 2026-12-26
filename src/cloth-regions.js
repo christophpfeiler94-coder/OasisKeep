@@ -32,6 +32,16 @@ export const CLOTH={
   fletcher: [ // the pennant on the mast, the town's banner beside the oriel
     { kind: 0, box: [-2.3, 15.4, -8.7, .9, 17.8, -7.9], dir: [0, 0, 1], ramp: [0, -2.2, .75] },
     { kind: 1, box: [-3.6, 9.0, -4.7, -1.9, 12.75, -4.4], dir: [0, 0, 1], ramp: [1, 12.7, 9.2] }],
+  woodcutter: [ // the pennant on the mast beside the vaulted store
+    { kind: 0, box: [-8.86, 11.4, -2.0, -5.8, 13.5, -1.35], dir: [0, 0, 1], ramp: [0, -8.75, -5.95] }],
+  quarry: [ // the palm banner on the rock, the scallops of the mason's awning, its canvas
+    { kind: 1, box: [-6.4, 7.35, -5.6, -4.3, 10.95, -5.4], dir: [0, 0, 1], ramp: [1, 10.85, 7.5] },
+    { kind: 1, box: [-9.6, 4.4, 8.72, -3.4, 5.72, 9.6], dir: [0, 0, 1], ramp: [1, 5.7, 5.0] },
+    { kind: 2, box: [-9.6, 5.5, 4.55, -3.4, 7.3, 8.9], dir: [0, 1, 0], ramp: [2, 8.8, 4.65], arch: true }],
+  ironmine: [ // the scallops and the striped cloth of the shade, the banner on its pole
+    { kind: 1, box: [-9.6, 2.7, 8.5, -4.7, 3.42, 8.9], dir: [0, 0, 1], ramp: [1, 3.42, 2.8] },
+    { kind: 2, box: [-9.6, 3.1, 5.0, -4.7, 4.6, 8.65], dir: [0, 1, 0], ramp: [2, 8.55, 5.1], arch: true },
+    { kind: 1, box: [-4.2, 4.6, 8.7, -2.65, 7.4, 8.85], dir: [0, 0, 1], ramp: [1, 7.38, 4.75] }],
   datefarm: [ // the town's banner between the press and the ladder
     { kind: 1, box: [-2.75, 2.7, -.88, -1.2, 5.79, -.68], dir: [0, 0, 1], ramp: [1, 5.75, 2.8] }],
   barracks: [ // the company's flag on the watch turret

@@ -10,7 +10,7 @@ import { runnelLine, POOLS, RUNNEL } from '../src/runnel-line.js';
 
 const file=new URL('../assets/models/datefarm.js',import.meta.url);
 const layers=Object.keys(JSON.parse(await readFile(new URL('../tools/civic/layers.json',import.meta.url))));
-const layer=Object.fromEntries(layers.map((n,i)=>[n,i])),own=['palm_weave','frond_thatch','date_heap','palm_trunk','grove_soil','straw_clay'];
+const layer=Object.fromEntries(layers.map((n,i)=>[n,i])),own=['palm_weave','frond_thatch','date_heap','date_trunk','grove_soil','straw_clay'];
 // the model as the game sees it: places in model units (10 to a tile), the pattern and its material at every point
 async function yard(){
   await MeshoptDecoder.ready;

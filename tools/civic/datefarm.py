@@ -4,7 +4,7 @@ python3 datefarm.py, then build-game.sh. Units: 10 = 1 tile, front = -Y; the yar
 The palms stand in the game (src/render.js), so does the moving water (src/render-runnel.js, src/runnel-line.js): what is measured here for
 them is repeated there. Materials: gen_grove.py."""
 from craft import *
-for n, t, r in (('palm_weave', 1, .65), ('frond_thatch', 5.4, .8), ('date_heap', 1, .35), ('palm_trunk', 3.1, .85), ('grove_soil', 7.5, .95), ('straw_clay', 6.2, .95)):
+for n, t, r in (('palm_weave', 1, .65), ('frond_thatch', 5.4, .8), ('date_heap', 1, .35), ('date_trunk', 3.1, .85), ('grove_soil', 7.5, .95), ('straw_clay', 6.2, .95)):
     TILE[n] = t; MAT[n] = g['make_mat'](n, dict(tex=n, rough=r))
 KIND = {n: i / 4 for i, n in enumerate('gold red amber dark'.split())}          # the bands of date_heap from the bottom up
 O3 = V((0, 0, 0)); mean = lambda q: sum(q, V((0, 0, 0))) / len(q)
@@ -112,14 +112,14 @@ def leafy(mb, p, d, L=3.0, mat='palmdry', n=11, up=(0, 0, 1), w=.10, droop=.12):
 def trunk(mb, a, b_, r=.34, r1=None, seg=9, n=4, rough=.05, cut=True, bow_=.02):
     """A palm trunk used as timber, the feet of its leaves still on it. From root to crown."""
     a, b_ = V(a), V(b_); r1 = r * .86 if r1 is None else r1; d = b_ - a; s = d.orthogonal().normalized(); c = d.normalized().cross(s); t = U_(0, TAU); P = [a + d * i / n + (s * math.cos(t) + c * math.sin(t)) * bow_ * d.length * .4 * math.sin(math.pi * i / n) for i in range(n + 1)]
-    loft(mb, [[p + (s * cs(TAU * k / seg)[0] + c * cs(TAU * k / seg)[1]) * (r + (r1 - r) * i / n) * (1 + rough * nz((k * 2.1, i * 1.7, r * 9), .9)) for k in range(seg)] for i, p in enumerate(P)], 'palm_trunk', *(('log_end',) * 2 if cut else (None, None)))
+    loft(mb, [[p + (s * cs(TAU * k / seg)[0] + c * cs(TAU * k / seg)[1]) * (r + (r1 - r) * i / n) * (1 + rough * nz((k * 2.1, i * 1.7, r * 9), .9)) for k in range(seg)] for i, p in enumerate(P)], 'date_trunk', *(('log_end',) * 2 if cut else (None, None)))
 def palm_post(mb, x, y, h, r=.36, r1=.29, seg=10):
     """A standing palm trunk, ringed by the feet of its leaves."""
     n = max(4, round(h / .74)); R = []; t = U_(0, TAU); lean = V((U_(-.05, .05), U_(-.05, .05), 0))
     for i in range(n):
         for f, k in ((0, 1.0), (.72, 1.13), (.98, 1.02)):
             z = (i + f) / n; R.append([V((x, y, -.05 + (h + .05) * z)) + lean * z + V((*cs(TAU * j / seg + t), 0)) * (r + (r1 - r) * z + .10 * max(0, 1 - z * 7)) * (k + .05 * nz((j * 2.1, i * 1.7, x + y), .9)) + V((0, 0, .05 * math.sin(3 * TAU * j / seg + i * 2.4) if f else 0)) for j in range(seg)])
-    loft(mb, R, 'palm_trunk', None, 'log_end')
+    loft(mb, R, 'date_trunk', None, 'log_end')
 def ends(mb):
     """Sawn palm wood: no rings, dark dots in pale fibre; cut small out of the soil-free part of the trunk sheet."""
     for i, m in enumerate(mb.m):
@@ -302,7 +302,7 @@ WX, WY, PX_ = -2.35, -7.3, 1.05; b = part('Well'); n = 11
 for lev in range(2):
     for i in range(n): a = TAU * (i + .5 * lev) / n; cobble(b, T(WX + 1.0 * math.cos(a), WY + 1.0 * math.sin(a), .36 * lev) @ rotz(math.degrees(a) + 90 + U_(-3, 3)), .61, .46, .39, e=.13)
 lathe(b, [(.83, .16), (.80, .70)][::-1], 'stone_split', 24, T(WX, WY, 0))
-loft(b, [[V((x, WY + .35 + y, z + h)) for y, h in ((-.24, .0), (-.26, .2), (-.18, .2), (-.11, .07), (.11, .07), (.18, .2), (.26, .2), (.24, .0))] for x, z in ((WX - .85, .98), (TX1 - .10, TH + .02), (TX1 - .75, TH + .06))], 'palm_trunk', 'palm_trunk', 'palm_trunk'); [timber(b, (WX - 1.35, WY + .35 + s * .3, 0), (WX - 1.35, WY + .35 - s * .05, 1.35), .09, None, 'yard_beam', 0) for s in (-1, 1)]
+loft(b, [[V((x, WY + .35 + y, z + h)) for y, h in ((-.24, .0), (-.26, .2), (-.18, .2), (-.11, .07), (.11, .07), (.18, .2), (.26, .2), (.24, .0))] for x, z in ((WX - .85, .98), (TX1 - .10, TH + .02), (TX1 - .75, TH + .06))], 'date_trunk', 'date_trunk', 'date_trunk'); [timber(b, (WX - 1.35, WY + .35 + s * .3, 0), (WX - 1.35, WY + .35 - s * .05, 1.35), .09, None, 'yard_beam', 0) for s in (-1, 1)]
 SZ = 4.35
 for s in (-1, 1): post(b, T(PX_, WY + s * 1.02, 0), [(.60, .52), (.47, .39), (.42, .34), (.37, .30), (.32, .27), (.28, .24), (.25, .21), (.19, .15), (.06, .05)], (0, .22, .9, 1.8, 2.7, 3.6, SZ - .02, SZ + .14, SZ + .21), n=2.6)
 trunk(b, (PX_, WY - 1.42, SZ), (PX_, WY + 1.40, SZ + .02), .16, .14, 12, 6, .07); b = part('Sweep', 'sweep')

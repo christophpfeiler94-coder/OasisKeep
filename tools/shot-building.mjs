@@ -25,6 +25,7 @@ try{
   for(const t of types){
     const at=await page.evaluate(async([t,near,stock,grow])=>{const s=app.state;s.buildings.clear();s.map.occ.fill(0);s.navVersion++;s.mapVersion++;
       if(grow)for(let y=48;y<57;y++)for(let x=58;x<67;x++)s.map.terrain[y*defs.MAP_W+x]=green;
+      if(defs.BUILDINGS[t]?.needs==='nearPalm')s.map.terrain[44*defs.MAP_W+58]=defs.TERRAIN.PALM; // the woodcutter wants a palm in reach
       const b=core.placeBuilding(s,t,60,50,0,{free:true});b.raisedAt=null;b.works=1;if(stock)Object.assign(s.res,JSON.parse(stock));if(grow)(await import('./src/economy.js')).farmFields(b).forEach((f,i,a)=>{f.g=grow==='mix'?i/(a.length-1):+grow;});
       if(near){core.placeBuilding(s,'barracks',55,50,0,{free:true});core.placeBuilding(s,'market',64,50,0,{free:true});core.placeBuilding(s,'watchtower',57,46,0,{free:true});core.placeBuilding(s,'hovel',61,46,0,{free:true});}
       const m=assets.getModel(t);

@@ -111,7 +111,7 @@ if want('frond_thatch'):
     keep('frond_thatch', (C * (1 - k) + l * A(1.08, 1.0, .88) * k) * (1 + .06 * cloud(N, N, 60, 60, 23))[..., None] * 1.12, half(P.H) / 2, half(P.R), .40, .14)
 
 # ---- the trunk of a date palm: the feet of old leaves in their spiral, each cut across, with the brown web that once held them. v up
-if want('palm_trunk'):
+if want('date_trunk'):
     rng = np.random.default_rng(31); W = 2 * N; P = Pile(W, W, (.20, .135, .085), .95); y, x = np.mgrid[0:W, 0:W].astype(F)
     web = cloud(W, W, 3, 60, 32) + cloud(W, W, 60, 3, 33); P.H += 9 + 3 * np.clip(web, -1, 2); P.C *= (1 + .16 * web)[..., None]
     cols, rows_ = 7, 14; sx, sy = W / cols, W / rows_
@@ -126,7 +126,7 @@ if want('palm_trunk'):
                 return z, np.where(face[..., None], end, skin), np.where(face, .94, .82) + .04 * f
             P.put(cx, cy, 0, hw, hh, foot, None)
     C = P.C * P.shade(((5, .30), (16, .45), (44, .42)))[..., None]; age = cloud(N, N, 160, 160, 34)[..., None]
-    c = half(C); l = lum(c)[..., None]; keep('palm_trunk', (c * .84 + l * A(1.05, 1.0, .93) * .16) * (1 + .06 * age), half(P.H) / 2, half(P.R), .42, .16)
+    c = half(C); l = lum(c)[..., None]; keep('date_trunk', (c * .84 + l * A(1.05, 1.0, .93) * .16) * (1 + .06 * age), half(P.H) / 2, half(P.R), .42, .16)
 
 # ---- the ground under the palms: a field photograph, darker where water has stood, with what falls from a palm trodden into it
 if want('grove_soil'):
