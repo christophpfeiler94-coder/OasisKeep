@@ -1,16 +1,19 @@
-// The moving water of the date grove (tools/civic/datefarm.py, whose measures are repeated here, 10 units a tile): a tank lined with
-// turquoise, the ribbon that falls from its lip, the runnel round the yard and the basins being watered. x to the right, y up, z to the front.
+// The moving water of the date grove (tools/civic/datefarm.py, whose measures are repeated here, 10 units a tile): a tank of laid
+// stone, the well, the ribbon that falls from its lip, the runnel round the yard and the basins being watered. x to the right, y up, z to the front.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute, cameraPosition, positionWorld, uv, float, vec2, vec3, mix, smoothstep, length, abs, normalize } from 'three/tsl';
-import { civicWater, fountainGeometry } from './render-fountain.js';
+import { fountainGeometry } from './render-fountain.js';
+import { basinParts, fallingWater } from './render-basin.js';
 import { waves, liquid, dielectric, waterNormal, viewNormal } from './render-water.js';
 import { daylight } from './light-field.js';
 import { runnelLine, RUNNEL, POOLS } from './runnel-line.js';
 
 const { loop: LOOP, half: HALF, level: LEVEL, pool: POOL_LEVEL, reach: POOL } = RUNNEL;
 const FALL = { x: -9.92, y: 1.47, z: 6.75, run: .98 };
-const TANK = { x: -7.1, z: 6.75, w: 3.36, d: 3.46, y: 1.56 };
+const TANK = { x: -7.1, z: 6.75, w: 3.36, d: 3.46, y: 1.56, floor: 'stone', depth: 1.06, silt: .3 };
+const LIP = { ...TANK, x: -9.2, w: 1.5, d: .32, y: 1.53 };
+const WELL = { x: -2.35, z: 7.3, r: .96, y: .24, floor: 'dark', depth: .5, silt: .2 };
 
 // flow: how far the water has come, its place across (-1 to 1), foam under the fall, and whether it runs (1) or stands (0).
 function runnel() {
@@ -55,18 +58,9 @@ function silty(clock) {
   mat.opacityNode = smoothstep(.74, 1, across).oneMinus().mul(.86).max(churn.mul(.8));
   return mat;
 }
-// The ribbon from the lip: glassy, with threads of white that are drawn out as it falls.
-function falling(clock) {
-  const mat = liquid(), along = uv().y, thread = waves(vec2(uv().x.mul(5), along.mul(3.2).sub(clock.mul(5.5))), clock, float(1)).z.sub(.32).mul(1.9).clamp(0, 1).mul(along.mul(.75).add(.25));
-  mat.side = THREE.DoubleSide; mat.transparent = true; mat.depthWrite = false;
-  mat.colorNode = mix(vec3(.16, .40, .44), vec3(.80, .90, .88), thread); mat.opacityNode = thread.mul(.38).add(.46); mat.emissiveNode = vec3(.15, .24, .22).mul(daylight).mul(thread.mul(.8).add(.2));
-  return mat;
-}
 export function groveWater(k, clock) {
   const part = (node, geo, mat) => ({ node, pivot: new THREE.Vector3(), geo: geo.scale(k, k, k), mat: [mat, mat], shadow: false });
-  const { x, y, z, w, d } = TANK, sheet = new THREE.PlaneGeometry(w, d, 1, 1).rotateX(-Math.PI / 2).translate(x, y, z);
-  const chute = new THREE.PlaneGeometry(1.5, .32, 1, 1).rotateX(-Math.PI / 2).rotateZ(.045).translate(-9.2, y - .035, FALL.z);
   const fall = fountainGeometry().scale(-FALL.run / .23, FALL.y - LEVEL, 11).translate(FALL.x, LEVEL, FALL.z);
-  return [part('tank', mergeGeometries([sheet, chute]), civicWater(clock, false)), part('fall', fall, falling(clock)),
+  return [...basinParts([TANK, LIP, WELL], k, clock), part('fall', fall, fallingWater(clock)),
     part('runnel', mergeGeometries([runnel(), ...POOLS.map(basin)]), silty(clock))];
 }

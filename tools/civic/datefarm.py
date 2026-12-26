@@ -280,11 +280,11 @@ for k in range(3): tube(b, [M @ V(((.30 + .05 * k) * math.sin(TAU * i / 12), -.1
 pad = [M @ V((.42 * math.sin(a), -.18, -.66 - .66 * math.cos(a))) for a in (-.75, -.4, 0, .4, .75)]; loft(b, [[p + V((0, y, z)) for y, z in ((-.17, -.03), (.17, -.03), (.17, .04), (-.17, .04))] for p in pad], 'hide_tan', 'hide_tan', 'hide_tan')
 pole(b, (2.05, .32, 1.45), (1.72, .82, 4.3), .06, .05, 'yard_beam', 6, .01, 2); [fan(b, (2.06 + U_(-.05, .05), .30, 1.60), (U_(-.25, .35), U_(-.3, .1), -1), (0, -1, .1 * k), 1.75, .20, 6, 'straw', .07) for k in range(-1, 2)]; lash(b, (2.02, .36, 1.55), (.1, -.17, 1), .13, 4, .035, 'twine', 1, 7)
 
-# ================================================================ the tank, lined with turquoise, that the runnels drink from
+# ================================================================ the tank, lined with laid stone, that the runnels drink from
 TX0, TX1, TY0, TY1, TH = -9.3, -4.9, -9.0, -4.5, 1.72; t = .52; b = part('Tank')
 for q in ((TX0, TX1, TY0, TY0 + t), (TX0, TX1, TY1 - t, TY1), (TX0, TX0 + t, TY0 + t * .6, TY1 - t * .6), (TX1 - t, TX1, TY0 + t * .6, TY1 - t * .6)): adobe(b, *q, 0, TH - .16, 'lime_coat', r=.14, wob=.03, step=1.5)
-for a, c, y, d in ((TX0 + t, TX1 - t, TY0 + t, 1), (TX0 + t, TX1 - t, TY1 - t, -1)): b.face_o([V((a, y + .012 * d, .5)), V((c, y + .012 * d, .5)), V((c, y + .012 * d, TH - .14)), V((a, y + .012 * d, TH - .14))], 'turquoise', (0, d, 0))
-for a, c, x, d in ((TY0 + t, TY1 - t, TX0 + t, 1), (TY0 + t, TY1 - t, TX1 - t, -1)): b.face_o([V((x + .012 * d, a, .5)), V((x + .012 * d, c, .5)), V((x + .012 * d, c, TH - .14)), V((x + .012 * d, a, TH - .14))], 'turquoise', (d, 0, 0))
+for a, c, y, d in ((TX0 + t, TX1 - t, TY0 + t, 1), (TX0 + t, TX1 - t, TY1 - t, -1)): b.face_o([V((a, y + .012 * d, .5)), V((c, y + .012 * d, .5)), V((c, y + .012 * d, TH - .14)), V((a, y + .012 * d, TH - .14))], 'fieldstone', (0, d, 0))
+for a, c, x, d in ((TY0 + t, TY1 - t, TX0 + t, 1), (TY0 + t, TY1 - t, TX1 - t, -1)): b.face_o([V((x + .012 * d, a, .5)), V((x + .012 * d, c, .5)), V((x + .012 * d, c, TH - .14)), V((x + .012 * d, a, TH - .14))], 'fieldstone', (d, 0, 0))
 CUT = -6.75                                                              # the lip on the left, where it runs over into the runnel
 for x0, x1, y in ((TX0 - .06, TX1 + .06, TY0 + t / 2), (TX0 - .06, TX1 + .06, TY1 - t / 2)):
     m = 4
@@ -301,7 +301,7 @@ jar(b, -4.15, -5.0, F, .40, AMPHORA, 'terracotta')
 WX, WY, PX_ = -2.35, -7.3, 1.05; b = part('Well'); n = 11
 for lev in range(2):
     for i in range(n): a = TAU * (i + .5 * lev) / n; cobble(b, T(WX + 1.0 * math.cos(a), WY + 1.0 * math.sin(a), .36 * lev) @ rotz(math.degrees(a) + 90 + U_(-3, 3)), .61, .46, .39, e=.13)
-disc(b, WX, WY, .22, .95, 'water', 24); lathe(b, [(.83, .16), (.80, .70)][::-1], 'stone_split', 24, T(WX, WY, 0))
+lathe(b, [(.83, .16), (.80, .70)][::-1], 'stone_split', 24, T(WX, WY, 0))
 loft(b, [[V((x, WY + .35 + y, z + h)) for y, h in ((-.24, .0), (-.26, .2), (-.18, .2), (-.11, .07), (.11, .07), (.18, .2), (.26, .2), (.24, .0))] for x, z in ((WX - .85, .98), (TX1 - .10, TH + .02), (TX1 - .75, TH + .06))], 'palm_trunk', 'palm_trunk', 'palm_trunk'); [timber(b, (WX - 1.35, WY + .35 + s * .3, 0), (WX - 1.35, WY + .35 - s * .05, 1.35), .09, None, 'yard_beam', 0) for s in (-1, 1)]
 SZ = 4.35
 for s in (-1, 1): post(b, T(PX_, WY + s * 1.02, 0), [(.60, .52), (.47, .39), (.42, .34), (.37, .30), (.32, .27), (.28, .24), (.25, .21), (.19, .15), (.06, .05)], (0, .22, .9, 1.8, 2.7, 3.6, SZ - .02, SZ + .14, SZ + .21), n=2.6)
@@ -309,7 +309,7 @@ trunk(b, (PX_, WY - 1.42, SZ), (PX_, WY + 1.40, SZ + .02), .16, .14, 12, 6, .07)
 P0, P1 = V((PX_ + 2.35, WY, SZ - 1.10)), V((WX + .03, WY, SZ + 1.92)); trunk(b, P0, P1, .19, .085, 12, 12, .06, bow_=.03); lash(b, (PX_, WY, SZ + .10), (0, 1, 0), .30, 3, .045, 'rope', 1, 9); lash(b, (PX_, WY, SZ + .12), (1, 0, -.48), .24, 3, .04, 'rope', 1, 9)
 blob(b, P0 + V((-.05, 0, -.08)), (.72, .62, .60), 'straw_clay'); lash(b, P0 + V((-.1, 0, -.04)), (1, .1, -.5), .675, 2, .04, 'rope', .94, 18)
 tube(b, [P1 + V((.05, 0, -.06)), P1 + V((0, .02, -2.2)), (WX, WY, 2.02)], .035, 'rope', 5, .8, caps=False); M = T(WX, WY, 1.12)
-lathe(b, [(.03, 0), (.16, .02), (.27, .08), (.34, .18), (.365, .30), (.355, .44), (.335, .56), (.30, .60)], 'hide_tan', 20, M); disc(b, WX, WY, 1.12 + .50, .31, 'water', 20); tube(b, [M @ V((.33 * math.cos(TAU * i / 12), .33 * math.sin(TAU * i / 12), .60)) for i in range(13)], .035, 'yard_beam', 5, caps=False); [tube(b, [M @ V((.32 * s, 0, .6)), M @ V((0, 0, .95))], .025, 'rope', 4, .8, caps=False) for s in (-1, 1)]
+lathe(b, [(.03, 0), (.16, .02), (.27, .08), (.34, .18), (.365, .30), (.355, .44), (.335, .56), (.30, .60)], 'hide_tan', 20, M); disc(b, WX, WY, 1.12 + .50, .31, 'slate', 20); tube(b, [M @ V((.33 * math.cos(TAU * i / 12), .33 * math.sin(TAU * i / 12), .60)) for i in range(13)], .035, 'yard_beam', 5, caps=False); [tube(b, [M @ V((.32 * s, 0, .6)), M @ V((0, 0, .95))], .025, 'rope', 4, .8, caps=False) for s in (-1, 1)]
 
 # ================================================================ under the palms: a runnel round the yard, a basin to every trunk
 LOOP, r_ = 11.0, 1.4; WET = ((-15, 5), (-15, -5), (-5, -15), (5, -15)); b = part('Runnel'); path = []     # WET: watered today, see src/runnel-line.js
