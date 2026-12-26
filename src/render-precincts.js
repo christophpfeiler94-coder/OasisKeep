@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { precincts } from './precincts.js';
-import { civicWater } from './render-fountain.js';
+import { basinParts } from './render-basin.js';
 import { loadWorkshop } from './workshop.js';
 import { workshopItem,workshopMaterial } from './render-workshop.js';
 
@@ -16,12 +16,7 @@ export async function buildPrecinct(type,props,clock){
   const extent=Math.max(...geo.boundingBox.getSize(new T.Vector3()).toArray());
   const mat=[item.mat,workshopMaterial({...flags,rival:true})];
   const farMat=[item.distant,workshopMaterial({...flags,rival:true,far:true})];
-  if(plan.basin){
-    const [x,y,z,w,d]=plan.basin;
-    const pool=new T.PlaneGeometry(w,d).rotateX(-Math.PI/2);
-    const water=civicWater(clock,false);
-    parts.push({node:'pool',pivot:new T.Vector3(x,y,z),geo:pool,mat:[water,water],shadow:false});
-  }
+  if(plan.water)parts.push(...basinParts(plan.water,1,clock));
   for(const [x,z,size,yaw,kind='acacia',y=.252] of plan.trees||[]){
     const plant=props[kind];
     if(!plant?.grove)continue;

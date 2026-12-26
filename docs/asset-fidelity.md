@@ -98,7 +98,7 @@ available for recovery from an incomplete asset download.
 
 The Great Madrasa has a shaded double gallery, three ribbed domes, four
 minarets, a reflecting pool and a pair of winged deer beneath a sunburst.
-The four acacias and moving pool reuse the orchard and cistern materials.
+The four acacias reuse the orchard, the pool is the water of all basins (see "Water in buildings").
 The artwork and model of the main pointed arch share the same quadratic
 curve. The court is a game design inspired by historic brick and faience
 buildings in Central Asia. It is not a survey of a particular monument.
@@ -552,6 +552,49 @@ The crane is one machine (`src/hoist.js`): the treadwheel winds as much rope as 
 comes down again. It starts only with a quarryman at work, and a block in the air is brought down before it rests.
 `tests/quarry.test.mjs` checks the plot, the budget at all three distances, the cloth, the crane, and that the sledge comes down on the
 wedges.
+
+## The date grove
+
+The date farmer's yard (`datefarm`) is built by `tools/civic/datefarm.py` on the shared materials, with six of its own from
+`tools/civic/gen_grove.py`: woven palm leaf, a roof of plaited fronds, heaped dates in four stages of ripeness, palm trunk, damp soil and
+straw clay. It has 56,100 triangles near, about 19,700 in the middle and 8,700 far (52,400, 34,200 and 19,000 before); the model file is
+1.7 MB (4.8 MB before) and the six layers add about 2.2 MB to the download of the shared set.
+
+Basins, banks, posts, stones and jars are round in their shape (`post`, `cobble`, `blob`, `lathe`) and in their shade: `SMOOTH=75` in
+`tools/bake-building.py` writes normals that run round every edge below 75 degrees, so that a date of five sides looks like a fruit. The
+relief of clay and soil holds only soft forms. The packed normals keep one direction for 4 x 4 points, and single straws turned into
+squares; the straw is in the colour.
+
+| Source of `tools/civic/photos/` | Origin | Licence |
+| --- | --- | --- |
+| `grovesoil`, `grovesoil_height` | Poly Haven `farm_soil`, Amal Kumar | CC0 |
+| `kahgil` | generated for this game with ElevenLabs (Nano Banana) | project's own |
+
+Weave, fronds, dates and trunk are drawn in code. The yard tells the year of a date: this morning's bunches on a mat, sorting baskets under
+the arbour, four mats on the flat roof where the fruit turns from gold over red and amber to dark, sacks that bleed their syrup down the
+ribbed floor of the press, and the copper pan that boils it down. The well sweep swings, and the water moves (`src/render-runnel.js`): it
+falls from the stone tank into a runnel round the yard and stands in the four basins being watered.
+
+The twelve palms are `datepalm` in `tools/blender-grove.py`. Each carries seven bunches on arching stalks, with the dates threaded along
+their strands. They hang green after the harvest and ripen to gold, amber or brown, bunch by bunch. `tests/datefarm.test.mjs` checks the
+plot, the budget at all three distances, the cloth, the four mats, the water against its banks and beds, and the bunches.
+
+## Water in buildings
+
+`src/render-basin.js` puts the water of the oasis into tanks, pools, troughs, fountains and wells: the same waves and capillaries, the bending
+of light, the colour depth takes away, the net of sunlight on the bed, and the sky on the surface. A building asks for it with `water` in
+`SPECS` (`src/render-assets.js`) or in `src/precincts.js`, a list of basins in the measures of its model (in tiles where the model has no
+origin of its own):
+
+```js
+water: [{ x: 12.5, y: 1.19, z: 14.8, r: 1.99, n: 16, floor: 'glazed', bowl: { y: 2.43, r: .92 }, jets: 6, reach: 1.45 }]
+```
+
+A basin is round (`r`, `n` corners), `w` by `d`, or a `rim` of points. `floor` is a name in `FLOORS` (field stones, paving, lime, glazed tiles,
+or the dark of a well) or a function from a place on the bed to its colour; `depth` and `silt` (0 clear, 1 as brown as a ditch) make the
+colour of the water. Basins that are alike share a mesh. The citadel lists its court's under `pools`,
+as their floor of marble differs for a rival. For instanced buildings take `basinSheet` and one `basinWater` material, as
+`src/render-civic.js` does for reservoirs and aqueducts. The runnel of the date grove, the goats' trough and the vats of the tannery keep their own.
 
 ## The peasant's hands
 

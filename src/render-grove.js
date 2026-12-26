@@ -69,7 +69,10 @@ function material(tick,paint,surface,small,far,crop=false){
   const wax=rainAmount.mul(.166).oneMinus();
   let base=paint.rgb.mul(colour).mul(shade).mul(wax);
   if(crop){
-    const dates=mix(vec3(.43,.58,.103),vec3(.99,.31,.037),ripe);
+    // The blue of a date says how dark it ripens: gold, amber or date brown.
+    const sweet=mix(mix(vec3(.97,.52,.06),vec3(.83,.19,.03),smoothstep(.12,.52,colour.b)),
+      vec3(.27,.06,.025),smoothstep(.55,.98,colour.b));
+    const dates=mix(vec3(.46,.6,.11),sweet,ripe);
     base=mix(base,dates.mul(paint.g.mul(1.83).add(.39)).mul(colour.r),fruit);
   }
   const snow=roofSnow(paint.g.mul(2.35),height).mul(.77);

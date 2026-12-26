@@ -114,7 +114,7 @@ function wing(g,side){
 }
 
 function basin(g){
-  const [x,y,z,w,d]=precincts.madrasa.basin;
+  const {x,y,z,w,d}=precincts.madrasa.water[0];
   g.block([x,y-.082,z],[w+.03,.062,d+.03],teal);
   for(let i=0;i<4;i++){
     const len=(i%2?d:w),gap=i%2?w:d;
