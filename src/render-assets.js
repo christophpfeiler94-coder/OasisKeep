@@ -307,7 +307,6 @@ const props = {}; // name -> { geo, mat }
 const structures={};
 export const structure=id=>structures[id];
 const replacements=['bridge','palmlog','palmstump','bzpot','naphthapot','bzcrate','bzsack','bzlamp','bzbasket','bzrug'];
-const SCANNED_PROPS=new Set(['bzcrate','bzsack','crate','sack','flour']); // laid with scans (src/scan-buildings.js), the first of the props
 const cargo=['jar','sack','tea','dates','bread','crate','wood','wheat','stone','iron','gold','swords','spears','bows','cheese','fish','flour'];
 const inlay=new Set(['bridge','bzpot','naphthapot','bzlamp','bzrug','jar']);
 async function prepareWorkshop(loadOriginal,loadCarry){
@@ -316,8 +315,8 @@ async function prepareWorkshop(loadOriginal,loadCarry){
     const kit=await loadWorkshop('workshop');
     const items={},goods={};
     scanPreview();scanDetail();
-    for(const id of replacements)items[id]=workshopItem(id,kit,{decorated:inlay.has(id),masonry:id==='bridge',scans:SCANNED_PROPS.has(id)});
-    for(const id of cargo)goods[id]=workshopItem(id,kit,{decorated:inlay.has(id),outdoors:false,scans:SCANNED_PROPS.has(id)});
+    for(const id of replacements)items[id]=workshopItem(id,kit,{decorated:inlay.has(id),masonry:id==='bridge',scans:true});
+    for(const id of cargo)goods[id]=workshopItem(id,kit,{decorated:inlay.has(id),outdoors:false,scans:true});
     const core=workshopItem('palCore',kit),arm=workshopItem('palArm',kit);
     const lanterns=await fanoos;
     if(lanterns)items.bzlamp=lanterns.hand;
@@ -423,7 +422,7 @@ function refreshNodes(mat) {
   if (f.team || f.weapon || f.building) {
     mat.colorNode = Fn(() => {
       const tx = map ? texture(map) : vec4(1.0), rgb = (f.building ? buildingColor(map,f) : tx.rgb).toVar();
-      if (f.team) { // rival colours: blue faction cloth turns red, tested on the texel in sRGB (0..255) as the old canvas pass did
+      if (f.team && !f.guide && !f.scans) { // rival colours (scanned buildings turn theirs themselves, src/scan-buildings.js): blue faction cloth turns red, tested on the texel in sRGB (0..255) as the old canvas pass did
         const s = pow(clamp(rgb, 0.0, 1.0), vec3(1.0 / 2.2)).mul(255.0);
         const blue = s.b.greaterThan(s.r.add(18.0)).and(s.b.greaterThan(s.g.add(8.0)));
         If(f.marble ? blue.and(shared) : blue, () => { rgb.assign(pow(vec3(min(255.0, s.b.mul(1.15)), s.g.mul(0.55), s.r.mul(0.6)).div(255.0), vec3(2.2))); });

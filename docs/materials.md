@@ -1,9 +1,22 @@
 # Scanned materials
 
-Buildings and props are being given real, photographed surfaces. The first seven are done as a trial: the tower, the wall, the home (all
-three levels), the bakery, the wooden crates and sacks, the well and the Samanid mausoleum. Shapes, footprints and animations are as they
-were. `?scans=off` in the address shows the well, bakery, homes, crates and mausoleum in their old paint; the old masonry of the walls is in
-the history of `assets/materials/fort-*`.
+The town's buildings and props have real, photographed surfaces. Shapes, footprints and animations are as they were. `?scans=off` in the
+address shows the old paint, for comparing; only the walls and towers have no such switch (their old masonry is in the history of
+`assets/materials/fort-*`).
+
+| Family | Pieces | Where the scans are named |
+|---|---|---|
+| Fortress stone | walls, towers, gates, stairs, bridge | `src/fort-stone.js` |
+| Shared civic layers | homes (three levels), keep, armoury, barracks, blacksmith, camel yard, cathedral, tea house, date grove, fletcher, goat farm, granary, iron mine, quarry, stockpile, tannery, university, woodcutter | `CIVIC` |
+| One painted sheet each | well, bakery, bathhouse, chapel, dungeon, fishing hut, garden, market, mercenary post, mill, siege workshop, spear maker, stables, tea farm, wheat farm | `SCANNED` and a guide sheet |
+| Landmarks | Samanid mausoleum, Sultan Han, Ulugh Beg's observatory | `LANDMARK` |
+| Workshop kit | bazaar, madrasa, crates, sacks, pots, baskets, carried goods | `FINISH` |
+| Observatory | walls, doors and lattices | `arcadeSurface` |
+
+**Left as they are, and why.** The level 2 and 3 keeps wear the marble and travertine of the royal roads, as asked for. Shah-i-Zinda and the
+Kalyan Minaret are being rebuilt with scans of their own. Siege engines and the goods wagon already use CC0 scans
+(`tools/joinery-sources.json`). Killing pit, pitch, canal and reservoir are ground and water. Lanterns, the observatory's instruments and
+its painted deck are ornament; glazed tile, carving, leaves and food keep their own pictures everywhere. Terrain, plants and units were not touched.
 
 ## The library
 
@@ -68,14 +81,15 @@ the building's own colours on the grain of the scan.
 `src/scan-library.js` lays a scan at its real size, three ways: by place from three sides (`scanned`), in courses round a dome or shaft
 (`scannedRound`), or by a model's own tile coordinates (`scannedBy`). `weathered` then ages it by place in the world: clouds of mineral
 colour, streaks below eaves, sand against the foot, dust on what lies flat, bleached timber, soot, damp, rain.
-`src/scan-buildings.js` says what each building is made of.
+`src/scan-buildings.js` says what each building is made of. Painted buildings lend the scan a third of their own hue (`lend`), so each keeps
+its warmth. A rival's blue is turned red before dust and snow are laid on it.
 
-- **A building with one painted sheet** (well, bakery): rules in `tools/scans/buildings.py`, then
+- **A building with one painted sheet**: rules in `tools/scans/buildings.py`, then
   `node tools/plain-glb.mjs assets/models/<name>.js /tmp/<name>.glb`, `python3 tools/scans/guide.py <name> /tmp/<name>.glb /tmp/look.png`,
   and a row in `SCANNED`.
-- **A building of the shared civic layers** (homes): add it to `civicScans`. `CIVIC` says which scan stands in for which layer.
-- **A landmark with a colour for each stone** (mausoleum): a row in `LANDMARK`.
-- **A workshop prop**: its name in `SCANNED_PROPS` of `src/render-assets.js`.
+- **A building of the shared civic layers**: add it to `TILED`. `CIVIC` says which scan stands in for which layer.
+- **A landmark with a colour for each stone**: a row in `LANDMARK`.
+- **A piece of the workshop kit**: nothing to do; `FINISH` gives each of its finishes a scan.
 - **A new material**: a line in `library.json`, `npm i --no-save ktx2-encoder`, `node tools/scans/pack.mjs`, a row above.
 
 Walls: `python3 tools/stone/gen_stone.py`, then `node tools/stone/pack-stone.mjs`.
@@ -83,23 +97,26 @@ Pictures and load: `SHOTS=dir node tools/shot-materials.mjs [name ...]`, `BENCH=
 
 ## Load
 
-All seven pieces in one view, software renderer (no graphics card), 1000 x 750, High, 2026-12-26:
+One view, software renderer (no graphics card), 1000 x 750, High, 2026-12-26. First the seven trial pieces, against the version before them;
+then market, chapel, mill, spear maker, siege workshop, bazaar, madrasa, stables, mercenary post and bathhouse, against `?scans=off`:
 
-| | Before | After |
-|---|---|---|
-| Draw calls | 108 | 108 |
-| Triangles | 477,175 | 477,175 |
-| Shader programs | 99 | 101 |
-| Middle frame time of 24 | 2,733 ms | 2,907 ms (+6 %) |
-| Texture memory as the renderer counts it | 484 MB | 492 MB |
+| | Seven, before | After | Ten, before | After |
+|---|---|---|---|---|
+| Draw calls | 108 | 108 | 126 | 126 |
+| Triangles | 477,175 | 477,175 | 926,881 | 926,893 |
+| Shader programs | 99 | 101 | 87 | 87 |
+| Middle frame time of 24 | 2,733 ms | 2,907 ms (+6 %) | 3,051 ms | 3,549 ms (+16 %) |
+| Texture memory as the renderer counts it | 484 MB | 492 MB | 511 MB | 543 MB |
 
+Each guide sheet takes 4 MB of texture memory, and only once its building is on the map. All fifteen are a download of 2.9 MB.
 The renderer undercounts compressed arrays: by their formats the two new sheets take 26 to 42 MB. They are loaded once, however many buildings
 use them. The download grows by 12.9 MB, less 2.7 MB that the new wall relief saves. **GPU time and frame rate on a real graphics card, and
 the WebGPU path, have not been measured or seen.**
 
 ## Known limits
 
-- On the bakery, borders between two materials are a little ragged from very close: a guide sheet has 1024 px for the whole building.
+- On painted buildings, borders between two materials are a little ragged from very close: a guide sheet has 1024 px for the whole building.
 - The painted sheets carry some baked light, and joints and carving still come from them.
 - Relief is by normal map, not displacement; outlines are as the models have them.
-- The other buildings and props still have their old surfaces.
+- On painted buildings rope and sunlit wood look alike to the rules, so both keep their paint on a wood grain.
+- Night light was not photographed.

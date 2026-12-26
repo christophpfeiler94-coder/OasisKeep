@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { attribute, texture, float, mix, vec3, vec4, smoothstep, positionGeometry } from 'three/tsl';
+import { attribute, texture, float, mix, vec3, vec4, smoothstep, positionGeometry, uv } from 'three/tsl';
 import { glossySky, reflectionsReady } from './render-reflections.js';
 import { arcadeLayers, instrumentParts } from './instrument-pack.js';
 import { palmStandard } from './textiles.js';
 import { observatoryBanner, liftInstruments, deckGeometry, observatoryShell, replaceDeck, timuridGeometry } from './observatory-deck.js';
 import { lamplight, localLight, lanternPower } from './light-field.js';
-import { groundWetness, rainAmount, masonryMaterial, microNormal } from './building-detail.js';
+import { groundWetness, rainAmount, masonryMaterial, microNormal, outside } from './building-detail.js';
+import { arcadeSurface, scansOn } from './scan-buildings.js';
+import { scanPreview, scanDetail } from './scan-library.js';
 import { roofSnow, snowTint } from './render-snow.js';
 
 function placeholder(r,g,b,srgb=false){
@@ -28,14 +30,16 @@ async function load(src,suffix,srgb=false){
 
 let shared,exterior;
 function makeAtlas(src='observatory'){
-  const walls=src==='arcade';
+  const walls=src==='arcade',scans=walls&&scansOn;
+  if(scans){scanPreview();scanDetail();}
   const paint=placeholder(210,160,103,true),surface=placeholder(154,203,0);
   const mat=new THREE.MeshStandardNodeMaterial();
   const open=walls?attribute('_shelter','float'):float(1);
   const cap=roofSnow(surface.r,open);
   const foot=walls?smoothstep(0,.35,positionGeometry.y).oneMinus():float(0);
   const tint=walls?attribute('color','vec3'):vec3(1);
-  const stone=paint.rgb.mul(tint).mul(float(1).sub(groundWetness.mul(.14)).sub(foot.mul(.23)));
+  const laid=scans&&arcadeSurface(paint.rgb,uv(),{...outside,open});
+  const stone=(laid?laid.rgb:paint.rgb).mul(tint).mul(float(1).sub(groundWetness.mul(.14)).sub(foot.mul(.23)));
   const {sky,bounce}=localLight();
   mat.colorNode=vec4(snowTint(stone,cap,surface.r),1);
   mat.normalNode=microNormal(surface.r,walls?.0014:.0029);
@@ -43,6 +47,11 @@ function makeAtlas(src='observatory'){
   mat.metalnessNode=surface.b.mul(cap.oneMinus());
   mat.aoNode=sky.mul(surface.a).mul(open);
   mat.envNode=glossySky();
+  if(laid){
+    mat.normalNode=laid.normal(laid.on.mul(cap.oneMinus()).mul(.9),mat.normalNode);
+    mat.roughnessNode=mix(mat.roughnessNode,mix(laid.rough,.84,cap),laid.on);
+    mat.aoNode=mat.aoNode.mul(laid.hollow);
+  }
   mat.emissiveNode=bounce.add(lamplight()).mul(stone).mul(surface.a).mul(open);
   if(walls){
     // Only the open cells in a wooden screen emit candlelight. The painted

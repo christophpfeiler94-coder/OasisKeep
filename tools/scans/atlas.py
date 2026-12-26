@@ -30,7 +30,7 @@ def texels(path, size=1024):
     d = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1]); d = np.where(abs(d) < 1e-12, 1e-12, d)
     v = ((q[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (q[:, 1] - a[:, 1])) / d; w = ((b[:, 0] - a[:, 0]) * (q[:, 1] - a[:, 1]) - (q[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])) / d
     v, w = np.clip(v, 0, 1)[:, None], np.clip(w, 0, 1)[:, None]; at = corners[k, 0] * (1 - v - w) + corners[k, 1] * v + corners[k, 2] * w
-    return dict(paint=small, tri=tri, y=y, x=x, k=k, p=at.astype(F), n=N[k].astype(F), rgb=small[y, x].astype(F) / 255, corners=corners, normals=N)
+    return dict(paint=small, tri=tri, y=y, x=x, k=k, p=at.astype(F), n=N[k].astype(F), rgb=small[y, x].astype(F) / 255, corners=corners, uvs=uvs, normals=N)
 def view(t, rgb, path, yaw=.5, pitch=.5, size=900):
     """A quick picture from outside, one dot a texel."""
     c, s = np.cos(yaw), np.sin(yaw); cp, sp = np.cos(pitch), np.sin(pitch); p = t['p'] - [0, .3, 0]; r = p[:, 0] * c - p[:, 2] * s; d = p[:, 0] * s + p[:, 2] * c; u = p[:, 1] * cp - d * sp; z = p[:, 1] * sp + d * cp
