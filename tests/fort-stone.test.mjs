@@ -10,7 +10,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { readPack } from '../src/civic-materials.js';
 import { readWorkshop } from '../src/workshop.js';
-import { fortLayers, fortRelief, splitPieces, masonryParts, TWIN_BATTLEMENTS } from '../src/fort-stone.js';
+import { fortLayers, fortRelief, fortPattern, splitPieces, masonryParts, TWIN_BATTLEMENTS } from '../src/fort-stone.js';
 import { BUILDINGS } from '../src/defs.js';
 
 const asset = name => new URL('../assets/' + name, import.meta.url);
@@ -19,7 +19,7 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 async function piece(name) { // in tiles, standing on the ground
   const doc = await io.readBinary(new Uint8Array(Buffer.from((await import(asset(`models/${name}.js`))).default, 'base64'))), g = new T.BufferGeometry();
   const node = doc.getRoot().listNodes().find(n => n.getMesh()), m = new T.Matrix4().fromArray(node.getWorldMatrix()), prim = node.getMesh().listPrimitives()[0];
-  for (const [from, to] of [['POSITION', 'position'], ['NORMAL', 'normal'], ['_STONE', '_stone'], ['_SHADE', '_shelter'], ['_PIECE', '_piece']]) {
+  for (const [from, to] of [['POSITION', 'position'], ['NORMAL', 'normal'], ['TEXCOORD_0', 'uv'], ['_STONE', '_stone'], ['_SHADE', '_shelter'], ['_PIECE', '_piece']]) {
     const a = prim.getAttribute(from); if (!a) continue;
     const n = a.getElementSize(), out = new Float32Array(n * a.getCount()), e = []; for (let i = 0; i < a.getCount(); i++) out.set(a.getElement(i, e), n * i);
     g.setAttribute(to, new T.BufferAttribute(out, n));
@@ -73,4 +73,28 @@ test('the stone of the bridge learns how it is laid, near and far', async () => 
     for (let i = 0; i < s.count; i++) { const k = s.getZ(i); assert.ok([9, 25, 28, 29].includes(k)); if (k === 28) whole++; if (k === 9 || k === 25) coursed++; }
   }
   assert.ok(whole > 100 && coursed > 100, `${whole} ${coursed}`);
+});
+
+test('from afar the walls of towers and gates keep their light', async () => {
+  const source = (await readFile(new URL('../src/building-worker.js', import.meta.url), 'utf8'))
+    .replace(/https:[^']*meshopt_simplifier\.js/, import.meta.resolve('meshoptimizer')).replace('./occlusion.js', new URL('../src/occlusion.js', import.meta.url).href);
+  let answer; globalThis.self = { postMessage: d => { answer = d; } };
+  try {
+    await import('data:text/javascript,' + encodeURIComponent(source));
+    for (const name of ['greatgate', 'bastion', 'watchtower', 'gatehouse', 'tower']) {
+      const g = await piece(name), a = g.attributes, p = a.position, shade = a._shelter.array;
+      await self.onmessage({ data: { type: name, index: new Uint32Array(g.index.array), position: p.array, normal: a.normal.array, uv: fortPattern(g), shade } });
+      // the mean shade of all faces, each by its size: merged faces must not spread the dark of a recess
+      const light = index => {
+        let sum = 0, all = 0; const [A, B, C] = [0, 1, 2].map(() => new T.Vector3());
+        for (let i = 0; i < index.length; i += 3) {
+          const [x, y, z] = [index[i], index[i + 1], index[i + 2]], size = B.fromBufferAttribute(p, y).sub(A.fromBufferAttribute(p, x)).cross(C.fromBufferAttribute(p, z).sub(A)).length();
+          all += size; sum += size * (shade[x] + shade[y] + shade[z]) / 3;
+        }
+        return sum / all;
+      };
+      const near = light(g.index.array);
+      answer.levels.forEach((l, i) => { if (l) { assert.ok(l.length / 3 < faces(g) * .92, `${name} ${l.length / 3}`); assert.ok(Math.abs(light(l) - near) < .012, `${name} ${i}: ${light(l)} instead of ${near}`); } });
+    }
+  } finally { delete globalThis.self; }
 });
