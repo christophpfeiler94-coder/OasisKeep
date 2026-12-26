@@ -12,6 +12,7 @@ import { BUILDING_H } from './render-models.js';
 import { updateAir } from './atmosphere.js';
 import { dustAmount, rainAmount, groundWetness } from './building-detail.js';
 import { lightDirection } from './render-water.js';
+import { homeLevel, isHome } from './homes.js';
 import { crafted } from './crafted.js';
 import { loadLanterns, flameTime } from './lanterns.js';
 import { tileHash } from './core.js';
@@ -127,6 +128,7 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
   function refresh(s) {
     points=[]; lamp.begin(); glass.begin();
     for (const b of s.buildings.values()) {
+      if (isHome(b) && homeLevel(b)<2) continue; // a hovel has no lamp of its own
       if (!lit.has(b.type) && !BUILDINGS[b.type]?.monument && b.type !== 'road') continue;
       const road=b.type==='road';
       if (road && ((b.x*3+b.y*5)%7 !== 1 || tileHash(b.y,b.x)<.54)) continue;
@@ -234,6 +236,6 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
     const key=[angleOverride || lighting(),storm>0,overcast>0].join();
     if (key !== previous) { previous=key; sun.shadow.needsUpdate=true; }
   }
-  return { frame, lamp, glass, halo, lights, globe, probes, get hour() { return hour; },
+  return { frame, relight() { nav=-1; }, lamp, glass, halo, lights, globe, probes, get hour() { return hour; },
     setOverride(value) { angleOverride=LIGHT.includes(value)?value:null; } };
 }

@@ -1,3 +1,4 @@
+import { homeModel } from './homes.js';
 import { loadJoinery } from './render-joinery.js';
 import { fitDervish,whirlAngle } from './dervish.js';
 import { fitHandle, smithStrike, smithWork } from './polearm.js';
@@ -126,7 +127,10 @@ const SPECS = {
   cathedral: { file: 'cathedral', fit: 5.88, origin: true, parts: [{ node: 'bellL', pivot: [-12, 28.5, 8.9], axis: [1, 0, 0], motion: 'ring', amp: 0.42, speed: 2.7 }, { node: 'bellR', pivot: [12, 28.5, 8.9], axis: [1, 0, 0], motion: 'ring', amp: 0.42, speed: 2.45 }] },
   university: { file: 'university', fit: 3.92, origin: true, parts: [{ node: 'sphere', pivot: [-12.6, 18.86, -1.6], axis: [0, 1, 0], motion: 'spin', speed: 0.22 }] },
   // economy (Anno-style concepts, 2x2 footprints; the model's own ground base fills the plot)
-  hovel:      { file: 'hovel',      fit: 1.96 },
+  // tools/civic/hovel.py, hovel2.py, hovel3.py: the same family's home on its three levels (src/homes.js)
+  hovel:      { file: 'hovel', unit: .1, origin: true, normals: true, smoke: [[5.9, 2.6, 4.9, 'smoke']] },
+  hovel2:     { file: 'hovel2', unit: .1, origin: true, normals: true, cloth: CLOTH.hovel2 },
+  hovel3:     { file: 'hovel3', unit: .1, origin: true, normals: true, cloth: CLOTH.hovel3 },
   woodcutter: { file: 'woodcutter', unit: .1, origin: true, normals: true, cloth: CLOTH.woodcutter }, // tools/civic/woodcutter.py
   quarry:     { file: 'quarry', unit: .1, origin: true, sunk: true, flush: .054, normals: true, cloth: CLOTH.quarry, parts: [ // tools/civic/quarry.py, its hill rooted in the ground; the crane: hoist.js
     { node: 'wheel', pivot: [5.15, 6.13, -4.26], axis: [.866, 0, .5], motion: 'hoist', role: 'wheel', sense: 1 },
@@ -1260,7 +1264,7 @@ export function wantUnit(kind) {
 // A still capture must not freeze a placeholder into a 4K photograph.
 export async function finishBuildings(records,includeEngines=true){
   const kinds=new Set();
-  for(const {b} of records.values())kinds.add(b.type==='keep'?keepModel(b):b.type);
+  for(const {b} of records.values())kinds.add(b.type==='keep'?keepModel(b):homeModel(b));
   const sites=[];
   for(const type of kinds)sites.push(wantModel(type));
   await Promise.all([...sites,stream.idle(),secondWave]);

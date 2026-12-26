@@ -45,6 +45,12 @@ export const CLOTH={
     { kind: 1, box: [-9.6, 2.7, 8.5, -4.7, 3.42, 8.9], dir: [0, 0, 1], ramp: [1, 3.42, 2.8] },
     { kind: 2, box: [-9.6, 3.1, 5.0, -4.7, 4.6, 8.65], dir: [0, 1, 0], ramp: [2, 8.55, 5.1], arch: true },
     { kind: 1, box: [-4.2, 4.6, 8.7, -2.65, 7.4, 8.85], dir: [0, 0, 1], ramp: [1, 7.38, 4.75] }],
+  hovel2: [ // the awning over the door, the one on the terrace, the town's banner
+    { kind: 2, box: [-8.4, 4.4, -1.25, -.9, 6.8, 1.6], dir: [0, 1, 0], ramp: [2, -1.5, 1.4], arch: true },
+    { kind: 2, box: [.9, 10.4, -9.05, 8.95, 12.6, -4.6], dir: [0, 1, 0], ramp: [2, -9, -4.7], arch: true },
+    { kind: 1, box: [-2.6, 8.2, -1.56, -.9, 12.12, -1.3], dir: [0, 0, 1], ramp: [1, 12.1, 8.4] }],
+  hovel3: [ // the town's banner beside the oriel
+    { kind: 1, box: [-1.47, 9.0, .72, .05, 13.35, 1.0], dir: [0, 0, 1], ramp: [1, 13.3, 9.2] }],
   barracks: [ // the company's flag on the watch turret
     { kind: 0, box: [10.45, 24.0, -10.9, 15.3, 27.4, -9.8], dir: [0, 0, 1], ramp: [0, 10.5, 15.2] }],
   stables: [ // the horse banner on its mast, the farrier's striped awning

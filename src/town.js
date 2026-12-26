@@ -4,6 +4,7 @@ import { BUILDINGS, FOODS, MONTH_SECONDS, PLAYER, PRICES, RESEARCH, STORES, TOWE
 import { canAfford, emit, isHuman, pay, purseOf, pushMsg, rlvl } from './core.js';
 import { housing, WATER_NEED } from './water.js';
 import { seasons } from './mods.js';
+import { isHome, rents } from './homes.js';
 import { roomy, secondPlot, plotReason, claimSecondPlot } from './keep-plot.js';
 
 export const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
@@ -18,7 +19,7 @@ const round = x => Math.round(bound(x));
 const city = (state, owner) => isHuman(state, owner) ? purseOf(state, owner)?.eco : state.ais?.[owner];
 export const societyOf = (state, owner = PLAYER) => city(state, owner)?.society;
 export const stageOf = b => b.ark ? 3 : b.stage || 1;
-export const canDevelop = b => !!b && b.w >= 2 && b.h >= 2 && b.type !== 'trebuchet' && !b.ark;
+export const canDevelop = b => !!b && !isHome(b) && b.w >= 2 && b.h >= 2 && b.type !== 'trebuchet' && !b.ark;
 export function climate(state, b) {
   const ratio = CLIMATE[b.type]?.[seasonIndex(state)] || 1;
   return ratio >= 1 ? ratio : ratio + (1 - ratio) * .35 * rlvl(state, b.owner, 'rotation');
@@ -33,13 +34,14 @@ export function localProduction(state, b) {
 
 export const LEVELS = ['Foundation', 'Established', 'Prosperous'];
 export function developmentInfo(state, b, owner = PLAYER) {
+  if (isHome(b)) return { ok: false, reason: 'A home rises by itself once its needs are met.' };
   if (!canDevelop(b) || b.owner !== owner) return { ok: false, reason: 'Choose a building in your town.' };
   if(b.works<1)return {ok:false,reason:'Finish the monument first.'};
   const n = stageOf(b);
   if (n === 3 || b.type === 'keep' && n === 2) return { ok: false, complete: true, reason: b.type === 'keep' ? 'The next step is the Ark Citadel.' : 'Fully developed.' };
   const def = BUILDINGS[b.type], cells = b.cells || 1, size = n * (b.w + b.h) / (cells > 1 ? (b.w + b.h) / 4 : 1); // a joined yard: the price of all its stockpiles
   const cost = { wood: Math.ceil(size * 1.5) * cells, stone: size * cells, gold: 6 * size * cells };
-  const benefit = b.type === 'keep' && roomy(state) ? `A larger keep on ${KEEP2.size}x${KEEP2.size} tiles` : def.workers ? '18% faster work' : b.type === 'hovel' ? '2 more beds' : STORES[b.type]
+  const benefit = b.type === 'keep' && roomy(state) ? `A larger keep on ${KEEP2.size}x${KEEP2.size} tiles` : def.workers ? '18% faster work' : STORES[b.type]
     ? '25% more storage' : TOWERS[b.type] ? 'Improved archer cover' : b.type === 'reservoir' ? '25% more water storage' :
     b.type === 'observatory' || b.type === 'university' ? '10% faster studies' : 'Improved neighbourhood wealth';
   const info = { level: n + 1, cost, seconds: 6 + size * .9 * Math.sqrt(cells), benefit, ok: false };
@@ -83,7 +85,7 @@ export function stepDevelopment(state, dt) {
     b.maxHp += gain; b.hp += gain;
     state.developing.delete(id); delete b.development;
     emit(state, { type: 'developed', id, owner: b.owner, x: b.x + b.w / 2, y: b.y + b.h / 2 });
-    if (b.owner === PLAYER) pushMsg(state, BUILDINGS[b.type].label + ' reached level ' + b.stage + '.', 'good');
+    if (b.owner === PLAYER && !isHome(b)) pushMsg(state, BUILDINGS[b.type].label + ' reached level ' + b.stage + '.', 'good');
   }
 }
 
@@ -107,6 +109,7 @@ export function taxes(state, eco) {
     gold += count * eco.taxGold[rate];
     mood += count * eco.taxPop[rate]; people += count;
   }
+  if (tax > 0) gold += rents(state, PLAYER) * eco.taxGold[tax] * Math.min(1, people / Math.max(1, state.pop.max || people)); // finer homes pay more, empty ones nothing
   return { counts, gold: Math.round(gold), mood: people ? Math.round(mood / people) : eco.taxPop[tax] };
 }
 

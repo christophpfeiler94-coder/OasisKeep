@@ -974,6 +974,8 @@ Keep: Red rock against yellow sand identifies it at 60 px in the far view; Timbe
 
 ### 30. Hovel
 
+**Rebuilt.** The hovel is now three homes, modelled in `tools/civic/hovel.py`, `hovel2.py` and `hovel3.py`: a mud-brick hovel, a limewashed house and a merchant's house. A quarter mixes them by what reaches each home (`src/homes.js`). The scores and figures below are those of the old model. Copies of the same level still look alike.
+
 The best-textured small building in the set and the right idea for Yazd or Khiva, but a town is made of twenty of these and every one is the same house with the same ladder, rug and pot. The repetition, not the model, is what players will see.
 
 Scores: silhouette 7, geometry 8, textures 8, materials 7, authenticity 7, consistency 8, performance 4 (average 7).  
@@ -984,12 +986,12 @@ Keep: Door is about 0.47 tile high against a 0.45 tile person: scale is right; L
 - **P1 · consistency · effort M · gain 5.** There is one hovel mesh for the whole city. Three neighbours show the same awning, ladder, draped cloth and plant in the same places, so a housing quarter reads as copy and paste.  
   *Fix:* First step: one mesh with a part mask (awning, banner, roof canopy, ladder) switched by position hash, plus a small hashed tint. No new textures, draw calls or LODs. Later, if wanted, real variants that share one atlas; separate ones cost about 28 MB of GPU memory each.  
   *Code:* src/render-assets.js
-- **P1 · performance · effort M · gain 3.** The far LOD keeps 16,893 of 33,882 triangles and is used when the house is under 125 px. This is the most repeated building in the game: 30 hovels far away cost about 507,000 triangles per colour pass, before shadows.  
+- **Done · P1 · performance · effort M · gain 3.** The far LOD keeps 16,893 of 33,882 triangles and is used when the house is under 125 px. This is the most repeated building in the game: 30 hovels far away cost about 507,000 triangles per colour pass, before shadows.  
   *Fix:* Bake a far model offline instead of relying on the automatic reducer. Canopy as two quads, ladder and rug painted in; keep the outline of parapet, canopy and awning. This is the most repeated building, so do it first. Target 33,882 / 9,000 / 1,800.
-- **P2 · materials · effort S · gain 3.** A mud and plaster house gets the cut-sandstone micro surface over everything, including timber, rug and jars, because the detail layer has one finish per building.  
+- **Done · P2 · materials · effort S · gain 3.** A mud and plaster house gets the cut-sandstone micro surface over everything, including timber, rug and jars, because the detail layer has one finish per building.  
   *Fix:* In src/building-detail.js move the hovel from the stone set to adobe (one word) and look at it close up before keeping it.  
   *Code:* src/building-detail.js
-- **P2 · authenticity · effort S · gain 3.** Glazed blue and gold tile band, gilded royal banner and blue-striped awning sit on the poorest house. Glazed tile was costly and went on mosques, tombs and palaces; here it takes away the visual ladder from hovel to keep.  
+- **Done · P2 · authenticity · effort S · gain 3.** Glazed blue and gold tile band, gilded royal banner and blue-striped awning sit on the poorest house. Glazed tile was costly and went on mosques, tombs and palaces; here it takes away the visual ladder from hovel to keep.  
   *Fix:* Keep the banner. Turn the glazed band into plain raised brick, and give the glazed one back at high wealth through the existing fittings() dressing.  
   *In this codebase:* Hide the banner by the same part mask; tone the tile band with a grade in the glaze mask.
 - **P2 · silhouette · effort M · gain 3.** The roof has a cloth but no roof form that says Persia: no dome, no wind-catcher, no roof bulge. At play size the outline could be a house from any dry country.  
