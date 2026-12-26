@@ -15,7 +15,7 @@ import { walkAside } from '../src/motion.js';
 import { HOIST, turnAt } from '../src/hoist.js';
 import { inspectGear, snapshot } from '../src/engine-parts.js';
 import { readWorkshop } from '../src/workshop.js';
-import { LANE, LOTS, assembly, raised, crewPlace, lanePlace, engineYards } from '../src/engine-yard.js';
+import { LANE, LOTS, assembly, raised, crewPlace, lanePlace, laneTaken, engineYards } from '../src/engine-yard.js';
 
 const layers=Object.keys(JSON.parse(await readFile(new URL('../tools/civic/layers.json',import.meta.url))));
 const layer=Object.fromEntries(layers.map((n,i)=>[n,i]));
@@ -139,6 +139,8 @@ test('the finished engine rolls out of the lane; in older battles it appears whe
     const u=[...s.units.values()].find(u=>u.kind==='ram'),lane=lanePlace(b,{});assert.ok(u,'built');
     const dx=u.x-lane.x,dy=u.y-lane.y,ahead=dx*Math.cos(lane.dir)+dy*Math.sin(lane.dir),aside=Math.abs(dy*Math.cos(lane.dir)-dx*Math.sin(lane.dir));
     assert.ok(ahead>1&&ahead<2.6&&aside<1.1,`${rot}: ${ahead} ahead, ${aside} aside`);
+    assert.ok(laneTaken(s,b),'its crew still stands in the lane');
+    u.x+=1.5*Math.cos(lane.dir);u.y+=1.5*Math.sin(lane.dir);assert.ok(!laneTaken(s,b),'until it drives off');
   }
   const {s,b,step}=order('ram',1,8);for(let i=0;i<1200&&siegeBuilds(s).length;i++)step();
   const u=[...s.units.values()].find(u=>u.kind==='ram');assert.deepEqual([Math.floor(u.x),Math.floor(u.y)],[b.x-1,b.y-1]);

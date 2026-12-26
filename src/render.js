@@ -2,7 +2,7 @@ import { homeLevel, homeModel, isHome } from './homes.js';
 import { pushBars,drums,workStation,pushStation,crankTurn } from './siege-crew.js';
 import { wheelRadius,releasePoint,launchDelay } from './engines.js';
 import { enginePool,mountScale } from './render-engines.js';
-import { engineYards,inHand,underWay } from './engine-yard.js';
+import { engineYards,inHand,laneTaken,underWay } from './engine-yard.js';
 import { GroveBatch } from './grove-batches.js';
 import { treeSite, courtTrees, COURT_TREES } from './grove.js';
 import { hearth } from './hearth.js';
@@ -1015,7 +1015,8 @@ export function createRenderer(canvas,forceWebGL=false) {
           if (p === rec.parts[0]) { c.rate += ((at ? 1 : 0) - c.rate) * Math.min(1, dt * 0.9); c.t += dt * sp.speed * c.rate; }
           const s = Math.sin(c.t) * c.rate; if (sp.turn) m.quaternion.setFromAxisAngle(sp.axis, sp.turn * s); else m.position.copy(sp.pivot).addScaledVector(sp.axis, sp.amp * s);
         } else if (sp.motion === 'keel') { // the sills of the next engine, until the one on order takes their place
-          rec.lane = underWay(order) ? 2.6 : Math.max(0, (rec.lane || 0) - dt); m.visible = !rec.lane; // and until the finished one is out of the way
+          if (underWay(order)) rec.lane = 2.6; else if (rec.lane && !laneTaken(state, b)) rec.lane = Math.max(0, rec.lane - dt);
+          m.visible = !rec.lane; // and until the finished one is out of the way
         } else if (sp.motion === 'ring') { // the bell rings for a few seconds every half minute
           p.t += dt; const c = p.t % 30, env = c < 6 ? Math.sin(Math.PI * c / 6) : 0;
           m.quaternion.setFromAxisAngle(sp.axis, sp.amp * env * Math.sin(p.t * sp.speed));

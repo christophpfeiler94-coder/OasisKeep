@@ -3,6 +3,7 @@
 // (siegeBuilds in military.js); the crew is drawn beside the engine here, and the finished engine rolls out from where it was built.
 import { BufferAttribute, BufferGeometry, Mesh } from 'three';
 import { snapshot } from './engine-parts.js';
+import { UNITS } from './defs.js';
 import { siegeBuilds, SIEGE_BUILD_T } from './military.js';
 
 export const LANE={x:-.63,z:.5};           // the middle of the engine, in tiles from the middle of the plot; it faces the street
@@ -66,6 +67,16 @@ export function crewPlace(b,kind,i,out){
 // The order being worked on in this yard. Others wait their turn unseen.
 export const inHand=(state,id)=>siegeBuilds(state,id)[0];
 export const underWay=job=>!!job&&job.t>0;
+// Whether an engine still stands so close before the lane that its crew, who walk behind it, are in there.
+export function laneTaken(state,b){
+  const at=lanePlace(b,{}),c=Math.cos(at.dir),n=Math.sin(at.dir);
+  for(const u of state.units.values()){
+    if(!UNITS[u.kind]?.siege)continue;
+    const dx=u.x-at.x,dy=u.y-at.y,ahead=dx*c+dy*n;
+    if(ahead>-1&&ahead<2.4&&Math.abs(dy*c-dx*n)<1.2)return true;
+  }
+  return false;
+}
 
 export function engineYards(scene,{model,want,side}){
   const yards=new Map(),cut=new Map(),here={};
