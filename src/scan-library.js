@@ -96,8 +96,8 @@ export const SAND=vec3(.50,.315,.145);
 // Decades of wind, sun and little rain, by place in the world, so that no two buildings and no two walls of one weather alike.
 //   dust   0-1, the sand in the air         open  how much sky a place sees (1 = all)
 //   ledge  streaks below sills and eaves    wood  1 where the sun bleaches the grain
-//   soot, damp   0-1 masks of a building's own fire and water
-export function weathered(s,{dust,rain=float(0),wetness=float(0),open=float(1),ledge=float(1),wood=float(0),soot=float(0),damp=float(0),metal=float(0)}){
+//   soot, damp   0-1 masks of a building's own fire and water      swept  1 where no sand is let lie
+export function weathered(s,{dust,rain=float(0),wetness=float(0),open=float(1),ledge=float(1),wood=float(0),soot=float(0),damp=float(0),metal=float(0),swept=float(0)}){
   const P=positionWorld,N=normalWorldGeometry,upright=smoothstep(.75,.35,N.y.abs()),lying=smoothstep(.55,.9,N.y);
   const along=dot(P.xz,normalize(vec2(N.z,N.x.negate()).add(1e-5)));
   const broad=cloudField(vec2(P.x.add(P.y.mul(.7)),P.z.sub(P.y.mul(.6))).mul(.23)),fine=cloudField(vec2(P.x.sub(P.y),P.z.add(P.y.mul(1.3))).mul(1.13));
@@ -113,7 +113,7 @@ export function weathered(s,{dust,rain=float(0),wetness=float(0),open=float(1),l
   const hollow=smoothstep(.15,.95,s.height).oneMinus();
   const foot=smoothstep(.0,.42,P.y.add(fine.sub(.5).mul(.30)).add(broad.sub(.5).mul(.25))).oneMinus();
   const settled=lying.mul(open).mul(fine.mul(.6).add(broad.mul(.4))).mul(hollow.mul(.75).add(.25));
-  const sand=foot.mul(hollow.mul(.45).add(.24)).add(settled.mul(.34)).mul(dust.mul(1.4).add(.55)).clamp(0,.78);
+  const sand=foot.mul(hollow.mul(.45).add(.24)).add(settled.mul(.34)).mul(dust.mul(1.4).add(.55)).mul(swept.oneMinus()).clamp(0,.78);
   rgb=mix(rgb,SAND.mul(s.height.mul(.25).add(.80)),sand);
   const black=soot.mul(fine.mul(.5).add(.72)).clamp(0,1);
   rgb=mix(rgb,rgb.mul(vec3(.16,.135,.12)).add(.004),black.mul(.86));

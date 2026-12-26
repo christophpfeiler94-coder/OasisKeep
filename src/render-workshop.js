@@ -119,7 +119,7 @@ export function workshopMaterial({far=false,rival=false,decorated=false,outdoors
       m.emissiveNode=m.emissiveNode.add(vec3(.76,.25,.046).mul(lit));
     }
     if(scans){ // scanned wood, cloth and iron (src/scan-buildings.js); in a porter's arms nothing gathers sand
-      const s=propSurface(slice,uv(),paint),w=outdoors?weathered(s,{...outside,open,metal:s.metal}):{...s,rgb:s.rgb,rough:s.rough};
+      const s=propSurface(slice,uv(),paint),w=outdoors?weathered(s,{...outside,open,swept:s.kept.mul(.6),metal:s.metal}):{...s,rgb:s.rgb,rough:s.rough};
       const shown=w.rgb.mul(open.mul(.37).add(.63));
       m.colorNode=mix(m.colorNode,snowTint(shown,cap,s.height),s.on);
       m.normalNode=mix(m.normalNode,normalMap(vec3(s.xy,1),vec2(1.1)),s.on);

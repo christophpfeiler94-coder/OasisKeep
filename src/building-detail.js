@@ -11,7 +11,7 @@ import { civicPaint, civicNormal, civicRoughness, civicMetal, civicTile, civicLa
 import { hearthGlow } from './hearth-glow.js';
 import { fortColour, dressFort } from './fort-stone.js';
 import { SETS } from './ark-marble.js';
-import { guided, landmarkSurface, civicSurface } from './scan-buildings.js';
+import { guided, livery, landmarkSurface, civicSurface } from './scan-buildings.js';
 import { lightDirection } from './render-water.js';
 
 export const surfaceQuality = uniform(1);
@@ -67,7 +67,7 @@ function tint(col, layer, fade) {
   return snowTint(surface,roofSnow(layer.r,shelter),layer.r);
 }
 // The painted buildings whose surfaces are laid with scans (src/scan-buildings.js).
-const laid=(map,flags)=>guided(map,flags.building,{outside,open:shelter,close});
+const laid=(map,flags)=>guided(map,flags.building,{outside,open:shelter,close},!!flags.team);
 export function buildingColor(map,flags) {
   if(flags.fort)return fortColour(map,outside);
   if(flags.marble)return SETS[flags.marble].colour(map,outside,flags.team);
@@ -77,8 +77,8 @@ export function buildingColor(map,flags) {
     return mix(kept,snowTint(s.rgb.mul(shelter.oneMinus().mul(.19).oneMinus()),roofSnow(s.height,shelter),s.height),s.on);
   }
   if(flags.scans){
-    const s=swapped(flags.building),sheet=texture(map),rgb=sheet.rgb.mul(mix(vec3(1),s.rgb,sheet.a)),h=mix(detail.r,s.height,s.on);
-    return mix(tint(rgb,detail,close.mul(.35).add(.05)),snowTint(rgb,roofSnow(h,shelter),h),s.on.mul(sheet.a));
+    const s=swapped(flags.building,!!flags.team),{rgb:sheet,own}=swappedPaint(map,s,flags.building),rgb=flags.team?livery(sheet):sheet,h=mix(detail.r,s.height,s.on);
+    return mix(tint(rgb,detail,close.mul(.35).add(.05)),snowTint(rgb,roofSnow(h,shelter),h),s.on.mul(own));
   }
   if(flags.tiled)return tint(GLOWS.has(flags.building)?forgePaint(map).paint:tiledPaint(map),detail,close.mul(.35).add(.05));
   const color = texture(map).bias(float(-.44)).rgb;
@@ -126,9 +126,9 @@ function tiledPaint(map){
 }
 // In the sheets of the forge and the iron mine the alpha is the firelight or lamplight that falls there (src/hearth-glow.js).
 const GLOWS=new Set(['blacksmith','ironmine']);
-function forgePaint(map){
+function forgePaint(map,paint=civicPaint()){
   const sheet=texture(map);
-  return hearthGlow(sheet.rgb.mul(1.43).mul(civicPaint()),sheet.a); // clean material stands at .7 there
+  return hearthGlow(sheet.rgb.mul(1.43).mul(paint),sheet.a); // clean material stands at .7 there
 }
 function dressCivic(mat) {
   const fire=GLOWS.has(mat.userData.building)?forgePaint(mat.map):null;
@@ -145,17 +145,23 @@ function dressCivic(mat) {
 }
 // A building of the civic layers with scans in their place (src/scan-buildings.js); the baked shade stays as it is.
 const swaps=new Map();
-function swapped(type){
-  if(!swaps.has(type))swaps.set(type,civicSurface(civicLayerAt,civicTile,{rgb:civicPaint(),rough:civicRoughness,metal:civicMetal},{outside,open:shelter,type}));
-  return swaps.get(type);
+function swapped(type,team=false){
+  const key=type+team;
+  if(!swaps.has(key))swaps.set(key,civicSurface(civicLayerAt,civicTile,{rgb:civicPaint(),rough:civicRoughness,metal:civicMetal},{outside,open:shelter,type,team}));
+  return swaps.get(key);
+}
+function swappedPaint(map,s,type){                                             // own: 0 where the sheet is the paint itself
+  if(GLOWS.has(type)){const fire=forgePaint(map,s.rgb);return {rgb:fire.paint,own:float(1),fire};}
+  const sheet=texture(map);return {rgb:sheet.rgb.mul(mix(vec3(1),s.rgb,sheet.a)),own:sheet.a};
 }
 function dressSwapped(mat){
-  const s=swapped(mat.userData.building),sheet=texture(mat.map),own=sheet.a,rgb=sheet.rgb.mul(mix(vec3(1),s.rgb,own)),cap=roofSnow(s.height,shelter);
+  const s=swapped(mat.userData.building),{rgb,own,fire}=swappedPaint(mat.map,s,mat.userData.building),cap=roofSnow(s.height,shelter);
   mat.normalNode=civicNormal(own.mul(cap.oneMinus()),s);
   mat.roughnessNode=mix(mix(float(.82),s.rough,own),.82,cap);
   mat.metalnessNode=s.metal.mul(own).mul(cap.oneMinus());
   const {sky,bounce}=localLight();
-  mat.emissiveNode=lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(rgb).mul(shelter));
+  const glow=lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(rgb).mul(shelter));
+  mat.emissiveNode=fire?glow.add(fire.emissive):glow;
   mat.aoNode=sky.mul(shelter).mul(mix(float(1),s.hollow,own)).mul(foot.mul(.16).oneMinus());
   mat.envNode=glossySky();
 }
