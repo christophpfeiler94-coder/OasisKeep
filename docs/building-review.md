@@ -197,6 +197,8 @@ Keep: Convincing plan of Sultan Han near Aksaray (1229): court, kiosk on four ar
 
 ### 4. Shah-i-Zinda
 
+**Rebuilt on 2026-12-26** in code (`tools/timurid/`), with straight stairs, true domes, terraces with graves and arched retaining walls. What follows describes the old model.
+
 The best idea among the monuments: the climbing street of tombs is instantly recognisable. The execution betrays its generated source: melted steps, smeared tile, cut-off cones for finials, a five-tile-high blank back wall and a broken front edge.
 
 Scores: silhouette 9, geometry 5, textures 6, materials 5, authenticity 8, consistency 4, performance 5 (average 6).  
@@ -473,6 +475,8 @@ Keep: Huge palm flag on the roof makes it the easiest building to identify from 
   *In this codebase:* Reusing the engine pools makes this cheap to draw; stages need cut engine meshes. L holds.
 
 ### 13. Kalyan Minaret
+
+**Rebuilt on 2026-12-26** in code (`tools/timurid/`), 8.0 tiles high, with the bridge, the mosque corner and built muqarnas asked for below. What follows describes the old model. Still open: watchmen in the lantern.
 
 Good at a glance: the banded brick shaft and the bulging lantern are unmistakably Kalyan. The palm banner now hangs on the mosque and the lantern has a floor. Up close the crown is still melted, and as the 'tallest tower of the desert' it hardly tops an ordinary watchtower.
 

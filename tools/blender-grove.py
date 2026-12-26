@@ -1,7 +1,7 @@
 """Create original, UV-mapped trees for Oasis Keep with free Blender.
 
 blender --background --factory-startup --python tools/blender-grove.py
-Pass -- --blend to save an editable copy in artifacts, or -- --only datepalm
+Pass -- --blend to save an editable copy in artifacts, or -- --only cypress
 to rebuild one plant and keep the others byte for byte. Geometry, wind
 weights, atlas coordinates and leaf colours travel together at all LODs.
 """
@@ -466,6 +466,76 @@ def acacia(tree,seed=550):
                     fan(tree,end,l+UP*.45,radial(r+pi/2),.074,.78,
                         (3072+c,d0,3072+e,f),tint0,LEAF,phase,2,.35,.68)
 
+def cypress(tree,seed=367):
+    # The slender cypress of a Persian court. Hundreds of plumes stand on a
+    # dark, closed heart and point upward, so that the outline is feathered
+    # and the crown never shows daylight. A plume is a spray of folded
+    # needles from close by and one bent, cut-out card from further off, on
+    # the same foot and with the same colour at every distance.
+    lod=tree.lod
+    high,wide,foot=2.4,.262,.13
+    def lean(t):
+        return Vector((.022*sin(t*2.6+1),.019*sin(t*3.1),0))*t
+    def girth(t):
+        # Full a third of the way up, then drawn out to a long point.
+        return wide*(sin(pi*min(.5,.13+t*1.1))**.8 if t<.336 else (1-((t-.336)/.69)**1.75))
+    tree.tube(lambda t:UP*(-.05+.42*t),lambda t:.046-.012*t+.03*(1-t)**6,[6,3,1][lod],[11,7,4][lod],
+              (.92,.84,.78),noise=.11)
+    # The heart takes the leaf grain, almost black, as deep shade.
+    def heart(t):
+        return girth(t)*[.74,.86,.95][lod]*(1+.07*sin(t*31+seed))*min(1,.12+t*9)
+    tree.tube(lambda t:UP*(foot+.02+(high-foot-.12)*t)+lean(t),heart,[26,13,6][lod],[14,9,6][lod],
+              lambda t:tint((.145,.19,.2),(.75+.5*t)*(1.75 if lod else 1.15)),PINNA,(2053,3300,2167,4000),
+              lambda t:(.03+.2*t*t,0,0),noise=.12)
+    count=400
+    for k in range(count):
+        rng=random.Random(seed*31+k*13)
+        if lod==2 and k%3 and k<count-14:continue
+        t=((k+.5)/count)**.86
+        a=k*2.39996323+rng.uniform(-.2,.2)
+        out,across=radial(a),radial(a+pi/2)
+        r=girth(t)
+        length=(.31-.13*t)*rng.uniform(.74,1.16)
+        start=UP*(foot+(high-foot-.2)*t)+lean(t)+out*r*rng.uniform(.6,.76)
+        axis=(UP+out*rng.uniform(.1,.42)*(1-.7*t)+across*rng.uniform(-.17,.17)).normalized()
+        if t<.07:axis=(axis+out*.5-UP*.25).normalized()
+        phase=rng.random()
+        flex=.05+.3*t*t
+        # Blue-green in the shade of older sprays, yellow-green where new.
+        young=rng.random()**2.2
+        colour=tint((.315+.15*young,.345+.11*young,.47-.08*young),rng.uniform(.9,1.48)*(.82+.3*t))
+        if lod:
+            fan(tree,start-axis*length*.12,axis,across,length*[1,1.26,1.62][lod],[0,.74,.92][lod],
+                (2050+1024*(k%2),1026,3070+1024*(k%2),3070),(colour[0]*.62,colour[1]*.78,colour[2]*.86),FROND,phase,
+                2 if lod==1 else 1,.1,flex)
+            continue
+        side=(across+out*rng.uniform(-.5,.5)).normalized()
+        depth=axis.cross(side).normalized()
+        blades=12
+        for i in range(blades):
+            q=(i+.35)/blades
+            turn=(1 if i%2 else -1)
+            root=start+axis*length*q*.72+out*.02*sin(q*pi)
+            swing=(1-.62*q)*rng.uniform(.5,.86)
+            aim=(axis+side*turn*swing+depth*rng.uniform(-.34,.34)).normalized()
+            if i==blades-1:aim=axis
+            reach=length*(.42-.2*q)*rng.uniform(.8,1.2)
+            half=reach*rng.uniform(.115,.16)
+            flat=aim.cross(depth).normalized()
+            fold=flat.cross(aim).normalized()
+            left=2048+128*rng.randrange(4)
+            region=(left+5,3230,left+123,4089)
+            shade=tint(colour,(.72+.5*q)*rng.uniform(.8,1.2))
+            rows=[]
+            for v,w in ((0,.55),(.46,1)):
+                centre=root+aim*reach*v
+                rows.append([tree.point(centre+flat*half*w*j+fold*half*w*(.42 if not j else 0),
+                                        chart(region,.5+.5*j,v),tint(shade,.68+.5*v),PINNA,
+                                        flex,.1+.35*v*q,phase) for j in (-1,0,1)])
+            tree.bridge(*rows)
+            end=tree.point(root+aim*reach+UP*reach*.1,chart(region,.5,1),tint(shade,1.3),PINNA,flex,.5*q+.1,phase)
+            tree.faces.extend([(rows[1][0],rows[1][1],end),(rows[1][1],rows[1][2],end)])
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
 MAT=bpy.data.materials.new('Grove • bark, fronds and leaf sprays')
 MAT.use_nodes=True
@@ -504,7 +574,7 @@ links.new(separate.outputs[1],combine.inputs[1])
 links.new(combine.outputs[0],normal.inputs['Color'])
 links.new(separate.outputs[2],bsdf.inputs['Roughness'])
 links.new(normal.outputs[0],bsdf.inputs['Normal'])
-names=['palm','palm2','palmcluster','acacia','shrub','shrub2','scrubpatch','datepalm']
+names=['palm','palm2','palmcluster','acacia','shrub','shrub2','scrubpatch','datepalm','cypress']
 target=ROOT/'assets/models/grove.bin'
 only=sys.argv[sys.argv.index('--only')+1] if '--only' in sys.argv else None
 if only and only not in names:raise ValueError('no plant is called '+only)
@@ -530,6 +600,7 @@ for k,name in enumerate(names):
             palm(model,ZERO,1.02,.148,41,1.61,True,34)
             palm(model,Vector((-.286,-.147,0)),.72,.24,53,1.33,False,27)
         if name=='datepalm':palm(model,ZERO,.91,0,887,1.49,True,26,tended=True)
+        if name=='cypress':cypress(model)
         if name=='shrub':bush(model,4,.26)
         if name=='shrub2':bush(model,47,.34,dry=True)
         if name=='scrubpatch':bush(model,712,.351,silver=True)

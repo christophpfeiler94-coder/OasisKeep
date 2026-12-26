@@ -10,8 +10,8 @@ const asset=file=>new URL('../assets/'+file,import.meta.url);
 const file=await readFile(asset('models/grove.bin'));
 const data=await decodeGrove(file);
 
-test('all eight tree and scrub models have three UV-mapped, indexed and rooted levels',()=>{
-  assert.equal(GROVE.length,8);assert.ok(file.length<3_000_000);
+test('all nine tree and scrub models have three UV-mapped, indexed and rooted levels',()=>{
+  assert.equal(GROVE.length,9);assert.ok(file.length<3_400_000);
   for(const name of GROVE){
     const heights=[],costs=[];
     for(const level of [0,1,2]){

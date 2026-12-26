@@ -108,7 +108,8 @@ const SPECS = {
   armoury:   { file: 'armoury',   fit: 1.96, origin: true, cloth: CLOTH.armoury }, // tools/civic/armoury.py
   goatfarm:  { file: 'goatfarm', unit: .1, origin: true, trough: true }, // tools/civic/goatfarm.py; its goats: render-life.js
   bazaar:    { file: 'bazaar',    fit: 5.88 }, // Trading Domes (Tripo, from the ChatGPT concept)
-  shahizinda: { file: 'shahizinda', fit: 5.88 }, // Shah-i-Zinda (Tripo, retopologised by Chris)
+  // The monuments of brick and tile, built in code: tools/timurid/.
+  shahizinda: { file: 'shahizinda', unit: .1, marble: 'timurid', normals: true, origin: true, flush: .05, cloth: CLOTH.shahizinda },
   // Ark Citadel (Chris's Oasis Keep citadel, built and baked in Blender: tools/citadel/): the keep once upgraded (b.ark).
   // origin: centred on the walled square (the model's own origin), so the entrance ramp spills out to the front instead
   // of pushing the fortress back off its plot. platform = the wall-walk (28.6 m of 48.1 m). walk = the wall-walk's
@@ -124,7 +125,7 @@ const SPECS = {
   keep2:     { file: 'keep2', unit: .1, marble: 'honey', normals: true, origin: true, deck: 18, standard: [20.5, 23.9, -20.5], cloth: CLOTH.keep2,
     posts: [...[8.6, -8.6, 12.8, -12.8].map(x => [x, 17.6, Math.PI / 2]), ...[13.5, 9, 4.5, 0, -4.5, -9].flatMap(z => [[17.6, z, 0], [-17.6, z, Math.PI]]), ...[0, 5, -5, 10, -10].map(x => [x, -17.4, -Math.PI / 2])] },
   observatory: { file: 'observatory', fit: 3.92 }, // Original fallback for the purpose-built observatory
-  kalyan:    { file: 'kalyan',    fit: 5.88, cloth: CLOTH.kalyan }, // Kalyan Minaret, Bukhara (Tripo)
+  kalyan:    { file: 'kalyan', unit: .1, marble: 'timurid', normals: true, origin: true, flush: .05, cloth: CLOTH.kalyan },
   madrasa:   { file: 'madrasa',   fit: 7.84 }, // Mir-i-Arab Madrasa, Bukhara (Tripo)
   // Both built and baked in code (tools/civic/) from the observatory's own stone and tile, 10 units a tile.
   cathedral: { file: 'cathedral', fit: 5.88, origin: true, parts: [{ node: 'bellL', pivot: [-12, 28.5, 8.9], axis: [1, 0, 0], motion: 'ring', amp: 0.42, speed: 2.7 }, { node: 'bellR', pivot: [12, 28.5, 8.9], axis: [1, 0, 0], motion: 'ring', amp: 0.42, speed: 2.45 }],
