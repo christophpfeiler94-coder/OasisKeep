@@ -125,7 +125,10 @@ const SPECS = {
   hovel2:     { file: 'hovel2', unit: .1, origin: true, normals: true, cloth: CLOTH.hovel2 },
   hovel3:     { file: 'hovel3', unit: .1, origin: true, normals: true, cloth: CLOTH.hovel3 },
   woodcutter: { file: 'woodcutter', unit: .1, origin: true, normals: true, cloth: CLOTH.woodcutter }, // tools/civic/woodcutter.py
-  quarry:     { file: 'quarry', fit: 1.96, parts: [{ node: 'wheel', pivot: [0.265, 0.447, -0.305], axis: [1, 0, 0], motion: 'spin', speed: 0.9, manned: true }] },
+  quarry:     { file: 'quarry', unit: .1, origin: true, sunk: true, flush: .054, normals: true, cloth: CLOTH.quarry, parts: [ // tools/civic/quarry.py, its hill rooted in the ground; the crane: hoist.js
+    { node: 'wheel', pivot: [5.15, 6.13, -4.26], axis: [.866, 0, .5], motion: 'hoist', role: 'wheel', sense: 1 },
+    { node: 'load', pivot: [2.05, 5.28, 1.11], axis: [0, 1, 0], motion: 'hoist', role: 'load' },
+    { node: 'falls', pivot: [2.05, 14.63, 1.11], axis: [0, 1, 0], motion: 'hoist', role: 'falls', fall: .935 }] },
   stockpile:  { file: 'stockpile',  unit: .1, origin: true }, // empty bays: the goods are drawn by goodsView in render.js
   siegeworks: { file: 'siegeworks', fit: 2.94 },
   stables:    { file: 'stables', fit: 2.94, cloth: CLOTH.stables }, // Royal Stables v2 (Tripo, from the ChatGPT concept)
@@ -511,6 +514,7 @@ async function prepare(type, gltf) {
     return { at: new THREE.Vector3((v.x - ctr.x) * sx, (v.y - bb.min.y) * sy, (v.z - ctr.z) * sz), kind };
   });
   const extent = geo.boundingBox.getSize(new THREE.Vector3());
+  if (spec.flush) geo.userData.flush = spec.flush; // its floor runs out into the ground (render-ground.js)
   const model = models[type] = { geo, mat: [base, enemy], height, platform: spec.platform ? height * spec.platform : 0, walk: spec.walk ? spec.walk * sx : 0,
     standard: spec.standard ? [(spec.standard[0] - ctr.x) * sx, (spec.standard[1] - minY) * sy, (spec.standard[2] - ctr.z) * sz] : null,
     lamps: spec.lamps ? spec.lamps.map(([x, z]) => [(x - ctr.x) * sx, (z - ctr.z) * sz]) : null,
@@ -1395,6 +1399,7 @@ function loGeometry(g, idx) { // shares every vertex attribute with g; only the 
   for (const a in g.attributes) lg.setAttribute(a, g.attributes[a]);
   lg.setIndex(new THREE.BufferAttribute(g.attributes.position.count < 65536 ? Uint16Array.from(idx) : idx, 1));
   if (!g.boundingSphere) g.computeBoundingSphere(); lg.boundingSphere = g.boundingSphere; lg.boundingBox = g.boundingBox;
+  if (g.userData.flush) lg.userData.flush = g.userData.flush;
   return lg;
 }
 export async function buildUnitLods() {
