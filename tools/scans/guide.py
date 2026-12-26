@@ -18,9 +18,27 @@ def codes(t, rules):
         if 'r' in r: x, z, k = r['r']; m &= np.hypot(p[:, 0] - x, p[:, 2] - z) < k
         for k, c in (('hue', 0), ('sat', 1), ('val', 2)):
             if k in r: m &= within(hsv[:, c], r[k])
-        if 'to' in r: out[m] = 0 if r['to'] is None else 1 + LAYERS.index(r['to']) + GRAIN[r.get('grain', 'up')]
+        if 'beside' in r: lo, hi, share = r['beside']; m &= beside(t, within(hsv[:, 0], (lo, hi)) & (hsv[:, 1] > .3)) > share
+        if 'to' in r: out[m] = 0 if r['to'] is None else 1 + LAYERS.index(r['to']) + (strokes(t)[m] if r.get('grain') == 'drawn' else GRAIN[r.get('grain', 'up')])
         if r.get('dye'): out[m] = np.where(out[m] == 0, 0, out[m] | 192)
     return out
+def beside(t, mask, reach=17):                                            # the share of a mask round about each texel
+    a = np.zeros(t['tri'].shape, F); a[t['y'], t['x']] = mask; k = (t['tri'] >= 0).astype(F); return (cv2.blur(a, (reach, reach)) / np.maximum(cv2.blur(k, (reach, reach)), 1e-6))[t['y'], t['x']]
+def spread(t, values, cell=.01, reach=.022):                              # sums over a small ball of the building
+    lo = t['p'].min(0) - .1; n = np.ceil((t['p'].max(0) + .1 - lo) / cell).astype(int); q = (t['p'] - lo) / cell; i = np.ravel_multi_index(tuple(q.astype(int).T), n)
+    return [map_coordinates(gaussian_filter(np.bincount(i, v, np.prod(n)).reshape(n).astype(F), reach / cell), q.T - .5, order=1, mode='nearest') for v in values]
+def strokes(t):
+    """Which way painted wood runs: the axis its colour and its edges change least along. The sheet's slope is carried onto the building."""
+    if 'strokes' in t: return t['strokes']
+    grey = cv2.cvtColor(t['paint'], cv2.COLOR_RGB2GRAY).astype(F); inside = cv2.erode((t['tri'] >= 0).astype(np.uint8), np.ones((5, 5), np.uint8))[t['y'], t['x']]
+    gu, gv = (cv2.Sobel(grey, cv2.CV_32F, *d, ksize=3)[t['y'], t['x']] * inside for d in ((1, 0), (0, 1)))
+    c, uv = t['corners'], t['uvs']; e1, e2 = c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]; a, b = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]; d = a[:, 0] * b[:, 1] - b[:, 0] * a[:, 1]; d = np.where(abs(d) < 1e-12, 1e-12, d)[:, None]
+    pu, pv = (e1 * b[:, 1:] - e2 * a[:, 1:]) / d, (e2 * a[:, :1] - e1 * b[:, :1]) / d                  # the steps on the building to one along u and one along v
+    A, B, C = (pu * pu).sum(1), (pu * pv).sum(1), (pv * pv).sum(1); D = np.maximum(A * C - B * B, 1e-12); k = t['k']
+    g = ((gu * C[k] - gv * B[k]) / D[k])[:, None] * pu[k] + ((gv * A[k] - gu * B[k]) / D[k])[:, None] * pv[k]
+    g = np.clip(np.nan_to_num(g), -1e9, 1e9); g /= np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-9) ** .5; seen = 1 - t['n'] ** 2
+    change = np.stack(spread(t, [g[:, i] ** 2 for i in range(3)]) , 1) / np.maximum(np.stack(spread(t, [seen[:, i] for i in range(3)]), 1), 1e-3)
+    change[seen < .3] = np.inf; t['strokes'] = np.array([GRAIN['x'], GRAIN['up'], GRAIN['z']], np.uint8)[change.argmin(1)]; return t['strokes']
 def calm(t, code):                                                        # a lone texel takes the side of its neighbours on the same face
     sheet = np.zeros(t['tri'].shape, np.uint8); sheet[t['y'], t['x']] = code; votes = []
     for c in np.unique(code): votes.append((c, cv2.boxFilter(((sheet == c) & (t['tri'] >= 0)).astype(F), -1, (5, 5))))

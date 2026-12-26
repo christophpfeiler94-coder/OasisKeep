@@ -9,7 +9,7 @@ export function browser({webgpu=false}={}){
     args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-background-timer-throttling',
       ...(webgpu?['--enable-unsafe-webgpu']:[])]});
 }
-export async function testPage(ctx,url,{fast=true,tabs=false,viewport={width:1100,height:780}}={}){
+export async function testPage(ctx,url,{fast=true,tabs=false,viewport={width:1100,height:780},search=''}={}){
   const page=await ctx.newPage(),errors=[];
   page.setDefaultTimeout(20000);
   await page.setViewportSize(viewport);
@@ -36,7 +36,7 @@ export async function testPage(ctx,url,{fast=true,tabs=false,viewport={width:110
     const raf=window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame=f=>f.name==='loop'?0:raf(f);
   });
-  await page.goto(url+'/');
+  await page.goto(url+'/'+search);
   await page.waitForFunction(()=>window.__game?.app?.R,null,{timeout:90000});
   await page.evaluate(async()=>{
     window.app=__game.app;

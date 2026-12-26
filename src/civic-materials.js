@@ -84,11 +84,11 @@ export const civicFull=select(tile.z.greaterThan(civicLayers-civicPbr-.5),float(
 const grain=relief.sample(tile.xy).depth(layer.add(int(civicFull.mul(civicPbr)))).r,metal=select(tile.w.greaterThan(1.5),float(1),float(0));
 export const civicMetal=metal.mul(mix(float(1),smoothstep(.6,.85,grain).oneMinus(),civicFull));
 export const civicRoughness=mix(tile.w.sub(metal.mul(2)),grain,civicFull);
-// The tangent frame follows the tile coordinates, not the shade sheet's. scan: { on, xy } of a scanned surface in place of the layer's relief.
+// The tangent frame follows the tile coordinates, not the shade sheet's. scan: { relief, xy } of a scanned surface in place of the layer's relief.
 export function civicNormal(strength=1,scan=null){
   const n=normalView,p=dFdx(positionView),q=dFdy(positionView),s=dFdx(tile.xy),t=dFdy(tile.xy);
   const a=cross(q,n),b=cross(n,p),U=a.mul(s.x).add(b.mul(t.x)),V=a.mul(s.y).add(b.mul(t.y));
   const k=max(max(dot(U,U),dot(V,V)),1e-20).inverseSqrt(),own=relief.sample(tile.xy).depth(layer).rgb.mul(2).sub(1);
-  const m=scan?mix(own,vec3(scan.xy.sub(.502).mul(2),.85),scan.on):own;
+  const m=scan?mix(own,vec3(scan.xy.sub(.502).mul(2),.85),scan.relief):own;
   return normalize(U.mul(k).mul(m.x.mul(strength)).sub(V.mul(k).mul(m.y.mul(strength))).add(n.mul(m.z)));
 }
