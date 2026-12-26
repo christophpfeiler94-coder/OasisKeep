@@ -116,5 +116,10 @@
   "rock_bed": [0.92, 0, "pbr"],
   "rock_crust": [0.95, 0, "pbr"],
   "rock_cut": [0.92, 0, "pbr"],
-  "quarry_floor": [0.95, 0, "pbr"]
+  "quarry_floor": [0.95, 0, "pbr"],
+  "ironstone": [0.9, 0, "pbr"],
+  "rockback": [0.9, 0, "pbr"],
+  "haematite": [0.6, 0, "pbr"],
+  "minefloor": [0.95, 0, "pbr"],
+  "orefines": [0.9, 0, "pbr"]
 }
