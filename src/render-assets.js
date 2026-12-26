@@ -550,7 +550,7 @@ function queueBuildingLods(type, model) {
     }
     const { index, attributes: a } = model.geo;
     pending++;
-    worker.postMessage({ type, index: index.array, position: a.position.array, normal: a.normal.array, uv: a._stone ? fortPattern(model.geo) : a.uv.array, sway: a._sway?.array, tile: a._tile?.array });
+    worker.postMessage({ type, index: index.array, position: a.position.array, normal: a.normal.array, uv: a._stone ? fortPattern(model.geo) : a.uv.array, sway: a._sway?.array, tile: a._tile?.array, shade: a._stone && a._shelter.array });
   } catch (err) { failed(err); }
 }
 

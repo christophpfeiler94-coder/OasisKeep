@@ -55,7 +55,7 @@ import { tileHash, rlvl, trunkAt } from './core.js';
 import { MAP_W, MAP_H, TERRAIN, PLAYER, BUILDINGS, UNITS, DRUM, SIEGE_SHOT, STORES, TREBUCHET, TOWERS, TREB_MOUNTS, GATES, SIEGE_CREW } from './defs.js';
 import { keepRange, unitRange } from './military.js';
 import {
-  buildingGeometry, unitGeometry, palmGeometry, rockGeometry, wallCoreGeometry, wallArmGeometry, palisadeCoreGeometry, palisadeArmGeometry,
+  buildingGeometry, hasShape, unitGeometry, palmGeometry, rockGeometry, wallCoreGeometry, wallArmGeometry, palisadeCoreGeometry, palisadeArmGeometry,
   BUILDING_H, TOWER_TOP, WALL_TINT, TEAM,
 } from './render-models.js';
 import { YARDS, RISE, shareOf, layOut } from './stores.js';
@@ -1773,8 +1773,9 @@ export function createRenderer(canvas,forceWebGL=false) {
   const ghostMesh = new THREE.Mesh(buildingGeometry('hovel', 0), ghostMat); ghostMesh.visible = false; ghostMesh.renderOrder = 6; scene.add(ghostMesh);
   // g: null | {type, x, y, ok, drag, tiles:[{x,y,ok}]}
   const drape = (inst, i, x, y, k = 1) => { inst.M[i * 16 + 1] = k * (duneH(x + .5, y) - duneH(x - .5, y)); inst.M[i * 16 + 9] = k * (duneH(x, y + .5) - duneH(x, y - .5)); }; // tilt a flat tile onto the sand
+  let ghostWaits = null; // a preview whose model is still loading
   function setGhost(g) {
-    ghostTiles.begin(); ghostBoxes.begin(); ghostMesh.visible = false;
+    ghostWaits = null; ghostTiles.begin(); ghostBoxes.begin(); ghostMesh.visible = false;
     if (g) {
       for (const t of g.tiles) {
         const i = ghostTiles.next(); ghostTiles.put(i, t.x + 0.5, 0.05 + duneH(t.x + 0.5, t.y + 0.5), t.y + 0.5, 0, 1, 1, 1); drape(ghostTiles, i, t.x + 0.5, t.y + 0.5);
@@ -1783,7 +1784,9 @@ export function createRenderer(canvas,forceWebGL=false) {
       }
       if (!g.drag) {
         const d = BUILDINGS[g.type], tp = d.needs === 'onTower' ? getProp('trebuchet') : d.needs === 'onCanal' ? getProp('bridge') : null;
-        ghostMesh.geometry = tp ? tp.geo : buildingGeometry(g.type, PLAYER);
+        const own = !tp && !hasShape(g.type), md = own && getModel(g.type);
+        if (own && !md) { wantModel(g.type); ghostWaits = g; }
+        ghostMesh.geometry = tp ? tp.geo : md ? md.lods?.[2] || md.geo : buildingGeometry(g.type, PLAYER);
         const cb = d.needs === 'onCanal' && stateSeen && stateSeen.buildings.get(stateSeen.map.occ[g.y * MAP_W + g.x]); // a bridge turns to cross the canal under it
         ghostMesh.position.set(g.x + d.w / 2, d.needs === 'onTower' && tp ? towerTop + 0.02 : 0.02, g.y + d.h / 2);
         ghostMesh.rotation.y = cb && cb.type === 'canal' ? (bridgeAcrossX(stateSeen, cb) ? 0 : Math.PI / 2) : (g.rot || 0) * Math.PI / 2; ghostMat.color.set(g.ok ? 0x66ff88 : 0xff5544); ghostMesh.visible = true;
@@ -2237,6 +2240,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       civic.sharpen();
     }
     updateBuildingLods();
+    if (ghostWaits && getModel(ghostWaits.type)) setGhost(ghostWaits);
     for (const rec of bRecs.values()) assembly(rec,state.time);
     const burning=plumes.frame(state,camera,clock,lowQ?'Low':profile,projectedHeight);
     siegeView.frame(state,dt,plumes.active);
