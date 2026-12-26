@@ -944,31 +944,32 @@ Keep: Frame, axle, counterweight box, sling and windlasses all make mechanical s
 
 ### 29. Iron Mine
 
-Excellent colour separation and the cleanest texturing of the set, but the battlement, carpet and palm on top make no sense and rails with a mine tub are out of period.
+Rebuilt from code after the review (`tools/civic/ironmine.py`): a hill of bedded, jointed ironstone with a timbered tunnel, a hand windlass over an air shaft and a sorting yard. The findings below are those of the old model; all but the far mesh went in with the new one.  
+Triangles close / mid / far now: 44,000 / 19,600 / 9,900. Download: 1.97 MB.
 
-Scores: silhouette 9, geometry 7, textures 8, materials 6, authenticity 4, consistency 6, performance 6 (average 6.6).  
+Old model: scores: silhouette 9, geometry 7, textures 8, materials 6, authenticity 4, consistency 6, performance 6 (average 6.6).  
 Triangles close / mid / far: 25,847 / 15,866 / 7,439 → 25,847 / 9,000 / 2,000. Textures on the GPU: 28.0 → 4.2 MB. Download: 4.17 MB.
 
 Keep: Red rock against yellow sand identifies it at 60 px in the far view; Timber portal, dark tunnel and ore cart read at once; Crisp rock strata with little smearing, even on the back.
 
-- **P1 · authenticity · effort M · gain 4.** A tiny crenellated wall with a carpet and a palm sits on the rock: defences about 0.25 tile high, useless and out of scale.  
+- **Done · P1 · authenticity · effort M · gain 4.** A tiny crenellated wall with a carpet and a palm sits on the rock: defences about 0.25 tile high, useless and out of scale.  
   *Fix:* Remove the wall and carpet. Put a hand windlass (two forked posts, 0.35 tile drum, rope, leather bucket) over a ventilation shaft with a small spoil ring: true to pre-modern Iranian mining and qanat shafts.
-- **P1 · authenticity · effort M · gain 3.** Flanged-style cart on two parallel rails with sleepers looks like a 19th century mine. Rail guides are known in European mines only from about the 16th century (check), not in medieval Persia.  
+- **Done · P1 · authenticity · effort M · gain 3.** Flanged-style cart on two parallel rails with sleepers looks like a 19th century mine. Rail guides are known in European mines only from about the 16th century (check), not in medieval Persia.  
   *Fix:* Swap the rails for a worn double plank run without metal and turn the cart into a wooden sledge or a two-wheeled barrow with solid wheels, or use a porter's skid with leather ore baskets. The slide motion can stay.
-- **P2 · readability · effort S · gain 3.** The banner hangs in front of the right post and hides about a third of the tunnel mouth.  
+- **Done · P2 · readability · effort S · gain 3.** The banner hangs in front of the right post and hides about a third of the tunnel mouth.  
   *Fix:* Move it to a pole on the left of the forecourt or halve its width; give the opening back its dark shape.
-- **P2 · consistency · effort S · gain 3.** The rich orange-red rock has no match in the grey-brown ore field around it.  
+- **Done · P2 · consistency · effort S · gain 3.** The rich orange-red rock has no match in the grey-brown ore field around it.  
   *Fix:* Tint the ore deposit terrain and its scattered stones towards the same haematite red in a 1.5 tile radius, and take about 15 percent saturation off the mound.
-- **P2 · geometry · effort M · gain 3.** The mound rises straight from the paving at the back and right, so it looks like rock standing on a tray.  
+- **Done · P2 · geometry · effort M · gain 3.** The mound rises straight from the paving at the back and right, so it looks like rock standing on a tray.  
   *Fix:* Remove the kerb at the sides and back; run scree and two red ledges 0.1 tile beyond the footprint edge and blend the lowest 0.08 tile with sand by vertex alpha.
-- **P2 · materials · effort M · gain 3.** The whole mine uses one limestone finish, so the same dark pits cover red rock, pit timber and the banner, and the ore has no metallic glint.  
+- **Done · P2 · materials · effort M · gain 3.** The whole mine uses one limestone finish, so the same dark pits cover red rock, pit timber and the banner, and the ore has no metallic glint.  
   *Fix:* Use the per-vertex finish ID: rock on the mound, oak on timber, linen on cloth, and on the ore a rock finish with roughness about 0.45.
-- **P2 · materials · effort S · gain 2.** The palm's fronds are thick yellow-olive slabs that look moulded in plastic.  
+- **Done · P2 · materials · effort S · gain 2.** The palm's fronds are thick yellow-olive slabs that look moulded in plastic.  
   *Fix:* If any plant remains, use the game's own palm frond cards and greens; better a dry camel-thorn shrub.
 - **P2 · performance · effort M · gain 2.** Far LOD is too heavy: 7,439 triangles below 125-155 px, about 1.7 per covered pixel at 100 px (estimate). Mid holds 15,866.  
   *Fix:* Bake a far proxy offline: 2,500 triangles and one 512 px chart with colour and shade from the close model, in the shared far atlas.  
   *Code:* src/building-worker.js:12
-- **P3 · animation · effort M · gain 3.** Only the cart moves; the tunnel is a black hole at night.  
+- **Done · P3 · animation · effort M · gain 3.** Only the cart moves; the tunnel is a black hole at night.  
   *Fix:* Add a flickering oil lamp 0.3 tile inside with a light cone on the rock, and a turning windlass on top while staffed.
 
 ### 30. Hovel

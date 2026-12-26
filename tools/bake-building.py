@@ -53,6 +53,8 @@ if SMOOTH:                                                             # worked 
     _, at_ = np.unique(np.round(co[vi] * 400).astype(np.int32), axis=0, return_inverse=True); at_ = at_.ravel(); order = np.argsort(at_, kind='stable'); cut = np.flatnonzero(np.diff(at_[order])) + 1; lim = math.cos(math.radians(SMOOTH))
     for g in np.split(order, cut):
         if len(g) > 1: a = fn[fi[g]]; N_[g] = ((a @ a.T > lim) * w_[g]) @ a
+    if 'facing' in me.attributes:                                     # shapes that know their own roundness bring it (MB.facing in citadel/build.py)
+        a = np.empty(n_ * 3, np.float32); me.attributes['facing'].data.foreach_get('vector', a); a = a.reshape(-1, 3); k_ = (a ** 2).sum(1) > .5; N_[k_] = a[k_]; me.attributes.remove(me.attributes['facing'])
     N_ /= np.maximum(1e-9, np.linalg.norm(N_, axis=1))[:, None]; bad = ~(np.linalg.norm(N_, axis=1) > .5); N_[bad] = fn[fi[bad]]; me.attributes.new('round', 'FLOAT_VECTOR', 'CORNER').data.foreach_set('vector', N_.ravel()); log('smooth')
 if SMOOTH and os.environ.get('LEAFY') == '1':                           # away from the middle of the leaves around it, which lies inside the crown
     from mathutils.kdtree import KDTree
@@ -168,6 +170,7 @@ if TILED:
                 for dx in range(-3, 4):
                     q = lambda a: np.roll(a, (dy, dx), (0, 1)); w = np.exp(-((q(pos) - pos) ** 2).sum(-1) * 18) * np.clip((q(nrm) * nrm).sum(-1), 0, 1) ** 4; s_ += q(g) * w; w_ += w
             g = np.where(void == 0, s_ / w_, 0).ravel()[near].reshape(RES, RES); g = np.clip(g / float(os.environ.get('GLOWMAX', 1.2)), 0, 1) ** .5
+            if veg: g[:RES // 16] = 0                              # no fire shines on the plants' own strip
             out = np.dstack([out, (g * 255).astype(np.uint8)])
         f = out
     n = len(me.loops); tile, ao_, lay = (np.empty(2 * n, np.float32) for _ in range(3)); me.uv_layers['UVMap'].data.foreach_get('uv', tile); me.uv_layers['atlas'].data.foreach_get('uv', ao_); lay = lay.reshape(-1, 2)
