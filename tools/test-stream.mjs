@@ -183,7 +183,7 @@ try{
       });
     });
     const final=await stats();
-    assert.equal(final.buildings,49);
+    assert.equal(final.buildings,50);
     console.log('Complete set and one dynastic landmark',final);
     const farm=await page.evaluate(()=>{
       const m=A.getModel('goatfarm');

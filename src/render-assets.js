@@ -20,6 +20,7 @@ import { rigRider } from './rider-rig.js';
 import { bodyMotion, fitWalk, GAITS, groundTravel, hoofPath, solveLeg, strideFor, UNIT_SCALE } from './gait.js';
 import { bridgeKeys } from './inbetween.js';
 import { UNITS } from './defs.js';
+import { keepModel } from './dimensions.js';
 import { LANDMARKS } from './civilizations.js';
 import { stoneLayers } from './landmarks.js';
 import { plantMaterial } from './render-light.js';
@@ -28,7 +29,7 @@ import { loadLanterns } from './lanterns.js';
 import { repairAtlas } from './repair-uv.js';
 import { setCivicTranscoder, civicPreview, civicDetail } from './civic-materials.js';
 import { setFortTranscoder, fortPreview, fortDetail, fortPattern, splitPieces } from './fort-stone.js';
-import { setMarbleTranscoder, marblePreview, marbleDetail, poolFloor, shared } from './ark-marble.js';
+import { setMarbleTranscoder, SETS, shared } from './ark-marble.js';
 import { basinParts } from './render-basin.js';
 import { loadArms, loadStores } from './arms.js';
 import { buildingColor, dressBuilding, masonryMaterial } from './building-detail.js';
@@ -113,8 +114,11 @@ const SPECS = {
   // fit 7.13 over the model's 82.9 m depth = 0.086 tiles a metre: the walled square spans ~5.9 of the 7x7 plot, the
   // walls stand ~2.7 tiles high, and the stair foot ends short of the campfire, which moves out when the keep is
   // upgraded (research.js moveCampfireForArk)
-  arkkeep:   { file: 'citadel', unit: .1, marble: true, origin: true, normals: true, deck: 22, walk: 27.2, step: 3.9, gate: 13, standard: [30.2, 22, 30.2], lamps: [[-6.5, 39.4], [6.5, 39.4]],
+  arkkeep:   { file: 'citadel', unit: .1, marble: 'ark', origin: true, normals: true, deck: 22, walk: 27.2, step: 3.9, gate: 13, standard: [30.2, 22, 30.2], lamps: [[-6.5, 39.4], [6.5, 39.4]],
     pools: [-8.35, 8.35].map(x => ({ x, z: 1.3, y: 14.52, w: 3.5, d: 6.4, depth: 1.2, bowl: { y: 15.56, r: .7 }, jets: 5, reach: 1.15 })) }, // on the 7x7 plot it takes when upgraded; built by tools/ark/
+  // The keep's second level, tools/kurgan/. posts: where its garrison stands on the deck, x, z and the way each man faces; standard is the crown of a rear tower.
+  keep2:     { file: 'keep2', unit: .1, marble: 'honey', normals: true, origin: true, deck: 18, standard: [20.5, 23.9, -20.5], cloth: CLOTH.keep2,
+    posts: [...[8.6, -8.6, 12.8, -12.8].map(x => [x, 17.6, Math.PI / 2]), ...[13.5, 9, 4.5, 0, -4.5, -9].flatMap(z => [[17.6, z, 0], [-17.6, z, Math.PI]]), ...[0, 5, -5, 10, -10].map(x => [x, -17.4, -Math.PI / 2])] },
   observatory: { file: 'observatory', fit: 3.92 }, // Original fallback for the purpose-built observatory
   kalyan:    { file: 'kalyan',    fit: 5.88, cloth: CLOTH.kalyan }, // Kalyan Minaret, Bukhara (Tripo)
   madrasa:   { file: 'madrasa',   fit: 7.84 }, // Mir-i-Arab Madrasa, Bukhara (Tripo)
@@ -476,7 +480,7 @@ async function prepare(type, gltf) {
   const fort = !!geo.attributes._stone; // masonry: brings its own normals and shade
   geo.scale(sx, sy, sz); geo.computeBoundingBox(); if (!fort && !spec.normals) geo.computeVertexNormals(); // normals: true keeps the rounded ones of the model (SMOOTH in tools/bake-building.py)
   const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); if (['armoury', 'tannery', 'barracks'].includes(type)) loadArms(goods => { arms = goods; }); if (type === 'stockpile' || type === 'granary') loadStores(goods => { stores = goods; }); }
-  if (spec.marble) { await marblePreview(); marbleDetail(); }
+  if (spec.marble) { await SETS[spec.marble].preview(); SETS[spec.marble].detail(); }
   if (fort) { await fortPreview(); fortDetail(); }
   else repairAtlas(type, geo, sx * mesh.matrixWorld.getMaxScaleOnAxis());
   const parts = [];
@@ -502,7 +506,7 @@ async function prepare(type, gltf) {
     base.userData.building = type;
     base.userData.tiled = tiled;
     base.userData.fort = fort;
-    base.userData.marble = !!spec.marble;
+    base.userData.marble = spec.marble;
     base.userData.cloth = !!geo.attributes._sway;
     refreshNodes(base);
   }
@@ -515,7 +519,7 @@ async function prepare(type, gltf) {
   if (spec.pool) parts.push(...courtyardPool(spec.pool, sx, WIND));
   if(type==='observatory')parts.push(...await fitObservatory(geo,fromBase64,WIND));
   if (spec.pools) { // the citadel's court: basins as in render-basin.js, their floor of its own marble, one's own and a rival's
-    const [own, rival] = [false, true].map(red => basinParts(spec.pools.map(b => ({ ...b, floor: poolFloor(b.w * sx, b.d * sz, red) })), sx, WIND));
+    const [own, rival] = [false, true].map(red => basinParts(spec.pools.map(b => ({ ...b, floor: SETS.ark.poolFloor(b.w * sx, b.d * sz, red) })), sx, WIND));
     own.forEach((p, i) => { p.pivot.y -= minY * sy; p.mat[1] = rival[i].mat[0]; parts.push(p); });
   }
   const height = geo.boundingBox.max.y;
@@ -528,7 +532,7 @@ async function prepare(type, gltf) {
   const model = models[type] = { geo, mat: [base, enemy], height, platform: spec.deck ? (spec.deck - minY) * sy : spec.platform ? height * spec.platform : 0, walk: spec.walk ? spec.walk * sx : 0,
     standard: spec.standard ? [(spec.standard[0] - ctr.x) * sx, (spec.standard[1] - minY) * sy, (spec.standard[2] - ctr.z) * sz] : null,
     lamps: spec.lamps ? spec.lamps.map(([x, z]) => [(x - ctr.x) * sx, (z - ctr.z) * sz]) : null,
-    posts: spec.walk ? wallPosts(spec.walk, spec.gate || 0, spec.step).map(([x, z, d]) => [(x - ctr.x) * sx, (z - ctr.z) * sz, d]) : null,
+    posts: spec.posts || spec.walk ? (spec.posts || wallPosts(spec.walk, spec.gate || 0, spec.step)).map(([x, z, d]) => [(x - ctr.x) * sx, (z - ctr.z) * sz, d]) : null,
     parts, smoke, extent: Math.max(extent.x, extent.y, extent.z), floor: spec.floor, kerb: spec.kerb, kit };
   if (geo.index && geo.index.count > 24000 && geo.attributes.uv) queueBuildingLods(type, model);
 }
@@ -1256,7 +1260,7 @@ export function wantUnit(kind) {
 // A still capture must not freeze a placeholder into a 4K photograph.
 export async function finishBuildings(records,includeEngines=true){
   const kinds=new Set();
-  for(const {b} of records.values())kinds.add(b.type==='keep'&&b.ark?'arkkeep':b.type);
+  for(const {b} of records.values())kinds.add(b.type==='keep'?keepModel(b):b.type);
   const sites=[];
   for(const type of kinds)sites.push(wantModel(type));
   await Promise.all([...sites,stream.idle(),secondWave]);
@@ -1266,7 +1270,7 @@ export async function finishBuildings(records,includeEngines=true){
   if(props.palm?.refine)detail.push(props.palm.refine());
   if([...kinds].some(type=>models[type]?.geo?.attributes._tile))detail.push(civicDetail());
   if([...kinds].some(type=>models[type]?.geo?.attributes._stone))detail.push(fortDetail());
-  if([...kinds].some(type=>SPECS[type]?.marble))detail.push(marbleDetail());
+  for(const type of kinds)if(SPECS[type]?.marble)detail.push(SETS[SPECS[type].marble].detail());
   for(const type of kinds)for(const sp of models[type]?.parts||[]){
     if(sp.ready)detail.push(sp.ready);
     if(sp.refine)detail.push(sp.refine());

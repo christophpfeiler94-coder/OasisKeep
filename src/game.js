@@ -15,7 +15,7 @@ import { stepRealm, scheduledWeather } from './realm.js';
 export function newGame(seed, difficulty = DEFAULT_DIFFICULTY, opts = {}) {
   const diffs = Array.isArray(difficulty) ? difficulty : [difficulty];
   const s = createGame(seed, { map: opts.map, chart: opts.chart, houses:opts.houses, lords: opts.humans ? opts.humans.length + diffs.length : diffs.length + 1, teams: opts.teams, humans: opts.humans, me: opts.me, dunes: opts.dunes });
-  s.roster = 7; // rival lords train Immortals and war drummers too (1), crossbowmen (2), and study goods wagons (3); attack and armour types (4, warfare.js), pack camels and rally flags on buildings (5), workers who mind what lies in which store (6), and soldiers' upgrades at the blacksmith, engines' at the siege workshop, and stockpiles that can be joined (7): absent or lower in battles saved or recorded before these existed, which play on as they were
+  s.roster = 8; // rival lords train Immortals and war drummers too (1), crossbowmen (2), and study goods wagons (3); attack and armour types (4, warfare.js), pack camels and rally flags on buildings (5), workers who mind what lies in which store (6), and soldiers' upgrades at the blacksmith, engines' at the siege workshop, and stockpiles that can be joined (7), a second keep on 5x5 tiles (8): absent or lower in battles saved or recorded before these existed, which play on as they were
   s.diff = diffs[0]; s.lordNames = opts.names || null;
   s.opts = opts.rules ? { ...opts.rules } : null; // skirmish rules: { wonder: monument victory, desert: storms, locusts, rain }
   if(opts.mod&&!s.humans)s.mod=readRules(opts.mod);

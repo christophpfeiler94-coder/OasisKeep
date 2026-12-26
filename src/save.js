@@ -6,6 +6,7 @@ import { validQueue } from './waypoints.js';
 import { validDunes } from './dunes.js';
 import { settleDunes } from './core.js';
 import { keepStores } from './stores.js';
+import { roomy, openKeeps } from './keep-plot.js';
 import { logOrder } from './journal.js';
 // The state is plain data (objects, arrays, Maps, Sets and typed arrays), so it is encoded generically: an object
 // met twice (state.ai is also state.ais[1]) is written once and referenced, typed arrays go as base64, and the whole
@@ -215,6 +216,7 @@ async function unpack(data, meta) {
   state.events = [];
   // A battle from before the dunes: the wind raises them now, round every building that stands. The journal notes when.
   if(!state.map.dune&&!state.over){logOrder(state,0,['dunes']);settleDunes(state);}
+  if(!roomy(state)&&!state.over){logOrder(state,0,['keeps']);openKeeps(state);} // from before the second keep had a plot of its own
   keepStores(state); // a battle from before every store had its own goods: they are laid out now
   // Preserve navVersion. A synthetic change here makes troops retry blocked
   // routes, changing outcomes after a load. Renderer.reset invalidates caches.

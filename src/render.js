@@ -59,6 +59,7 @@ import {
   BUILDING_H, TOWER_TOP, WALL_TINT, TEAM,
 } from './render-models.js';
 import { YARDS, RISE, shareOf, layOut } from './stores.js';
+import { keepModel } from './dimensions.js';
 import { yardKey, yardBeds } from './yard-model.js';
 import { createPitch } from './pitch-pool.js';
 import { reloadOf } from './warfare.js';
@@ -571,8 +572,13 @@ export function createRenderer(canvas,forceWebGL=false) {
     const wt = getModel('watchtower'); if (wt) watchTop = wt.platform;
     const bs = getModel('bastion'); if (bs) bastionTop = bs.platform;
     const kp = getModel('keep'); if (kp) keepTop = kp.platform;
+    const k2 = getModel('keep2'); if (k2) BUILDING_H.keep2 = k2.height;
     const ak = getModel('arkkeep'); if (ak) { arkTop = ak.platform; arkH = ak.height; arkPosts = ak.posts || null; arkFlag = ak.standard || null; setArkLamps(ak.lamps || null); }
   };
+  const tallOf = b => b.ark && arkH ? arkH : BUILDING_H[b.type === 'keep' ? keepModel(b) : b.type] || 1.2;
+  const raised = b => !b.ark && keepModel(b) === 'keep2' && getModel('keep2'); // the second level's model, once it is there
+  const deckOf = b => b.ark ? arkTop : raised(b)?.platform ?? keepTop;
+  const postsOf = b => b.ark ? arkPosts : raised(b)?.posts;
   // second-wave building models: syncBuildings swaps each gray box for its model on the next frame (rec.real)
   const machines=enginePool(scene,Inst);
   const setupUnits = () => { // Tripo characters: one instanced mesh per pose frame and owner, for every kind that has arrived
@@ -922,7 +928,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     let dirty = false;
     for (const b of state.buildings.values()) {
       const yard = b.cells > 1 && getYard(yardKey(b));
-      const requested = b.type === 'keep' && b.ark ? 'arkkeep' : yard ? yardKey(b) : b.type;
+      const requested = b.type === 'keep' ? keepModel(b) : yard ? yardKey(b) : b.type;
       if(!LINEAR[b.type]&&!getModel(requested)){
         const view=eye||cam;
         const x=b.x+b.w*.5-view.x,y=b.y+b.h*.5-view.y;
@@ -930,7 +936,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         if(requested==='arkkeep')wantUnit('immortal');
         if(requested==='barracks'&&b.owner===PLAYER){wantUnit('drummer');wantUnit('crossbowman');}
       }
-      const mk = requested==='arkkeep'&&!getModel(requested)?'keep':requested;
+      const mk = b.type==='keep'&&!getModel(requested)?'keep':requested;
       const old = bRecs.get(b.id);
       const damage = RAMPART(b) ? breachStage(b) : 0;
       if (old && old.damage !== damage) {
@@ -1381,7 +1387,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (b.type === 'tower') return towerTop;
     if (b.type === 'watchtower') return watchTop;
     if (b.type === 'bastion') return bastionTop;
-    if (b.type === 'keep') return b.ark ? arkTop : keepTop;
+    if (b.type === 'keep') return deckOf(b);
     if (b.type === 'wall') return mWalls && thickWall(state, b) ? WALK_Y + 0.01 : mWalls ? 1.04 : 1.2;
     if (b.type === 'canal' && b.bridge) return bridgeHAt(x, y);
     if (b.type === 'stairs') { // ramp: height grows toward the wall the steps face
@@ -1392,7 +1398,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   }
   function unitH(state, u) { const h = unitH0(state, u); return Math.abs(h) > 0.001 ? h : duneH(u.x, u.y); } // on the ground: over any dune
   function unitH0(state, u) { // military marks garrisoned units with u.tw = tower id
-    if (u.tw) { const b = state.buildings.get(u.tw); if (b) return b.type === 'watchtower' ? watchTop : b.type === 'bastion' ? bastionTop : b.type === 'keep' ? (b.ark ? arkTop : keepTop) : towerTop; }
+    if (u.tw) { const b = state.buildings.get(u.tw); if (b) return b.type === 'watchtower' ? watchTop : b.type === 'bastion' ? bastionTop : b.type === 'keep' ? deckOf(b) : towerTop; }
     if (u.kind === 'peasant') { if (u.floorH) return u.floorH; const b = state.buildings.get(state.map.occ[(u.y | 0) * MAP_W + (u.x | 0)]); return b?.type === 'road' ? .026 : b?.type === 'pitch' ? wadeH(state, u.x, u.y) : b && !(b.type === 'canal' && b.bridge) ? 0 : bridgeHAt(u.x, u.y); } // a workshop floor or jetty, or a bridge and its ramps
     return UNITS[u.kind] && UNITS[u.kind].siege ? 0 : standH(state, u.x, u.y);
   }
@@ -1491,20 +1497,20 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     fallen.length = count;
   }
-  // unit id -> [x, z, dir] for every man garrisoning an Ark Citadel, filling SPECS.arkkeep's posts in id order
-  const _arkMen = new Map(), _arkPostOf = new Map();
+  // unit id -> [x, z, dir] for every man garrisoning a keep of the second level or an Ark Citadel, filling the posts of its model (SPECS) in id order
+  const _keepMen = new Map(), _postOf = new Map();
   function wallPosts(state) {
-    _arkPostOf.clear(); _arkMen.clear();
-    for (const u of state.units.values()) { if (!u.tw) continue; const b = state.buildings.get(u.tw); if (b && b.type === 'keep' && b.ark) { let l = _arkMen.get(b); if (!l) _arkMen.set(b, l = []); l.push(u.id); } }
-    for (const [b, ids] of _arkMen) {
+    _postOf.clear(); _keepMen.clear();
+    for (const u of state.units.values()) { if (!u.tw) continue; const b = state.buildings.get(u.tw); if (b && b.type === 'keep' && postsOf(b)) { let l = _keepMen.get(b); if (!l) _keepMen.set(b, l = []); l.push(u.id); } }
+    for (const [b, ids] of _keepMen) {
       ids.sort((p, q) => p - q);
-      const a = (b.rot || 0) * Math.PI / 2, c = Math.cos(a), v = Math.sin(a), cx = b.x + b.w / 2, cz = b.y + b.h / 2, n = arkPosts.length;
+      const a = (b.rot || 0) * Math.PI / 2, c = Math.cos(a), v = Math.sin(a), cx = b.x + b.w / 2, cz = b.y + b.h / 2, posts = postsOf(b), n = posts.length;
       ids.forEach((id, i) => {
-        const [u, z0, d] = arkPosts[i % n], k = 1 - 0.06 * Math.floor(i / n); // a second rank a step further in
-        _arkPostOf.set(id, [cx + (u * c + z0 * v) * k, cz + (z0 * c - u * v) * k, d - a]);
+        const [u, z0, d] = posts[i % n], k = 1 - 0.06 * Math.floor(i / n); // a second rank a step further in
+        _postOf.set(id, [cx + (u * c + z0 * v) * k, cz + (z0 * c - u * v) * k, d - a]);
       });
     }
-    return _arkPostOf;
+    return _postOf;
   }
   function syncUnits(state, dt, fraction, animationTime) {
     vegetation.begin(cam,animationTime,lowQ||profile==='Low');
@@ -1513,9 +1519,9 @@ export function createRenderer(canvas,forceWebGL=false) {
     eachUnitInst(_uBegin); poses.begin(); ranks.begin();wagons.begin();regalia.begin();
     carry.begin(); for (const k in carryP) carryP[k].begin(); rings.begin(); bars.begin(); discs.begin(); shadowBlobs.begin(); frameNo++;
     life.begin(state,animationTime,clock,camera,bRecs,atmosphere.hour.day,lowQ,lodScale);
-    // the Ark Citadel's garrison: each man at a post along the wall-walk (in order of joining: the front walls first),
+    // the garrison of an upper keep: each man at a post along the wall-walk (in order of joining: the front walls first),
     // facing out over the parapet unless he is shooting
-    const postOf = arkPosts && wallPosts(state);
+    const postOf = wallPosts(state);
     for (const u of state.units.values()) {
       let r = uRecs.get(u.id);
       if (!r) { r = { x: u.x, y: u.y, h: unitH(state, u), phase: (u.id * 0.618) % 1 * 6.283, stamp: 0 }; uRecs.set(u.id, r); }
@@ -1718,7 +1724,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     earshot.end(); drawFallen(state);
     if (uRecs.size !== state.units.size) for (const [id, r] of uRecs) if (r.stamp !== frameNo) uRecs.delete(id);
     for (const b of state.buildings.values()) {
-      if (b.hp < b.maxHp || b.id === selBuilding) putBar(b.x + b.w / 2, (b.ark && arkH ? arkH : BUILDING_H[b.type] || 1.2) + (b.type === 'wall' ? 1.03 : .35), b.y + b.h / 2, 0.5 + b.w * 0.3, Math.max(0, b.hp / b.maxHp), b.owner === PLAYER);
+      if (b.hp < b.maxHp || b.id === selBuilding) putBar(b.x + b.w / 2, tallOf(b) + (b.type === 'wall' ? 1.03 : .35), b.y + b.h / 2, 0.5 + b.w * 0.3, Math.max(0, b.hp / b.maxHp), b.owner === PLAYER);
     }
     // idle people gather around the campfire (Stronghold style): drawn from the idle pool, facing the fire
     const cf = state.campfire;
@@ -1930,7 +1936,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const shown = { state: null, fx: FX, unit: id => shown.state.units.get(id), building: id => shown.state.buildings.get(id), ground: (x, y) => duneH(x, y),
     at: (x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? shown.state.buildings.get(shown.state.map.occ[(y | 0) * MAP_W + (x | 0)]) : null,
     height: (x, y) => standH(shown.state, x, y) || duneH(x, y), foot: u => unitH(shown.state, u), surface: (x, y) => surface(shown.state, x, y, weatherFx()),
-    top: b => b.ark && arkH ? arkH : BUILDING_H[b.type] || 1.2, colour: r => RES_COLOR[r] || 0xffffff, burning: id => !!bRecs.get(id)?.b.fire };
+    top: tallOf, colour: r => RES_COLOR[r] || 0xffffff, burning: id => !!bRecs.get(id)?.b.fire };
   function handleEvents(state) {
     const evs = state.events; shown.state = state;
     for (let k = 0; k < evs.length; k++) {
@@ -2010,7 +2016,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const x = Math.floor(o.x + d.x * t), z = Math.floor(o.z + d.z * t), y = o.y + d.y * t;
       if (x < 0 || z < 0 || x >= MAP_W || z >= MAP_H) continue;
       const id = state.map.occ[z * MAP_W + x]; if (!id) continue;
-      const b = state.buildings.get(id); if (b && y <= (b.ark && arkH ? arkH : BUILDING_H[b.type] || 1.2)) return b;
+      const b = state.buildings.get(id); if (b && y <= tallOf(b)) return b;
     }
     return null;
   }
@@ -2246,7 +2252,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     const burning=plumes.frame(state,camera,clock,lowQ?'Low':profile,projectedHeight);
     siegeView.frame(state,dt,plumes.active);
     atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ,profile,sun,burning);
-    banners.frame(state,dt,cam,lowQ||profile==='Low',keepTop,arkTop,arkFlag);
+    banners.frame(state,dt,cam,lowQ||profile==='Low',deckOf,k=>k.ark?arkFlag:raised(k)?.standard);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
     machines.begin(camera,detailMode==='max'?Infinity:projectedHeight*quality.lod,
       detailMode!=='max'&&(lowQ||profile==='Low'));

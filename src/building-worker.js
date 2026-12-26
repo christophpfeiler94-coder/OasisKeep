@@ -7,9 +7,9 @@ import { MeshoptSimplifier as S } from 'https://cdn.jsdelivr.net/npm/meshoptimiz
 // smaller than the error dropped. Their far level keeps a little more, so that lattices and glowing bars survive. The woodcutter's thatch is cut leaf by leaf and may lose more. Only the points where two materials meet stay apart, else one would be drawn with the other's picture.
 // The numbers: how far (as a share of the building's size) the middle and the far level may stray, and the share of triangles the far one
 // aims for. A rough hill forgives more than a lattice does.
-const LOOSE = new Map([['fletcher', [.003, .0045, .27]], ['blacksmith', [.003, .0045, .27]], ['woodcutter', [.003, .01, .21]], ['quarry', [.003, .0045, .27]], ['ironmine', [.0045, .012, .20]], ['arkkeep', [.003, .0045, .27]]]);
+const LOOSE = new Map([['fletcher', [.003, .0045, .27]], ['blacksmith', [.003, .0045, .27]], ['woodcutter', [.003, .01, .21]], ['quarry', [.003, .0045, .27]], ['ironmine', [.0045, .012, .20]], ['keep2', [.003, .0045, .27]], ['arkkeep', [.003, .0045, .27]]]);
 // Models with much more detail close up than others of their size: from afar they need not cost more than those.
-const FINE = { arkkeep: .6 };
+const FINE = { arkkeep: .6, keep2: .6 };
 function keepMaterialsApart(position, tile, lock) {
   const first = new Map(), key = i => [0, 1, 2].map(k => Math.round(position[3 * i + k] * 4000)).join();
   const borders = new Set();

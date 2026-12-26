@@ -1,10 +1,11 @@
 import { readySite } from './civilizations.js';
 import { societyOf, stageOf } from './town.js';
+import { keepPlot, takePlot } from './keep-plot.js';
 // Research (Warcraft 3 style) and the Ark Citadel keep upgrade.
 // state.research[owner][key] = level reached; a building that studies carries b.res = { k, t, T, cost }.
 // Effects are read where they apply: military.js (damage, armour, range), economy.js (work speed), core.js (masonry).
-import { PLAYER, BUILDINGS, RESEARCH, ARK_KEEP, TERRAIN, MONUMENTS } from './defs.js';
-import { pushMsg, rlvl, emit, idx, inBounds, evictUnits } from './core.js';
+import { PLAYER, BUILDINGS, RESEARCH, ARK_KEEP, MONUMENTS } from './defs.js';
+import { pushMsg, rlvl, emit } from './core.js';
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV'];
 export const roman = (n) => ROMAN[n] || String(n);
@@ -71,67 +72,23 @@ export function stepResearch(state, dt) {
 }
 
 // ---------- the Ark Citadel: an upgrade of the lord's keep ----------
-// the Ark's plot: a clear ARK_KEEP.size square that takes in the keep, as centred on it as the ground allows
-// (no other building, water, rock or the campfire). Returns { x, y } or { blockers: [types] } for the nearest try.
-export function arkPlot(state, k) {
-  const N = ARK_KEEP.size, cf = k.owner === PLAYER ? state.campfire : null, tries = [];
-  for (let oy = -(N - k.h); oy <= 0; oy++) for (let ox = -(N - k.w); ox <= 0; ox++) tries.push([ox, oy, Math.abs(ox + (N - k.w) / 2) + Math.abs(oy + (N - k.h) / 2)]);
-  tries.sort((a, b) => a[2] - b[2]);
-  let first = null;
-  for (const [ox, oy] of tries) {
-    const x0 = k.x + ox, y0 = k.y + oy, block = new Set(); let bad = false;
-    for (let y = y0; y < y0 + N && !bad; y++) for (let x = x0; x < x0 + N; x++) {
-      if (!inBounds(x, y)) { bad = true; break; }
-      const i = idx(x, y), t = state.map.terrain[i], id = state.map.occ[i];
-      if (t === TERRAIN.WATER || t === TERRAIN.ROCK) bad = true;
-      if (cf && x === cf.x && y === cf.y) bad = true;
-      if (id && id !== k.id) { const b = state.buildings.get(id); block.add(b ? (BUILDINGS[b.type] || {}).label || b.type : 'building'); }
-    }
-    if (bad) continue;
-    if (!block.size) return { x: x0, y: y0 };
-    if (!first) first = [...block];
-  }
-  return { blockers: first || [] };
-}
 export function arkInfo(state, owner = PLAYER) {
   const k = keepOf(state, owner), cost = BUILDINGS.ark.cost;
   if (!k) return { ok: false, reason: 'No keep' };
-  if (k.development) return { ok: false, reason: 'Wait for the keep upgrade to finish.', cost };
+  if (k.development && !k.development.widen) return { ok: false, reason: 'Wait for the keep upgrade to finish.', cost };
   if (k.ark) return { ok: false, done: true, reason: 'Already the Ark Citadel' };
   if (owner === PLAYER && state.allow && !state.allow.has('ark')) return { ok: false, reason: 'Not yet available in this battle', cost };
-  const plot = arkPlot(state, k);
+  const plot = keepPlot(state, k, ARK_KEEP.size);
   if (plot.blockers) return { ok: false, cost, reason: plot.blockers.length ? `The Ark needs a clear ${ARK_KEEP.size}x${ARK_KEEP.size} plot around the keep. In the way: ${plot.blockers.slice(0, 3).join(', ')}` : `No room for a ${ARK_KEEP.size}x${ARK_KEEP.size} citadel around this keep` };
   if (owner === PLAYER && !has(state.res, cost)) return { ok: false, reason: 'Not enough resources', cost };
   return { ok: true, cost, plot };
-}
-// Once the keep is the Ark Citadel its entrance stair comes down where the campfire stood (two tiles in front of the
-// old keep): the fire moves out to the first clear tile in front of the citadel's plot, centred on the stair, so the
-// people gathering there stand at the foot of the stair instead of on it. The fire object is moved in place, so
-// state.fires (online games) follows it.
-export function moveCampfireForArk(state, k) {
-  const cf = k.owner === PLAYER ? state.campfire : null; if (!cf) return;
-  const wx = k.x + Math.floor(k.w / 2), wy = k.y + k.h + 2; // ~1.8 tiles past the stair foot: room for the ring of people
-  for (let r = 0; r <= 4; r++) for (let dy = 0; dy <= r; dy++) for (const dx of r ? [0, ...Array.from({ length: r }, (_, i) => [i + 1, -(i + 1)]).flat()] : [0]) {
-    if (Math.max(Math.abs(dx), dy) !== r) continue;
-    const x = wx + dx, y = wy + dy; if (!inBounds(x, y)) continue;
-    const i = idx(x, y), t = state.map.terrain[i];
-    if (state.map.occ[i] || t === TERRAIN.WATER || t === TERRAIN.ROCK) continue;
-    cf.x = x; cf.y = y; return;
-  }
 }
 export function upgradeKeep(state, owner = PLAYER) {
   const i = arkInfo(state, owner); if (!i.ok) return i;
   const k = keepOf(state, owner);
   if (owner === PLAYER) for (const r in i.cost) state.res[r] -= i.cost[r];
   k.ark = true; k.maxHp += ARK_KEEP.hp; k.hp += ARK_KEEP.hp;
-  // the citadel takes its whole plot: the keep's footprint grows to the 7x7 square
-  const N = ARK_KEEP.size; k.x = i.plot.x; k.y = i.plot.y; k.w = N; k.h = N;
-  for (let y = k.y; y < k.y + N; y++) for (let x = k.x; x < k.x + N; x++) {
-    const t = idx(x, y); state.map.occ[t] = k.id;
-    if (state.map.terrain[t] === TERRAIN.PALM) { state.map.terrain[t] = TERRAIN.SAND; state.map.trees[t] = 0; state.mapVersion++; }
-  }
-  moveCampfireForArk(state, k);
-  state.navVersion++; evictUnits(state, k);
+  takePlot(state, k, i.plot, ARK_KEEP.size); // its whole 7x7 square
   if (owner === PLAYER) pushMsg(state, 'Your keep rises as the Ark Citadel. Its bowmen now cover 9 tiles.', 'good');
   emit(state, { type: 'upgrade', id: k.id, what: 'ark', owner });
   return { ok: true };

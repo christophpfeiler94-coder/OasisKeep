@@ -1,7 +1,7 @@
 // The ear follows the focus of the map camera. A listener at the real
 // camera would be dozens of tiles up and couldn't hear the town below.
 import { sandHeight } from './elevation.js';
-import { BUILDING_H } from './dimensions.js';
+import { BUILDING_H, keepModel } from './dimensions.js';
 import { TERRAIN, MAP_W as W, MAP_H as H, GATES } from './defs.js';
 import { snowAt } from './snow.js';
 import { moisture } from './fxprefs.js';
@@ -25,7 +25,7 @@ export function surface(s,x,y,weather=true){
 
 function roof(b){
   if(!b||open[b.type])return 0;
-  return BUILDING_H[b.ark?'ark':b.type]||1.2;
+  return BUILDING_H[b.ark?'ark':b.type==='keep'?keepModel(b):b.type]||1.2;
 }
 export function obstruction(s,c,x,y,h=.44){
   const dx=x-c.x,dy=y-c.y,n=Math.min(128,Math.ceil(Math.hypot(dx,dy)*2.5));
