@@ -1,8 +1,9 @@
 # The keep's second level
 
 A kurgan, the walled house of a lord of Khiva: battered walls between four round towers, a tall gate with a cedar balcony over its
-arch, a terrace for the bowmen and a small domed hall on the roof. It is laid in the honey travertine herringbone of the first royal road
-(`royal1`, the roads' second level), at the road's own scale, and stands on the plot of the first keep.
+arch, and on the roof a terrace for the bowmen with garden beds, two pavilions and a domed hall between low wings. It is laid in the honey travertine herringbone of the first royal road
+(`royal1`, the roads' second level), at the road's own scale, and stands on
+5 x 5 tiles, one more on every side than the first keep, at much the same height. `src/keep-plot.js` finds and takes that plot.
 
 - `gen_honey.py` lays its eight sheets with the bricks and the rules of `../road/gen_royal.py` and the drawings of `../ark/gen_marble.py`.
   Nothing in them was generated for this building. `node tools/ark/pack-marble.mjs honey` packs them into `assets/materials/honey-*`.

@@ -595,6 +595,8 @@ materials have numbers from 200 up, and everything that is not marble comes from
 - The herringbone doesn't repeat. The first sheet holds 128 single stones, each with its half of the joint, and the shader deals one to
   every place in the bond, turned one way or the other. From afar the stones' own tones fade, so that the wall does not flicker.
 - The model's sheet is its baked shade with the weather in it (`tools/ark/ark_wash.py`), its alpha the light of the lamps, which comes up at night.
+- Its edges are rounded in the model, and its normals come with it instead of being worked out in the game (`normals: true` in `SPECS`).
+  Noise on the marble must be placed by where a point stands, not by which way the wall faces: the latter draws stripes round the towers.
 - A rival's citadel has red jasper where one's own has lapis. The turquoise domes stay as they are.
 - The marble loads when a citadel does: 140 KB of small sheets first, the full ones (3 MB) after.
 
@@ -604,10 +606,10 @@ materials have numbers from 200 up, and everything that is not marble comes from
 
 ## The keep's second level
 
-A travertine keep in the stone of the roads' second level, Royal Roads I, on the first keep's 3 x 3 plot. `tools/kurgan/keep2.py` is
+A travertine keep in the stone of the roads' second level, Royal Roads I, on 5 x 5 tiles (`src/keep-plot.js`). `tools/kurgan/keep2.py` is
 the model and borrows its pieces from the citadel's script; `tools/kurgan/gen_honey.py` lays the eight sheets with the road's own
 bricks; `tools/kurgan/README.md` tells the rest. `src/ark-marble.js` draws both stones (`SETS`): here the herringbone lies upright, as on the
-road, there on the slant. A town downloads the travertine (2.4 MB) and the model (2 MB) only when a keep reaches the second level;
+road, there on the slant. A town downloads the travertine (2.4 MB) and the model (3 MB) only when a keep reaches the second level;
 until they are there the first keep stays. The model writes its own normals, which round off bevels and curves.
 
 ## Wheat and tea fields

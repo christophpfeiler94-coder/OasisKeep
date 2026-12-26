@@ -12,6 +12,7 @@ import { BUILDINGS, GATES, MAP_W, MAP_H } from './defs.js';
 import { CONDUITS, DEPOTS, tankCapacity } from './water.js';
 import { stageOf } from './town.js';
 import { tileHash, rlvl } from './core.js';
+import { keepModel } from './dimensions.js';
 import { pier, span, chute, stopEnd, reservoir, frontage, gardenPot, shadeCanopy, finial } from './architecture.js';
 
 const TURN = Math.PI / 2;
@@ -102,7 +103,7 @@ export function createCivicView(scene, ChunkInst, clock) {
     }
   }
   function fittings(b, stage, work,house) {
-    if (b.type === 'keep' && stage > 1) return; // the upper levels have models of their own, complete as they are
+    if (b.type === 'keep' && keepModel(b) !== 'keep') return; // the upper levels have models of their own, complete as they are
     const x = b.x + b.w / 2, z = b.y + b.h / 2, def = BUILDINGS[b.type];
     const fort = def.cat === 'castle', commerce = def.workers || def.cat === 'industry' || b.type === 'market';
     const yaw = (b.rot || 0) * TURN;

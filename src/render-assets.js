@@ -113,11 +113,11 @@ const SPECS = {
   // fit 7.13 over the model's 82.9 m depth = 0.086 tiles a metre: the walled square spans ~5.9 of the 7x7 plot, the
   // walls stand ~2.7 tiles high, and the stair foot ends short of the campfire, which moves out when the keep is
   // upgraded (research.js moveCampfireForArk)
-  arkkeep:   { file: 'citadel', unit: .1, marble: 'ark', origin: true, deck: 22, walk: 27.2, step: 3.9, gate: 13, standard: [30.2, 22, 30.2], lamps: [[-6.5, 39.4], [6.5, 39.4]],
+  arkkeep:   { file: 'citadel', unit: .1, marble: 'ark', origin: true, normals: true, deck: 22, walk: 27.2, step: 3.9, gate: 13, standard: [30.2, 22, 30.2], lamps: [[-6.5, 39.4], [6.5, 39.4]],
     pool: [-8.35, 8.35].map(x => ({ x, z: 1.3, y: 14.52, w: 3.5, d: 6.4, bowl: { y: 15.56, r: .7 }, jets: 5, reach: .95 })) }, // on the 7x7 plot it takes when upgraded; built by tools/ark/
   // The keep's second level, tools/kurgan/. posts: where its garrison stands on the deck, x, z and the way each man faces; standard is the crown of a rear tower.
-  keep2:     { file: 'keep2', unit: .1, marble: 'honey', normals: true, origin: true, deck: 18, standard: [11.1, 23.9, -11.1], cloth: CLOTH.keep2,
-    posts: [[7, 8.4, Math.PI / 2], [-7, 8.4, Math.PI / 2], ...[5.6, 1.2, -1.8, -4.8].flatMap(z => [[8.3, z, 0], [-8.3, z, Math.PI]]), ...[0, 3, -3].map(x => [x, -9, -Math.PI / 2])] },
+  keep2:     { file: 'keep2', unit: .1, marble: 'honey', normals: true, origin: true, deck: 18, standard: [20.5, 23.9, -20.5], cloth: CLOTH.keep2,
+    posts: [...[8.6, -8.6, 12.8, -12.8].map(x => [x, 17.6, Math.PI / 2]), ...[13.5, 9, 4.5, 0, -4.5, -9].flatMap(z => [[17.6, z, 0], [-17.6, z, Math.PI]]), ...[0, 5, -5, 10, -10].map(x => [x, -17.4, -Math.PI / 2])] },
   observatory: { file: 'observatory', fit: 3.92 }, // Original fallback for the purpose-built observatory
   kalyan:    { file: 'kalyan',    fit: 5.88, cloth: CLOTH.kalyan }, // Kalyan Minaret, Bukhara (Tripo)
   madrasa:   { file: 'madrasa',   fit: 7.84 }, // Mir-i-Arab Madrasa, Bukhara (Tripo)

@@ -12,6 +12,7 @@ GLOWRES=<pixels> does so on a smaller sheet, for buildings with much wall and ma
 SMOOTH=1 (or an angle, 66) writes normals into the model that round off its curves and bevels: every corner takes the mean of the faces that
 meet there at less than that angle, the bigger ones counting more, whatever seams of the pattern run between them. Pack with NORMALS=8 and set
 `normals: true` in SPECS (src/render-assets.js), else the game computes its own, hard at every seam.
+LEAFY=1 lets leaves take their light from the crown they sit on instead of each its own way (with SMOOTH).
 Faces nothing can see are dropped, so they cost neither triangles nor atlas. Vegetation shares small wrapped tiles."""
 import bpy, bmesh, math, os, sys, time, random
 import numpy as np, cv2
@@ -53,6 +54,14 @@ if SMOOTH:                                                             # worked 
     for g in np.split(order, cut):
         if len(g) > 1: a = fn[fi[g]]; N_[g] = ((a @ a.T > lim) * w_[g]) @ a
     N_ /= np.maximum(1e-9, np.linalg.norm(N_, axis=1))[:, None]; bad = ~(np.linalg.norm(N_, axis=1) > .5); N_[bad] = fn[fi[bad]]; me.attributes.new('round', 'FLOAT_VECTOR', 'CORNER').data.foreach_set('vector', N_.ravel()); log('smooth')
+if SMOOTH and os.environ.get('LEAFY') == '1':                           # away from the middle of the leaves around it, which lies inside the crown
+    from mathutils.kdtree import KDTree
+    mi_ = np.empty(len(le), np.int32); me.polygons.foreach_get('material_index', mi_); leaf = np.flatnonzero(np.isin(mi_, [i for i, m in enumerate(me.materials) if m and m.name == 'OK_foliage'])); start = np.cumsum(le) - le
+    mid = np.array([co[vi[start[f]:start[f] + le[f]]].mean(0) for f in leaf]); tree = KDTree(len(leaf)); [tree.insert(p, i) for i, p in enumerate(mid)]; tree.balance()
+    for f in leaf:
+        c = slice(start[f], start[f] + le[f]); out = np.array([p - mid[[i for _, i, _ in tree.find_range(p, 1)]].mean(0) if tree.find(p)[2] < 1 else fn[f] for p in co[vi[c]]]) + (0, 0, .12); out /= np.linalg.norm(out, axis=1)[:, None] + 1e-6
+        n = out + .35 * fn[f] * np.sign(fn[f] @ out.mean(0) or 1); N_[c] = n / np.linalg.norm(n, axis=1)[:, None]
+    me.attributes['round'].data.foreach_set('vector', N_.ravel()); log('leaves', len(leaf))
 bm = bmesh.new(); bm.from_mesh(me); bvh = BVHTree.FromBMesh(bm); random.seed(1)
 STEP = max(G.dimensions) / 50; dirs = []
 for i in range(180):

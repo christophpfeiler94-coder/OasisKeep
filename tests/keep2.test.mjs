@@ -31,7 +31,7 @@ async function model() {
 const K = await model();
 
 test('a keep wears the model of its level', () => {
-  assert.deepEqual([{}, { stage: 1 }, { stage: 2 }, { stage: 2, ark: true }, { ark: true }].map(keepModel), ['keep', 'keep', 'keep2', 'arkkeep', 'arkkeep']);
+  assert.deepEqual([{ w: 3 }, { w: 3, stage: 1 }, { w: 5, stage: 2 }, { w: 3, stage: 2 }, { w: 7, stage: 2, ark: true }, { w: 7, ark: true }].map(keepModel), ['keep', 'keep', 'keep2', 'keep', 'arkkeep', 'arkkeep']);
 });
 test('the travertine has one sheet for every name, and the first look of it is a small download', async () => {
   for (const [name, w, h] of [['honey-small', 128, 128 * sheets.length], ['honey-surface-small', 4 * 128, 128 * sheets.length], ['honey-surface', 4 * 512, 512 * sheets.length]]) {
@@ -48,13 +48,13 @@ test('every material has a sheet, and every sheet is in use', () => {
   for (const k of used) assert.ok(k < shared || (k >= 200 && k < 200 + sheets.length), `material ${k}`);
   sheets.forEach((name, i) => { assert.equal(mine['ark_' + name][2], 200 + i, name); assert.ok(used.has(200 + i), `${name} is not used`); });
 });
-test('it keeps to the plot of the first keep and to its budget', async () => {
-  assert.ok((await stat(asset('models/keep2.js'))).size < 2.2e6); assert.ok(K.faces > 30000 && K.faces <= 48000, `${K.faces} triangles`);
+test('it keeps to its 5x5 plot and to its budget', async () => {
+  assert.ok((await stat(asset('models/keep2.js'))).size < 3.6e6); assert.ok(K.faces > 60000 && K.faces <= 100000, `${K.faces} triangles`);
   assert.ok(K.normal && spec.normals, 'its own soft normals');
   let top = 0;
   for (let i = 0; i < K.n; i++) {
     const [x, y, z] = K.at.subarray(3 * i, 3 * i + 3); top = Math.max(top, y);
-    assert.ok(y > -.05 && Math.abs(x) < 15.1 && z > -15.1 && z < (Math.abs(x) < 6 ? 16.5 : 15.1), `${x} ${y} ${z} lies outside the plot`); // only the steps come forward
+    assert.ok(y > -.05 && Math.abs(x) < 25.1 && z > -25.1 && z < (Math.abs(x) < 6 ? 26.5 : 25.1), `${x} ${y} ${z} lies outside the plot`); // only the steps come forward
   }
   assert.ok(top > 35 && top < 38.5, `${top} high`);
 });

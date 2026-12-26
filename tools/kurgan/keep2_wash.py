@@ -12,7 +12,7 @@ def wash(p, n, mat):
     x, y, z = p.T; out = np.ones((len(p), 3), np.float32); m = lambda *k: np.isin(mat, k)
     for k, c in BASE.items(): out[mat == k] = c
     stone = np.char.startswith(mat.astype(str), 'ark_') & ~m('ark_lamp', 'ark_window', 'ark_gate', 'ark_dome'); up = n[:, 2] > .6; side = abs(n[:, 2]) < .6
-    broad, fine = fbm(p, .16, 0), fbm(p, .9, 1); far = np.maximum(abs(x), abs(y)); outer = far > 10.6
+    broad, fine = fbm(p, .16, 0), fbm(p, .9, 1); far = np.maximum(abs(x), abs(y)); outer = far > 20.2
     out[stone] *= (1 + .07 * broad[stone] + .035 * fine[stone])[:, None]
     def lay(c, k): nonlocal out; k = np.clip(k, 0, 1).astype(np.float32)[:, None]; out = out * (1 - k) + out * A(*c) * k
     lay((1.03, .98, .92), stone * ease(-.1, .5, broad)); lay((.965, .985, 1.02), stone * ease(.1, -.5, broad))
@@ -23,8 +23,8 @@ def wash(p, n, mat):
     # the desert at the foot, and dust on whatever lies flat
     lay((.82, .71, .57), stone * side * outer * ease(3.6, .2, z + 1.1 * broad + .6 * fine) * .55)
     lay((.90, .82, .70), stone * up * ease(-.35, .5, fine + broad) * .36)
-    lay((.82, .76, .70), stone * up * (abs(z - WALK) < .2) * ease(1.1, .2, abs(far - 9.1) + .6 * fine) * .45)
-    lay((.84, .78, .71), stone * up * (abs(x) < 3) * (y < -11) * ease(2.6, .3, abs(x) + .7 * fine) * .5)
-    for bx, by in ((-4.0, -4.6), (4.0, -4.6)): d = np.hypot(np.hypot(x - bx, y - by), np.maximum(0, abs(z - WALK - 2) - 1.5)); lay((.64, .57, .50), ease(1.8, .2, d + .4 * fine) * .5)
+    lay((.82, .76, .70), stone * up * (abs(z - WALK) < .2) * ease(1.1, .2, abs(far - 17.8) + .6 * fine) * .45)
+    lay((.84, .78, .71), stone * up * (abs(x) < 3) * (y < -20) * ease(2.6, .3, abs(x) + .7 * fine) * .5)
+    for bx, by in ((-5.0, -7.4), (5.0, -7.4)): d = np.hypot(np.hypot(x - bx, y - by), np.maximum(0, abs(z - WALK - 2) - 1.5)); lay((.64, .57, .50), ease(1.8, .2, d + .4 * fine) * .5)
     glaze = m('ark_dome'); lay((.86, .86, .80), glaze * ease(.0, .5, wide) * .35)
     return np.clip(out, .04, 1.1)

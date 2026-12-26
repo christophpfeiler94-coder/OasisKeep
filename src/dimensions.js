@@ -1,5 +1,5 @@
-// Which model a keep wears: the first, the travertine one of its second level, the Ark Citadel.
-export const keepModel = b => b.ark ? 'arkkeep' : b.stage > 1 ? 'keep2' : 'keep';
+// Which model a keep wears: the first, the travertine one of its second level once it has its 5x5 plot (keep-plot.js), the Ark Citadel.
+export const keepModel = b => b.ark ? 'arkkeep' : b.stage > 1 && b.w > 3 ? 'keep2' : 'keep';
 // visual heights (tile units) used for picking, hp bars and garrison placement
 export const BUILDING_H = {
   mausoleum:4.19,sultanhan:3.08,ulughbeg:4.29,

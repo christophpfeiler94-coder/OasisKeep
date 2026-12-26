@@ -78,7 +78,7 @@ function marble(){
   const f=vec2(along,across).clamp(.002,.998).sub(.5).mul(turn).add(.5),stone=f.add(vec2(cell.mod(COLUMNS),floor(cell.div(COLUMNS)))).div(vec2(COLUMNS,ROWS));
   const gx=dFdx(p),gy=dFdy(p),qx=dFdx(q),qy=dFdy(q),per=vec2(.5/COLUMNS,1/ROWS),lay=v=>select(lying,v,v.yx).mul(per);
   const uv=mix(p,stone,dealt),dx=mix(gx,lay(qx),dealt).mul(.8),dy=mix(gy,lay(qy),dealt).mul(.8);
-  const colour=paint.sample(uv).depth(layer).grad(dx,dy).rgb,s=relief.sample(uv).depth(layer).grad(dx,dy);
+  const colour=paint.sample(uv).depth(layer).grad(dx,dy).rgb,s=relief.sample(uv).depth(layer).grad(dx.mul(1.4),dy.mul(1.4));
   // From far off a stone is smaller than a pixel: there it must not differ from its neighbour.
   const near=smoothstep(.35,1.1,max(length(qx),length(qy))).oneMinus(),apart=near.mul(dealt);
   const slope=s.rg.sub(128/255).mul(2),set=slope.mul(turn).add(vec2(shade,lean).sub(.5).mul(.035)),A=select(lying,set.x,set.y),B=select(lying,set.y,set.x);
@@ -89,15 +89,18 @@ const SAND=vec3(.50,.315,.145);
 // Colour, roughness and shade of the stone, weathered by where it stands.
 function weathered({dust,rain,wetness},rival){
   const m=marble(),h=m.s.a,w=positionWorld,lying=smoothstep(.55,.85,normalWorldGeometry.y);
-  const side=normalize(vec2(normalWorldGeometry.z,normalWorldGeometry.x.negate()).add(1e-5)),run=dot(w.xz,side);
+  // Along a wall, whichever way it faces. Measured by its normal this would race round the towers and draw stripes on them.
+  const run=w.x.sub(w.z.mul(.83));
   // Broad, faint clouds as on the road, and on walls the paths the winter rain takes.
   const place=mix(vec2(run.mul(.09).add(w.x.mul(.013)),w.y.mul(.16)),w.xz.mul(.09),lying),broad=cloudField(place),fine=cloudField(place.mul(3.7).add(.37));
   const tone=mix(vec3(.925,.925,.94),vec3(1.06,1.05,1.025),broad.mul(.6).add(fine.mul(.4))).mul(mix(float(1),mix(.90,1.09,m.shade),m.apart)).mul(mix(vec3(1),mix(vec3(1.025,1,.955),vec3(.98,1,1.03),m.lean),m.apart));
   const streak=smoothstep(.52,.78,cloudField(vec2(run.mul(1.31),w.y.mul(.045).add(.2)))).mul(lying.oneMinus());
   const blown=fine.sub(.5),low=smoothstep(.0,.34,w.y.add(blown.mul(.36)).add(h.sub(.7).mul(.12))).oneMinus();
   const joint=smoothstep(.05,.45,h).oneMinus();
+  // Close up the honed face has a grain finer than the sheets hold.
+  const honed=cloudField(mix(vec2(run.mul(1.7),w.y.mul(2.1)),w.xz.mul(1.9),lying)).sub(.5).mul(smoothstep(.003,.011,max(length(dFdx(w)),length(dFdy(w)))).oneMinus());
   const sand=low.mul(dust.mul(1.4).add(.46)).add(joint.mul(.07)).add(lying.mul(fine).mul(.08)).clamp(0,.72);
-  const stone=(rival?jasper(m):m.colour).mul(tone).mul(mix(vec3(1),vec3(.80,.775,.735),streak.mul(.42)));
+  const stone=(rival?jasper(m):m.colour).mul(tone).mul(honed.mul(.16).add(1)).mul(mix(vec3(1),vec3(.80,.775,.735),streak.mul(.42)));
   const soaked=rain.max(low.mul(wetness)),grain=h.mul(.5).add(fine.mul(.5));
   return {stone:mix(stone,SAND.mul(h.mul(.25).add(.82)),sand),sand,soaked,grain,streak,cavity:smoothstep(.0,.55,h).mul(.22).add(.78)};
 }
@@ -112,9 +115,11 @@ function dress(mat,weather){
   const m=marble(),f=weathered(weather),rgb=colour(mat.map,weather),light=texture(mat.map).a,snow=roofSnow(f.grain,shelter),calm=snow.max(f.sand.mul(.6)).oneMinus();
   const n=normalView,p=dFdx(positionView),q=dFdy(positionView),a=cross(q,n),b=cross(n,p),U=a.mul(m.gx.x).add(b.mul(m.gy.x)),V=a.mul(m.gx.y).add(b.mul(m.gy.y));
   const k=max(max(dot(U,U),dot(V,V)),1e-20).inverseSqrt(),slope=m.slope.mul(calm).mul(1.15);
-  mat.normalNode=normalize(mix(civicNormal(calm),normalize(n.add(U.mul(k).mul(slope.x)).add(V.mul(k).mul(slope.y))),m.own));
+  const facing=normalize(mix(civicNormal(calm),normalize(n.add(U.mul(k).mul(slope.x)).add(V.mul(k).mul(slope.y))),m.own));mat.normalNode=facing;
+  // Where the surface turns within a pixel, as at a joint seen from afar, the gloss widens instead of glittering.
+  const tx=dFdx(facing),ty=dFdy(facing),turns=dot(tx,tx).add(dot(ty,ty)).mul(.5).min(.2);
   const lit=smoothstep(LIT-.6,LIT-.4,m.tile.w),rough=mix(civicRoughness,m.s.b.add(f.streak.mul(.08)),m.own).sub(f.soaked.mul(.2));
-  mat.roughnessNode=mix(mix(rough,float(.92),f.sand.mul(m.own)),float(.82),snow).clamp(.14,.98);
+  mat.roughnessNode=mix(mix(rough,float(.92),f.sand.mul(m.own)),float(.82),snow).pow2().pow2().add(turns).pow(.25).clamp(.14,.98);
   mat.metalnessNode=mix(civicMetal.mul(.85),f.sand.oneMinus().mul(.11),m.own).mul(snow.oneMinus()).mul(lit.oneMinus());
   const shine=lit.mul(mix(float(1),smoothstep(.10,.32,m.s.a).oneMinus(),m.own));      // behind a pierced screen only the holes
   const {sky,bounce}=localLight(),beat=flameTime.mul(5.1).add(positionWorld.x.mul(3)).sin().mul(.035).add(flameTime.mul(2.3).add(positionWorld.z.mul(2)).sin().mul(.05)).add(1);
