@@ -120,7 +120,7 @@ const SPECS = {
   university: { file: 'university', fit: 3.92, origin: true, parts: [{ node: 'sphere', pivot: [-12.6, 18.86, -1.6], axis: [0, 1, 0], motion: 'spin', speed: 0.22 }] },
   // economy (Anno-style concepts, 2x2 footprints; the model's own ground base fills the plot)
   hovel:      { file: 'hovel',      fit: 1.96 },
-  woodcutter: { file: 'woodcutter', fit: 1.96 },
+  woodcutter: { file: 'woodcutter', unit: .1, origin: true, normals: true, cloth: CLOTH.woodcutter }, // tools/civic/woodcutter.py
   quarry:     { file: 'quarry', unit: .1, origin: true, sunk: true, flush: .054, normals: true, cloth: CLOTH.quarry, parts: [ // tools/civic/quarry.py, its hill rooted in the ground; the crane: hoist.js
     { node: 'wheel', pivot: [5.15, 6.13, -4.26], axis: [.866, 0, .5], motion: 'hoist', role: 'wheel', sense: 1 },
     { node: 'load', pivot: [2.05, 5.28, 1.11], axis: [0, 1, 0], motion: 'hoist', role: 'load' },

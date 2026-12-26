@@ -32,6 +32,8 @@ export const CLOTH={
   fletcher: [ // the pennant on the mast, the town's banner beside the oriel
     { kind: 0, box: [-2.3, 15.4, -8.7, .9, 17.8, -7.9], dir: [0, 0, 1], ramp: [0, -2.2, .75] },
     { kind: 1, box: [-3.6, 9.0, -4.7, -1.9, 12.75, -4.4], dir: [0, 0, 1], ramp: [1, 12.7, 9.2] }],
+  woodcutter: [ // the pennant on the mast beside the vaulted store
+    { kind: 0, box: [-8.86, 11.4, -2.0, -5.8, 13.5, -1.35], dir: [0, 0, 1], ramp: [0, -8.75, -5.95] }],
   quarry: [ // the palm banner on the rock, the scallops of the mason's awning, its canvas
     { kind: 1, box: [-6.4, 7.35, -5.6, -4.3, 10.95, -5.4], dir: [0, 0, 1], ramp: [1, 10.85, 7.5] },
     { kind: 1, box: [-9.6, 4.4, 8.72, -3.4, 5.72, 9.6], dir: [0, 0, 1], ramp: [1, 5.7, 5.0] },

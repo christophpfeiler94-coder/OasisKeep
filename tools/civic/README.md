@@ -3,7 +3,7 @@
 All are modelled in code, in the manner of the Observatory. `gen_textures.py` cuts stone, tile, friezes, doors, lattices and
 brass out of the Observatory's own trim sheet (`assets/materials/arcade*.webp`) and draws the stained glass, rose window, roof
 tiles, bookshelves and carpet. `kit.py` holds the shared pieces (arched bays, ribbed domes, parapets, friezes), `cathedral.py`
-`university.py`, `barracks.py`, `tannery.py`, `armoury.py`, `camelyard.py`, `chaikhana.py`, `goatfarm.py`, `stockpile.py`, `granary.py`, `blacksmith.py`, `fletcher.py` and `quarry.py` the buildings; `gen_arms.py` paints hides, vats and pennants, and `arms.py` with `gen_props.py` holds arms and yard gear (below): 10 units = 1 map tile, front = -Y.
+`university.py`, `barracks.py`, `tannery.py`, `armoury.py`, `camelyard.py`, `chaikhana.py`, `goatfarm.py`, `stockpile.py`, `granary.py`, `blacksmith.py`, `fletcher.py`, `woodcutter.py` and `quarry.py` the buildings; `gen_arms.py` paints hides, vats and pennants, and `arms.py` with `gen_props.py` holds arms and yard gear (below): 10 units = 1 map tile, front = -Y.
 
 `./build-game.sh [name ...]` rebuilds, bakes and packs them. `render.py out/<file>.blend front,back` makes quick
 previews. Moving parts are separate nodes: the bells (`bellL`, `bellR`) and the armillary sphere (`sphere`); their pivots are in
@@ -86,3 +86,18 @@ The wheel, the block with its sling and the ropes above it are nodes of their ow
 `WORK_SPOTS` in `src/economy.js` and `STANCES` in `src/street-life.js` put the quarryman where the sledge comes down on the wedges.
 
 Far levels: `LOOSE` in `src/building-worker.js` lets the simplifier stitch the seams of the pattern but keeps two materials apart.
+
+## The woodcutter
+
+`woodcutter.py` builds the yard of the woodcutter, whose timber is the date palm. `trunk` lays a palm trunk between two points with its
+leaf bases standing out where `stubs` and `see` say so, `frond2` cuts a frond leaf by leaf from the picture of the thatch, `sawn` and
+`split` make boards and billets, `log` a pole with worn ends, `crust` lays clay render that has fallen off in patches. The last line but one keeps every point inside
+the plot.
+
+`gen_woodcutter.py` makes its six materials: `palm_trunk` (`ACROSS` x `UP` leaf bases in one repeat, the same numbers as in
+`woodcutter.py`), `palm_cut` (one round end, does not repeat), `palm_board`, `frond_roof`, `saw_floor` and `blue_boards`. The game shows
+them redder and lighter than Blender does, so judge them in the game. `WASH=woodcutter_wash.py` weathers the yard; it can only darken, so
+what should look fresh has to be bright in the material.
+
+`SMOOTH=1` for the bake, `NORMALS=8` for the pack and `normals: true` in `SPECS` round off its curves and bevels. For a soft edge the model needs
+a narrow bevel (up to 45 degrees a step); the normals do the rest. Corners sharper than 66 degrees stay crisp.
