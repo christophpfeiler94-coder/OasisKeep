@@ -58,7 +58,7 @@ same address. `vercel.json` tells Vercel to run it. On Vercel `api/rooms.js` als
 - `assets/materials/` – texture atlases, relief maps, light probes and terrain layers
 - `assets/terrain/`, `assets/vfx/`, `assets/icons/`, `assets/audio/` – terrain, effects, icons, music, SFX and voices
 - `assets/video/` – lord portrait clips (`.webm`) and stills (`.webp`)
-- `tools/` – local server, test runners, procedural art tools and Blender scripts (`tools/citadel/` builds the Ark Citadel)
+- `tools/` – local server, test runners, procedural art tools and Blender scripts (`tools/ark/` builds the Ark Citadel)
 
 ## Notes
 
