@@ -54,13 +54,14 @@ export const CUES = {
   stomp: [.18, 'thud'], splash: [.27, 'hiss'], plip: [.12, 'drop'],
   pour: [.6, 'whoosh'], whirl: [1.35, 'scythe'],
   masonry: [.12, 'place'], pegs: [.15, 'place'], finish: [.6, 'coin'],
+  joint: [.18, 'chop'], lathe: [.56, 'saw'], pulley: [1.1, 'saw'],
   order: [.095, 'click'], attackOrder: [.095, 'click'], equip: [.2, 'click'],
   honour: [.8, 'coin'],
 };
 
 // Leave space for the important transients, even in a dense marching column.
 const detail = new Set(['step', 'hoof', 'stomp', 'bird', 'cricket', 'chop', 'pick', 'anvil',
-  'scythe', 'saw', 'goat', 'drop', 'fire', 'flyby', 'plip']);
+  'scythe', 'saw', 'goat', 'drop', 'fire', 'flyby', 'plip', 'joint', 'lathe', 'pulley']);
 const foreground = new Set(['breach', 'timber', 'shatter', 'impact', 'collapse', 'splash', 'ram', 'drum']);
 const signals = new Set(['order', 'attackOrder', 'equip', 'click', 'horn', 'chime']);
 export const voiceLimit = name => detail.has(name) ? 12 : signals.has(name) ? 22 : foreground.has(name) ? 20 : 16;

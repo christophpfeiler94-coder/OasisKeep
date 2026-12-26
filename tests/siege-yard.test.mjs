@@ -149,7 +149,9 @@ test('the yard shows the order in hand, hands the engine over and is empty again
   const gear=inspectGear('catapult',engines);gear.mat=[{},{}];
   const scene={list:new Set(),add(m){this.list.add(m);},remove(m){this.list.delete(m);}},wanted=[];let there=false;
   const yards=engineYards(scene,{model:()=>there?{gear}:null,want:k=>wanted.push(k),side:o=>o?1:0});
-  const {s,step}=order('catapult',0,9);
+  const {s,b,step}=order('catapult',0,9);
+  const lane=lanePlace(b,{}),landings=[];
+  const seat=(x,z)=>{assert.equal(x,lane.x);assert.equal(z,lane.y);landings.push(s.time);};
   yards.frame(s);assert.deepEqual(wanted,['catapult']);assert.equal(scene.list.size,0);there=true;
   let most=0;
   for(let i=0;i<1200;i++){
@@ -157,10 +159,13 @@ test('the yard shows the order in hand, hands the engine over and is empty again
     if(u){const r={x:u.x,y:u.y};assert.ok(yards.launch(s,u,r));assert.ok(r.rolls&&Math.hypot(r.ox,r.oy)>1);assert.ok(Math.abs(u.x+r.ox-r.x)<1e-9);
       for(let k=0;k<400&&r.rolls;k++)r.rolls=walkAside(r,0,0,.05,.8);assert.equal(Math.hypot(r.ox,r.oy),0);
       yards.frame(s);assert.equal(scene.list.size,0);assert.ok(!yards.launch(s,u,{}));break;}
-    yards.frame(s);
+    yards.frame(s,seat);
+    yards.frame(s,seat); // a paused redraw sees the same timber
     if(job.t>0){assert.equal(scene.list.size,2);const [body]=scene.list;assert.ok(body.geometry.drawRange.count>=most);most=body.geometry.drawRange.count;}
     else assert.equal(scene.list.size,0);
     for(const e of s.units.values())if(e.sjAt){const at={};assert.ok(yards.place(s,e,at));assert.ok(Math.hypot(at.x-31.5,at.y-31.5)<2.3);}
   }
+  assert.equal(landings.length,Math.floor(LOTS/4));
+  assert.equal(new Set(landings).size,landings.length);
   assert.ok(most>0);assert.ok([...s.units.values()].some(u=>u.kind==='catapult'));
 });

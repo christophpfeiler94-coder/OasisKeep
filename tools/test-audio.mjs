@@ -22,7 +22,7 @@ try{
   assert.deepEqual(requests.sort(),Object.keys(FOLEY).sort());
   await page.evaluate(()=>{
     const a=app.audio,c={x:64,y:64,yaw:0,pitch:.7,dist:5},s=app.state;
-    a.frame(s,c,1);a.footstep(s,65,0,65,true);
+    a.frame(s,c,1);a.footstep(s,65,0,65,'horsearcher');
     a.flyby(s,63,.73,64,16,.21,0,false);a.impact(62,64,.1);
     a.handleEvents(s,[{type:'arrow',from:[64,66]},{type:'hit',x:62,y:65}]);
     a.frame(s,c,0);
@@ -90,11 +90,14 @@ try{
       const first=fx.play('parry',.75,-.8),duplicate=fx.play('parry');
       t=.68;fx.play('parry',.75,.8);
       const varied=sources.length===2&&sources[0].buffer!==sources[1].buffer;
+      t=1.32;fx.play('hoof',.65,0,{mode:'Simple',pan:0,ground:'sand',mount:'horsearcher'});
+      t=1.44;fx.play('hoof',.65,0,{mode:'Simple',pan:0,ground:'sand',mount:'camelknight'});
+      const mounts=fx.takes.clop.includes(sources[2].buffer)&&fx.takes.pad.includes(sources[3].buffer);
       t=1.5;fx.setRain(1);t=1.7;fx.setRain(.8);
       t=2.28;fx.setRain(0);
       const audio=await ctx.startRendering();
       const energy=(ch,a,b)=>audio.getChannelData(ch).subarray(a*sr,b*sr).reduce((sum,x)=>sum+x*x,0);
-      return {count,peak,jump,first,duplicate,varied,sources:sources.length,
+      return {count,peak,jump,first,duplicate,varied,mounts,sources:sources.length,
         left:energy(0,0,.6)>energy(1,0,.6)*4,right:energy(1,.8,1.3)>energy(0,.8,1.3)*4,
         rain:energy(0,1.9,2.2),rest:energy(0,2.7,3)};
     },sr);
@@ -103,7 +106,8 @@ try{
     assert.ok(report.peak<.98&&report.jump<.01);
     assert.ok(report.first&&!report.duplicate&&report.varied&&report.left&&report.right);
     assert.ok(report.rain>.01&&report.rest<1e-8);
-    assert.equal(report.sources,3,'two strikes and a single rain loop');
+    assert.ok(report.mounts);
+    assert.equal(report.sources,5,'two strikes, two steps and a single rain loop');
   }
   const fallback=await page.evaluate(async()=>{
     const {createSfx}=await import('./src/sfx.js'),{CUES}=await import('./src/foley.js');

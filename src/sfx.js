@@ -31,7 +31,8 @@ export function createSfx(ctx, out) {
       grass:[5200,102,.14,0],sand:[2250,117,.107,0],
       mud:[730,96,.145,0],snow:[3100,109,.17,0],water:[1660,89,.195,0]
     }[s?.ground||'sand'];
-    const mount=s?.hoof,base=j(body,.11),sample=mount?'clop':'tread';
+    const mount=s?.mount,camel=mount==='camelknight',base=j(body,.11);
+    const sample=camel?'pad':mount?'clop':'tread';
     const dry=!s?.ground||s.ground==='sand'||s.ground==='grass';
     if(takes[sample]&&dry){
       // The grit and tack change on each stride. Keep a little leaf noise
@@ -42,8 +43,9 @@ export function createSfx(ctx, out) {
     tone(o,t,{f:base,f1:base*.52,g:mount?.33:.215,d:mount?.11:.069});
     noise(o,t,{type:'lowpass',f:j(1480),f1:190,g:.61,d:.047});
     noise(o,t,{f:j(colour),f1:j(colour*.74),q:.56,g:.17,a:.011,d:tail});
-    if(pitch)tone(o,t,{f:j(pitch),g:.059,d:tail});
-    if(mount){
+    if(pitch&&!camel)tone(o,t,{f:j(pitch),g:.059,d:tail});
+    if(camel)noise(o,t,{type:'lowpass',f:j(760),g:.38,d:.128,w:.044});
+    else if(mount){
       noise(o,t,{f:j(830),g:.48,d:.059,w:.056});
       tone(o,t,{f:j(365),f1:160,g:.22,d:.057,w:.059});
     }

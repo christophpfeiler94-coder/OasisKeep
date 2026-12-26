@@ -60,6 +60,15 @@ test('a late burst moves only after ignition and every particle survives a camer
   const n=P.write(0,0,0,0,0,-1,40);
   assert.deepEqual(Array.from({length:n},(_,i)=>P.out.place[i*4]),[-1,0,2,4,50]);
 });
+test('wood shavings are confined to close views of working tools',()=>{
+  const {P,fx}=pool();
+  fx.eye.calm=true;fx.shavings(0,.3,0);
+  fx.eye.calm=false;fx.shavings(31,.3,0);
+  fx.eye.dist=40;fx.shavings(0,.3,0);
+  assert.equal(look(P),0);
+  fx.eye.dist=6;fx.shavings(0,.3,0);P.move(.04);
+  assert.equal(look(P),3);
+});
 test('new accents respect reduced motion and queued trails disappear with the particle switch',()=>{
   function burst(calm){
     const {P,fx}=pool();fx.eye.calm=calm;

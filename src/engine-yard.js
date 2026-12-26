@@ -110,7 +110,7 @@ export function engineYards(scene,{model,want,side}){
       return false;
     },
     // After the units, so that launch still finds the yard its engine has just left.
-    frame(state){
+    frame(state,onSeat){
       for(const [id,y] of yards)if(state.buildings.get(id)!==y.b||inHand(state,id)?.id!==y.job)clear(id,y);
       for(const job of siegeBuilds(state)){
         const b=state.buildings.get(job.ws);if(!b||inHand(state,b.id)!==job)continue;
@@ -126,6 +126,12 @@ export function engineYards(scene,{model,want,side}){
         y.body.geometry.setDrawRange(0,p.lots[done]);y.body.visible=done>0;
         y.next.visible=done<p.lots.length-1;
         if(y.next.visible){y.next.geometry.setDrawRange(p.lots[done],p.lots[done+1]-p.lots[done]);y.next.position.y=FLOOR+.34*hang;}
+        // A timber touches down just before the next one starts. Accent every
+        // fourth landing, skipping any that happened before this view loaded.
+        const seated=done+(y.next.visible&&hang===0?1:0);
+        if(y.seated!==undefined&&Math.floor(seated/4)>Math.floor(y.seated/4))
+          onSeat?.(y.body.position.x,y.body.position.z);
+        y.seated=seated;
       }
     },
   };

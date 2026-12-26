@@ -73,6 +73,19 @@ test('the crane starts for a hand at the quarry and never leaves a block in the 
   let last=0;for(let t=0;t<60;t+=.02){const l=liftAt(t);assert.ok(l>-1e-9&&l<1+1e-9&&Math.abs(l-last)<.01,`a jerk at ${t}`);last=l;}
   assert.equal(liftAt(HOIST.up+1),1);
 });
+test('one pull each way and a single landing even across pauses or an interrupted shift',()=>{
+  for(const dt of [1/60,.13,.42]){
+    const w=newHoist(.75),cues=[];
+    for(let i=0;i<32/dt;i++){
+      haul(w,i*dt<7,dt);
+      if(w.pull)cues.push(w.lift<.5?'up':'down');
+      if(w.setDown)cues.push('land');
+      haul(w,false,0);
+      assert.ok(!w.pull&&!w.setDown);
+    }
+    assert.deepEqual(cues,['up','down','land']);
+  }
+});
 test('the wheel winds as much rope as the falls give up, and the block hangs on their end',async()=>{
   const source=await readFile(new URL('../src/render-assets.js',import.meta.url),'utf8'),text=source.match(/quarry: +\{ file: 'quarry'[\s\S]*?\] \}/)[0];
   assert.match(text,/sunk: true/);assert.match(text,/normals: true/);for(const P of Object.values(Q))assert.ok(P.round,'the model brings its rounded normals');

@@ -42,6 +42,7 @@ import { createCivicView } from './render-civic.js';
 import { createSiegeView } from './render-siege.js';
 import { RAMPART, breachStage } from './siege.js';
 import { combatMotion, enginePose, fadeKeys, fadeLead, fallPose, follow, stepAside, walkAside, idleLife, leadWalk, samplePose, still, strikePose, swingTo, through, visibleAct } from './motion.js';
+import { GAITS } from './gait.js';
 import { crown, headMatrix } from './sockets.js';
 import { createPosePool, incline } from './render-poses.js';
 import { rankOf } from './tactics.js';
@@ -978,6 +979,10 @@ export function createRenderer(canvas,forceWebGL=false) {
 
   // ---------- moving building parts (windmill sails, quarry wheel, bell, boat, cart, hanging sacks) ----------
   const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _side = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+  function seatTimber(x,z){
+    audio?.setDown(x,z,.44);
+    FX.shavings(x,.32,z);
+  }
   function animateParts(state, dt) {
     WIND.value += dt; // cloth shader clock (stops while paused)
     for (const rec of bRecs.values()) {
@@ -1001,7 +1006,16 @@ export function createRenderer(canvas,forceWebGL=false) {
           p.rate += ((sp.manned ? at ? 1 : 0 : busy ? 1 : 0.2) * sp.speed - p.rate) * Math.min(1, dt * 0.8); p.t += p.rate * dt;
           m.quaternion.setFromAxisAngle(sp.axis, p.t);
         } else if (sp.motion === 'hoist') { // wheel, block and rope of the quarry's crane, moved by one clock
-          hang(m, sp, p === rec.parts[0] ? haul(rec.hoist ||= newHoist(p.t), at, dt) : rec.hoist);
+          const w=rec.hoist ||= newHoist(p.t);
+          if(p===rec.parts[0])haul(w,at,dt);
+          hang(m,sp,w);
+          if(sp.role==='wheel'&&w.pull){
+            m.getWorldPosition(_side);
+            audio?.pulley(_side.x,_side.z,_side.y);
+          }else if(sp.role==='load'&&w.setDown){
+            m.getWorldPosition(_side);
+            audio?.setDown(_side.x,_side.z,_side.y,b.type==='quarry');
+          }
         } else if (sp.motion === 'pump') { // the bellows and their beam, one breath in while the other goes out
           p.rate += ((at ? 1 : 0) - p.rate) * Math.min(1, dt * 0.9); p.t += dt * sp.speed; m.quaternion.setFromAxisAngle(sp.axis, sp.amp * Math.sin(p.t) * p.rate);
         } else if (sp.motion === 'slide') { // there and back along the rails while staffed, parked otherwise
@@ -1012,7 +1026,16 @@ export function createRenderer(canvas,forceWebGL=false) {
           m.quaternion.setFromAxisAngle(sp.axis, sp.amp * (0.5 - 0.5 * Math.cos(p.t)) * p.rate);
         } else if (sp.motion === 'stroke') { // the turner's bow and the shaft its string goes round, driven by one clock so that nothing slips
           const c = rec.stroke ||= { rate: 0, t: p.t };
-          if (p === rec.parts[0]) { c.rate += ((at ? 1 : 0) - c.rate) * Math.min(1, dt * 0.9); c.t += dt * sp.speed * c.rate; }
+          if (p === rec.parts[0]) {
+            const stroke = Math.floor(c.t / Math.PI + .5); // the bow reverses at each extremum
+            c.rate += ((at ? 1 : 0) - c.rate) * Math.min(1, dt * 0.9);
+            c.t += dt * sp.speed * c.rate;
+            if (at && c.rate > .55 && Math.floor(c.t / Math.PI + .5) > stroke) {
+              m.getWorldPosition(_side);
+              audio?.lathe(_side.x,_side.z,_side.y);
+              FX.shavings(_side.x,_side.y,_side.z);
+            }
+          }
           const s = Math.sin(c.t) * c.rate; if (sp.turn) m.quaternion.setFromAxisAngle(sp.axis, sp.turn * s); else m.position.copy(sp.pivot).addScaledVector(sp.axis, sp.amp * s);
         } else if (sp.motion === 'keel') { // the sills of the next engine, until the one on order takes their place
           if (underWay(order)) rec.lane = 2.6; else if (rec.lane && !laneTaken(state, b)) rec.lane = Math.max(0, rec.lane - dt);
@@ -1565,7 +1588,10 @@ export function createRenderer(canvas,forceWebGL=false) {
       const an = visibleAct(r, under ? 'walk' : u.anim, distance, animationTime, def.speed, def.ranged || state.time - (u.didT ?? -9) < .35 || (u.cd || 0) < .12);
       const cd = hitStop(u,def,state.time+fraction,Math.max(0,(u.cd||0)-fraction));
       if(an==='walk' && animationTime>0 && !u.tw)vegetation.disturb(px,pz,r.dir,def.mounted||def.siege);
-      const foot=Math.floor(r.stride*2);
+      // The horse's forefeet land before mid-stride. The other mounts pace
+      // in even pairs. Use the same contacts for sound, dust and tracks.
+      const second=u.kind==='horsearcher'?GAITS.horse.beat.LF:.5;
+      const foot=r.stride>=second?1:0;
       const walking=an==='walk'&&animationTime>0&&distance>.0001;
       const canPrint=walking&&!u.tw&&!u.wl&&!u.floorH&&Math.abs(support)<=.001&&cam.dist<24;
       if(canPrint&&def.siege){
@@ -1577,10 +1603,10 @@ export function createRenderer(canvas,forceWebGL=false) {
       }
       if (walking&&r.wakeStride!==undefined&&r.wakeStride!==foot) {
         if(py<.08)terrain.water.splash(px,pz,def.mounted?.045:.023);
-        if(!def.siege)audio?.footstep(state,px,py,pz,!!def.mounted,!!def.big);
+        if(!def.siege)audio?.footstep(state,px,py,pz,def.mounted&&u.kind);
         if(!u.tw&&!u.wl&&!u.floorH&&support<=.03&&(def.mounted||def.siege||cam.dist<20))FX.footfall(surface(state,px,pz,weatherFx()),px,pz,r.dir,def.big||def.siege?2:def.mounted?1:0,def.speed);
         if(canPrint&&!def.siege){
-          const overshoot=(r.stride-.5*foot)*gait;
+          const overshoot=(r.stride-second*foot)*gait;
           tracks.contact(state,px-overshoot*Math.cos(r.dir),pz-overshoot*Math.sin(r.dir),r.dir,foot,
             u.kind==='warelephant'?'elephant':def.mounted?'hoof':'boot');
         }
@@ -2311,7 +2337,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       detailMode!=='max'&&(lowQ||profile==='Low'));
     syncTrebuchets(state,Math.min(.0499,fraction));
     syncUnits(state, perfDt, Math.min(.0499, fraction), dt);
-    machines.end(); yards.frame(state);
+    machines.end(); yards.frame(state,dt>0?seatTimber:null);
     tracks.frame(state,cam,dt,lowQ||profile==='Low');
     flowers?.frame(camera,lodScale,!lowQ&&profile!=='Low');
     const maximum=detailMode==='max',compact=!maximum&&(lowQ||profile==='Low');

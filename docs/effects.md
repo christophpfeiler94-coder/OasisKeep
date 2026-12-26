@@ -7,8 +7,12 @@ directional listening or Speakers for stereo panning. In both modes the
 water and palm canopy stay in place as you turn the camera. Simple uses
 direct panning and skips room reflections and the ambient sound field.
 
-* Send cavalry across sand and onto a paved road. Footfalls follow the
-  strides. A blacksmith's hammer and sparks share an animation cue.
+* Send cavalry across sand and onto a paved road. Horse hooves strike in
+  pairs, camels land with a softer thump and elephants shake the ground.
+  A blacksmith's hammer and sparks share an animation cue.
+* Visit a working Spearmaker to hear the rasp and see fresh shavings as
+  the bow reverses. At the Siege Workshop, listen for a creak under load
+  and the knocks as the crew seats the timbers of a new engine.
 * Shoot into a shield line from the front and from behind. A successful
   block produces a single wooden knock with brass sparks. A blade parry
   has a brighter metal ring and throws sparks back along the attack.
@@ -34,7 +38,7 @@ milliseconds, with quiet space between cuts.
 | Bank | Contents |
 | --- | --- |
 | `arsenal.mp3` | Weapon and projectile contacts, engines, pottery, oil, water and the dervish whirl |
-| `town.mp3` | Boots, hooves, building work, orders, promotions and birds |
+| `town.mp3` | Boots, hooves, camel steps, construction, workshops, cranes, orders, promotions and birds |
 | `oasis.mp3` | Running water, palm leaves and rain loops |
 
 `src/foley.js` decodes each bank once after the first audio gesture and

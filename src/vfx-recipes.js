@@ -400,6 +400,10 @@ export function createRecipes(P){
       for(let i=0;i<11*rate;i++){const x=eye.x+sway(2*r)-wx*3,z=eye.y+sway(2*r)-wz*3,y=P.ground(x,z)+pick(.08,.5);if(eye.open&&!(eye.open(x,z)&&eye.open(x+wx*v,z+wz*v)))continue;put(K.drift,x,y,z,wx*v,0,wz*v,pick(1,1.8),pick(.26,.5),pick(.6,1.1),.75,SAND);}
       for(let i=0;i<3*rate;i++){const x=eye.x+sway(2*r)-wx*3,z=eye.y+sway(2*r)-wz*3;if(eye.open&&!eye.open(x,z))continue;put(K.haze,x,P.ground(x,z)+pick(.4,1.6),z,wx*4,0,wz*4,pick(2,3.2),2,4.4,.34,SAND);}
     },
+    shavings(x,y,z){
+      if(eye.calm||!P.cap||!near(x,z,.75)||eye.dist>21)return;
+      lit(K.splinter,x,y,z,3,.75,1.25,[.85,.61,.32],.049,.49);
+    },
     // men at their trade. what: 'stone' pick on rock · 'iron' · 'wood' axe · 'flour' the mill · 'earth' spades
     work(what,x,y,z,dir=0){
       if(!near(x,z,.9))return;const c=cos(dir),s=sin(dir);

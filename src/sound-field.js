@@ -104,7 +104,7 @@ export function acousticField(ctx,out,noise,takes={}){
     }
     const spring=takes.spring?.[0],fronds=takes.fronds?.[0];
     const layers={
-      water:spring?texture(spring,.205):layer(1080,.85,.138,.93,.59),
+      water:spring?texture(spring,.145):layer(1080,.85,.138,.93,.59),
       leaves:fronds?texture(fronds,.21):layer(4700,1.3,.047,1.07,.23),
       street:layer(315,2.1,.23,.69,.79),
     };

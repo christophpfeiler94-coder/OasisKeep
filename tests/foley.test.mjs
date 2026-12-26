@@ -68,7 +68,7 @@ test('the actual building and weapon determine a ram hit, without a nearby-unit 
 });
 
 test('all foley has a playback route, a quiet margin and non-overlapping cuts', () => {
-  const names = new Set([...Object.keys(CUES), 'bird', 'tread', 'clop', 'whizz', 'spring', 'fronds', 'shower']);
+  const names = new Set([...Object.keys(CUES), 'bird', 'tread', 'clop', 'pad', 'whizz', 'spring', 'fronds', 'shower']);
   for (const bank of Object.values(FOLEY)) {
     let end = 0;
     for (const [cue, cuts] of Object.entries(bank)) {

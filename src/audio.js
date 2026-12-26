@@ -12,7 +12,7 @@ const prefs = (() => { try { return { voice: 0.9, music: 0.45, sfx: 0.6, muted: 
 export const CHANNELS = {
   steps:['Footsteps','Boots and hooves on sand, grass, snow, mud, wood and stone','sfx','step'],
   landscape:['Oasis','Moving water, palm leaves, birds and crickets','sfx','bird'],
-  work: ['Workers', 'Chopping, mining, anvils, saws, goats, goods dropped off', 'sfx', 'chop'],
+  work: ['Workers', 'Chopping, mining, workshops, cranes, goats, goods dropped off', 'sfx', 'chop'],
   build: ['Building', 'Masonry, woodwork, repairs and demolition', 'sfx', 'masonry'],
   battle: ['Battle', 'Blades, shields, arrows, war drums and siege engines', 'sfx', 'parry'],
   nature: ['Fire and weather', 'Flames, wind, rain, locusts', 'sfx', 'fire'],
@@ -25,6 +25,7 @@ export const CHANNELS = {
 const CH = { chop: 'work', pick: 'work', anvil: 'work', saw: 'work', scythe: 'work', goat: 'work', drop: 'work', place: 'build', tear: 'build', fire: 'nature', whoosh: 'nature', hiss: 'nature', swarm: 'nature', rain: 'nature', coin: 'notice', horn: 'notice', letter: 'notice', chime: 'notice', click: 'click' }; // everything else: battle
 Object.assign(CH,{
   step:'steps',hoof:'steps',bird:'landscape',cricket:'landscape',
+  lathe:'work',joint:'work',pulley:'work',
   masonry:'build',pegs:'build',finish:'build',honour:'notice',
   equip:'click',order:'click',attackOrder:'click',
 });
@@ -165,16 +166,16 @@ export function createAudio() {
   }
   // Called on the rendered stride boundary. No timer guessing a walk rate
   // and no new events or random numbers in the deterministic simulation.
-  function footstep(s,x,h,y,hoof,elephant=false){
+  function footstep(s,x,h,y,mount){
     if(!sfx||!cam||cam.dist>31||prefs.muted||!prefs.sfx||!level('steps')||ctx.currentTime<nextStep)return;
-    const radius=hoof?9:6.5;
+    const radius=mount?9:6.5;
     if((x-cam.x)**2+(y-cam.y)**2>radius*radius)return;
     const path=soundPath(s,cam,x,y,h+.09,prefs.spatial,room,.78);
     if(!path)return;
-    path.ground=surface(s,x,y,weatherFx());path.hoof=hoof;
+    path.ground=surface(s,x,y,weatherFx());path.mount=mount;
     const fade=Math.min(1,(31-cam.dist)/18);
-    const sound=elephant?'stomp':hoof?'hoof':'step';
-    const weight=elephant ? .56 : hoof ? .5 : .35;
+    const sound=mount==='warelephant'?'stomp':mount?'hoof':'step';
+    const weight=mount==='warelephant' ? .56 : mount ? .5 : .35;
     if(sfx.play(sound,path.gain*level('steps')*fade*weight,path.pan,path))
       nextStep=ctx.currentTime+.041;
   }
@@ -194,8 +195,8 @@ export function createAudio() {
     if(sfx.play('flyby',path.gain*level('battle')*(heavy?.58:.35),path.pan,path))nextFly=ctx.currentTime+.18;
   }
   const ui = (name, k = 0.7) => { if (sfx && !prefs.muted && prefs.sfx) sfx.play(name, k * level(CH[name] || 'battle')); };
-  // The smith strikes on an animation key and has his own cue in render-life.
-  const JOB = { woodcutter: 'chop', quarry: 'pick', ironmine: 'pick', fletcher: 'saw', spearmaker: 'saw', tannery: 'saw', wheatfarm: 'scythe', datefarm: 'scythe', teafarm: 'scythe', goatfarm: 'goat' };
+  // The smith and turner follow the visible hammer and bow strokes.
+  const JOB = { woodcutter: 'chop', quarry: 'pick', ironmine: 'pick', fletcher: 'saw', tannery: 'saw', wheatfarm: 'scythe', datefarm: 'scythe', teafarm: 'scythe', goatfarm: 'goat' };
   let workT = 0, fireT = 0;
   function sounds(state, e, at) {
     switch (e.type) {
@@ -324,6 +325,9 @@ export function createAudio() {
       at(material==='water'?'plip':material==='stone'?'chink':'shaft',x,y,.46,h);
     },
     hammer(x,y,h){at('anvil',x,y,.48,h);},
+    lathe(x,y,h){at('lathe',x,y,.38,h);},
+    pulley(x,y,h){at('pulley',x,y,.48,h);},
+    setDown(x,y,h,stone=false){at(stone?'chink':'joint',x,y,.49,h,{channel:'work',rate:stone?.76:1});},
     complete(x,y,h){at('finish',x,y,.55,h);},
     debris(x,y,h,timber){at(timber?'shield':'chink',x,y,.21,h,{rate:.81});},
     get spatial(){return prefs.spatial;},
