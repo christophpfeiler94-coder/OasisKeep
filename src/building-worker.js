@@ -4,8 +4,8 @@ import { shelterBake } from './occlusion.js';
 import { MeshoptSimplifier as S } from 'https://cdn.jsdelivr.net/npm/meshoptimizer@1.3.0/meshopt_simplifier.js';
 
 // Houses of many small tiled pieces, where nearly every edge is a seam of the pattern: seams may be stitched and what is
-// smaller than the error dropped. Their far level keeps a little more, so that lattices and glowing bars survive. Only the points where two materials meet stay apart, else one would be drawn with the other's picture.
-const LOOSE = new Set(['fletcher', 'blacksmith', 'keep2', 'arkkeep']);
+// smaller than the error dropped. Their far level keeps a little more, so that lattices and glowing bars survive. The woodcutter's thatch is cut leaf by leaf and may lose more. Only the points where two materials meet stay apart, else one would be drawn with the other's picture.
+const LOOSE = new Set(['fletcher', 'blacksmith', 'woodcutter', 'keep2', 'arkkeep']);
 // Models with much more detail close up than others of their size: from afar they need not cost more than those.
 const FINE = { arkkeep: .6, keep2: .6 };
 function keepMaterialsApart(position, tile, lock) {
@@ -23,7 +23,7 @@ self.onmessage = async ({ data: { type, index, position, normal, uv, sway, tile 
   if (loose) keepMaterialsApart(position, tile, lock);
   // Buildings of repeating tiles: keep the pattern straight rather than the soft shade
   if (tile) { uv = new Float32Array(lock.length * 2); for (let i = 0; i < lock.length; i++) { uv[2 * i] = tile[4 * i] / 30; uv[2 * i + 1] = tile[4 * i + 1] / 30; } }
-  const levels = [[0.48, 0.003], loose ? [0.27, 0.0045] : [0.18, 0.008]].map(([ratio, error]) => {
+  const levels = [[0.48, 0.003], type === 'woodcutter' ? [0.21, 0.01] : loose ? [0.27, 0.0045] : [0.18, 0.008]].map(([ratio, error]) => {
     const target = Math.max(1200, Math.round(index.length / 3 * ratio * (FINE[type] || 1))) * 3;
     const [out] = S.simplifyWithAttributes(index, position, 3, uv, 2, [1, 1], lock, target, error, loose ? ['Permissive', 'PreserveFolds', 'Prune'] : ['PreserveFolds']);
     return out.length < index.length * 0.9 ? out : null;
