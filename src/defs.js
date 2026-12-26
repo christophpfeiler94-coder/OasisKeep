@@ -103,10 +103,10 @@ export const BUILDINGS = {
   // weapons store (Stronghold armoury): the only place weapons and leather armour can be kept
   armoury:    { label: 'Armoury',     cat: 'military', w: 2, h: 2, hp: 400,  cost: { wood: 10, stone: 5 }, desc: 'The only store for weapons: holds up to 200 bows, crossbows, spears, swords and leather coats. Fletchers, spearmakers, blacksmiths and tanners bring their work here, and wait when it is full.' },
   barracks:   { label: 'Barracks',    cat: 'military', w: 3, h: 3, hp: 600,  cost: { stone: 15 }, desc: 'Recruit troops here.' },
-  fletcher:   { label: 'Fletcher',    cat: 'military', w: 2, h: 2, hp: 250,  cost: { wood: 20, gold: 30 }, workers: 1, desc: 'Turns wood into bows or, when you tell him to, into crossbows: slower work and more wood.' },
+  fletcher:   { label: 'Fletcher',    cat: 'military', w: 2, h: 2, hp: 250,  cost: { wood: 20, gold: 30 }, workers: 1, desc: 'Turns wood into bows or, when you tell him to, into crossbows: slower work and more wood. All upgrades for your bowmen are made here too: arrowheads, composite bows and fire arrows. Work on an upgrade does not hold up the bows; a second fletcher can take on a second upgrade.' },
   tannery:    { label: 'Tannery',     cat: 'military', w: 2, h: 2, hp: 250,  cost: { wood: 20, gold: 30 }, workers: 1, desc: 'Turns goat leather into leather armour for crossbowmen. The hides come from your goat farms, which set them aside once a tannery stands.' },
   spearmaker: { label: 'Spearmaker',  cat: 'military', w: 2, h: 2, hp: 250,  cost: { wood: 10, gold: 20 }, workers: 1, desc: 'Turns wood into spears.' },
-  blacksmith: { label: 'Blacksmith',  cat: 'military', w: 2, h: 2, hp: 300,  cost: { wood: 20, gold: 40 }, workers: 1, desc: 'Forges iron into swords. All upgrades for your soldiers are made here too: arrowheads, bows, fire arrows, blades, armour and drill. Work on an upgrade does not hold up the swords; a second blacksmith can take on a second upgrade.' },
+  blacksmith: { label: 'Blacksmith',  cat: 'military', w: 2, h: 2, hp: 300,  cost: { wood: 20, gold: 40 }, workers: 1, desc: 'Forges iron into swords. Upgrades for all your soldiers are made here too: blades, armour and drill. Work on an upgrade does not hold up the swords; a second blacksmith can take on a second upgrade.' },
   mercpost:   { label: 'Mercenary Post', cat: 'military', w: 2, h: 2, hp: 400, cost: { wood: 20, stone: 10 }, desc: 'Hire desert mercenaries for gold alone — no weapons needed — and buy slaves to dig irrigation canals or set enemy buildings on fire.' },
   stables:    { label: 'Royal Stables', cat: 'military', w: 3, h: 3, hp: 500, cost: { wood: 25, stone: 15, gold: 40 }, desc: 'The lord\'s horses and camels, kept in style. Trains Horse Archers and Camel Knights, and your people are proud of it: +1 popularity (one stable counts).' },
   siegeworks: { label: 'Siege Workshop', cat: 'military', w: 3, h: 3, hp: 500, cost: { wood: 30, stone: 20 }, desc: 'Trains engineers and builds battering rams, catapults, siege towers and trebuchets. Every engine needs a crew of engineers. The upgrades for your engines are made here as well: naphtha, boulders, winches, frames and axles.' },
@@ -228,17 +228,19 @@ export const KEEP2 = { size: 5 }; // the keep's second level stands on 5x5 tiles
 export const ARK_KEEP = { hp: 2000, taken: 0.67, size: 7 }; // the citadel needs a clear 7x7 plot that takes in the 3x3 keep (2.5x its size)
 // research (research.js), Warcraft 3 style: each line has levels bought one after another; per = effect per level; tier 3
 // needs the Ark Citadel. cost[i] / time[i] (game seconds) are for level i+1. site: the building that studies it: soldiers'
-// arms at the blacksmith, engines at the siege workshop, sky, water and harvest at the observatory, crafts and buildings at
-// the university. since: only in battles begun under that state.roster; before: how the line stood in battles older than 7
+// arms at the blacksmith, bows and arrows at the fletcher, engines at the siege workshop, sky, water and harvest at the
+// observatory, crafts and buildings at the university. since: only in battles begun under that state.roster; before: how the
+// line stood in battles older than 7; was: its site before the fletcher took it on (research.js fletched)
 export const RESEARCH = {
-  // the blacksmith (smiths, your soldiers)
-  arrows:    { label: 'Steel Arrowheads', site: 'blacksmith', before: { site: 'observatory' }, levels: 3, per: 0.15, cost: [{ wood: 40, gold: 100 }, { wood: 80, gold: 200 }, { wood: 120, iron: 20, gold: 320 }], time: [40, 60, 80],
+  // the fletcher (bowyers, your bowmen)
+  arrows:    { label: 'Steel Arrowheads', site: 'fletcher', was: 'blacksmith', before: { site: 'observatory' }, levels: 3, per: 0.15, cost: [{ wood: 40, gold: 100 }, { wood: 80, gold: 200 }, { wood: 120, iron: 20, gold: 320 }], time: [40, 60, 80],
     desc: 'Archers, crossbowmen, horse archers and the keep\'s bowmen deal +15% damage per level.' },
-  astronomy: { label: 'Composite Bows', site: 'blacksmith', before: { site: 'observatory', label: 'Star Charts', desc: 'The astronomers teach your bowmen to judge distance: +1 range per level for archers, crossbowmen, horse archers and the keep.' },
+  astronomy: { label: 'Composite Bows', site: 'fletcher', was: 'blacksmith', before: { site: 'observatory', label: 'Star Charts', desc: 'The astronomers teach your bowmen to judge distance: +1 range per level for archers, crossbowmen, horse archers and the keep.' },
     levels: 2, per: 1, cost: [{ gold: 150 }, { gold: 300 }], time: [50, 70],
     desc: 'Bows of horn, sinew and maple: +1 range per level for archers, crossbowmen, horse archers and the keep.' },
-  firearrows: { label: 'Fire Arrows', site: 'blacksmith', since: 7, requires: 'arrows', levels: 1, per: 1, cost: [{ wood: 40, iron: 10, gold: 200 }], time: [60],
+  firearrows: { label: 'Fire Arrows', site: 'fletcher', was: 'blacksmith', since: 7, requires: 'arrows', levels: 1, per: 1, cost: [{ wood: 40, iron: 10, gold: 200 }], time: [60],
     desc: 'Your archers shoot burning arrows. Whoever is hit burns for 3 seconds, engines take 60% more damage, wooden buildings and palisades catch fire, and pitch lights from further away.' },
+  // the blacksmith (smiths, your soldiers)
   blades:    { label: 'Damascus Steel', site: 'blacksmith', before: { site: 'observatory' }, levels: 3, per: 0.12, cost: [{ iron: 15, gold: 120 }, { iron: 30, gold: 220 }, { iron: 50, gold: 340 }], time: [40, 60, 80],
     desc: 'Spearmen, swordsmen, halberdiers, Immortals and camel knights deal +12% damage per level.' },
   armour:    { label: 'Lamellar Armour', site: 'blacksmith', before: { site: 'observatory' }, levels: 3, per: 0.10, cost: [{ iron: 15, gold: 120 }, { iron: 30, gold: 220 }, { iron: 50, gold: 340 }], time: [45, 65, 85],
