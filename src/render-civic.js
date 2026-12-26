@@ -2,7 +2,10 @@ import { isHome } from './homes.js';
 import { dynasticPier } from './regalia.js';
 import { houseId } from './civilizations.js';
 import { createRoads } from './render-road.js';
-import { fountainMaterial, fountainGeometry, civicWater } from './render-fountain.js';
+import { float, positionWorld } from 'three/tsl';
+import { fountainGeometry } from './render-fountain.js';
+import { civicPreview, civicDetail } from './civic-materials.js';
+import { basinSheet, basinWater, fallingWater, FLOORS } from './render-basin.js';
 import { createHomePools } from './home-pools.js';
 import { construction } from './street-life.js';
 import { RAMPART } from './siege.js';
@@ -28,7 +31,9 @@ export function createCivicView(scene, ChunkInst, clock) {
   const pools = new Map(), roads = createRoads(scene, ChunkInst, pools), surfaces = masonryMaterial();
   let greenery;
   const homePools = createHomePools(scene, ChunkInst, clock, pools);
-  const water = civicWater(clock,false), waters={water,basin:civicWater(clock,true),jet:fountainMaterial(clock)};
+  // The jets reach further the lower the water stands: x = v·t, as in render-fountain.js.
+  const foot = float(.862).sub(positionWorld.y).max(.01).div(.23).sqrt().mul(.23).add(.158);
+  const waters = { water:basinWater(clock,{floor:FLOORS.lime,depth:.06,shore:false}), basin:basinWater(clock,{floor:FLOORS.glazed,depth:.2,jets:{r:foot,n:4}}), jet:fallingWater(clock) };
   function surface(parts) {
     const geo = merge(parts), a = geo.attributes;
     const mask = shelterBake(a.position.array, a.normal.array, Uint32Array.from({ length:a.position.count }, (_,i)=>i));
@@ -38,7 +43,8 @@ export function createCivicView(scene, ChunkInst, clock) {
   function pool(key) {
     if (pools.has(key)) return pools.get(key);
     const wet = !!waters[key];
-    const geo = key==='jet'?fountainGeometry():wet ? new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2) : surface(make[key](false));
+    if (wet) { civicPreview(); civicDetail(); }   // the floors under it
+    const geo = key==='jet'?fountainGeometry():key==='basin'?basinSheet({w:1.49,d:1.49}):wet ? new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2) : surface(make[key](false));
     const set = new ChunkInst(scene, geo, wet ? waters[key] : surfaces, 32, {
       cast: !wet, receive: true,
     });
@@ -168,7 +174,7 @@ export function createCivicView(scene, ChunkInst, clock) {
         if (b.stored > 0) {
           const y=.49+.237*Math.min(1,b.stored/tankCapacity(b)), h=.862-y;
           const horizontal=Math.sqrt(h/.23);
-          put('basin',x,y,z,0,1.49,1,1.49);
+          put('basin',x,y,z);
           for(const [dx,dz,yaw] of DIRECTIONS)
             put('jet',x+dx*.158,y,z+dz*.158,yaw,horizontal,h,1);
         }
@@ -200,7 +206,7 @@ export function createCivicView(scene, ChunkInst, clock) {
     if (dirty) rebuild(s);
     for (const set of pools.values()) set.lodPick(eye,range);
   }
-  return {frame,pools,surfaces,water,sharpen:roads.sharpen,
+  return {frame,pools,surfaces,water:waters.water,sharpen:roads.sharpen,
     setPlanters(plants){greenery=plants;previous=null;},
     get greenery(){return greenery;},
     get meshes(){return [...pools.values()].flatMap(set=>set.meshes).concat(greenery?.meshes||[]);}

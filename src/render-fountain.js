@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { cameraPosition, positionWorld, vec2, vec3, mix, smoothstep, length, abs, sin, cos,
-  uv, fract, max, normalize, fwidth, refract, float, uniform, modelWorldMatrix, vec4 } from 'three/tsl';
+import { cameraPosition, positionWorld, vec2, vec3, mix, smoothstep, length, sin, cos,
+  uv, max, normalize, refract, float, uniform, modelWorldMatrix, vec4 } from 'three/tsl';
 import { drinkRate,trough } from './herd.js';
 import { sampleFinish } from './render-surfaces.js';
 import { finishes } from './surface-library.js';
@@ -32,65 +31,6 @@ export function fountainGeometry() {
   geo.setIndex(idx);geo.computeVertexNormals();
   return geo;
 }
-export function fountainMaterial(clock) {
-  const mat=liquid();
-  mat.side=THREE.DoubleSide;mat.transparent=true;mat.depthWrite=false;
-  const fleck=sin(uv().y.mul(43).sub(clock.mul(19))).mul(.5).add(.5);
-  mat.colorNode=mix(vec3(.19,.43,.47),vec3(.64,.83,.83),fleck);
-  mat.opacityNode=fleck.mul(.3).add(.49);
-  mat.emissiveNode=vec3(.15,.26,.23).mul(daylight).mul(fleck);
-  return mat;
-}
-export function civicWater(clock,basin) {
-  const mat=liquid(),p=positionWorld,d=cameraPosition.sub(p),V=normalize(d);
-  const close=smoothstep(3,19,length(d)).oneMinus();
-  const q=waves(p.xz.mul(2.7),clock.mul(1.7),close);
-  const sky=mix(vec3(.085,.32,.5),vec3(.87,.86,.75),V.y.oneMinus());
-  const h=max(p.y.sub(.48),.01);
-  const reach=float(.862).sub(p.y).max(.01).div(.23).sqrt().mul(.23);
-  const offset=uv().sub(.5).mul(vec2(1.49,-1.49));
-  const nearest=abs(offset);
-  const dx=max(nearest.x,nearest.y).sub(reach).sub(.158);
-  const dz=nearest.x.min(nearest.y);
-  const radius=length(vec2(dx,dz));
-  const rings=sin(radius.mul(113).sub(clock.mul(10.2))).mul(smoothstep(.03,.24,radius).oneMinus());
-  const impact=smoothstep(.005,.042,radius).oneMinus();
-  const slope=basin?q.xy.add(rings.mul(.072).mul(close)):q.xy.mul(.62);
-  const N=waterNormal(slope),f=dielectric(N,V);
-  const ray=refract(V.negate(),N,float(1/1.333));
-  const projected=basin?offset.add(ray.xz.mul(h).div(max(.6,ray.y.negate()))):p.xz.add(ray.xz.mul(.043));
-  const tileUV=projected.mul(9.5), cell=fract(tileUV).sub(.5);
-  const grout=abs(cell.x).max(abs(cell.y));
-  const inside=smoothstep(.46,.51,grout).oneMinus();
-  const edge=max(fwidth(grout),.0001);
-  const facet=smoothstep(.34,.38,abs(cell.x).add(abs(cell.y)));
-  const pattern=mix(vec3(.069,.34,.36),vec3(.024,.158,.207),facet).mul(inside.mul(.54).add(.46));
-  const caustic=cos(projected.x.mul(41).add(q.z.mul(7))).mul(sin(projected.y.mul(51).sub(clock.mul(1.9))));
-  const glaze=mix(pattern,vec3(.057,.248,.278),smoothstep(.085,.32,edge));
-  const lit=glaze.mul(caustic.mul(.16).mul(close).add(q.z.mul(.22)).add(.94));
-  mat.normalNode=viewNormal(N);
-  mat.colorNode=(basin?mix(lit,vec3(.55,.79,.78),impact.mul(.85)):lit).mul(f.oneMinus());
-  mat.emissiveNode=sky.mul(f).mul(daylight.mul(.91).add(.09));
-  return mat;
-}
-
-// The basin of a courtyard: still water between its kerbs, more of it in the raised bowl, jets arching from the spout back
-// into the pool. Measures are the model's, k its scale in the game.
-export function courtyardPool({x,y,z,r,corners,bowl,jets,reach},k,clock) {
-  const still=civicWater(clock,false),spray=fountainMaterial(clock),flat=[],arcs=[];
-  const sheet=(radius,n,h)=>new THREE.CircleGeometry(radius,n,Math.PI/n).rotateX(-Math.PI/2).translate(0,h,0);
-  flat.push(sheet(r,corners,0),sheet(bowl.r,24,bowl.y-y));
-  for(let i=0;i<jets;i++){
-    // up out of the spout, over the bowl's lip and down: two halves of one parabola
-    const top=bowl.y+1.15,rise=top-(bowl.y+.5),turn=2*Math.PI*(i+.5)/jets,run=reach*(1+Math.sqrt(rise/(top-y)));
-    const down=fountainGeometry().scale(run/.23*.72,top-y,1.5/k*.55),up=fountainGeometry().scale(-run/.23*.28,rise,1.5/k*.55);
-    up.translate(run*.28,top-rise-y,0);down.translate(run*.28,0,0);
-    for(const g of [up,down])arcs.push(g.rotateY(turn));
-  }
-  const pivot=new THREE.Vector3(x*k,y*k,z*k),part=(node,list,mat)=>({node,pivot:pivot.clone(),geo:mergeGeometries(list).scale(k,k,k),mat:[mat,mat],shadow:false});
-  return [part('pool',flat,still),part('jets',arcs,spray)];
-}
-
 // A shallow pool over unglazed stone. The retarded time makes rings
 // travel out from the muzzle even after it has left the surface.
 // The material is shared but each farm has its own drinking phase.
