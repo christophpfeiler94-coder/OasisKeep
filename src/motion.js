@@ -33,6 +33,15 @@ export function stepAside(r, x, y, dt, rate) {
   r.ox += (x - r.ox) * a; r.oy += (y - r.oy) * a;
 }
 
+// The same for someone who has a way to go to where he is drawn: at a walk, not all at once. True while he is under way, r.aim is his heading.
+export function walkAside(r, x, y, dt, speed) {
+  if (r.ox === undefined) { r.ox = x; r.oy = y; return false; }
+  const dx = x - r.ox, dy = y - r.oy, d = Math.hypot(dx, dy), step = speed * dt;
+  if (d <= step || d < 1e-3) { r.ox = x; r.oy = y; return false; }
+  r.ox += dx / d * step; r.oy += dy / d * step; r.aim = Math.atan2(dy, dx);
+  return true;
+}
+
 // Which way the man is seen to act. The order flips the moment he arrives, a step before his drawn body does; and a
 // crowd pushes standing men about, or holds marching ones up. The feet follow what the eye sees.
 export function visibleAct(r, act, distance, dt, speed, busy) {

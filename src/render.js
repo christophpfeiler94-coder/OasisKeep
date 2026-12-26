@@ -2,6 +2,7 @@ import { homeLevel, homeModel, isHome } from './homes.js';
 import { pushBars,drums,workStation,pushStation,crankTurn } from './siege-crew.js';
 import { wheelRadius,releasePoint,launchDelay } from './engines.js';
 import { enginePool,mountScale } from './render-engines.js';
+import { engineYards,inHand,laneTaken,underWay } from './engine-yard.js';
 import { GroveBatch } from './grove-batches.js';
 import { treeSite, courtTrees, COURT_TREES } from './grove.js';
 import { hearth } from './hearth.js';
@@ -40,7 +41,7 @@ import { vegetation } from './foliage.js';
 import { createCivicView } from './render-civic.js';
 import { createSiegeView } from './render-siege.js';
 import { RAMPART, breachStage } from './siege.js';
-import { combatMotion, enginePose, fadeKeys, fadeLead, fallPose, follow, stepAside, idleLife, leadWalk, samplePose, still, strikePose, swingTo, through, visibleAct } from './motion.js';
+import { combatMotion, enginePose, fadeKeys, fadeLead, fallPose, follow, stepAside, walkAside, idleLife, leadWalk, samplePose, still, strikePose, swingTo, through, visibleAct } from './motion.js';
 import { crown, headMatrix } from './sockets.js';
 import { createPosePool, incline } from './render-poses.js';
 import { rankOf } from './tactics.js';
@@ -87,7 +88,7 @@ const JOB_ANIM = {
   woodcutter: ['chop', 1.1, 'axe'], quarry: ['smash', 1.3, 'sledge'], ironmine: ['dig', 2.4, 'shovel'],
   datefarm: ['pick', 2.4, 'basket'], wheatfarm: ['harvest', 1.6, 'sickle'], teafarm: ['pick', 2.0, 'basket'], chaikhana: ['lift', 2.6, 'tray'], goatfarm: ['milk', 2.2, 'bucket'], camelyard: ['rope', 4.2],
   fishinghut: ['fish', 6.0, 'rod'], mill: ['rope', 2.8, 'rope'], bakery: ['lift', 2.6, 'tray'],
-  fletcher: ['craft', 2.0, 'knife'], spearmaker: ['bang', 1.2, 'hammer'], tannery: ['craft', 1.7, 'knife'], blacksmith: ['bang', 1.2, 'hammer'],
+  fletcher: ['craft', 2.0, 'knife'], spearmaker: ['craft', 1.7, 'knife'], tannery: ['craft', 1.7, 'knife'], blacksmith: ['bang', 1.2, 'hammer'],
   saltpan: ['harvest', 1.8], granary: ['lift', 2.6], market: ['craft', 2.0],
 };
 const hash = tileHash;
@@ -582,6 +583,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const postsOf = b => b.ark ? arkPosts : raised(b)?.posts;
   // second-wave building models: syncBuildings swaps each gray box for its model on the next frame (rec.real)
   const machines=enginePool(scene,Inst);
+  const yards=engineYards(scene,{model:getUnitModel,want:wantUnit,side:MI});
   const setupUnits = () => { // Tripo characters: one instanced mesh per pose frame and owner, for every kind that has arrived
     for (const kind of [...Object.keys(UNITS), ...LIVING]) {
       const um = getUnitModel(kind); if (!um || uModel[kind]) continue;
@@ -982,9 +984,10 @@ export function createRenderer(canvas,forceWebGL=false) {
       if (!rec.parts || !rec.parts.length) continue;
       const b = rec.b, def = BUILDINGS[b.type];
       const hand = b.worker && state.units.get(b.worker);
-      const at = b.owner !== PLAYER || hand?.anim === 'work'; // the hands on the wheel, the cart being pushed
+      const order = b.type === 'siegeworks' && inHand(state, b.id);
+      const at = order ? underWay(order) : b.owner !== PLAYER || hand?.anim === 'work'; // the hands on the wheel, the cart being pushed
       const busy = b.owner !== PLAYER ? true : def.workers ? !!hand : true; // enemy and worker-less buildings always run
-      const lamps = b.type === 'ironmine', burns = lamps || b.type === 'blacksmith', lit = lamps ? busy : at; // the coals of the forge; the lamps in the mine burn while it has a miner
+      const lamps = b.type === 'ironmine', burns = lamps || b.type === 'blacksmith' || b.type === 'spearmaker' || b.type === 'siegeworks', lit = lamps ? busy : at; // the coals of the forge; the lamps in the mine burn while it has a miner
       const fire = burns ? rec.mesh.userData.heat = stoke(rec.mesh.userData.heat ?? (lit ? 1 : 0), lit, busy, dt) : 0;
       for (const p of rec.parts) {
         const sp = p.sp, m = p.m; if (burns) m.userData.heat = fire;
@@ -1007,6 +1010,13 @@ export function createRenderer(canvas,forceWebGL=false) {
         } else if (sp.motion === 'wind') { // a drum winding its rope up and paying it out, in step with what slides on the end of it
           p.rate += ((at ? 1 : 0) - p.rate) * Math.min(1, dt * 0.6); p.t += dt * sp.speed * p.rate;
           m.quaternion.setFromAxisAngle(sp.axis, sp.amp * (0.5 - 0.5 * Math.cos(p.t)) * p.rate);
+        } else if (sp.motion === 'stroke') { // the turner's bow and the shaft its string goes round, driven by one clock so that nothing slips
+          const c = rec.stroke ||= { rate: 0, t: p.t };
+          if (p === rec.parts[0]) { c.rate += ((at ? 1 : 0) - c.rate) * Math.min(1, dt * 0.9); c.t += dt * sp.speed * c.rate; }
+          const s = Math.sin(c.t) * c.rate; if (sp.turn) m.quaternion.setFromAxisAngle(sp.axis, sp.turn * s); else m.position.copy(sp.pivot).addScaledVector(sp.axis, sp.amp * s);
+        } else if (sp.motion === 'keel') { // the sills of the next engine, until the one on order takes their place
+          if (underWay(order)) rec.lane = 2.6; else if (rec.lane && !laneTaken(state, b)) rec.lane = Math.max(0, rec.lane - dt);
+          m.visible = !rec.lane; // and until the finished one is out of the way
         } else if (sp.motion === 'ring') { // the bell rings for a few seconds every half minute
           p.t += dt; const c = p.t % 30, env = c < 6 ? Math.sin(Math.PI * c / 6) : 0;
           m.quaternion.setFromAxisAngle(sp.axis, sp.amp * env * Math.sin(p.t * sp.speed));
@@ -1530,14 +1540,15 @@ export function createRenderer(canvas,forceWebGL=false) {
     const postOf = wallPosts(state);
     for (const u of state.units.values()) {
       let r = uRecs.get(u.id);
-      if (!r) { r = { x: u.x, y: u.y, h: unitH(state, u), phase: (u.id * 0.618) % 1 * 6.283, stamp: 0 }; uRecs.set(u.id, r); }
+      if (!r) { r = { x: u.x, y: u.y, h: unitH(state, u), phase: (u.id * 0.618) % 1 * 6.283, stamp: 0 }; uRecs.set(u.id, r); if (UNITS[u.kind].siege) yards.launch(state, u, r); }
       // at his bench he stands where the model has it, not only where the path ended; and he walks round the campfire
       const settled = u.kind === 'peasant' && u.anim === 'work' && u.job && stance(state.buildings.get(u.job), workplace, u);
-      const round = !settled && u.kind === 'peasant' && state.campfire && skirt(u, state.campfire, workplace), spot = settled || round ? workplace : u;
-      stepAside(r, spot.x - u.x, spot.y - u.y, dt, round ? 14 : 6);
-      const def = UNITS[u.kind];
+      const round = !settled && u.kind === 'peasant' && state.campfire && skirt(u, state.campfire, workplace), def = UNITS[u.kind];
+      const building = u.sjAt && yards.place(state, u, workplace), spot = settled || round || building ? workplace : u; // at the engine in the yard; the finished one rolls out of its lane
+      const under = (building || r.rolls) && walkAside(r, spot.x - u.x, spot.y - u.y, dt, def.speed * (building ? 1 : .8));
+      if (!under) { r.rolls = false; stepAside(r, spot.x - u.x, spot.y - u.y, dt, round ? 14 : 6); }
       const post = postOf && u.tw ? postOf.get(u.id) : null;
-      const wantDir = post && u.anim !== 'attack' ? post[2] : spot.dir;
+      const wantDir = under ? r.aim : post && u.anim !== 'attack' ? post[2] : spot.dir;
       swingTo(r, wantDir, dt, def.siege ? 4 : def.big ? 6 : def.mounted ? 9 : u.anim === 'attack' ? 19 : 13, def.siege ? 3.5 : def.mounted ? 7 : 14);
       const packedLook = UNITS[u.kind].pack && (u.packT > 0 ? u.packTo === false : !!u.packed); // unpacking still shows the wagon, packing still the engine
       const own = state.team && state.team[u.owner] === state.team[PLAYER] ? 0 : 1, um = (packedLook && uModel[u.kind + '@packed']) || (u.lt && uModel[u.kind + '@torch']) || uModel[u.kind];
@@ -1551,7 +1562,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       r.h += (targetH - r.h) * Math.min(1, dt * 8); r.stamp = frameNo;
       let px = r.x, pz = r.y, py = r.h, sy = 1;
       if (u.tw) { const wb = state.buildings.get(u.tw); if (wb && (wb.type === 'watchtower' || wb.type === 'bastion' || wb.type === 'keep')) { const cx = wb.x + wb.w / 2, cz = wb.y + wb.h / 2, k = wb.type === 'bastion' ? 0.68 : wb.type === 'keep' ? (wb.ark ? 0.7 : 0.55) : 0.5; if (post) { px = post[0]; pz = post[1]; } else { px = cx + (px - cx) * k; pz = cz + (pz - cz) * k; } } } // the balcony is narrower than the 2x2 plot
-      const an = visibleAct(r, u.anim, distance, animationTime, def.speed, def.ranged || state.time - (u.didT ?? -9) < .35 || (u.cd || 0) < .12);
+      const an = visibleAct(r, under ? 'walk' : u.anim, distance, animationTime, def.speed, def.ranged || state.time - (u.didT ?? -9) < .35 || (u.cd || 0) < .12);
       const cd = hitStop(u,def,state.time+fraction,Math.max(0,(u.cd||0)-fraction));
       if(an==='walk' && animationTime>0 && !u.tw)vegetation.disturb(px,pz,r.dir,def.mounted||def.siege);
       const foot=Math.floor(r.stride*2);
@@ -2277,7 +2288,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       detailMode!=='max'&&(lowQ||profile==='Low'));
     syncTrebuchets(state,Math.min(.0499,fraction));
     syncUnits(state, perfDt, Math.min(.0499, fraction), dt);
-    machines.end();
+    machines.end(); yards.frame(state);
     tracks.frame(state,cam,dt,lowQ||profile==='Low');
     flowers?.frame(camera,lodScale,!lowQ&&profile!=='Low');
     const maximum=detailMode==='max',compact=!maximum&&(lowQ||profile==='Low');
@@ -2301,6 +2312,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         for (const c of md.smoke) {
           _sm.copy(c.at); rec.mesh.localToWorld(_sm);
           if (c.kind === 'steam') { if (Math.random() < 0.6) FX.steam(_sm.x, _sm.y, _sm.z); }
+          else if (c.kind === 'wisp') { if (Math.random() < .4) FX.smoke(_sm.x, _sm.y, _sm.z, false, .36); } // a kettle of pitch
           else FX.smoke(_sm.x, _sm.y, _sm.z);
         }
       }

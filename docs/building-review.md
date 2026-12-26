@@ -441,6 +441,10 @@ Keep: Sails, dome and round body can be told from the bakery at 120 px without d
 
 ### 12. Siege Workshop
 
+**Rebuilt from code** (`tools/civic/siegeworks.py`, `docs/asset-fidelity.md`). The text and the numbers below describe the model it replaced; every
+point is met: a clear lane with ruts to the street, four groups of value, waving cloth with the palm upright, real iron, ground that runs out into
+the sand, 45,100 / 18,000 / 6,300 triangles, and the ordered engine grows in the lane and rolls out of it (`src/engine-yard.js`).
+
 Chunky, characterful timber yard with an unmistakable roof flag. It is also the heaviest model of the military group, almost one single colour, and a post stands exactly where the engine has to come out.
 
 Scores: silhouette 8, geometry 7, textures 6, materials 4, authenticity 6, consistency 6, performance 3 (average 5.7).  
@@ -1335,6 +1339,10 @@ Keep: Uses the lake's own water, so canal and oasis join without a seam; Mud ban
   *In this codebase:* src/render.js:1025: glint.mul(0.25) to glint.mul(0.06).
 
 ### 43. Spearmaker
+
+**Rebuilt from code** (`tools/civic/spearmaker.py`, `docs/asset-fidelity.md`). The text and the numbers below describe the model it replaced. It is no
+longer the fletcher's twin: a pleated clay house with a high ayvan, a rack of finished spears at the open corner, a bed of embers instead of a
+forge, and a lathe that turns. 31,000 / 12,400 / 4,300 triangles.
 
 Strong timber frame, good front and a whole awning at last. It still tells the wrong story, a second smithy that looks like the fletcher's twin.
 
