@@ -76,6 +76,8 @@ Far levels: `LOOSE` in `src/building-worker.js` lets the simplifier stitch the s
 lime, paving and cloth, level 3 tile, carved wood, a pool and a wind tower. They need no materials of their own.
 `WASH=homes_wash.py` weathers them, `LEVEL` says which. `SMOOTH=1` rounds their curves and bevels off;
 `box` and `lathe` in `homes.py` take the edges off dressed stone and give pots and domes more sides than the ones in `kit.py`. `src/homes.js` decides when a home rises or falls.
+The water in the pool of level 3 is that of the oasis (`src/render-basin.js`), laid over the model by `src/home-pools.js`: move the pool in
+`hovel3.py` and `HOME_POOL` together.
 
 ## The woodcutter
 

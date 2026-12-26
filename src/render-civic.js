@@ -3,6 +3,7 @@ import { dynasticPier } from './regalia.js';
 import { houseId } from './civilizations.js';
 import { createRoads } from './render-road.js';
 import { fountainMaterial, fountainGeometry, civicWater } from './render-fountain.js';
+import { createHomePools } from './home-pools.js';
 import { construction } from './street-life.js';
 import { RAMPART } from './siege.js';
 import { masonryMaterial } from './building-detail.js';
@@ -25,6 +26,7 @@ const make = { pier, span, chute, stopEnd, reservoir, frontage, gardenPot, shade
 export function createCivicView(scene, ChunkInst, clock) {
   const pools = new Map(), roads = createRoads(scene, ChunkInst, pools), surfaces = masonryMaterial();
   let greenery;
+  const homePools = createHomePools(scene, ChunkInst, clock, pools);
   const water = civicWater(clock,false), waters={water,basin:civicWater(clock,true),jet:fountainMaterial(clock)};
   function surface(parts) {
     const geo = merge(parts), a = geo.attributes;
@@ -171,6 +173,7 @@ export function createCivicView(scene, ChunkInst, clock) {
         }
       }
       const progress=construction(b,s.time);
+      if (progress>=1) homePools.put(b);
       const house=houseId(s.lords?.[b.owner]?.house);
       if (b.w >= 2 && (house!=='oasis' || stageOf(b) > 1 || b.wealth >= 56))
         fittings(b,stageOf(b),progress,house);
@@ -192,6 +195,7 @@ export function createCivicView(scene, ChunkInst, clock) {
         + (b.type === 'reservoir' ? Math.ceil((b.stored||0)*2) * 128 : 0);
       if (rec.civic !== signature) { rec.civic = signature; dirty = true; }
     }
+    if (homePools.arrived()) dirty = true;
     if (dirty) rebuild(s);
     for (const set of pools.values()) set.lodPick(eye,range);
   }

@@ -115,3 +115,19 @@ for (const [name, top, most] of [['hovel', 10.8, 15000], ['hovel2', 15.1, 22000]
   for (let i = 0; i < n; i++) if (sway[4 * i] >= 0) { const kind = sway[4 * i] >= 4 ? 'awning' : 'banner'; if (layer[i] === kind) moving[kind]++; else assert.ok(!/adobe|lime|clay|earth/.test(layer[i]), layer[i] + ' moves'); }
   assert.ok(moving.banner > 20 && (name === 'hovel3' || moving.awning > 200), JSON.stringify(moving));
 });
+
+test('the pool of a level 3 home lies in its basin, above the model\'s own water and below the rim', async () => {
+  await MeshoptDecoder.ready;
+  const src = await readFile(new URL('../src/home-pools.js', import.meta.url), 'utf8'), pool = new Function(`return (${src.match(/HOME_POOL = (\{.*\});/)[1]})`)();
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+  const doc = await io.readBinary(new Uint8Array(Buffer.from((await import('../assets/models/hovel3.js')).default, 'base64'))), node = doc.getRoot().listNodes().find(n => n.getMesh());
+  const m = node.getWorldMatrix(), prim = node.getMesh().listPrimitives()[0], P = prim.getAttribute('POSITION'), K = prim.getAttribute('TEXCOORD_2'), p = [], flat = [], bowl = [], rim = [];
+  for (let i = 0; i < P.getCount(); i++) {
+    P.getElement(i, p); const [x, y, z] = [0, 1, 2].map(r => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]), far = Math.hypot(x - pool.x, z - pool.z), layer = layers[Math.round(K.getElement(i, p)[0])];
+    if (layer === 'water') (y < 1.5 ? flat : bowl).push([y, far]); else if (layer === 'limestone' && far < 2.4 && far > 2.0 && y > 1) rim.push(y);
+  }
+  assert.ok(flat.length && bowl.length && rim.length);
+  for (const [y, far] of flat) { assert.ok(pool.y > y && pool.y - y < .15, `${y}`); assert.ok(far < pool.r + .1, `${far}`); }
+  for (const [y] of bowl) assert.ok(pool.bowl.y > y && pool.bowl.y - y < .1);
+  assert.ok(pool.y < Math.min(...rim)); assert.ok(pool.reach > pool.bowl.r && pool.reach < pool.r * Math.cos(Math.PI / 8));
+});
