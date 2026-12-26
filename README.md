@@ -92,6 +92,11 @@ windup unless a mounted charge is already underway. Arrows track their
 intended unit and deal damage on arrival. Siege shots against buildings also
 wait for impact. In-flight damage persists across saves.
 
+In **Options → Sound**, try the Battle, Building, Oasis and Footsteps samples.
+Zoom in on a charge to hear hooves, passing arrows and shield impacts move
+across the field. The [sound and effects notes](docs/effects.md) cover the
+recordings, visual cues, accessibility controls and checks.
+
 The painted interface and its pictures are described in the
 [interface art notes](docs/interface-art.md).
 
@@ -120,4 +125,4 @@ time on memory-constrained machines. Each starts its own loopback server.
 | `npm run test:touch` | Touch, keyboard and mouse controls, formations and queued orders |
 | `npm run test:rooms` | Two-player synchronization, signals, replay and disconnects |
 | `npm run test:planning` | Background planning compared with the main-thread simulation |
-| `npm run test:audio` | Positional sound and audio settings |
+| `npm run test:audio` | Positional sound, foley decoding, rain, voice limits, fallbacks and audio settings |

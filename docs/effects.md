@@ -1,0 +1,61 @@
+# Sound and visual effects
+
+## What to try
+
+Start a skirmish and zoom in. In Options → Sound, choose Headphones for
+directional listening or Speakers for stereo panning. In both modes the
+water and palm canopy stay in place as you turn the camera. Simple uses
+direct panning and skips room reflections and the ambient sound field.
+
+* Send cavalry across sand and onto a paved road. Footfalls follow the
+  strides. A blacksmith's hammer and sparks share an animation cue.
+* Shoot into a shield line from the front and from behind. A successful
+  block produces a single wooden knock with brass sparks. A blade parry
+  has a brighter metal ring and throws sparks back along the attack.
+* Watch the counterweight, the release and the impact of a siege shot.
+  Timber breaks into splinters, stone kicks back chunks and water sends
+  up spray around a ring of foam. A naphtha jar trails a burning fuse.
+* Place a dervish near wounded soldiers. A jade eight-pointed seal
+  expands across the healing radius. Promotions use a smaller gold seal.
+
+The existing SFX and group controls set the levels. Weather effects also
+control the rain loop. Reduced motion skips the extra flashes, spark fans,
+jets and expanding seals. Particle quality still limits the number of
+sprites and trails. The new sprites use the same instanced draw as the rest.
+
+## Editing the effects
+
+The new source sounds were generated for this game with OpenAI Sound.
+The takes were trimmed, layered, equalized and levelled before encoding.
+Three mono MP3 files in `assets/audio/` contain the finished effects.
+`foley.js` in that directory indexes each take by start and duration in
+milliseconds, with quiet space between cuts.
+
+| Bank | Contents |
+| --- | --- |
+| `arsenal.mp3` | Weapon and projectile contacts, engines, pottery, oil, water and the dervish whirl |
+| `town.mp3` | Boots, hooves, building work, orders, promotions and birds |
+| `oasis.mp3` | Running water, palm leaves and rain loops |
+
+`src/foley.js` decodes each bank once after the first audio gesture and
+slices at the device sample rate. Each cue has a synthesized fallback.
+`src/sfx.js` varies the take and playback rate and reserves the last two
+voices for signals and orders. A volley shares one cooldown per cue.
+`src/audio.js` picks the loudest source after distance and obstruction.
+
+The simulation supplies the actual guard result, target material and
+direction as transient events. `src/effects.js` interprets the same contact
+for sound and picture. Strides, hammer strokes and tumbling debris take
+their timing from the renderer. Variations in the mix and particle system
+do not use the simulation's random stream.
+
+## Checking a change
+
+Run `npm test` and `npm run test:audio`. The latter decodes every cut at
+44.1 and 48 kHz in Chromium and renders the mix offline. For visual review,
+use the game's staged scenes and the 200-unit stress check.
+
+```bash
+SHOTS=artifacts/effects node tools/shot-vfx.mjs arrowswall boulderwall naphtha water heal
+PERF=1 node tools/shot-vfx.mjs
+```

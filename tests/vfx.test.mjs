@@ -50,6 +50,46 @@ test('time standing still moves nothing; smoke goes down the wind, faster when i
   const [x,z]=drift(1),[X]=drift(2.5);
   assert.ok(x>.15&&z<-.08);assert.ok(X>x*2);
 });
+test('a late burst moves only after ignition and every particle survives a camera crossing',()=>{
+  const {P}=pool();
+  P.spawn(KINDS.chip,0,1,0,1,0,0,1,.1,.1,1,[1,1,1],.09);
+  assert.equal(look(P),0);P.move(.1);assert.equal(look(P),1);
+  assert.ok(Math.abs(P.out.place[0]-.01)<.0001);
+  P.clear();
+  for(const z of [-1,0,2,4,50])P.spawn(KINDS.chip,z,1,z,0,0,0,1,.1,.1,1,[1,1,1]);
+  const n=P.write(0,0,0,0,0,-1,40);
+  assert.deepEqual(Array.from({length:n},(_,i)=>P.out.place[i*4]),[-1,0,2,4,50]);
+});
+test('new accents respect reduced motion and queued trails disappear with the particle switch',()=>{
+  function burst(calm){
+    const {P,fx}=pool();fx.eye.calm=calm;
+    fx.whirl(0,0,0,4);fx.strike('steel',0,.6,0,1,0);fx.splash(0,0);
+    fx.naphthaBurst(0,.3,0);fx.boulderImpact(0,.4,0,1,'stone',1,0,true);
+    P.move(.08);
+    fx.fuse(0,2,0,1,0,0,.7,true);
+    const n=look(P),sprites=new Set(Array.from({length:n},(_,i)=>P.out.shape[i*4+2]));
+    fx.streak(0,0,0,1,0,0);P.setTier('off');assert.equal(look(P),0);
+    return sprites;
+  }
+  const full=burst(false),calm=burst(true);
+  for(const name of ['seal','glancing','jet','cinder','spray','sprayDust']){
+    assert.ok(full.has(FRAME[name]),name);
+    assert.ok(!calm.has(FRAME[name]),name);
+  }
+  for(const name of ['foam','shard','glint'])assert.ok(calm.has(FRAME[name]),name);
+});
+test('hot metal cools and lit smoke turns dark, even when drawn twice on pause',()=>{
+  const {P}=pool();
+  for(const k of [KINDS.jet,KINDS.smokeLit])P.spawn(k,0,1,0,0,1,0,1,.1,.1,1,[.1,.1,.1]);
+  P.move(.04);look(P);
+  const start=P.out.colour.slice(0,8);
+  assert.ok(P.out.lean[7]>.4);assert.ok(start[4]>1);
+  P.move(.5);look(P);
+  assert.ok(P.out.colour[1]<start[1]&&P.out.colour[2]<start[2]);
+  assert.ok(P.out.colour[4]<.12);assert.equal(P.out.lean[7],0);
+  const end=P.out.colour.slice(0,8);
+  P.move(0);look(P);assert.deepEqual(P.out.colour.slice(0,8),end);
+});
 test('dust stands on the dunes and chips come to rest on them',()=>{
   const {P,fx}=pool();P.setGround((x,z)=>1+.2*x);fx.debris(0,1.3,0,10,1,[.6,.6,.5]);
   for(let i=0;i<22;i++){P.move(1/30);const n=look(P);for(let q=0;q<n;q++)assert.ok(P.out.place[q*4+1]>=1+.2*P.out.place[q*4]-.12);}

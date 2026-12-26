@@ -23,6 +23,7 @@ const kind=(name,o)=>({name,frame:0,frames:1,grav:0,drag:0,wind:0,rise:0,fade:.0
 export const KINDS={
   smoke:  kind('smoke',{frame:FRAME.smoke,frames:8,drag:.9,wind:1,rise:.52,fade:.16,soft:1,spin:.35,rank:MOOD}),
   soot:   kind('soot',{frame:FRAME.smoke,frames:8,drag:.9,wind:1,rise:.56,fade:.1,soft:1,spin:.5,keep:.3}),
+  smokeLit:kind('smokeLit',{frame:FRAME.smoke,frames:8,drag:1.2,wind:.9,rise:.76,fade:.08,soft:1,spin:.7,keep:.3}),
   steam:  kind('steam',{frame:FRAME.dust,frames:4,drag:1.1,wind:.9,rise:.5,fade:.18,soft:1,spin:.5,rank:MOOD}),
   dust:   kind('dust',{frame:FRAME.dust,frames:4,drag:2.6,wind:.75,rise:.05,fade:.09,soft:1,spin:.6,keep:.25}),
   plume:  kind('plume',{frame:FRAME.smoke+2,frames:10,drag:2.1,wind:.85,rise:.1,fade:.05,soft:1,spin:.5,keep:.5,rank:VITAL}),
@@ -47,6 +48,14 @@ export const KINDS={
   crater: kind('crater',{frame:FRAME.crater,fade:.01,mode:FLAT,keep:1}),
   shade:  kind('shade',{frame:FRAME.glow,fade:.12,mode:FLAT,keep:1,rank:VITAL}),
   halo:   kind('halo',{frame:FRAME.glow,fade:0,glow:1,mode:FLAT,keep:1}),
+  glancing:kind('glancing',{frame:FRAME.glancing,fade:0,glow:1,keep:1,spin:1.6,rank:VITAL}),
+  jet:    kind('jet',{frame:FRAME.jet,grav:9.8,drag:2.1,fade:0,glow:1,mode:ALONG,long:.085,bounce:.32,keep:.4}),
+  spray:  kind('spray',{frame:FRAME.spray,grav:9.8,drag:1.4,wind:.4,fade:.07,glow:.17,mode:ALONG,long:.16,bounce:-1}),
+  foam:   kind('foam',{frame:FRAME.foam,fade:.1,glow:.16,mode:FLAT,keep:1}),
+  cinder: kind('cinder',{frame:FRAME.cinder,grav:8,drag:1.1,wind:1,fade:0,glow:1,mode:ALONG,long:.133,bounce:.13}),
+  seal:   kind('seal',{frame:FRAME.seal,fade:.19,mode:FLAT,glow:1,rank:VITAL,keep:1}),
+  shard:  kind('shard',{frame:FRAME.shard,grav:9.8,drag:.26,fade:0,spin:14,bounce:.31,keep:.45}),
+  sprayDust:kind('sprayDust',{frame:FRAME.sprayDust,grav:8,drag:2.6,wind:.5,fade:.05,mode:ALONG,long:.18,bounce:-1}),
 };
 const LIST=Object.values(KINDS);LIST.forEach((k,i)=>{k.id=i;});
 const BUCKETS=96;
@@ -80,12 +89,15 @@ export function createParticles(random=Math.random){
   function drop(i){                                     // the last one takes the place of a dead one
     const l=--n;if(l!==i)for(let a=0;a<all.length;a++)all[a][i]=all[a][l];
   }
-  function move(dt){
+  function move(elapsed){
+    if(elapsed<=0)return;
     for(let i=0;i<n;){
-      const was=life[i];life[i]=was+dt;
+      const was=life[i];life[i]=was+elapsed;
       if(life[i]>=span[i]){drop(i);continue;}
       if(life[i]<0){i++;continue;}                      // still waiting for its moment
-      const k=LIST[type[i]];
+      // Staggered bursts should travel only the fraction of this frame
+      // after their delay expired, even at 4x or on a slow device.
+      const dt=was<0?life[i]:elapsed,k=LIST[type[i]];
       if(k.mode!==FLAT){
         const q=k.drag?1-Math.exp(-k.drag*dt):0,above=py[i]-floor[i],air=k.wind*(.45+.55*Math.min(1,above*.6));
         vx[i]+=(windX*air-vx[i])*q;vz[i]+=(windZ*air-vz[i])*q;
@@ -112,9 +124,9 @@ export function createParticles(random=Math.random){
       if(life[i]<0){bucket[i]=255;continue;}
       if(LIST[type[i]].mode!==FLAT){
         const t=((px[i]-ex)*fx+(py[i]-ey)*fy+(pz[i]-ez)*fz)/reach;
-        d=1+Math.floor((1-Math.min(.9999,Math.max(0,t)))*(BUCKETS-1));
+        d=Math.min(BUCKETS-1,1+Math.floor((1-Math.min(1,Math.max(0,t)))*(BUCKETS-1)));
       }
-      bucket[i]=d;starts[d+1>BUCKETS?BUCKETS:d+1]++;m++;
+      bucket[i]=d;starts[d+1]++;m++;
     }
     for(let q=0,sum=0;q<=BUCKETS;q++){sum+=starts[q];starts[q]=sum;}
     for(let i=0;i<n;i++)if(bucket[i]!==255)order[starts[bucket[i]]++]=i;
@@ -124,11 +136,22 @@ export function createParticles(random=Math.random){
       let a=alpha[i]*(1-late*late*(3-2*late));if(k.fade&&t<k.fade)a*=t/k.fade;
       place[o]=px[i];place[o+1]=py[i];place[o+2]=pz[i];place[o+3]=k.soft?floor[i]:-99;
       colour[o]=r[i];colour[o+1]=g[i];colour[o+2]=b[i];colour[o+3]=a;
+      // Iron scales and burning oil cool through amber to red.
+      if(k===KINDS.jet||k===KINDS.cinder){
+        colour[o+1]*=u;colour[o+2]*=u*u;
+      }
       shape[o]=size;shape[o+1]=rot[i];shape[o+2]=frame[i];shape[o+3]=k.mode;
       if(k.mode===FLAT){lean[o]=gx[i];lean[o+1]=0;lean[o+2]=gz[i];}
       else if(k.mode===ALONG){lean[o]=vx[i]*k.long;lean[o+1]=vy[i]*k.long;lean[o+2]=vz[i]*k.long;}
       else lean[o]=lean[o+1]=lean[o+2]=0;
       lean[o+3]=k.glow;
+      // Back-lit oil smoke cools as the flame dies below. Keep its dark
+      // silhouette after the flash without adding lights to the scene.
+      if(k===KINDS.smokeLit){
+        const heat=Math.max(0,1-t*2.9)**2;
+        colour[o]+=heat*1.94;colour[o+1]+=heat*.48;colour[o+2]+=heat*.049;
+        lean[o+3]=heat*.72;
+      }
     }
     for(let q=0;q<trails;q++,m++){
       const o=m*4,s=q*12;
@@ -146,7 +169,7 @@ export function createParticles(random=Math.random){
       const s=trails++*12;trail[s]=x;trail[s+1]=y;trail[s+2]=z;trail[s+3]=dx;trail[s+4]=dy;trail[s+5]=dz;trail[s+6]=width;
       trail[s+7]=colour[0];trail[s+8]=colour[1];trail[s+9]=colour[2];trail[s+10]=opacity;trail[s+11]=sprite;return true;
     },
-    setTier(name,factor=1){const t=TIERS[name]||TIERS.high;cap=t.cap;share=t.share*factor;trailCap=t.trails;if(n>cap)n=cap;},
+    setTier(name,factor=1){const t=TIERS[name]||TIERS.high;cap=t.cap;share=t.share*factor;trailCap=t.trails;if(n>cap)n=cap;if(trails>trailCap)trails=trailCap;},
     setWind(x,z){windX=x;windZ=z;},setGround(f){ground=f;},
     ground:(x,z)=>ground?ground(x,z):0,
     clear(){n=0;trails=0;out.n=0;},

@@ -2,8 +2,9 @@
 // Everything is lazy: nothing decodes until the first user gesture unlocks audio.
 import { weatherFx, skyAt } from './fxprefs.js';
 import { MIXES, soundPath, surface, surroundings, localPoint, doppler, approach } from './acoustics.js';
-import { PLAYER, ENEMY, UNITS } from './defs.js';
+import { PLAYER, BUILDINGS, UNITS } from './defs.js';
 import { createSfx } from './sfx.js';
+import { loadFoley, contactSound, impactSound } from './foley.js';
 
 const LS = 'oasiskeep.audio';
 const prefs = (() => { try { return { voice: 0.9, music: 0.45, sfx: 0.6, muted: false, ...JSON.parse(localStorage.getItem(LS) || '{}') }; } catch (e) { return { voice: 0.9, music: 0.45, sfx: 0.6, muted: false }; } })();
@@ -12,17 +13,21 @@ export const CHANNELS = {
   steps:['Footsteps','Boots and hooves on sand, grass, snow, mud, wood and stone','sfx','step'],
   landscape:['Oasis','Moving water, palm leaves, birds and crickets','sfx','bird'],
   work: ['Workers', 'Chopping, mining, anvils, saws, goats, goods dropped off', 'sfx', 'chop'],
-  build: ['Building', 'Placing, repairing and demolishing', 'sfx', 'place'],
-  battle: ['Battle', 'Swords, bows, war drums, siege engines, falling walls', 'sfx', 'clash'],
+  build: ['Building', 'Masonry, woodwork, repairs and demolition', 'sfx', 'masonry'],
+  battle: ['Battle', 'Blades, shields, arrows, war drums and siege engines', 'sfx', 'parry'],
   nature: ['Fire and weather', 'Flames, wind, rain, locusts', 'sfx', 'fire'],
   notice: ['Signals', 'War horn, coins, letters, finished research', 'sfx', 'chime'],
-  click: ['Button clicks', '', 'sfx', 'click'],
+  click: ['Clicks and orders', 'Buttons, unit selection and commands', 'sfx', 'order'],
   advisor: ['Advisor', 'Warnings and news', 'voice', 'a-welcome'],
   soldiers: ['Soldiers\' replies', '“Ready!” when you select or order them', 'voice', 's-sel-ready'],
   lord: ['Lords\' video scenes', 'Off: no scenes, the advisor speaks instead', 'voice', null],
 };
 const CH = { chop: 'work', pick: 'work', anvil: 'work', saw: 'work', scythe: 'work', goat: 'work', drop: 'work', place: 'build', tear: 'build', fire: 'nature', whoosh: 'nature', hiss: 'nature', swarm: 'nature', rain: 'nature', coin: 'notice', horn: 'notice', letter: 'notice', chime: 'notice', click: 'click' }; // everything else: battle
-Object.assign(CH,{step:'steps',hoof:'steps',bird:'landscape',cricket:'landscape'});
+Object.assign(CH,{
+  step:'steps',hoof:'steps',bird:'landscape',cricket:'landscape',
+  masonry:'build',pegs:'build',finish:'build',honour:'notice',
+  equip:'click',order:'click',attackOrder:'click',
+});
 if(!MIXES.includes(prefs.spatial))prefs.spatial=MIXES[0];
 for (const k of ['mix', 'off']) if (!prefs[k] || typeof prefs[k] !== 'object') prefs[k] = {};
 const level = (c) => (prefs.off[c] ? 0 : prefs.mix[c] ?? 1);
@@ -57,6 +62,7 @@ export function createAudio() {
     musicGain = ctx.createGain(); musicGain.connect(ctx.destination);
     sfxGain = ctx.createGain(); { const c = ctx.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 6; sfxGain.connect(c); c.connect(ctx.destination); } // a big battle must not clip
     sfx = createSfx(ctx, sfxGain);
+    loadFoley(ctx, sfx.takes);
     import('../assets/audio/sfx.js').then((m) => sfx.load(m.SFX, m.LEVEL)).catch(() => {}); // recorded takes; the made-up ones stand in until then
     applyVol();
     import('../assets/audio/music.js').then((m) => { music = { tracks: m.MUSIC, cur: null, src: null, want: 'peace' }; playMusic(); }).catch(() => {}); // optional
@@ -136,13 +142,21 @@ export function createAudio() {
   }
   // ---- sound effects: louder the nearer the camera looks at the spot, panned left or right of it ----
   let cam=null,world=null,room=0,birdTime=0,nextBed=0,nextStep=0,nextFly=0;
-  function at(name, x, y, k = 1, h=.44, stroke) {
-    if (!sfx || prefs.muted || !cam || !world) return;
-    k *= level(CH[name] || 'battle'); if (!k) return;
+  // Synchronous volleys share a cooldown. Keep the loudest source of each
+  // sound after distance, walls and channel settings, regardless of unit order.
+  const volley=new Map();
+  function positioned(batch, name, x, y, k = 1, h=.44, options) {
+    if (!sfx || prefs.muted || !prefs.sfx || !cam || !world) return;
+    k *= level(options?.channel || CH[name] || 'battle'); if (!k) return;
     const path=soundPath(world,cam,x,y,h,prefs.spatial,room);
-    if(path&&stroke!==undefined)path.stroke=stroke;
-    if(path)sfx.play(name,k*path.gain,path.pan,path);
+    if(!path)return;
+    const gain=k*path.gain;
+    if(options)Object.assign(path,options);
+    if(!batch)sfx.play(name,gain,path.pan,path);
+    else if(gain>(batch.get(name)?.gain??0))batch.set(name,{gain,path});
   }
+  const at=positioned.bind(null,null);
+  const inVolley=positioned.bind(null,volley);
   // All drums keep the same time, so one stroke is heard for all of them: the nearest to the camera.
   function nearestDrum(events){
     let best=null,bd=Infinity;
@@ -151,19 +165,21 @@ export function createAudio() {
   }
   // Called on the rendered stride boundary. No timer guessing a walk rate
   // and no new events or random numbers in the deterministic simulation.
-  function footstep(s,x,h,y,hoof){
-    if(!sfx||!cam||cam.dist>31||prefs.muted||!level('steps')||ctx.currentTime<nextStep)return;
+  function footstep(s,x,h,y,hoof,elephant=false){
+    if(!sfx||!cam||cam.dist>31||prefs.muted||!prefs.sfx||!level('steps')||ctx.currentTime<nextStep)return;
     const radius=hoof?9:6.5;
     if((x-cam.x)**2+(y-cam.y)**2>radius*radius)return;
     const path=soundPath(s,cam,x,y,h+.09,prefs.spatial,room,.78);
     if(!path)return;
     path.ground=surface(s,x,y,weatherFx());path.hoof=hoof;
     const fade=Math.min(1,(31-cam.dist)/18);
-    if(sfx.play(hoof?'hoof':'step',path.gain*level('steps')*fade*(hoof?.39:.32),path.pan,path))
+    const sound=elephant?'stomp':hoof?'hoof':'step';
+    const weight=elephant ? .56 : hoof ? .5 : .35;
+    if(sfx.play(sound,path.gain*level('steps')*fade*weight,path.pan,path))
       nextStep=ctx.currentTime+.041;
   }
   function flyby(s,x,h,y,vx,vh,vy,heavy){
-    if(!cam||!sfx||prefs.muted||cam.dist>22||ctx.currentTime<nextFly||!level('battle'))return;
+    if(!cam||!sfx||prefs.muted||!prefs.sfx||cam.dist>22||ctx.currentTime<nextFly||!level('battle'))return;
     const range=Math.hypot(x-cam.x,h-.66,y-cam.y);
     if(range>5.6)return;
     const path=soundPath(s,cam,x,y,h,prefs.spatial,room);
@@ -177,51 +193,74 @@ export function createAudio() {
     path.flight={to,pan:Math.max(-.9,Math.min(.9,to[0]/4)),fromRate:doppler(rate),toRate:doppler(after),duration,heavy};
     if(sfx.play('flyby',path.gain*level('battle')*(heavy?.58:.35),path.pan,path))nextFly=ctx.currentTime+.18;
   }
-  const ui = (name, k = 0.7) => { if (sfx && !prefs.muted) sfx.play(name, k * level(CH[name] || 'battle')); };
-  const JOB = { woodcutter: 'chop', quarry: 'pick', ironmine: 'pick', blacksmith: 'anvil', fletcher: 'saw', spearmaker: 'saw', tannery: 'saw', wheatfarm: 'scythe', datefarm: 'scythe', teafarm: 'scythe', goatfarm: 'goat' };
+  const ui = (name, k = 0.7) => { if (sfx && !prefs.muted && prefs.sfx) sfx.play(name, k * level(CH[name] || 'battle')); };
+  // The smith strikes on an animation key and has his own cue in render-life.
+  const JOB = { woodcutter: 'chop', quarry: 'pick', ironmine: 'pick', fletcher: 'saw', spearmaker: 'saw', tannery: 'saw', wheatfarm: 'scythe', datefarm: 'scythe', teafarm: 'scythe', goatfarm: 'goat' };
   let workT = 0, fireT = 0;
-  function sounds(state, e) {
+  function sounds(state, e, at) {
     switch (e.type) {
-      case 'hit': at(Math.random() < 0.6 ? 'clash' : 'thud', e.x, e.y, 0.5); break;
-      case 'drum': at('drum', e.x, e.y, [1, .62, .84, .62][e.stroke], .55, e.stroke); break;
-      case 'arrow': at('bow', e.from[0], e.from[1], 0.4); break;
-      case 'boulder': at('throw',e.from[0],e.from[1],.8);break;
+      case 'hit': case 'block': case 'parry': {
+        const u=state.units.get(e.target||e.id),sound=contactSound(e,u);
+        const force=(sound==='ram'||sound==='timber') ? .79 : e.arrow ? .43 : e.type==='hit' ? .51 : .63;
+        at(sound,e.x,e.y,force,(u?.floorH||0)+.46);
+        break;
+      }
+      case 'drum': at('drum', e.x, e.y, [1, .62, .84, .62][e.stroke], .55, {stroke:e.stroke}); break;
+      case 'arrow': at(state.units.get(e.source)?.kind==='crossbowman'?'bolt':'bow', e.from[0], e.from[1], .45); break;
+      case 'boulder': at('windlass',e.from[0],e.from[1],.58);break;
       case 'death': if (e.kind !== 'peasant' && UNITS[e.kind] && UNITS[e.kind].siege) at('collapse', e.x, e.y, 0.5); else at('death', e.x, e.y, 0.5); break;
-      case 'build': if (state.time > 0.5) at('place', e.x, e.y, 0.7); break;
-      case 'destroyed': at('collapse', e.x, e.y, 1); break;
+      case 'build': {
+        const type=e.mount||state.buildings.get(e.id)?.type;
+        const stone=BUILDINGS[type]?.cost?.stone||FORT[type];
+        if(state.time>.5)at(type==='palisade'?'pegs':stone?'masonry':'place',e.x,e.y,.69);
+        break;
+      }
+      case 'developed': at('finish',e.x,e.y,.65);break;
+      case 'destroyed': at('collapse', e.x, e.y, .8); break;
       case 'demolish': at('tear', e.x, e.y, 0.6); break;
-      case 'deliver': at('drop', e.x, e.y, 0.35); break;
+      case 'deliver': at(e.res==='gold'?'coin':'drop',e.x,e.y,.35,.44,{channel:'work'});break;
       case 'charge': at('gallop', e.x, e.y, 0.8); break;
-      case 'brace': at('clash', e.x, e.y, 0.8); break;
+      case 'brace': at('ram',e.x,e.y,.66,.5,{rate:1.18});break;
+      case 'whirl': at('whirl',e.x,e.y,.67);break;
+      case 'promoted': at('honour',e.x,e.y,.49,.68);break;
+      case 'horn': at('horn',e.x,e.y,.72,.72);break;
       case 'heal': at('heal', e.at[0], e.at[1], 0.4); break;
       case 'ignite': at('whoosh', e.x, e.y, 1); break;
       case 'doused': at('hiss', e.x, e.y, 0.8); break;
-      case 'repair': at('place', e.x, e.y, 0.8); break;
-      case 'dock': at('impact', e.x, e.y, 0.8); break;
-      case 'pack': { const u = state.units.get(e.id); if (u) at('saw', u.x, u.y, 0.7); break; }
+      case 'repair': at('pegs', e.x, e.y, .71); break;
+      case 'dug': at('plip',e.x+.5,e.y+.5,.6,.1,{channel:'build'});break;
+      case 'dock': at('timber',e.x,e.y,.58,1.1);break;
+      case 'ladder': at('windlass',e.x,e.y,.46,.88);break;
+      case 'resupply': at('masonry',e.x,e.y,.42,.4,{channel:'battle'});break;
+      case 'sapping': at('pick',e.x,e.y,.51,.1,{channel:'battle'});break;
+      case 'mine': at('breach',e.x,e.y,.84,.16,{rate:.78});break;
+      case 'oil': at('pour',e.x,e.y,.74);break;
+      case 'pack': { const u = state.units.get(e.id); if (u) at('windlass', u.x, u.y, 0.57); break; }
       case 'caravan': ui('coin', 0.8); break;
       case 'wave': ui('horn', 0.8); break;
       case 'letter': ui('letter'); break;
       case 'research': case 'upgrade': if (e.type === 'research' || e.owner === PLAYER) ui('chime', 0.6); break;
       case 'story': ui('chime', 0.5); break;
       case 'locusts': ui('swarm'); break;
-      case 'rain': if(weatherFx())ui('rain'); break;
       case 'month': if (state.eco.lastMonth && state.eco.lastMonth.gold > 0) ui('coin', 0.25); break;
     }
   }
   // the town at work: every now and then one of the workers near the camera is heard, and fires crackle
   function ambience(state) {
     if (!sfx || !cam) return;
-    sfx.setWind(prefs.muted ? 0 : level('nature') * (state.storm > state.time && weatherFx() ? 0.55 : 0.035));
+    sfx.setWind(prefs.muted||!prefs.sfx ? 0 : level('nature') * (state.storm > state.time && weatherFx() ? 0.55 : 0.035));
+    const rain=weatherFx()&&state.rainUntil>state.time?Math.min(1,(state.rainUntil-state.time)/4):0;
+    sfx.setRain(prefs.muted||!prefs.sfx?0:rain*level('nature'));
     const t = now();
     if(prefs.muted||!prefs.sfx){sfx.field(cam,null);return;}
     if(t>=nextBed){
       nextBed=t+.22;
       const land=surroundings(state,cam),day=skyAt(state.time).day;
-      const nature=level('landscape');
+      const nature=level('landscape'),street=level('work')*(.22+.78*day);
       room=land.room;
       const active=cam.dist<58&&prefs.spatial!=='Simple';
-      sfx.field(cam,active?land:null,{street:level('work')*(.22+.78*day),water:nature,leaves:nature});
+      const audible=nature*(land.water[0]+land.leaves[0])+street*land.street[0];
+      sfx.field(cam,active&&audible?land:null,{street,water:nature,leaves:nature});
       if(active&&nature&&land.leaves[0]>.065&&t>birdTime&&!(weatherFx()&&state.storm>state.time)){
         birdTime=t+3+Math.random()*7;
         const [w,left,,forward]=land.leaves;
@@ -237,8 +276,10 @@ export function createAudio() {
   }
   function handleEvents(state, events) {
     world=state;
+    volley.clear();
     const drum=nearestDrum(events);
-    for (const e of events) if (e.type !== 'drum' || e === drum) sounds(state, e);
+    for (const e of events) if (e.type !== 'drum' || e === drum) sounds(state, e, inVolley);
+    for (const [name,{gain,path}] of volley) sfx.play(name,gain,path.pan,path);
     for (const e of events) {
       if (e.type === 'build') { const b = state.buildings.get(e.id); if (b && b.owner === PLAYER && state.time > 2 && self.onBuild) self.onBuild(b.type); }
       else if (e.type === 'wave') advisor('wave', true);
@@ -252,7 +293,7 @@ export function createAudio() {
   }
   function frame(state, camera, speed) { // ~6 times a second from the UI tick; speed 0: paused
     world=state;cam = camera || cam; self.speed = speed;
-    if (speed) ambience(state); else if (sfx){sfx.setWind(0);sfx.field(cam,null);}
+    if (speed) ambience(state); else if (sfx){sfx.setWind(0);sfx.setRain(0);sfx.field(cam,null);}
     if (state.over) { if (!last.end) { last.end = 1; advisor(state.over === 'win' ? 'win' : 'lose', true); mood('peace'); } return; }
     last.end = 0;
     const k = state.buildings.get(state.keepId[PLAYER]);
@@ -262,7 +303,7 @@ export function createAudio() {
     else if (threat) { calmT += 0.15; if (calmT > 8) { threat = false; advisor('repelled'); mood('peace'); } }
   }
   function reset() {
-    world=cam=null;room=nextBed=0;sfx?.field(null,null);
+    world=cam=null;room=nextBed=0;sfx?.field(null,null);sfx?.setRain(0);
     keepHp = -1; threat = false; calmT = 0; queue.length = 0; for (const k in last) delete last[k]; mood('peace');
   }
 
@@ -274,7 +315,17 @@ export function createAudio() {
   const self = {
     onLine: null, onBuild: null, // set by the lord's video scenes (lord.js)
     advisor, ack, hold, ui, handleEvents, frame, reset, unlock,
-    footstep,flyby,impact(x,y,h){at('impact',x,y,.9,h);},
+    footstep,flyby,
+    release(x,y,h,weight){at('throw',x,y,.63,h,{rate:weight>1?.83:1});},
+    impact(x,y,h,material,weight,burning){
+      at(impactSound(material,burning),x,y,weight>1?.96:.81,h,{rate:weight>1?.84:1});
+    },
+    arrowLand(x,y,h,material){
+      at(material==='water'?'plip':material==='stone'?'chink':'shaft',x,y,.46,h);
+    },
+    hammer(x,y,h){at('anvil',x,y,.48,h);},
+    complete(x,y,h){at('finish',x,y,.55,h);},
+    debris(x,y,h,timber){at(timber?'shield':'chink',x,y,.21,h,{rate:.81});},
     get spatial(){return prefs.spatial;},
     setSpatial(mode){
       if(!MIXES.includes(mode))return;

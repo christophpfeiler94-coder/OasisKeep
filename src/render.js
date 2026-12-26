@@ -1566,7 +1566,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       }
       if (walking&&r.wakeStride!==undefined&&r.wakeStride!==foot) {
         if(py<.08)terrain.water.splash(px,pz,def.mounted?.045:.023);
-        if(!def.siege)audio?.footstep(state,px,py,pz,!!def.mounted);
+        if(!def.siege)audio?.footstep(state,px,py,pz,!!def.mounted,!!def.big);
         if(!u.tw&&!u.wl&&!u.floorH&&support<=.03&&(def.mounted||def.siege||cam.dist<20))FX.footfall(surface(state,px,pz,weatherFx()),px,pz,r.dir,def.big||def.siege?2:def.mounted?1:0,def.speed);
         if(canPrint&&!def.siege){
           const overshoot=(r.stride-.5*foot)*gait;
@@ -1693,7 +1693,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         else if (an === 'work') sy = 0.9 + 0.1 * Math.abs(Math.sin(clock * 6 + r.phase));
         inst.put(inst.next(), px, py, pz, -r.dir, US, US * sy, US);
       }
-      if (an==='work' && u.job && state.buildings.get(u.job)?.type==='blacksmith') life.smith(px,py,pz,r.dir,r);
+      if (an==='work' && u.job && state.buildings.get(u.job)?.type==='blacksmith') life.smith(px,py,pz,r.dir,r,animationTime>0?audio:null);
       if(cart){
         const w=state.buildings.get(u.job);
         wagons.put(u.job,own,px+Math.cos(r.dir)*wagons.ahead,pz+Math.sin(r.dir)*wagons.ahead,r.dir,dt,true,an==='walk'?distance:0,
@@ -1874,14 +1874,22 @@ export function createRenderer(canvas,forceWebGL=false) {
         if (ay < .35) terrain.water.splash(ax,az,aKind[i]?.09:.023,aKind[i]?2.1:1);
         if (aKind[i]) {
           if(!eye)impacts.event('impact',ax,az,cam);
-          audio?.impact(ax,az,ay);
-          const w = aHeft[i], g = duneH(ax, az);
-          FX.boulderImpact(ax, wall ? ay : g, az, w, on, ux, uz, !!wall); if (aKind[i] === 2) FX.naphthaBurst(ax - ux * .1, wall ? ay * .6 : g, az - uz * .1, w);
-          if (on !== 'water' && !lowQ) siegeView.breakApart(ax - ux * .15, az - uz * .15, Math.floor(clock * 997) + i, 'wall', wall ? ay : .2, Math.round((wall ? 6 : 4) * w), true);
+          const w = aHeft[i], g = duneH(ax, az), pot = aKind[i]===2;
+          audio?.impact(ax,az,ay,on,w,pot);
+          FX.boulderImpact(ax, wall ? ay : g, az, w, on, ux, uz, !!wall);
+          if (pot && on!=='water') FX.naphthaBurst(ax - ux * .1, wall ? ay : g, az - uz * .1, w);
+          if (on !== 'water' && !lowQ) {
+            // Fragments rebound from the facade, but follow a stone skidding over the ground.
+            const kick = wall ? -1.65 : .8;
+            siegeView.breakApart(ax - ux * .15, az - uz * .15, Math.floor(clock * 997) + i,
+              on==='wood'?'palisade':'wall', wall ? ay : g+.2, Math.round((wall ? 6 : 4) * w), true,ux*kick,uz*kick);
+          }
         } else {
           const pitch = wall ? .12 : .75, len = Math.hypot(1, pitch), dy = duneH(ax, az);
+          // Unit contacts (including guards) are reported by landProjectiles.
+          if(!aTarget[i])audio?.arrowLand(ax,az,ay,on);
           FX.arrowLand(ax, wall ? ay : dy, az, aTarget[i] ? 'body' : on, ux, uz);
-          if (aBurn[i]) FX.fireArrowLand(ax, wall || aTarget[i] ? ay : dy, az, ux, uz);
+          if (aBurn[i] && (aTarget[i] || on!=='water')) FX.fireArrowLand(ax, wall || aTarget[i] ? ay : dy, az, ux, uz);
           if (wall) stickArrow(ax, ay, az, ux / len, -pitch / len, uz / len, aWhole[i], aBurn[i]);
           else if (on !== 'water' && on !== 'stone' && (!aTarget[i] || Math.random() < .3)) { // some pass the man by and stand in the sand behind him
             const past = aTarget[i] ? .25 + Math.random() * .5 : 0, off = aTarget[i] ? (Math.random() - .5) * .7 : 0, x = ax + ux * past - uz * off, z = az + uz * past + ux * off, steep = .75 + Math.random() * .5, m = Math.hypot(1, steep);
@@ -1892,24 +1900,34 @@ export function createRenderer(canvas,forceWebGL=false) {
         continue;
       }
       if (aT[i] < 0) { i++; continue; } // boulder still in the cup: the catapult arm is mid-swing
-      if (aKind[i] && !aLoosed[i]) { aLoosed[i] = 1; const l = Math.hypot(aTo[i * 3] - aFrom[i * 3], aTo[i * 3 + 2] - aFrom[i * 3 + 2]) || 1; FX.launch(aBase[i * 3], aBase[i * 3 + 1], aBase[i * 3 + 2], (aTo[i * 3] - aFrom[i * 3]) / l, (aTo[i * 3 + 2] - aFrom[i * 3 + 2]) / l, aHeft[i]); }
       const t = aT[i], fx = aFrom[i * 3], fy = aFrom[i * 3 + 1], fz = aFrom[i * 3 + 2], dx = aTo[i * 3] - fx, dy = aTo[i * 3 + 1] - fy, dz = aTo[i * 3 + 2] - fz;
       const len = Math.hypot(dx, dz), arc = aKind[i] ? 1.5 + len * 0.35 : 0.5 + len * 0.16;
+      if (aKind[i] && !aLoosed[i]) {
+        aLoosed[i]=1;
+        audio?.release(fx,fz,fy,aHeft[i]);
+        FX.launch(aBase[i*3],aBase[i*3+1],aBase[i*3+2],dx/(len||1),dz/(len||1),aHeft[i]);
+      }
       const x = fx + dx * t, y = fy + dy * t + arc * 4 * t * (1 - t), z = fz + dz * t;
       if(dt>0&&cam.dist<22&&Math.abs(x-cam.x)<6&&Math.abs(z-cam.y)<6)
         audio?.flyby(state,x,y,z,dx/aDur[i],(dy+4*arc*(1-2*t))/aDur[i],dz/aDur[i],!!aKind[i]);
-      const size=aScale[i];
+      const size=aScale[i], tangent=dy+arc*4*(1-2*t);
+      const tl=Math.hypot(len,tangent)||1, tx=dx/tl, ty=tangent/tl, tz=dz/tl;
       if (aKind[i] === 2 && pots) { // yaw toward the target, then end over end
         const j = pots.next(), o = j * 16, M = pots.M, L = len || 1, hx = dx / L, hz = dz / L, c = Math.cos(t * 11), s = Math.sin(t * 11);
         M[o] = -hz; M[o + 1] = 0; M[o + 2] = hx; M[o + 4] = hx * s; M[o + 5] = c; M[o + 6] = hz * s; M[o + 8] = -hx * c; M[o + 9] = s; M[o + 10] = -hz * c;
         M[o + 3] = M[o + 7] = M[o + 11] = 0; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1;
         if(size!==1)for(let k=o;k<o+12;k++)M[k]*=size;
         const wick=size===1?.2:.095*size;
-        if (trail) { FX.torch(x + hx * s * wick, y + c * wick, z + hz * s * wick); FX.boulderTrail(x, y, z); } i++; continue;
+        FX.fuse(x+hx*s*wick,y+c*wick,z+hz*s*wick,tx,ty,tz,t*11,trail,aHeft[i]);
+        i++;continue;
       }
-      if (aKind[i]) { const j = stones.next(); stones.put(j, x, y, z, t * 9, size, size, size); if (trail) FX.boulderTrail(x, y, z, aHeft[i]); i++; continue; }
-      // tangent
-      let tx = dx, ty = dy + arc * 4 * (1 - 2 * t), tz = dz; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+      if (aKind[i]) {
+        const j=stones.next();stones.put(j,x,y,z,t*9,size,size,size);
+        // Keep burning shots recognisable while the jar mesh is loading.
+        if(aKind[i]===2)FX.fuse(x,y+.13,z,tx,ty,tz,t*11,trail,aHeft[i]);
+        else if(trail)FX.boulderTrail(x,y,z,aHeft[i]);
+        i++;continue;
+      }
       putArrow(x, y, z, tx, ty, tz);
       if (aBurn[i]) FX.fireArrow(x, y, z, tx, ty, tz, trail); else FX.streak(x - tx * 0.62, y - ty * 0.62, z - tz * 0.62, tx, ty, tz);
       i++;
@@ -1925,7 +1943,11 @@ export function createRenderer(canvas,forceWebGL=false) {
   // order markers (shrinking rings)
   const NM = 24, mk = new Float32Array(NM * 5); let mN = 0; // x,y,t,r,g/b packed: x,y,t,kind
   const markers = new Inst(scene, rings.geom, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false, fog: false, depthTest: false }), NM, { color: true, order: 12 });
-  function marker(x, y, kind) { if (mN >= NM) mN = 0; const o = mN++ * 5; mk[o] = x; mk[o + 1] = y; mk[o + 2] = 0; mk[o + 3] = kind; }
+  function marker(x, y, kind) {
+    audio?.ui(kind?'attackOrder':'order',.61);
+    if (mN >= NM) mN = 0;
+    const o = mN++ * 5; mk[o] = x; mk[o + 1] = y; mk[o + 2] = 0; mk[o + 3] = kind;
+  }
   function stepMarkers(dt) {
     markers.begin();
     for (let i = 0; i < mN;) {
@@ -1945,6 +1967,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     top: tallOf, colour: r => RES_COLOR[r] || 0xffffff, burning: id => !!bRecs.get(id)?.b.fire };
   function handleEvents(state) {
     const evs = state.events; shown.state = state;
+    vfx.view(cam,reducedMotion());
     for (let k = 0; k < evs.length; k++) {
       const e = evs[k];
       if(!eye)impacts.event(e.type,e.x,e.y,cam);
@@ -2269,7 +2292,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (ghostWaits && getModel(ghostWaits.type)) setGhost(ghostWaits);
     for (const rec of bRecs.values()) assembly(rec,state.time);
     const burning=plumes.frame(state,camera,clock,lowQ?'Low':profile,projectedHeight);
-    siegeView.frame(state,dt,plumes.active);
+    siegeView.frame(state,dt,plumes.active,audio);
     atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ,profile,sun,burning);
     banners.frame(state,dt,cam,lowQ||profile==='Low',deckOf,k=>k.ark?arkFlag:raised(k)?.standard);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
@@ -2325,7 +2348,11 @@ export function createRenderer(canvas,forceWebGL=false) {
       if (state.storm > state.time && weatherFx()) FX.storm(reducedMotion() ? .4 : 1); // sand on the move through the view
       for (const rec of bRecs.values()) { // the last course is laid · men at their trade · pitch burnt into the ground
         const b = rec.b, rising = construction(b, state.time) < 1;
-        if (rec.rising && !rising && b.type !== 'road' && b.type !== 'canal') FX.complete(b.x + b.w / 2, b.y + b.h / 2, b.w, b.h, shown.top(b));
+        if (rec.rising && !rising && b.type !== 'road' && b.type !== 'canal') {
+          const x=b.x+b.w/2,z=b.y+b.h/2,top=shown.top(b);
+          FX.complete(x,z,b.w,b.h,top);
+          audio?.complete(x,z,top);
+        }
         rec.rising = rising;
         if (b.lit && b.lit <= state.time && !rec.charred) { rec.charred = true; FX.scorch(b.x + .5, b.y + .5, 1.5, 30); }
         const trade = TRADES[b.type], hand = trade && b.worker && state.units.get(b.worker);

@@ -22,7 +22,7 @@ export function response(sr,court,ch){
   return data;
 }
 
-export function acousticField(ctx,out,noise){
+export function acousticField(ctx,out,noise,takes={}){
   let halls,bed;
   function impulses(){
     if(!ctx.createConvolver)return null;
@@ -94,9 +94,20 @@ export function acousticField(ctx,out,noise){
       s.start(0,rate%1);lfo.start();
       return {weights:bus.map(g=>scale(amp,g)),stop(){s.stop();lfo.stop();amp.disconnect();}};
     }
-    // A broad waterfall, rustling leaves and a low crowd murmur.
-    const layers={water:layer(1080,.85,.138,.93,.59),
-      leaves:layer(4700,1.3,.047,1.07,.23),street:layer(315,2.1,.23,.69,.79)};
+    // Both recordings pass through the same world-space direction weights
+    // as their stand-ins. They stay anchored to the water and the trees.
+    function texture(buffer,gain){
+      const s=ctx.createBufferSource(),amp=ctx.createGain();
+      s.loop=true;s.buffer=buffer;s.connect(amp);amp.gain.value=gain;
+      s.start(0,Math.random()*buffer.duration);
+      return {weights:bus.map(g=>scale(amp,g)),stop(){s.stop();amp.disconnect();}};
+    }
+    const spring=takes.spring?.[0],fronds=takes.fronds?.[0];
+    const layers={
+      water:spring?texture(spring,.205):layer(1080,.85,.138,.93,.59),
+      leaves:fronds?texture(fronds,.21):layer(4700,1.3,.047,1.07,.23),
+      street:layer(315,2.1,.23,.69,.79),
+    };
     function update(c,land,vol){
       const t=ctx.currentTime,coeff=decode(c.yaw,Math.min(.87,c.pitch||0));
       for(let i=0;i<2;i++)for(let j=0;j<4;j++)ears[i][j].setTargetAtTime(coeff[i][j],t,.045);
@@ -104,14 +115,17 @@ export function acousticField(ctx,out,noise){
         for(let j=0;j<4;j++)layer.weights[j].setTargetAtTime(land[key][j]*vol[key],t,.22);
     }
     function stop(){
-      for(const l of Object.values(layers))l.stop();
-      merger.disconnect();
+      for(const l of Object.values(layers))for(const w of l.weights)w.setTargetAtTime(0,ctx.currentTime,.028);
+      setTimeout(()=>{
+        for(const l of Object.values(layers))l.stop();
+        merger.disconnect();
+      },180);
     }
-    return {update,stop};
+    return {update,stop,spring};
   }
   function update(c,land,vol){
     if(!land){bed?.stop();bed=null;return;}
-    if(!bed)bed=soundBed();
+    if(!bed||bed.spring!==takes.spring?.[0]){bed?.stop();bed=soundBed();}
     bed.update(c,land,vol);
   }
   return {connect,update};

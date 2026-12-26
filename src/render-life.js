@@ -183,9 +183,13 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
   function end() {
     for (const p of pools.values()) { p.end(); p.mesh.visible=!!p.n; }
   }
-  function smith(x,h,z,dir,r) {
+  function smith(x,h,z,dir,r,audio) {
     const cycle=Math.floor(clock/1.2+r.phase*.13+.08); // the moment the hammer meets the bar on the anvil
-    if (cycle!==r.hammer && visible(x,h,z,.83)) FX.scale(x+.19*cos(dir),h+.375,z+.19*sin(dir));
+    if (cycle!==r.hammer && r.hammer!==undefined) {
+      const ax=x+.19*cos(dir),az=z+.19*sin(dir);
+      if (visible(x,h,z,.83)) FX.scale(ax,h+.375,az);
+      audio?.hammer(ax,az,h+.375);
+    }
     r.hammer=cycle;
   }
   return {begin,end,smith,circle,clear:()=>people.clear(),

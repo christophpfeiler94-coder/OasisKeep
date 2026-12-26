@@ -3,15 +3,23 @@
 import assert from 'node:assert/strict';
 import { hostGame } from './serve.mjs';
 import { browser, testPage } from './browser.mjs';
+import { FOLEY } from '../assets/audio/foley.js';
 const game=await hostGame({port:0}),b=await browser();
 try{
-  const {page,errors}=await testPage(await b.newContext(),game.url);
+  const context=await b.newContext(),requests=[];
+  context.on('request',req=>{
+    const file=new URL(req.url()).pathname.match(/\/audio\/(\w+)\.mp3$/);
+    if(file)requests.push(file[1]);
+  });
+  const {page,errors}=await testPage(context,game.url);
   await page.evaluate(()=>app.menu.show('opts','menu'));
+  assert.deepEqual(requests,[],'no foley downloads before a gesture');
   await page.click('#optTabs button[data-t=sound]');
   await page.selectOption('#oSpace','Headphones');
   await page.click('#oListen');
   if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/sound-panel.png'});
   assert.equal(await page.evaluate(()=>app.audio.spatial),'Headphones');
+  assert.deepEqual(requests.sort(),Object.keys(FOLEY).sort());
   await page.evaluate(()=>{
     const a=app.audio,c={x:64,y:64,yaw:0,pitch:.7,dist:5},s=app.state;
     a.frame(s,c,1);a.footstep(s,65,0,65,true);
@@ -59,6 +67,66 @@ try{
   });
   console.log('War drum',drum);
   assert.equal(drum.played,8);assert.ok(drum.strokes.every(p=>p>.1&&p<.98));assert.ok(drum.strokes[0]>drum.strokes[1]);assert.ok(drum.rest<.01);
+  const expected=Object.values(FOLEY).flatMap(bank=>Object.values(bank).flat()).length;
+  for(const sr of [44100,48000]){
+    const report=await page.evaluate(async sr=>{
+      const {loadFoley}=await import('./src/foley.js'),{createSfx}=await import('./src/sfx.js');
+      const ctx=new OfflineAudioContext(2,sr*3,sr),fx=createSfx(ctx,ctx.destination);
+      let t=0;
+      Object.defineProperty(ctx,'state',{get:()=>'running'});
+      Object.defineProperty(ctx,'currentTime',{get:()=>t});
+      await loadFoley(ctx,fx.takes);
+      let count=0,peak=0,jump=0;
+      for(const [name,clips] of Object.entries(fx.takes))for(const b of clips){
+        const d=b.getChannelData(0);
+        const power=d.reduce((sum,x)=>sum+x*x,0)/d.length;
+        if(!(power>.0001)||b.sampleRate!==sr)throw Error('Missing audio in '+name);
+        peak=d.reduce((p,x)=>Math.max(p,Math.abs(x)),peak);
+        jump=Math.max(jump,Math.abs(d[0]-d.at(-1)));
+        count++;
+      }
+      const sources=[],make=ctx.createBufferSource.bind(ctx);
+      ctx.createBufferSource=()=>{const s=make();sources.push(s);return s;};
+      const first=fx.play('parry',.75,-.8),duplicate=fx.play('parry');
+      t=.68;fx.play('parry',.75,.8);
+      const varied=sources.length===2&&sources[0].buffer!==sources[1].buffer;
+      t=1.5;fx.setRain(1);t=1.7;fx.setRain(.8);
+      t=2.28;fx.setRain(0);
+      const audio=await ctx.startRendering();
+      const energy=(ch,a,b)=>audio.getChannelData(ch).subarray(a*sr,b*sr).reduce((sum,x)=>sum+x*x,0);
+      return {count,peak,jump,first,duplicate,varied,sources:sources.length,
+        left:energy(0,0,.6)>energy(1,0,.6)*4,right:energy(1,.8,1.3)>energy(0,.8,1.3)*4,
+        rain:energy(0,1.9,2.2),rest:energy(0,2.7,3)};
+    },sr);
+    console.log('Foley',sr,report);
+    assert.equal(report.count,expected);
+    assert.ok(report.peak<.98&&report.jump<.01);
+    assert.ok(report.first&&!report.duplicate&&report.varied&&report.left&&report.right);
+    assert.ok(report.rain>.01&&report.rest<1e-8);
+    assert.equal(report.sources,3,'two strikes and a single rain loop');
+  }
+  const fallback=await page.evaluate(async()=>{
+    const {createSfx}=await import('./src/sfx.js'),{CUES}=await import('./src/foley.js');
+    const ctx=new OfflineAudioContext(1,44100,44100);
+    Object.defineProperty(ctx,'state',{get:()=>'running'});
+    // No files loaded. Every new cue must still have a playable recipe.
+    const missing=Object.keys(CUES).filter(name=>!createSfx(ctx,ctx.destination).play(name,.05));
+    const mix=createSfx(ctx,ctx.destination);
+    // Flood the detail slots, then common ones, then the foreground.
+    let time=0;
+    Object.defineProperty(ctx,'currentTime',{get:()=>time});
+    const fill=name=>{
+      let count=0;
+      for(let i=0;i<24;i++){time+=.3;if(mix.play(name,.1))count++;}
+      return count;
+    };
+    const slots=['step','shield','ram','order'].map(fill);
+    const data=(await ctx.startRendering()).getChannelData(0);
+    return {missing,slots,peak:data.reduce((p,x)=>Math.max(p,Math.abs(x)),0)};
+  });
+  assert.deepEqual(fallback.missing,[]);
+  assert.deepEqual(fallback.slots,[12,4,4,2]);
+  assert.ok(fallback.peak>.01&&Number.isFinite(fallback.peak));
   await page.selectOption('#oSpace','Simple');await page.click('#oSndReset');
   assert.equal(await page.evaluate(()=>app.audio.spatial),'Speakers');
   assert.deepEqual(errors,[]);

@@ -70,7 +70,8 @@ export function guard(state, t, x, y, ranged, power) {
     t.guardUntil = state.time + (wall ? 1.65 : 2.45) - rankOf(t) * 0.14;
     t.reaction = action; t.reactionAt = state.time;
     t.fatigue = clamp((t.fatigue || 0) + 4);
-    if (state.events.length < 400) state.events.push({ type: action, id: t.id, x: t.x, y: t.y, owner: t.owner });
+    if (state.events.length < 400) state.events.push({ type: action, id: t.id, kind: t.kind,
+      x: t.x, y: t.y, owner: t.owner, dx: t.x - x, dy: t.y - y, arrow: ranged });
   }
   return power * factor;
 }
