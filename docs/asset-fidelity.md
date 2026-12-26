@@ -502,6 +502,32 @@ corner, across the seams of the pattern, and the baked shade follows the same su
 the game keep them; without it the game computes its own, which are hard at every seam. `tests/woodcutter.test.mjs` checks the plot, the budget at all three distances, the pennant,
 the materials and the raised trunk.
 
+## The quarry
+
+The quarry (`quarry`) is built by `tools/civic/quarry.py` on the shared materials, with four of its own from `tools/civic/gen_quarry.py`:
+bedded sandstone, its weathered crust, a face fresh from the pick, and a floor of dust and chips. It has 42,800 triangles near, about
+23,200 in the middle and 15,200 far with its moving parts; the model file is 1.4 MB (4.0 MB before) and the four layers add about
+1.3 MB to the download of the shared set.
+
+| Source of `tools/civic/photos/` | Origin | Licence |
+| --- | --- | --- |
+| `cliffbeds` | Poly Haven `cliff_side`, James Ray Cock, Dario Barresi and Jenelle van Heerden | CC0 |
+| `sandcrust` | Poly Haven `sandstone_cracks`, Rob Tuytel | CC0 |
+| `limegravel` | Poly Haven `stadium_limestone_gravel_floor`, Dimitrios Savva | CC0 |
+| `stonechips` | Poly Haven `concrete_debris`, Amal Kumar | CC0 |
+| `pickedface` | generated for this game with Nano Banana 3 through ElevenLabs | project's own |
+
+The hill is one solid of beds, hard ones standing out and soft ones worn back, from which the quarrymen have cut their steps. It has the
+colour of the outcrops round it and goes down into the ground, so it stands in the terrain on every side. The work reads from the face to
+the gate: slots for the next wedges, a block being split off, one on rollers, one in the sling of the crane above the sledge, the mason's
+bench under an awning, and a column base, a drum and tied blocks ready to leave. Its curves and worn edges are shaded round by normals
+of the model's own (`SMOOTH=1` in `tools/bake-building.py`).
+
+The crane is one machine (`src/hoist.js`): the treadwheel winds as much rope as the falls give up, the block goes up, hangs a while and
+comes down again. It starts only with a quarryman at work, and a block in the air is brought down before it rests.
+`tests/quarry.test.mjs` checks the plot, the budget at all three distances, the cloth, the crane, and that the sledge comes down on the
+wedges.
+
 ## The peasant's hands
 
 His body was cut down from five million triangles to six thousand, which left 64 of them for the right hand: a mitten with a spike

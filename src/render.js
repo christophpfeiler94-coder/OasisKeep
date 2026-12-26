@@ -13,6 +13,7 @@ import { construction } from './street-life.js';
 import { meadow } from './meadow.js';
 import { impactRig, hitStop, reducedMotion } from './feedback.js';
 import { fitPart } from './precincts.js';
+import { newHoist, haul, hang } from './hoist.js';
 import { loadSurfaces } from './render-surfaces.js';
 import { opening } from './render-ground.js';
 import { loadInlay } from './render-workshop.js';
@@ -989,6 +990,8 @@ export function createRenderer(canvas,forceWebGL=false) {
         } else if (sp.motion === 'spin') { // ease between full speed (staffed) and a slow drift
           p.rate += ((sp.manned ? at ? 1 : 0 : busy ? 1 : 0.2) * sp.speed - p.rate) * Math.min(1, dt * 0.8); p.t += p.rate * dt;
           m.quaternion.setFromAxisAngle(sp.axis, p.t);
+        } else if (sp.motion === 'hoist') { // wheel, block and rope of the quarry's crane, moved by one clock
+          hang(m, sp, p === rec.parts[0] ? haul(rec.hoist ||= newHoist(p.t), at, dt) : rec.hoist);
         } else if (sp.motion === 'pump') { // the bellows and their beam, one breath in while the other goes out
           p.rate += ((at ? 1 : 0) - p.rate) * Math.min(1, dt * 0.9); p.t += dt * sp.speed; m.quaternion.setFromAxisAngle(sp.axis, sp.amp * Math.sin(p.t) * p.rate);
         } else if (sp.motion === 'slide') { // there and back along the rails while staffed, parked otherwise

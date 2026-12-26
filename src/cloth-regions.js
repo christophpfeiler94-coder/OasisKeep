@@ -37,6 +37,10 @@ export const CLOTH={
     { kind: 1, box: [-3.6, 9.0, -4.7, -1.9, 12.75, -4.4], dir: [0, 0, 1], ramp: [1, 12.7, 9.2] }],
   woodcutter: [ // the pennant on the mast beside the vaulted store
     { kind: 0, box: [-8.86, 11.4, -2.0, -5.8, 13.5, -1.35], dir: [0, 0, 1], ramp: [0, -8.75, -5.95] }],
+  quarry: [ // the palm banner on the rock, the scallops of the mason's awning, its canvas
+    { kind: 1, box: [-6.4, 7.35, -5.6, -4.3, 10.95, -5.4], dir: [0, 0, 1], ramp: [1, 10.85, 7.5] },
+    { kind: 1, box: [-9.6, 4.4, 8.72, -3.4, 5.72, 9.6], dir: [0, 0, 1], ramp: [1, 5.7, 5.0] },
+    { kind: 2, box: [-9.6, 5.5, 4.55, -3.4, 7.3, 8.9], dir: [0, 1, 0], ramp: [2, 8.8, 4.65], arch: true }],
   barracks: [ // the company's flag on the watch turret
     { kind: 0, box: [10.45, 24.0, -10.9, 15.3, 27.4, -9.8], dir: [0, 0, 1], ramp: [0, 10.5, 15.2] }],
   stables: [ // the horse banner on its mast, the farrier's striped awning
