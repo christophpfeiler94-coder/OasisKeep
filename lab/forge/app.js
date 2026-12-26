@@ -19,10 +19,10 @@ let frames=0,mark=performance.now();
 async function loop(){
   for(;;){
     if(busy||document.hidden){await wait(100);continue;}
-    const t=performance.now(),still=t-moved>450&&mode!=='live',full=still&&lab.spp>=700;
+    const t=performance.now(),still=t-moved>450&&mode!=='live',full=still&&lab.spp>=lab.full;
     if(!still){lab.time=t/1000;lab.live();await lab.idle();}
-    else if(!full){lab.photo();await lab.idle();lab.pace(performance.now()-t);}
-    frames++;const now=performance.now();if(now-mark>500){$('say').textContent=still?(full?'Photo finished':'Photo: '+lab.spp+' of 700 light samples'):Math.round(frames*1000/(now-mark))+' pictures a second';if(!still&&lab.rounds>40)relax(frames*1000/(now-mark));frames=0;mark=now;}
+    else if(!full){const whole=lab.photo();await lab.idle();lab.pace(performance.now()-t,whole);}
+    frames++;const now=performance.now();if(now-mark>500){$('say').textContent=still?(full?'Photo finished':'Photo: '+lab.spp+' of '+lab.full+' light samples'):Math.round(frames*1000/(now-mark))+' pictures a second';if(!still&&lab.rounds>40)relax(frames*1000/(now-mark));frames=0;mark=now;}
     await new Promise(r=>requestAnimationFrame(r));
   }}
 try{
@@ -33,7 +33,7 @@ try{
   for(const k of ['photo','live','old'])$('m-'+k).onclick=()=>setMode(k);
   $('look').onclick=()=>{if(mode==='old')setMode('photo');go((at+1)%VIEWS.length);sync();};
   for(const k of ['height','azimuth'])$(k).oninput=e=>{lab.sun[k]=+e.target.value;lab.light();touch();};
-  for(const k of ['heat','exposure','aperture'])$(k).oninput=e=>{lab[k]=+e.target.value;if(k!=='exposure')touch();else if(lab.spp>=700)lab.spp=699;};
+  for(const k of ['heat','exposure','aperture'])$(k).oninput=e=>{lab[k]=+e.target.value;if(k!=='exposure')touch();else if(lab.spp>=lab.full)lab.spp=lab.full-1;};
   for(const k of ['bounce','air','materials','wear','camera'])$(k).onchange=e=>{lab.on[k]=e.target.checked;touch();};
   stage.addEventListener('pointerdown',e=>{if(e.target.id==='cut'){drag={cut:1};}else if(mode==='old')return;else drag={x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey};stage.setPointerCapture(e.pointerId);});
   stage.addEventListener('pointermove',e=>{if(!drag)return;const r=stage.getBoundingClientRect();if(drag.cut){stage.style.setProperty('--cut',Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100))+'%');return;}

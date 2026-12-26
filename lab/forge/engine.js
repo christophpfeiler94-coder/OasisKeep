@@ -1,4 +1,4 @@
-import {buildScene,buildTree,packTriangles,lightMapTexels,groundHeight,FIELD,EXTRA} from './scene.js';
+import {buildScene,buildTree,packTriangles,lightMapTexels,underFloor,FIELD,EXTRA} from './scene.js';
 import * as G from './shaders.js';
 import {makeSky} from './sky.js';
 const {LM,GLM}=G,C=()=>GPUBufferUsage,X=()=>GPUTextureUsage;
@@ -33,7 +33,7 @@ export async function createLab(canvas,note=()=>{},opt={}){
   const list=[],chart=new Uint32Array(LM*LM);for(let k=0;k<LM*LM;k++)if(M.id[k]>=0){chart[k]=M.chart[k];list.push(k,M.id[k],(Math.round(M.bu[k]*65535)|Math.round(M.bv[k]*65535)<<16)>>>0,M.chart[k]);}
   const forgeTexels=list.length/4;
   {const n=360,where=new Map();S.m.forEach((m,o)=>{if(o>=S.forge&&m===S.base+EXTRA.sand&&S.uv[2*S.i[3*o]]>=0)where.set(o,T.where[o]);});
-    let order=[...where.keys()],at=0;const inner=(i,j)=>{const x=((i+.5)/n*2-1)*FIELD,z=((j+.5)/n*2-1)*FIELD;return x>-2.37&&x<2.37&&z>-2.1&&z<1.85;},cell=new Int32Array(n*n).fill(-1);
+    let order=[...where.keys()],at=0;const inner=(i,j)=>underFloor(((i+.5)/n*2-1)*FIELD,((j+.5)/n*2-1)*FIELD),cell=new Int32Array(n*n).fill(-1);
     for(let j=0;j<n;j++)for(let i=0;i<n;i++)if(!inner(i,j)){cell[j*n+i]=order[at];at+=2;}
     for(let y=0;y<GLM;y++)for(let x=0;x<GLM;x++){const u=(x+.5)/GLM*n,v=(y+.5)/GLM*n,i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,c=cell[j*n+i];if(c<0)continue;
       // the two halves of a square: (a, down, right) and (right, down, corner)
@@ -57,22 +57,22 @@ export async function createLab(canvas,note=()=>{},opt={}){
   const lay=(...e)=>device.createBindGroupLayout({entries:e.map((x,i)=>({binding:i,visibility:GPUShaderStage.COMPUTE,...x}))}),group=(l,...r)=>device.createBindGroup({layout:l,entries:r.map((x,i)=>({binding:i,resource:x instanceof GPUBuffer?{buffer:x}:x}))});
   const st=(format,viewDimension='2d')=>({storageTexture:{access:'write-only',format,viewDimension}}),rw={buffer:{type:'storage'}},rd={buffer:ro},un={buffer:{}},tx={texture:{}};
   const compute=(code,layouts,entryPoint='main')=>device.createComputePipelineAsync({layout:device.createPipelineLayout({bindGroupLayouts:layouts}),compute:{module:device.createShaderModule({code}),entryPoint}});
-  const l1=lay({texture:{sampleType:'uint'}},st('rgba16float'),st('r32float')),lt=lay(un,tx,{texture:{sampleType:'unfilterable-float'}},tx,{sampler:{}},st('rgba16float')),lb=lay(rd,rw,un),ls=lay(rd,rd,st('rgba16float','2d-array'),un),lp=lay(rw,un),lg=lay(tx,tx,{sampler:{}},st('rgba16float')),lc=lay(tx,tx,rd,un,st('rgba16float'));
+  const l1=lay({texture:{sampleType:'uint'}},st('rgba16float'),st('r32float'),tx,{texture:{sampleType:'unfilterable-float'}}),lm=lay({texture:{sampleType:'uint'}},st('rgba16float'),st('r32float')),lt=lay(un,tx,{texture:{sampleType:'unfilterable-float'}},tx,{sampler:{}},st('rgba16float')),lb=lay(rd,rw,un),ls=lay(rd,rd,st('rgba16float','2d-array'),un),lp=lay(rw,un),lg=lay(tx,tx,{sampler:{}},st('rgba16float')),lc=lay(tx,tx,rd,un,st('rgba16float'));
   const rasterM=device.createShaderModule({code:G.raster}),picM=device.createShaderModule({code:G.picture});
-  const [pRaster,pLive,pTaa,pBounce,pSmooth,pPath,pWear,pPic,pG0,pG1,pG2,pC0,pC1]=await Promise.all([
+  const [pRaster,pMist,pLive,pTaa,pBounce,pSmooth,pPath,pWear,pPic,pG0,pG1,pG2,pC0,pC1]=await Promise.all([
     device.createRenderPipelineAsync({layout:device.createPipelineLayout({bindGroupLayouts:[scene0]}),vertex:{module:rasterM},fragment:{module:rasterM,targets:[{format:'r32uint'}]},primitive:{topology:'triangle-list'},depthStencil:{format:'depth32float',depthCompare:'greater',depthWriteEnabled:true}}),
-    compute(G.live,[scene0,l1]),compute(G.taa,[lt]),compute(G.bounce,[scene0,lb]),compute(G.smooth,[ls]),compute(G.paths,[scene0,lp]),opt.bare?compute(G.wearing,[scene0,lb]):null,
+    compute(G.mist,[scene0,lm]),compute(G.live,[scene0,l1]),compute(G.taa,[lt]),compute(G.bounce,[scene0,lb]),compute(G.smooth,[ls]),compute(G.paths,[scene0,lp]),opt.bare?compute(G.wearing,[scene0,lb]):null,
     device.createRenderPipelineAsync({layout:'auto',vertex:{module:picM},fragment:{module:picM,targets:[{format}]}}),compute(G.glare,[lg],'first'),compute(G.glare,[lg],'down'),compute(G.glare,[lg],'up'),compute(G.clean,[lc],'first'),compute(G.clean,[lc])]);
   const smoothG=[group(ls,sumB,chartB,baked.createView({dimension:'2d-array'}),s0),group(ls,sumB,chartB,baked.createView({dimension:'2d-array'}),s1)],bounceG=group(lb,listB,sumB,jobB);
 
   const lab={device,S,errors,texels,forgeTexels,triangles:S.m.length,spp:0,rounds:0,
     cam:{target:[0,1,0],yaw:.45,pitch:.2,dist:10,fov:36,eye:null},sun:{height:8,azimuth:300},heat:1,exposure:0,aperture:.012,focus:null,
     on:{bounce:true,air:true,wear:true,materials:true,camera:true},time:0};
-  let W=0,H=0,R=null,flip=0,fresh=true,oldVP=null,oldKey='',seed=1,rows=64,E=1;const areaB=buffer(16,U),stepB=[0,1,2,3,4].map(()=>buffer(16,U)),lookB=buffer(48,U);
+  let W=0,H=0,R=null,flip=0,fresh=true,oldVP=null,oldKey='',seed=1,rows=64,begun=false,E=1;const areaB=buffer(16,U),stepB=[0,1,2,3,4].map(()=>buffer(16,U)),lookB=buffer(48,U);
   lab.resize=(w,h)=>{if(w===W&&h===H)return;W=w;H=h;canvas.width=w;canvas.height=h;R?.all.forEach(t=>t.destroy());const all=[],t=(format,usage,s=1)=>{const x=device.createTexture({size:[Math.max(1,Math.ceil(w/s)),Math.max(1,Math.ceil(h/s))],format,usage});all.push(x);return x;},TB=X().TEXTURE_BINDING,SB=X().STORAGE_BINDING,RA=X().RENDER_ATTACHMENT;
-    const ids=t('r32uint',TB|RA),z=t('depth32float',RA),now=t('rgba16float',TB|SB),dist=t('r32float',TB|SB),hist=[t('rgba16float',TB|SB),t('rgba16float',TB|SB)],film=buffer(16*w*h,ST),c0=t('rgba16float',TB|SB),c1=t('rgba16float',TB|SB);all.push(film);
+    const ids=t('r32uint',TB|RA),z=t('depth32float',RA),now=t('rgba16float',TB|SB),dist=t('r32float',TB|SB),mist=t('rgba16float',TB|SB,2),mistAt=t('r32float',TB|SB,2),hist=[t('rgba16float',TB|SB),t('rgba16float',TB|SB)],film=buffer(16*w*h,ST),c0=t('rgba16float',TB|SB),c1=t('rgba16float',TB|SB);all.push(film);
     const n=7,d=Array.from({length:n},(_,i)=>t('rgba16float',TB|SB,2**(i+1))),u=Array.from({length:n-1},(_,i)=>t('rgba16float',TB|SB,2**(i+1)));
-    R={all,page:t(format,RA|X().COPY_SRC),ids,z,film,gLive:group(l1,ids.createView(),now.createView(),dist.createView()),gTaa:[0,1].map(k=>group(lt,viewB,now.createView(),dist.createView(),hist[1-k].createView(),linear,hist[k].createView())),gPath:group(lp,film,areaB),
+    R={all,page:t(format,RA|X().COPY_SRC),ids,z,film,gMist:group(lm,ids.createView(),mist.createView(),mistAt.createView()),gLive:group(l1,ids.createView(),now.createView(),dist.createView(),mist.createView(),mistAt.createView()),gTaa:[0,1].map(k=>group(lt,viewB,now.createView(),dist.createView(),hist[1-k].createView(),linear,hist[k].createView())),gPath:group(lp,film,areaB),
       glare:[0,1].map(k=>{const v=x=>x.createView(),steps=[[pG0,group(lg,v(hist[k]),v(hist[k]),linear,v(d[0])),d[0]]];for(let i=1;i<n;i++)steps.push([pG1,group(lg,v(d[i-1]),v(d[i-1]),linear,v(d[i])),d[i]]);for(let i=n-2;i>=0;i--)steps.push([pG2,group(lg,v(i===n-2?d[n-1]:u[i+1]),v(d[i]),linear,v(u[i])),u[i]]);return steps;}),
       clean:[0,1].map(k=>[0,1,2,3,4].map(i=>group(lc,hist[k].createView(),(i%2?c0:c1).createView(),film,stepB[i],(i%2?c1:c0).createView()))),
       gPic:[0,1].map(k=>device.createBindGroup({layout:pPic.getBindGroupLayout(0),entries:[hist[k].createView(),u[0].createView(),linear,c0.createView(),{buffer:lookB}].map((r,i)=>({binding:i,resource:r}))}))};
@@ -86,7 +86,7 @@ export async function createLab(canvas,note=()=>{},opt={}){
     // reversed depth without a far end; the half-pixel shift matches the rays
     const P=[1/tx_,0,0,0, 0,1/ty,0,0, 2*j[0]/W,-2*j[1]/H,0,-1, 0,0,near,0],Vw=[r[0],u[0],-f[0],0,r[1],u[1],-f[1],0,r[2],u[2],-f[2],0,-dot(r,eye),-dot(u,eye),dot(f,eye),1],mul=(a,b)=>{const m=[];for(let i=0;i<4;i++)for(let q=0;q<4;q++)m.push(a[q]*b[4*i]+a[4+q]*b[4*i+1]+a[8+q]*b[4*i+2]+a[12+q]*b[4*i+3]);return m;};
     const vp=mul(P,Vw),P0=[...P];P0[8]=P0[9]=0;const plain=mul(P0,Vw);
-    const key=JSON.stringify([eye,f,c.fov,W,H,lab.sun,o,lab.heat,lab.aperture,lab.focus]),still=key===oldKey;if(!still){lab.spp=0;}oldKey=key;
+    const key=JSON.stringify([eye,f,c.fov,W,H,lab.sun,o,lab.heat,lab.aperture,lab.focus]),still=key===oldKey;if(!still){begun=false;lab.spp=0;}oldKey=key;
     const focus=lab.focus||c.dist;
     view.set([...eye,o.camera?lab.aperture:0,...r.map(x=>x*tx_),focus,...u.map(x=>x*ty),lab.time,...f,seed,W,H,2*ty/H,seed*13.7%16777,...k.sun,Math.cos(.0048),...k.E,lab.heat*lab.fireScale*23,.014,.020,.00042,6.5,o.bounce?1:0,o.wear?1:0,o.materials?1:0,o.air?1:0,...j,still?1:0,oldVP&&!fresh?1:0,...vp,...(oldVP||plain),0,0,0,S.base,...k.sh.flatMap(x=>[...x,0])]);
     Q.writeBuffer(viewB,0,view);oldVP=plain;seed++;return still;}
@@ -98,7 +98,7 @@ export async function createLab(canvas,note=()=>{},opt={}){
     p=e.beginComputePass();p.setPipeline(pSmooth);for(const g of smoothG){p.setBindGroup(0,g);p.dispatchWorkgroups(LM/8,LM/8);}p.end();lab.rounds++;}
   function shade(e){
     const r=e.beginRenderPass({colorAttachments:[{view:R.ids.createView(),loadOp:'clear',storeOp:'store'}],depthStencilAttachment:{view:R.z.createView(),depthClearValue:0,depthLoadOp:'clear',depthStoreOp:'discard'}});r.setPipeline(pRaster);r.setBindGroup(0,sceneG);r.draw(3*S.m.length);r.end();
-    let p=e.beginComputePass();p.setPipeline(pLive);p.setBindGroup(0,sceneG);p.setBindGroup(1,R.gLive);groups(p,W,H);p.end();
+    let p=e.beginComputePass();p.setBindGroup(0,sceneG);if(lab.on.air){p.setPipeline(pMist);p.setBindGroup(1,R.gMist);groups(p,W/2,H/2);}p.setPipeline(pLive);p.setBindGroup(1,R.gLive);groups(p,W,H);p.end();
     flip^=1;p=e.beginComputePass();p.setPipeline(pTaa);p.setBindGroup(0,R.gTaa[flip]);groups(p,W,H);p.end();fresh=false;}
   function show(e,share){
     const o=lab.on.camera;if(share>0){const n=Math.max(1,lab.spp),soft=Math.min(1,28/n);for(let i=0;i<5;i++)Q.writeBuffer(stepB[i],0,new Float32Array([i?2**(i-1):0,soft,Math.max(.02,2.4/Math.sqrt(n)*(i>1?.7**(i-1):1)),0]));
@@ -109,13 +109,18 @@ export async function createLab(canvas,note=()=>{},opt={}){
   const enough=640;
   lab.part=4;
   lab.live=()=>{const e0=lab.rounds<enough*lab.part;aim(true);const e=device.createCommandEncoder();if(e0&&lab.on.bounce)gather(e,lab.part);shade(e);show(e,0);Q.submit([e.finish()]);};
-  // one more picture's worth of paths (in strips, so that the computer stays responsive)
-  let row=0;
-  lab.photo=(budget)=>{const still=aim(true);if(!still||lab.spp===0){const e=device.createCommandEncoder();e.clearBuffer(R.film);Q.submit([e.finish()]);row=0;lab.spp=0;}
-    const e=device.createCommandEncoder();if(!budget&&lab.on.bounce&&lab.rounds<enough*lab.part&&lab.spp<60)gather(e,lab.part);if(lab.spp<60||budget)shade(e);const n=Math.min(H-row,budget||rows);Q.writeBuffer(areaB,0,new Uint32Array([row,1,seed,0]));
-    const p=e.beginComputePass();p.setPipeline(pPath);p.setBindGroup(0,sceneG);p.setBindGroup(1,R.gPath);p.dispatchWorkgroups(Math.ceil(W/8),Math.ceil(n/8));p.end();row+=n;if(row>=H){row=0;lab.spp++;}
-    const k=Math.min(1,Math.max(0,(lab.spp-3)/15));show(e,lab.share??k*k*(3-2*k));Q.submit([e.finish()]);};
-  lab.pace=ms=>{rows=Math.max(8,Math.min(H,Math.round(rows*Math.min(1.5,Math.max(.6,30/Math.max(ms,1)))/8)*8));return rows;};
+  // One strip of light paths, so that the computer stays responsive. The live picture, which guides the filter, and the result on
+  // screen are only renewed when a whole sample is done; doing that for every strip took longer than the paths.
+  let row=0;const settled=60;
+  lab.photo=(budget)=>{aim(true);const e=device.createCommandEncoder();if(!begun){e.clearBuffer(R.film);row=0;lab.spp=0;begun=true;shade(e);show(e,lab.share??0);}
+    const n=Math.min(H-row,budget||rows);Q.writeBuffer(areaB,0,new Uint32Array([row,1,seed,0]));
+    const p=e.beginComputePass();p.setPipeline(pPath);p.setBindGroup(0,sceneG);p.setBindGroup(1,R.gPath);p.dispatchWorkgroups(Math.ceil(W/8),Math.ceil(n/8));p.end();row+=n;
+    if(row<H){Q.submit([e.finish()]);return false;}
+    row=0;lab.spp++;if(lab.spp<=settled||budget){if(!budget&&lab.on.bounce&&lab.rounds<enough*lab.part)gather(e,lab.part);shade(e);}
+    const k=Math.min(1,Math.max(0,(lab.spp-3)/15));if(lab.spp<=settled||lab.spp%4===0||lab.spp>=lab.full||budget)show(e,lab.share??k*k*(3-2*k));Q.submit([e.finish()]);return true;};
+  lab.full=700;
+  // strips of about 30 ms each; a strip that also renewed the picture says nothing about the paths, so it is left out
+  lab.pace=(ms,whole)=>{if(!whole||rows>=H&&ms>90)rows=Math.max(8,Math.min(H,Math.round(rows*Math.min(1.5,Math.max(.6,30/Math.max(ms,1)))/8)*8));return rows;};
   lab.gather=async n=>{for(let i=0;i<n;i++){aim(true);const e=device.createCommandEncoder();gather(e,1);Q.submit([e.finish()]);await Q.onSubmittedWorkDone();}};
   // the picture as bytes, for tests without a screen
   lab.grab=async()=>{const row=Math.ceil(W*4/256)*256,b=device.createBuffer({size:row*H,usage:C().COPY_DST|C().MAP_READ}),e=device.createCommandEncoder();e.copyTextureToBuffer({texture:R.page},{buffer:b,bytesPerRow:row},[W,H]);Q.submit([e.finish()]);await b.mapAsync(GPUMapMode.READ);const all=new Uint8Array(b.getMappedRange()),o=new Uint8Array(W*H*4);for(let y=0;y<H;y++)o.set(all.subarray(y*row,y*row+W*4),y*W*4);b.destroy();return o;};

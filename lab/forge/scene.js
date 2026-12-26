@@ -47,15 +47,16 @@ const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],cross=(a,b)=>[a[1]*b[2]-a[2]*b[
 const unit=a=>{const l=Math.hypot(...a)||1;return a.map(x=>x/l);};
 
 export const FIELD=8.4;                                       // half width of the finely modelled yard; it has a light map of its own
+// No sand where the floor hides it. It has to reach well under the edge: between the kerb stones one can look below the floor.
+export const underFloor=(x,z)=>x>box.x0+1.2&&x<box.x1-1.2&&z>box.z0+1.2&&z<box.z1-1.2;
 function sand(M,base){
   const mat=base+EXTRA.sand,normal=(x,z,e)=>unit([groundHeight(x-e,z)-groundHeight(x+e,z),2*e,groundHeight(x,z-e)-groundHeight(x,z+e)]);
   const n=360,first=M.p.length/3;
   for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){const x=(i/n*2-1)*FIELD,z=(j/n*2-1)*FIELD;M.v([x,groundHeight(x,z),z],normal(x,z,.02),[x/2.3,z/2.3],[i/n,j/n]);}
-  const inner=(x,z)=>x>box.x0+.35&&x<box.x1-.35&&z>box.z0+.35&&z<box.z1-.35;
-  for(let j=0;j<n;j++)for(let i=0;i<n;i++){const x=((i+.5)/n*2-1)*FIELD,z=((j+.5)/n*2-1)*FIELD;if(inner(x,z))continue;const a=first+j*(n+1)+i;M.f(a,a+n+1,a+1,mat);M.f(a+1,a+n+1,a+n+2,mat);}
-  // rings outward: square, so that the first one meets the yard exactly
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){const x=((i+.5)/n*2-1)*FIELD,z=((j+.5)/n*2-1)*FIELD;if(underFloor(x,z))continue;const a=first+j*(n+1)+i;M.f(a,a+n+1,a+1,mat);M.f(a+1,a+n+1,a+n+2,mat);}
+  // rings outward: square, and the first one as fine as the yard's own edge, so that no gap opens between them
   let prev=null;const per=n*4,at=k=>{const s=Math.floor(k/n)%4,u=k%n/n*2-1;return s===0?[u,-1]:s===1?[1,u]:s===2?[-u,1]:[-1,-u];};
-  for(let r=0;r<=74;r++){const R=FIELD*Math.pow(1.079,r),step=r<12?2:4,row=[];
+  for(let r=0;r<=74;r++){const R=FIELD*Math.pow(1.079,r),step=r<1?1:r<12?2:4,row=[];
     for(let k=0;k<per;k+=step){const c=at(k),x=c[0]*R,z=c[1]*R,l=Math.max(1,Math.hypot(c[0],c[1])*ease(0,14,r)+1-ease(0,14,r));const X=x/l,Z=z/l;
       row.push(M.v([X,groundHeight(X,Z),Z],normal(X,Z,Math.max(.04,R*.012)),[X/2.3,Z/2.3],[-1,-1]));}
     if(prev){const a=prev.length,b=row.length;for(let k=0;k<b;k++){const o=a/b;

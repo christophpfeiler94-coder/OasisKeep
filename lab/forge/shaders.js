@@ -191,11 +191,31 @@ struct O{ @builtin(position) p:vec4f, @location(0) @interpolate(flat) id:u32 };
 @vertex fn vs(@builtin(vertex_index) i:u32)->O{ let t=i/3u; let k=i%3u; var p=tris[t*3u].xyz; if(k==1u){p+=tris[t*3u+1u].xyz;} if(k==2u){p+=tris[t*3u+2u].xyz;} var o:O; o.p=V.vp*vec4f(p,1.); o.id=t+1u; return o; }
 @fragment fn fs(o:O)->@location(0) u32{ return o.id; }
 `;
-// The live view: the triangle in every pixel comes from the ordinary graphics pipeline; sun shadows and shiny reflections are traced; bounced light is read from the light map.
-export const live=common+/*wgsl*/`
+// Air for the live view, worked out for one pixel in every block of four. Which of the four changes from picture to picture.
+const triangleAt=/*wgsl*/`
+fn meet(i:u32,o:vec3f,d:vec3f)->Hit{ let e1=tris[i*3u+1u].xyz; let e2=tris[i*3u+2u].xyz; let P=cross(d,e2); let k=1./dot(e1,P); let s0=o-tris[i*3u].xyz; let r=cross(s0,e1); let u=clamp(dot(s0,P)*k,0.,1.); let v=clamp(dot(d,r)*k,0.,1.-u); return Hit(max(dot(e2,r)*k,.01),u,v,i); }
+`;
+export const mist=common+triangleAt+/*wgsl*/`
 @group(1) @binding(0) var ids:texture_2d<u32>;
 @group(1) @binding(1) var out:texture_storage_2d<rgba16float,write>;
 @group(1) @binding(2) var dist:texture_storage_2d<r32float,write>;
+@compute @workgroup_size(8,8) fn main(@builtin(global_invocation_id) q:vec3u){
+  if(any(q.xy>=textureDimensions(out))){return;} let f=u32(V.res.w); let p=min(q.xy*2u+vec2u(f&1u,((f>>1u)^f)&1u),vec2u(V.res.xy)-1u); start(q.xy,f);
+  let id=textureLoad(ids,p,0).r; let d=ray(vec2f(p)+.5+V.jit.xy); var t=1e9; if(id!=0u){t=meet(id-1u,V.eye.xyz,d).t;}
+  let a=air(V.eye.xyz,d,t); textureStore(out,q.xy,vec4f(min(a.add,vec3f(400.)),a.let_)); textureStore(dist,q.xy,vec4f(t));
+}`;
+// The live view: the triangle in every pixel comes from the ordinary graphics pipeline; sun shadows and shiny reflections are traced; bounced light is read from the light map.
+export const live=common+triangleAt+/*wgsl*/`
+@group(1) @binding(0) var ids:texture_2d<u32>;
+@group(1) @binding(1) var out:texture_storage_2d<rgba16float,write>;
+@group(1) @binding(2) var dist:texture_storage_2d<r32float,write>;
+@group(1) @binding(3) var mist:texture_2d<f32>;
+@group(1) @binding(4) var mistAt:texture_2d<f32>;
+// the four nearest air values, weighed by nearness and by how alike their distance is, so that no haze leaks round an edge
+fn airAt(p:vec2u,t:f32)->Air{ if(V.opt.w<=0.){return Air(vec3f(0.),1.);}
+  let top=vec2i(textureDimensions(mist))-1; let f=(vec2f(p)+.5)*.5-.5; let b=vec2i(floor(f)); let w=f-floor(f); var s=vec4f(0.); var k=0.;
+  for(var i=0;i<4;i++){ let o=vec2i(i&1,i>>1u); let g=clamp(b+o,vec2i(0),top); let far=textureLoad(mistAt,g,0).r; let e=mix(1.-w,w,vec2f(o)); let c=(e.x*e.y+.01)/(.02+abs(far-t)/max(far,t)); s+=textureLoad(mist,g,0)*c; k+=c; }
+  s/=k; return Air(s.rgb,s.a); }
 fn ambient(n:vec3f)->vec3f{ return max(V.sh[0].rgb+V.sh[1].rgb*n.x+V.sh[2].rgb*n.y+V.sh[3].rgb*n.z,vec3f(0.)); }
 fn bounced(s:Surf)->vec4f{ if(s.lm.x>=0.){ let e=textureSampleLevel(baked,edge,s.lm.xy,u32(s.lm.z),0.); return vec4f(e.rgb*(1.+.45*(s.n.y-s.g.y)),e.a); }
   return vec4f(ambient(s.n)*.8,0.); }
@@ -206,11 +226,11 @@ fn seen(o:vec3f,d:vec3f)->vec3f{ let h=walk(o,d,400.,false); if(h.id==0xffffffff
   let size=vec2u(V.res.xy); if(any(q.xy>=size)){return;} start(q.xy,u32(V.res.w));
   let id=textureLoad(ids,q.xy,0).r; let d=ray(vec2f(q.xy)+.5+V.jit.xy); let o=V.eye.xyz; var c=vec3f(0.); var t=1e9; var flag=0.;
   if(id==0u){ c=heaven(d); let k=dot(d,V.sun.xyz); c+=V.sunE.rgb*(smoothstep(cos(.0052),cos(.0040),k)*900.+exp((k-1.)*2600.)*1.6); }
-  else{ let i=id-1u; let e1=tris[i*3u+1u].xyz; let e2=tris[i*3u+2u].xyz; let P=cross(d,e2); let k=1./dot(e1,P); let s0=o-tris[i*3u].xyz; let r=cross(s0,e1); let u=clamp(dot(s0,P)*k,0.,1.); let v=clamp(dot(d,r)*k,0.,1.-u); t=max(dot(e2,r)*k,.01);
-    let s=surface(Hit(t,u,v,i),o,d,t*V.res.z); c=s.glow*EYE+sunOn(s,-d)+soft(s);
+  else{ let h=meet(id-1u,o,d); t=h.t;
+    let s=surface(h,o,d,t*V.res.z); c=s.glow*EYE+sunOn(s,-d)+soft(s);
     if(s.metal>.35||s.rough<.4){ let F=f0of(s)+(1.-f0of(s))*pow(1.-max(dot(s.n,-d),0.),5.)*(1.-s.rough); var m=reflect(d,normalize(s.n+(cosine(s.n)-s.n)*s.rough*s.rough*.6)); if(dot(m,s.g)<.01){m=normalize(m+s.g*(.03-dot(m,s.g)));} c+=F*min(seen(s.p+s.g*.002,m),vec3f(30.)); }
   }
-  let a=air(o,d,t); c=c*a.let_+a.add; let f=boxed(o,d,HEARTH+vec3f(-.42,-.12,-.32),HEARTH+vec3f(.42,.62,.32),t); if(f.y>f.x){flag=1.;}
+  let a=airAt(q.xy,t); c=c*a.let_+a.add; let f=boxed(o,d,HEARTH+vec3f(-.42,-.12,-.32),HEARTH+vec3f(.42,.62,.32),t); if(f.y>f.x){flag=1.;}
   textureStore(out,q.xy,vec4f(min(c,vec3f(400.)),flag)); textureStore(dist,q.xy,vec4f(t));
 }`;
 export const taa=/*wgsl*/`
