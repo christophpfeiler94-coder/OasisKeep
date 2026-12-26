@@ -540,7 +540,7 @@ the smith's left fist gives way outwards for the tongs, and hands that hang loos
 The figure has 6,770 triangles instead of 6,000 and the file grew by 0.3 MB. The script starts from the old model:
 
 ```sh
-npm i --no-save @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions
+npm ci
 git show 098a4e6:assets/models/peasant.js > old.js
 node tools/peasant/hands.mjs old.js assets/models/peasant.js
 ```
@@ -578,14 +578,15 @@ model for this project (five made, four kept); their use follows the terms of th
 used. Timber, iron, cloth, tiles, domes and carving are kept from the models which stood here before and keep their licences. The
 masonry itself is built by `tools/stone/build.py`. The bridge keeps its geometry in `workshop.bin`; only its stone is new.
 
-**Building the stone** (Python with numpy, opencv and Pillow; `npm i --no-save ktx2-encoder@0.5.4`)
+**Building the stone** (Python 3.13 with `pip install bpy==5.3.1 numpy opencv-python pillow`; `npm ci`, then
+`npm i --no-save ktx2-encoder@0.5.4`)
 
     python3 tools/stone/gen_stone.py        # sheets, relief, small ones; colours to tools/stone/out/
     node tools/stone/pack-stone.mjs         # colours -> fort-colour.bin
 
 `tools/stone/out/` is scratch and can be deleted afterwards.
 
-**Building the pieces** (also `@gltf-transform/core`, `/extensions`, `/functions`, installed with `--no-save` like for the other models)
+**Building the pieces** (with the same packages; `build.py` needs `bpy`, which is Blender as a Python module)
 
 `build.py` takes the kept parts from the *earlier* models, which these ones replaced. Take those from the commit before this change
 (`ac3bbbb`), not from the working tree. For every piece but the wall, which needs no source:

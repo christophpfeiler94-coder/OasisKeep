@@ -13,7 +13,7 @@ function keepMaterialsApart(position, tile, lock) {
   for (let i = 0; i < lock.length; i++) if (borders.has(key(i))) lock[i] |= 2;
 }
 
-self.onmessage = async ({ data: { type, index, position, normal, uv, sway, tile } }) => {
+self.onmessage = async ({ data: { type, index, position, normal, uv, sway, tile, shade } }) => {
   await S.ready;
   const lock = new Uint8Array(position.length / 3);
   if (sway) for (let i = 0; i < lock.length; i++) lock[i] = sway[i * 4] >= 0;
@@ -21,9 +21,12 @@ self.onmessage = async ({ data: { type, index, position, normal, uv, sway, tile 
   if (loose) keepMaterialsApart(position, tile, lock);
   // Buildings of repeating tiles: keep the pattern straight rather than the soft shade
   if (tile) { uv = new Float32Array(lock.length * 2); for (let i = 0; i < lock.length; i++) { uv[2 * i] = tile[4 * i] / 30; uv[2 * i + 1] = tile[4 * i + 1] / 30; } }
+  // Masonry keeps its own shade: a wall merged into one face would else take the dark of the corbels over all its length
+  let look = uv, weights = [1, 1];
+  if (shade) { weights = [1, 1, 1]; look = new Float32Array(lock.length * 3); for (let i = 0; i < lock.length; i++) { look[3 * i] = uv[2 * i]; look[3 * i + 1] = uv[2 * i + 1]; look[3 * i + 2] = shade[i]; } }
   const levels = [[0.48, 0.003], type === 'woodcutter' ? [0.21, 0.01] : loose ? [0.27, 0.0045] : [0.18, 0.008]].map(([ratio, error]) => {
     const target = Math.max(1200, Math.round(index.length / 3 * ratio)) * 3;
-    const [out] = S.simplifyWithAttributes(index, position, 3, uv, 2, [1, 1], lock, target, error, loose ? ['Permissive', 'PreserveFolds', 'Prune'] : ['PreserveFolds']);
+    const [out] = S.simplifyWithAttributes(index, position, 3, look, weights.length, weights, lock, target, error, loose ? ['Permissive', 'PreserveFolds', 'Prune'] : ['PreserveFolds']);
     return out.length < index.length * 0.9 ? out : null;
   });
   const shelter = shelterBake(position, normal, index);
