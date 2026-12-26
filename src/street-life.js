@@ -104,7 +104,7 @@ export const chases=count=>count>=11?2:count>=4?1:0;
 // must not change with the picture; these put him in front of the anvil, on the rug, clear of the hanging block.
 const STANCES = {
   fletcher:   { x: .355, y: .015, dir: 1.05 },       // kneels on the rug at the shaving bench, the stave under the knife
-  spearmaker: { x: -.05, y: .3, dir: Math.PI },      // facing the anvil
+  spearmaker: { x: .05, y: .15, dir: Math.PI/2 },    // kneels at the lathe, the bow at his right hand
   chaikhana:  { x: 1.35, y: -.5, dir: Math.PI/2 },   // before the samovar counter, serving the courtyard
   quarry:     { x: -.2, y: .02, dir: -Math.PI/2 },   // before the row of wedges, out from under the crane's load
 };

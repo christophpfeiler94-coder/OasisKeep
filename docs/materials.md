@@ -7,8 +7,8 @@ address shows the old paint, for comparing; only the walls and towers have no su
 | Family | Pieces | Where the scans are named |
 |---|---|---|
 | Fortress stone | walls, towers, gates, stairs, bridge | `src/fort-stone.js` |
-| Shared civic layers | homes (three levels), keep, armoury, barracks, blacksmith, camel yard, cathedral, tea house, date grove, fletcher, goat farm, granary, iron mine, quarry, stockpile, tannery, university, woodcutter | `CIVIC` |
-| One painted sheet each | well, bakery, bathhouse, chapel, dungeon, fishing hut, garden, market, mercenary post, mill, siege workshop, spear maker, stables, tea farm, wheat farm | `SCANNED` and a guide sheet |
+| Shared civic layers | homes (three levels), keep, armoury, barracks, blacksmith, camel yard, cathedral, tea house, date grove, fletcher, goat farm, granary, iron mine, quarry, siege workshop, spearmaker, stockpile, tannery, university, woodcutter | `CIVIC` |
+| One painted sheet each | well, bakery, bathhouse, chapel, dungeon, fishing hut, garden, market, mercenary post, mill, stables, tea farm, wheat farm | `SCANNED` and a guide sheet |
 | Landmarks | Samanid mausoleum, Sultan Han, Ulugh Beg's observatory | `LANDMARK` |
 | Workshop kit | bazaar, madrasa, crates, sacks, pots, baskets, carried goods | `FINISH` |
 | Observatory | walls, doors and lattices | `arcadeSurface` |
@@ -98,7 +98,8 @@ Pictures and load: `SHOTS=dir node tools/shot-materials.mjs [name ...]`, `BENCH=
 ## Load
 
 One view, software renderer (no graphics card), 1000 x 750, High, 2026-12-26. First the seven trial pieces, against the version before them;
-then market, chapel, mill, spear maker, siege workshop, bazaar, madrasa, stables, mercenary post and bathhouse, against `?scans=off`:
+then market, chapel, mill, spear maker, siege workshop (both rebuilt since, on the shared layers), bazaar, madrasa, stables, mercenary post
+and bathhouse, against `?scans=off`:
 
 | | Seven, before | After | Ten, before | After |
 |---|---|---|---|---|
@@ -108,7 +109,7 @@ then market, chapel, mill, spear maker, siege workshop, bazaar, madrasa, stables
 | Middle frame time of 24 | 2,733 ms | 2,907 ms (+6 %) | 3,051 ms | 3,549 ms (+16 %) |
 | Texture memory as the renderer counts it | 484 MB | 492 MB | 511 MB | 543 MB |
 
-Each guide sheet takes 4 MB of texture memory, and only once its building is on the map. All fifteen are a download of 2.9 MB.
+Each guide sheet takes 4 MB of texture memory, and only once its building is on the map. The thirteen left are a download of 2.4 MB.
 The renderer undercounts compressed arrays: by their formats the two new sheets take 26 to 42 MB. They are loaded once, however many buildings
 use them. The download grows by 12.9 MB, less 2.7 MB that the new wall relief saves. **GPU time and frame rate on a real graphics card, and
 the WebGPU path, have not been measured or seen.**

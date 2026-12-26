@@ -127,5 +127,10 @@
   "date_heap": [0.35, 0, "pbr"],
   "date_trunk": [0.85, 0, "pbr"],
   "grove_soil": [0.95, 0, "pbr"],
-  "straw_clay": [0.95, 0, "pbr"]
+  "straw_clay": [0.95, 0, "pbr"],
+  "pebble_court": [0.8, 0, "pbr"],
+  "new_timber": [0.75, 0, "pbr"],
+  "spear_parts": [0.6, 0, "pbr"],
+  "siege_yard": [0.95, 0, "pbr"],
+  "plan_floor": [0.85, 0, "pbr"]
 }

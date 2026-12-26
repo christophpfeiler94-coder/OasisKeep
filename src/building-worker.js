@@ -8,7 +8,7 @@ import { MeshoptSimplifier as S } from 'https://cdn.jsdelivr.net/npm/meshoptimiz
 // The numbers: how far (as a share of the building's size) the middle and the far level may stray, and the share of triangles the far one
 // aims for. A rough hill forgives more than a lattice does. A fourth number is the share of the middle level, else .48: the date grove is full
 // of round soil and fruit that thins out early.
-const LOOSE = new Map([['fletcher', [.003, .0045, .27]], ['blacksmith', [.003, .0045, .27]], ['woodcutter', [.003, .01, .21]], ['quarry', [.003, .0045, .27]], ['ironmine', [.0045, .012, .20]], ['datefarm', [.003, .006, .16, .36]], ['keep2', [.003, .0045, .27]], ['arkkeep', [.003, .0045, .27]],
+const LOOSE = new Map([['fletcher', [.003, .0045, .27]], ['blacksmith', [.003, .0045, .27]], ['woodcutter', [.003, .01, .21]], ['quarry', [.003, .0045, .27]], ['spearmaker', [.004, .010, .14, .40]], ['siegeworks', [.004, .010, .14, .40]], ['ironmine', [.0045, .012, .20]], ['datefarm', [.003, .006, .16, .36]], ['keep2', [.003, .0045, .27]], ['arkkeep', [.003, .0045, .27]],
   ['hovel', [.003, .0045, .27]], ['hovel2', [.003, .0045, .27]], ['hovel3', [.003, .0045, .27]], ['kalyan', [.003, .008, .16]], ['shahizinda', [.003, .008, .16]]]);
 // Models with much more detail close up than others of their size: from afar they need not cost more than those.
 const FINE = { arkkeep: .6, keep2: .6, kalyan: .7, shahizinda: .7 };
