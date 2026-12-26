@@ -64,8 +64,11 @@ on it, `mesh(n)` thins it to n triangles and names the bed of each. It also give
 `MB.facing` it goes past the general rounding of `SMOOTH=1` in `../bake-building.py`, so that light runs over the rock without facets.
 `clean` names beds whose contact with the rock is cut as a clean line.
 
-`gen_mine.py` makes four materials with relief and roughness: `ironstone` (faces, with the strata along u), `rockback` (weathered tops),
-`haematite` (ore, a metal where it breaks clean) and `minefloor`. `WASH=mine_wash.py` lets rust run down from the seam, varnishes old
+Ladders: `climb(x, y, u, land)` in `ironmine.py` measures the rock and sets a ladder so that it stands on firm ground, touches the brink
+below `land` and runs clear of the face between. Cut a plain face for it first (`hewn` with `rock.dig`); the build prints how each stands.
+
+`gen_mine.py` makes five materials with relief and roughness: `ironstone` (faces, with the strata along u), `rockback` (weathered tops),
+`haematite` (ore, with a dull shine where it breaks clean), `orefines` (the same ore broken small, for heaps) and `minefloor`. `WASH=mine_wash.py` lets rust run down from the seam, varnishes old
 faces, treads the ways into the yard and blackens the timber over the lamps; `GLOW` bakes the light of the three oil lamps, which burn
 while a miner works here.
 

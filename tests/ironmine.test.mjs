@@ -46,9 +46,19 @@ test('the iron mine keeps to its plot and its budget, with a banner and a shade 
   }
   assert.ok(cloth[0]>25&&cloth[1]>80&&cloth[2]>=5,`${cloth} points of cloth`);
 });
-test('its four materials are in the shared set and all in use; the ore is a metal, the rest is stone and dust',()=>{
-  for(const name of ['ironstone','rockback','haematite','minefloor'])assert.ok(points(name).length>300,name);
-  for(let i=0;i<H.n;i++)if(['ironstone','haematite'].includes(layers[H.tile[4*i+2]]))assert.equal(H.tile[4*i+3]>=2,layers[H.tile[4*i+2]]==='haematite');
+test('its five materials are in the shared set and all in use, none of them a metal: raw ore is stone',()=>{
+  for(const [name,least] of Object.entries({ironstone:300,rockback:300,haematite:300,minefloor:300,orefines:60}))assert.ok(points(name).length>least,name);
+  for(let i=0;i<H.n;i++)if(['ironstone','haematite','orefines'].includes(layers[H.tile[4*i+2]]))assert.ok(H.tile[4*i+3]<2);
+});
+test('every ladder shows all its rungs, a step apart, and none of them runs through the rock',()=>{
+  // x and z of the foot, the height it stands at and the height it reaches: tools/civic/ironmine.py prints them
+  for(const [x,foot,from,to] of [[-7.62,1.56,.65,5.94],[-6.62,-.49,4.71,8.85],[4.35,1.11,.12,4.53]]){
+    const back=y=>foot-(y-from)*Math.tan(15.5*Math.PI/180),on=([px,y,z])=>Math.abs(px-x)<.3&&y>from+.1&&y<to&&Math.abs(z-back(y))<.12;
+    const rungs=[...new Set(points('strips').filter(on).map(p=>Math.round((p[1]-from)/Math.cos(15.5*Math.PI/180)/.5-.6)))];
+    assert.ok(rungs.length>=Math.floor((to-from)/.5)-2,`${rungs.length} rungs at ${x}`);
+    const before=['ironstone','rockback','haematite'].flatMap(n=>points(n)).filter(([px,y,z])=>Math.abs(px-x)<.45&&y>from+.6&&y<to-1.2&&z>back(y)+.05&&z<back(y)+1);
+    assert.equal(before.length,0,`rock before the ladder at ${x}: ${before[0]}`);
+  }
 });
 test('light runs smoothly over its rock: the model brings its own normals and the game keeps them',()=>{
   assert.ok(spec.normals&&H.normal,'normals: true in SPECS, NORMALS=8 when it is packed');

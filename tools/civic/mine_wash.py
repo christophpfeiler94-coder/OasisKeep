@@ -9,7 +9,7 @@ A = lambda *c: np.array(c, np.float32)
 TX, SX, SY, OX, OY = -1.9, -5.4, 5.2, 4.0, -5.7
 SEAM = 5.4, 6.8                                                        # the ore's foot and head, measured across the beds
 LAMPS = (TX - 1.62, -1.35, 3.0), (TX + 1.60, .82, 3.05), (TX - 1.55, 2.95, 2.9)
-BASE = dict(ironstone=(1.22, 1.19, 1.15), rockback=(1.22, 1.19, 1.15), minefloor=(1.15, 1.12, 1.08), yard_beam=(1.43, 1.36, 1.28), oldwood=(.98, .86, .74), boards=(1.12, 1.05, .98), log_bark=(1.25, 1.2, 1.14), log_sawn=(1.0, .94, .88), yard_cope=(.86, .78, .70), straw=(.88, .82, .74), rope=(.85, .80, .74), iron_forged=(.80, .76, .74), haematite=(1.36, 1.10, .94), hide_tan=(.80, .72, .66), awning=(.95, .92, .88), banner=(.95, .92, .88))
+BASE = dict(ironstone=(1.22, 1.19, 1.15), rockback=(1.22, 1.19, 1.15), minefloor=(1.15, 1.12, 1.08), yard_beam=(1.43, 1.36, 1.28), oldwood=(.98, .86, .74), boards=(1.12, 1.05, .98), log_bark=(1.25, 1.2, 1.14), log_sawn=(1.0, .94, .88), yard_cope=(.86, .78, .70), straw=(.88, .82, .74), rope=(.85, .80, .74), iron_forged=(.80, .76, .74), haematite=(1.24, 1.17, 1.12), orefines=(1.24, 1.15, 1.08), hide_tan=(.80, .72, .66), awning=(.95, .92, .88), banner=(.95, .92, .88))
 def wash(p, n, mat):
     x, y, z = p.T; out = np.ones((len(p), 3), np.float32); m = lambda *k: np.isin(mat, k)
     for k, c in BASE.items(): out[mat == k] = c
@@ -25,7 +25,7 @@ def wash(p, n, mat):
     lay((.74, .66, .61), hill * side * ease(.02, .42, streak + .3 * broad) * ease(1.0, 5.0, z) * .5)
     lay((1.16, 1.10, 1.02), hill * up * ease(-.25, .45, fine + .6 * broad) * .8); lay((.76, .68, .62), hill * up * ease(.05, .5, -fine - .4 * broad) * .6)
     lay((.90, .79, .70), hill * side * ease(2.4, .8, z + .6 * fine) * .5); lay((1.36, 1.40, 1.28), hill * ease(1.05, .15, z + .5 * fine + .3 * broad) * .8)       # sand blown against its foot
-    ore = m('haematite'); lay((1.25, .86, .74), ore * (z > 3) * up * ease(-.2, .5, fine) * .6)
+    ore = m('haematite', 'orefines'); lay((1.16, .95, .86), ore * (z > 3) * up * ease(-.2, .5, fine) * .45)
     # inside: damp, and black above every lamp
     timber = m('yard_beam', 'oldwood', 'boards', 'log_bark', 'log_sawn'); rub((.62, .56, .52), m('ironstone', 'boards') * inside * .7); black = np.zeros(len(p), np.float32)
     for a, b, c in LAMPS: r = np.hypot(np.hypot(x - a, y - b) * 1.5, np.maximum(0, abs(z - c - 1.0) - .7)); black = np.maximum(black, ease(1.6, .3, r + .3 * fine) * (z > c + .1))

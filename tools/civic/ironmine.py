@@ -7,7 +7,7 @@ Units: 10 = 1 tile, front = -Y."""
 from craft import *
 from bedrock import Bedrock
 import bmesh, numpy as np
-for n, t, r in (('ironstone', 6.4, .9), ('rockback', 6.4, .9), ('haematite', 4.6, .45), ('minefloor', 6.0, .95)): TILE[n] = t; MAT[n] = g['make_mat'](n, dict(tex=n, rough=r, metal=float(n == 'haematite')))
+for n, t, r in (('ironstone', 6.4, .9), ('rockback', 6.4, .9), ('haematite', 4.6, .45), ('minefloor', 6.0, .95), ('orefines', 3.0, .9)): TILE[n] = t; MAT[n] = g['make_mat'](n, dict(tex=n, rough=r, metal=0.0))
 SEED = 7; random.seed(SEED); RNG.seed(SEED)
 TX, SX, SY, WZ = -1.9, -5.4, 5.2, 8.35                                # the adit's middle; the shaft and its brink
 DIP = (.14, -.05)
@@ -21,13 +21,16 @@ rock = Bedrock(BEDS, DIP, height, (-10.05, 10.05, -8.0, 10.05, 13.0), seed=1)
 rock.dig(lambda X, Y, Z: np.maximum(np.maximum(np.abs(X - TX) - 2.45 + .07 * Z, Z - 5.75), Y - 4.6))                     # the adit
 rock.dig(lambda X, Y, Z: np.maximum(np.hypot(X - SX, Y - SY) - 1.0, 4.2 - Z), .03)                                       # the air shaft
 rock.dig(lambda X, Y, Z: np.maximum(np.hypot(X - SX, Y - SY) - 2.55, WZ - .15 - Z))                                            # levelled round it
+def hewn(x0, x1, y0, y1, z0, z1=99.0): return lambda X, Y, Z: np.maximum(np.maximum(np.maximum(x0 - X, X - x1), np.maximum(y0 - Y, Y - y1)), np.maximum(z0 - Z, Z - z1))
+for q in ((-8.3, -6.85, -2.4, .3, -1, .72), (-7.3, -5.95, -.05, 1.8, 1, 4.78), (3.6, 5.7, -.15, .9, 1, 3.55)): rock.fill(hewn(*q))                       # a footing for each ladder ...
+for q in ((-8.3, -6.85, -4, -.30, .72), (-7.3, -5.95, -.6, 1.38, 4.78), (3.72, 4.98, -4, -.15, .02), (3.72, 4.98, -.3, .8, 3.58, 4.75)): rock.dig(hewn(*q), .05)     # ... and a plain face for it to lean on
 b = part('Rock')
 def rockface(mb, p, n, ore, a=0.0, c=0.0, flat=.60, facing=None):
     """Beds run level round the hill: the photographed strata lie along them, weathered tops have a stone of their own."""
     if facing: mb.facing[len(mb.f)] = facing
     if n.z > flat: return mb.face(p, 'haematite' if ore else 'rockback', [(v.x + a, v.y + c * 9) for v in p])
     side = abs(n.x) > abs(n.y); mb.face(p, 'haematite' if ore else 'ironstone', [(((v.y if n.x > 0 else -v.y) if side else (v.x if n.y < 0 else -v.x)) + a, v.z + v.x * DIP[0] + v.y * DIP[1] + c) for v in p])
-for p, name, block_, n, facing in rock.mesh(24000, clean=('ore',)):
+for p, name, block_, n, facing in rock.mesh(22800, clean=('ore',)):
     if max(v.z for v in p) > -.05: o = random.Random(block_); rockface(b, p, n, name == 'ore', o.uniform(0, 6), o.uniform(-.25, .25), facing=facing)
 FL = lambda x, y, z=99.0: rock.floor(x, y, z)
 def stone(mb, p, s, mat='ironstone', sq=.8, n=11, seed=None, round_=True):
@@ -109,7 +112,7 @@ for e, y in ((-1, -1.32), (1, 1.40)):
     for k in range(3): z = Z0 + .58 + .31 * k; w = .84 + .07 * k; timber(b, (TX - w, CY + y + e * .1 * k, z), (TX + w, CY + y + e * .1 * k, z), .10, .30, 'oldwood', .015)
 box(b, TX - .84, TX + .84, CY - 1.3, CY + 1.4, Z0 + .44, Z0 + .50, 'oldwood')
 load = lambda x, y: Z0 + 1.02 + .55 * ease(1.25, .1, math.hypot((x - TX) * 1.15, (y - CY) * .8))
-heap(b, load, TX - .98, TX + .98, CY - 1.5, CY + 1.58, 4, 6, 'haematite')
+heap(b, load, TX - .98, TX + .98, CY - 1.5, CY + 1.58, 4, 6, 'orefines')
 for i in range(30): a, r = i * 2.4, math.sqrt((i + .5) / 30); x, y = TX + .88 * r * math.cos(a), CY + .04 + 1.38 * r * math.sin(a); stone(b, (x, y, load(x, y) + .05), U_(.34, .62), 'haematite', .82, 10)
 tube(b, [V((TX - .56, CY - 1.95, Z0 + .42)), V((TX - .42, CY - 2.5, Z0 + .12)), V((TX - .1, CY - 3.0, Z0 + .03)), V((TX + .25, CY - 2.95, Z0 + .03)), V((TX + .46, CY - 2.45, Z0 + .10)), V((TX + .56, CY - 1.95, Z0 + .42))], .055, 'rope', 6, .8); [lash(b, (TX + s * .56, CY - 1.93, Z0 + .43), (0, -1, .8), .17, 3, .045) for s in (-1, 1)]
 
@@ -128,11 +131,13 @@ def shovel(mb, M, L=2.4):
     """A wooden shovel shod with iron, the blade up."""
     tube(mb, [M @ V((0, 0, 0)), M @ V((0, .03, L * .6)), M @ V((0, 0, L))], [.06, .055, .06], 'ash', 9, .7); n0 = len(mb.m); loft(mb, [[M @ V((x * w, y * .5 + d, L + z)) for x, y in ((-1, -.05), (-.6, .03), (.6, .03), (1, -.05), (.6, -.03), (-.6, -.03))] for z, w, d in ((-.15, .10, 0), (.05, .30, .0), (.62, .34, -.03), (.92, .26, -.07))], lambda i, k: 'iron_forged' if i > 0 else 'yard_beam', 'yard_beam', 'iron_forged')
 def gad(mb, p, a, s=.5): M = T(*p) @ rotz(a) @ RY(90 + U_(-6, 6)); loft(mb, [[M @ V((x * w, y * q, z * s)) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for z, w, q in ((-.5, .08, .08), (.1, .07, .06), (.5, .07, .01))], 'iron_forged', 'iron_forged', 'iron_forged')
-def ladder(mb, a, c, w=.8, r=.10):
-    a, c = V(a), V(c); d = (c - a).normalized(); s = d.cross(V((0, 0, 1))).normalized() * w / 2; L = (c - a).length
-    for k in (-1, 1): pole(mb, a + s * k * 1.06, c + s * k * .92, r, r * .85, 'oldwood', 8, .008, 2)
-    n = round(L / .72)
-    for i in range(1, n): p = a.lerp(c, i / n); pole(mb, p - s * 1.32 + d * U_(-.03, .03), p + s * 1.32 + d * U_(-.03, .03), .062, .055, 'log_bark', 6, .0, 1); [lash(mb, p + s * k * .99, d, r * 1.25, 1, .04, seg=6) for k in (-1, 1)]
+def ladder(mb, a, c, w=.92, r=.088):
+    """Two straight poles with rungs let through them, a step apart, drawn together with rope at the foot, the middle and the head."""
+    a, c = V(a), V(c); d = (c - a).normalized(); s = d.cross(V((0, 0, 1))).normalized() * w / 2; L = (c - a).length; n = int((L - .55) / .50); wide = lambda t: 1.05 - .11 * t
+    for k in (-1, 1): pole(mb, a + s * k * wide(0), c + s * k * wide(1) + d * .05 * k, r, r * .84, 'oldwood', 10, .006, 3)
+    for i in range(n + 1):
+        t = (.34 + .50 * i) / L; p = a.lerp(c, t); q = s * (wide(t) + .30); tilt = d * U_(-.018, .018); tube(mb, [p - q - tilt, p - s * .5, p + s * .5, p + q + tilt], [.040, .050, .050, .040], 'ash', 6, .7)
+        if i in (0, n // 2, n): [lash(mb, p + s * k * wide(t) + d * .075, d, r * 1.12, 2, .026, seg=7) for k in (-1, 1)]
 
 # ================================================================ the windlass over the air shaft
 b = part('Windlass'); HZ = WZ + 2.75
@@ -154,24 +159,36 @@ for s in (-1, 1):
 tube(b, [V((SX - .75 + 1.5 * i / 70, SY + .27 * math.cos(TAU * i / 10), HZ + .27 * math.sin(TAU * i / 10))) for i in range(71)], .055, 'rope', 6, .8, (1, 0, 0), caps=False)
 b = part('Pail', 'pail'); M = T(SX, SY - .28, WZ - .42)
 lathe(b, [(.30, 0), (.42, .12), (.46, .55), (.44, .86), (.48, .90), (.43, .92), (.38, .7)], 'hide_tan', 18, M); tube(b, [M @ V((.47 * cs(TAU * i / 18)[0], .47 * cs(TAU * i / 18)[1], .9)) for i in range(19)], .045, 'log_bark', 5, caps=False)
-disc(b, SX, SY - .28, WZ + .26, .42, 'haematite', 18); [stone(b, M @ V((.25 * math.cos(i * 2.4), .25 * math.sin(i * 2.4), .82)), U_(.25, .36), 'haematite', .8, 8) for i in range(6)]
+disc(b, SX, SY - .28, WZ + .26, .42, 'orefines', 18); [stone(b, M @ V((.25 * math.cos(i * 2.4), .25 * math.sin(i * 2.4), .82)), U_(.25, .36), 'haematite', .8, 8) for i in range(6)]
 tube(b, [M @ V((.46 * math.cos(a), 0, .9 + .55 * math.sin(a))) for a in [math.pi * i / 8 for i in range(9)]], .04, 'rope', 5, caps=False); lash(b, M @ V((0, 0, 1.45)), (0, 0, 1), .07, 3, .04)
 
 # ================================================================ up the hill: ladders to the shaft, the seam worked from its ledge
 b = part('Ladders')
-def climb(ax, ay, bx, by, low=99.0, up=.8, w=.8):
-    """From the ground at a to the edge of the rock at b, a little over it."""
-    a, c = V((ax, ay, max(G(ax, ay) if ay < 0 else 0, FL(ax, ay, low)) + .02)), V((bx, by, FL(bx, by))); d = (c - a).normalized(); ladder(b, a, c + d * up, w)
-climb(-7.2, -2.35, -7.25, -.3, 2); climb(-6.7, .5, -6.8, 1.9); climb(4.15, -2.3, 5.8, -2.05, 2)
+def climb(x, y, u, land, w=.92, lean=15.5, over=1.0):
+    """A ladder that stands before the rock, in line with (x, y) along u, and leans on the brink below `land`. Where its foot goes is measured
+    on the rock itself, so that it touches the brink, runs clear of the face below and stands on firm ground."""
+    u = V((*u, 0)); s = V((-u.y, u.x, 0)); o = V((x, y, 0)); r = .088; k = math.tan(math.radians(lean)); zt = FL(*land); ground = lambda t: min(max(FL(*(o + u * t + s * q * w / 2).xy, zt - 1), G(*(o + u * t).xy)) for q in (-1, 1))
+    def face(z):
+        for i in range(200):
+            if any(rock.solid(o + u * i * .02 + s * q * (w / 2 + .09) + V((0, 0, z))) for q in (-1, -.5, 0, .5, 1)): return i * .02
+        return 9.0
+    z0 = ground(1.0)
+    for _ in range(3): F = [(face(z) - r - .02 - (z - z0) * k, z) for z in np.arange(z0 + .5, zt + .02, .06)]; t0, at = min(F); z0 = ground(t0)
+    a = o + u * t0 + V((0, 0, z0 - .05)); up = V((0, 0, 1)) + u * k; print('LADDER foot %.2f %.2f %.2f, brink %.2f, touches at %.2f, clear by %.2f at most' % (*a, zt, at, max(F)[0] - t0)); ladder(b, a, a + up * (zt + over - a.z), w)
+    e = a + up * (zt + .16 - a.z); p = e + u * .95; p.z = FL(p.x, p.y, zt + .6); pole(b, p - V((0, 0, .25)) + u * .05, p + V((0, 0, .36)), .065, .055, 'log_bark', 7, 0, 1)      # tied back to a stake
+    for q in (-1, 1): h = e + s * q * w * .49; m = h.lerp(p, .5); tube(b, [h, V((m.x, m.y, max(m.z, FL(m.x, m.y, zt + .6) + .03) + .02)), p + V((0, 0, .2))], .024, 'rope', 4, .8, caps=False)
+    lash(b, p + V((0, 0, .2)), (0, 0, 1), .07, 2, .026, seg=7)
+    for q in (-1, 1): c = a - u * .20 + s * q * w * .52; stone(b, (c.x, c.y, FL(c.x, c.y, zt - 1) + .08 if FL(c.x, c.y, zt - 1) > .1 else G(c.x, c.y) + .08), U_(.26, .36), 'ironstone', .75, 9)
+climb(-7.62, -2.6, (0, 1), (-7.6, .25)); climb(-6.62, -.4, (0, 1), (-6.6, 1.9)); climb(4.35, -2.4, (0, 1), (4.35, .3))
 b = part('Ledge')                                                      # what the men left at the seam
-for x, y, s_ in ((5.6, .2, .5), (6.3, .9, .4), (7.1, .5, .62), (7.9, .9, .45), (6.7, -.1, .35), (8.4, .3, .5), (7.4, -.4, .3), (5.2, -.5, .34), (8.0, -.2, .28), (6.0, -.5, .26), (7.0, 1.1, .5)): stone(b, (x, y, FL(x, y) + .12), s_ * 1.2, 'haematite', .8, 10)
-basket(b, 6.35, .1, FL(6.35, .1) - .02, .5, .62, 'haematite', 18); [stone(b, (6.35 + .3 * math.cos(i * 2.4), .1 + .3 * math.sin(i * 2.4), FL(6.35, .1) + .62), U_(.24, .36), 'haematite', .8, 8) for i in range(6)]
+for x, y, s_ in ((5.6, .2, .5), (6.4, .4, .4), (7.1, .5, .62), (7.9, .9, .45), (6.7, -.1, .35), (8.4, .3, .5), (7.4, -.4, .3), (5.2, -.5, .34), (8.0, -.2, .28), (6.0, -.5, .26), (6.9, -.9, .5)): stone(b, (x, y, FL(x, y) + .12), s_ * 1.2, 'haematite', .8, 10)
+basket(b, 6.35, .1, FL(6.35, .1) - .02, .5, .62, 'orefines', 18); [stone(b, (6.35 + .3 * math.cos(i * 2.4), .1 + .3 * math.sin(i * 2.4), FL(6.35, .1) + .62), U_(.24, .36), 'haematite', .8, 8) for i in range(6)]
 pick(b, along((7.3, -.55, FL(7.3, -.55)), (7.1, .75, FL(7.3, -.55) + 1.75), 12), 2.05); gad(b, (7.75, -.9, FL(7.75, -.9) + .06), 30); gad(b, (8.2, -.75, FL(8.2, -.75) + .06), 75)
 
 # ================================================================ the sorting floor
 b = part('Ore'); OX, OY = 4.0, -5.7
 pile = lambda x, y: G(x, y) - .12 + .10 * nz((x, y, 7), 1.6) + 1.35 * ease(2.35, .1, math.hypot((x - OX) * 1.0, (y - OY) * 1.12) + .25 * nz((x, y, 1), .8))
-heap(b, pile, OX - 2.6, OX + 2.6, OY - 2.3, OY + 2.3, 9, 8, 'haematite')
+heap(b, pile, OX - 2.6, OX + 2.6, OY - 2.3, OY + 2.3, 9, 8, 'orefines')
 for i in range(84):
     a, r = i * 2.4, 2.4 * math.sqrt((i + .5) / 84); x, y = OX + r * math.cos(a) + U_(-.1, .1), OY + .9 * r * math.sin(a) + U_(-.1, .1); stone(b, (x, y, pile(x, y) + .06), U_(.32, .8) * (.85 if r > 1.6 else 1), 'haematite', .8, 9)
 b = part('Breaking'); BX, BY = 1.35, -2.7; stone(b, (BX, BY, .42), 1.5, 'ironstone', .72, 18, 3)
@@ -180,7 +197,7 @@ for i in range(12): a = i * 2.4; r = .9 + .5 * RNG.random(); x, y = BX + r * mat
 sledge(b, along((BX + 1.55, BY - 1.15, G(BX + 1.5, BY - 1.1) + .05), (BX + .18, BY - .1, 1.22), 90), 1.95)
 b = part('Baskets')
 for x, y, r, h, f in ((.35, -7.75, .52, .72, 'haematite'), (1.45, -8.15, .48, .66, 'haematite'), (1.15, -7.05, .46, .62, None)):
-    basket(b, x, y, G(x, y) - .03, r, h, f or 'dark', 20)
+    basket(b, x, y, G(x, y) - .03, r, h, 'orefines' if f else 'dark', 20)
     if f: [stone(b, (x + .32 * math.sqrt(i / 9) * math.cos(i * 2.4) * 1.3, y + .32 * math.sqrt(i / 9) * math.sin(i * 2.4) * 1.3, G(x, y) + h - .05 + .12 * (1 - i / 9)), U_(.2, .34), f, .8, 8) for i in range(10)]
 
 # hung on the portal and leant against it: a coil of rope, the riddle the ore is shaken through; trenails in the caps

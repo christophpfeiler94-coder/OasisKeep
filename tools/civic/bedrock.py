@@ -65,6 +65,9 @@ class Bedrock:
         for a, b, name, own, first in s.grid:
             if w < b: return name, first + int(own[i, j])
         return name, first + int(own[i, j])
+    def solid(s, p):
+        """Whether the point lies in the rock."""
+        return float(ndi.map_coordinates(s.vol, ((np.array(p) - s.o) / s.h)[:, None], order=1, mode='nearest')[0]) < 0
     def floor(s, x, y, z=99.0):
         """The highest rock at (x, y) below z."""
         i, j = (int(np.clip(round((v - s.o[k]) / s.h), 0, n - 1)) for k, v, n in ((0, x, len(s.x)), (1, y, len(s.y)))); c = s.vol[i, j]; k = min(len(s.z) - 1, int((z - s.o[2]) / s.h))

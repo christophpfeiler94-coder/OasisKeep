@@ -480,17 +480,17 @@ the floor with the stave under their hands.
 
 ## The iron mine
 
-The mine (`ironmine`) is built by `tools/civic/ironmine.py` on the shared materials, with four of its own from `tools/civic/gen_mine.py`:
-ironstone, its weathered top, haematite and the trodden floor. It has 44,000 triangles near, about 19,600 in the middle and 9,900
-far; the model file is 2.0 MB (4.2 MB before) and the four layers add about 1.3 MB to the download of the shared set.
+The mine (`ironmine`) is built by `tools/civic/ironmine.py` on the shared materials, with five of its own from `tools/civic/gen_mine.py`:
+ironstone, its weathered top, haematite, the same ore broken small, and the trodden floor. It has 44,700 triangles near, about 19,900 in the middle and 9,700
+far; the model file is 2.0 MB (4.2 MB before) and the five layers add about 1.7 MB to the download of the shared set.
 
 | Source of `tools/civic/photos/` | Origin | Licence |
 | --- | --- | --- |
 | `cliffside` | Poly Haven `cliff_side`, James Ray Cock, Jenelle van Heerden and Dario Barresi | CC0 |
 | `rockface` | Poly Haven `rock_face`, Greg Zaal and Dario Barresi | CC0 |
-| `darkrock` | Poly Haven `dark_rock_02`, Amal Kumar | CC0 |
+| `ironore` | made for the game with Nano Banana 3, cut by hand so that it repeats | own |
 | `laterite` | Poly Haven `red_laterite_soil_stones`, Amal Kumar | CC0 |
-| `tigerrock` | Poly Haven `tiger_rock`, Dario Barresi | CC0 |
+| `redgravel` | Poly Haven `terrain_red_01`, Rob Tuytel | CC0 |
 
 Before it stood a crenellated wall with a carpet and a palm on a rock, over rails with a tub. Now it is won the way iron was won in
 medieval Iran: a low adit held up by timber sets follows the seam, a hand windlass stands in its ring of spoil over the air shaft, the ore
