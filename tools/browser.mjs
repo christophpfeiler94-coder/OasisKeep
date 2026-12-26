@@ -36,7 +36,8 @@ export async function testPage(ctx,url,{fast=true,tabs=false,viewport={width:110
     const raf=window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame=f=>f.name==='loop'?0:raf(f);
   });
-  await page.goto(url+'/'+search);
+  // Software WebGL can still be compiling the first shaders at the load event.
+  await page.goto(url+'/'+search,{timeout:90000});
   await page.waitForFunction(()=>window.__game?.app?.R,null,{timeout:90000});
   await page.evaluate(async()=>{
     window.app=__game.app;
