@@ -308,7 +308,7 @@ for s in (-1, 1): post(b, T(PX_, WY + s * 1.02, 0), [(.60, .52), (.47, .39), (.4
 trunk(b, (PX_, WY - 1.42, SZ), (PX_, WY + 1.40, SZ + .02), .16, .14, 12, 6, .07); b = part('Sweep', 'sweep')
 P0, P1 = V((PX_ + 2.35, WY, SZ - 1.10)), V((WX + .03, WY, SZ + 1.92)); trunk(b, P0, P1, .19, .085, 12, 12, .06, bow_=.03); lash(b, (PX_, WY, SZ + .10), (0, 1, 0), .30, 3, .045, 'rope', 1, 9); lash(b, (PX_, WY, SZ + .12), (1, 0, -.48), .24, 3, .04, 'rope', 1, 9)
 blob(b, P0 + V((-.05, 0, -.08)), (.72, .62, .60), 'straw_clay'); lash(b, P0 + V((-.1, 0, -.04)), (1, .1, -.5), .675, 2, .04, 'rope', .94, 18)
-tube(b, [P1 + V((.05, 0, -.06)), P1 + V((0, .02, -2.2)), (WX, WY, 2.02)], .035, 'rope', 5, .8, caps=False); M = T(WX, WY, 1.12)
+b = part('Cord', 'cord'); tube(b, [P1 + V((.05, 0, -.06)), P1 + V((0, .02, -2.2)), (WX, WY, 2.02)], .035, 'rope', 5, .8, caps=False); M = T(WX, WY, 1.12); b = part('Skin', 'skin')
 lathe(b, [(.03, 0), (.16, .02), (.27, .08), (.34, .18), (.365, .30), (.355, .44), (.335, .56), (.30, .60)], 'hide_tan', 20, M); disc(b, WX, WY, 1.12 + .50, .31, 'slate', 20); tube(b, [M @ V((.33 * math.cos(TAU * i / 12), .33 * math.sin(TAU * i / 12), .60)) for i in range(13)], .035, 'yard_beam', 5, caps=False); [tube(b, [M @ V((.32 * s, 0, .6)), M @ V((0, 0, .95))], .025, 'rope', 4, .8, caps=False) for s in (-1, 1)]
 
 # ================================================================ under the palms: a runnel round the yard, a basin to every trunk

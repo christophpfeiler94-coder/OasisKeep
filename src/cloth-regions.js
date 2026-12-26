@@ -57,6 +57,8 @@ export const CLOTH={
     { kind: 1, box: [-4.2, 4.6, 8.7, -2.65, 7.4, 8.85], dir: [0, 0, 1], ramp: [1, 7.38, 4.75] }],
   datefarm: [ // the town's banner between the press and the ladder
     { kind: 1, box: [-2.75, 2.7, -.88, -1.2, 5.79, -.68], dir: [0, 0, 1], ramp: [1, 5.75, 2.8] }],
+  hovel: [ // the washing on its line beside the yard
+    { kind: 1, box: [-9.15, 2.1, .2, -8.8, 4.72, 6.5], dir: [1, 0, 0], ramp: [1, 4.5, 2.2] }],
   hovel2: [ // the awning over the door, the one on the terrace, the town's banner
     { kind: 2, box: [-8.4, 4.4, -1.25, -.9, 6.8, 1.6], dir: [0, 1, 0], ramp: [2, -1.5, 1.4], arch: true },
     { kind: 2, box: [.9, 10.4, -9.05, 8.95, 12.6, -4.6], dir: [0, 1, 0], ramp: [2, -9, -4.7], arch: true },

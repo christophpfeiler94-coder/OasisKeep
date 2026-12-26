@@ -76,6 +76,8 @@ Moving nodes: `cart` (the sledge), `drum` and `pail` (the windlass). They keep t
 below ground (`sunk`), and the yard runs out level with the sand: `flush` in `SPECS` keeps the ground from drawing a contact shadow along
 that edge. Move `WORK_SPOTS` in `src/economy.js` with the ore heap.
 
+The sledge (`cart`) carries the bar by which a man pushes it into the adit; keep the way before it free up to y = -9.4.
+
 ## The fletcher
 
 `fletcher.py` builds the bow- and arrow-maker's house: a limewashed house with a carved oriel and a drying terrace, a porch on slender
@@ -134,6 +136,9 @@ what should look fresh has to be bright in the material.
 `SMOOTH=1` for the bake, `NORMALS=8` for the pack and `normals: true` in `SPECS` round off its curves and bevels. For a soft edge the model needs
 a narrow bevel (up to 45 degrees a step); the normals do the rest. Corners sharper than 66 degrees stay crisp.
 
+The great saw is a node of its own (`saw`); the build prints the direction of its stroke for `SPECS`. The upper sawyer stands on the plank `Footing`:
+whoever moves trunk, saw or plank moves the two men in `STATIONS` (`src/workmates.js`) too.
+
 ## The date grove
 
 `datefarm.py` builds the date farmer's yard, the middle 2 x 2 tiles of a plot of 4 x 4: a store with a drying roof and a date press, a frond
@@ -147,6 +152,8 @@ water. Change `src/runnel-line.js` with `LOOP` and the basins.
 `gen_grove.py [name ...]` makes six materials with relief and roughness: `palm_weave` (from v = 0: a twill mat to .5, coiled basket to .75, a dyed
 border), `frond_thatch`, `date_heap` (four bands from v = 0: gold, red, amber, dark), `date_trunk`, `grove_soil` and `straw_clay`.
 `WASH=datefarm_wash.py` wets the basins, runs juice through the press, bleaches fronds and mats and blackens the hearth.
+
+`sweep`, `cord` and `skin` are nodes, moved by one clock (`drawWater` in `src/workmates.js`).
 
 ## The spearmaker
 
@@ -168,7 +175,7 @@ size; on the right a siege tower half built, with scaffold, hoist and banner; be
 and `boards` are the joinery, `cartwheel` makes a wheel spoke by spoke, with any felloes left out, `hide_` nails up an ox hide.
 
 What moves are nodes: `drum`, `load` and `falls` are one machine (`src/hoist.js`, the build prints the numbers for `SPECS`), and `keel` is the
-frame of the next engine, which gives way to the engine on order. Nothing else may stand in the lane: `tests/siege-yard.test.mjs` measures it.
+frame of the next engine, which gives way to the engine on order. `saw` is the long saw in the log, which its sawyer draws (`src/workmates.js`). Nothing else may stand in the lane: `tests/siege-yard.test.mjs` measures it.
 
 `gen_siege.py` makes `siege_yard`, trodden gravel under chips, and `plan_floor`, the drawing, one whole picture.
 

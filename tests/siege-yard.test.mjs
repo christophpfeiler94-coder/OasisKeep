@@ -41,7 +41,7 @@ const S=await parts('siegeworks'),P=await parts('spearmaker');
 const each=(M,f)=>{for(const [name,q] of Object.entries(M))for(let i=0;i<q.n;i++)f(q.at[3*i],q.at[3*i+1],q.at[3*i+2],name,q.of[i]);};
 const engines=await readWorkshop(await readFile(new URL('../assets/models/engines.bin',import.meta.url))),kinds=Object.keys(SIEGE_CREW);
 
-for(const [name,M,half,nodes,most,high] of [['siegeworks',S,15.35,['drum','falls','keel','load','siegeworks'],52000,[19,20.6]],['spearmaker',P,10.3,['bow','shaft','spearmaker'],40000,[12.5,14]]])
+for(const [name,M,half,nodes,most,high] of [['siegeworks',S,15.35,['drum','falls','keel','load','saw','siegeworks'],52000,[19,20.6]],['spearmaker',P,10.3,['bow','shaft','spearmaker'],40000,[12.5,14]]])
 test('the '+name+' keeps to its plot and its budget, its cloth in the wind',async()=>{
   assert.ok((await stat(new URL('../assets/models/'+name+'.js',import.meta.url))).size<2.6e6);
   assert.deepEqual(Object.keys(M).sort(),nodes);
