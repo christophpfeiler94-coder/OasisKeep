@@ -592,7 +592,8 @@ water: [{ x: 12.5, y: 1.19, z: 14.8, r: 1.99, n: 16, floor: 'glazed', bowl: { y:
 
 A basin is round (`r`, `n` corners), `w` by `d`, or a `rim` of points. `floor` is a name in `FLOORS` (field stones, paving, lime, glazed tiles,
 or the dark of a well) or a function from a place on the bed to its colour; `depth` and `silt` (0 clear, 1 as brown as a ditch) make the
-colour of the water. Basins that are alike share a mesh. For instanced buildings take `basinSheet` and one `basinWater` material, as
+colour of the water. Basins that are alike share a mesh. The citadel lists its court's under `pools`,
+as their floor of marble differs for a rival. For instanced buildings take `basinSheet` and one `basinWater` material, as
 `src/render-civic.js` does for reservoirs and aqueducts. The runnel of the date grove, the goats' trough and the vats of the tannery keep their own.
 
 ## The peasant's hands
@@ -702,6 +703,25 @@ Royal Roads (university) replace the slabs with fine brick, then with marble: `s
 | Source of `tools/road/photos/` | Origin | Licence |
 | --- | --- | --- |
 | `flagstones`, `cobbles` and their `_height` maps, `honeybricks`, `marblebricks`, `marbleslabs` | generated for this game with ElevenLabs (Nano Banana) | project's own |
+
+## The Ark Citadel
+
+The keep's third level is built of the same marble as the third level of the roads. `tools/ark/gen_marble.py` lays its ten sheets with
+the photographs and the rules of `tools/road/gen_royal.py`, `src/ark-marble.js` draws them, `tools/ark/ark.py` is the model and
+`tools/ark/README.md` tells the rest. The great buildings' shared set (`tools/civic/layers.json`) is not touched: the citadel's own
+materials have numbers from 200 up, and everything that is not marble comes from the shared set as before.
+
+- The herringbone doesn't repeat. The first sheet holds 128 single stones, each with its half of the joint, and the shader deals one to
+  every place in the bond, turned one way or the other. From afar the stones' own tones fade, so that the wall does not flicker.
+- The model's sheet is its baked shade with the weather in it (`tools/ark/ark_wash.py`), its alpha the light of the lamps, which comes up at night.
+- Its edges are rounded in the model, and its normals come with it instead of being worked out in the game (`normals: true` in `SPECS`).
+  Noise on the marble must be placed by where a point stands, not by which way the wall faces: the latter draws stripes round the towers.
+- A rival's citadel has red jasper where one's own has lapis. The turquoise domes stay as they are.
+- The marble loads when a citadel does: 140 KB of small sheets first, the full ones (3 MB) after.
+
+| Source of `tools/ark/carvings/` | Origin | Licence |
+| --- | --- | --- |
+| `relief`, `islimi` (height maps of the tree panels and the vines) | generated for this game with ElevenLabs (Nano Banana 3) | project's own |
 
 ## Wheat and tea fields
 

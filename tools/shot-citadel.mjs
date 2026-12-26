@@ -1,4 +1,4 @@
-// Screenshots of the Ark Citadel (tools/citadel/) in the real renderer, next to the Meshy watchtower, bastion, walls
+// Screenshots of the Ark Citadel (tools/ark/) in the real renderer, next to the Meshy watchtower, bastion, walls
 // and great gatehouse, with a lord's banner and the campfire. SHOTS=dir node tools/shot-citadel.mjs (needs Chrome).
 import { hostGame } from './serve.mjs';
 import { browser, testPage } from './browser.mjs';
