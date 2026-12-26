@@ -579,6 +579,10 @@ The twelve palms are `datepalm` in `tools/blender-grove.py`. Each carries seven 
 their strands. They hang green after the harvest and ripen to gold, amber or brown, bunch by bunch. `tests/datefarm.test.mjs` checks the
 plot, the budget at all three distances, the cloth, the four mats, the water against its banks and beds, and the bunches.
 
+The slender `cypress` of the same file stands in the courts of the Kalyan Minaret and Shah-i-Zinda: 400 plumes of folded needles close
+up, cut-out sprays further off, on a dark closed heart. Its places are `COURT_TREES` in `src/grove.js`, and it appears once the
+building is complete. `blender --background --python tools/blender-grove.py -- --only cypress` leaves the other plants byte for byte as they were.
+
 ## Water in buildings
 
 `src/render-basin.js` puts the water of the oasis into tanks, pools, troughs, fountains and wells: the same waves and capillaries, the bending

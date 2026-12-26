@@ -142,4 +142,4 @@ function dress(mat,weather){
 return {layers:LAYERS,resolution,preview,detail,colour,dress,poolFloor};
 }
 export const SETS={ark:stones('ark',LAYERS,[214,205,186,255],true),honey:stones('honey',HONEY,[202,183,158,255],false),
-  timurid:stones('timurid',TIMURID,[176,148,112,255],false,{metal:0,lapis:[1.25,1.6]})};
+  timurid:stones('timurid',TIMURID,[180,128,84,255],false,{metal:0,lapis:[1.25,1.6]})};

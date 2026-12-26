@@ -1,6 +1,6 @@
 // The offline Blender exporter writes an indexed, y-up mesh with a small
 // palette per vertex. Every climate shares one set of UV coordinates.
-export const GROVE=['palm','palm2','palmcluster','acacia','shrub','shrub2','scrubpatch','datepalm'];
+export const GROVE=['palm','palm2','palmcluster','acacia','shrub','shrub2','scrubpatch','datepalm','cypress'];
 export const isBush=name=>name==='shrub'||name==='shrub2'||name==='scrubpatch';
 export async function decodeGrove(bytes){
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -58,4 +58,18 @@ export function treeSite(x,y,w,h,occupied,oasis,c){
     c>.8?'palmcluster':c>.5?'palm2':'palm';
   return {kind,leanX:Math.sign(dx)*.192,leanZ:Math.sign(dz)*.192,
     width:walls?(!dx&&!dz?.55:.72):1};
+}
+
+// The cypresses in the planters of the two brick monuments: where each
+// stands from the middle of the plot, how high its soil lies and how tall
+// it is, all in tiles. tools/timurid builds the planters to match.
+export const COURT_TREES={
+  kalyan:[[-.3,2.46,.07,.93],[1.46,2.46,.07,.87],[-2.64,-.24,.07,.89]],
+  shahizinda:[[-2.26,2.06,.074,.94],[2.26,2.06,.074,.88],[2.64,2.38,.074,.74],
+    [-2.62,2.42,.074,.78],[-2.64,-1.26,.79,.7],[2.68,-1.69,1.29,.68]]
+};
+export function courtTrees(b){
+  const a=(b.rot||0)*Math.PI/2,c=Math.cos(a),s=Math.sin(a);
+  return (COURT_TREES[b.type]||[]).map(([x,z,y,h],i)=>({y,h,yaw:i*2.4+a,
+    x:b.x+b.w/2+x*c+z*s,z:b.y+b.h/2-x*s+z*c}));
 }

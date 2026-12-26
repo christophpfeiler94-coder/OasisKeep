@@ -9,6 +9,7 @@ import { MeshoptDecoder } from 'meshoptimizer';
 import { readPack } from '../src/civic-materials.js';
 import { CLOTH, swayRegions } from '../src/cloth-regions.js';
 import { BUILDING_H } from '../src/dimensions.js';
+import { COURT_TREES, courtTrees } from '../src/grove.js';
 
 const asset = name => new URL('../assets/' + name, import.meta.url), text = name => readFile(new URL('../' + name, import.meta.url), 'utf8');
 const sheets = JSON.parse((await text('src/ark-marble.js')).match(/TIMURID=(\[[^\]]*\])/)[1].replaceAll("'", '"'));
@@ -60,4 +61,20 @@ for (const b of both) {
     const head = new DataView(b.sheet.buffer, b.sheet.byteOffset, b.sheet.byteLength), at = head.getUint32(48, true); assert.equal((head.getUint16(at + 10, true) - 24) / 16, 2, 'the sheet has no alpha');
   });
 }
+for (const b of both) test(`the cypresses of ${b.name} stand in the soil of their planters`, () => {
+  const soil = civic.indexOf('soil'), earth = []; for (let i = 0; i < b.n; i++) if (b.layer[i] === soil) earth.push([...b.at.subarray(3 * i, 3 * i + 3)].map(v => v / 10));
+  for (const [x, z, y] of COURT_TREES[b.name]) {
+    const bed = earth.filter(p => Math.hypot(p[0] - x, p[2] - z) < .2); assert.ok(bed.length > 3, `no soil at ${x} ${z}`);
+    for (const v of [0, 2]) assert.ok(Math.abs((Math.min(...bed.map(p => p[v])) + Math.max(...bed.map(p => p[v]))) / 2 - [x, 0, z][v]) < .02, 'in the middle');
+    for (const p of bed) assert.ok(Math.abs(p[1] - y) < .02, `the soil lies at ${p[1]}, the tree at ${y}`);
+  }
+  assert.ok(earth.every(p => COURT_TREES[b.name].some(([x, z]) => Math.hypot(p[0] - x, p[2] - z) < .2)), 'no planter is empty');
+});
+test('the cypresses turn with their building', () => {
+  const plot = { type: 'kalyan', x: 10, y: 20, w: 6, h: 6 }, [x, z] = COURT_TREES.kalyan[0];
+  for (const [rot, wx, wz] of [[0, x, z], [1, z, -x], [2, -x, -z], [3, -z, x]]) {
+    const t = courtTrees({ ...plot, rot })[0]; assert.ok(Math.hypot(t.x - 13 - wx, t.z - 23 - wz) < 1e-9, `turn ${rot}`);
+  }
+  assert.deepEqual(courtTrees({ ...plot, type: 'well' }), []);
+});
 test('the minaret is the tallest tower of the desert', () => assert.ok(BUILDING_H.kalyan > 7.8 && Object.entries(BUILDING_H).every(([k, h]) => k === 'kalyan' || h < BUILDING_H.kalyan)));

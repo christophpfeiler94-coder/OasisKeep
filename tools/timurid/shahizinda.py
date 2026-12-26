@@ -92,7 +92,8 @@ for q in (-1, 1):                                                         # bare
         nx, ny = 6, 8; g = [[V((q * (x0 + (x1 - x0) * i / nx), y0 + (y1 - y0) * j / ny, z + (.03 if i in (0, nx) or j in (0, ny) else uni(.10, .34)))) for i in range(nx + 1)] for j in range(ny + 1)]
         for j in range(ny):
             for i in range(nx): p = [g[j][i], g[j][i + 1], g[j + 1][i + 1], g[j + 1][i]]; b.face_o(p, 't_loess', (0, 0, 1), [(v.x, v.y) for v in p])
-for x, y, z, h in ((-22.6, -20.6, G, 9.4), (22.6, -20.6, G, 8.8), (26.4, -23.8, G, 7.2), (-26.2, -24.2, G, 7.6), (-26.4, 12.6, Z[1], 7.0), (26.8, 16.9, Z[2], 6.8)): cypress2(b, x, y, z + .05, h, .95); turnp(b, T(x, y, 0), [(1.3, z, 'plain'), (1.3, z + .42, 'plain'), (1.05, z + .46, 'plain'), (1.0, z + .3, None)], 0, 360, 12); b.face_o([V((x + math.cos(TAU * i / 12), y + math.sin(TAU * i / 12), z + .3)) for i in range(12)], 'soil', (0, 0, 1))
+for x, y, z in ((-22.6, -20.6, G), (22.6, -20.6, G), (26.4, -23.8, G), (-26.2, -24.2, G), (-26.4, 12.6, Z[1]), (26.8, 16.9, Z[2])):  # the cypresses in them are the game's own plants: COURT_TREES in src/grove.js
+    turnp(b, T(x, y, 0), [(1.3, z, 'plain'), (1.3, z + .42, 'plain'), (1.05, z + .46, 'plain'), (1.0, z + .3, None)], 0, 360, 12); b.face_o([V((x + math.cos(TAU * i / 12), y + math.sin(TAU * i / 12), z + .3)) for i in range(12)], 'soil', (0, 0, 1))
 for x, y, z in ((-6.2, -18.0, G), (6.2, -18.0, G)): lamp(b, x, y, z, 4.0, 1.1)
 for q in (-1, 1): townbanner(b, T(q * 9.4, gy + .55, 6.9), 1.35, 4.2, 12)
 write('ShahiZinda')

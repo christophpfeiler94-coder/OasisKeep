@@ -3,7 +3,7 @@ import { pushBars,drums,workStation,pushStation,crankTurn } from './siege-crew.j
 import { wheelRadius,releasePoint,launchDelay } from './engines.js';
 import { enginePool,mountScale } from './render-engines.js';
 import { GroveBatch } from './grove-batches.js';
-import { treeSite } from './grove.js';
+import { treeSite, courtTrees, COURT_TREES } from './grove.js';
 import { hearth } from './hearth.js';
 import { trackField, windWay, daylight } from './light-field.js';
 import { stoke, hearthOf, forging } from './hearth-place.js';
@@ -2165,6 +2165,19 @@ export function createRenderer(canvas,forceWebGL=false) {
   }
   // ---------- date groves: a palm on every field tile; the bunches under the crown swell from green to amber ----------
   let grovePalm = null, groveDates = null;
+  // the cypresses in the courts of the monuments, once the building itself stands
+  let cypresses = null;
+  function courtView() {
+    const plant = !cypresses && getProp('cypress');
+    if (plant) cypresses = new GroveBatch(scene, Inst, plant);
+    if (!cypresses) return;
+    cypresses.begin();
+    for (const { b, mesh, real, complete } of bRecs.values()) {
+      if (!COURT_TREES[b.type] || !mesh || !real || !(complete || b.raisedAt == null)) continue;
+      for (const t of courtTrees(b)) { const s = t.h / cypresses.height; cypresses.put(cypresses.next(), t.x, t.y, t.z, t.yaw, s, s, s); }
+    }
+    cypresses.end();
+  }
   const groveBunch = () => { // Fallback bunches for the earlier orchard.
     const parts = []; let seed = 5; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (let k = 0; k < 4; k++) {
@@ -2347,6 +2360,8 @@ export function createRenderer(canvas,forceWebGL=false) {
     storeView(state);
     goodsView(state);
     fieldsView(state);
+    courtView();
+    cypresses?.frame(camera,treePixels,compact,allowance,scene.fog.far,fadeTime);
     if(grovePalm instanceof GroveBatch)grovePalm.frame(camera,treePixels,compact,allowance,scene.fog.far,fadeTime);
     // shadow map: redrawn every other frame while the game runs fast (units' shadows trail by at most one frame), every
     // frame when it is slow or being measured. Between redraws the old map and its matrix stay consistent with each other.
@@ -2450,7 +2465,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if(group==='nature')return instOf(palms,rocks,flora);
     if(group==='buildings')return [...bRecs.values()].map(r=>r.mesh).concat(civic.meshes,banners.meshes,
       instOf(atmosphere.lamp,atmosphere.glass,atmosphere.halo,walls,arms,palCore,palArm,wallFloor,
-        mWalls,storeInst,stored,canalI,bridgeI,fieldSoil,fieldYard,fieldBank,crops,grovePalm,groveDates));
+        mWalls,storeInst,stored,canalI,bridgeI,fieldSoil,fieldYard,fieldBank,crops,grovePalm,groveDates,cypresses));
     if(group==='people'){
       const units=instOf(uInst,discs,shadowBlobs,carry,carryP,bars,rings,markers);
       eachUnitInst(I=>{if(I.n)units.push(I.mesh);});

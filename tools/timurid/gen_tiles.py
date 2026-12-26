@@ -14,7 +14,7 @@ marble.OUT = OUT = D + '/textures'; os.makedirs(OUT, exist_ok=True); save = marb
 LAYERS = ['paving', 'brick', 'hazar_a', 'hazar_b', 'hazar_c', 'trims', 'mosaic', 'girih', 'carved', 'panels', 'dome', 'glaze', 'bannai', 'loess']
 # the bands of `trims`: from, to in 1024ths, counted from the top of the sheet
 ROWS = dict(kufic=(4, 164), thuluth=(172, 352), stars=(360, 520), dashes=(528, 572), tooth=(580, 680), rope=(688, 752), cope=(760, 840), header=(848, 928), plain=(936, 1020))
-BUFF = np.array([.875, .738, .560], F); MORTAR = np.array([.60, .50, .375], F)
+BUFF = np.array([.89, .615, .40], F); MORTAR = np.array([.61, .455, .32], F)
 GLAZE = dict(turquoise=(.095, .530, .550), pale=(.26, .62, .60), cobalt=(.045, .105, .375), white=(.86, .85, .78), ochre=(.74, .50, .17), black=(.05, .06, .09), green=(.09, .34, .25))
 rnd = np.random.default_rng(3)
 
@@ -100,9 +100,9 @@ def rect(s, x0, x1, y0, y1, colour, **kw): inlay(s, np.pad(np.ones((int(y1 - y0)
 # ---------- brickwork ----------
 def paving():
     """128 single bricks, each with its half of the joint: the shader deals them out into a herringbone."""
-    s = ground(5, (.53, .44, .33), .96)
+    s = ground(5, (.54, .40, .285), .96)
     for j in range(16):
-        for i in range(8): brick(s, i * 256 + 127.5, j * 128 + 63.5, 256, 128, (.80, .69, .55), gap=11, ease=13, rough=.88, keep=.8)
+        for i in range(8): brick(s, i * 256 + 127.5, j * 128 + 63.5, 256, 128, (.84, .55, .345), gap=11, ease=13, rough=.88, keep=.8)
     save(s, 'paving', 6, .22)
 def wall():
     s = ground(7); bond(s, 0, M, 32, 8, keep=.34, gap=7, ease=6); save(s, 'brick', 6)
@@ -281,7 +281,7 @@ def bannai():
     save(s, 'bannai', 6)
 def loess():
     """The hill of old Samarkand: dry earth with stones, as photographed."""
-    a = cv2.resize(photo('dry_ground_rocks'), (M, M), interpolation=cv2.INTER_CUBIC); z = cv2.resize(cv2.imread(f'{D}/photos/dry_ground_rocks_height.webp', 0).astype(F) / 255, (M, M), interpolation=cv2.INTER_CUBIC); g = lum(a)[..., None]; s = Sheet(M, M, MORTAR, .96); s.c = np.clip((g + (a - g) * .75) / g.mean() * .56 * np.array([1.06, .99, .86], F), 0, 1); s.z = np.clip((z - z.min()) / np.ptp(z), 0, 1); save(s, 'loess', 9)
+    a = cv2.resize(photo('dry_ground_rocks'), (M, M), interpolation=cv2.INTER_CUBIC); z = cv2.resize(cv2.imread(f'{D}/photos/dry_ground_rocks_height.webp', 0).astype(F) / 255, (M, M), interpolation=cv2.INTER_CUBIC); g = lum(a)[..., None]; s = Sheet(M, M, MORTAR, .96); s.c = np.clip((g + (a - g) * .75) / g.mean() * .56 * np.array([1.10, .96, .79], F), 0, 1); s.z = np.clip((z - z.min()) / np.ptp(z), 0, 1); save(s, 'loess', 9)
 if __name__ == '__main__':
     todo = dict(brick=wall)
     if len(ARGS) != 1:                                                  # one process a sheet, as many at once as there are processors

@@ -1,6 +1,6 @@
 # The Kalyan Minaret and Shah-i-Zinda
 
-Both monuments are built in code, 10 units to a tile, of one set of buff brick and glazed tile. Each stands on 6 x 6 tiles.
+Both monuments are built in code, 10 units to a tile, of one set of warm red-gold brick and glazed tile. Each stands on 6 x 6 tiles.
 
 - `gen_tiles.py` lays the 14 sheets (`LAYERS`): herringbone paving, brick, nine bands of patterned relief brick (hazarbaf), a sheet of
   borders and inscriptions, mosaic, star pattern, carved terracotta, panels, ribbed and plain glazed domes, brick with glazed headers
@@ -18,6 +18,12 @@ What the game has to know stands in `SPECS` (`src/render-assets.js`), the banner
 `src/dimensions.js`. `tests/monuments.test.mjs` checks them. Outputs (`textures/`, `out/`, `game/`) are not committed.
 
 ## After the originals
+
+The tone of the brick is `BUFF`, `MORTAR` and the paving's own colour in `gen_tiles.py`. The models hold only shade and lamplight, so a
+new tone needs `gen_tiles.py` and `node tools/ark/pack-marble.mjs timurid`, and no new bake.
+
+The cypresses are not part of the models. The scripts build the planters with their soil; the trees are `cypress` in
+`tools/blender-grove.py`, drawn by the game like its palms, and stand where `COURT_TREES` in `src/grove.js` puts them.
 
 The minaret (1127) is 9 m wide at its foot, 6 m under the lantern and about 48 m high here with its cap, 1 m to 1.64 units. Its bands of brick all
 differ and thin plain courses part them; the glazed inscriptions sit low on the shaft and under the first crown; one enters by a bridge

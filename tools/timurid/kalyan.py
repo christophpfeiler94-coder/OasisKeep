@@ -73,7 +73,8 @@ soffit(b, N @ T(0, -1.5, 0), L * .30, ZB - L * .30 * 1.35 - 1.0, 0, 3.0, 'brick'
 N = T(TX, TY, 0) @ rotz(180) @ T(0, -rad(ZB) - .06, ZB); door_(b, N, .72, 2.5, -.10); archivolt(b, N, .98, 1.7, [(0, .05, 'plain'), (0, .30, 'dashes'), (.3, .30, 'plain'), (.3, -.3, None)], 0)
 # ================================================================ in the court
 b = part('Court')
-for x, y, h in ((-3.0, -24.6, 9.2), (14.6, -24.6, 8.6), (-26.4, 2.4, 8.8)): solid(b, x - 1.5, x + 1.5, y - 1.5, y + 1.5, [(0, .44, 'plain'), (0, .8, 'plain'), (-.3, .86, 'plain'), (-.35, .7, None)]); flat(b, x - 1.15, x + 1.15, y - 1.15, y + 1.15, .7, 'soil'); cypress2(b, x, y, .6, h, 1.05)
+for x, y in ((-3.0, -24.6), (14.6, -24.6), (-26.4, 2.4)):  # the cypresses in them are the game's own plants: COURT_TREES in src/grove.js
+    solid(b, x - 1.5, x + 1.5, y - 1.5, y + 1.5, [(0, .44, 'plain'), (0, .8, 'plain'), (-.3, .86, 'plain'), (-.35, .7, None)]); flat(b, x - 1.15, x + 1.15, y - 1.15, y + 1.15, .7, 'soil')
 for x, y in ((-4.4, -.6), (13.2, -.6)): lamp(b, x, y, .44, 4.4, 1.25)
 townbanner(b, T(-9.4, YF - .32, 9.6), 1.9, 5.2, 14)
 write('Kalyan')
