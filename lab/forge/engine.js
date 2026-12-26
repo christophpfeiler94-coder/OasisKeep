@@ -119,8 +119,8 @@ export async function createLab(canvas,note=()=>{},opt={}){
     row=0;lab.spp++;if(lab.spp<=settled||budget){if(!budget&&lab.on.bounce&&lab.rounds<enough*lab.part)gather(e,lab.part);shade(e);}
     const k=Math.min(1,Math.max(0,(lab.spp-3)/15));if(lab.spp<=settled||lab.spp%4===0||lab.spp>=lab.full||budget)show(e,lab.share??k*k*(3-2*k));Q.submit([e.finish()]);return true;};
   lab.full=700;
-  // strips of about 30 ms each; a strip that also renewed the picture says nothing about the paths, so it is left out
-  lab.pace=(ms,whole)=>{if(!whole||rows>=H&&ms>90)rows=Math.max(8,Math.min(H,Math.round(rows*Math.min(1.5,Math.max(.6,30/Math.max(ms,1)))/8)*8));return rows;};
+  // strips of about 90 ms each (strips of 30 ms ran at a very uneven speed on an M3); a strip that also renewed the picture says nothing about the paths, so it is left out
+  lab.pace=(ms,whole)=>{if(!whole||rows>=H&&ms>130)rows=Math.max(8,Math.min(H,Math.round(rows*Math.min(1.5,Math.max(.6,90/Math.max(ms,1)))/8)*8));return rows;};
   lab.gather=async n=>{for(let i=0;i<n;i++){aim(true);const e=device.createCommandEncoder();gather(e,1);Q.submit([e.finish()]);await Q.onSubmittedWorkDone();}};
   // the picture as bytes, for tests without a screen
   lab.grab=async()=>{const row=Math.ceil(W*4/256)*256,b=device.createBuffer({size:row*H,usage:C().COPY_DST|C().MAP_READ}),e=device.createCommandEncoder();e.copyTextureToBuffer({texture:R.page},{buffer:b,bytesPerRow:row},[W,H]);Q.submit([e.finish()]);await b.mapAsync(GPUMapMode.READ);const all=new Uint8Array(b.getMappedRange()),o=new Uint8Array(W*H*4);for(let y=0;y<H;y++)o.set(all.subarray(y*row,y*row+W*4),y*W*4);b.destroy();return o;};

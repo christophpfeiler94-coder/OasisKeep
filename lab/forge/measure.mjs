@@ -10,7 +10,7 @@ try{
   const card=await page.evaluate(async()=>{const i=(await navigator.gpu.requestAdapter()).info;return [i.vendor,i.architecture,i.description].join(' ');});console.log('graphics:',card);
   for(const [w,h] of [[1280,720],[1920,1080]]){const r=await page.evaluate(async([w,h])=>{lab.resize(w,h);const r=await lab.speed(40);return r;},[w,h]);console.log(JSON.stringify(r));}
   const views=await page.evaluate(()=>VIEWS.length);
-  for(let i=0;i<views;i++){const t=Date.now();await page.evaluate(i=>{setMode('photo');go(i);lab.spp=0;},i);await page.waitForFunction(()=>lab.spp>=lab.full,null,{timeout:480000});await page.waitForTimeout(400);
+  for(let i=0;i<views;i++){const t=Date.now();await page.evaluate(i=>{setMode('photo');go(i);lab.spp=0;},i);await page.waitForFunction(()=>lab.spp>=lab.full,null,{timeout:900000});await page.waitForTimeout(400);
     await page.locator('#stage').screenshot({path:path.join(out,'photo-'+(i+1)+'.png')});console.log('photo',i+1,((Date.now()-t)/1000).toFixed(1)+' s');}
   await page.evaluate(()=>{setMode('live');go(0);});await page.waitForTimeout(6000);await page.locator('#stage').screenshot({path:path.join(out,'live.png')});
   console.log('errors:',await page.evaluate(()=>lab.errors.length));
