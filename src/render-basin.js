@@ -62,7 +62,8 @@ export function basinWater(clock, { floor, depth = .12, silt = 0, jets, shore = 
     const l = uv(), step = 2 * Math.PI / jets.n, at = atan(l.y, l.x).sub(jets.turn || 0), k = at.div(step).round().mul(step).add(jets.turn || 0);
     const off = l.sub(vec2(cos(k), sin(k)).mul(jets.r)), d = length(off).max(.001), ring = sin(d.mul(96).sub(clock.mul(11))).mul(smoothstep(.24, .02, d)).mul(fine);
     slope = slope.add(modelWorldMatrix.mul(vec4(off.x, 0, off.y, 0)).xz.div(d).mul(ring).mul(.13));
-    beaten = smoothstep(.055, .008, d.add(a.a.sub(.5).mul(.03)));
+    const foam = Math.min(.055, .3 * (jets.r >= 0 ? jets.r : 1)); // smaller in a small basin
+    beaten = smoothstep(foam, foam * .15, d.add(a.a.sub(.5).mul(foam * .55)));
   }
   const N = waterNormal(slope), f = dielectric(N, V), R = reflect(V.negate(), N), ray = refract(V.negate(), N, float(1 / 1.333));
   const path = float(depth).div(max(.6, ray.y.negate())), bed = p.add(ray.xz.mul(path)).sub(slope.mul(.05));
