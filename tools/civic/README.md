@@ -3,7 +3,7 @@
 All are modelled in code, in the manner of the Observatory. `gen_textures.py` cuts stone, tile, friezes, doors, lattices and
 brass out of the Observatory's own trim sheet (`assets/materials/arcade*.webp`) and draws the stained glass, rose window, roof
 tiles, bookshelves and carpet. `kit.py` holds the shared pieces (arched bays, ribbed domes, parapets, friezes), `cathedral.py`
-`university.py`, `barracks.py`, `tannery.py`, `armoury.py`, `camelyard.py`, `chaikhana.py`, `goatfarm.py`, `stockpile.py`, `granary.py`, `blacksmith.py`, `fletcher.py`, `woodcutter.py`, `quarry.py`, `ironmine.py` and `hovel.py`, `hovel2.py`, `hovel3.py` the buildings; `gen_arms.py` paints hides, vats and pennants, and `arms.py` with `gen_props.py` holds arms and yard gear (below): 10 units = 1 map tile, front = -Y.
+`university.py`, `barracks.py`, `tannery.py`, `armoury.py`, `camelyard.py`, `chaikhana.py`, `goatfarm.py`, `stockpile.py`, `granary.py`, `blacksmith.py`, `fletcher.py`, `woodcutter.py`, `quarry.py`, `ironmine.py`, `hovel.py`, `hovel2.py`, `hovel3.py` and `datefarm.py` the buildings; `gen_arms.py` paints hides, vats and pennants, and `arms.py` with `gen_props.py` holds arms and yard gear (below): 10 units = 1 map tile, front = -Y.
 
 `./build-game.sh [name ...]` rebuilds, bakes and packs them. `render.py out/<file>.blend front,back` makes quick
 previews. Moving parts are separate nodes: the bells (`bellL`, `bellR`) and the armillary sphere (`sphere`); their pivots are in
@@ -52,7 +52,7 @@ it with settings of its own:
 The bellows (`bellowsL`, `bellowsR`) and the beam (`rocker`) are separate nodes. `src/hearth-place.js` says where the flames stand
 and how fast the fire is worked up; move `HEARTH` there if the hearth moves in `blacksmith.py`.
 
-`craft.py` holds what the forge and the fletcher share: both groups of materials, hand-shaped blocks, lofts, bars, nails, flat roofs.
+`craft.py` holds what the forge, the fletcher and the date grove share: both groups of materials, hand-shaped blocks, lofts, bars, nails, flat roofs.
 
 ## The iron mine
 
@@ -133,3 +133,17 @@ what should look fresh has to be bright in the material.
 
 `SMOOTH=1` for the bake, `NORMALS=8` for the pack and `normals: true` in `SPECS` round off its curves and bevels. For a soft edge the model needs
 a narrow bevel (up to 45 degrees a step); the normals do the rest. Corners sharper than 66 degrees stay crisp.
+
+## The date grove
+
+`datefarm.py` builds the date farmer's yard, the middle 2 x 2 tiles of a plot of 4 x 4: a store with a drying roof and a date press, a frond
+arbour, a tank, a well with its sweep, a syrup hearth, and round it the runnel and twelve basins for the palms. `fruit`, `bed`, `pile` and
+`bunch` make dates, one by one, spread, heaped and hanging; `weave`, `khous` and `frail` make mats, baskets and sacks of palm leaf; `fronds`
+lays a course of roof; `cobble`, `post` and `blob` are stones, clay pillars and lumps without a hard edge, `grass` and `lucerne` what grows
+round the basins. The model holds no palms and no moving water: `src/render.js` plants the palms (`datepalm` in
+`tools/blender-grove.py`, `-- --only datepalm` rebuilds them and keeps the other plants byte for byte) and `src/render-runnel.js` pours the
+water. Change `src/runnel-line.js` with `LOOP` and the basins.
+
+`gen_grove.py [name ...]` makes six materials with relief and roughness: `palm_weave` (from v = 0: a twill mat to .5, coiled basket to .75, a dyed
+border), `frond_thatch`, `date_heap` (four bands from v = 0: gold, red, amber, dark), `date_trunk`, `grove_soil` and `straw_clay`.
+`WASH=datefarm_wash.py` wets the basins, runs juice through the press, bleaches fronds and mats and blackens the hearth.

@@ -15,7 +15,8 @@ import { workshopItem,loadInlay } from './render-workshop.js';
 import { simplifyIndex } from './lod-index.js';
 import { loadGrove } from './render-grove.js';
 import { createObservatory, fitObservatory, fitTimurid } from './observatory.js';
-import { courtyardPool, troughPart } from './render-fountain.js';
+import { troughPart } from './render-fountain.js';
+import { groveWater } from './render-runnel.js';
 import { modelStream, unwrapModel } from './model-stream.js';
 import { rigRider } from './rider-rig.js';
 import { bodyMotion, fitWalk, GAITS, groundTravel, hoofPath, solveLeg, strideFor, UNIT_SCALE } from './gait.js';
@@ -125,8 +126,10 @@ const SPECS = {
   kalyan:    { file: 'kalyan', unit: .1, marble: 'timurid', normals: true, origin: true, flush: .05, cloth: CLOTH.kalyan },
   madrasa:   { file: 'madrasa',   fit: 7.84 }, // Mir-i-Arab Madrasa, Bukhara (Tripo)
   // Both built and baked in code (tools/civic/) from the observatory's own stone and tile, 10 units a tile.
-  cathedral: { file: 'cathedral', fit: 5.88, origin: true, parts: [{ node: 'bellL', pivot: [-12, 28.5, 8.9], axis: [1, 0, 0], motion: 'ring', amp: 0.42, speed: 2.7 }, { node: 'bellR', pivot: [12, 28.5, 8.9], axis: [1, 0, 0], motion: 'ring', amp: 0.42, speed: 2.45 }] },
-  university: { file: 'university', fit: 3.92, origin: true, parts: [{ node: 'sphere', pivot: [-12.6, 18.86, -1.6], axis: [0, 1, 0], motion: 'spin', speed: 0.22 }] },
+  cathedral: { file: 'cathedral', fit: 5.88, origin: true, parts: [{ node: 'bellL', pivot: [-12, 28.5, 8.9], axis: [1, 0, 0], motion: 'ring', amp: 0.42, speed: 2.7 }, { node: 'bellR', pivot: [12, 28.5, 8.9], axis: [1, 0, 0], motion: 'ring', amp: 0.42, speed: 2.45 }],
+    water: [-1, 1].flatMap(s => [{ x: 22.5 * s, y: 2.735, z: 7.8, w: 5.5, d: 6.1, floor: 'glazed', bowl: { y: 4.39, r: 1.16 }, jets: 6, reach: 2 }, { x: 22.6 * s, y: 3.57, z: -23.4, r: .92, floor: 'glazed' }]) },
+  university: { file: 'university', fit: 3.92, origin: true, parts: [{ node: 'sphere', pivot: [-12.6, 18.86, -1.6], axis: [0, 1, 0], motion: 'spin', speed: 0.22 }],
+    water: [{ x: 12.5, y: 1.19, z: 14.8, r: 1.99, n: 16, floor: 'glazed', bowl: { y: 2.43, r: .92 }, jets: 6, reach: 1.45 }] },
   // economy (Anno-style concepts, 2x2 footprints; the model's own ground base fills the plot)
   // tools/civic/hovel.py, hovel2.py, hovel3.py: the same family's home on its three levels (src/homes.js)
   hovel:      { file: 'hovel', unit: .1, origin: true, normals: true, smoke: [[5.9, 2.6, 4.9, 'smoke']] },
@@ -139,18 +142,19 @@ const SPECS = {
     { node: 'falls', pivot: [2.05, 14.63, 1.11], axis: [0, 1, 0], motion: 'hoist', role: 'falls', fall: .935 }] },
   stockpile:  { file: 'stockpile',  unit: .1, origin: true }, // empty bays: the goods are drawn by goodsView in render.js
   siegeworks: { file: 'siegeworks', fit: 2.94 },
-  stables:    { file: 'stables', fit: 2.94, cloth: CLOTH.stables }, // Royal Stables v2 (Tripo, from the ChatGPT concept)
+  stables:    { file: 'stables', fit: 2.94, cloth: CLOTH.stables, water: [{ x: 0, y: .147, z: -.1445, w: .608, d: .09, depth: .07, silt: .25 },
+    ...[[-.083, -.325], [.258, .031], [.874, -.284]].map(([x, z]) => ({ x, y: .101, z, r: .036, n: 12, floor: 'dark', depth: .04 }))] }, // Royal Stables v2 (Tripo, from the ChatGPT concept)
   // tools/civic/ironmine.py, its foot in the ground; the lamps in the adit: hearth-glow.js. Parts whose names are equally long keep the same time.
   ironmine:   { file: 'ironmine', unit: .1, origin: true, sunk: true, normals: true, flush: .034, cloth: CLOTH.ironmine, parts: [
     { node: 'cart', pivot: [-1.9, 0, 4.55], axis: [0, 0, 1], motion: 'slide', amp: .9, speed: .55 },
     { node: 'drum', pivot: [-5.4, 11.1, -5.2], axis: [1, 0, 0], motion: 'wind', amp: -3.7, speed: .55 },
     { node: 'pail', pivot: [-5.4, 0, -4.92], axis: [0, 1, 0], motion: 'slide', amp: 1.0, speed: .55 }] },
   granary:    { file: 'granary', unit: .1, origin: true },
-  datefarm:   { file: 'datefarm', fit: 1.96 }, // the date farmer's shed in the middle 2x2; the grove palms around it are drawn by render.js
+  // tools/civic/datefarm.py: the farmer's yard in the middle 2x2, runnel and basins on the ring round it; the palms are drawn by render.js, the water by render-runnel.js
+  datefarm:   { file: 'datefarm', unit: .1, origin: true, cloth: CLOTH.datefarm, normals: true, sunk: true, runnel: true, smoke: [[1.55, 1.7, 1.5, 'steam']], parts: [{ node: 'sweep', pivot: [1.05, 4.36, 7.3], axis: [0, 0, 1], motion: 'sway', amp: .055, speed: .85 }] },
   teafarm:    { file: 'teafarm', fit: 1.96 },  // tea grower's hut in the middle 2x2; the tea rows around it are drawn by render.js
-  // tools/civic/chaikhana.py. pool: centre, height of the water, radius and corners, then the bowl the jets leave from.
   chaikhana:  { file: 'chaikhana', unit: .1, origin: true, cloth: CLOTH.chaikhana, smoke: [[7.6, 17.6, -17.4, 'smoke'], [14.5, 9.6, -8.5, 'steam']],
-    pool: { x: -2.2, z: 8.4, y: 1.62, r: 5.6, corners: 8, bowl: { y: 3.72, r: 1.62 }, jets: 8, reach: 2.5 } },
+    water: [{ x: -2.2, z: 8.4, y: 1.62, r: 5.6, n: 8, turn: Math.PI / 8, floor: 'glazed', bowl: { y: 3.72, r: 1.62 }, jets: 8, reach: 3.6 }] },
   wheatfarm:  { file: 'wheatfarm', fit: 1.96 }, // farmhouse in the middle 2x2 of its 4x4 plot; the wheat fields around it are drawn by render.js
   // Built and baked in code (tools/fishinghut/): modelled at 10 units a tile on its own origin, front row over the lake.
   // The boat rocks about its keel line at the water's surface (axis = where the bow points); smoke rises from the oven.
@@ -162,14 +166,17 @@ const SPECS = {
   chapel:     { file: 'chapel', fit: 1.96, parts: [{ node: 'bell', pivot: [0.307, 0.785, 0.022], axis: [1, 0, 0], motion: 'ring', amp: 0.5, speed: 3.2 }, { node: 'lanternL', pivot: [-0.12, 0.45, 0.105], axis: [1, 0, 0], motion: 'sway', amp: 0.1, speed: 1.6 }, { node: 'lanternR', pivot: [0.19, 0.45, 0.115], axis: [1, 0, 0], motion: 'sway', amp: 0.1, speed: 1.45 }] },
   bathhouse:  { file: 'bathhouse', fit: 1.96, smoke: [[-0.153, 0.78, -0.055, 'steam'], [0.163, 0.715, -0.098, 'steam']] },
   market:     { file: 'market', fit: 1.96 },
-  garden:     { file: 'garden', fit: 1.96 }, // charbagh courtyard (Tripo, Chris)
+  // charbagh courtyard (Tripo, Chris): a star with a bowl in its middle and four channels, measured on the model
+  garden:     { file: 'garden', fit: 1.96, water: [{ x: .008, y: .345, z: .101, floor: 'glazed', bowl: { y: .487, r: .08 }, jets: 6, reach: .165,
+    rim: [[.037, -.222], [.134, -.222], [.172, -.122], [.259, -.056], [.227, .028], [.227, .131], [.125, .158], [.057, .244], [-.038, .211], [-.14, .215], [-.163, .101], [-.262, .05], [-.221, -.043], [-.236, -.138], [-.132, -.162], [-.067, -.254]] },
+    ...[[-.545, .181, .0615, .49, .143], [.555, .1825, .138, .53, .132], [.0655, .2025, -.37, .13, .4], [-.005, .178, .58, .134, .404]].map(([x, y, z, w, d]) => ({ x, y, z, w, d, floor: 'glazed', depth: .07 }))] },
   dungeon:    { file: 'dungeon', fit: 1.96 }, // gaol with a barred pit and a hanging cage (Tripo, from the ChatGPT concept)
   pitch:      { file: 'pitch', fit: 1.0, sunk: true }, // one straight, mirrored trench tile along X (Tripo); render.js pitchKit cuts it into sectors so runs, corners and ends join up
   killingpit: { file: 'killingpit', fit: 0.98, sunk: true }, // stakes under a thatch mat (Tripo, tools/repair)
   well:       { file: 'well', fit: 0.98 }, // Meshy well (Chris, from the wiki concept): tiled roof on posts over a stone shaft, 1x1
   // Built and baked in code like the university (tools/civic/): a brick caserne with an iwan gate, drill yard and watch turret; the tanner's yard
   barracks:   { file: 'barracks', fit: 2.94, origin: true, cloth: CLOTH.barracks },
-  camelyard:  { file: 'camelyard', unit: .1, origin: true }, // tools/civic/camelyard.py; the camels in it: render-camels.js
+  camelyard:  { file: 'camelyard', unit: .1, origin: true, water: [{ x: 12.75, y: 1.76, z: 5.2, w: 1.02, d: 5.92, floor: 'lime', silt: .3 }] }, // tools/civic/camelyard.py; the camels in it: render-camels.js
   tannery:    { file: 'tannery', unit: .1, origin: true },
   fletcher:   { file: 'fletcher', unit: .1, origin: true, cloth: CLOTH.fletcher },
   spearmaker: { file: 'spearmaker', fit: 1.96 },
@@ -521,7 +528,8 @@ async function prepare(type, gltf) {
   const enemy = base.clone(); if (base.map) teamSwap(enemy);
   if (geo.getAttribute('_sway')) { clothShader(base); clothShader(enemy); for (const p of parts) if (!p.geo.getAttribute('_sway')) p.geo.setAttribute('_sway', new THREE.BufferAttribute(new Float32Array(p.geo.attributes.position.count * 4).fill(-1), 4)); } // a part is no cloth unless it says so
   if (spec.trough) parts.push(troughPart(WIND));
-  if (spec.pool) parts.push(...courtyardPool(spec.pool, sx, WIND));
+  if (spec.water) for (const p of basinParts(spec.water, spec.origin ? sx : 1, WIND)) { if (spec.origin) p.pivot.y -= minY * sy; parts.push(p); }
+  if (spec.runnel) parts.push(...groveWater(sx, WIND));
   if(type==='observatory')parts.push(...await fitObservatory(geo,fromBase64,WIND));
   if (spec.pools) { // the citadel's court: basins as in render-basin.js, their floor of its own marble, one's own and a rival's
     const [own, rival] = [false, true].map(red => basinParts(spec.pools.map(b => ({ ...b, floor: SETS.ark.poolFloor(b.w * sx, b.d * sz, red) })), sx, WIND));

@@ -17,7 +17,7 @@ shows the level the rest can reach. Four things stand between today and that lev
 3. One surface finish per building, so stone, cloth and metal react alike.
 4. Western castle forms where Bukhara and Khiva offer better ones.
 
-The list holds 414 open findings: 0 P0, 125 P1, 224 P2 and 65 P3.
+The list holds 393 open findings: 0 P0, 118 P1, 212 P2 and 63 P3.
 
 | Priority | Meaning |
 | --- | --- |
@@ -1146,29 +1146,29 @@ Keep: Worn steps with real thickness and shadow; the direction of climb is clear
 
 ### 36. Date Grove
 
-Colourful, tactile and full of true date culture, but the floor plan is cramped, the frond roof is a tangle and the water spout looks like painted metal.
+Built anew in code (`tools/civic/datefarm.py`), with every finding below answered. The scores and findings are those of the old model.
 
 Scores: silhouette 7, geometry 5, textures 6, materials 6, authenticity 8, consistency 7, performance 3 (average 6).  
-Triangles close / mid / far: 52,392 / 34,212 / 19,002 → 52,392 / 9,000 / 2,000. Textures on the GPU: 28.0 → 4.2 MB. Download: 4.77 MB.
+Triangles close / mid / far: 52,392 / 34,212 / 19,002 before, 56,126 / 19,684 / 8,747 now. Download: 4.77 MB before, 1.7 MB now.
 
 Keep: Red dates in baskets and drying trays read even in the far view; Channel, ladder and palm-frond roof suit an oasis farm; Open frame gives depth and separates it from the houses.
 
-- **P1 · geometry · effort M · gain 4.** The roof is a mess of overlapping fronds with holes, a loose crown standing on end and bare patches at the rear.  
+- **Done · P1 · geometry · effort M · gain 4.** The roof is a mess of overlapping fronds with holes, a loose crown standing on end and bare patches at the rear.  
   *Fix:* Lay fronds in 3 parallel overlapping rows down each slope, stems up, tied to 5 purlins, with a rolled ridge bundle; keep only 3-4 loose tips breaking the edge.
-- **P1 · performance · effort M · gain 3.** 52,392 triangles close, 34,212 mid and 19,002 far: the heaviest 2x2 building, for a shed with twelve palms around it.  
-  *Fix:* Replace the sculpted fronds with about 40 bent cards near the camera and a closed slab roof from the middle distance on; date piles become a lid with a normal map plus 8-10 real dates. Target 52,392 / 9,000 / 2,000, and about 35,000 close with the new roof.
-- **P2 · readability · effort M · gain 4.** Baskets, crate, sack, ladder, broom and spout block sit packed together, so the front turns to brown noise at play size.  
-  *Fix:* Remove the front ladder and sack, make the drying mats the main mark: one 0.7 x 0.45 tile field of dates in three ripening colours.
-- **P2 · materials · effort M · gain 3.** The water is an opaque grey strip and the spout a bent grey tube with a white blot under it.  
-  *Fix:* Cut the channel 0.04 tile deep and use the game's animated canal water with a small falling ribbon and foam ring.
-- **P2 · geometry · effort S · gain 2.** The lattice broom and ladder in front merge into one object with splayed feet.  
-  *Fix:* Separate them: a ladder leaning on the beam with 7 clean rungs, a broom hung on the post. Or use the traditional climbing rope belt on a peg.
-- **P2 · textures · effort S · gain 2.** The banner's palm has ragged pale cut-outs and the fort mark is broken.  
+- **Done · P1 · performance · effort M · gain 3.** 52,392 triangles close, 34,212 mid and 19,002 far: the heaviest 2x2 building, for a shed with twelve palms around it.  
+  *Fix:* Three courses of plaited fronds a slope carry the roof at every distance, and the simplifier may stitch the seams of the small things below it.
+- **Done · P2 · readability · effort M · gain 4.** Baskets, crate, sack, ladder, broom and spout block sit packed together, so the front turns to brown noise at play size.  
+  *Fix:* The flat roof of the store is the drying floor: four mats of dates, gold, red, amber and dark, are the mark of the building.
+- **Done · P2 · materials · effort M · gain 3.** The water is an opaque grey strip and the spout a bent grey tube with a white blot under it.  
+  *Fix:* A turquoise tank, a falling ribbon and a runnel round the yard with the game's moving water; four basins are being watered.
+- **Done · P2 · geometry · effort S · gain 2.** The lattice broom and ladder in front merge into one object with splayed feet.  
+  *Fix:* Separate them: a ladder leaning on the beam with clean rungs, a broom hung on the post, the climbing belt on a peg.
+- **Done · P2 · textures · effort S · gain 2.** The banner's palm has ragged pale cut-outs and the fort mark is broken.  
   *Fix:* Use the one master emblem on a shared cloth banner.
-- **P2 · materials · effort M · gain 2.** Limestone scratches cross the cloth sack, the posts and the baskets, so soft goods look like carved stone.  
-  *Fix:* Per-vertex finish ID: linen on the sack, oak on posts, wicker on baskets, palm on the roof.
-- **P3 · authenticity · effort M · gain 2.** No tall palm is part of the central plot, and the shed says little about the climb-and-harvest story in the description.  
-  *Fix:* Add a madbasa-style date press at the side: a sloped plaster floor with parallel ribs and a syrup pit 0.15 tile wide. Such rooms are well attested around the Gulf and southern Iran (check for inland sites).
+- **Done · P2 · materials · effort M · gain 2.** Limestone scratches cross the cloth sack, the posts and the baskets, so soft goods look like carved stone.  
+  *Fix:* Every surface has a material of its own: woven palm leaf, palm trunk, straw clay, fronds, heaped dates, damp soil.
+- **Done · P3 · authenticity · effort M · gain 2.** No tall palm is part of the central plot, and the shed says little about the climb-and-harvest story in the description.  
+  *Fix:* A date press with a ribbed floor and a syrup jar, a hearth where the syrup is boiled down, this morning's bunches on a mat, and heavy bunches on the twelve palms. A tall palm in the yard was tried and left out: from the game's camera its crown hides the drying roof.
 
 ### 37. Bridge
 
@@ -1349,7 +1349,7 @@ Keep: Open frame with rope lashings and mud-brick back wall has excellent depth 
   *Fix:* With per-vertex finish IDs, use hammered metal: metalness 0.9, roughness 0.45, brighter 0.3 on the anvil face and blade edges.
 - **P2 · textures · effort S · gain 2.** Water in the tub is a saturated cartoon blue with drawn ripples and pulls the eye before the spears do.  
   *Fix:* Darken to a brown-black disc with roughness 0.08 and a sky reflection; 2-3 floating shavings.
-- **P2 · performance · effort M · gain 2.** The third-heaviest 2x2 building after the date grove and the market: 44,188 triangles close and 21,528 far.  
+- **P2 · performance · effort M · gain 2.** The second-heaviest 2x2 building after the market: 44,188 triangles close and 21,528 far.  
   *Fix:* Most of the budget sits in rope coils and beam cracks that the normal map already carries. Target 44,188 / 10,000 / 2,500.
 - **P3 · animation · effort L · gain 3.** No sense of the long shaft being worked.  
   *Fix:* Add a simple pole lathe or a steaming trough: a 0.6 tile shaft that turns while the worker is at his station, with curls of shavings building up on the floor between batches.
