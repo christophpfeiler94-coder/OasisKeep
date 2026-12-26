@@ -586,6 +586,9 @@ Keep: Saw-horse, stump with axe and log stack explain the trade without a label;
 
 ### 17. Quarry
 
+**Rebuilt from code** (`tools/civic/quarry.py`, `docs/asset-fidelity.md`). The text and the numbers below describe the model it replaced; what
+is not marked "Done" is still open.
+
 The strongest storytelling of the group: rock face, crane, treadwheel and cut blocks. The rock mass behind is a boxed-in brick wall and the crane does not work as a machine.
 
 Scores: silhouette 8, geometry 6, textures 6, materials 5, authenticity 6, consistency 7, performance 5 (average 6.1).  
@@ -593,15 +596,15 @@ Triangles close / mid / far: 35,084 / 21,661 / 12,755 → 35,084 / 9,000 / 2,000
 
 Keep: Diagonal crane against a stepped rock face gives an unmistakable outline; Clear work flow: face, hoist, dressing bench, tied blocks; Treadwheel already turns when the quarry is staffed.
 
-- **P1 · geometry · effort M · gain 4.** The rear and left sides are sheer and squared off like a wall of loaves, so the 'natural outcrop' ends on a straight cut and does not join the terrain.  
+- **Done · P1 · geometry · effort M · gain 4.** The rear and left sides are sheer and squared off like a wall of loaves, so the 'natural outcrop' ends on a straight cut and does not join the terrain.  
   *Fix:* Break the footprint edge: extend 3-5 irregular ledges by 0.05-0.15 tile, step the height down to 0.2 tile at two corners and skirt with scree. Keep squared cuts only on the worked inner face.
-- **P1 · textures · effort M · gain 4.** Brick-like joint lines are painted over boulders and rear rock, so natural stone reads as masonry.  
+- **Done · P1 · textures · effort M · gain 4.** Brick-like joint lines are painted over boulders and rear rock, so natural stone reads as masonry.  
   *Fix:* Repaint with horizontal sandstone bedding and vertical cracks. Show rows of wedge holes (0.02 tile wide every 0.06) on worked faces, the actual trace of ancient quarrying.
-- **P1 · animation · effort M · gain 4.** The wheel turns while the hoist rope, sheave and hanging block stay still, so the crane is visibly disconnected.  
+- **Done · P1 · animation · effort M · gain 4.** The wheel turns while the hoist rope, sheave and hanging block stay still, so the crane is visibly disconnected.  
   *Fix:* Split block with sling as a second part moving 0.35 tile up and down in step with the wheel; reverse the wheel at each end and stretch a simple rope mesh between sheave and hook.
-- **P2 · geometry · effort S · gain 3.** A round bulb-like plant with a hanging root floats beside the top boulder and touches nothing.  
+- **Done · P2 · geometry · effort S · gain 3.** A round bulb-like plant with a hanging root floats beside the top boulder and touches nothing.  
   *Fix:* Delete it, or replace with a camel-thorn tuft (0.12 tile) seated in a crack.
-- **P2 · consistency · effort S · gain 3.** The pit's yellow-brown stone differs from the pinkish layered outcrops the quarry must stand on.  
+- **Done · P2 · consistency · effort S · gain 3.** The pit's yellow-brown stone differs from the pinkish layered outcrops the quarry must stand on.  
   *Fix:* Sample the terrain rock colour (reuse the 'rock' prop texture) for the uncut mass; keep fresh cut faces 15-20 percent lighter.
 - **P2 · performance · effort M · gain 2.** 35,084 triangles close, 12,755 far, most of them in small rubble and block cracks.  
   *Fix:* Move the block cracks into the normal map and draw the rubble as instances. Target 35,084 / 9,000 / 2,000.

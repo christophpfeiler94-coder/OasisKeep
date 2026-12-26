@@ -3,7 +3,7 @@
 All are modelled in code, in the manner of the Observatory. `gen_textures.py` cuts stone, tile, friezes, doors, lattices and
 brass out of the Observatory's own trim sheet (`assets/materials/arcade*.webp`) and draws the stained glass, rose window, roof
 tiles, bookshelves and carpet. `kit.py` holds the shared pieces (arched bays, ribbed domes, parapets, friezes), `cathedral.py`
-`university.py`, `barracks.py`, `tannery.py`, `armoury.py`, `camelyard.py`, `chaikhana.py`, `goatfarm.py`, `stockpile.py`, `granary.py`, `blacksmith.py`, `fletcher.py` and `woodcutter.py` the buildings; `gen_arms.py` paints hides, vats and pennants, and `arms.py` with `gen_props.py` holds arms and yard gear (below): 10 units = 1 map tile, front = -Y.
+`university.py`, `barracks.py`, `tannery.py`, `armoury.py`, `camelyard.py`, `chaikhana.py`, `goatfarm.py`, `stockpile.py`, `granary.py`, `blacksmith.py`, `fletcher.py`, `woodcutter.py` and `quarry.py` the buildings; `gen_arms.py` paints hides, vats and pennants, and `arms.py` with `gen_props.py` holds arms and yard gear (below): 10 units = 1 map tile, front = -Y.
 
 `./build-game.sh [name ...]` rebuilds, bakes and packs them. `render.py out/<file>.blend front,back` makes quick
 previews. Moving parts are separate nodes: the bells (`bellL`, `bellR`) and the armillary sphere (`sphere`); their pivots are in
@@ -66,6 +66,24 @@ a frieze of vines, plain board) and `bow_parts` (eight bands from v = 0: horn, s
 feather). The packed normals keep one direction for every 4 x 4 texels, so a plain wall needs a soft relief: a steep one turns into
 squares where the sun grazes it. `WASH=fletcher_wash.py` weathers the cedar, stains the lime below the beam ends and treads the paths
 through the shavings.
+
+## The quarry
+
+`quarry.py` builds a sandstone hill cut open in steps, with a crane that is worked by a treadwheel. The hill is not put together from
+blocks. `sandrock.py` describes it as one solid: `hill` lays beds of different hardness over a height, `joints` cracks them, `cut` takes
+out what the quarrymen have taken, and `skin` puts a surface round what is left, `whole` keeps the one piece that stands and `thin` brings
+it to a budget of triangles. `on(x, y)` and `floor(x, y)` say how high the rock and the yard lie, so everything else stands on them.
+
+`gen_quarry.py` makes four materials with relief and roughness: `rock_bed` (the wild side), `rock_crust` (its weathered top), `rock_cut`
+(a face fresh from the pick, also on the dressed blocks) and `quarry_floor` (dust, gravel, chips). They are tinted to the outcrops of
+`assets/models/rock.js` that the quarry stands among. `WASH=quarry_wash.py` gives every bed its own colour from the wild side round into
+the cut, lets rain and rust run down the faces and treads the paths. `dressed` makes a mason's block with rounded arrises and a corner
+knocked off here and there; `SMOOTH=1` shades it, the rock, the wheel and the jars round. The floor's rim lies below `flush` in `SPECS`, so
+that the ground draws no dark shadow along it.
+
+The wheel, the block with its sling and the ropes above it are nodes of their own (`wheel`, `load`, `falls`). `quarry.py` prints a line
+`MOVING` with their places. Copy them to `SPECS` in `src/render-assets.js` if the crane moves; `src/hoist.js` holds the lift and its times.
+`WORK_SPOTS` in `src/economy.js` and `STANCES` in `src/street-life.js` put the quarryman where the sledge comes down on the wedges.
 
 Far levels: `LOOSE` in `src/building-worker.js` lets the simplifier stitch the seams of the pattern but keeps two materials apart.
 
