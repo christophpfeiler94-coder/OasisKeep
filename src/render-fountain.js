@@ -1,26 +1,27 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cameraPosition, positionWorld, vec2, vec3, mix, smoothstep, length, abs, sin, cos,
-  uv, fract, max, normalize, fwidth, refract, float, uniform, modelWorldMatrix, vec4 } from 'three/tsl';
+  uv, fract, max, normalize, fwidth, refract, float, uniform, modelWorldMatrix, vec4,
+  attribute, dot, normalGeometry, normalWorldGeometry, positionGeometry } from 'three/tsl';
 import { drinkRate,trough } from './herd.js';
 import { sampleFinish } from './render-surfaces.js';
 import { finishes } from './surface-library.js';
 import { glossySky } from './render-reflections.js';
-import { daylight } from './light-field.js';
+import { cloudField, daylight } from './light-field.js';
 import { waves, liquid, dielectric, waterNormal, viewNormal } from './render-water.js';
 
 // A cistern's water level is set by the supply graph. Water comes out of
 // the four lips horizontally and then follows y = h - g*t²/2. Stretch the
 // horizontal reach by sqrt(head) so the lower pool receives a longer arc.
-export function fountainGeometry() {
+export function fountainGeometry(rings=12) {
   const pos=[],v=[],idx=[];
-  for(let i=0;i<=12;i++){
-    const t=i/12,r=.013/Math.sqrt(1+2.6*t),w=t*.23;
+  for(let i=0;i<=rings;i++){
+    const t=i/rings,r=.013/Math.sqrt(1+2.6*t),w=t*.23;
     for(let j=0;j<=6;j++){
       const a=j*Math.PI/3,dx=r*Math.sin(a),dy=r*Math.cos(a);
       pos.push(w,1-t*t+dy*5,dx);
       v.push(j/6,t);
-      if(i<12 && j<6) {
+      if(i<rings && j<6) {
         const u=7*i+j;
         idx.push(u,u+1,u+7,u+1,u+8,u+7);
       }
@@ -74,24 +75,49 @@ export function civicWater(clock,basin) {
   return mat;
 }
 
+// The jets of a courtyard: clear ropes of water that hold together as they rise and break up as they fall. uv.y is the time a
+// drop has been under way, counted from the top of its arc, in falls from there to the pool.
+function jetMaterial(clock) {
+  const mat=liquid();mat.side=THREE.DoubleSide;mat.transparent=true;mat.depthWrite=false;mat.roughness=.09;
+  const own=attribute('jet','float'),flow=uv().y.sub(clock.mul(1.45)),fallen=smoothstep(-.15,.95,uv().y);
+  const lumps=cloudField(vec2(flow.mul(1.31).add(own),own.mul(3.7).add(.2))),beads=cloudField(vec2(flow.mul(3.3).add(own.mul(5)),uv().x.mul(.11).add(own)));
+  const rope=mix(float(1),smoothstep(.40,.56,lumps.mul(.55).add(beads.mul(.45))),fallen);
+  mat.positionNode=positionGeometry.add(normalGeometry.mul(lumps.sub(.5).mul(.012).mul(fallen.add(.35))));
+  const V=normalize(cameraPosition.sub(positionWorld)),N=normalize(normalWorldGeometry.add(vec3(beads.sub(.5),lumps.sub(.5),beads.sub(lumps)).mul(1.1)));
+  const rim=float(1).sub(abs(dot(N,V))).clamp(0,1);
+  mat.normalNode=viewNormal(N);mat.envNode=glossySky();
+  mat.colorNode=vec3(.60,.72,.74).mul(beads.mul(.5).add(.62));
+  mat.emissiveNode=vec3(.62,.78,.88).mul(rim.pow(2).mul(.42).add(beads.mul(.10))).mul(daylight.mul(.93).add(.07));
+  mat.opacityNode=rope.mul(rim.mul(.50).add(beads.mul(.34)).add(.16)).clamp(0,.86);
+  return mat;
+}
 // The basins of a courtyard: still water between its kerbs, more of it in the raised bowl, jets arching from the spout back
 // into the pool. A basin is round with so many corners, or w by d. Measures are the model's, k its scale in the game.
-export function courtyardPool(basins,k,clock) {
+// water: what fills it, one's own and a rival's.
+export function courtyardPool(basins,k,clock,water=null) {
   basins=[].concat(basins);
-  const still=civicWater(clock,false),spray=fountainMaterial(clock),flat=[],arcs=[],[o]=basins;
-  for(const {x,y,z,r,corners,w,d,bowl,jets,reach} of basins){
-    const sheet=(g,h)=>g.rotateX(-Math.PI/2).translate(x-o.x,h-o.y,z-o.z),disc=(radius,n)=>new THREE.CircleGeometry(radius,n,Math.PI/n);
-    flat.push(sheet(w?new THREE.PlaneGeometry(w,d):disc(r,corners),y),sheet(disc(bowl.r,24),bowl.y));
+  const still=water||Array(2).fill(civicWater(clock,false)),spray=jetMaterial(clock),flat=[],arcs=[],[o]=basins;
+  for(const [n,{x,y,z,r,corners,w,d,bowl,jets,reach}] of basins.entries()){
+    const sheet=(g,h,a,b)=>{ // basin: where a point lies in its pool, and the pool's half width and depth, in tiles
+      g.rotateX(-Math.PI/2);const p=g.attributes.position,at=[];
+      for(let i=0;i<p.count;i++)at.push(p.getX(i)*k,p.getZ(i)*k,a*k,b*k);
+      g.setAttribute('basin',new THREE.Float32BufferAttribute(at,4));return g.translate(x-o.x,h-o.y,z-o.z);
+    },disc=(radius,n)=>new THREE.CircleGeometry(radius,n,Math.PI/n);
+    flat.push(sheet(w?new THREE.PlaneGeometry(w,d):disc(r,corners),y,w?w/2:r,w?d/2:r),sheet(disc(bowl.r,24),bowl.y,bowl.r,bowl.r));
     for(let i=0;i<jets;i++){
       // up out of the spout, over the bowl's lip and down: two halves of one parabola
-      const top=bowl.y+1.15,rise=top-(bowl.y+.5),turn=2*Math.PI*(i+.5)/jets,run=reach*(1+Math.sqrt(rise/(top-y)));
-      const down=fountainGeometry().scale(run/.23*.72,top-y,1.5/k*.55),up=fountainGeometry().scale(-run/.23*.28,rise,1.5/k*.55);
+      const top=bowl.y+1.15,rise=top-(bowl.y+.5),turn=2*Math.PI*(i+.5)/jets,climb=Math.sqrt(rise/(top-y)),run=reach*(1+climb);
+      const down=fountainGeometry(20).scale(run/.23*.72,top-y,1.5/k*.4),up=fountainGeometry(10).scale(-run/.23*.28,rise,1.5/k*.4);
+      const u=up.attributes.uv;for(let i=0;i<u.count;i++)u.setY(i,-u.getY(i)*climb);
       up.translate(run*.28,top-rise-y,0);down.translate(run*.28,0,0);
-      for(const g of [up,down])arcs.push(g.rotateY(turn).translate(x-o.x,y-o.y,z-o.z));
+      for(const g of [up,down]){
+        g.setAttribute('jet',new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill((n*jets+i)*.137%1),1));
+        arcs.push(g.rotateY(turn).translate(x-o.x,y-o.y,z-o.z));
+      }
     }
   }
-  const pivot=new THREE.Vector3(o.x*k,o.y*k,o.z*k),part=(node,list,mat)=>({node,pivot:pivot.clone(),geo:mergeGeometries(list).scale(k,k,k),mat:[mat,mat],shadow:false});
-  return [part('pool',flat,still),part('jets',arcs,spray)];
+  const pivot=new THREE.Vector3(o.x*k,o.y*k,o.z*k),part=(node,list,mat)=>({node,pivot:pivot.clone(),geo:mergeGeometries(list).scale(k,k,k),mat,shadow:false});
+  return [part('pool',flat,still),part('jets',arcs,[spray,spray])];
 }
 
 // A shallow pool over unglazed stone. The retarded time makes rings

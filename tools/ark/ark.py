@@ -434,7 +434,7 @@ def crown(mb, c, r, n, size, seed, low=-.55):
     x, y, z = c; lathe(mb, [(0, z + low * r * .82), (r * .62, z + low * r * .6), (r * .80, z), (r * .72, z + r * .34), (r * .46, z + r * .64), (0, z + r * .78)], 'foliage', 12, T(x, y, 0))
     def at(k, rr): h = low + (1 - low) * (k + .5) / n; q = math.sqrt(max(0, 1 - h * h)); a = k * GOLDEN; d = V((q * math.cos(a), q * math.sin(a), h)); return V(c) + d * r * rr.uniform(.70, .80), d + V((0, 0, .25))
     leaves(mb, at, n, size, seed, .26, .45, .10)
-def fruit(mb, p, r, mat): lathe(mb, [(0, -r), (r * .85, -r * .52), (r * .90, r * .43), (0, r)], mat, 7, T(*p))
+def fruit(mb, p, r, mat): lathe(mb, [(0, -r), (r * .72, -r * .69), (r, -r * .02), (r * .74, r * .66), (0, r * .94)], mat, 9, T(*p))
 def flower(mb, p, r, mat, seed=0):
     """Five petals round a golden eye."""
     x, y, z = p; w = random.Random(seed); t = w.uniform(0, TAU); c = V(p); up = V((w.uniform(-.35, .35), w.uniform(-.35, .35), 1)).normalized(); s = up.orthogonal().normalized(); q = up.cross(s); at = lambda a, l, h: c + (s * math.cos(a) + q * math.sin(a)) * l + up * h

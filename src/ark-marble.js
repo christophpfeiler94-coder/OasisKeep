@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { attribute, texture, int, float, vec2, vec3, mix, select, smoothstep, dot, cross, normalize, max, length, fract, floor, pow,
+import { abs, attribute, texture, int, float, vec2, vec3, mix, select, smoothstep, dot, cross, normalize, max, length, fract, floor, pow,
   dFdx, dFdy, normalView, normalWorldGeometry, positionView, positionWorld } from 'three/tsl';
 import { materialSheet } from './material-sheets.js';
 import { readPack, joinLayers, civicPaint, civicNormal, civicRoughness, civicMetal } from './civic-materials.js';
@@ -100,6 +100,14 @@ const shelter=attribute('_shelter','float');
 // The sheet of the model is its baked shade; the alpha is the light its lamps throw at night.
 // In a rival's citadel the lapis is red jasper; the turquoise of the domes stays.
 const jasper=({colour:c,layer})=>mix(c,vec3(c.b.mul(1.4),c.g.mul(.42),c.r.mul(.55)),select(layer.equal(int(LAYERS.indexOf('dome'))),float(0),smoothstep(.86,1.14,c.b.div(max(c.r.mul(1.15),c.g).add(.004)))));
+// The floor of the court's pools: white vines on lapis within a margin of marble. The water asks for the colour of a point that
+// lies under it in the world; `basin` holds where in its pool a point of the surface lies, and half the pool's width and depth.
+export const poolFloor=rival=>p=>{
+  const basin=attribute('basin','vec4'),at=p.sub(positionWorld.xz).add(basin.xy),edge=basin.zw.sub(abs(at)),rim=edge.x.min(edge.y);
+  const vines=paint.sample(at.div(vec2(.56,.57)).add(vec2(.25,.25))).depth(int(LAYERS.indexOf('islimi'))).rgb,plain=paint.sample(at.mul(1.1).add(.31)).depth(int(LAYERS.indexOf('ashlar'))).rgb;
+  const field=smoothstep(.034,.037,rim),line=smoothstep(.002,.004,abs(rim.sub(.034))),bowl=basin.z.lessThan(.1);
+  return select(bowl,vec3(.78,.74,.66),mix(plain,rival?jasper({colour:vines,layer:int(LAYERS.indexOf('islimi'))}):vines,field).mul(line.mul(.55).add(.45)));
+};
 export const shared=attribute('_tile','vec4').z.lessThan(MARBLE-.5);
 export function marbleColour(map,weather,rival=false){
   const m=marble(),baked=texture(map).rgb,shade=mix(baked.mul(1.12),pow(baked,vec3(.75)).mul(1.22),m.own),f=weathered(weather,rival),snow=roofSnow(f.grain,shelter);
