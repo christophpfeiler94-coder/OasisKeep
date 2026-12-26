@@ -11,7 +11,7 @@ Both monuments are built in code, 10 units to a tile, of one set of buff brick a
 - `wash.py` is the weather: rain streaks, dust at the foot and on flat places, courses that aged unlike their neighbours.
 - `layers.json` gives the materials the numbers of `SETS.timurid` in `src/ark-marble.js`, from 200 up, so they never collide with the
   layers all other buildings share. A new sheet goes to the end of `LAYERS` there, in `gen_tiles.py` and here.
-- `build-game.sh` runs the whole chain, about eight minutes on four cores without a graphics card; `QUICK=1` leaves the sheets and
+- `build-game.sh` runs the whole chain, about ten minutes on four cores without a graphics card; `QUICK=1` leaves the sheets and
   bakes smaller, `ONLY=kalyan` or `ONLY=shahizinda` builds one.
 
 What the game has to know stands in `SPECS` (`src/render-assets.js`), the banners in `CLOTH` (`src/cloth-regions.js`), the heights in
