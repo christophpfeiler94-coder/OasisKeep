@@ -1,11 +1,12 @@
 import { sitePhase } from './civilizations.js';
 // Town records are projections of the fixed-step simulation. An open panel
 // must never change a price, run a census or change multiplayer state.
-import { BUILDINGS, PLAYER, WEAPONS, STORES, MONTH_SECONDS } from './defs.js';
+import { BUILDINGS, PLAYER, WEAPONS, STORES, MONTH_SECONDS, KEEP2 } from './defs.js';
 import { workSpeed, ECO, jobOf } from './economy.js';
 import { storeCap, storeUsed } from './core.js';
 import { season, merchant, commerceRate, taxes, CLASSES, LEVELS, canDevelop,
   developmentInfo, stageOf, climate, societyOf } from './town.js';
+import { HOMES, NEEDS, has, homeLevel, homeName, isHome, monthsLeft, wellKept } from './homes.js';
 import { roadNear, pressureAt, waterFor, housing, tankCapacity, WATER_NEED, CONDUITS } from './water.js';
 import { irrigatedAt, FARMS } from './irrigation.js';
 import { setLevy, setTax, acceptMerchant, develop } from './orders.js';
@@ -64,6 +65,25 @@ const LINES = [
   ['woodcutter', 'spearmaker', 'armoury'], ['goatfarm', 'tannery', 'armoury'], ['quarry', 'stockpile'],
 ];
 
+// A home's level, what it needs for the next one, and what it is about to lose.
+function homeStatus(b) {
+  const n = homeLevel(b), job = b.development, left = monthsLeft(b), goal = Math.min(3, n + 1);
+  let html = row(homeName(b) + ' · ' + n + '/3', b.road ? 'Road linked' : 'No road');
+  if (job) html += `<p class="homeWork"><i><b style="width:${pct(Math.min(1, job.work / job.seconds))}"></b></i>${b.fire || b.hp < b.maxHp / 2 ? 'Building work is paused' : 'Being built up into a ' + HOMES[n]}</p>`;
+  else if (b.needs == null) html += '<p>The family settles in. Its needs are counted at the end of the month.</p>';
+  else if (left) html += `<p class="homeWarn">Without what is missing it falls to a ${HOMES[n - 2] || HOMES[0]} in ${left} month${left > 1 ? 's' : ''}.</p>`;
+  else html += `<p>${n === 3 ? 'The finest home in town. Keep it supplied.' : wellKept(b, goal) ? 'All it asks for is there. Building work starts soon.' : `Rises to a ${HOMES[n]} by itself once it has:`}</p>`;
+  if (b.needs == null) return html;
+  return html + '<ul class="needs">' + NEEDS.map((need, i) => need.level > goal ? '' :
+    `<li class="${has(b, i) ? 'met' : 'miss'}"><b>${need.label}</b>${has(b, i) ? '' : `<small>${need.hint}</small>`}</li>`).join('') + '</ul>';
+}
+function homeLedger(report) {
+  if (!report || !report.levels.some(Boolean)) return '';
+  const short = NEEDS.filter(need => report.missing[need.key]).sort((a, b) => report.missing[b.key] - report.missing[a.key]).slice(0, 3);
+  return HOMES.map((name, i) => row(name + 's', report.levels[i])).join('') +
+    (short.length ? `<p>Homes wait for · ${short.map(need => need.label.toLowerCase() + ' (' + report.missing[need.key] + ')').join(', ')}</p>` : '');
+}
+
 export function townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON }) {
   const S = () => app.state;
   function households(p) {
@@ -90,6 +110,7 @@ export function townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON })
       cache(report, `<h4>${season(s)} · Town ledger</h4>` + cityWater(waterFor(s)) +
         (reportData ? row('Quality of life', reportData.quality + ' / 100') + traits(reportData)
           : '<p>The first census closes at the end of the month.</p>') +
+        homeLedger(s.eco.homes) +
         (m ? `<p>Last month · Ate ${m.ate} food<br>Lost to spoilage · ${goodsList(m.spoiled)}<br>Produced · ${goodsList(m.produced)}</p>` : ''));
     }
     return refresh;
@@ -190,6 +211,7 @@ export function townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON })
       }
       if(cur.type==='sultanhan')html+=row('Caravan toll', (cur.road?6:3)+' gold in '+Math.ceil(10-(cur.toll||0))+'s');
       if(cur.works===1)html+=row('Monument','Dedicated');
+      if (isHome(cur)) html += homeStatus(cur);
       if (canDevelop(cur)) html += row(LEVELS[n - 1] + ' · ' + n + '/3', cur.road ? 'Road linked' : 'No road');
       if (cur.type === 'road') html += row('Depot connection', cur.road ? 'Linked' : 'Missing');
       if (WATER_NEED[cur.type] || housing(cur) || CONDUITS.has(cur.type)) {
@@ -210,8 +232,8 @@ export function townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON })
       const info = developmentInfo(s, cur);
       button.disabled = !!job || info.complete;
       button.classList.toggle('off', !info.ok && !job && !info.complete);
-      const over = job ? 'Building ' + pct(job.work / job.seconds) : info.complete ? 'Fully developed' : 'Develop to', title = LEVELS[job ? n : info.complete ? n - 1 : n];
-      const caption = job ? cur.fire || cur.hp < cur.maxHp / 2 ? 'Paused for repairs' : Math.ceil(job.seconds - job.work) + ' seconds left'
+      const over = job?.waits ? 'Waiting for room' : job ? 'Building ' + pct(job.work / job.seconds) : info.complete ? 'Fully developed' : 'Develop to', title = LEVELS[job ? job.next - 1 : info.complete ? n - 1 : n];
+      const caption = job?.waits ? `Finished, but the keep needs a clear ${KEEP2.size}x${KEEP2.size} plot. Clear the ground around it.` : job ? cur.fire || cur.hp < cur.maxHp / 2 ? 'Paused for repairs' : Math.ceil(job.seconds - job.work) + ' seconds left'
         : info.complete ? cur.type === 'keep' ? info.reason : 'The finest of its kind in town.' : info.benefit + '<br>+15% base health' + (info.reason ? `<em>${info.reason}</em>` : '');
       button.classList.toggle('busy', !!job); button.classList.toggle('done', !!info.complete); button.style.setProperty('--done', job ? Math.min(1, job.work / job.seconds).toFixed(3) : 0);
       const stages = `<i class="stages" aria-hidden="true">${LEVELS.map((_, i) => `<i class="${i < n ? 'on' : i === n && !info.complete ? 'next' : ''}"></i>`).join('')}</i>`;

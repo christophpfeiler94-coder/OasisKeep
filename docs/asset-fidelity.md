@@ -723,6 +723,14 @@ materials have numbers from 200 up, and everything that is not marble comes from
 | --- | --- | --- |
 | `relief`, `islimi` (height maps of the tree panels and the vines) | generated for this game with ElevenLabs (Nano Banana 3) | project's own |
 
+## The keep's second level
+
+A travertine keep in the stone of the roads' second level, Royal Roads I, on 5 x 5 tiles (`src/keep-plot.js`). `tools/kurgan/keep2.py` is
+the model and borrows its pieces from the citadel's script; `tools/kurgan/gen_honey.py` lays the eight sheets with the road's own
+bricks; `tools/kurgan/README.md` tells the rest. `src/ark-marble.js` draws both stones (`SETS`): here the herringbone lies upright, as on the
+road, there on the slant. A town downloads the travertine (2.4 MB) and the model (3 MB) only when a keep reaches the second level;
+until they are there the first keep stays. The model writes its own normals, which round off bevels and curves.
+
 ## Wheat and tea fields
 
 `src/crops.js` grows the fields from cut-out stalks, ears, blades and tea sprigs on real geometry: shoots, green and ripe wheat,

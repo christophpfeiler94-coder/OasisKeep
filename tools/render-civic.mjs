@@ -24,6 +24,7 @@ const views={
   camelyard:[.4,.6],
   armoury:[.44,.56],
   keep:[.42,.5],
+  keep2:[.42,.5],
   arkkeep:[.4,.62],
 };
 const types=process.argv.length>2?process.argv.slice(2):Object.keys(views);

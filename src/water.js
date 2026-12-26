@@ -3,6 +3,7 @@
 // down their own finite reserves, never the water elsewhere in the town.
 import { BUILDINGS, MAP_W, MAP_H, MONTH_SECONDS, PLAYER, TERRAIN } from './defs.js';
 import { idx, inBounds, isHuman, purseOf, rlvl, tileCost } from './core.js';
+import { HOME, homeLevel, isHome } from './homes.js';
 
 export const WATER = { well: 20, intake: 30, keep: 8, capacity: 100, discharge: 30, loss: 3 };
 export const CONDUITS = new Set(['well', 'aqueduct', 'reservoir']);
@@ -213,7 +214,7 @@ export function updateWater(state, dt = 1) {
   state.waterRoads = state.navVersion;
 }
 export function housing(b) {
-  return (BUILDINGS[b.type]?.housing || 0) + (b.type === 'hovel' ? 2 * ((b.stage || 1) - 1) : 0);
+  return (BUILDINGS[b.type]?.housing || 0) + (isHome(b) ? HOME.beds * (homeLevel(b) - 1) : 0);
 }
 export const waterFor = (state, owner = PLAYER) => state.water?.[owner];
 export const pressureAt = (state, owner, x, y) => inBounds(x, y) ? waterFor(state, owner)?.field[idx(x, y)] || 0 : 0;

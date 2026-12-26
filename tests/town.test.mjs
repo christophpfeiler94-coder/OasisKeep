@@ -8,7 +8,7 @@ import { decode, encode } from '../src/save.js';
 import { census, develop, developmentInfo, stepDevelopment, spoil, merchant, merchantDeal,
   taxes, setLevy, localProduction, recordTrade, finishMarketMonth, season } from '../src/town.js';
 import { trade, tradePrice, ECO, setTax, taxIncome, workSpeed } from '../src/economy.js';
-import { updateWater, housing } from '../src/water.js';
+import { updateWater } from '../src/water.js';
 import { sitePreview, branches } from '../src/ui-town.js';
 import { researchInfo, startResearch, stepResearch } from '../src/research.js';
 
@@ -22,7 +22,7 @@ const snapshot = s => Object.assign(decode(JSON.parse(JSON.stringify(encode(s)))
 
 test('building work charges once, persists, pauses under fire and respects supply requirements', () => {
   const s = arena(); wealthy(s);
-  const house = build(s, 'hovel', 56);
+  const house = build(s, 'chapel', 56), hp = house.maxHp, gain = Math.round(hp * .15);
   assert.equal(develop(s, house, 1).ok, false);
   const gold = s.res.gold, price = developmentInfo(s, house).cost.gold;
   assert.ok(develop(s, house).ok);
@@ -36,15 +36,13 @@ test('building work charges once, persists, pauses under fire and respects suppl
   b.fire = 0;
   stepDevelopment(loaded, 10);
   assert.equal(b.stage, 2);
-  assert.equal(b.hp, 230);
-  assert.equal(housing(b), 10);
+  assert.equal(b.hp, hp + gain);
   assert.match(develop(loaded, b).reason, /road/);
   build(loaded, 'market', 53); build(loaded, 'road', 55);
   updateWater(loaded);
   assert.ok(develop(loaded, b).ok);
   stepDevelopment(loaded, 50);
   assert.equal(b.stage, 3);
-  assert.equal(housing(b), 12);
   assert.ok(developmentInfo(loaded, b).complete);
   assert.equal(loaded.developing.size, 0);
 });
@@ -168,7 +166,7 @@ test('the same two towns remain in lockstep across seats through a seasonal tran
     const s = newGame(654, [], { humans: [0, 1], me });
     for (const o of [0, 1]) asHuman(s, o, () => {
       setLevy(s, 'growers', 2);
-      const b = build(s, 'hovel', 51 + 12 * o);
+      const b = build(s, 'chapel', 51 + 12 * o);
       assert.ok(develop(s, b).ok);
     });
     for (let i = 0; i < 1220; i++) step(s, .05);

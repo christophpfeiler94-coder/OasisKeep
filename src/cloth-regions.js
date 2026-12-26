@@ -20,6 +20,9 @@ export function swayRegions(position,regions){
   return out;
 }
 export const CLOTH={
+  keep2: [ // the pennant on the watch-tower, the lord's banners on either side of the gate
+    { kind: 0, box: [-20.42, 29.2, -21.0, -15.8, 31.9, -20.0], dir: [0, 0, 1], ramp: [0, -20.35, -16.0] }, ...[-1,1].map(s=>(
+    { kind: 1, box: [s*8.9-1.25, 4.9, 21.2, s*8.9+1.25, 13.4, 22.2], dir: [0, 0, 1], ramp: [1, 13.3, 5.1] }))],
   chaikhana: [ // the striped awning, held at the eave and on its rail
     { kind: 2, box: [-7.6, 7.9, -2.6, 4.8, 12.3, 1.5], dir: [0, 1, 0], ramp: [2, -2.5, 1.0], arch: true }],
   kalyan: [ // the palm banner on the mosque's wall
@@ -44,6 +47,12 @@ export const CLOTH={
     { kind: 1, box: [-4.2, 4.6, 8.7, -2.65, 7.4, 8.85], dir: [0, 0, 1], ramp: [1, 7.38, 4.75] }],
   datefarm: [ // the town's banner between the press and the ladder
     { kind: 1, box: [-2.75, 2.7, -.88, -1.2, 5.79, -.68], dir: [0, 0, 1], ramp: [1, 5.75, 2.8] }],
+  hovel2: [ // the awning over the door, the one on the terrace, the town's banner
+    { kind: 2, box: [-8.4, 4.4, -1.25, -.9, 6.8, 1.6], dir: [0, 1, 0], ramp: [2, -1.5, 1.4], arch: true },
+    { kind: 2, box: [.9, 10.4, -9.05, 8.95, 12.6, -4.6], dir: [0, 1, 0], ramp: [2, -9, -4.7], arch: true },
+    { kind: 1, box: [-2.6, 8.2, -1.56, -.9, 12.12, -1.3], dir: [0, 0, 1], ramp: [1, 12.1, 8.4] }],
+  hovel3: [ // the town's banner beside the oriel
+    { kind: 1, box: [-1.47, 9.0, .72, .05, 13.35, 1.0], dir: [0, 0, 1], ramp: [1, 13.3, 9.2] }],
   barracks: [ // the company's flag on the watch turret
     { kind: 0, box: [10.45, 24.0, -10.9, 15.3, 27.4, -9.8], dir: [0, 0, 1], ramp: [0, 10.5, 15.2] }],
   stables: [ // the horse banner on its mast, the farrier's striped awning

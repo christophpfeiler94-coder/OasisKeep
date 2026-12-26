@@ -4,6 +4,7 @@ import { logOrder, readOnly } from './journal.js';
 import * as diplomacy from './diplomacy.js';
 import * as town from './town.js';
 import * as yards from './yards.js';
+import { openKeeps } from './keep-plot.js';
 // Orders: everything a player can do to the battle. The UI calls these instead of the simulation.
 // Against the computer an order takes effect at once. In an online battle (link is set by net.js) it is sent as a short list
 // [name, ...values] to everyone, and all computers carry it out at the same moment through runOrder().
@@ -61,6 +62,7 @@ const RUN = {
   join(s, ids) { return Array.isArray(ids) ? yards.join(s, ids.slice(0, yards.JOIN.most)) : null; },
   split(s, id) { return yards.split(s, house(s, id), (x, y) => core.placeBuilding(s, 'stockpile', x, y, PLAYER, { free: true })); },
   merchant(s, turn) { return town.merchantDeal(s, turn); },
+  keeps(s) { openKeeps(s); }, // the same for one from before the second keep had a plot of its own
   dunes(s) { core.settleDunes(s); }, // only in a journal: a save from before the dunes was opened here (save.js)
   tax(s, n) { eco.setTax(s, n); }, rations(s, n) { eco.setRations(s, n); },
   trade(s, r, n) { return eco.trade(s, r, n); },

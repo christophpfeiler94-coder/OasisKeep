@@ -72,7 +72,7 @@ export const BUILDINGS = {
   // irrigation (irrigation.js): dragged out like a wall, dug by slaves (military.js), filled from an oasis or river
   canal:      { label: 'Irrigation Canal', cat: 'food', w: 1, h: 1, hp: 120, cost: { gold: 2 }, needs: 'canal', passable: 'all', drag: true, desc: 'Drag out a canal from an oasis or river. Slaves (hire them at the mercenary post) dig it; once a dug canal reaches the water it fills, the sand along it turns into fertile soil over the months, and farms beside it grow faster. Reclaim the desert! Once dug, a canal cannot be crossed on foot: lay a bridge over it.' },
   bridge:     { label: 'Bridge', cat: 'food', w: 1, h: 1, hp: 300, cost: { wood: 10, stone: 4 }, needs: 'onCanal', desc: 'A sandstone footbridge laid over one of your canals. A dug canal cannot be crossed on foot - peasants and soldiers walk round it or over a bridge (enemies use your bridges too, or fill the canal in).' },
-  hovel:      { label: 'Hovel',       cat: 'town',     w: 2, h: 2, hp: 200,  cost: { wood: 10 }, housing: 8, desc: 'Houses 8 more people.' },
+  hovel:      { label: 'Hovel',       cat: 'town',     w: 2, h: 2, hp: 200,  cost: { wood: 10 }, housing: 8, desc: 'Houses 8 more people. Grows into a House, then a Merchant\'s House, as goods and services reach it.' },
   chapel:     { label: 'Chapel',      cat: 'town',     w: 2, h: 2, hp: 400,  cost: { stone: 15, gold: 50 }, desc: 'Faith raises popularity.' },
   road:       { label: 'Paved Road', cat: 'town', w: 1, h: 1, hp: 100, drag: true, passable: 'all', cost: { gold: 1 }, desc: 'Connect workshops and homes to stores, markets or the keep. Porters move 35% faster on a connected road.' },
   aqueduct:   { label: 'Aqueduct', cat: 'town', w: 1, h: 1, hp: 280, drag: true, passable: 'all', cost: { stone: 2 }, desc: 'Drag stone arches from a well, reservoir, flowing canal or river. Head falls with distance. People can pass beneath the arches.' },
@@ -224,6 +224,7 @@ export const WALL_RANGE_BONUS = 2, WALL_DAMAGE_TAKEN = 0.6; // standing on own w
 export const PLAYER_KEEP = { x: 10, y: 50 }, ENEMY_KEEP = { x: 51, y: 11 };
 
 // the Ark Citadel keep upgrade (BUILDINGS.ark): extra health, share of damage it takes
+export const KEEP2 = { size: 5 }; // the keep's second level stands on 5x5 tiles, one more on every side (keep-plot.js)
 export const ARK_KEEP = { hp: 2000, taken: 0.67, size: 7 }; // the citadel needs a clear 7x7 plot that takes in the 3x3 keep (2.5x its size)
 // research (research.js), Warcraft 3 style: each line has levels bought one after another; per = effect per level; tier 3
 // needs the Ark Citadel. cost[i] / time[i] (game seconds) are for level i+1. site: the building that studies it: soldiers'

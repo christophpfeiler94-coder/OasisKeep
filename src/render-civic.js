@@ -1,3 +1,4 @@
+import { isHome } from './homes.js';
 import { dynasticPier } from './regalia.js';
 import { houseId } from './civilizations.js';
 import { createRoads } from './render-road.js';
@@ -5,6 +6,7 @@ import { float, positionWorld } from 'three/tsl';
 import { fountainGeometry } from './render-fountain.js';
 import { civicPreview, civicDetail } from './civic-materials.js';
 import { basinSheet, basinWater, fallingWater, FLOORS } from './render-basin.js';
+import { createHomePools } from './home-pools.js';
 import { construction } from './street-life.js';
 import { RAMPART } from './siege.js';
 import { masonryMaterial } from './building-detail.js';
@@ -15,6 +17,7 @@ import { BUILDINGS, GATES, MAP_W, MAP_H } from './defs.js';
 import { CONDUITS, DEPOTS, tankCapacity } from './water.js';
 import { stageOf } from './town.js';
 import { tileHash, rlvl } from './core.js';
+import { keepModel } from './dimensions.js';
 import { pier, span, chute, stopEnd, reservoir, frontage, gardenPot, shadeCanopy, finial } from './architecture.js';
 
 const TURN = Math.PI / 2;
@@ -27,6 +30,7 @@ const make = { pier, span, chute, stopEnd, reservoir, frontage, gardenPot, shade
 export function createCivicView(scene, ChunkInst, clock) {
   const pools = new Map(), roads = createRoads(scene, ChunkInst, pools), surfaces = masonryMaterial();
   let greenery;
+  const homePools = createHomePools(scene, ChunkInst, clock, pools);
   // The jets reach further the lower the water stands: x = v·t, as in render-fountain.js.
   const foot = float(.862).sub(positionWorld.y).max(.01).div(.23).sqrt().mul(.23).add(.158);
   const waters = { water:basinWater(clock,{floor:FLOORS.lime,depth:.06,shore:false}), basin:basinWater(clock,{floor:FLOORS.glazed,depth:.2,jets:{r:foot,n:4}}), jet:fallingWater(clock) };
@@ -108,7 +112,8 @@ export function createCivicView(scene, ChunkInst, clock) {
     }
   }
   function fittings(b, stage, work,house) {
-    if (b.type === 'keep' && b.ark) return; // the citadel model is complete: dressing on the keep's 3x3 would stand in its courtyard
+    if (b.type === 'keep' && keepModel(b) !== 'keep') return; // the upper levels have models of their own, complete as they are
+    if (isHome(b)) return; // homes show their level and their wealth themselves
     const x = b.x + b.w / 2, z = b.y + b.h / 2, def = BUILDINGS[b.type];
     const fort = def.cat === 'castle', commerce = def.workers || def.cat === 'industry' || b.type === 'market';
     const yaw = (b.rot || 0) * TURN;
@@ -116,10 +121,10 @@ export function createCivicView(scene, ChunkInst, clock) {
     const w = b.w - .14, d = b.h - .14;
     const side = (name,u,y,v,dir=0,sx=1,sy=1,sz=1) => put(name,x+u*co+v*si,y,z+v*co-u*si,yaw+dir,sx,sy,sz);
     const decorated=house!=='oasis' && work>=1 &&
-      ['keep','stables','barracks','market','university','observatory','hovel','mercpost'].includes(b.type);
+      ['keep','stables','barracks','market','university','observatory','mercpost'].includes(b.type);
     if(decorated){ // the Timurids have none: their blue domed posts were not liked
-      const size=b.type==='keep'?1.05:b.type==='hovel'?.64:.84;
-      const inset=b.type==='keep' && !b.ark?.22:.092;
+      const size=b.type==='keep'?1.05:.84;
+      const inset=b.type==='keep'?.22:.092;
       if(house!=='timurid')for(const u of [-1,1])side(house,u*(w/2-inset),0,d/2-inset*.48,0,size,size*(1+(stage-1)*.116),size);
     }
     if (stage > 1) {
@@ -151,9 +156,6 @@ export function createCivicView(scene, ChunkInst, clock) {
         for (const dir of [-TURN,TURN]) side('pavilion',Math.sign(dir)*w/2,0,0,dir,1.15,1.5,1);
       }
     }
-    if (b.type === 'hovel' && b.wealth >= 56) {
-      for (const u of [-1,1]) side('gardenPot',u*.61,0,.896,0,.79,1.03,.79);
-    }
   }
   // How finely each lord's roads are drawn. A finished study shows at the next frame, as soon as its first sheets have arrived.
   const fine = (s,owner) => { const n = rlvl(s,owner,'roads'); return n ? roads.standing(n) : 0; };
@@ -178,6 +180,7 @@ export function createCivicView(scene, ChunkInst, clock) {
         }
       }
       const progress=construction(b,s.time);
+      if (progress>=1) homePools.put(b);
       const house=houseId(s.lords?.[b.owner]?.house);
       if (b.w >= 2 && (house!=='oasis' || stageOf(b) > 1 || b.wealth >= 56))
         fittings(b,stageOf(b),progress,house);
@@ -199,6 +202,7 @@ export function createCivicView(scene, ChunkInst, clock) {
         + (b.type === 'reservoir' ? Math.ceil((b.stored||0)*2) * 128 : 0);
       if (rec.civic !== signature) { rec.civic = signature; dirty = true; }
     }
+    if (homePools.arrived()) dirty = true;
     if (dirty) rebuild(s);
     for (const set of pools.values()) set.lodPick(eye,range);
   }

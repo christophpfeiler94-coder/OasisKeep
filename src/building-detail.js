@@ -10,7 +10,7 @@ import { projectedFinish, surfaceCavity } from './render-surfaces.js';
 import { civicPaint, civicNormal, civicRoughness, civicMetal } from './civic-materials.js';
 import { hearthGlow } from './hearth-glow.js';
 import { fortColour, dressFort } from './fort-stone.js';
-import { marbleColour, dressMarble } from './ark-marble.js';
+import { SETS } from './ark-marble.js';
 import { lightDirection } from './render-water.js';
 
 export const surfaceQuality = uniform(1);
@@ -25,8 +25,8 @@ const close = float(1).sub(smoothstep(.004, .022, footprint)).mul(surfaceQuality
 // resolution. Sway marks the cloth pieces, including flags and awnings.
 const surfaces=new Map();
 const wood=new Set(['siegeworks','spearmaker','stockpile']);
-const stone=new Set(['market','hovel','dungeon','granary','stables','teafarm','chaikhana','chapel','quarry','well']);
-const adobe=new Set(['shahizinda','bazaar','kalyan','wheatfarm']);
+const stone=new Set(['market','dungeon','granary','stables','teafarm','chaikhana','chapel','quarry','well']);
+const adobe=new Set(['shahizinda','bazaar','kalyan','wheatfarm','hovel','hovel2','hovel3']);
 function surface(f){
   const type=f.building,key=type+(f.cloth?':cloth':'');
   if(!surfaces.has(key)){
@@ -67,7 +67,7 @@ function tint(col, layer, fade) {
 }
 export function buildingColor(map,flags) {
   if(flags.fort)return fortColour(map,outside);
-  if(flags.marble)return marbleColour(map,outside,flags.team);
+  if(flags.marble)return SETS[flags.marble].colour(map,outside,flags.team);
   const detail=surface(flags).sample;
   if(flags.tiled)return tint(GLOWS.has(flags.building)?forgePaint(map).paint:tiledPaint(map),detail,close.mul(.35).add(.05));
   const color = texture(map).bias(float(-.44)).rgb;
@@ -79,7 +79,7 @@ export function buildingColor(map,flags) {
 export function dressBuilding(mat) {
   mat.shadowSide = THREE.DoubleSide;
   if(mat.userData.fort)return dressFort(mat,outside);
-  if(mat.userData.marble)return dressMarble(mat,outside);
+  if(mat.userData.marble)return SETS[mat.userData.marble].dress(mat,outside);
   if(mat.userData.tiled)return dressCivic(mat);
   const rgb = texture(mat.map).rgb, glaze = mat.userData.building==='mercpost' ? float(0) : mat.userData.cloth ?
     ceramic(rgb).mul(attribute('_sway','vec4').x.lessThan(0).select(1,0)) : ceramic(rgb); // blue cloth is not glazed tile
