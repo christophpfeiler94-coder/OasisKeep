@@ -26,4 +26,7 @@ In the game `src/ark-marble.js` draws it. The herringbone is not a repeating pic
 of wall comes twice. The sheet's alpha is the light of its lamps, which comes up at night. `node tools/shot-citadel.mjs` photographs the
 result; `tests/ark-marble.test.mjs` holds sizes, sheets and the walk to account.
 
+The pools in the court hold the oasis's own water (`src/render-basin.js`). Their places are `pools` in `SPECS.arkkeep`, their floor, white
+vines on lapis, is `poolFloor` in `src/ark-marble.js`.
+
 Outputs (`textures/`, `out/`, `game/`) are not committed.

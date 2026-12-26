@@ -72,6 +72,8 @@ const tile=attribute('_tile','vec4'),layer=int(tile.z.add(.5));
 // Pulls the lemon-coloured blocks, limestone and flags towards the ochre of the town.
 const grade=select(layer.equal(0),vec3(.86,.76,.94),select(layer.equal(5),vec3(.92,.77,.95),select(layer.equal(11),vec3(.80,.74,.98),vec3(1))));
 export const civicColour=()=>paint.sample(tile.xy).depth(layer).bias(-.35).rgb;
+// A picture of the set laid over anything, by its place in the list: the bed under the water of a basin.
+export const civicLayer=(n,uv)=>paint.sample(uv).depth(int(n)).rgb;
 export const civicPaint=()=>civicColour().mul(grade);
 // The layers whose light is looked after elsewhere (src/hearth-glow.js), by their place in tools/civic/layers.json.
 export const LIT_LAYERS={forge_coals:96,hot_iron:101};
