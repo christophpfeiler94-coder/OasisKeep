@@ -1,8 +1,8 @@
-"""Repairs to six bought models that no setting in the game could hide: torn cloth, smoke cast in stone, a corrupted wall, pits that
+"""Repairs to five bought models that no setting in the game could hide: torn cloth, smoke cast in stone, a corrupted wall, pits that
 stood on the ground. Shape and paint are repaired together. The paint sheets are thousands of loose scraps, so nothing is painted on them
 directly: a side of the model is drawn straight on, mended as a picture, and written back through the faces it came from.
   python3 tools/repair/repair.py <name> <dir>     reads what glb.mjs unpacked, writes new.* for glb.mjs to pack. Needs numpy, cv2.
-Fletcher and kalyan borrow from a second unpacked model: <dir>/../spearmaker, <dir>/../fletcher. Always start from the bought models:
+Fletcher borrows from a second unpacked model: <dir>/../spearmaker. Always start from the bought models:
 git show d325f52:assets/models/<name>.js"""
 import os, sys
 import numpy as np, cv2
@@ -114,9 +114,6 @@ def tube(a, b, r, n=8, r2=None):
         if 0 < i < n - 1: f += [(2 * n, 2 * n + i, 2 * n + i + 1), (3 * n, 3 * n + i + 1, 3 * n + i)]
     f = np.array(f); t = np.array(p)[f[0]]; out = np.dot(np.cross(t[1] - t[0], t[2] - t[0]), t.mean(0) - (a + b) / 2)
     return np.array(p), f if out > 0 else f[:, ::-1]
-def disc(c, r, n=16):
-    p = [c] + [(c[0] + r * np.cos(i * 2 * np.pi / n), c[1], c[2] + r * np.sin(i * 2 * np.pi / n)) for i in range(n)]
-    return p, [(0, (i + 1) % n + 1, i + 1) for i in range(n)]
 def sample(img, x, y):
     n = len(x); q = [np.pad(np.asarray(a, 'f4'), (0, -n % 1024)).reshape(-1, 1024) for a in (x, y)]                                    # cv2.remap takes no more than 32767 a side
     return cv2.remap(img.astype('f4'), *q, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101).reshape(-1, 3)[:n]
@@ -176,28 +173,6 @@ def spearmaker(m, d):
     edges = np.concatenate([[84], at_back, [812]]); blue, cream = m.swatch((92, 118, 185), m.kind() == 2), m.swatch((250, 236, 196), m.kind() == 2)
     for k in range(9):
         a, b_ = px(edges[k:k + 2]) / S + lo[0]; p, f = tube((a, y - .007, back), (b_, y - .007, back), .0165 + .0006 * (k % 3), 10); m.add(p, blue if k % 2 else cream, f)
-
-def kalyan(m, d):
-    # The banner was a violet patch with frayed white edges. The guild's palm banner takes its place, on a rod, and moves in the wind (cloth-regions.js).
-    x, y, z = m.C.T; off = z - (-.101 + .18 * (x + .32)); m.drop((x > -.346) & (x < -.258) & (y > .062) & (y < .2165) & (off > .0055) & (off < .04))
-    S = 2400; f = near(d, 'fletcher'); img, void = f.view(FRONT, (.2985, .386), (.4515, .638), S, f.C[:, 2] > .18); img[void] = (196, 140, 48); img = cv2.dilate(img, np.ones((2, 2)))
-    W, H, U, V = 344, 176, 1002, 786; m.patch(U - 4, V - 4, cv2.copyMakeBorder(cv2.resize(np.rot90(img), (W, H), interpolation=cv2.INTER_AREA), 4, 4, 4, 4, cv2.BORDER_REPLICATE))
-    c = np.array([-.300, 0, -.0815]); r = np.array([.984, 0, .18]); n = np.array([-.18, 0, .984]); w, h, top = .066, .126, .2085; cols, rows = 8, 12; p, uv, sway, idx = [], [], [], []
-    for side in (1, -1):
-        base = len(p)
-        for j in range(rows + 1):
-            for i in range(cols + 1):
-                a, t = i / cols, j / rows; drop = .80 + .20 * (1 - abs(2 * a - 1)); q = c + r * w * (a - .5) + n * (.0022 * np.sin(a * 9.4) * t + .0008 * side); q[1] = top - h * t * drop
-                p.append(q); uv.append(((U + t * drop * (W - 1)) / m.size, (V + (1 - a) * (H - 1)) / m.size))
-        for j in range(rows):
-            for i in range(cols):
-                k = base + j * (cols + 1) + i; q = [(k, k + cols + 1, k + 1), (k + 1, k + cols + 1, k + cols + 2)]; idx += q if side > 0 else [t[::-1] for t in q]
-    m.add(p, uv, idx)
-    wood, gold = m.swatch((130, 78, 42)), m.swatch((226, 172, 70), np.arange(len(m.idx)) >= len(m.idx) - 400); a, b = c - r * .040, c + r * .040; a[1] = b[1] = top + .0015; q, f = tube(a, b, .0021, 8); m.add(q, wood, f)
-    for e, s_ in ((a, -1), (b, 1)): q, f = tube(e, e + r * .006 * s_, .0038, 8); m.add(q, gold, f)
-    for e in (c - r * .028, c + r * .028): e = e.copy(); e[1] = top + .0015; q, f = tube(e, e - n * .024, .0016, 6); m.add(q, wood, f)
-    # One could look through the lantern's floor.
-    q, f = disc((.1552, .8572, .140), .0865, 32); m.add(q, m.swatch((214, 160, 104), m.C[:, 1] > .5), f)
 
 def pitch(m, d):
     # The trench stands in the ground (render-ground.js opens it), so the square of foreign soil round it can go and the planks end a hand above the sand.

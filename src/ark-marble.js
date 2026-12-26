@@ -7,7 +7,7 @@ import { roofSnow, snowTint } from './render-snow.js';
 import { lamplight, localLight, cloudField, lanternPower, flameTime } from './light-field.js';
 import { glossySky } from './render-reflections.js';
 
-// The upper levels of the keep are built of the roads' own stone. Each has a set of sheets, SETS below: `ark` and `honey`.
+// The upper levels of the keep are built of the roads' own stone. Each has a set of sheets, SETS below: `ark` and `honey`; the monuments have `timurid`.
 // The Ark Citadel, the keep's third level, is built of the marble of the finest royal road (RESEARCH.roads level II): the same
 // stones, laid in the same herringbone, with the same inlaid border (tools/ark/gen_marble.py). What is not marble, such as brass,
 // cedar and carpets, comes from the materials all great buildings share (src/civic-materials.js).
@@ -17,6 +17,8 @@ import { glossySky } from './render-reflections.js';
 // first: what is drawn before the sheets are there. slant: the bond runs across the wall on the slant.
 export const LAYERS=['bond','ashlar','trims','jali','girih','medal','relief','gate','dome','islimi'];
 const HONEY=['bond','ashlar','trims','jali','girih','medal','gate','dome'];
+// The monuments, the Kalyan Minaret and Shah-i-Zinda, are of rubbed buff brick and glazed tile (tools/timurid/gen_tiles.py).
+const TIMURID=['paving','brick','hazar_a','hazar_b','hazar_c','trims','mosaic','girih','carved','panels','dome','glaze','bannai','loess'];
 export const MARBLE=200,LIT=4;
 function sheet(t,srgb){
   if(srgb)t.colorSpace=T.SRGBColorSpace;
@@ -27,7 +29,8 @@ const shelter=attribute('_shelter','float');
 export const shared=attribute('_tile','vec4').z.lessThan(MARBLE-.5);
 let transcoder=null;
 export function setMarbleTranscoder(loader){transcoder=loader;}
-function stones(set,LAYERS,tone,slant){
+// metal: the sheen of polished stone, which brick has not. lapis: from which share of blue on a colour is a rival's red.
+function stones(set,LAYERS,tone,slant,{metal=.11,lapis=[.86,1.14]}={}){
 const flat=(rgba,srgb)=>sheet(new T.DataArrayTexture(new Uint8Array(4*LAYERS.length).map((_,i)=>rgba[i%4]),1,1,LAYERS.length),srgb);
 const paint=texture(flat(tone,true)),relief=texture(flat([128,128,90,200],false));
 paint.mergeable=relief.mergeable=false;
@@ -106,7 +109,7 @@ function weathered({dust,rain,wetness},rival){
 }
 // The sheet of the model is its baked shade; the alpha is the light its lamps throw at night.
 // In a rival's citadel the lapis is red jasper; the turquoise of the domes stays.
-const jasper=({colour:c,layer})=>mix(c,vec3(c.b.mul(1.4),c.g.mul(.42),c.r.mul(.55)),select(layer.equal(int(LAYERS.indexOf('dome'))),float(0),smoothstep(.86,1.14,c.b.div(max(c.r.mul(1.15),c.g).add(.004)))));
+const jasper=({colour:c,layer})=>mix(c,vec3(c.b.mul(1.4),c.g.mul(.42),c.r.mul(.55)),select(layer.equal(int(LAYERS.indexOf('dome'))),float(0),smoothstep(...lapis,c.b.div(max(c.r.mul(1.15),c.g).add(.004)))));
 // The floor of the court's pools: white vines on lapis within a margin of marble, which a rival has in jasper. The water asks for the
 // colour of the point q of the world that lies under it (basinWater in render-basin.js); uv is the place in the basin. A bowl is plain marble.
 const poolFloor=(w,d,rival)=>q=>{
@@ -128,7 +131,7 @@ function dress(mat,weather){
   const tx=dFdx(facing),ty=dFdy(facing),turns=dot(tx,tx).add(dot(ty,ty)).mul(.5).min(.2);
   const lit=smoothstep(LIT-.6,LIT-.4,m.tile.w),rough=mix(civicRoughness,m.s.b.add(f.streak.mul(.08)),m.own).sub(f.soaked.mul(.2));
   mat.roughnessNode=mix(mix(rough,float(.92),f.sand.mul(m.own)),float(.82),snow).pow2().pow2().add(turns).pow(.25).clamp(.14,.98);
-  mat.metalnessNode=mix(civicMetal.mul(.85),f.sand.oneMinus().mul(.11),m.own).mul(snow.oneMinus()).mul(lit.oneMinus());
+  mat.metalnessNode=mix(civicMetal.mul(.85),f.sand.oneMinus().mul(metal),m.own).mul(snow.oneMinus()).mul(lit.oneMinus());
   const shine=lit.mul(mix(float(1),smoothstep(.10,.32,m.s.a).oneMinus(),m.own));      // behind a pierced screen only the holes
   const {sky,bounce}=localLight(),beat=flameTime.mul(5.1).add(positionWorld.x.mul(3)).sin().mul(.035).add(flameTime.mul(2.3).add(positionWorld.z.mul(2)).sin().mul(.05)).add(1);
   const thrown=vec3(1,.50,.17).mul(light.mul(light)).mul(1.5).add(vec3(1.0,.56,.20).mul(shine).mul(2.1)).mul(lanternPower).mul(beat);
@@ -138,4 +141,5 @@ function dress(mat,weather){
 }
 return {layers:LAYERS,resolution,preview,detail,colour,dress,poolFloor};
 }
-export const SETS={ark:stones('ark',LAYERS,[214,205,186,255],true),honey:stones('honey',HONEY,[202,183,158,255],false)};
+export const SETS={ark:stones('ark',LAYERS,[214,205,186,255],true),honey:stones('honey',HONEY,[202,183,158,255],false),
+  timurid:stones('timurid',TIMURID,[180,128,84,255],false,{metal:0,lapis:[1.25,1.6]})};

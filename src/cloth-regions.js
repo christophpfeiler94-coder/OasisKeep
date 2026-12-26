@@ -25,8 +25,10 @@ export const CLOTH={
     { kind: 1, box: [s*8.9-1.25, 4.9, 21.2, s*8.9+1.25, 13.4, 22.2], dir: [0, 0, 1], ramp: [1, 13.3, 5.1] }))],
   chaikhana: [ // the striped awning, held at the eave and on its rail
     { kind: 2, box: [-7.6, 7.9, -2.6, 4.8, 12.3, 1.5], dir: [0, 1, 0], ramp: [2, -2.5, 1.0], arch: true }],
-  kalyan: [ // the palm banner on the mosque's wall
-    { kind: 1, box: [-.336, .08, -.0895, -.262, .2086, -.07], dir: [-.18, 0, .98], ramp: [1, .2085, .083] }],
+  kalyan: [ // the palm banner on the mosque's wall, between the minaret and the portal
+    { kind: 1, box: [-10.45, 3.9, -7.35, -8.35, 9.7, -7.1], dir: [0, 0, 1], ramp: [1, 9.6, 4.0] }],
+  shahizinda: [-1,1].map(s=>( // the palm banners on either side of the gate
+    { kind: 1, box: [s*9.4-.75, 2.2, 26.0, s*9.4+.75, 7.0, 26.2], dir: [0, 0, 1], ramp: [1, 6.9, 2.3] })),
   armoury: [ // the flag on the square tower
     { kind: 0, box: [6.3, 20.9, -6.9, 9.3, 23.1, -6.1], dir: [0, 0, 1], ramp: [0, 6.35, 9.15] }],
   blacksmith: [ // the striped awning over the finished blades, its scallops

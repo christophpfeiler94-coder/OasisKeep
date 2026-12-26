@@ -4,7 +4,6 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { opening, holeByte, TRENCH, PIT } from '../src/render-ground.js';
-import { CLOTH } from '../src/cloth-regions.js';
 
 await MeshoptDecoder.ready;
 const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.decoder':MeshoptDecoder});
@@ -47,10 +46,4 @@ test('trench and pit reach below the ground and hardly above it',async()=>{
 test('no stone smoke is left above the bakery oven',async()=>{
   const P=(await points('bakery')).filter(([x,,z])=>Math.hypot(x-.3035,z+.2195)<.09);
   assert.ok(P.length);assert.ok(range(P,1)[1]<.8,`${range(P,1)[1]}`);
-});
-
-test('the banner of the minaret moves, the wall behind it does not',async()=>{
-  const [r]=CLOTH.kalyan,P=await points('kalyan');
-  const inside=P.filter(p=>p.every((v,k)=>v>=r.box[k]-1e-4&&v<=r.box[k+3]+1e-4));
-  assert.ok(inside.length>=100&&inside.length<=700,`${inside.length} points`);
 });

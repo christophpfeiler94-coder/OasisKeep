@@ -579,6 +579,10 @@ The twelve palms are `datepalm` in `tools/blender-grove.py`. Each carries seven 
 their strands. They hang green after the harvest and ripen to gold, amber or brown, bunch by bunch. `tests/datefarm.test.mjs` checks the
 plot, the budget at all three distances, the cloth, the four mats, the water against its banks and beds, and the bunches.
 
+The slender `cypress` of the same file stands in the courts of the Kalyan Minaret and Shah-i-Zinda: 400 plumes of folded needles close
+up, cut-out sprays further off, on a dark closed heart. Its places are `COURT_TREES` in `src/grove.js`, and it appears once the
+building is complete. `blender --background --python tools/blender-grove.py -- --only cypress` leaves the other plants byte for byte as they were.
+
 ## Water in buildings
 
 `src/render-basin.js` puts the water of the oasis into tanks, pools, troughs, fountains and wells: the same waves and capillaries, the bending
@@ -729,6 +733,12 @@ bricks; `tools/kurgan/README.md` tells the rest. `src/ark-marble.js` draws both 
 road, there on the slant. A town downloads the travertine (2.4 MB) and the model (3 MB) only when a keep reaches the second level;
 until they are there the first keep stays. The model writes its own normals, which round off bevels and curves.
 
+## The Kalyan Minaret and Shah-i-Zinda
+
+Built in code (`tools/timurid/`) in place of the generated models: 51,000 and 64,000 triangles close up with their own normals, one shared set
+of buff brick and glazed tile (`SETS.timurid` in `src/ark-marble.js`, 5.5 MB after 270 KB of small sheets) laid from CC0 scans. A rival's
+cobalt turns red, the turquoise stays. `tools/timurid/README.md` names every source and tells how to rebuild them.
+
 ## Wheat and tea fields
 
 `src/crops.js` grows the fields from cut-out stalks, ears, blades and tea sprigs on real geometry: shoots, green and ripe wheat,
@@ -754,7 +764,7 @@ three holes with the cloth around them.
 
 `tools/repair` mends a packed model without making it again. `glb.mjs unpack` writes its arrays and paint, `repair.py` changes
 them (it looks at the model straight from one side, cuts, adds and repaints there), `glb.mjs pack` puts them back. The recipes
-for the bakery, minaret, pitch trench, spearmaker, killing pit and fletcher are in `repair.py`; each starts from the model as it
+for the bakery, pitch trench, spearmaker, killing pit and fletcher are in `repair.py`; each starts from the model as it
 was before the repair (commit `d325f52`), so do not run one on its own result.
 
 The trench and the killing pit reach below the ground (`sunk` in `render-assets.js`). `render-ground.js` keeps the shape of the
