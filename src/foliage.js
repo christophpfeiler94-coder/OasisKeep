@@ -53,3 +53,13 @@ export function backlight(thickness,thin=false) {
   return diffuseColor.rgb.mul(vec3(.92,1,.48)).mul(daylight).mul(rainAmount.mul(.42).oneMinus())
     .mul(transmission).mul(mix(.13,1,smoothstep(.04,.77,thickness)));
 }
+
+// Alpha to coverage needs the leaf's alpha in the shader's output, but the
+// canvas must stay opaque: a stored alpha below one lets the page's sand
+// colour through as a pale rim round every frond. Keep the alpha already there.
+export function sealEdges(mat){
+  mat.blending=THREE.CustomBlending;
+  mat.blendSrc=THREE.OneFactor;mat.blendDst=THREE.ZeroFactor;
+  mat.blendSrcAlpha=THREE.ZeroFactor;mat.blendDstAlpha=THREE.OneFactor;
+  return mat;
+}
