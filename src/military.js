@@ -1500,14 +1500,16 @@ export function engineersOf(state, owner) { const out = []; for (const u of stat
 // building an engine: its crew walks over to the siege workshop and hammers there (the engineer's work loop) for
 // SIEGE_BUILD_T seconds once all of them have arrived; then they climb aboard and it rolls out. A crewman who falls is
 // replaced by the next free engineer; a workshop that is torn down refunds the engine.
-const SIEGE_BUILD_T = 7;
+export const SIEGE_BUILD_T = 7;
 const siegeJobs = (mil) => mil.siegeJobs || (mil.siegeJobs = []);
-function crewSpot(ws, i, n) { const a = Math.PI / 2 + (i - (n - 1) / 2) * 0.6; return [ws.x + ws.w / 2 + cos(a) * (ws.w / 2 + 0.6), ws.y + ws.h / 2 + sin(a) * (ws.h / 2 + 0.6)]; }
+// Since state.roster 9 the workshop's own street side counts, where its lane opens: there the crew gathers and the engine rolls out.
+const gateSide = (state, ws) => (state.roster >= 9 ? (ws.rot || 0) & 3 : 0);
+function crewSpot(ws, i, n, side = 0) { const a = Math.PI / 2 * (1 - side) + (i - (n - 1) / 2) * 0.6; return [ws.x + ws.w / 2 + cos(a) * (ws.w / 2 + 0.6), ws.y + ws.h / 2 + sin(a) * (ws.h / 2 + 0.6)]; }
 export function siegeBuilds(state, wsId) { const m = state.mil; return ((m && m.siegeJobs) || []).filter((j) => !wsId || j.ws === wsId); }
 function engineerWork(state, mil, u, def, dt) {
   const j = siegeJobs(mil).find((q) => q.id === u.sj), ws = j && state.buildings.get(j.ws);
   if (!ws) { u.sj = 0; u.sjAt = false; return false; }
-  const i = Math.max(0, j.crew.indexOf(u.id)), [tx, ty] = crewSpot(ws, i, j.need);
+  const i = Math.max(0, j.crew.indexOf(u.id)), [tx, ty] = crewSpot(ws, i, j.need, gateSide(state, ws));
   if (!u.sjAt && dist(u.x, u.y, tx, ty) > 0.45) { const r = goTo(state, mil, u, dt, tx, ty, 6000000 + j.id * 8 + i, false, moveSpeed(u, def)); if (r === -1) u.sjAt = true; return true; }
   u.sjAt = true; u.anim = 'work'; u.path = null; u.dir = atan2(ws.y + ws.h / 2 - u.y, ws.x + ws.w / 2 - u.x);
   return true;
@@ -1521,7 +1523,7 @@ function stepSiegeJobs(state, mil, dt) {
     if (j.crew.length < j.need) { const free = engineersOf(state, j.owner).sort((a, b) => dist(a.x, a.y, ws.x, ws.y) - dist(b.x, b.y, ws.x, ws.y)); while (j.crew.length < j.need && free.length) { const e = free.shift(); e.sj = j.id; e.sjAt = false; j.crew.push(e.id); } }
     if (j.crew.length < j.need || !j.crew.every((id) => state.units.get(id).sjAt)) continue;
     j.t += dt; if (j.t < SIEGE_BUILD_T) continue;
-    const spot = freeSpotNear(state, ws, j.owner); if (!spot) continue; // no room to roll out yet
+    const spot = freeSpotNear(state, ws, j.owner, state.roster >= 9); if (!spot) continue; // no room to roll out yet
     for (const id of j.crew) removeUnit(state, id);
     const u = spawnUnit(state, j.kind, j.owner, spot[0] + 0.5, spot[1] + 0.5); u.crew = j.need; initUnit(state, u);
     toRally(state, ws, u);
@@ -1529,11 +1531,17 @@ function stepSiegeJobs(state, mil, dt) {
     jobs.splice(k, 1);
   }
 }
-// free tile next to a building (nearest ring first, skipping tiles already holding a soldier)
-function freeSpotNear(state, br, owner) {
+// The tiles before the mouth of the siege workshop's lane, which lies on the left of its front as one looks at it from the street.
+const LANE_MOUTH = [[-1, 2], [0, 2], [-1, 3], [0, 3]];
+// free tile next to a building (nearest ring first, skipping tiles already holding a soldier); lane: before the mouth of its lane if one is free
+function freeSpotNear(state, br, owner, lane = false) {
   const taken = new Set();
-  for (const u of state.units.values()) if (u.kind !== 'peasant') taken.add(idx(Math.min(MAP_W - 1, Math.max(0, Math.floor(u.hx ?? u.x))), Math.min(MAP_H - 1, Math.max(0, Math.floor(u.hy ?? u.y)))));
+  for (const u of state.units.values()) if (u.kind !== 'peasant' && !(lane && u.sj)) taken.add(idx(Math.min(MAP_W - 1, Math.max(0, Math.floor(u.hx ?? u.x))), Math.min(MAP_H - 1, Math.max(0, Math.floor(u.hy ?? u.y)))));
   let fallback = null;
+  if (lane) {
+    const c = [1, 0, -1, 0][(br.rot || 0) & 3], n = [0, 1, 0, -1][(br.rot || 0) & 3];
+    for (const [i, k] of LANE_MOUTH) { const x = Math.floor(br.x + br.w / 2 + i * c + k * n), y = Math.floor(br.y + br.h / 2 - i * n + k * c); if (inBounds(x, y) && !state.map.occ[idx(x, y)] && walk(state, x, y, owner) && !taken.has(idx(x, y))) return [x, y]; }
+  }
   for (let r = 1; r <= 5; r++) for (let y = br.y - r; y < br.y + br.h + r; y++) for (let x = br.x - r; x < br.x + br.w + r; x++) {
     if (x > br.x - r && x < br.x + br.w + r - 1 && y > br.y - r && y < br.y + br.h + r - 1) continue; // ring only
     if (!inBounds(x, y) || state.map.occ[idx(x, y)] || !walk(state, x, y, owner)) continue;

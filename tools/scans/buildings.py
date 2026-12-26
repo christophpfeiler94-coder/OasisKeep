@@ -94,14 +94,6 @@ BUILDINGS = {
         wood((.5, 1), (0, .85), (10, 40), box=(-.48, .05, -.35, -.37, .42, .18)), wood((.5, 1), (0, .85), (10, 40), box=(-.5, .34, -.35, -.25, .45, .18)), wood((.62, 1), (0, .62), box=(-.45, .05, -.17, -.3, .27, .03)), dict(to='limestone', box=(-.19, .06, .2, .02, .3, .34), sat=(0, .55)),
         dict(to='canvas', box=(-.42, .05, .19, -.17, .29, .4), sat=(0, .62)), dict(to='thatch', dye=True, box=(-.41, .05, .27, -.27, .125, .5)), cords((.55, 1), (.7, 1), (30, 45), box=(.0, .2, .25, .4, .28, .5)), dict(to='linen', box=(-.5, .36, -.24, -.27, .44, .12), sat=(0, .45)),
         dict(to='linen', box=(-.4, .86, -.25, -.12, .94, .02), sat=(0, .5)), dict(to='linen', dye=True, box=(-.07, .34, .15, .09, .6, .3)), dict(to=None, hue=(38, 56), sat=(.6, 1), val=(.72, 1)), BLUE, GREEN],
-    'siegeworks': [
-        wood((0, 1), (0, 1), (0, 360)), dict(to='sandstone', sat=(0, .68), val=(.5, 1), hue=(20, 50), box=(-.5, -1, -.5, .5, .16, .5)), dict(to='sandrock', box=(-.5, -1, -.5, .5, .022, .5)), wood((.6, 1), (0, .8), box=(-.27, .03, -.45, .32, .3, .45)),
-        dict(to='iron', dye=True, sat=(0, .38), val=(0, .7)), cords((.45, .8), (.68, 1), (28, 45), box=(-.5, .17, -.5, .5, .6, .5)), dict(to='linen', dye=True, box=(.02, .475, -.4, .36, .6, .17), hue=(34, 60), sat=(.55, 1), val=(.7, 1)), dict(to='linen', dye=True, box=(.33, .2, .3, .42, .42, .5)), BLUE, GREEN],
-    'spearmaker': [
-        dict(to='sandstone'), wood((.52, 1), (0, .72), (8, 40), box=(-.5, .078, -.5, .5, .85, .5)), dict(to='sandstone', box=(-.36, .68, -.42, .36, .8, -.2), sat=(0, .62)), cords((.5, 1), (.62, 1), (28, 46), box=(-.5, .06, -.12, .5, .85, .5)),
-        dict(to='timber', dye=True, grain='drawn', box=(.33, .25, .2, .5, .45, .42)), dict(to='iron', dye=True, sat=(0, .42), val=(0, .55)), dict(to='iron', dye=True, val=(0, .2)), dict(to='linen', box=(-.28, .59, .03, .33, .76, .36), sat=(0, .55)), dict(to='linen', dye=True, box=(-.47, .4, -.0, -.3, .73, .08)),
-        dict(to='terracotta', dye=True, r=(-.42, -.24, .075), box=(-.5, .05, -.5, .5, .24, .5)), dict(to=None, box=(-.44, .14, .08, -.29, .2, .24), hue=(180, 240)), dict(to=None, box=(.05, .18, -.2, .3, .34, .1), sat=(.6, 1), val=(.72, 1)), BLUE, TILE, GREEN,
-        dict(to=None, box=(-.44, .16, .08, -.29, .2, .24), hue=(180, 240))],
     'stables': [
         dict(to='sandstone'), dict(to='sandrock', box=(-.38, -1, -.2, .38, .03, .37)), wood((.4, 1), (0, .6), (0, 34), box=(-.48, .03, -.47, .48, .46, -.15)), dict(to='roof_planks', box=(-.5, .33, -.5, .5, .47, -.14), sat=(.4, 1), val=(0, .6)), dict(to='timber', dye=True, grain='drawn', box=(.03, .03, .1, .28, .14, .33)),
         dict(to='timber_dark', dye=True, val=(0, .3)), dict(to='bronze', hue=(30, 48), sat=(.3, 1), val=(.7, 1), box=(-.5, .5, -.5, .5, 2, .5)), wood((.4, 1), box=(-.47, .1, -.2, -.42, .6, -.16)), dict(to='linen', dye=True, box=(-.45, .44, -.21, -.24, .6, -.16)),

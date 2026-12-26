@@ -9,7 +9,7 @@ export function liftAt(t){
   const {up,hold,down}=HOIST;t%=LAP;
   return t<up?ease(t/up):t<up+hold?1:t<up+hold+down?1-ease((t-up-hold)/down):0;
 }
-export const turnAt=lift=>lift*HOIST.travel*HOIST.falls/HOIST.drum;                     // radians of the wheel and its drum
+export const turnAt=(lift,rig=HOIST)=>lift*rig.travel*rig.falls/rig.drum;                // radians of the wheel and its drum
 export const newHoist=seed=>({t:HOIST.up+HOIST.hold+HOIST.down+seed%1*HOIST.rest,lift:0,time:0});
 export function haul(w,at,dt){
   const landed=LAP-HOIST.rest;
@@ -19,9 +19,10 @@ export function haul(w,at,dt){
 }
 const UP={x:0,y:1,z:0};
 // m: the mesh of a moving part, sp: its entry in SPECS, whose falls are as long as fall when the block lies on the sledge.
+// Another crane brings its own travel, falls and drum: the hoist on the siege tower (tools/civic/siegeworks.py).
 export function hang(m,sp,w){
-  const rise=w.lift*HOIST.travel;
-  if(sp.role==='wheel')m.quaternion.setFromAxisAngle(sp.axis,sp.sense*turnAt(w.lift));
+  const rise=w.lift*(sp.travel??HOIST.travel);
+  if(sp.role==='wheel')m.quaternion.setFromAxisAngle(sp.axis,sp.sense*turnAt(w.lift,sp.drum?sp:HOIST));
   else if(sp.role==='falls')m.scale.y=(sp.fall-rise)/sp.fall;
   else{
     m.position.copy(sp.pivot);m.position.y+=rise;

@@ -579,6 +579,47 @@ The twelve palms are `datepalm` in `tools/blender-grove.py`. Each carries seven 
 their strands. They hang green after the harvest and ripen to gold, amber or brown, bunch by bunch. `tests/datefarm.test.mjs` checks the
 plot, the budget at all three distances, the cloth, the four mats, the water against its banks and beds, and the bunches.
 
+## The spearmaker and the siege workshop
+
+Both are built in code like the forge and the fletcher (`tools/civic/spearmaker.py`, `tools/civic/siegeworks.py`) on the shared materials, with
+five of their own: `pebble_court`, `new_timber` and `spear_parts` from `tools/civic/gen_spears.py`, `siege_yard` and `plan_floor` from
+`tools/civic/gen_siege.py`. All five start from free photographs or are drawn in code; nothing was generated.
+
+| | Triangles near, middle, far | Before | Model file | Before |
+| --- | --- | --- | --- | --- |
+| Spearmaker | 31,000, 12,400, 4,300 | 44,200, 31,500, 21,500 | 1.5 MB | 4.8 MB |
+| Siege workshop | 45,100, 18,000, 6,300 | 47,000, 33,000, 22,900 | 2.1 MB | 4.5 MB |
+
+Moving parts come on top: 2,500 triangles at the lathe, 4,200 for the hoist and the frame in the lane. The five layers add about 1.4 MB to the
+download of the shared set.
+
+| Source of `tools/civic/photos/` | Origin | Licence |
+| --- | --- | --- |
+| `riverpebble`, `riverpebble_height` | Poly Haven `multicolored_pebble_floor`, Dimitrios Savva | CC0 |
+| `pineboard`, `pineboard_height` | Poly Haven `coated_pine`, Charlotte Baglioni and Rico Cilliers | CC0 |
+| `cherrybark` | Poly Haven `sakura_bark`, Charlotte Baglioni | CC0 |
+| `maple` | Poly Haven `white_maple_veneer`, Jenelle van Heerden | CC0 |
+| `canes` | Poly Haven `bamboo_wall`, Amal Kumar | CC0 |
+| `yardgravel`, `yardgravel_height` | Poly Haven `gravelly_sand`, Dario Barresi | CC0 |
+
+**The spearmaker** tells a spear from the pole to the lance: bark poles along the side, the bench with the drawknife, a bed of embers where a shaft
+is warmed and the notched post in which it is bent true, the lathe, the oil trough, the bench where heads are set in hot pitch, horsehair in
+madder red drying on the roof, and a rack of finished spears at the corner, two of them riders' lances with pennons. The turner kneels at the
+lathe and drives it with a bow: bow and shaft run on one clock (`stroke` in `src/render.js`), so that the string never slips. The house is clay
+drawn into pleats, after the fortress houses of Khorezm, with a high ayvan on one turned column.
+
+**The siege workshop** is the yard of the engineers. On its flat roof the master has drawn a throwing engine full size on rubbed gypsum, and shows
+the prince a model under the awning. Below lie finished wheels, saws and axes; before the house the beam of a trebuchet bound with rope, the
+wheelwright's stand, a log in the saw, a rope being laid, hewn balls with the ring that gauges them, fire pots in straw and pitch on the fire.
+The half-built siege tower with its scaffold and hoist stands where it can be seen from afar, with the town's banner down its front.
+
+An engine on order grows in the lane (`src/engine-yard.js`). The finished engine is taken apart into its separate timbers, sorted from the wheels
+up and lowered into place in 26 lots over the seven seconds the work takes; one order in hand costs two draw calls and no geometry of its own.
+The engineers walk in and work at its sides, the hoist on the tower runs, the coals are blown up, and the finished engine rolls out of the lane.
+For that, battles begun under `state.roster` 9 put a new engine before the mouth of the lane and gather its crew on the side the workshop faces;
+older saves and recordings keep the first free tile round the building. `tests/siege-yard.test.mjs` checks both plots, the budget at all three
+distances, the cloth, that the lane is as wide as a siege tower, the hoist, the lathe, and an engine from the order to the street.
+
 ## Water in buildings
 
 `src/render-basin.js` puts the water of the oasis into tanks, pools, troughs, fountains and wells: the same waves and capillaries, the bending

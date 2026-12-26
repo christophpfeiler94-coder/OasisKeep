@@ -41,7 +41,7 @@ test('buildings and props only ask for scans that exist', () => {
 });
 test('a guide sheet names only layers there are', async () => {
   const types = [...rules.match(/export const SCANNED=\{([\s\S]*?)\n\};/)[1].matchAll(/(\w+):\{/g)].map(m => m[1]).filter(t => !t.startsWith('hovel'));
-  assert.ok(types.length > 14);
+  assert.ok(types.length > 12);
   for (const type of types) {
     const { data, info } = await sharp(await read(`assets/materials/guide-${type}.png`)).raw().toBuffer({ resolveWithObject: true });
     assert.equal(info.width, 1024); const seen = new Set();

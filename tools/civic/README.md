@@ -147,3 +147,30 @@ water. Change `src/runnel-line.js` with `LOOP` and the basins.
 `gen_grove.py [name ...]` makes six materials with relief and roughness: `palm_weave` (from v = 0: a twill mat to .5, coiled basket to .75, a dyed
 border), `frond_thatch`, `date_heap` (four bands from v = 0: gold, red, amber, dark), `date_trunk`, `grove_soil` and `straw_clay`.
 `WASH=datefarm_wash.py` wets the basins, runs juice through the press, bleaches fronds and mats and blackens the hearth.
+
+## The spearmaker
+
+`spearmaker.py` builds the yard in which a pole becomes a lance: a house of clay drawn into pleats, a high ayvan on one turned column with the
+graded shafts along its wall, and on a court of river pebbles every step of the work, raw poles, the bench with the drawknife, a bed of embers
+and the notched post in which a warm shaft is bent true, the lathe, the oil trough, the bench where heads are set, the rack of finished spears.
+`rod` lays a shaft in one of the eight finishes of `spear_parts`; `basket`, `heap` and the tools come from `craft.py` and `fletcher.py`. The
+shaft in the lathe and the bow that turns it are nodes of their own (`shaft`, `bow`, motion `stroke` in `src/render.js`): one clock moves both,
+and the bow's way divided by the shaft's turn is the radius the string runs on. Change them together.
+
+`gen_spears.py` makes three materials with relief and roughness: `pebble_court`, `new_timber` (fresh sawn pine, which the siege workshop uses too)
+and `spear_parts`, eight bands from v = 0: raw, drawn, peeled, scorched, oiled, cane, red, dusk.
+
+## The siege workshop
+
+`siegeworks.py` builds the yard of the engineers on 3 x 3 tiles. On the left a lane 16 units wide, clear from the house to the street, where the
+engine on order grows; behind it three open bays under a flat roof that is the master's drawing floor, with a throwing engine set out on it full
+size; on the right a siege tower half built, with scaffold, hoist and banner; before it the work of the other trades. `timber`, `band_`, `pegs_`
+and `boards` are the joinery, `cartwheel` makes a wheel spoke by spoke, with any felloes left out, `hide_` nails up an ox hide.
+
+What moves are nodes: `drum`, `load` and `falls` are one machine (`src/hoist.js`, the build prints the numbers for `SPECS`), and `keel` is the
+frame of the next engine, which gives way to the engine on order. Nothing else may stand in the lane: `tests/siege-yard.test.mjs` measures it.
+
+`gen_siege.py` makes `siege_yard`, trodden gravel under chips, and `plan_floor`, the drawing, one whole picture.
+
+Both sheets are weathered (`spearmaker_wash.py`, `siegeworks_wash.py`) and carry the light of their coals in the alpha, like the forge. In
+`siegeworks_wash.py` clean material stands at .7 and may be lighter than that (`NEUTRAL`).

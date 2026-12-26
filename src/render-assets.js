@@ -142,7 +142,11 @@ const SPECS = {
     { node: 'load', pivot: [2.05, 5.28, 1.11], axis: [0, 1, 0], motion: 'hoist', role: 'load' },
     { node: 'falls', pivot: [2.05, 14.63, 1.11], axis: [0, 1, 0], motion: 'hoist', role: 'falls', fall: .935 }] },
   stockpile:  { file: 'stockpile',  unit: .1, origin: true }, // empty bays: the goods are drawn by goodsView in render.js
-  siegeworks: { file: 'siegeworks', fit: 2.94 },
+  siegeworks: { file: 'siegeworks', unit: .1, origin: true, sunk: true, flush: .02, normals: true, cloth: CLOTH.siegeworks, smoke: [[6.05, 2.3, 10.35, 'wisp']], parts: [ // tools/civic/siegeworks.py; the hoist on the tower: hoist.js, what is ordered: engine-yard.js
+    { node: 'drum', pivot: [11.25, 16.25, -9.65], axis: [1, 0, 0], motion: 'hoist', role: 'wheel', sense: 1, travel: .56, falls: 1, drum: .038 },
+    { node: 'load', pivot: [4.57, 8.70, -3.29], axis: [0, 1, 0], motion: 'hoist', role: 'load', travel: .56 },
+    { node: 'falls', pivot: [4.57, 19.17, -3.29], axis: [0, 1, 0], motion: 'hoist', role: 'falls', travel: .56, fall: .847 },
+    { node: 'keel', pivot: [0, 0, 0], axis: [0, 1, 0], motion: 'keel' }] },
   stables:    { file: 'stables', fit: 2.94, cloth: CLOTH.stables, water: [{ x: 0, y: .147, z: -.1445, w: .608, d: .09, depth: .07, silt: .25 },
     ...[[-.083, -.325], [.258, .031], [.874, -.284]].map(([x, z]) => ({ x, y: .101, z, r: .036, n: 12, floor: 'dark', depth: .04 }))] }, // Royal Stables v2 (Tripo, from the ChatGPT concept)
   // tools/civic/ironmine.py, its foot in the ground; the lamps in the adit: hearth-glow.js. Parts whose names are equally long keep the same time.
@@ -180,7 +184,9 @@ const SPECS = {
   camelyard:  { file: 'camelyard', unit: .1, origin: true, water: [{ x: 12.75, y: 1.76, z: 5.2, w: 1.02, d: 5.92, floor: 'lime', silt: .3 }] }, // tools/civic/camelyard.py; the camels in it: render-camels.js
   tannery:    { file: 'tannery', unit: .1, origin: true },
   fletcher:   { file: 'fletcher', unit: .1, origin: true, cloth: CLOTH.fletcher },
-  spearmaker: { file: 'spearmaker', fit: 1.96 },
+  spearmaker: { file: 'spearmaker', unit: .1, origin: true, normals: true, cloth: CLOTH.spearmaker, parts: [ // tools/civic/spearmaker.py; its embers: hearth-glow.js
+    { node: 'shaft', pivot: [0, 1.9, 3.12], axis: [1, 0, 0], motion: 'stroke', turn: 7.6, speed: 3.7 },    // the string of the bow runs over the shaft without slipping
+    { node: 'bow', pivot: [-.85, 2.02, 3.12], axis: [0, 0, 1], motion: 'stroke', amp: 1.15, speed: 3.7 }] },
   blacksmith: { file: 'blacksmith', unit: .1, origin: true, cloth: CLOTH.blacksmith, smoke: [[1.1, 16.2, -7.4, 'smoke'], [1.75, 16.2, -7.0, 'smoke']], parts: [ // tools/civic/blacksmith.py; its fire: hearth-glow.js
     { node: 'bellowsL', pivot: [5.35, 3.6, -3.95], axis: [.087, 0, .996], motion: 'pump', amp: .085, speed: 1.9 },
     { node: 'bellowsR', pivot: [5.35, 3.6, -6.15], axis: [-.087, 0, .996], motion: 'pump', amp: -.085, speed: 1.9 },
