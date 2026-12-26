@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Rebuild the great buildings' models in assets/models/ from source: ./build-game.sh [name ...]. Their paint is the shared set of
 # materials in assets/materials/civic-* (tools/pack-layers.mjs); a model holds its shape, tile coordinates and baked shade.
-# Needs Python 3.13 with `pip install bpy numpy opencv-python`, and Node with the packages named in tools/pack-building.mjs.
+# Needs Python 3.13 with `pip install bpy numpy opencv-python scipy scikit-image`, and Node with the packages named in tools/pack-building.mjs.
 # SKIP_TEX=1 keeps the textures and materials as they are.
 set -e
 cd "$(dirname "$0")"
-[ -n "$SKIP_TEX" ] || { python3 ../citadel/gen_textures.py | tail -1; python3 gen_textures.py | tail -1; python3 gen_arms.py | tail -1; python3 gen_props.py | tail -1; python3 gen_yards.py | tail -1; python3 gen_forge.py | tail -1; python3 gen_fletcher.py | tail -1; python3 gen_woodcutter.py | tail -1; python3 gen_quarry.py | tail -1; node gen_domes.mjs; python3 ../citadel/gen_masonry.py | tail -1; node ../pack-layers.mjs; }
-for n in ${@:-cathedral university barracks tannery armoury camelyard chaikhana goatfarm stockpile granary blacksmith fletcher woodcutter quarry}; do
+[ -n "$SKIP_TEX" ] || { python3 ../citadel/gen_textures.py | tail -1; python3 gen_textures.py | tail -1; python3 gen_arms.py | tail -1; python3 gen_props.py | tail -1; python3 gen_yards.py | tail -1; python3 gen_forge.py | tail -1; python3 gen_fletcher.py | tail -1; python3 gen_woodcutter.py | tail -1; python3 gen_quarry.py | tail -1; python3 gen_mine.py | tail -1; node gen_domes.mjs; python3 ../citadel/gen_masonry.py | tail -1; node ../pack-layers.mjs; }
+for n in ${@:-cathedral university barracks tannery armoury camelyard chaikhana goatfarm stockpile granary blacksmith fletcher woodcutter quarry ironmine}; do
   N="$(tr '[:lower:]' '[:upper:]' <<< "${n:0:1}")${n:1}"
   python3 $n.py | grep -E "TRIS|SIZE"
   if [ $n = blacksmith ]; then # its sheet also carries soot and ash (forge_wash.py) and, in the alpha, the light of its fire (src/hearth-glow.js)
@@ -26,6 +26,11 @@ for n in ${@:-cathedral university barracks tannery armoury camelyard chaikhana 
   fi
   if [ $n = quarry ]; then # the colour of the beds, rain streaks, stone dust and trodden paths in its sheet (quarry_wash.py)
     TILED=1 PACK=1 CELL=5 SMOOTH=1 WASH=quarry_wash.py python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n 1280 | grep BAKE
+    TILED=1 NORMALS=8 GRID=512 BITS=13,12 SHEET=game/$n/basecolor.png node ../pack-building.mjs game/$n/${n}_plain.glb ../../assets/models/$n.js 110
+    continue
+  fi
+  if [ $n = ironmine ]; then # rust runs, trodden ways and dust (mine_wash.py) and, in the alpha, the light of the oil lamps in the tunnel
+    SMOOTH=1 TILED=1 PACK=1 CELL=5 WASH=mine_wash.py GLOW=40 GLOWMAX=.35 python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n 1280 | grep BAKE
     TILED=1 NORMALS=8 GRID=512 BITS=13,12 SHEET=game/$n/basecolor.png node ../pack-building.mjs game/$n/${n}_plain.glb ../../assets/models/$n.js 110
     continue
   fi
