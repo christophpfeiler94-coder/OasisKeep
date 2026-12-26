@@ -1,82 +1,83 @@
 """The fortress masonry: five materials in one array of layers, read by src/fort-stone.js.
-photos/ holds four straight-on pictures of masonry. Every whole stone is cut out of them from the middle of one joint to the middle of
-the next and becomes one cell of a sheet, so any stone can stand next to any other: the game deals them out afresh for every course of
-every wall. The joints are laid again by rule (sandy lime, clearly behind the stone); the chipped edges are those of the pictures.
+The stones are real ones: walls scanned by Poly Haven (CC0, SCANS below). Every stone of them is cut out from the middle of one joint to
+the middle of the next, found by the height map, and becomes one cell of a sheet, so any stone can stand next to any other: the game deals
+them out afresh for every course of every wall. Face, chips, pits and relief are the scan's; only the joints are laid again, with lime.
   0 ashlar  6 x 12 stones, .25 x .115 tiles     1 boss  3 x 6, .5 x .23, the rough foot     2 walk  6 x 8 flags, .25 x .1875
   3 block   8 x 8 square stones, a whole face of a merlon or a coping       4 plain  dressed stone without a joint, repeating
 The relief has a sixth layer: weather, four fields of noise (streaks, blotches, grain, drift).
-  python3 tools/stone/gen_stone.py   writes tools/stone/out/<name>.png and assets/materials/fort-surface*.webp, fort-small.webp.
+  python3 tools/stone/gen_stone.py [cache]   fetches the scans (4K, 80 MB, checked against tools/scans/stone-sources.json) and writes
+  tools/stone/out/<name>.png, assets/materials/fort-surface*.webp and fort-small.webp.
 Then node tools/stone/pack-stone.mjs   packs the colours. Needs numpy, cv2 and PIL."""
-import os, sys
+import os, sys, json, hashlib, subprocess
 import numpy as np, cv2
 from PIL import Image
 D = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(D, '..', '..', 'assets', 'materials'); F = np.float32
+CACHE = sys.argv[1] if len(sys.argv) > 1 else f'{D}/out/scans'; PINS = f'{D}/../scans/stone-sources.json'
 N, M, SMALL = 2048, 1024, 128                                              # colour, relief and preview sheets
 rnd = np.random.default_rng(11)
 step = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 lum = lambda a: a @ np.array([.3, .59, .11], F)
-def photo(name): return np.asarray(Image.open(f'{D}/photos/{name}.webp').convert('RGB').resize((4096, 4096), Image.BICUBIC)).astype(F) / 255   # all measures below are for this size
 def soft(a, s): return cv2.GaussianBlur(a, (0, 0), s, borderType=cv2.BORDER_REPLICATE)
 def ring(a, s):                                                           # the same on a sheet that repeats
     k = int(s * 4) + 2; b = cv2.copyMakeBorder(a, k, k, k, k, cv2.BORDER_WRAP); return cv2.GaussianBlur(b, (0, 0), s)[k:-k, k:-k]
 
+def wide(a, s): small = cv2.resize(a, None, fx=1 / 8, fy=1 / 8, interpolation=cv2.INTER_AREA); return cv2.resize(ring(small, s / 8), a.shape[1::-1], interpolation=cv2.INTER_CUBIC)
+
+# ---------- the scans ----------
+pins = json.load(open(PINS)) if os.path.exists(PINS) else {}
+def fetched(name, kind):
+    at = f'{CACHE}/{name}-{kind}.jpg'; url = f'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/{name}/{name}_{kind}_4k.jpg'
+    if not os.path.exists(at): os.makedirs(CACHE, exist_ok=True); subprocess.run(['curl', '-sfL', '-A', 'material-builder', '-o', at, url], check=True)
+    key = hashlib.sha256(open(at, 'rb').read()).hexdigest(); f = f'{name}/{kind}'
+    if pins.setdefault(f, dict(url=url, sha256=key))['sha256'] != key: raise SystemExit('Not the pinned file: ' + f)
+    return Image.open(at)
+def scan(name):                                                           # red, green, blue, height, ambient occlusion, roughness
+    c = np.asarray(fetched(name, 'diff').convert('RGB')).astype(F) / 255; h = np.asarray(fetched(name, 'disp').convert('F')).astype(F); arm = np.asarray(fetched(name, 'arm').convert('RGB')).astype(F) / 255
+    lo, hi = np.percentile(h[::8, ::8], [2, 98]); return np.dstack([c, np.clip((h - lo) / (hi - lo), -.3, 1.3), arm[..., 0], arm[..., 1]]).astype(F)
+
 # ---------- cutting the stones ----------
-def courses(g, n):                                                        # the level joints: the darkest line near where each must be
-    q = np.percentile(soft(g, 2), 20, axis=1); d = cv2.GaussianBlur(q[:, None], (1, 301), 60)[:, 0] - q; H = len(d)
-    y = [max(0, int(k * H / n - 60)) + int(np.argmax(d[max(0, int(k * H / n - 60)):int(k * H / n + 60)])) for k in range(n + 1)]
-    return [0] + y[1:-1] + [H]
-def heads(g, y0, y1, gap, least):                                         # the upright joints of one course
-    h = y1 - y0; q = np.percentile(soft(g, 2)[y0 + h // 5:y1 - h // 5], 35, axis=0); d = cv2.GaussianBlur(q[None], (601, 1), 120)[0] - q; got = []
-    while d.max() > least: j = int(np.argmax(d)); got.append(j); d[max(0, j - gap):j + gap] = -1
+def lows(q, gap, least):                                                  # the joints: the deepest places of a profile that repeats
+    n = len(q); q = np.tile(q, 3)[:, None].astype(F); d = (soft(q, n * .03) - soft(q, n * .0015))[n:2 * n, 0]; got, e = [], d.copy()
+    while e.max() > least * d.max(): j = int(np.argmax(e)); got.append(j); e[np.minimum(np.abs(np.arange(n) - j), n - np.abs(np.arange(n) - j)) < gap] = -9
     return sorted(got)
-def stones(name, n, gap, least, w, h, shortest=0):
-    a = photo(name); g = lum(a); ys = courses(g, n); out = []
-    for y0, y1 in zip(ys, ys[1:]):
-        x = heads(g, y0, y1, gap, least)
-        for x0, x1 in zip(x, x[1:]):
-            if x1 - x0 > shortest: out.append(cv2.resize(a[y0:y1, x0:x1], (w, h), interpolation=cv2.INTER_AREA))
+def deep(a): return soft(a[..., 3], 3) + a[..., 4] * .5
+def stones(name, shortest, longest):                                      # every whole stone of a scanned wall
+    a = scan(name); n = len(a); a[..., 3] -= wide(a[..., 3], 110); rows = lows(np.percentile(deep(a), 35, axis=1), int(n * .045), .35); out = []
+    for y0, y1 in zip(rows, rows[1:] + [rows[0] + n]):
+        if y1 - y0 < n * .05: continue
+        c = np.take(a, range(y0, y1), 0, mode='wrap'); h = y1 - y0; g = deep(c); x = lows(np.percentile(g[h // 5:-h // 5], 40, axis=0), int(n * .06), .33)
+        for x0, x1 in zip(x, x[1:] + [x[0] + n]):
+            if shortest * h < x1 - x0 < longest * h: out.append(np.take(c, range(x0, x1), 1, mode='wrap'))
     return out
+def trimmed(c, ratio):                                                    # a stone longer than ratio times its height gives up some of its middle
+    k = c.shape[0] // 22; c = c[k:-k, k:-k]                                # half of each joint is left behind: the lime of the scans is laid thick
+    h, l = c.shape[:2]; w = int(max(h * ratio, l * .8 if l < h * ratio * 1.25 else 0))
+    if l <= w + 8: return c
+    k = w // 2; o = min(h // 5, (l - w) // 2 + h // 12); left, right = c[:, :k + o], c[:, l - k - o:]; t = step(0, 1, (np.arange(2 * o) + .5) / (2 * o))[None, :, None]
+    return np.concatenate([left[:, :k - o], left[:, k - o:] * (1 - t) + right[:, :2 * o] * t, right[:, 2 * o:]], 1).astype(F)
+def fit(cells, w, h): return [np.dstack([cv2.resize(c[..., k:k + 3], (w, h), interpolation=cv2.INTER_AREA) for k in (0, 3)]) for c in cells]
 
 # ---------- one stone: where its face ends, how deep the joint is ----------
-def edge(g, side, reach, least):                                          # how far the joint reaches in from one side, along it
-    b = np.rot90(g, side)[:reach]; b = cv2.GaussianBlur(b, (5, 3), 0); dark = np.argmin(b, 0); inner = np.median(b[-6:], 0); deep = b[dark, np.arange(b.shape[1])]
-    rows = np.arange(reach)[:, None]; inside = (rows > dark) & (b > deep * .4 + inner * .6); first = np.where(inside.any(0), inside.argmax(0), reach * .4)
-    first = cv2.medianBlur(first.astype(np.uint8)[None], 25)[0].astype(F); return np.clip(first, least, reach * .8)
-def dress(c, reach, least, ease, bulge=0.):                               # colour, height and roughness of a cell
-    h, w = c.shape[:2]; g = lum(c); y, x = np.mgrid[0:h, 0:w].astype(F); d = np.full((h, w), 1e3, F)
-    for side in range(4):                                                 # top, right, bottom, left
-        e = edge(g, side, reach, least); e = cv2.GaussianBlur(e[None], (5, 1), 0)[0]; m = np.arange(len(g) if side % 2 else w)
-        o = {0: y, 1: w - 1 - x, 2: h - 1 - y, 3: x}[side]; at = np.rot90(np.broadcast_to(e[None], (h if side % 2 == 0 else w, len(e))), -side); d = np.minimum(d, o + .5 - at)
-    corner = np.hypot(np.maximum(reach * 1.1 - np.minimum(x, w - 1 - x), 0), np.maximum(reach * 1.1 - np.minimum(y, h - 1 - y), 0)); d = np.minimum(d, reach * 1.1 * 1.22 - corner)   # rounded corners
-    face = np.clip(d + .5, 0, 1); rim = step(0, ease, d); near = soft(g, 1.2) - soft(g, 9); fine = g - soft(g, 1.2)
-    # lit from above: a facet that looks up is bright, one that looks down is dark
-    roll = soft(g, 3) - soft(g, 40); lie = np.cumsum(roll - roll.mean(0, keepdims=True), 0) / h * 9
-    body = near * 1.6 + fine * .5 + (lie + step(0, ease * 7, d) * .55) * bulge
-    return face, (rim, d), body
-def lay(cells, reach, least, ease, keep, bulge=0., wear=(9, 1, .06), hue=.7):
+def dress(c, reach, joint):
+    """How far each spot lies inside the face: the face is what stands above the joint, in one piece, without the odd bump in the lime."""
+    h, w = c.shape[:2]; y, x = np.mgrid[0:h, 0:w].astype(F); side = np.minimum(np.minimum(x, w - 1 - x), np.minimum(y, h - 1 - y)); z = soft(c[..., 3], 1.2)
+    high, low = np.median(z[side > reach * 1.6]), np.percentile(z[side < reach * .5], 40); face = (z > low + (high - low) * joint) & (side >= 3) | (side > reach)
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)); m = cv2.morphologyEx(face.astype(np.uint8), cv2.MORPH_OPEN, k); m = (soft(m.astype(F), 1.6) > .5).astype(np.uint8)
+    n, part, size, _ = cv2.connectedComponentsWithStats(m); m = (part == 1 + np.argmax(size[1:, 4])).astype(np.uint8)
+    return cv2.distanceTransform(m, cv2.DIST_L2, 5) - cv2.distanceTransform(1 - m, cv2.DIST_L2, 5)
+def lay(cells, reach, ease, keep, bulge=0., hue=.7, joint=.45, depth=1.):
     """Cells of one sheet, evened towards the common tone, with the joint laid anew."""
-    mean = np.mean([c[8:-8, 8:-8].mean((0, 1)) for c in cells], 0); out = []
+    mid = lambda c: c[reach:-reach, reach:-reach, :3].mean((0, 1)); mean = np.mean([mid(c) for c in cells], 0); out = []
     for c in cells:
-        h, w = c.shape[:2]; m = c[8:-8, 8:-8].mean((0, 1)); t = m - mean; grey = lum(t); t = grey * keep + (t - grey) * keep * hue        # greens and pinks give way more than light and dark
-        face, rim, body = dress(c, reach, least, ease, bulge); c = (c - m) * 1.05 + mean + t
-        d, scale = rim[1], w / (341 if w > h * 1.6 else 256); rim = rim[0]; n = lambda s: (lambda q: q / q.std())(soft(rnd.normal(0, 1, (h, w)).astype(F), s * scale))
-        # What a stone goes through: bites out of its arrises, pits, the mason's strokes, now and then a crack.
-        over = step(0, wear[0] * scale, d); chip = step(.9, 1.7, n(8) + n(2.6) * .4) * step(wear[0] * 2.4 * scale, 2, d); pit = step(2.0, 3.1, n(1.5)) * step(4, 9, d) * rnd.uniform(.3, 1)
-        a = rnd.uniform(.5, 1.0) * (1 if rnd.random() < .5 else -1); y, x = np.mgrid[0:h, 0:w].astype(F) / scale; bend = n(18) * 2.2
-        strokes = np.sin((x * np.cos(a) + y * np.sin(a) + bend) * 2 * np.pi / 7.5) * step(-.4, 1.1, n(12)) * rnd.choice([0, .4, .8, 1.]) * wear[1]
-        split = np.zeros((h, w), F)
-        if rnd.random() < wear[2]:
-            q = np.array([rnd.uniform(.25, .75) * w, -4.]); aim = way = rnd.uniform(1.0, 2.1); line = [q.copy()]
-            while -6 < q[1] < h + 6 and -6 < q[0] < w + 6 and len(line) < 200: way += rnd.normal(0, .7) + (aim - way) * .3; q += np.array([np.cos(way), np.sin(way)]) * 4.5 * scale; line.append(q.copy())
-            cv2.polylines(split, [np.round(np.array(line)).astype(np.int32)], False, 1., 1, cv2.LINE_AA); split = np.clip(soft(split, .8 * scale) * (1.5 + n(14) * .6), 0, 1)
+        h, w = c.shape[:2]; m = mid(c); t = m - mean; grey = lum(t); t = grey * keep + (t - grey) * keep * hue        # greens and pinks give way more than light and dark
+        d = dress(c, reach, joint); face = np.clip(d + .5, 0, 1); rim = step(0, ease, d); z, ao, rough = c[..., 3], c[..., 4], c[..., 5]; col = c[..., :3] - m + mean + t
+        z = z - np.median(z[d > ease]); z = np.clip(z - soft(z, h * .6) * .5, -.45, .3)                             # its own chips and hollows, no more of its lean
         grit = soft(rnd.normal(0, 1, (h, w)).astype(F), .9) * .16 + soft(rnd.normal(0, 1, (h, w)).astype(F), 3) * .3
         lime = MORTAR * (1 + grit[..., None] * .5)
-        c = c * (.80 + .20 * step(-.2, .8, rim))[..., None] * (1 + chip * .10 - pit * .34 - split * .55 + strokes * .035)[..., None]   # the arris falls away into the joint; a chip shows fresh stone
-        col = lime * (1 - face[..., None]) + c * face[..., None]
-        z = face * (.36 + .24 * rim ** .8 + .40 * over) + (body * .55 - chip * .30 - pit * .22 - split * .30 + strokes * .035) * face + grit * (1 - face) * .16
-        hollow = np.clip(soft(z, 5 * scale) - z, 0, .5) * 1.0 + np.clip(soft(z, 13 * scale) - z, 0, .5) * .7; col = col * (1 - np.clip(hollow, 0, .72))[..., None]   # what lies deep sees little sky
-        rough = np.clip(.86 - (lum(c) - lum(mean)) * .25 - rim * .03 + (1 - face) * .08, .6, .98)
-        out.append((np.clip(col, 0, 1), z.astype(F), rough.astype(F)))
+        col = lime * (1 - face[..., None]) + col * (.82 + .18 * rim)[..., None] * face[..., None]
+        height = face * (.44 + .31 * rim ** .7 + z * .85 * depth + step(0, ease * 7, d) * bulge) + (.14 + grit * .2) * (1 - face)
+        hollow = np.clip(soft(height, 5) - height, 0, .5) * .9 + np.clip(soft(height, 13) - height, 0, .5) * .6 + (1 - ao) * .35 * face
+        out.append((np.clip(col * (1 - np.clip(hollow, 0, .72))[..., None], 0, 1), height.astype(F), np.clip(rough * face + .94 * (1 - face), .55, .98).astype(F)))
     return out
 def sheet(cells, cols, rows):
     order = list(range(len(cells))); rnd.shuffle(order); pick = []
@@ -86,15 +87,7 @@ def sheet(cells, cols, rows):
     for k, (i, back) in enumerate(pick[:cols * rows]):
         y, x = k // cols * h, k % cols * w; a = [q[:, ::-1] if back else q for q in cells[i]]; c[y:y + h, x:x + w], z[y:y + h, x:x + w], r[y:y + h, x:x + w] = a
     return c, z, r
-MORTAR = np.array([.60, .50, .375], F)
-
-def squared(c, w):                                                        # a square stone from the two ends of a long one
-    h, l = c.shape[:2]; k = h // 2; o = max(6, h // 7); left, right = c[:, :k + o], c[:, l - k - o:]; t = step(0, 1, (np.arange(2 * o) + .5) / (2 * o))[None, :, None]
-    return cv2.resize(np.concatenate([left[:, :k - o], left[:, k - o:] * (1 - t) + right[:, :2 * o] * t, right[:, 2 * o:]], 1), (w, w), interpolation=cv2.INTER_AREA)
-def endless(a, o):                                                        # laps the picture over itself, both ways
-    for _ in range(2):
-        n = a.shape[0] - o; t = step(0, 1, (np.arange(o) + .5) / o).reshape(-1, *[1] * (a.ndim - 1)); b = a[:n].copy(); b[:o] = a[n:n + o] * (1 - t) + a[:o] * t; a = b.swapaxes(0, 1)
-    return a
+MORTAR = np.array([.71, .63, .52], F)
 
 # ---------- weather ----------
 def field(n, sx, sy, seed):
@@ -111,14 +104,21 @@ def relief(z, r, k):                                                      # slop
     q = np.sqrt(1 + gx * gx + gy * gy); return np.stack([.5 - .5 * gx / q, .5 - .5 * gy / q, r, np.clip(z * .8, 0, 1)], -1)
 NAMES = ['ashlar', 'boss', 'walk', 'block', 'plain']
 def build():
-    long = stones('ashlar', 12, 300, .09, 341, 170); print('ashlar', len(long)); got = {}
-    got['ashlar'] = sheet(lay(long, 14, 4, 6, .95), 6, 12), 3.1
-    rough = stones('boss', 6, 400, .2, 682, 341, 900); print('boss', len(rough)); got['boss'] = sheet(lay(rough, 18, 5, 7, .8, .9, (11, .3, .06)), 3, 6), 3.6
-    flags = stones('walk', 8, 300, .08, 341, 256, 500); print('walk', len(flags)); got['walk'] = sheet(lay(flags, 13, 3, 9, .9, 0., (6, .5, .08)), 6, 8), 2.0
-    big = stones('ashlar', 12, 300, .09, 682, 341); got['block'] = sheet(lay([squared(c, 256) for c in big], 9, 3, 7, .8, 0., (9, .35, .05)), 8, 8), 2.9
-    p = photo('plain'); p = cv2.resize(p, (2400, 2400), interpolation=cv2.INTER_AREA); g = lum(p); p = p - (soft(p, 150) - p.mean((0, 1))) * .85; p = endless(p, 352); g = lum(p); z = (g - ring(g, 14)) * 1.5
-    got['plain'] = (np.clip(p, 0, 1), .75 + z, np.clip(.88 - (g - g.mean()) * .3, .6, .98)), 2.2
-    return got
+    got = {}; pick = stones('white_sandstone_bricks_03', 1.2, 5.), stones('white_sandstone_blocks_02', 1.2, 5.); print('stones', *map(len, pick))
+    # Two walls of one town: the stones of each are brought to the tone halfway between them.
+    tones = [np.mean([c[40:-40, 40:-40, :3].mean((0, 1)) for c in l], 0) for l in pick]
+    for l, t in zip(pick, tones):
+        for c in l: c[..., :3] *= (np.mean(tones, 0) / t) ** .85
+    quarry = pick[0] + pick[1]; cut = lambda ratio, w, h, of=quarry: fit([trimmed(c, ratio) for c in of], w, h)
+    got['ashlar'] = sheet(lay(cut(2.1, 341, 170), 14, 6, .8), 6, 12), 3.1
+    # The foot of the wall gets the roughest, a whole two courses high.
+    rough = sorted(quarry, key=lambda c: -np.std(soft(c[..., 3], 4)[50:-50, 50:-50]) if c.shape[1] > c.shape[0] * 1.9 else 0)[5:23]                       # without the few that are broken
+    got['boss'] = sheet(lay(cut(2.1, 682, 341, rough), 24, 11, .7, .16, .6, .45, 1.25), 3, 6), 3.6
+    got['walk'] = sheet(lay(cut(1.33, 341, 256), 14, 9, .75, 0., .6, .45, .55), 6, 8), 2.0           # trodden flat
+    got['block'] = sheet(lay(cut(1., 256, 256), 11, 7, .7), 8, 8), 2.9
+    p = scan('worn_rock_natural_01'); p = fit([p], N, N)[0]; c = p[..., :3]; c = c - (np.dstack([wide(c[..., i], 90) for i in range(3)]) - c.mean((0, 1))) * .8; g = lum(c)[..., None]; c = g + (c - g) * .25; c *= lum(c).mean() / c.mean((0, 1)); z = p[..., 3]
+    got['plain'] = (np.clip(c, 0, 1), np.clip(.75 + (z - wide(z, 60)) * .9, 0, 1.1), p[..., 5]), 2.2
+    os.makedirs(CACHE, exist_ok=True); json.dump(dict(sorted(pins.items())), open(PINS, 'w'), indent=1); return got
 def even(got):                                                            # one family: every layer gets the mean tone of the ashlar
     aim = got['ashlar'][0][0].mean((0, 1))
     for k, ((c, z, r), s) in got.items(): m = c.mean((0, 1)); got[k] = (np.clip(c * (aim / m) ** .85, 0, 1), z, r), s

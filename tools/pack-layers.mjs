@@ -49,4 +49,6 @@ if(!isMainThread){
   const s=128,cols=6,rows=Math.ceil(names.length/cols),before=fs.readFileSync(out+'small.webp');
   const tiles=await Promise.all(names.map(async(n,i)=>({input:known(n)?Buffer.from(await pixels(n,s,false)):await sharp(before).extract({left:i%cols*s,top:Math.floor(i/cols)*s,width:s,height:s}).ensureAlpha().raw().toBuffer(),raw:{width:s,height:s,channels:4},left:i%cols*s,top:Math.floor(i/cols)*s})));
   await sharp({create:{width:cols*s,height:rows*s,channels:3,background:'#000'}}).composite(tiles).webp({quality:86,effort:6}).toFile(out+'small.webp');
+  // The names by number, for the scans that stand in for some of them (src/scan-buildings.js).
+  fs.writeFileSync(here+'/../src/civic-names.js','// Written by tools/pack-layers.mjs: the layers of tools/civic/layers.json by their number.\nexport const civicNames=\''+names.join(' ')+'\'.split(\' \');\n');
 }
