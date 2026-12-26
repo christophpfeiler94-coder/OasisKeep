@@ -7,7 +7,7 @@ import { materialSheet } from './material-sheets.js';
 // cathedral as on a 2x2 workshop. A model brings its shape, its tile coordinates and a sheet of baked shade.
 // Built by tools/pack-layers.mjs from tools/civic/layers.json; _tile holds u, v, layer, roughness (+2 on metals).
 // The last ones are full PBR sets (tools/civic/gen_stock.py, gen_forge.py): their roughness lies behind the normals, a layer for each.
-export const civicLayers=108,civicPbr=24;
+export const civicLayers=114,civicPbr=30;
 const flat=(r,g,b,srgb,count)=>{
   const bytes=new Uint8Array(4*count);
   for(let i=0;i<count;i++)bytes.set(i<civicLayers?[r,g,b,255]:[210,210,210,255],4*i);

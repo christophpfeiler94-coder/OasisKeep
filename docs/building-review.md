@@ -17,7 +17,7 @@ shows the level the rest can reach. Four things stand between today and that lev
 3. One surface finish per building, so stone, cloth and metal react alike.
 4. Western castle forms where Bukhara and Khiva offer better ones.
 
-The list holds 420 open findings: 0 P0, 128 P1, 227 P2 and 65 P3.
+The list holds 414 open findings: 0 P0, 125 P1, 224 P2 and 65 P3.
 
 | Priority | Meaning |
 | --- | --- |
@@ -558,26 +558,28 @@ Keep: Plan is believable: tiled gate, walled court, stalls with half-doors, hay 
 
 A charming and instantly legible workshop from the front; the back is an unfinished pair of blank blocks with a palm growing out of a wall in mid-air.
 
+Since this review the model was replaced by one built in code (`tools/civic/woodcutter.py`, see [asset-fidelity.md](asset-fidelity.md)); the scores, numbers and pictures described here belong to the old one.
+
 Scores: silhouette 8, geometry 5, textures 5, materials 6, authenticity 6, consistency 8, performance 4 (average 6).  
 Triangles close / mid / far: 38,892 / 26,258 / 16,704 → 38,892 / 9,000 / 2,000. Textures on the GPU: 28.0 → 4.2 MB. Download: 4.41 MB.
 
 Keep: Saw-horse, stump with axe and log stack explain the trade without a label; Pale plaster front and dark timber give good value contrast in the street view; Palm-frond lean-to breaks the box outline.
 
-- **P1 · geometry · effort S · gain 4.** A palm crown sprouts from the upper rear corner of the house about a tile above the ground, with no trunk, pot or soil.  
+- **Done · P1 · geometry · effort S · gain 4.** A palm crown sprouts from the upper rear corner of the house about a tile above the ground, with no trunk, pot or soil.  
   *Fix:* Delete it, or stand it in a glazed pot (0.14 tile wide) on the roof terrace. If a tree is wanted, run a real trunk (0.07 tile thick) down to the paving.  
   *In this codebase:* Trim box at load plus a small cap.
-- **P1 · geometry · effort M · gain 4.** The rear of the shed is two plain stepped slabs that support nothing and stop short of the roof, leaving the lean-to open behind.  
+- **Done · P1 · geometry · effort M · gain 4.** The rear of the shed is two plain stepped slabs that support nothing and stop short of the roof, leaving the lean-to open behind.  
   *Fix:* Rebuild as one rubble or mud-brick wall 0.08 tile thick up to the rear beam, with a small vent hole grid and a stack of split palm trunks leaning on it.
-- **P1 · textures · effort M · gain 3.** The back wall of the house carries long horizontal smears and one large dark plank-like panel instead of masonry.  
+- **Done · P1 · textures · effort M · gain 3.** The back wall of the house carries long horizontal smears and one large dark plank-like panel instead of masonry.  
   *Fix:* Do the reprojection after the finish change, or the new plaster will get wood grain again.
-- **P2 · textures · effort S · gain 3.** The banner's fortress mark under the palm has broken into jumbled orange and blue fragments.  
+- **Done · P2 · textures · effort S · gain 3.** The banner's fortress mark under the palm has broken into jumbled orange and blue fragments.  
   *Fix:* Use one master emblem for the whole city (the tea garden's is the cleanest drawing) as a flat quad on a shared cloth banner.  
   *In this codebase:* One pooled banner mesh for all buildings (InstancedMesh, wind in the shader), or repaint inside the present UVs.
-- **P2 · materials · effort S · gain 3.** Wood-grain relief crosses the pale plaster around the door and window.  
+- **Done · P2 · materials · effort S · gain 3.** Wood-grain relief crosses the pale plaster around the door and window.  
   *Fix:* Give every vertex a finish number (first pass by script from colour, surface direction and cloth tag, then corrected by hand), and let surface() in building-detail.js choose wood, stone, clay, cloth or metal from it. Shared job for 36 buildings.
-- **P2 · authenticity · effort M · gain 3.** The log on the saw-horse and the stacked rounds look like pale pine with bark flakes, though the worker fells date palms.  
+- **Done · P2 · authenticity · effort M · gain 3.** The log on the saw-horse and the stacked rounds look like pale pine with bark flakes, though the worker fells date palms.  
   *Fix:* Model palm trunks: diamond pattern of old leaf bases, fibrous rope-like bark, cut ends with dark vascular dots and no growth rings. docs/asset-fidelity.md describes this end texture for the palisade already, so reuse it.
-- **P2 · performance · effort M · gain 3.** 38,892 triangles close and still 16,704 far, for an object about 60 px wide in the far view.  
+- **P2 · performance · effort M · gain 3.** 38,892 triangles close and still 16,704 far, for an object about 60 px wide in the far view. The new model has 38,300 close, 18,400 in the middle and 8,000 far, so only the far one is lighter.  
   *Fix:* Rebuild the frond roof as 6-8 bent cards per layer with the palm grove's leaf material; use closed, opaque roofs from the middle distance on. Target 38,892 / 9,000 / 2,000.
 - **P3 · animation · effort S · gain 3.** The saw is stuck still in the log although it is the best place to show the building at work.  
   *Fix:* Split the saw as a sliding part (0.08 tile stroke, about 0.8 strokes a second, only while staffed) with a small sawdust puff.
