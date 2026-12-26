@@ -20,7 +20,7 @@ const silted = (bed, much) => q => {
   return mix(bed(q), civicLayer(66, q.div(.8)).mul(vec3(.80, .74, .60)), smoothstep(.62 - much * .3, .78 - much * .3, drift).mul(.85));
 };
 export const FLOORS = {
-  stone: silted(laid(67, .5, [1, 1, 1]), .35),         // laid field stones, for a farmer's tank
+  stone: silted(laid(67, .5, [.84, .80, .74]), .35),   // laid field stones, for a farmer's tank
   paved: silted(laid(48, .62, [.95, .92, .86]), .12),  // squared slabs, for the pool of a great court
   lime: silted(laid(104, .8, [.60, .55, .45]), .25),   // burnt lime gone dark with age, for troughs, channels and cisterns
   glazed: laid(50, .62, [.92, .84, .82]),              // small turquoise tiles, no two of one tone, for fountains and gardens
