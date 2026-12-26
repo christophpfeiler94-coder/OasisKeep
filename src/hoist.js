@@ -1,7 +1,7 @@
 // The crane of the quarry (tools/civic/quarry.py). A block goes up from the sledge, hangs a while and comes down again; the
 // treadwheel turns as far as the rope it winds, first one way and then the other, and the falls between the two sheaves
 // grow shorter and longer with it. Nothing starts without a hand at the quarry, but a block in the air is brought down first.
-export const HOIST={travel:.34,falls:2,drum:.054,up:9,hold:2.6,down:7.5,rest:3.4};   // tiles, seconds
+export const HOIST={travel:.34,falls:2,drum:.054,up:17,hold:2.6,down:14,rest:3.4};   // tiles, seconds
 const LAP=HOIST.up+HOIST.hold+HOIST.down+HOIST.rest;
 const ease=x=>x*x*x*(x*(6*x-15)+10);
 // How high the block hangs, 0 on the sledge to 1, t seconds after it left.

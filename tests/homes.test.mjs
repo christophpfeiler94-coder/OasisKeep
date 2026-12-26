@@ -113,6 +113,7 @@ for (const [name, top, most] of [['hovel', 10.8, 15000], ['hovel2', 15.1, 22000]
   if (!CLOTH[name]) return;
   const sway = swayRegions(at, CLOTH[name]), moving = { banner: 0, awning: 0 };
   for (let i = 0; i < n; i++) if (sway[4 * i] >= 0) { const kind = sway[4 * i] >= 4 ? 'awning' : 'banner'; if (layer[i] === kind) moving[kind]++; else assert.ok(!/adobe|lime|clay|earth/.test(layer[i]), layer[i] + ' moves'); }
+  if (name === 'hovel') return assert.ok(sway.filter((v, i) => i % 4 === 0 && v > .3).length > 40, 'the washing stirs on its line');
   assert.ok(moving.banner > 20 && (name === 'hovel3' || moving.awning > 200), JSON.stringify(moving));
 });
 

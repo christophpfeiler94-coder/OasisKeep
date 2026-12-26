@@ -277,7 +277,7 @@ for s in (-1, 1):                                                       # alread
     for k in range(6): q = [V((x, QY + a[0] * (1 if x < cut else 1), QZ + a[1])) for x, a in ((QX0, A_[k]), (cut, A_[k]), (cut, A_[k + 1]), (QX0, A_[k + 1]))]; b.face_o(q, 'log_bark', (0, s * math.sin(math.pi * (k + .5) / 6), -math.cos(math.pi * (k + .5) / 6)), [(.33 * k, 0), (.33 * k, cut - QX0), (.33 * k + .33, cut - QX0), (.33 * k + .33, 0)])
     b.face_o([V((QX0, QY + .05 * s, QZ - .63)), V((cut, QY + .05 * s, QZ - .63)), V((cut, QY + .05 * s, QZ + .63)), V((QX0, QY + .05 * s, QZ + .63))], NEW, (0, -s, 0)); b.face_o([V((QX0, QY + a, QZ + c)) for a, c in A_], NEW, (-1, 0, 0))
     b.face_o([V((x, QY + s * y, QZ + .62)) for x, y in ((QX0, .05), (cut, .05), (cut, .30), (QX0, .30))], NEW, (0, 0, 1))
-twoman(b, T(cut - .05, QY, QZ + .1) @ RY(78), 5.4); chips(b, 8.6, QY - .2, 2.6, 1.3, .55, 8); block(b, T(7.3, QY, QZ + .30), .5, .16, .55, NEW, .05)
+twoman(part('Ripsaw', 'saw'), T(cut - .05, QY, QZ + .9) @ RY(78), 6.4); chips(b, 8.6, QY - .2, 2.6, 1.3, .55, 8); block(b, T(7.3, QY, QZ + .30), .5, .16, .55, NEW, .05)
 timber(b, (5.3, .35, F + .12), (11.9, .15, F + .12), .74, .15, NEW, 0); timber(b, (5.7, .55, F + .27), (12.2, .20, F + .29), .70, .15, NEW, 0)
 
 # ================================================================ rope laid along the east edge; stone balls and the ring that gauges them; fire pots in straw

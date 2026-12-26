@@ -32,9 +32,9 @@ const model=await yard(),H=model.datefarm;
 const points=name=>{const o=[];for(let i=0;i<H.n;i++)if(H.tile[4*i+2]===layer[name])o.push([H.at[3*i],H.at[3*i+1],H.at[3*i+2]]);return o;};
 
 test('the date grove keeps to its plot and its budget, with a well sweep to swing and a banner in the wind',async()=>{
-  assert.deepEqual(Object.keys(model).sort(),['datefarm','sweep']);
+  assert.deepEqual(Object.keys(model).sort(),['cord','datefarm','skin','sweep']);
   assert.ok((await stat(file)).size<1.8e6);
-  const faces=(H.index.length+model.sweep.index.length)/3;assert.ok(faces>20000&&faces<=57000,`${faces} triangles`);
+  const faces=Object.values(model).reduce((a,p)=>a+p.index.length,0)/3;assert.ok(faces>20000&&faces<=57000,`${faces} triangles`);
   let top=0;const cloth=CLOTH.datefarm.map(()=>0);
   for(let i=0;i<H.n;i++){
     const [x,y,z]=H.at.subarray(3*i,3*i+3);

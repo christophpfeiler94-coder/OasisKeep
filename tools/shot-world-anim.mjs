@@ -40,6 +40,7 @@ export const SUBJECTS = {
   spearmaker: ['spearmaker', near, .3, .5, .13, { work: 1 }], fishinghut: ['fishinghut', near, .5, .6, .55, { work: 1 }], woodcutter: ['woodcutter', 2.6, .5, .5, .12, { work: 1, worker: 1 }],
   datefarm: ['datefarm', 2.6, .5, .5, .22, { work: 1, worker: 1 }], wheatfarm: ['wheatfarm', 2.6, .5, .5, .16, { work: 1, worker: 1 }], teafarm: ['teafarm', 2.6, .5, .5, .2, { work: 1, worker: 1 }],
   goatfarm: ['goatfarm', 4, .3, .6, .3, { work: 1 }], chaikhana: ['chaikhana', 5, .3, .7, .25, { work: 1 }], chapel: ['chapel', near, .3, .45, .2, {}],
+  sawyers: ['woodcutter', 2.8, .3, .45, .2, {}], well: ['datefarm', 3.4, .3, .5, .7, {}], home: ['hovel', 3.2, .3, .7, 2.5, {}],
   granary: [[49, 86], near, .3, .45, .35, {}], carrying: ['bakery', 2.4, .5, .5, .08, { carry: 1, worker: 1 }],
   campfire: [[43.5, 87.5], 4, .3, .6, .3, {}], street: [[56, 91], 7, .3, .6, .1, {}],
   play: [[63, 90.5], 3.4, .3, .6, .14, { play: 1 }], hens: [[49.6, 88.3], 2.2, .3, .7, .1, { hens: 1 }], birds: [[48, 86], 8, .3, .25, .08, {}],

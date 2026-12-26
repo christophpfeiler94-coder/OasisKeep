@@ -624,6 +624,22 @@ For that, battles begun under `state.roster` 9 put a new engine before the mouth
 older saves and recordings keep the first free tile round the building. `tests/siege-yard.test.mjs` checks both plots, the budget at all three
 distances, the cloth, that the lane is as wide as a siege tower, the hoist, the lathe, and an engine from the order to the street.
 
+## Hands at work, people at home
+
+`src/workmates.js` holds everybody who is drawn at a building without being counted by the game: the two sawyers of the woodcutter, the
+man at the quarry's wheel and the mason beside him, the man at the mine's windlass and the one who pushes the sledge into the adit, the
+man at the well sweep of the date grove, the sawyer on the log at the siege workshop (while an engine is on order), and those who come
+and go at the homes, the keeps, the Kalyan mosque and Shah-i-Zinda. `src/render-life.js` draws them (`folk`).
+
+The peasant has no skeleton. `armBender` in `src/porter.js` takes one of his finished frames and bends both arms to a place, leaning him
+as far as his arms need; `LABOUR` lists the frames made that way when the game loads (24, about 0.1 s and 3.6 MB). A worker has no clock
+of his own: `STATIONS` reads the saw, the wheel, the drum or the skin he holds, so hand and tool cannot drift apart. To add one, give his
+place and the way he faces in model units, a set from `LABOUR` or one of the model's own, and `drive`.
+
+`ROUTES` are walks from one door to another with stops on the way. Nobody appears in the open, and the time alone says who is where, so
+nothing is saved. By night most stay in. `tests/workmates.test.mjs` measures it all on the finished models: palms on the tool, feet on the
+floor, nobody through a wall or a tree. `node tools/shot-world-anim.mjs sawyers well home` photographs them.
+
 ## Water in buildings
 
 `src/render-basin.js` puts the water of the oasis into tanks, pools, troughs, fountains and wells: the same waves and capillaries, the bending
