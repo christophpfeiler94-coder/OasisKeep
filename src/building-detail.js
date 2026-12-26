@@ -25,7 +25,7 @@ const close = float(1).sub(smoothstep(.004, .022, footprint)).mul(surfaceQuality
 // The second layer is measured in world tiles and independent of atlas
 // resolution. Sway marks the cloth pieces, including flags and awnings.
 const surfaces=new Map();
-const wood=new Set(['siegeworks','spearmaker','stockpile']);
+const wood=new Set(['stockpile']);
 const stone=new Set(['market','dungeon','granary','stables','teafarm','chaikhana','chapel','quarry','well']);
 const adobe=new Set(['bazaar','wheatfarm','hovel','hovel2','hovel3']);
 function surface(f){
@@ -125,7 +125,7 @@ function tiledPaint(map){
   return sheet.rgb.mul(mix(vec3(1),civicPaint(),sheet.a));
 }
 // In the sheets of the forge and the iron mine the alpha is the firelight or lamplight that falls there (src/hearth-glow.js).
-const GLOWS=new Set(['blacksmith','ironmine']);
+const GLOWS=new Set(['blacksmith','ironmine','spearmaker','siegeworks']);
 function forgePaint(map,paint=civicPaint()){
   const sheet=texture(map);
   return hearthGlow(sheet.rgb.mul(1.43).mul(paint),sheet.a); // clean material stands at .7 there

@@ -37,6 +37,14 @@ export const CLOTH={
   fletcher: [ // the pennant on the mast, the town's banner beside the oriel
     { kind: 0, box: [-2.3, 15.4, -8.7, .9, 17.8, -7.9], dir: [0, 0, 1], ramp: [0, -2.2, .75] },
     { kind: 1, box: [-3.6, 9.0, -4.7, -1.9, 12.75, -4.4], dir: [0, 0, 1], ramp: [1, 12.7, 9.2] }],
+  spearmaker: [ // the pennons of the two riders' lances, the town's banner before the pleats
+    { kind: 0, box: [-8.88, 8.0, 7.42, -5.9, 10.0, 7.85], dir: [0, 0, 1], ramp: [0, -8.85, -6.2] },
+    { kind: 0, box: [-4.62, 7.5, 7.42, -1.6, 9.5, 7.85], dir: [0, 0, 1], ramp: [0, -4.6, -1.95] },
+    { kind: 1, box: [6.3, 3.6, -1.3, 8.0, 8.0, -1.08], dir: [0, 0, 1], ramp: [1, 7.98, 4.1] }],
+  siegeworks: [ // the great banner down the front of the tower, the scallops of the master's awning, its canvas
+    { kind: 1, box: [7.2, 8.2, -5.32, 11.5, 17.25, -4.92], dir: [0, 0, 1], ramp: [1, 17.2, 8.5] },
+    { kind: 1, box: [-4.6, 13.4, -5.75, 3.1, 14.18, -4.9], dir: [0, 0, 1], ramp: [1, 14.16, 13.75] },
+    { kind: 2, box: [-4.6, 13.5, -11.4, 3.1, 15.9, -5.2], dir: [0, 1, 0], ramp: [2, -5.35, -11.3], arch: true }],
   woodcutter: [ // the pennant on the mast beside the vaulted store
     { kind: 0, box: [-8.86, 11.4, -2.0, -5.8, 13.5, -1.35], dir: [0, 0, 1], ramp: [0, -8.75, -5.95] }],
   quarry: [ // the palm banner on the rock, the scallops of the mason's awning, its canvas

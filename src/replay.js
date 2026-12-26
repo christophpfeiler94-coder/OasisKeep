@@ -12,7 +12,7 @@ import { spectator, HZ, FORMAT, EDITION, MAX_ORDERS, MAX_TICKS, MAX_BYTES, clock
 const integer=(n,max=0xffffffff)=>Number.isInteger(n) && n>=0 && n<=max;
 export function originOf(input){
   const origin=setupFrom(input);
-  if([1,2,3,4,5,6,7,8].includes(input.roster))origin.roster=input.roster;
+  if([1,2,3,4,5,6,7,8,9].includes(input.roster))origin.roster=input.roster;
   return origin;
 }
 function setupFrom(input){
@@ -39,7 +39,7 @@ function setupFrom(input){
 function newBattle(o,edition){
   const s=createBattle(o,edition);
   if(!o.roster)delete s.roster; // recorded before the rival lords had Immortals and drummers
-  else s.roster=o.roster; // 1: before they had crossbowmen, 2: before their goods wagons, 3: before attack and armour types, 4: before pack camels, 5: before each store had its own goods, 6: before the smiths and engineers had the arms and siege studies, and stockpiles could be joined, 7: before the keep's second level took 5x5 tiles
+  else s.roster=o.roster; // 1: before they had crossbowmen, 2: before their goods wagons, 3: before attack and armour types, 4: before pack camels, 5: before each store had its own goods, 6: before the smiths and engineers had the arms and siege studies, and stockpiles could be joined, 7: before the keep's second level took 5x5 tiles, 8: before siege engines rolled out of the workshop's lane
   return s;
 }
 // Recordings from before the dunes (edition 1) replay on the bare sand they were fought on.
