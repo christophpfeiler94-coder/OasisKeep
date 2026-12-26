@@ -592,15 +592,13 @@ world. No tile of wall repeats, and courses run on from a wall into towers and g
 
 | File | What it is | Size |
 |---|---|---|
-| `assets/materials/fort-colour.bin` | colour, 5 layers of 2048 px, KTX2 | 4.02 MB |
-| `assets/materials/fort-surface.webp` | relief, cavity and weather, 6 layers of 1024 px | 3.95 MB |
-| `assets/materials/fort-small.webp`, `fort-surface-small.webp` | the first look while the large ones load | 78 KB |
+| `assets/materials/fort-colour.bin` | colour, 5 layers of 2048 px, KTX2 | 3.98 MB |
+| `assets/materials/fort-surface.webp` | relief, cavity and weather, 6 layers of 1024 px | 1.25 MB |
+| `assets/materials/fort-small.webp`, `fort-surface-small.webp` | the first look while the large ones load | 93 KB |
 | `assets/models/{wall,tower,bastion,watchtower,gatehouse,greatgate,stairs}.js` | the pieces | 12.2 MB |
 | `tools/stone/` | everything needed to build them again | |
 
-**Sources and licences.** `tools/stone/photos/{ashlar,boss,walk,plain}.webp` were cut from pictures of masonry made with an image
-model for this project (five made, four kept); their use follows the terms of that service. No third-party photograph or texture is
-used. Timber, iron, cloth, tiles, domes and carving are kept from the models which stood here before and keep their licences. The
+**Sources and licences.** Every stone is cut out of two scanned walls from Poly Haven (CC0), listed in [materials.md](materials.md). Timber, iron, cloth, tiles, domes and carving are kept from the models which stood here before and keep their licences. The
 masonry itself is built by `tools/stone/build.py`. The bridge keeps its geometry in `workshop.bin`; only its stone is new.
 
 **Building the stone** (Python 3.13 with `pip install bpy==5.3.1 numpy opencv-python pillow`; `npm ci`, then

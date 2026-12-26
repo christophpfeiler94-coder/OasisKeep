@@ -7,10 +7,11 @@ import { attribute, texture, positionGeometry, positionWorld, positionView, mate
 import { glossySky } from './render-reflections.js';
 import { finishes } from './surface-library.js';
 import { projectedFinish, surfaceCavity } from './render-surfaces.js';
-import { civicPaint, civicNormal, civicRoughness, civicMetal } from './civic-materials.js';
+import { civicPaint, civicNormal, civicRoughness, civicMetal, civicTile, civicLayerAt } from './civic-materials.js';
 import { hearthGlow } from './hearth-glow.js';
 import { fortColour, dressFort } from './fort-stone.js';
 import { SETS } from './ark-marble.js';
+import { guided, landmarkSurface, civicSurface } from './scan-buildings.js';
 import { lightDirection } from './render-water.js';
 
 export const surfaceQuality = uniform(1);
@@ -65,10 +66,20 @@ function tint(col, layer, fade) {
   const surface=mix(base,vec3(.39,.227,.107),dust.mul(.46)).mul(soaked.mul(.15).oneMinus());
   return snowTint(surface,roofSnow(layer.r,shelter),layer.r);
 }
+// The painted buildings whose surfaces are laid with scans (src/scan-buildings.js).
+const laid=(map,flags)=>guided(map,flags.building,{outside,open:shelter,close});
 export function buildingColor(map,flags) {
   if(flags.fort)return fortColour(map,outside);
   if(flags.marble)return SETS[flags.marble].colour(map,outside,flags.team);
   const detail=surface(flags).sample;
+  if(flags.guide){
+    const s=laid(map,flags),kept=tint(s.paint,detail,close.mul(.5).add(.06));
+    return mix(kept,snowTint(s.rgb.mul(shelter.oneMinus().mul(.19).oneMinus()),roofSnow(s.height,shelter),s.height),s.on);
+  }
+  if(flags.scans){
+    const s=swapped(flags.building),sheet=texture(map),rgb=sheet.rgb.mul(mix(vec3(1),s.rgb,sheet.a)),h=mix(detail.r,s.height,s.on);
+    return mix(tint(rgb,detail,close.mul(.35).add(.05)),snowTint(rgb,roofSnow(h,shelter),h),s.on.mul(sheet.a));
+  }
   if(flags.tiled)return tint(GLOWS.has(flags.building)?forgePaint(map).paint:tiledPaint(map),detail,close.mul(.35).add(.05));
   const color = texture(map).bias(float(-.44)).rgb;
   const contrast = clamp(color.sub(texture(map).bias(float(1)).rgb), -.07, .07);
@@ -80,7 +91,9 @@ export function dressBuilding(mat) {
   mat.shadowSide = THREE.DoubleSide;
   if(mat.userData.fort)return dressFort(mat,outside);
   if(mat.userData.marble)return SETS[mat.userData.marble].dress(mat,outside);
+  if(mat.userData.scans)return dressSwapped(mat);
   if(mat.userData.tiled)return dressCivic(mat);
+  if(mat.userData.guide)return dressScanned(mat);
   const rgb = texture(mat.map).rgb, glaze = mat.userData.building==='mercpost' ? float(0) : mat.userData.cloth ?
     ceramic(rgb).mul(attribute('_sway','vec4').x.lessThan(0).select(1,0)) : ceramic(rgb); // blue cloth is not glazed tile
   const swatch=surface(mat.userData),detail=swatch.sample;
@@ -91,6 +104,19 @@ export function dressBuilding(mat) {
   const {sky,bounce}=localLight();
   mat.emissiveNode = lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(rgb).mul(shelter));
   mat.aoNode = sky.mul(shelter).mul(surfaceCavity(detail)).mul(foot.mul(.16).oneMinus());
+}
+function dressScanned(mat) {
+  const s=laid(mat.map,mat.userData),swatch=surface(mat.userData),detail=swatch.sample,cap=roofSnow(s.height,shelter);
+  const kept=ceramic(s.paint).mul(mat.userData.cloth?attribute('_sway','vec4').x.lessThan(0).select(1,0):1);
+  const carved=microNormal(s.line.min(1.15).mul(.006),1);                                  // joints and edges of the paint, pressed into the surface
+  mat.normalNode=mix(swatch.normal(close.mul(.51)),s.normal(close.mul(.85).add(.1).mul(cap.oneMinus()),carved),s.on).normalize();
+  const rough=mix(clamp(detail.a.mul(.55).add(.36).sub(kept.mul(.39)).sub(rainAmount.mul(.22)),.25,.98),s.rough,s.on);
+  mat.roughnessNode=mix(rough,.82,cap);
+  mat.metalnessNode=mix(kept.mul(.105),s.metal,s.on).mul(cap.oneMinus());
+  const rgb=mix(s.paint,s.rgb,s.on),{sky,bounce}=localLight();
+  mat.emissiveNode=lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(rgb).mul(shelter));
+  mat.aoNode=sky.mul(shelter).mul(mix(surfaceCavity(detail),s.hollow,s.on)).mul(foot.mul(.16).oneMinus());
+  mat.envNode=glossySky();
 }
 // Repeating materials are sharp by themselves; their sheet is the baked shade. Where its alpha is 0 the sheet is the paint
 // itself: the keep's banners, carvings and timber (tools/citadel/keep_dress.py).
@@ -117,6 +143,22 @@ function dressCivic(mat) {
   mat.aoNode=sky.mul(shelter).mul(foot.mul(.16).oneMinus());
   mat.envNode=glossySky(); // metal needs something to mirror
 }
+// A building of the civic layers with scans in their place (src/scan-buildings.js); the baked shade stays as it is.
+const swaps=new Map();
+function swapped(type){
+  if(!swaps.has(type))swaps.set(type,civicSurface(civicLayerAt,civicTile,{rgb:civicPaint(),rough:civicRoughness,metal:civicMetal},{outside,open:shelter,type}));
+  return swaps.get(type);
+}
+function dressSwapped(mat){
+  const s=swapped(mat.userData.building),sheet=texture(mat.map),own=sheet.a,rgb=sheet.rgb.mul(mix(vec3(1),s.rgb,own)),cap=roofSnow(s.height,shelter);
+  mat.normalNode=civicNormal(own.mul(cap.oneMinus()),s);
+  mat.roughnessNode=mix(mix(float(.82),s.rough,own),.82,cap);
+  mat.metalnessNode=s.metal.mul(own).mul(cap.oneMinus());
+  const {sky,bounce}=localLight();
+  mat.emissiveNode=lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(rgb).mul(shelter));
+  mat.aoNode=sky.mul(shelter).mul(mix(float(1),s.hollow,own)).mul(foot.mul(.16).oneMinus());
+  mat.envNode=glossySky();
+}
 export function masonryMaterial(baked=false) {
   const mat = new THREE.MeshStandardNodeMaterial({shadowSide:THREE.DoubleSide});
   const color = attribute('color','vec3'), glaze = ceramic(color);
@@ -136,5 +178,18 @@ export function masonryMaterial(baked=false) {
     mat.emissiveNode=mat.emissiveNode.add(bounced);
   }
   mat.aoNode = sky.mul(shelter).mul(surfaceCavity(ashlar));
+  return mat;
+}
+// The dynasty landmarks in scanned brick, wood and metal (src/scan-buildings.js).
+export function landmarkMaterial(plan){
+  const mat=new THREE.MeshStandardNodeMaterial({shadowSide:THREE.DoubleSide}),s=landmarkSurface(plan,{outside,open:shelter}),cap=roofSnow(s.height,shelter);
+  const {sky,bounce}=localLight(),indirect=attribute('_bounce','vec3').mul(daylight.mul(.85).add(.15)).mul(sky);
+  mat.colorNode=snowTint(s.rgb.mul(shelter.oneMinus().mul(.16).oneMinus()),cap,s.height);
+  mat.roughnessNode=mix(s.rough,.82,cap);
+  mat.metalnessNode=s.metal.mul(cap.oneMinus());
+  mat.normalNode=s.normal(close.mul(.85).add(.1).mul(cap.oneMinus()));
+  mat.emissiveNode=lamplight().add(bounce.mul(shelter)).add(indirect).mul(s.rgb);
+  mat.aoNode=sky.mul(shelter).mul(s.hollow);
+  mat.envNode=glossySky();
   return mat;
 }

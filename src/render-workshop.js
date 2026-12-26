@@ -5,6 +5,8 @@ import { fortress, fortNormal, masonryParts } from './fort-stone.js';
 import { lamplight,localLight,lanternPower } from './light-field.js';
 import { snowTint,roofSnow } from './render-snow.js';
 import { sampleFinish,paintSurface,surfaceCavity,surfaceResolution } from './render-surfaces.js';
+import { propSurface,scansOn } from './scan-buildings.js';
+import { weathered,cavity } from './scan-library.js';
 import { glossySky } from './render-reflections.js';
 import { inlayPixels,inlayId } from './surface-library.js';
 
@@ -71,8 +73,9 @@ function loadOrnament(high){
   }
   return jobs.get(n);
 }
-export function workshopMaterial({far=false,rival=false,decorated=false,outdoors=true,twoSided=false,masonry=false}={}){
-  const key=[far,rival,decorated,outdoors,twoSided,masonry].join('/');
+export function workshopMaterial({far=false,rival=false,decorated=false,outdoors=true,twoSided=false,masonry=false,scans=false}={}){
+  scans&&=scansOn;
+  const key=[far,rival,decorated,outdoors,twoSided,masonry,scans].join('/');
   if(cache.has(key))return cache.get(key);
   const m=far?new T.MeshLambertNodeMaterial():new T.MeshStandardNodeMaterial();
   m.side=twoSided?T.DoubleSide:T.FrontSide;
@@ -114,6 +117,16 @@ export function workshopMaterial({far=false,rival=false,decorated=false,outdoors
       const window=glaze.and(uv().x.greaterThan(.25)).and(uv().x.lessThan(.5)).and(uv().y.lessThan(.25));
       const lit=window.select(smoothstep(.015,.1,pattern.r).oneMinus(),0).mul(lanternPower);
       m.emissiveNode=m.emissiveNode.add(vec3(.76,.25,.046).mul(lit));
+    }
+    if(scans){ // scanned wood, cloth and iron (src/scan-buildings.js); in a porter's arms nothing gathers sand
+      const s=propSurface(slice,uv(),paint),w=outdoors?weathered(s,{...outside,open,metal:s.metal}):{...s,rgb:s.rgb,rough:s.rough};
+      const shown=w.rgb.mul(open.mul(.37).add(.63));
+      m.colorNode=mix(m.colorNode,snowTint(shown,cap,s.height),s.on);
+      m.normalNode=mix(m.normalNode,normalMap(vec3(s.xy,1),vec2(1.1)),s.on);
+      m.roughnessNode=mix(m.roughnessNode,mix(w.rough.sub(wet.mul(.2)).clamp(.2,.98),.88,cap),s.on);
+      m.metalnessNode=mix(m.metalnessNode,w.metal.mul(cap.oneMinus()),s.on);
+      m.aoNode=mix(m.aoNode,sky.mul(open).mul(cavity(s)),s.on);
+      m.emissiveNode=mix(m.emissiveNode,bounce.mul(open).add(lamplight()).mul(shown),s.on);
     }
     if(masonry){ // the bridge: its stone is that of the walls
       const cut=float(layer.lessThan(1.5)),f=fortress(outside);

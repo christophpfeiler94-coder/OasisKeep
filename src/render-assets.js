@@ -32,8 +32,10 @@ import { setCivicTranscoder, civicPreview, civicDetail } from './civic-materials
 import { setFortTranscoder, fortPreview, fortDetail, fortPattern, splitPieces } from './fort-stone.js';
 import { setMarbleTranscoder, SETS, shared } from './ark-marble.js';
 import { basinParts } from './render-basin.js';
+import { setScanTranscoder, scanPreview, scanDetail } from './scan-library.js';
+import { loadGuide, landmarkScans, civicScans } from './scan-buildings.js';
 import { loadArms, loadStores } from './arms.js';
-import { buildingColor, dressBuilding, masonryMaterial } from './building-detail.js';
+import { buildingColor, dressBuilding, masonryMaterial, landmarkMaterial } from './building-detail.js';
 import { windForce } from './light-field.js';
 import { CLOTH, swayRegions } from './cloth-regions.js';
 // Loads the Tripo-generated GLB models and prepares them for the renderer.
@@ -298,6 +300,7 @@ const props = {}; // name -> { geo, mat }
 const structures={};
 export const structure=id=>structures[id];
 const replacements=['bridge','palmlog','palmstump','bzpot','naphthapot','bzcrate','bzsack','bzlamp','bzbasket','bzrug'];
+const SCANNED_PROPS=new Set(['bzcrate','bzsack','crate','sack','flour']); // laid with scans (src/scan-buildings.js), the first of the props
 const cargo=['jar','sack','tea','dates','bread','crate','wood','wheat','stone','iron','gold','swords','spears','bows','cheese','fish','flour'];
 const inlay=new Set(['bridge','bzpot','naphthapot','bzlamp','bzrug','jar']);
 async function prepareWorkshop(loadOriginal,loadCarry){
@@ -305,8 +308,9 @@ async function prepareWorkshop(loadOriginal,loadCarry){
   try{
     const kit=await loadWorkshop('workshop');
     const items={},goods={};
-    for(const id of replacements)items[id]=workshopItem(id,kit,{decorated:inlay.has(id),masonry:id==='bridge'});
-    for(const id of cargo)goods[id]=workshopItem(id,kit,{decorated:inlay.has(id),outdoors:false});
+    scanPreview();scanDetail();
+    for(const id of replacements)items[id]=workshopItem(id,kit,{decorated:inlay.has(id),masonry:id==='bridge',scans:SCANNED_PROPS.has(id)});
+    for(const id of cargo)goods[id]=workshopItem(id,kit,{decorated:inlay.has(id),outdoors:false,scans:SCANNED_PROPS.has(id)});
     const core=workshopItem('palCore',kit),arm=workshopItem('palArm',kit);
     const lanterns=await fanoos;
     if(lanterns)items.bzlamp=lanterns.hand;
@@ -386,8 +390,8 @@ export const modelsReady = () => ready;
 const sites=new Map();
 export function loadLandmark(type) {
   if(!Object.hasOwn(LANDMARKS,type))return;
-  if(!sites.has(type))sites.set(type,stoneLayers(type,fromBase64).then(lods=>{
-    const geo=lods[0],mat=masonryMaterial(true),height=geo.boundingBox.max.y;
+  if(!sites.has(type))sites.set(type,stoneLayers(type,fromBase64).then(async lods=>{
+    const plan=await landmarkScans(type,lods),geo=lods[0],mat=plan?landmarkMaterial(plan):masonryMaterial(true),height=geo.boundingBox.max.y;
     const parts=type==='ulughbeg'?[fitTimurid()]:[];
     return models[type]={geo,lods,mat:[mat,mat],height,parts,extent:Math.max(height,LANDMARKS[type].w)};
   }).catch(e=>{console.warn('Landmark unavailable',type,e);return null;}));
@@ -505,12 +509,16 @@ async function prepare(type, gltf) {
   }
   const kit = fort ? splitPieces(geo) : null;
   const base = new THREE.MeshStandardNodeMaterial({ map: src.map || null, color: 0xffffff });
+  const guide = !tiled && !fort && !spec.marble && await loadGuide(type), scans = tiled && civicScans(type);
+  if (scans) { await scanPreview(); scanDetail(); }
   if (base.map || fort) {
     if (base.map) { base.map.colorSpace = THREE.SRGBColorSpace; base.map.anisotropy = ANISO; }
     base.userData.building = type;
     base.userData.tiled = tiled;
     base.userData.fort = fort;
     base.userData.marble = spec.marble;
+    if (scans) base.userData.scans = true;
+    if (guide) base.userData.guide = true; // a copy of a material takes only plain data along
     base.userData.cloth = !!geo.attributes._sway;
     refreshNodes(base);
   }
@@ -1273,6 +1281,7 @@ export async function finishBuildings(records,includeEngines=true){
   if(includeEngines&&Object.values(units).some(m=>m.gear?.joinery))detail.push(loadJoinery(true));
   if(props.palm?.refine)detail.push(props.palm.refine());
   if([...kinds].some(type=>models[type]?.geo?.attributes._tile))detail.push(civicDetail());
+  if([...kinds].some(type=>models[type]?.mat?.[0]?.userData.guide||models[type]?.mat?.[0]?.userData.scans))detail.push(scanDetail());
   if([...kinds].some(type=>models[type]?.geo?.attributes._stone))detail.push(fortDetail());
   for(const type of kinds)if(SPECS[type]?.marble)detail.push(SETS[SPECS[type].marble].detail());
   for(const type of kinds)for(const sp of models[type]?.parts||[]){
@@ -1298,7 +1307,7 @@ async function ktx2Loader(renderer, baseUrl) {
 }
 export async function loadModels(baseUrl = '../assets/models/', onMore = null, renderer = null, onUnits = null) {
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder); // models ship meshopt-compressed (EXT_meshopt_compression)
-  if (renderer) { try { const ktx2 = await ktx2Loader(renderer, baseUrl); loader.setKTX2Loader(ktx2); setCivicTranscoder(ktx2); setFortTranscoder(ktx2); setMarbleTranscoder(ktx2); } catch (e) { console.warn('KTX2 transcoder unavailable', e); } }
+  if (renderer) { try { const ktx2 = await ktx2Loader(renderer, baseUrl); loader.setKTX2Loader(ktx2); setCivicTranscoder(ktx2); setFortTranscoder(ktx2); setScanTranscoder(ktx2); setMarbleTranscoder(ktx2); } catch (e) { console.warn('KTX2 transcoder unavailable', e); } }
   let engineAssets;
   const equipment=loadForge();
   const unitJob = async kind => {

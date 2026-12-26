@@ -8,3 +8,4 @@ tools/citadel/out/
 tools/citadel/game/
 dist/
 .vercel/
+tools/stone/out/

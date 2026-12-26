@@ -1,0 +1,38 @@
+{
+ "white_sandstone_blocks_02/arm": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/white_sandstone_blocks_02/white_sandstone_blocks_02_arm_4k.jpg",
+  "sha256": "dc0912feb69eb237b4e643c92b290b138612b7d9019a2e09e170d94726a8e869"
+ },
+ "white_sandstone_blocks_02/diff": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/white_sandstone_blocks_02/white_sandstone_blocks_02_diff_4k.jpg",
+  "sha256": "2f0df223cc49b7743697980081dd1e458cdd7c785b103a06af538ee3865f26a0"
+ },
+ "white_sandstone_blocks_02/disp": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/white_sandstone_blocks_02/white_sandstone_blocks_02_disp_4k.jpg",
+  "sha256": "2c64216a38bd1fb6667105bf096e6038b17007349856047fd3e129b335020e69"
+ },
+ "white_sandstone_bricks_03/arm": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/white_sandstone_bricks_03/white_sandstone_bricks_03_arm_4k.jpg",
+  "sha256": "2bc57db4624c2ac694a4f5c28f681e3cc1ad56f3ee0826a56250c0aa1e6832e3"
+ },
+ "white_sandstone_bricks_03/diff": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/white_sandstone_bricks_03/white_sandstone_bricks_03_diff_4k.jpg",
+  "sha256": "9e7551eafac9bb5cb03fa5524f508d1f6c20ec9212e6bf06a19a4702a352c2c4"
+ },
+ "white_sandstone_bricks_03/disp": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/white_sandstone_bricks_03/white_sandstone_bricks_03_disp_4k.jpg",
+  "sha256": "5f4e46b0ba23f23d24df1a127775de77f1d1ad3fa78b99443a8839683f22fb46"
+ },
+ "worn_rock_natural_01/arm": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/worn_rock_natural_01/worn_rock_natural_01_arm_4k.jpg",
+  "sha256": "c20528f0a95c1dc9c771bf2224f975768ebcc0b4e95be71e5c553c462426d5e2"
+ },
+ "worn_rock_natural_01/diff": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/worn_rock_natural_01/worn_rock_natural_01_diff_4k.jpg",
+  "sha256": "d4cb7fb4b4bc3ba0165d0bb394eccb5a41e4ee63c363545c8a4044b57fff3407"
+ },
+ "worn_rock_natural_01/disp": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/worn_rock_natural_01/worn_rock_natural_01_disp_4k.jpg",
+  "sha256": "3a649f17ad1d5024b59fb3f72b7ad9d496f78db96a43b4c92966e3c95a245979"
+ }
+}
