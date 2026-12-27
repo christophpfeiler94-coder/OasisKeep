@@ -25,6 +25,18 @@ the stylesheet shows the painted icon in the same box.
 The pictures were generated with Google Nano Banana 3 for Oasis Keep, then keyed,
 cut and made seamless. No art from another game was used.
 
+## Building menu
+
+`assets/icons/architecture/` holds one 256 × 256 picture for every building, drawn by the game itself and not painted.
+`tools/render-civic.mjs` puts the building up on an empty map, lets the game's renderer draw it in full detail and daylight,
+and cuts it out with a second pass that draws only what the building brought with it: its moving parts, crops, goods and
+animals too. What is dug into the land (canal, pitch trench, killing pit) keeps a patch of it. The camera angles stand at
+the top of the tool. After a change to a model or its materials, take that picture again, on a computer with Chrome:
+
+```sh
+node tools/render-civic.mjs quarry ironmine
+```
+
 Photograph every screen, in any style and window size:
 
 ```sh

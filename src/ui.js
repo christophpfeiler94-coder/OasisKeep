@@ -2,7 +2,7 @@ import { yardPanels } from './ui-yards.js';
 import { homeModel, homeName, isHome } from './homes.js';
 import { housing } from './water.js';
 import { HOUSES, houseOf, regimentOf } from './civilizations.js';
-import { INFRASTRUCTURE, STUDIES } from '../assets/icons/civic.js';
+import { STUDIES } from '../assets/icons/civic.js';
 import { createMap } from './ui-map.js';
 import { tileColor } from './atlas.js';
 import { rulesEditor } from './ui-mods.js';
@@ -85,7 +85,8 @@ export function createUI(app) {
   const S = () => app.state;
   // Every icon is available on the first frame. Do not resize or read
   // back the player's drawing buffer to make thumbnails during a battle.
-  const thumbs = {buildings:{...ICONS,...INFRASTRUCTURE,trebuchet:UNIT_ART.trebuchet},units:UNIT_ART};
+  const thumbs = {buildings:{...ICONS,trebuchet:UNIT_ART.trebuchet},units:UNIT_ART};
+  for (const src of Object.values(ICONS)) new Image().src = src; // fetched now, so that no tab of the menu opens empty
   const thumb = (kind, id) => { const url=thumbs[kind][id]; return url ? `<img alt="" src="${url}">` : ''; };
 
   // ---------- toasts / feed / banner ----------
