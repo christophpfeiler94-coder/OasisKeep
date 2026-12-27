@@ -74,6 +74,7 @@ import { createShore } from './render-shore.js';
 import { plantings } from './planting.js';
 import { gpuMeter, distribution } from './frame-metrics.js';
 import { createTerrain } from './render-terrain.js';
+import { VEINS } from './iron-vein.js';
 import { createDunes } from './render-dunes.js';
 import { world } from './dunes.js';
 import { weatherFx, particleMode } from './fxprefs.js';
@@ -515,9 +516,11 @@ export function createRenderer(canvas,forceWebGL=false) {
         }
       } else if (t[i] === TERRAIN.ROCK && !occ[i] && !covered.has(i)) { // no outcrop prop under a quarry / iron mine
         if (flora && flora.rock) {
-          if (flora.orenode && state.map.ore && state.map.ore[i]) { // iron ore deposit: where iron mines go
-            const s = 0.84 + h3 * 0.36, I = flora.orenode; // veins breaking the surface, sunk into the bed of rock round them
-            I.put(I.next(), x + 0.5 + (h2 - 0.5) * 0.4, -0.04 - 0.05 * h1, y + 0.5 + (h1 - 0.5) * 0.4, h1 * 6.283, s, s * (0.62 + h2 * 0.36), s);
+          const I = state.map.ore?.[i] ? flora['vein' + (x + 2 * y) % 3] || flora.orenode : null;
+          if (I) { // an iron vein, where iron mines go (veins.js, iron-vein.js): its rocks lie along one strike, highest in the middle
+            const ore = state.map.ore, deep = (ore[i - 1] && ore[i + 1] ? .5 : 0) + (ore[i - MAP_W] && ore[i + MAP_W] ? .5 : 0), s = 0.98 + h3 * 0.2 + deep * 0.2;
+            const yaw = Math.sin(x * .11 + y * .07) * 2 + (h1 < .5 ? 0 : Math.PI) + (h2 - .5) * 1.1;
+            I.put(I.next(), x + 0.5 + (h2 - 0.5) * 0.24, -0.02 - 0.04 * h1, y + 0.5 + (h1 - 0.5) * 0.24, yaw, s, s * (0.9 + h2 * 0.25 + deep * 0.35), s);
           }
         } else {
           const s = 0.9 + h1 * 0.7;
@@ -660,7 +663,8 @@ export function createRenderer(canvas,forceWebGL=false) {
         if(pr.grove){flora[n]=new GroveBatch(scene,Inst,pr);if(pr.small)flora[n].tint=[2.0,1.3,1.75];} // desert scrub is grey-olive, not garden green
         else flora[n]=new ChunkInst(scene,pr.geo,pr.mat,caps[n]||400,{cast:!flat[n],receive:true});
       }
-      const ore = getProp('orenode'); if (ore) flora.orenode = new ChunkInst(scene, ore.geo, ore.mat, 256, { cast: true, receive: true }); // iron ore deposits (state.map.ore)
+      const ore = getProp('orenode'); if (ore) flora.orenode = new ChunkInst(scene, ore.geo, ore.mat, 256, { cast: true, receive: true }); // iron veins (state.map.ore)
+      for (const n of VEINS) { const pr = getProp(n); if (pr) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, 128, { cast: true, receive: true }); }
       for (const n of ['arch', 'deadpalm']) { // Meshy nature props (see render-assets NATURE_SIZES)
         const pr = getProp(n); if (pr && !declined('props', n)) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, n === 'arch' ? 32 : 400, { cast: n !== 'scrubpatch', receive: n === 'arch' });
       }

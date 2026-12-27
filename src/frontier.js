@@ -3,6 +3,7 @@
 import { sin, cos, hypot } from './dmath.js';
 import { MAP_W as W, MAP_H as H, TERRAIN } from './defs.js';
 import { blankChart, ORE, moveKeep, survey } from './cartography.js';
+import { partVeins } from './veins.js';
 
 const {SAND,FERTILE,WATER,ROCK,PALM}=TERRAIN;
 export const REGIONS=['River bend','Mountain lake','High valleys','Seven springs'];
@@ -16,7 +17,8 @@ function noise(x,y,n){
   const u=Math.floor(x),v=Math.floor(y),a=smooth(x-u),b=smooth(y-v);
   return mix(mix(hash(u,v,n),hash(u+1,v,n),a),mix(hash(u,v+1,n),hash(u+1,v+1,n),a),b)-.5;
 }
-export function frontier(seed,count=2,region=-1) {
+// veins: iron in outcrops of its own; false only for recordings from before.
+export function frontier(seed,count=2,region=-1,veins=true) {
   seed=seed>>>0;
   let counter=1;
   const sample=()=>hash(counter++,2473,seed);
@@ -114,5 +116,20 @@ export function frontier(seed,count=2,region=-1) {
       }
     }
   }
+  if(veins)unearth(d);
   return d;
+}
+// The seams found above lie in the faces of the rock. Each goes to a place of its own on the open ground before it.
+function unearth(d){
+  const {tiles,rise}=d,ore=new Uint8Array(W*H),seams=[],seen=new Uint8Array(W*H);
+  for(let i=0;i<W*H;i++)if(tiles[i]===ORE&&!seen[i]){
+    const seam=[i];seen[i]=1;
+    for(let k=0;k<seam.length;k++)for(const j of [seam[k]+1,seam[k]-1,seam[k]+W,seam[k]-W])if(tiles[j]===ORE&&!seen[j]){seen[j]=1;seam.push(j);}
+    seams.push(seam);
+  }
+  for(const seam of seams)for(const i of seam)tiles[i]=ROCK;
+  // The seams beside the keeps first: nobody else may take their ground.
+  const near=s=>Math.min(...d.slots.map(([x,y])=>hypot(s[0]%W-x,Math.floor(s[0]/W)-y)));
+  partVeins({terrain:tiles,ore,seams:seams.map(s=>[near(s),s]).sort((a,b)=>a[0]-b[0]||a[1][0]-b[1][0]).map(s=>s[1]),slots:d.slots});
+  for(let i=0;i<W*H;i++)if(ore[i]){tiles[i]=ORE;rise[i]=0;}
 }

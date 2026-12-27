@@ -102,6 +102,7 @@ export function tileOk(state, def, tx, ty) {
   if (state.map.occ[i] || (t === TERRAIN.WATER && def.needs !== 'shore')) return false;
   if (def.needs === 'onOre') return t === TERRAIN.ROCK && !!(state.map.ore && state.map.ore[i]);
   if ((t === TERRAIN.ROCK) !== (def.needs === 'onRock')) return false;
+  if (def.needs === 'onRock' && state.roster >= 10 && state.map.ore?.[i]) return false;
   if (def.needs === 'fertile' && t !== TERRAIN.FERTILE) return false;
   return true;
 }
@@ -142,7 +143,7 @@ export function requirementText(def) {
   if (def.needs === 'canal') out.push('Drag it out from an oasis or river; slaves from the mercenary post dig it. Once dug, nobody walks across it');
   if (def.needs === 'onCanal') out.push('Lay it over one of your canals so your people can cross');
   if (def.needs === 'onRock') out.push('Must be built on a stone outcrop');
-  if (def.needs === 'onOre') out.push('Must be built on an iron ore deposit (the dark, rust-veined rocks inside a rock field)');
+  if (def.needs === 'onOre') out.push('Must be built on an iron ore deposit (the dark, rust-red rocks that stand apart from the pale stone)');
   if (def.needs === 'nearRock') out.push('Must touch a rock outcrop');
   if (def.needs === 'nearWater') out.push('Must touch water');
   if (def.needs === 'shore') out.push('Front (jetty) over the water, back on land');

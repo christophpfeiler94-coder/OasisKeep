@@ -83,7 +83,7 @@ export function createGame(seed = 1234, opts = {}) {
     eco: {}, mil: {}, // private scratch space for economy.js / military.js
   };
   if(M.d)installChart(M.d,state.map);
-  else genMapInto(state, state.mapId, n);
+  else genMapInto(state, state.mapId, n, opts.veins !== false);
   if (opts.dunes !== false) settleDunes(state); // off only for recordings from before the dunes had rules (replay.js)
   for (const L of state.lords) state.keepId[L.owner] = placeBuilding(state, 'keep', L.x, L.y, L.owner, { free: true }).id;
   if (opts.humans) { state.humans = opts.humans.slice(); state.me = opts.me; state.quiet = false; state.fires = []; state.purse = {}; for (const o of state.humans) if (o !== PLAYER) state.purse[o] = { res: { ...state.res }, pop: { ...state.pop }, eco: {}, joy: 0, month: 0 }; }
@@ -200,6 +200,7 @@ export function canPlace(state, type, x, y, owner = PLAYER) {
     if (def.needs === 'onRock' || def.needs === 'onOre') {
       if (t !== TERRAIN.ROCK) return { ok: false, reason: def.needs === 'onOre' ? 'Must stand on an iron ore deposit' : 'Must stand on stone' };
       if (def.needs === 'onOre' && !(state.map.ore && state.map.ore[i])) return { ok: false, reason: 'Must stand on an iron ore deposit' };
+      if (def.needs === 'onRock' && state.roster >= 10 && state.map.ore?.[i]) return { ok: false, reason: 'This is iron ore: an Iron Mine goes here' };
     }
     else if (t === TERRAIN.ROCK) return { ok: false, reason: 'Cannot build on rock' };
     else if (duneBody(state.map, i)) return { ok: false, reason: 'Cannot build on a dune' };

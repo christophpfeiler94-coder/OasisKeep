@@ -13,6 +13,7 @@ import { loadRoad } from './render-road.js';
 import { loadWorkshop } from './workshop.js';
 import { workshopItem,loadInlay } from './render-workshop.js';
 import { simplifyIndex } from './lod-index.js';
+import { ironVeins } from './iron-vein.js';
 import { loadGrove } from './render-grove.js';
 import { createObservatory, fitObservatory, fitTimurid } from './observatory.js';
 import { troughPart } from './render-fountain.js';
@@ -58,7 +59,7 @@ import { NATURE_MESHES } from '../assets/models/nature.js';
 import { SLAVE, TORCH_SLAVE } from '../assets/models/slave.js';
 
 // Tripo goods (assets/models/goods.js): decimated meshes with the texture baked into sRGB vertex colours.
-// wood = stacked logs, ore = iron ore node (the iron deposits on the map, see maps.js placeOre), hay = rope-tied bale (wheat).
+// wood = stacked logs, ore = iron ore node (stands in for the iron veins of iron-vein.js if they fail to load), hay = rope-tied bale (wheat).
 function goodsGeo(name, table = GOODS_MESHES) {
   const w = table && table[name]; if (!w) return null;
   const dec = (s, T) => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new T(u.buffer); };
@@ -293,7 +294,6 @@ export const getUnitModel = (kind) => (ready ? units[kind] || null : null);
 // The living orchard comes from Blender, with hand-built distance meshes.
 // The remaining props here use the original game's GLB loading path.
 const PROP_SPECS = {
-  ironore:     { file: 'ironore',     width: 1.4 },  // iron ore deposit: rust-red hematite outcrop (ChatGPT concept -> Tripo H3.1)
   rock:        { file: 'rock',        width: 1.15 }, // the quarry stone (kept as it was)
   deadtree:    { file: 'fdeadtree',   height: 1.5 },  // Dead Tree (Megascans)
   skeleton:    { file: 'fskull',      width: 0.32 },  // bleached cow skull, half in the sand (Megascans)
@@ -1373,7 +1373,8 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
     .concat([...FIRST_UNITS].map(unitJob))
     .concat(loadPlants(baseUrl),loadSurfaces(),loadRoad(),loadJoinery())
     .concat(prepareWorkshop(propJob,carryJob),loadInlay())
-    .concat(Object.keys(PROP_SPECS).filter(n=>!replacements.includes(n)).map(propJob));
+    .concat(Object.keys(PROP_SPECS).filter(n=>!replacements.includes(n)).map(propJob))
+    .concat(parseModule(loader,baseUrl+'ironvein.js',g=>Object.assign(props,ironVeins(g,toFloat,ANISO)),'ironvein'));
   const unitsIn = () => { // the second wave: every other unit, and what is put together from them
     try { makeRiders(); } catch (e) { console.warn('riders', e); }
     if (!units.halberdier && units.swordsman) units.halberdier = units.swordsman; // model missing: a swordsman stands in
@@ -1402,9 +1403,8 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
     if (onUnits) { try { onUnits(); } catch (e) { console.warn('onUnits', e); } }
   };
   return Promise.all(jobs).then(async () => {
-    const ore = props.ironore ? null : goodsSized('ore', 1.0);
-    if (props.ironore) props.orenode = props.ironore;
-    else if (ore) props.orenode = { geo: ore, mat: new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(1.12, 1.1, 1.06) }) };
+    const ore = props.vein0 ? null : goodsSized('ore', 1.0);
+    if (ore) props.orenode = { geo: ore, mat: new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(1.12, 1.1, 1.06) }) };
     // Meshy nature props (assets/models/nature.js), sized in tiles by their widest side
     for (const [n, size] of Object.entries(NATURE_SIZES)) {
       const g = goodsSized(n, size, NATURE_MESHES);
