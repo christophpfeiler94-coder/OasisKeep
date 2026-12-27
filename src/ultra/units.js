@@ -10,6 +10,8 @@ import { localLight, lamplight, daylight } from '../light-field.js';
 import { rainAmount, outside, microNormal } from '../building-detail.js';
 import { glossySky } from '../render-reflections.js';
 import { living, weightSheet, restSheet, cornerOf } from './motion.js';
+import { fetchAgain } from '../fetch-again.js';
+import { standIn } from './pace.js';
 
 export const UNIT_KINDS=new Set(['peasant','engineer','archer','crossbowman','spearman','swordsman','dervish','hakim','halberdier','immortal',
   'drummer','prospector','horsearcher','camelknight','warelephant','nanny','billy','boy','girl','dromedary','packcamel']);
@@ -100,7 +102,7 @@ export function ultraUnits({scene,Inst,model,loadTexture,poses}){
   // A sheet of four bytes a corner, with room for the longest pose. Without one the kind is drawn standing, as in High.
   const corners=async(kind,name)=>{
     try{
-      const r=await fetch(file(kind.replace('@','-')+name));if(!r.ok)return null;
+      const r=await fetchAgain(file(kind.replace('@','-')+name));if(!r.ok)return null;
       return weightSheet(new Uint8Array(await r.arrayBuffer()),Math.max(...Object.values(model(kind).frames).map(g=>g.attributes.position.count)));
     }catch{return null;}
   };
@@ -130,6 +132,7 @@ export function ultraUnits({scene,Inst,model,loadTexture,poses}){
       const um=model(kind);if(!um?.mat)return null;
       skins.set(kind,set={um,mat:um.mat.map(m=>(PAINTED.has(kind)?cornerSurface:unitSurface)(m,...pair)),near:new Map(),far:new Map()});
       const sheet=kind===from&&sheets.get(kind);if(sheet){const node=living(kind,sheet);for(const m of set.mat)m.positionNode=node;}
+      set.mat.forEach((m,i)=>standIn(m,um.mat[i],!m.positionNode));
     }
     const store=far?set.far:set.near,geom=(far?set.um.lo:set.um.frames)?.[frame];if(!geom)return null;
     let two=store.get(frame);if(!two)store.set(frame,two=[null,null]);

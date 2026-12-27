@@ -4,6 +4,7 @@
 import * as T from 'three';
 import { decodeGrove, GROVE, isBush } from '../grove.js';
 import { FROND, SPRIG, FEATHER, rng } from './flora-leaf.js';
+import { fetchAgain } from '../fetch-again.js';
 
 const {sin,cos,PI,min,max,hypot}=Math,TAU=PI*2;
 export const PART={wood:0,boot:1,leaf:2,card:3,fruit:4,spray:5,single:6,dry:7,stem:8};
@@ -170,7 +171,7 @@ export function plantGeometry(m){
   g.computeBoundingBox();g.computeBoundingSphere();g.boundingSphere.radius+=.16;return g;
 }
 export async function loadParts(){
-  const res=await fetch(new URL('../../assets/models/grove.bin',import.meta.url));if(!res.ok)throw Error('Missing grove mesh');
+  const res=await fetchAgain(new URL('../../assets/models/grove.bin',import.meta.url));if(!res.ok)throw Error('Missing grove mesh');
   return decodeGrove(await res.arrayBuffer());
 }
 export { GROVE, isBush };

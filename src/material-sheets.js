@@ -1,5 +1,6 @@
 // Colour panels are RGBA. A linear data panel is four side-by-side
 // greyscale images, preserving all four channels through WebP and canvas.
+import { fetchAgain } from './fetch-again.js';
 export function unpackRelief(rgba,n,bytes,offset=0){
   if(rgba.length!==16*n*n||bytes.length<offset+4*n*n)throw Error('Incorrect surface strip');
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
@@ -32,7 +33,7 @@ export function readSheet(image,canvas,{n,count,columns,planar}){
 // A worker handles the large WebP decode and pixel rearrangement, then
 // transfers ownership of the GPU input buffer without copying it.
 export async function materialSheet(url,n,count,columns,planar=true){
-  const response=await fetch(url);
+  const response=await fetchAgain(url);
   if(!response.ok)throw Error('Missing material sheet '+url.pathname);
   const blob=await response.blob(),layout={n,count,columns,planar};
   if(n>=512&&typeof Worker!=='undefined'&&typeof OffscreenCanvas!=='undefined'){

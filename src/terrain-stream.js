@@ -3,6 +3,7 @@ import { texture, int } from 'three/tsl';
 import { MAP_W, MAP_H } from './defs.js';
 import { textureBudget, textureRequests, TERRAIN_LAYERS } from './render-quality.js';
 import { heightLayer } from './height-layer.js';
+import { loadAgain } from './fetch-again.js';
 
 const fallback={sand:[204,160,107],grass:[95,101,31],rock:[168,122,80],mud:[126,92,62],
   water:[156,139,112],road:[189,142,90],wadi:[184,135,88],farm:[119,77,43]};
@@ -60,7 +61,7 @@ export function createMaterials() {
   }
   async function loadSmall(name) {
     try {
-      return albedo(await loader.loadAsync(filepath(name,'-small')));
+      return albedo(await loadAgain(loader,filepath(name,'-small')));
     } catch {
       // If the host serves JS modules only, the original embedded colour
       // layers are still playable. Never use a prelit caustic image as rock.
@@ -87,7 +88,7 @@ export function createMaterials() {
         heightLayer(readSurface(tx.image,canvas),SIDE,maps,tail,4);
       }
       try{
-        const tmp=await loader.loadAsync(filepath(name,'-surface'));
+        const tmp=await loadAgain(loader,filepath(name,'-surface'));
         maps.set(readSurface(tmp.image,canvas),start);tmp.dispose();
       }catch{
         const end=start+SIDE*SIDE*4;
@@ -107,7 +108,7 @@ export function createMaterials() {
   function request(name) {
     if(full.has(name) || misses.has(name))return;
     if(pending.has(name))return pending.get(name);
-    const task=loader.loadAsync(filepath(name,'')).then(tx=>{
+    const task=loadAgain(loader,filepath(name,'')).then(tx=>{
       if(!wanted.includes(name)){tx.dispose();return;}
       textures[name].value=albedo(tx);full.set(name,tx);
     }).catch(()=>{misses.add(name);}).finally(()=>pending.delete(name));

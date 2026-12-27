@@ -103,6 +103,8 @@ export function groundCover({scene,terrain},level='high'){
   const chance=fract(spot.z.add(key.mul(3.7))),kind=fract(spot.w.add(key.mul(5.3)));
   const patch=terrain.noise(at.mul(.041)).level(0),fluff=patch.r.mul(.6).add(patch.g.mul(.4));
 
+  // Blades and pebbles are smaller than anything the light field knows. It is read at their corners and not in every pixel.
+  const placeLight=()=>{const {sky,bounce}=localLight(),v=varying(vec4(bounce,sky),'vPlace');return {sky:v.w,bounce:v.xyz,lamp:varying(lamplight(),'vLamp')};};
   function grassMaterial(){
     const mat=new T.MeshStandardNodeMaterial({side:T.DoubleSide,metalness:0});
     const green=here.r.mul(smoothstep(.12,.52,fluff.add(here.a.mul(.32))).mul(.7).add(.3)),dry=here.g.mul(smoothstep(.42,.72,fluff)).mul(.5);
@@ -127,9 +129,9 @@ export function groundCover({scene,terrain},level='high'){
     mat.roughnessNode=float(.62).sub(rainAmount.mul(.22));
     const up=cameraViewMatrix.mul(vec4(0,1,0,0)).xyz;
     mat.normalNode=normalize(normalView.add(up.mul(2.2)));
-    const {sky,bounce}=localLight();
+    const {sky,bounce,lamp}=placeLight();
     mat.aoNode=sky.mul(tone.y.mul(.4).add(.6));
-    mat.emissiveNode=backlight(tone.y,true).add(bounce.mul(colour)).add(lamplight().mul(colour.add(.02)));
+    mat.emissiveNode=backlight(tone.y,true).add(bounce.mul(colour)).add(lamp.mul(colour.add(.02)));
     return mat;
   }
   function stoneMaterial(){
@@ -146,9 +148,9 @@ export function groundCover({scene,terrain},level='high'){
     mat.colorNode=vec4(mix(colour,vec3(.7,.7,.72),settledSnow.mul(tone.y).mul(.8)).mul(rainAmount.mul(.3).oneMinus()),1);
     mat.normalNode=normalize(cameraViewMatrix.mul(vec4(world.add(grain.gba.sub(.5).mul(.5)),0)).xyz);
     mat.roughnessNode=float(.9).sub(rainAmount.mul(.45));
-    const {sky,bounce}=localLight();
+    const {sky,bounce,lamp}=placeLight();
     mat.aoNode=sky.mul(smoothstep(0,.4,tone.y).mul(.5).add(.5));
-    mat.emissiveNode=bounce.mul(colour).add(lamplight().mul(.4));
+    mat.emissiveNode=bounce.mul(colour).add(lamp.mul(.4));
     return mat;
   }
   // Three densities of each: at the feet, across the street, from the air.

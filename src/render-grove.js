@@ -6,6 +6,7 @@ import { pushBlades, backlight, bladeNormal, sealEdges } from './foliage.js';
 import { localLight, lamplight, windForce } from './light-field.js';
 import { rainAmount } from './building-detail.js';
 import { roofSnow, snowTint } from './render-snow.js';
+import { fetchAgain, loadAgain } from './fetch-again.js';
 
 function geometry({pos,uv,tint,rig,index}){
   const g=new T.BufferGeometry();
@@ -23,7 +24,7 @@ function geometry({pos,uv,tint,rig,index}){
 
 async function sheet(channel,preview){
   const url=new URL('../assets/materials/grove'+channel+(preview?'-small':'')+'.webp',import.meta.url);
-  const t=await new T.TextureLoader().loadAsync(url.href);
+  const t=await loadAgain(new T.TextureLoader(),url.href);
   if(!channel)t.colorSpace=T.SRGBColorSpace;
   t.anisotropy=16;
   t.minFilter=T.LinearMipmapLinearFilter;
@@ -133,7 +134,7 @@ function material(tick,paint,surface,small,far,crop=false){
 }
 
 export async function loadGrove(tick){
-  const mesh=fetch(new URL('../assets/models/grove.bin',import.meta.url)).then(async response=>{
+  const mesh=fetchAgain(new URL('../assets/models/grove.bin',import.meta.url)).then(async response=>{
     if(!response.ok)throw Error('Missing grove mesh');
     return decodeGrove(await response.arrayBuffer());
   });

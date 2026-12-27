@@ -1,6 +1,7 @@
 // Decoder shared by the diagnostic tools and the shipping loader.
 // One indexed draw per object, with a finish ID and baked visibility.
 import * as T from 'three';
+import { fetchAgain } from './fetch-again.js';
 const srgb=Float32Array.from({length:256},(_,i)=>new T.Color().setRGB(i/255,0,0,T.SRGBColorSpace).r);
 export async function readWorkshop(bytes){
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -44,7 +45,7 @@ export async function readWorkshop(bytes){
   return items;
 }
 export async function loadWorkshop(id){
-  const r=await fetch(new URL('../assets/models/'+id+'.bin',import.meta.url));
+  const r=await fetchAgain(new URL('../assets/models/'+id+'.bin',import.meta.url));
   if(!r.ok)throw Error('Missing model set '+id);
   return readWorkshop(await r.arrayBuffer());
 }

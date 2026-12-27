@@ -3,6 +3,7 @@ import { texture, attribute, uniformArray, int, float, vec2, vec3, mix, smoothst
 import { scanned, scannedBy, scannedRound, either, scanTone, scanId, weathered, cavity, scanPreview, scanDetail } from './scan-library.js';
 import { civicNames } from './civic-names.js';
 import { finishes } from './surface-library.js';
+import { loadAgain } from './fetch-again.js';
 
 // Buildings that came with one painted sheet each. A guide sheet (tools/scans/guide.py) says which scanned material every spot is made
 // of; the paint stays where it is ornament, and elsewhere lends the scan its joints, edges and carved lines, not its colour.
@@ -23,7 +24,7 @@ export const civicScans=type=>scansOn&&TILED.has(type);
 export async function loadGuide(type){
   if(!scansOn||!Object.hasOwn(SCANNED,type)||civicScans(type))return false;
   try{
-    const [t]=await Promise.all([new T.TextureLoader().loadAsync(new URL('../assets/materials/guide-'+type+'.png',import.meta.url).href),scanPreview()]);
+    const [t]=await Promise.all([loadAgain(new T.TextureLoader(),new URL('../assets/materials/guide-'+type+'.png',import.meta.url).href),scanPreview()]);
     t.flipY=false;t.colorSpace=T.NoColorSpace;t.minFilter=t.magFilter=T.NearestFilter;t.generateMipmaps=false;t.needsUpdate=true;
     guides.set(type,t);scanDetail();
     return true;

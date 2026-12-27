@@ -6,6 +6,7 @@ import { readPack, joinLayers, civicPaint, civicNormal, civicRoughness, civicMet
 import { roofSnow, snowTint } from './render-snow.js';
 import { lamplight, localLight, cloudField, lanternPower, flameTime } from './light-field.js';
 import { glossySky } from './render-reflections.js';
+import { fetchAgain } from './fetch-again.js';
 
 // The upper levels of the keep are built of the roads' own stone. Each has a set of sheets, SETS below: `ark` and `honey`; the monuments have `timurid`.
 // The Ark Citadel, the keep's third level, is built of the marble of the finest royal road (RESEARCH.roads level II): the same
@@ -48,7 +49,7 @@ async function small(){
 }
 async function large(){
   const colour=async()=>{
-    const response=await fetch(at('colour.bin'));
+    const response=await fetchAgain(at('colour.bin'));
     if(!response.ok)throw Error('Missing marble');
     const pack=readPack(await response.arrayBuffer());
     if(pack.layers!==LAYERS.length)throw Error('Unexpected number of marble sheets');

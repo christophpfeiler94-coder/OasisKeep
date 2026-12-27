@@ -46,6 +46,17 @@ export function ultraBlocked({webgpu,software=false,textureSize=0,memory=8,mobil
 export function ultraQuality(o=ultraOptions()){
   const plants={medium:1.05,high:1.22,ultra:1.6}[o.vegetation];
   return {resolution:o.scale,shadows:'on',shadowSize:4096,ao:{off:'Off',medium:'Auto',high:'High',ultra:'Cinematic'}[o.ao],grade:true,
-    lod:plants,mirror:1024,reflectTo:30,particles:1,description:FIDELITY_TEXT.ultra};
+    lod:plants,mirror:768,reflectTo:30,particles:1,description:FIDELITY_TEXT.ultra};
 }
-export const ultraCascades=o=>({medium:[2048,2048],high:[4096,2048],ultra:[4096,4096,2048]})[o.shadows];
+export const ultraCascades=o=>({medium:[2048,2048],high:[3072,2048],ultra:[4096,4096,2048]})[o.shadows];
+// The pixel ratio Ultra begins with on a dense screen, before the first frames are measured.
+export const ultraStart=(width,height,least=0)=>Math.max(least,Math.sqrt(2.1e6/Math.max(1,width*height)));
+// The fewest pixels Ultra may fall back to while frames come late. Lower than High's: at the lake .8 of the pixel ratio saves about 4 of 20 ms.
+export const ultraFloor=density=>density>1?.8:.75;
+// Milliseconds the graphics card worked on a frame. Cards that draw in tiles (Apple's) run the passes of a frame at once, and each pass
+// reports nearly the whole frame: the sum is then many times longer than the frame lasted, and the longest pass is the truth.
+export function cardTime(sum,passes,frame){
+  if(!(sum>frame*1.3)||!passes)return sum;
+  let most=0;for(const ms of passes)if(ms>most)most=ms;
+  return most||sum;
+}

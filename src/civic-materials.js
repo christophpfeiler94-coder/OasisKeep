@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { attribute, texture, int, dFdx, dFdy, cross, dot, normalize, select, float, normalView, positionView, max, mix, smoothstep, vec3 } from 'three/tsl';
 import { materialSheet } from './material-sheets.js';
+import { fetchAgain } from './fetch-again.js';
 
 // The great buildings (cathedral, university, barracks, tannery, armoury) share one set of repeating materials instead of a
 // painted sheet each: stone, tile, timber and pictures are the layers of a texture array, so a wall is as sharp on a 6x6
@@ -52,7 +53,7 @@ export function joinLayers(list){
 let transcoder=null,first,full,retry=0;
 export function setCivicTranscoder(loader){transcoder=loader;}
 async function detail(node,name,srgb,count){
-  const response=await fetch(at(name));
+  const response=await fetchAgain(at(name));
   if(!response.ok)throw Error('Missing '+name);
   const pack=readPack(await response.arrayBuffer());
   if(pack.layers!==count)throw Error('Unexpected number of materials');
