@@ -822,6 +822,15 @@ bricks; `tools/kurgan/README.md` tells the rest. `src/ark-marble.js` draws both 
 road, there on the slant. A town downloads the travertine (2.4 MB) and the model (3 MB) only when a keep reaches the second level;
 until they are there the first keep stays. The model writes its own normals, which round off bevels and curves.
 
+## The Stone Mason's buildings
+
+The Armoury, the Barracks, the University and the Observatory have a model of their own for each level. The first keeps the town's stone,
+the second is laid in the travertine of the keep's second level, the third in the marble of the Ark Citadel (`SETS` in
+`src/ark-marble.js`; nothing was added to either). `tools/stonemason/dress.py` runs a building's own script with the citadel's pieces in
+place of the plain ones, and `tools/stonemason/README.md` tells the rest. `stoneModel` in `src/dimensions.js` picks the model by the
+building's level; until it is there the building keeps the look of its first level. A town downloads a model (1.2 to 2.3 MB) only when a
+building reaches that level.
+
 ## The Kalyan Minaret and Shah-i-Zinda
 
 Built in code (`tools/timurid/`) in place of the generated models: 51,000 and 64,000 triangles close up with their own normals, one shared set

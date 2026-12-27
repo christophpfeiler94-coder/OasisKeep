@@ -66,7 +66,7 @@ import {
   BUILDING_H, TOWER_TOP, WALL_TINT, TEAM,
 } from './render-models.js';
 import { YARDS, RISE, shareOf, layOut } from './stores.js';
-import { keepModel } from './dimensions.js';
+import { STONEWORK, keepModel } from './dimensions.js';
 import { yardKey, yardBeds } from './yard-model.js';
 import { createPitch } from './pitch-pool.js';
 import { reloadOf } from './warfare.js';
@@ -599,7 +599,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   // Tripo models (loaded async). Until they arrive (or if they fail) the gray-box shapes are used.
   let mWalls = null, towerTop = TOWER_TOP, watchTop = 3.1, bastionTop = 1.5, keepTop = 1.6, arkTop = 2.2, arkH = 0, arkPosts = null, arkFlag = null; // watchtower: balcony floor; bastion: roof deck (both set from the model)
   const buildingModelsIn = () => { // heights and roof platforms of whichever building models have arrived
-    for (const t of [...Object.keys(BUILDINGS), 'hovel2', 'hovel3']) { const m = getModel(t); if (m) BUILDING_H[t] = m.height; }
+    for (const t of [...Object.keys(BUILDINGS), 'hovel2', 'hovel3', ...[...STONEWORK].flatMap(t => [t + 2, t + 3])]) { const m = getModel(t); if (m) BUILDING_H[t] = m.height; }
     const tw = getModel('tower'); if (tw) towerTop = tw.platform;
     const wt = getModel('watchtower'); if (wt) watchTop = wt.platform;
     const bs = getModel('bastion'); if (bs) bastionTop = bs.platform;
@@ -975,9 +975,9 @@ export function createRenderer(canvas,forceWebGL=false) {
         wantModel(requested,1+x*x+y*y);
         if(requested==='arkkeep')wantUnit('immortal');
         if(requested==='excavator')wantUnit('prospector');
-        if(requested==='barracks'&&b.owner===PLAYER){wantUnit('drummer');wantUnit('crossbowman');}
+        if(b.type==='barracks'&&b.owner===PLAYER){wantUnit('drummer');wantUnit('crossbowman');}
       }
-      const mk = getModel(requested)?requested:b.type==='keep'?'keep':isHome(b)?standIn(b,requested):requested;
+      const mk = getModel(requested)?requested:b.type==='keep'?'keep':isHome(b)?standIn(b,requested):getModel(b.type)?b.type:requested;
       const old = bRecs.get(b.id);
       const damage = RAMPART(b) ? breachStage(b) : 0;
       if (old && old.damage !== damage) {
