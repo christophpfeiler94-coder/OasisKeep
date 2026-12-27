@@ -418,10 +418,18 @@ export function createTerrain(scene) {
     }).catch((e) => console.warn('diorama failed', e));
   }
 
+  // How far each tile is from the map's old roads and dry river beds. They never move, so it is measured once a map.
+  let lanes=null;
+  function lanesOf(M){
+    if(lanes?.map===M)return lanes;
+    const roads=M.roads||[],wadis=M.wadis||[],near=list=>Float64Array.from({length:MAP_W*MAP_H},(_,i)=>{
+      let d=99;for(const r of list)d=Math.min(d,bezierDist(i%MAP_W+.5,(i/MAP_W|0)+.5,...r));return d;});
+    return lanes={map:M,roads,wadis,road:near(roads),wadi:near(wadis)};
+  }
   function paint(state) {
     const t = state.map.terrain, a = splatA, b = splatB;
     const at = (x, y) => (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H ? TERRAIN.SAND : t[y * MAP_W + x]);
-    const M = mapDef(state.mapId), roads = M.roads || [], wadis = M.wadis || [];
+    const {roads,wadis,road,wadi} = lanesOf(mapDef(state.mapId));
     for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
       const i = (y * MAP_W + x) * 4, k = at(x, y);
       let nearWater = false, nearFertile = false;
@@ -434,11 +442,8 @@ export function createTerrain(scene) {
       a[i + 2] = k !== TERRAIN.WATER && nearWater ? 30 : 0; // a hint for the texture streaming; the silt follows the land cover
       a[i + 3] = k === TERRAIN.WATER ? 255 : 0;
       const open = k === TERRAIN.SAND || k === TERRAIN.FERTILE;
-      let rdd = 99, wdd = 99;
-      if (open) for (const r of roads) rdd = Math.min(rdd, bezierDist(x + 0.5, y + 0.5, ...r));
-      if (k === TERRAIN.SAND) for (const w of wadis) wdd = Math.min(wdd, bezierDist(x + 0.5, y + 0.5, ...w));
-      const rd = open ? 1 - THREE.MathUtils.smoothstep(rdd, 0.5, 1.5) : 0;
-      const wd = k === TERRAIN.SAND ? 1 - THREE.MathUtils.smoothstep(wdd, 0.8, 2.2) : 0;
+      const rd = open ? 1 - THREE.MathUtils.smoothstep(road[y * MAP_W + x], 0.5, 1.5) : 0;
+      const wd = k === TERRAIN.SAND ? 1 - THREE.MathUtils.smoothstep(wadi[y * MAP_W + x], 0.8, 2.2) : 0;
       b[i] = rd * 255; b[i + 1] = wd * 255; b[i + 2] = 0; b[i + 3] = 255;
     }
     baseA = new Uint8Array(a); // the canals are painted over a copy of this (paintCanals)
