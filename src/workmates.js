@@ -15,7 +15,7 @@ const stroke=f=>[-1,0,1].map(f);            // three frames of a movement there 
 // Hand over hand along a rim: each hand holds on over half the round, then goes back up, clear of the rim, to take hold again.
 // ahead and up place the axle, r the rim; angles are above the level of the axle on the man's side.
 export const RIMS={
-  wheel:{ahead:.66,up:.72,r:.404,from:.33,to:-.44,side:.07},
+  wheel:{ahead:.66,up:.72,r:.404,from:.33,to:-.44,side:.086},
   winch:{ahead:.345,up:.378,r:.118,from:1.2,to:-.25,side:.045},
 };
 const ROUND=6;
@@ -25,18 +25,20 @@ function handOver(rim,lean){
     u%=1;if(u<.5)return along(rim,rim.from+(rim.to-rim.from)*u*2);
     const k=u*2-1;return along(rim,rim.to+(rim.from-rim.to)*k*k*(3-2*k),.055*Math.sin(Math.PI*k));
   };
-  return Array.from({length:ROUND},(_,i)=>({lean,bow:.95,R:hand(i/ROUND),L:hand(i/ROUND+.5)}));
+  const way=u=>{const [,up,ahead]=hand(u),y=up-rim.up,z=rim.ahead-ahead,d=Math.hypot(y,z);return [0,z/d,y/d];}; // the rim where he has it
+  return Array.from({length:ROUND},(_,i)=>({bar:{R:way(i/ROUND),L:way(i/ROUND+.5)},lean,bow:1.1,R:hand(i/ROUND),L:hand(i/ROUND+.5)}));
 }
 export const SAW={up:.0745,ahead:.049};     // half a stroke of the great saw, seen by the man above and the man below
+// bar: the way the thing in his fists runs [in to his middle, up, ahead]. Without one his hands stay open.
 export const LABOUR={
-  saw:{base:'idle',keys:stroke(k=>({lean:.12,bow:.8,...both(.10,.492+SAW.up*k,.262-SAW.ahead*k)}))},
-  sawlow:{base:'craft0',keys:stroke(k=>({lean:-.04-.03*k,...both(.10,.44+SAW.up*k,.297+SAW.ahead*k)}))},
-  rip:{base:'idle',keys:stroke(k=>({lean:.12,bow:.8,R:[.012,.45+.069*k,.205+.015*k],L:[.012,.45+.069*k,.255+.015*k]}))},
+  saw:{base:'idle',keys:stroke(k=>({bar:[1,0,0],lean:.12,bow:1,...both(.10,.492+SAW.up*k,.262-SAW.ahead*k)}))},
+  sawlow:{base:'craft0',keys:stroke(k=>({bar:[1,0,0],lean:-.04-.03*k,...both(.10,.44+SAW.up*k,.297+SAW.ahead*k)}))},
+  rip:{base:'idle',keys:stroke(k=>({bar:[0,-.34,.94],lean:.12,bow:1,R:[.012,.45+.069*k,.205+.015*k],L:[.012,.45+.069*k,.255+.015*k]}))},
   haul:{base:'idle',keys:handOver(RIMS.wheel,.04)},
   wind:{base:'idle',keys:handOver(RIMS.winch,.3)},
   // a bucket of water thrown at a fire (bucket-chain.js): held before him, drawn back, swung up, and the water is gone at the third frame
-  heave:{base:'idle',keys:[[.02,.46,.17],[.18,.47,.12],[.10,.52,.25],[-.03,.68,.30],[-.05,.70,.29]].map(([lean,up,ahead])=>({lean,bow:Math.max(.3,lean),...both(.09,up,ahead)}))},
-  dip:{base:'idle',keys:stroke(k=>({lean:0,bow:.8,R:[.012,.60+.141*k,.25],L:[.012,.53+.141*k,.25]}))},
+  heave:{base:'idle',keys:[[.02,.46,.17],[.18,.47,.12],[.10,.52,.25],[-.03,.68,.30],[-.05,.70,.29]].map(([lean,up,ahead])=>({lean,bow:.8,...both(.09,up,ahead)}))},
+  dip:{base:'idle',keys:stroke(k=>({bar:[0,1,0],lean:0,bow:1,R:[.012,.60+.141*k,.25],L:[.012,.53+.141*k,.25]}))},
 };
 
 // ---------------------------------------------------------------- the workplaces

@@ -12,7 +12,7 @@ import { loadSurfaces } from './render-surfaces.js';
 import { loadRoad } from './render-road.js';
 import { loadWorkshop } from './workshop.js';
 import { workshopItem,loadInlay } from './render-workshop.js';
-import { simplifyIndex } from './lod-index.js';
+import { simplifyIndex, simplifyFigure, HAND_CHART } from './lod-index.js';
 import { ironVeins } from './iron-vein.js';
 import { loadGrove } from './render-grove.js';
 import { createObservatory, observatoryInstruments, fitObservatory, fitTimurid } from './observatory.js';
@@ -1518,7 +1518,7 @@ export async function buildUnitLods() {
       let lg = byGeo.get(g);
       if (lg === undefined) {
         let idx = byIndex.get(g.index);
-        if (idx === undefined) { idx = simplifyIndex(S, g, 0.22, 0.0125, 1400); byIndex.set(g.index, idx); if (idx) { from += g.index.count / 3; to += idx.length / 3; } }
+        if (idx === undefined) { idx = kind === 'peasant' && g.attributes.uv ? simplifyFigure(S, g, 0.22, 0.0125, 1400, (i) => i < u.frames.idle.attributes.position.count && g.attributes.uv.getY(i) > HAND_CHART) : simplifyIndex(S, g, 0.22, 0.0125, 1400); byIndex.set(g.index, idx); if (idx) { from += g.index.count / 3; to += idx.length / 3; } }
         lg = idx ? loGeometry(g, idx) : null; byGeo.set(g, lg);
       }
       if (lg) lo[f] = lg;
