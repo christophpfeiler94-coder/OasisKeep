@@ -1848,6 +1848,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   // ---------- effects (sprite particles, see render-vfx.js) ----------
   const vfx = createVFX(scene, camera), FX = vfx.fx;
   vfx.setGround((x, z) => duneH(x, z));
+  vfx.particles.setSplash(terrain.water.splash);
   FX.eye.open = (x, z) => x >= 0 && z >= 0 && x < MAP_W && z < MAP_H && !stateSeen?.map.occ[(z | 0) * MAP_W + (x | 0)];
   let budgetMode = '';
   function applyBudget() {

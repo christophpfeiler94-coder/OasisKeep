@@ -6,6 +6,7 @@ import { createRecipes, GROUND } from '../src/vfx-recipes.js';
 import { EFFECTS, SILENT, showEvent, armourOf, wallOf } from '../src/effects.js';
 import { paintSprites, FRAME, CELL, COLS, ROWS } from '../src/vfx-atlas.js';
 import { UNITS } from '../src/defs.js';
+import { createRipples } from '../src/water-physics.js';
 
 const seeded=(s=7)=>()=>((s=(s*16807)%2147483647)-1)/2147483646;
 const pool=tier=>{const P=createParticles(seeded());P.setTier(tier||'high');const fx=createRecipes(P);Object.assign(fx.eye,{x:0,y:0,dist:20});return {P,fx};};
@@ -59,6 +60,28 @@ test('a late burst moves only after ignition and every particle survives a camer
   for(const z of [-1,0,2,4,50])P.spawn(KINDS.chip,z,1,z,0,0,0,1,.1,.1,1,[1,1,1]);
   const n=P.write(0,0,0,0,0,-1,40);
   assert.deepEqual(Array.from({length:n},(_,i)=>P.out.place[i*4]),[-1,0,2,4,50]);
+});
+test('a water sheet stays attached until it breaks up and its falling drops disturb the surface',()=>{
+  const {P,fx}=pool(),lake=createRipples(64,8);
+  lake.centre(4,4,new Float32Array(64).fill(1),8,8);
+  P.setSplash(lake.splash);
+  fx.splash(4,4,1,1,0);
+  for(let i=0;i<5;i++)P.move(1/30);
+  const n=look(P),{place,lean,shape}=P.out;
+  let crests=0;
+  for(let o=0;o<n*4;o+=4)if(shape[o+2]===FRAME.spray){
+    const x=place[o]-.5*lean[o],z=place[o+2]-.5*lean[o+2];
+    assert.ok(Math.abs(Math.hypot(x-4,z-4)-.14)<.001);
+    assert.ok(Math.abs(place[o+1]-.5*lean[o+1]-.035)<.001);
+    assert.ok(lean[o+1]>.1);crests++;
+  }
+  assert.ok(crests>0&&!lake.active);
+  for(let i=0;i<60;i++)P.move(1/30);
+  assert.ok(lake.active&&lake.height.some(h=>h<0));
+  assert.equal(look(P),0);
+  lake.clear();lake.centre(4,4,new Float32Array(64).fill(-1),8,8);
+  fx.splash(4,4);for(let i=0;i<60;i++)P.move(1/30);
+  assert.equal(lake.active,false);
 });
 test('wood shavings are confined to close views of working tools',()=>{
   const {P,fx}=pool();

@@ -50,7 +50,8 @@ export const KINDS={
   halo:   kind('halo',{frame:FRAME.glow,fade:0,glow:1,mode:FLAT,keep:1}),
   glancing:kind('glancing',{frame:FRAME.glancing,fade:0,glow:1,keep:1,spin:1.6,rank:VITAL}),
   jet:    kind('jet',{frame:FRAME.jet,grav:9.8,drag:2.1,fade:0,glow:1,mode:ALONG,long:.085,bounce:.32,keep:.4}),
-  spray:  kind('spray',{frame:FRAME.spray,grav:9.8,drag:1.4,wind:.4,fade:.07,glow:.17,mode:ALONG,long:.16,bounce:-1}),
+  spray:  kind('spray',{frame:FRAME.spray,grav:9.8,drag:1.1,wind:.24,fade:.07,glow:.09,mode:ALONG,soft:1,bounce:-1}),
+  bead:   kind('bead',{frame:FRAME.drop,grav:9.8,drag:.36,fade:.09,glow:.18,mode:ALONG,long:.019,bounce:-1}),
   foam:   kind('foam',{frame:FRAME.foam,fade:.1,glow:.16,mode:FLAT,keep:1}),
   cinder: kind('cinder',{frame:FRAME.cinder,grav:8,drag:1.1,wind:1,fade:0,glow:1,mode:ALONG,long:.133,bounce:.13}),
   seal:   kind('seal',{frame:FRAME.seal,fade:.19,mode:FLAT,glow:1,rank:VITAL,keep:1}),
@@ -71,7 +72,7 @@ export function createParticles(random=Math.random){
   const out={place:f(M*4),colour:f(M*4),shape:f(M*4),lean:f(M*4),n:0};
   const order=new Uint16Array(N),bucket=new Uint8Array(N),starts=new Uint32Array(BUCKETS+1);
   const trail=f(TRAILS*12);let trails=0;
-  let n=0,cap=TIERS.high.cap,share=1,trailCap=TRAILS,windX=.24,windZ=.1,ground=null,refused=0;
+  let n=0,cap=TIERS.high.cap,share=1,trailCap=TRAILS,windX=.24,windZ=.1,ground=null,splash=null,refused=0;
 
   function spawn(k,x,y,z,ax,ay,az,seconds,from,to,opacity,colour,delay=0,fixed=0){
     if(!cap)return -1;
@@ -82,7 +83,9 @@ export function createParticles(random=Math.random){
     const upright=k===KINDS.flame||k===KINDS.crown;
     rot[i]=fixed||(upright?(random()-.5)*.5:random()*6.2832);turn[i]=(random()-.5)*2*k.spin;
     const h=ground?ground(x,z):0;floor[i]=h;
-    if(k.mode===FLAT&&ground){gx[i]=(ground(x+.3,z)-ground(x-.3,z))/.6;gz[i]=(ground(x,z+.3)-ground(x,z-.3))/.6;}
+    // A water sheet stores its root in the slope slots used by flat marks.
+    if(k===KINDS.spray){gx[i]=x;gz[i]=z;}
+    else if(k.mode===FLAT&&ground){gx[i]=(ground(x+.3,z)-ground(x-.3,z))/.6;gz[i]=(ground(x,z+.3)-ground(x,z-.3))/.6;}
     else gx[i]=gz[i]=0;
     return i;
   }
@@ -106,6 +109,7 @@ export function createParticles(random=Math.random){
         if(k.grav&&vy[i]<0){
           if(ground)floor[i]=ground(px[i],pz[i]);
           if(py[i]<floor[i]+.02){
+            if(k===KINDS.bead)splash?.(px[i],pz[i],.009,.76);
             if(k.bounce<0){drop(i);continue;}           // sand and water: gone where they land
             py[i]=floor[i]+.02;vy[i]*=-k.bounce;vx[i]*=.45;vz[i]*=.45;turn[i]*=.3;
             if(vy[i]<.25){vy[i]=0;turn[i]=0;}
@@ -142,6 +146,12 @@ export function createParticles(random=Math.random){
       }
       shape[o]=size;shape[o+1]=rot[i];shape[o+2]=frame[i];shape[o+3]=k.mode;
       if(k.mode===FLAT){lean[o]=gx[i];lean[o+1]=0;lean[o+2]=gz[i];}
+      else if(k===KINDS.spray){
+        // The simulated point is the crest. Stretch the sheet from the
+        // water to that point until it breaks up into free-flying beads.
+        lean[o]=px[i]-gx[i];lean[o+1]=py[i]-.035;lean[o+2]=pz[i]-gz[i];
+        place[o]-=lean[o]*.5;place[o+1]-=lean[o+1]*.5;place[o+2]-=lean[o+2]*.5;
+      }
       else if(k.mode===ALONG){lean[o]=vx[i]*k.long;lean[o+1]=vy[i]*k.long;lean[o+2]=vz[i]*k.long;}
       else lean[o]=lean[o+1]=lean[o+2]=0;
       lean[o+3]=k.glow;
@@ -170,7 +180,7 @@ export function createParticles(random=Math.random){
       trail[s+7]=colour[0];trail[s+8]=colour[1];trail[s+9]=colour[2];trail[s+10]=opacity;trail[s+11]=sprite;return true;
     },
     setTier(name,factor=1){const t=TIERS[name]||TIERS.high;cap=t.cap;share=t.share*factor;trailCap=t.trails;if(n>cap)n=cap;if(trails>trailCap)trails=trailCap;},
-    setWind(x,z){windX=x;windZ=z;},setGround(f){ground=f;},
+    setWind(x,z){windX=x;windZ=z;},setGround(f){ground=f;},setSplash(f){splash=f;},
     ground:(x,z)=>ground?ground(x,z):0,
     clear(){n=0;trails=0;out.n=0;},
     get count(){return n;},get cap(){return cap;},get share(){return share;},get refused(){return refused;},get wind(){return [windX,windZ];},

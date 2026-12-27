@@ -74,12 +74,21 @@ function specks(n,k,count,size,streak){                 // many small grains; st
 // taper from a bright broken crest. Positive y follows the velocity.
 function spray(n,seed,wet){
   return (x,y,o)=>{
-    const v=(y+1)*.5, width=.14+.46*v, side=x/width;
+    const v=(y+1)*.5, width=wet?.37+.56*v:.14+.46*v, side=x/width;
     const jets=n.at(side*8+seed,v*3), grain=n.at(x*47+seed,y*34);
+    if(wet){
+      // Narrow streams split as they rise. Cut holes into the thin top
+      // edge, leaving a dense skirt where the sheet meets the surface.
+      const fold=n.at(side*4+seed,v*1.9),rim=.61+.34*fold;
+      const sheet=step(1,.41,Math.abs(side))*step(.02,.23,v)*step(rim+.03,rim-.19,v);
+      o.a=sheet*clamp((jets+grain*.66+.5-v*.92)*1.62);
+      o.h=sheet*(.25+.46*fold+.19*grain);o.b=.47+.31*grain+.22*v;
+      return;
+    }
     const body=step(1,.12,Math.abs(side))*step(0,.39,v)*step(.97,.53,v);
     o.a=body*clamp((jets+grain*.58-.51)*2.8);
     o.h=body*(.34+jets*.32);
-    o.b=wet?.66+.34*grain:.26+.53*grain;
+    o.b=.26+.53*grain;
   };
 }
 // The eight-pointed tile pattern repeats around two interlaced squares.

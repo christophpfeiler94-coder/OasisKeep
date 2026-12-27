@@ -137,11 +137,13 @@ export function createRecipes(P){
         put(K.crown,x,.42*w,z,0,.5,0,.55,.5*w,1.35*w,.75,WATER);
         put(K.crown,x,.3*w,z,0,.2,0,.42,.6*w,1.7*w,.5,WATER,.05);
         for(let i=0;i<4;i++)put(K.steam,x+sway(.5),.2,z+sway(.5),sway(1),.9,sway(1),.8,.3,1,.3,WATER,.05);
-        if(!eye.calm)for(let i=0;i<11;i++){
-          const a=i*2.4+sway(.38),v=pick(.75,2.26)*sqrt(w);
-          const vx=v*cos(a)+dx*.58,vz=v*sin(a)+dz*.58,vy=pick(2.8,5.8)*sqrt(w),delay=R()*.065;
-          put(K.spray,x+.11*cos(a),.12,z+.11*sin(a),vx,vy,vz,pick(.4,.61),.23*w,.42*w,.93,FOAM,delay);
-          put(K.drop,x,.12,z,vx*.86,vy*.97,vz*.86,1.3,.066*w,.043*w,.97,FOAM,delay);
+        if(!eye.calm)for(let i=0;i<10;i++){
+          const a=i*2.4+sway(.38),v=pick(.95,2.85)*sqrt(w);
+          const vx=v*cos(a)+dx*.58,vz=v*sin(a)+dz*.58,vy=pick(2.8,5.45)*sqrt(w),delay=R()*.065;
+          const sx=x+.14*cos(a),sz=z+.14*sin(a);
+          put(K.spray,sx,.08,sz,vx,vy,vz,pick(.29,.48),.24*w,.68*w,.67,FOAM,delay);
+          put(K.bead,sx,.08,sz,vx*.93,vy*1.04,vz*.93,1.85,.092*w,.051*w,.96,FOAM,delay);
+          put(K.drop,sx,.08,sz,vx*.68+sway(.4),vy*.87,vz*.68+sway(.4),1.5,.07*w,.038*w,.91,WATER,delay);
         }
         // Water rushing back into the cavity sends up a smaller central jet.
         put(K.crown,x,.31*w,z,0,1.7,0,.54,.39*w,.94*w,.62,FOAM,.26);
