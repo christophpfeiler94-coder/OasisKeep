@@ -8,6 +8,7 @@ import { tileHash } from './core.js';
 import { wantUnit } from './render-assets.js';
 import { herd, herdPose, coats, yard } from './herd.js';
 import { flocks, birdAt } from './poultry.js';
+import { flock, pair, flyAt } from './birds.js';
 import { STATIONS, ROUTES, SIZE, comings, watchAt } from './workmates.js';
 
 const TAU=Math.PI*2;
@@ -15,7 +16,7 @@ const {sin,cos}=Math;
 const HEIGHT={boy:.46,girl:.45}; // render-assets.js UNIT_SPECS
 export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
   const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.83});
-  const pools=new Map(), people=cityWalks(), key={}, bird={}, place={};
+  const pools=new Map(), people=cityWalks(), key={}, bird={}, air={}, place={};
   let s,clock,range,low,shown,day=1;
   const volume=new THREE.Frustum(), vp=new THREE.Matrix4(), bounds=new THREE.Sphere(), eye=new THREE.Vector3();
   function visible(x,y,z,far=1,r=1.5) {
@@ -89,28 +90,30 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
       p.kick||0,builder?-.10:-.018,0,0,.005*sin(clock*1.7+i));
     shown.people++;
   }
-  function birds(b,t) {
-    if (low) return;
-    for (let i=0;i<5;i++) {
-      const a=t*.56-i*.18,r=4.2+i*.47;
-      const x=b.x+b.w/2+r*cos(a),z=b.y+b.h/2+3.4*sin(a);
-      const h=3.28+.58*sin(a*2.1+i*.36)+i*.12,dir=Math.atan2(3.4*cos(a),-r*sin(a));
-      if (!visible(x,h,z,1.35)) continue;
-      const gliding=Math.max(0,Math.min(1,sin(a*1.7+.3*i)*3));
-      const flap=.89*sin(t*16.5+i*2)*(1-gliding)+.16, bank=.32+.18*cos(a);
-      part('dove',x,h,z,dir,1,.12*cos(a*2.1),bank);
-      part('wingL',x,h,z,dir,1,0,flap+bank);
-      part('wingR',x,h,z,dir,1,0,-flap+bank);
+  // Doves over the town, eagles over the keep. An eagle flies high enough to be seen from further off, and so is its shadow.
+  const lead={dove:new THREE.Vector3(),eagle:new THREE.Vector3()}; // where the first of each is, for the tools that look at them
+  function fly(kind,count,b,t,far) {
+    const model=uModel[kind];
+    if (!model) { wantUnit(kind); return; }
+    for (let i=0;i<count;i++) {
+      const p=flyAt(air,key,kind,i,t), x=b.x+b.w/2+p.dx, z=b.y+b.h/2+p.dz;
+      if (!i) lead[kind].set(x,p.y,z);
+      if (!visible(x,p.y,z,far) && !visible(x,.1,z,far)) continue;
+      const dove=kind==='dove';
+      drawKey(model,key,dove?flock[i][3]:0,x,p.y,z,p.dir,dove?1:pair[i].size,0,0,p.climb,p.roll);
+      shown.birds++;
     }
   }
+  function birds(b,t) { if (!low) fly('dove',flock.length,b,t,1.35); }
+  function eagles(b,t) { fly('eagle',low?1:pair.length,b,t,1.8); }
   // Three birds about a doorstep, posed like the goats.
   function hen(p,t,yard) {
     if (low || !visible(p.x,.15,p.y,.8)) return;
     if (!uModel.hen || !uModel.rooster) { wantUnit('hen'); wantUnit('rooster'); return; }
-    const flock=flocks[yard%flocks.length];
-    for (let i=0;i<flock.length;i++) {
-      const b=birdAt(bird,key,flock[i],i,t), x=p.x+b.dx, z=p.y+b.dz;
-      const h=height(x,z), {kind,coat,size}=flock[i];
+    const yardful=flocks[yard%flocks.length];
+    for (let i=0;i<yardful.length;i++) {
+      const b=birdAt(bird,key,yardful[i],i,t), x=p.x+b.dx, z=p.y+b.dz;
+      const h=height(x,z), {kind,coat,size}=yardful[i];
       drawKey(uModel[kind],key,coat,x,h,z,b.dir,size);
       underneath(x,h,z,b.dir,size);
       shown.birds++;
@@ -128,7 +131,7 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
     const d=.28+1.44*(phase<1?f:1-f),x=b.x+b.dx*d,z=b.y+b.dy*d;
     part('ball',x,height(x,z)+.1+.65*4*f*(1-f),z,a,.75,-t*8);
   }
-  const draw={person,birds,hen,play};
+  const draw={person,birds,eagles,hen,play};
   function builders(state,records) {
     for (const r of records.values()) {
       const b=r.b;
@@ -271,5 +274,5 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
     r.hammer=cycle;
   }
   return {begin,end,smith,circle,clear:()=>people.clear(),
-    get activity(){return shown;}, get meshes(){return [...pools.values()].map(p=>p.mesh);} };
+    lead, get activity(){return shown;}, get meshes(){return [...pools.values()].map(p=>p.mesh);} };
 }

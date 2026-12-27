@@ -26,7 +26,7 @@ test('population brings people onto the streets, night thins traffic, danger cle
   add(s,'hovel',52,80); add(s,'bathhouse',50,87);
   const walks=cityWalks(), fns={};
   let counts={};
-  for (const k of ['person','birds','play','hen']) fns[k]=(o)=>{
+  for (const k of ['person','birds','eagles','play','hen']) fns[k]=(o)=>{
     if (o===1 || o.owner===1) return;
     counts[k]=(counts[k]||0)+1;
   };
@@ -36,7 +36,7 @@ test('population brings people onto the streets, night thins traffic, danger cle
   const before=fingerprint(s), day=frame(),night=frame(.01);
   assert.equal(fingerprint(s),before);
   assert.ok(day.person>night.person);
-  assert.ok(day.play && day.hen && day.birds);
+  assert.ok(day.play && day.hen && day.birds && day.eagles);
   assert.ok(!night.play && !night.hen);
   s.pop.idle=20;
   assert.ok(frame().person>day.person);

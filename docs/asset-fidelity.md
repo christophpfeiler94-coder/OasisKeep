@@ -392,6 +392,13 @@ neck bends and stretches while the body tips over the hips, so the beak reaches 
 flat feet. `src/poultry.js` walks three birds about a doorstep, whole strides at a time, and lets them peck, look about and crow.
 A second coat makes the dark hen. Their Ultra surfaces are built by `tools/ultra/` like those of the other figures.
 
+The birds in the air are a rock dove and a steppe eagle, each from two Nano Banana 3 pictures at 4K, one from straight above and one
+from straight below, given to Tripo H3.5 as front and back, with detailed geometry and "extreme" 8K colour. The game holds the
+colour at 2K. A dove has 6,400 triangles, an eagle 7,400. `birds.py <dove|eagle>` lifts the head, which looks down in the pictures,
+folds the legs under the tail and bends each wing along one line from shoulder to tip: eight poses of a beat and two of the glide.
+`src/birds.js` leads seven doves round the town in bursts of beats and glides, and two eagles in wide circles over the keep. The
+second coat makes the dark doves. `SHOTS=dir node tools/shot-world-anim.mjs birds dove eagles eagle` photographs them.
+
 ## Lanterns
 
 The street lantern and the hand lantern on the bazaar's rugs are modelled and painted by `tools/lanterns/` and drawn by

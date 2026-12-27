@@ -15,7 +15,7 @@ q = uv[v].copy(); q[:, 1] = 1 - q[:, 1]
 layer.data.foreach_set('uv', q.ravel())
 for p in me.polygons: p.use_smooth = True
 o = bpy.data.objects.new(kind, me); bpy.context.collection.objects.link(o)
-bpy.ops.mesh.primitive_plane_add(size=50, location=(0, 0, -.004))            # the ground he stands on
+if pos[:, 1].min() > -.02: bpy.ops.mesh.primitive_plane_add(size=50, location=(0, 0, -.004))            # the ground he stands on; a bird in the air has none
 img = bpy.data.images.new('ao', size, size, alpha=False, float_buffer=False); img.colorspace_settings.name = 'Non-Color'
 mat = bpy.data.materials.new('m'); mat.use_nodes = True; n = mat.node_tree.nodes.new('ShaderNodeTexImage'); n.image = img; mat.node_tree.nodes.active = n
 me.materials.append(mat)
