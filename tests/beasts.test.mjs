@@ -77,7 +77,7 @@ test('rock, water, towers, keeps and distance stop a tunnel, each with its reaso
 test('the watch hears it, and soldiers over it drive it back',()=>{
   const s=arena();wall(s,66);const u=worm(s);assert.ok(orderBurrow(s,[u.id],74.5,60.5).ok);const t=s.tunnels[0];
   until(s,()=>t.alarm>>1&1);assert.ok(!t.open);
-  for(let i=0;i<8;i++)spawnUnit(s,'spearman',1,62.2+i*.45,60.5);
+  for(let i=0;i<8;i++)spawnUnit(s,'spearman',1,63+i*.4,60.5);
   until(s,()=>!s.tunnels.length,30);
   assert.ok(s.units.has(u.id)&&u.hp>0&&u.x<63,'it is back where it went in');assert.ok(u.hp<u.maxHp*.5);
 });

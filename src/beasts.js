@@ -40,14 +40,14 @@ export const TUNNEL = {
   room: 24,       // men in it at a time
   gap: .4,        // seconds between two men at one mouth
   walk: .8,       // of a man's pace on open ground
-  mouth: 1.15,    // tiles from which he climbs in
+  mouth: 1.4,     // tiles from which he climbs in
   keep: 7,        // no way up nearer to a foe's keep than this
   heard: 9,       // tiles from a foe's building at which his watch hears it
   strike: 1.4,    // tiles from the heave at which soldiers can hurt it
   blow: 9,        // health a second each of them costs it
   turn: .35,      // share of its health at which it turns back
   fall: 6,        // seconds enemy soldiers must hold a mouth to bring it down
-  hole: 1.45,     // tiles from its middle to the hole it goes into or has come out of (tools/living/ramlak.py)
+  hole: 2.9,      // tiles from its middle to the hole it goes into or has come out of (tools/living/ramlak.py)
   hurt: .3,       // health the men inside lose when it falls in
 };
 const C = SPICE.cell, CW = Math.ceil(W / C), CH = Math.ceil(H / C);
@@ -212,7 +212,7 @@ function landing(state, t, end, u, k) {
 // the beast comes up and out over the sand: straight on if there is room, else to a side, else it stays on the hole
 function emerge(state, t, end, hold) {
   const u = t.worm, [x, y] = mouths(t)[end], on = atan2(t.ty - t.y, t.tx - t.x) + (end ? 0 : Math.PI); t.worm = null;
-  const free = (a) => [.5, 1, 1.5].every((r) => { const px = Math.floor(x + cos(a) * r), py = Math.floor(y + sin(a) * r); return inBounds(px, py) && tileCost(state, px, py, u.owner) > 0; });
+  const free = (a) => [.5, 1, 1.5, 2.2, 2.9].every((r) => { const px = Math.floor(x + cos(a) * r), py = Math.floor(y + sin(a) * r); return inBounds(px, py) && tileCost(state, px, py, u.owner) > 0; });
   const turn = [0, .7, -.7, 1.5, -1.5, 2.3, -2.3, 3.1].find((q) => free(on + q)), d = on + (turn || 0), far = turn === undefined ? 0 : TUNNEL.hole;
   surface(state, u, x + cos(d) * far, y + sin(d) * far, hold); u.dir = d; u.hw = -4; // it rests before it looks for spice
   emit(state, { type: 'erupt', x, y, id: u.id, dir: d, owner: u.owner });

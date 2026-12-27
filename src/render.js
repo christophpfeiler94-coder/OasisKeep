@@ -1326,11 +1326,11 @@ export function createRenderer(canvas,forceWebGL=false) {
   const rallyLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineDashedMaterial({ color: 0x8fc4ff, dashSize: 0.3, gapSize: 0.2, transparent: true, opacity: 0.8 }));
   rallyLine.visible = false; scene.add(rallyLine);
   const US = 1.3; // unit model scale (readability at RTS zoom)
-  const BIG = { ram: 1.25, siegetower: 1.75, trebuchet: 1.55, warelephant: 1.85, sandworm: 1.05 };
+  const BIG = { ram: 1.25, siegetower: 1.75, trebuchet: 1.55, warelephant: 1.85, sandworm: 1.6 };
   // the war elephant's howdah: render-assets carries its seats (model units) through every pose frame of the rigged
   // elephant (um.howdah); these fixed ones (along the body, across it; floor height) only serve a model without them
   const HOWDAH_SEATS = [[-0.15, -0.04], [-0.15, 0.08], [-0.25, 0.02]], HOWDAH_Y = 0.905;
-  const MARK = { warelephant: 2.4, sandworm: 2.6 }; // big beasts still get a ground mark, scaled up // big engines: health bar height, wide ring, no ground disc, easier to click
+  const MARK = { warelephant: 2.4, sandworm: 4 }; // big beasts still get a ground mark, scaled up // big engines: health bar height, wide ring, no ground disc, easier to click
   // trebuchet beam frames (render-assets TREB): fire 0-3 as the boulder leaves, settle 4-5, rest, then wind back 6-9 and wait cocked
   const trebFrame = (seq, since, cd) => since < 0 ? 'idle' : since < 0.32 ? seq[Math.min(3, Math.floor(since / 0.32 * 4))] : since < 0.9 ? seq[4 + Math.min(1, Math.floor((since - 0.32) / 0.58 * 2))]
     : since < cd * 0.35 ? 'idle' : seq[6 + Math.min(3, Math.floor((since - cd * 0.35) / (cd * 0.45) * 4))];
@@ -1736,7 +1736,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       let pitch=0,roll=0,plant=0;
       if(graded)py=r.h=duneH(px,pz);
       if(near && graded){
-        groundFrame(footing,duneH,px,pz,poseDir,def.siege?.58:def.worm?.85:def.mounted?.37:.18);
+        groundFrame(footing,duneH,px,pz,poseDir,def.siege?.58:def.worm?1.7:def.mounted?.37:.18);
         if(vehicle){
           wheelAngles(footing,footing.along,footing.across);
           pitch=footing.pitch;roll=footing.roll;
@@ -2541,7 +2541,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         const trade = TRADES[b.type], hand = trade && b.worker && state.units.get(b.worker);
         if (hand && hand.anim === 'work' && Math.random() < .45) FX.work(trade, hand.x, unitH(state, hand) + (trade === 'flour' ? .5 : .1), hand.y, hand.dir);
       }
-      for (const u of state.units.values()) if (UNITS[u.kind].worm && u.anim === 'work') { const x = u.x + Math.cos(u.dir) * .7, z = u.y + Math.sin(u.dir) * .7; FX.work('earth', x, duneH(x, z) + .06, z, u.dir + Math.random() * 6.3); if (Math.random() < .3) FX.dust(x, duneH(x, z) + .1, z, 2, .6, .45); }
+      for (const u of state.units.values()) if (UNITS[u.kind].worm && u.anim === 'work') { const x = u.x + Math.cos(u.dir) * 1.5, z = u.y + Math.sin(u.dir) * 1.5; FX.work('earth', x, duneH(x, z) + .06, z, u.dir + Math.random() * 6.3); if (Math.random() < .3) FX.dust(x, duneH(x, z) + .1, z, 2, .6, .45); }
       for (const u of state.units.values()) if (UNITS[u.kind].prospect && u.anim === 'work' && Math.random() < .4) FX.work('earth', u.x, unitH(state, u) + .08, u.y, u.dir); // sand flies where a prospector digs
       for (const b of state.buildings.values()) if (!plumes.active.has(b.id) && b.hp < b.maxHp * 0.5 && Math.random() < 0.6) { // damaged: smoke, and fire once badly hurt
         const x = b.x + 0.2 + Math.random() * (b.w - 0.4), y = (BUILDING_H[homeModel(b)] || 1) * (0.5 + Math.random() * 0.3), z = b.y + 0.2 + Math.random() * (b.h - 0.4);

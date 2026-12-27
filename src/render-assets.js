@@ -1166,7 +1166,7 @@ function fitGaits() {
       for (let i = 1; i < p.count; i++) if (w.getW(i) > .5 && (p.getX(i) > p.getX(k) || !(w.getW(k) > .5))) k = i;
       u.muzzle = [p.getX(k), p.getY(k), p.getZ(k)];
     }
-    if (def.worm) { u.gait = 2; u.gaits = { walk: 2 }; continue; } // GAIT in ramlak.py: the bends of its body lie still on the ground while it slides along them
+    if (def.worm) { u.gait = 4; u.gaits = { walk: 4 }; continue; } // GAIT in ramlak.py: the bends of its body lie still on the ground while it slides along them
     if (kind === 'crossbowman') u.muzzle = MUZZLE.map((v) => v * u.height); // the head of the bolt as he looses it
     if (u.mount) { // how deep he lies when he has fallen on his side
       const p = u.frames.idle.attributes.position, z = []; for (let i = 0; i < p.count; i += 3) z.push(Math.abs(p.getZ(i)));

@@ -387,9 +387,11 @@ in only when a farm or a child first comes into view; until then the farm keeps 
 timing and file sizes to account.
 
 The Ramlak, the burrower of the Animal Trainer, is an original beast: a Nano Banana 3 picture, a Tripo H3.5 model with 8K colour (the
-game holds it at 2K), `plain.mjs`, `reduce.py` down to 12,000 triangles, then `ramlak.py` and `pack.mjs`. It has no joints: every
-vertex knows its place along the spine, and each of its 37 poses is a line in space the body follows. Its tunnels (ridge, mouths)
-are drawn in the material of the dunes by `src/render-beasts.js`. `source/ramlak.glb` holds it reduced.
+game holds it at 2K), `plain.mjs`, `reduce.py` down to 16,000 triangles, then `ramlak.py` and `pack.mjs`. It is 5.4 tiles
+long. Its body has no joints: every vertex knows its place along the spine, and each of its 37 poses is a line in space the body
+follows. Its head was made wide open, and each pose says how far the four scythe jaws swing in and the split skull closes: it breaks
+out of the sand gaping and snaps shut as it comes down. `LONG`, `GAIT` and `HOLE` there go with `fitGaits` in `render-assets.js` and
+`TUNNEL.hole` in `beasts.js`. Its tunnels (ridge, mouths) are drawn in the material of the dunes by `src/render-beasts.js`. `source/ramlak.glb` holds it reduced.
 
 The hen and the rooster of the yards came the same way: one Nano Banana 3 picture each, a Tripo H3.5 model with 4K colour (the
 game holds it at 2K), `plain.mjs`, `reduce.py` down to 5,000 triangles, then `chickens.py <hen|rooster>` and `pack.mjs`. The

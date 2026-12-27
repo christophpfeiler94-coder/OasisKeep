@@ -61,7 +61,7 @@ export function makeTracks(){
             d=(u/.066)**2+(v/.056)**2;
             if(u<0&&Math.abs(v)<.021)d=Math.max(1.7,d);break;
           case 2:d=(u/.114)**2+(v/.102)**2;break;
-          case 4:d=(Math.max(0,Math.abs(u)-.08)/.05)**2+(v/.15)**2;break; // the belly of a Ramlak
+          case 4:d=(Math.max(0,Math.abs(u)-.10)/.07)**2+(v/.27)**2;break; // the belly of a Ramlak
           default:d=(Math.max(0,Math.abs(u)-.103)/.037)**2+(v/.046)**2;
         }
         if(d>2.42)continue;
