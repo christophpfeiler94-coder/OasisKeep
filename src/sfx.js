@@ -56,7 +56,8 @@ export function createSfx(ctx, out) {
   }
   function passBy(o,t,path){
     const {duration,fromRate,toRate,heavy}=path?.flight||{duration:.18,fromRate:1.12,toRate:.9};
-    if(!heavy&&takes.whizz)return take('whizz',o,t,path);
+    const sample=heavy?'rush':'whizz';
+    if(takes[sample])return take(sample,o,t,path);
     const base=heavy?174:j(2830);
     noise(o,t,{f:base*fromRate,f1:base*toRate,q:heavy?.63:2.7,g:.37,a:duration*.4,d:duration*.6});
     return tone(o,t,{type:'triangle',f:base*fromRate,f1:base*toRate,g:heavy?.14:.042,a:duration*.38,d:duration*.62});

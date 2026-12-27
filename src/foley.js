@@ -50,7 +50,7 @@ export const CUES = {
   parry: [.13, 'clash'], mail: [.096, 'clash'], shield: [.105, 'chop'],
   strike: [.09, 'thud'], shaft: [.085, 'thud'], bolt: [.072, 'bow'],
   chink: [.12, 'pick'], breach: [.23, 'impact'], timber: [.23, 'impact'],
-  ram: [.19, 'impact'], windlass: [.19, 'chop'], shatter: [.28, 'whoosh'],
+  ram: [.19, 'impact'], windlass: [.19, 'chop'], sling: [.19, 'throw'], shatter: [.28, 'whoosh'],
   stomp: [.18, 'thud'], splash: [.27, 'hiss'], plip: [.12, 'drop'],
   pour: [.6, 'whoosh'], whirl: [1.35, 'scythe'],
   masonry: [.12, 'place'], pegs: [.15, 'place'], finish: [.6, 'coin'],

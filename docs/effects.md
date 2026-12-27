@@ -20,7 +20,8 @@ direct panning and skips room reflections and the ambient sound field.
 * Shoot into a shield line from the front and from behind. A successful
   block produces a single wooden knock with brass sparks. A blade parry
   has a brighter metal ring and throws sparks back along the attack.
-* Watch the counterweight, the release and the impact of a siege shot.
+* Watch the counterweight and listen for the sling snapping free. A
+  passing stone pushes a low rush of air across the stereo field.
   Timber breaks into splinters, stone kicks back chunks and water sends
   up spray around a ring of foam. A naphtha jar trails a burning fuse.
 * Place a dervish near wounded soldiers. A jade eight-pointed seal

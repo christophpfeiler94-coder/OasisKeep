@@ -318,7 +318,7 @@ export function createAudio() {
     onLine: null, onBuild: null, // set by the lord's video scenes (lord.js)
     advisor, ack, hold, ui, handleEvents, frame, reset, unlock,
     footstep,flyby,
-    release(x,y,h,weight){at('throw',x,y,.63,h,{rate:weight>1?.83:1});},
+    release(x,y,h,weight){at('sling',x,y,.63,h,{rate:weight>1?.83:1});},
     impact(x,y,h,material,weight,burning){
       at(impactSound(material,burning),x,y,weight>1?.96:.81,h,{rate:weight>1?.84:1});
     },

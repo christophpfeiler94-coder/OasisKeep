@@ -71,7 +71,7 @@ try{
   for(const sr of [44100,48000]){
     const report=await page.evaluate(async sr=>{
       const {loadFoley}=await import('./src/foley.js'),{createSfx}=await import('./src/sfx.js');
-      const ctx=new OfflineAudioContext(2,sr*3,sr),fx=createSfx(ctx,ctx.destination);
+      const ctx=new OfflineAudioContext(2,sr*5,sr),fx=createSfx(ctx,ctx.destination);
       let t=0;
       Object.defineProperty(ctx,'state',{get:()=>'running'});
       Object.defineProperty(ctx,'currentTime',{get:()=>t});
@@ -95,11 +95,17 @@ try{
       const mounts=fx.takes.clop.includes(sources[2].buffer)&&fx.takes.pad.includes(sources[3].buffer);
       t=1.5;fx.setRain(1);t=1.7;fx.setRain(.8);
       t=2.28;fx.setRain(0);
+      // One passing stone sweeps across both ears during the same take.
+      t=3.1;fx.play('flyby',.68,-.9,{mode:'Speakers',pan:-.9,send:false,
+        flight:{heavy:true,fromRate:1.04,toRate:.93,pan:.9,duration:.32}});
+      t=3.76;fx.play('sling',.7);
+      const siege=fx.takes.rush.includes(sources[5].buffer)&&fx.takes.sling.includes(sources[6].buffer);
       const audio=await ctx.startRendering();
       const energy=(ch,a,b)=>audio.getChannelData(ch).subarray(a*sr,b*sr).reduce((sum,x)=>sum+x*x,0);
       return {count,peak,jump,first,duplicate,varied,mounts,sources:sources.length,
         left:energy(0,0,.6)>energy(1,0,.6)*4,right:energy(1,.8,1.3)>energy(0,.8,1.3)*4,
-        rain:energy(0,1.9,2.2),rest:energy(0,2.7,3)};
+        rain:energy(0,1.9,2.2),rest:energy(0,2.7,3),siege,
+        moving:energy(0,3.10,3.23)>energy(1,3.10,3.23)&&energy(1,3.33,3.45)>energy(0,3.33,3.45)};
     },sr);
     console.log('Foley',sr,report);
     assert.equal(report.count,expected);
@@ -107,7 +113,8 @@ try{
     assert.ok(report.first&&!report.duplicate&&report.varied&&report.left&&report.right);
     assert.ok(report.rain>.01&&report.rest<1e-8);
     assert.ok(report.mounts);
-    assert.equal(report.sources,5,'two strikes, two steps and a single rain loop');
+    assert.ok(report.siege&&report.moving);
+    assert.equal(report.sources,7,'two strikes, two steps, one rain loop, a flyby and a release');
   }
   const fallback=await page.evaluate(async()=>{
     const {createSfx}=await import('./src/sfx.js'),{CUES}=await import('./src/foley.js');
