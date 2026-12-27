@@ -32,8 +32,8 @@ test('the Animal Trainer trains Ramlaks and war elephants, two Ramlaks each, and
   assert.match(recruit(a,'sandworm','camelyard').reason,/room for 2/);
 });
 
-test('a Ramlak finds spice round its post, more on a dune than on plain sand, and brings it to the stockpile',()=>{
-  const s=arena();put(s,'stockpile',60,60);const u=worm(s,65,62);s.res.spice=0;
+test('a Ramlak finds spice round its post, more on a dune than on plain sand, and brings it to the granary',()=>{
+  const s=arena();put(s,'granary',60,60);const u=worm(s,65,62);s.res.spice=0;
   until(s,()=>u.load>0);assert.equal(u.load,SPICE.sand);assert.equal(u.carrying,'spice');
   until(s,()=>s.res.spice>0);assert.equal(s.res.spice,SPICE.sand);assert.equal(u.load,0);
   const spent=s.beasts.worked.filter(t=>t>s.time).length;assert.ok(spent>=1);
@@ -41,10 +41,10 @@ test('a Ramlak finds spice round its post, more on a dune than on plain sand, an
   assert.ok(s.beasts.worked.filter(t=>t>s.time).length>=3);
 });
 
-test('without a stockpile it says so once and keeps what it carries',()=>{
-  const s=arena();for(const b of [...s.buildings.values()])if(b.type==='stockpile'&&b.owner===PLAYER)s.buildings.delete(b.id);
+test('without a granary it says so once and keeps what it carries',()=>{
+  const s=arena();for(const b of [...s.buildings.values()])if(b.type==='granary'&&b.owner===PLAYER)s.buildings.delete(b.id);
   const u=worm(s);until(s,()=>u.load>0);const n=s.messages.length;march(s,200);
-  assert.equal(u.load,SPICE.sand);assert.equal(s.messages.slice(n).filter(m=>/no stockpile/.test(m.text)).length,1);
+  assert.equal(u.load,SPICE.sand);assert.equal(s.messages.slice(n).filter(m=>/no granary/.test(m.text)).length,1);
 });
 
 test('spice is asked for by merchants\' houses, except in older battles and in missions without the building',()=>{

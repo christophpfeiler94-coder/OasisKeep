@@ -588,7 +588,7 @@ function prospectorWork(state, mil, u, def, dt) {
 // ---------- the Ramlak: spice and tunnels (beasts.js) ----------
 function wormWork(state, mil, u, def, dt) {
   const job = harvest(state, u, dt); if (!job) return false;
-  if (job.full) { if (u.owner === PLAYER) pushMsg(state, job.full === 'store' ? 'Your Ramlak carries spice but finds no stockpile.' : 'The stockpile is full: a Ramlak waits beside it with its spice.', 'warn'); return false; }
+  if (job.full) { if (u.owner === PLAYER) pushMsg(state, job.full === 'store' ? 'Your Ramlak carries spice but finds no granary.' : 'The granary is full: a Ramlak waits beside it with its spice.', 'warn'); return false; }
   if (job.go) { if (goTo(state, mil, u, dt, job.x, job.y, job.key, !!job.near, moveSpeed(u, def)) === -1) giveUpCell(state, u); return true; }
   u.path = null; u.pk = 0;
   if (job.store) { emit(state, { type: 'deliver', res: 'spice', x: u.x, y: u.y }); return true; }

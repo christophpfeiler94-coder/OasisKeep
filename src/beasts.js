@@ -3,7 +3,7 @@
 //
 // Spice. Caravans have crossed these dunes for a thousand years and lost loads in every storm: saffron, cinnamon, cardamom and
 // sumac, sealed in jars under the sand. A Ramlak smells them. It works the ground round its post cell by cell and carries what it
-// finds to the stockpile. A cell that has been worked needs time before the wind lays bare something new; plain sand gives less
+// finds to the granary. A cell that has been worked needs time before the wind lays bare something new; plain sand gives less
 // than a dune, but it always gives something, so nobody can run out of ground.
 //
 // Tunnels. Sent under a wall, a Ramlak leaves the map (state.units) and bores in a straight line to where it was told to come up.
@@ -98,10 +98,10 @@ function choose(state, u) {
   }
   return best;
 }
-const roomFor = (state, owner) => !isHuman(state, owner) || asHuman(state, owner, () => storeUsed(state, 'stockpile') < storeCap(state, 'stockpile'));
+const roomFor = (state, owner) => !isHuman(state, owner) || asHuman(state, owner, () => storeUsed(state, 'granary') < storeCap(state, 'granary'));
 function nearestStore(state, u) {
   let best = null, bd = Infinity;
-  for (const b of state.buildings.values()) if (b.type === 'stockpile' && b.owner === u.owner) { const d = far(u.x, u.y, b.x + b.w / 2, b.y + b.h / 2); if (d < bd) { bd = d; best = b; } }
+  for (const b of state.buildings.values()) if (b.type === 'granary' && b.owner === u.owner) { const d = far(u.x, u.y, b.x + b.w / 2, b.y + b.h / 2); if (d < bd) { bd = d; best = b; } }
   return best;
 }
 // What it does for the next dt seconds while it holds its post (military.js): null (nothing), { x, y, go, key, near } while it has to

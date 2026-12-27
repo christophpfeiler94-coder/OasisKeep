@@ -63,7 +63,7 @@ function cityWater(w) {
 const LINES = [
   ['wheatfarm', 'mill', 'bakery', 'granary'], ['datefarm', 'granary'], ['goatfarm', 'granary'], ['fishinghut', 'granary'],
   ['teafarm', 'chaikhana'], ['ironmine', 'blacksmith', 'armoury'], ['woodcutter', 'fletcher', 'armoury'],
-  ['woodcutter', 'spearmaker', 'armoury'], ['goatfarm', 'tannery', 'armoury'], ['quarry', 'stockpile'], ['excavator', 'marblequarry', 'stockpile'], ['camelyard', 'stockpile', 'hovel'],
+  ['woodcutter', 'spearmaker', 'armoury'], ['goatfarm', 'tannery', 'armoury'], ['quarry', 'stockpile'], ['excavator', 'marblequarry', 'stockpile'], ['camelyard', 'granary', 'hovel'],
 ];
 
 // A home's level, what it needs for the next one, and what it is about to lose.
