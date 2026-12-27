@@ -8,7 +8,7 @@ import { placeBuilding } from '../src/core.js';
 import { TERRAIN, MAP_W } from '../src/defs.js';
 import * as core from '../src/core.js';
 import { newGame, step, fingerprint } from '../src/game.js';
-import { stance, skirt, playSpace, traveller, streetRoute, henStep, circlePlace, CIRCLE, paced, gaitAt } from '../src/street-life.js';
+import { stance, skirt, playSpace, traveller, streetRoute, circlePlace, CIRCLE, paced, gaitAt } from '../src/street-life.js';
 import { embers, CAPACITY } from '../src/combustion.js';
 import { assembly, courseHeight, fitted } from '../src/render-build.js';
 import { createSiegeView } from '../src/render-siege.js';
@@ -16,6 +16,7 @@ import { breeze, approach } from '../src/light-field.js';
 import { flutter } from '../src/silk.js';
 import { CLOTH, swayRegions } from '../src/cloth-regions.js';
 import { herd } from '../src/herd.js';
+import { flocks, birdAt } from '../src/poultry.js';
 import { WORK_SPOTS } from '../src/economy.js';
 import { buildTown } from '../tools/shot-world-anim.mjs';
 
@@ -38,16 +39,20 @@ test('a stroller starts, stops and turns round without a jump, and his stride fo
   assert.equal(paced(0,3,4),0);assert.equal(paced(3,3,4),4);
   assert.ok(gaitAt(0,3)===0&&gaitAt(1.5,3)===1&&gaitAt(3,3)===0);
 });
-test('hens walk where they look and stand still to peck',()=>{
-  const a={},b={};let pecks=0,walks=0;
-  for(const i of [0,1])for(let t=0;t<40;t+=.02){
-    henStep(a,t,i);henStep(b,t+.02,i);
-    const dx=b.dx-a.dx,dz=b.dz-a.dz,d=Math.hypot(dx,dz);
-    assert.ok(d<.02);
-    if(d>.0004){walks++;assert.ok((dx*Math.cos(a.dir)+dz*Math.sin(a.dir))/d>.97,'slides sideways');}
-    if(a.peck>.5){pecks++;assert.ok(d<1e-6);}
+test('poultry walks where it looks, stands still to peck and keeps out of each other\'s way',()=>{
+  const a={},b={},k={},l={};let pecks=0,walks=0,crows=0;
+  for(const flock of flocks)for(let t=0;t<90;t+=.02){
+    const spots=flock.map((one,i)=>({...birdAt({},{},one,i,t)}));
+    spots.forEach((p,i)=>spots.slice(i+1).forEach(q=>assert.ok(Math.hypot(p.dx-q.dx,p.dz-q.dz)>.28)));
+    flock.forEach((one,i)=>{
+      birdAt(a,k,one,i,t);birdAt(b,l,one,i,t+.02);
+      const dx=b.dx-a.dx,dz=b.dz-a.dz,d=Math.hypot(dx,dz);
+      assert.ok(d<.006&&Math.max(Math.abs(a.dx),Math.abs(a.dz))<.5,'on its own tile');
+      if(d>.0004){walks++;assert.ok((dx*Math.cos(a.dir)+dz*Math.sin(a.dir))/d>.97,'slides sideways');}
+      if(k.mix<1&&/peck|crow/.test(k.from)){assert.ok(d<1e-6);k.from[0]==='p'?pecks++:crows++;}
+    });
   }
-  assert.ok(pecks>100&&walks>400);
+  assert.ok(pecks>1000&&walks>1000&&crows>50,[pecks,walks,crows].join());
 });
 test('everyone at the campfire has his own place, whoever comes or goes',()=>{
   const spots=Array.from({length:CIRCLE},(_,i)=>({...circlePlace({},i)}));
