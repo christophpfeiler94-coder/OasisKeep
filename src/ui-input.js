@@ -273,7 +273,7 @@ export function attachInput(app, canvas) {
     if(app.mode.kind==='build')app.ui.setHint('',false);
   }
   touch=touchOrders(app,canvas,{
-    soldiers,follow,aimFollow,followAt,boreAt,rotate,following:()=>chase.active,stop:chase.stop,
+    soldiers,follow,aimFollow,aimBore,followAt,boreAt,rotate,following:()=>chase.active,stop:chase.stop,
     select:clickSelect,order:rightClick,attack:attackMoveAt,remove:demolish,plan:()=>ghost,
     box:drawBox,commitBox:finishBox,commitLine:()=>sendFormation(null),
     begin(){
