@@ -456,7 +456,7 @@ function refreshNodes(mat) {
       const col = uniform(mat.color); // the material's own colour (materialColor would already include the map)
       const c = rgb.mul(col).toVar();
       if (f.weapon) { const w = attribute('_wcol', 'vec4'); If(w.a.greaterThan(0.5), () => { c.assign(col.mul(w.rgb)); }); } // Tripo weapons carry their colour per vertex
-      return vec4(c, tx.a);
+      return vec4(c, f.marble ? 1 : tx.a); // the alpha of a marble building is its lamplight: it must not thin the walls when they are seen through
     })();
   }
   if (f.cloth) {
