@@ -45,8 +45,8 @@ function levels(x,z,under=99){
 }
 
 test('the garden keeps to its plot and its budget',async()=>{
-  assert.ok((await stat(file)).size<1.7e6);
-  const faces=H.index.length/3;assert.ok(faces>20000&&faces<=38000,`${faces} triangles`);let top=0;
+  assert.ok((await stat(file)).size<2.2e6);
+  const faces=H.index.length/3;assert.ok(faces>20000&&faces<=46000,`${faces} triangles`);let top=0;
   for(let i=0;i<H.n;i++){const [x,y,z]=H.at.subarray(3*i,3*i+3);assert.ok(y>-.2&&Math.abs(z)<10.1&&Math.abs(x)<10.1,`${x} ${y} ${z} lies outside the plot`);top=Math.max(top,y);}
   assert.ok(top>14&&top<15);
 });

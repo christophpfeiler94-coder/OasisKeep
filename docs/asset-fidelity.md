@@ -645,9 +645,10 @@ floor, nobody through a wall or a tree. `node tools/shot-world-anim.mjs sawyers 
 The garden (`garden`) is built by `tools/civic/garden.py` on the shared materials, with one of its own from `tools/civic/gen_garden.py`: a
 sheet of petals, leaves, fruit and moss, drawn in code. It is a paradise garden on two levels after Fin in Kashan and the terraces of Shiraz. A
 kushk of eight carved columns stands on the terrace, with carpets, tied curtains, lanterns, a skirt of turquoise tile and a small dome; water runs
-down a carved slope between niches into an eight-pointed pool and over its spouts into three channels between beds of roses, irises and tulips.
+down a carved slope between niches into an eight-pointed pool and over its spouts into three channels between beds of roses, irises,
+tulips and lavender.
 
-It has 30,700 triangles near, about 13,900 in the middle and 4,300 far (26,000, 26,000 and 18,800 before). The model file is 1.6 MB (1.2 MB before),
+It has 45,400 triangles near, a third of them flowers, about 18,100 in the middle and 6,300 far (26,000, 26,000 and 18,800 before). The model file is 2.0 MB (1.2 MB before),
 the new layer adds 0.3 MB to the shared set, and the painted sheet's guide is gone. The cypresses are the game's own, the water comes from
 `src/render-basin.js` and moves, the curtains sway below their cords, and lanterns, niches and oil lamps come up with the street lamps.
 `tests/garden.test.mjs` checks the plot, the budget at all distances, the cloth, the water against its stone, the falls and the trees.

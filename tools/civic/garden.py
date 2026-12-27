@@ -10,12 +10,35 @@ import bmesh
 for n, t, r in (('garden_bloom', 1, .55), ('grove_soil', 5, .95)): TILE[n] = t; MAT[n] = g['make_mat'](n, dict(tex=n, rough=r))
 seed(41); F, TE, W, WY = .7, 2.7, 9.5, 2.4                              # the lower garden, the terrace, half the plot, the terrace wall
 PX, PY, RO = 0, -3.4, 3.3; RI = RO * math.cos(math.pi / 4) / math.cos(math.pi / 8)      # the star
-CRIMSON, PINK, BLUSH, SAFFRON, IRIS, APRICOT, ALMOND, MAGENTA, ROSELEAF, BOX, BLADE, ORANGELEAF, POMEGRANATE, ORANGE, LAVENDER, MOSS = range(16)
-def cell(k, u, v): return ((k % 4 + .06 + .88 * u) / 4, (k // 4 + .06 + .88 * v) / 4)
+CRIMSON, PINK, BLUSH, SAFFRON, MAGENTA = range(5); HEART, IRIS, FALL, FLAMED, GOLDEN, APRICOT, ROSELEAF, YOUNGLEAF, BOX, BLADE, ORANGELEAF, ORANGE, LAVENDER, MOSS, WHITE, STEM = 5, *range(10, 25)      # the pictures of gen_garden.py; HEART + a rose is its heart
+def cell(k, u, v): return ((k % 5 + .06 + .88 * u) / 5, (k // 5 + .06 + .88 * v) / 5)
 def sheet(mb, pts, k, uv, want, face=None):
     """One face cut from picture k; face: the way it takes the light, whatever way it lies."""
     n0 = len(mb.f); mb.face_o(pts, 'garden_bloom', want, [cell(k, *q) for q in uv])
     if face is not None and len(mb.f) > n0: mb.facing[n0] = [V(face).normalized()] * len(pts)
+def shaped(mb, pts, k, uv, want, light):
+    """One face with a direction of the light for each corner, so that a petal of six faces looks round."""
+    n0 = len(mb.f); L = [V(e).normalized() for e in light]; back_ = newell_(pts).dot(V(want)) < 0; mb.face_o(pts, 'garden_bloom', want, [cell(k, *q) for q in uv])
+    if len(mb.f) > n0: mb.facing[n0] = L[::-1] if back_ else L
+def newell_(q): return sum((q[i - 1].cross(q[i]) for i in range(len(q))), V((0, 0, 0)))
+PETAL_UV = [(.5, 0), (1, .55), (.82, .92), (.18, .92), (0, .55), (.5, .60), (.5, 1)]
+def petal5(mb, p, d, n, l, w, k, cup=.12, roll=.10, sky=None, tip=.30, both=False):
+    """A curved petal from p along d, its face to n: the rib lies `cup` below the edges, the lip turns back by `roll`. sky: the light of the
+    whole flower at this place. The outline is EDGE in gen_garden.py."""
+    d = V(d).normalized(); n = V(n); x = d.cross(n).normalized(); n = x.cross(d); p = V(p); sky = V(sky or n).normalized()
+    q = [p, p + d * l * .55 + x * w * .5 + n * l * cup, p + d * l * .92 + x * w * tip - n * l * roll, p + d * l * .92 - x * w * tip - n * l * roll, p + d * l * .55 - x * w * .5 + n * l * cup, p + d * l * .60, p + d * l * 1.02 - n * l * roll * 1.1]
+    L = [n * .4 - d * .5 + sky * .4, n * .6 - x * .45 + sky * .7, n * .5 + d * .55 + sky * .7, n * .5 + d * .55 + sky * .7, n * .6 + x * .45 + sky * .7, n * .8 - d * .15 + sky * .5, n * .4 + d * .7 + sky * .7]
+    for t in ((0, 1, 5), (0, 5, 4), (5, 1, 2), (5, 2, 6), (5, 6, 3), (5, 3, 4)):
+        shaped(mb, [q[i] for i in t], k, [PETAL_UV[i] for i in t], n, [L[i] for i in t])
+        if both: shaped(mb, [q[i] - n * .008 for i in t], k, [PETAL_UV[i] for i in t], -n, [L[i] - n * 1.1 for i in t])
+def leaf4(mb, p, d, up, l, w, k, sky=None, bend=.14):
+    """A leaf with a folded rib, widest below its middle, its tip bent down."""
+    d = V(d).normalized(); x = d.cross(V(up)); x = x.normalized() if x.length > .01 else d.orthogonal().normalized(); n = x.cross(d); p = V(p); sky = V(sky or n).normalized()
+    q = [p, p + d * l * .40 + x * w / 2 + n * l * .07, p + d * l - n * l * bend, p + d * l * .40 - x * w / 2 + n * l * .07, p + d * l * .52 - n * l * .02]; uv = [(.5, 0), (1, .40), (.5, 1), (0, .40), (.5, .52)]; L = [n + sky, n - x * .5 + sky, n + d * .5 + sky, n + x * .5 + sky, n + sky]
+    for t in ((0, 1, 4), (4, 1, 2), (4, 2, 3), (0, 4, 3)): shaped(mb, [q[i] for i in t], k, [uv[i] for i in t], n, [L[i] for i in t])
+def stem(mb, a, c, r=.022):
+    a, c = V(a), V(c); w = [V((math.cos(TAU * i / 3), math.sin(TAU * i / 3), 0)) * r for i in range(3)]
+    for i in range(3): e, f = w[i], w[(i + 1) % 3]; sheet(mb, [a + e, a + f, c + f, c + e], STEM, [(0, 0), (.4, 0), (.4, 1), (0, 1)], e + f, e + f + V((0, 0, r)))
 def petal(mb, p, d, up, l, w, k, face=None, back=False):
     """A petal or a leaf from p along d, its rib lying lower than its edges."""
     d = V(d).normalized(); x = d.cross(V(up)); x = x.normalized() if x.length > .01 else d.orthogonal().normalized(); n = x.cross(d); p = V(p); q = [p, p + d * l * .58 + x * w / 2 + n * l * .10, p + d * l - n * l * .06, p + d * l * .58 - x * w / 2 + n * l * .10]; uv = [(.5, 0), (1, .58), (.5, 1), (0, .58)]
@@ -24,14 +47,18 @@ def petal(mb, p, d, up, l, w, k, face=None, back=False):
 GOLD_ = 2.39996
 def frame3(n): n = V(n).normalized(); a = n.orthogonal().normalized(); return a, n.cross(a), n
 def rose(mb, p, n, r, k):
-    """A full rose: five petals laid open, four standing round the heart."""
+    """A full rose: five petals laid open, five that close round the heart, the heart itself wound up in the picture."""
     a, b_, n = frame3(n); t = U_(0, TAU); p = V(p); R_ = lambda q: a * math.cos(q) + b_ * math.sin(q)
-    for i in range(5): e = R_(t + TAU * i / 5); petal(mb, p, e + n * .35, n, r * 1.05, r * 1.15, k, e * .5 + n)
-    for i in range(4): e = R_(t + .6 + TAU * i / 4); petal(mb, p + n * r * .10, e * .55 + n * .8, n - e, r * .72, r * .85, k, e * .7 + n)
-def star_flower(mb, p, n, r, k, m=5):
-    a, b_, n = frame3(n); t = U_(0, TAU)
-    for i in range(m): e = a * math.cos(t + TAU * i / m) + b_ * math.sin(t + TAU * i / m); petal(mb, p, e + n * .3, n, r, r * .85, k, e * .4 + n)
-def crown(mb, c, r, sq, n, size, k, low=-.4, core=.80, wide=.55, dark=MOSS):
+    for i in range(5): e = R_(t + TAU * i / 5); petal5(mb, p + n * r * (.02 + .035 * (i % 2)), e + n * U_(.16, .34), n - e * .2, r * U_(.98, 1.10), r * 1.22, k, .10, .13, n)
+    for i in range(5): e = R_(t + .63 + TAU * i / 5); petal5(mb, p + e * r * .20, e * .42 + n, e - n * .3, r * .62, r * .80, k, -.06, -.04, n * .8 + e * .6)
+    h = p + n * r * .56; o = [h + R_(t + TAU * i / 7) * r * .50 for i in range(7)]; c = h + n * r * .10; w = [(.5 + .46 * math.cos(TAU * i / 7), .5 + .46 * math.sin(TAU * i / 7)) for i in range(7)]
+    for i in range(7): m = (i + 1) % 7; shaped(mb, [o[i], o[m], c], HEART + k, [w[i], w[m], (.5, .5)], n, [n + (o[i] - h) / r, n + (o[m] - h) / r, n])
+def bud(mb, p, n, r, k):
+    """A bud: three petals wound shut, sepals round the foot."""
+    a, b_, n = frame3(n); t = U_(0, TAU); R_ = lambda q: a * math.cos(q) + b_ * math.sin(q); p = V(p); stem(mb, p - n * r * 1.6, p, .018)
+    for i in range(3): e = R_(t + TAU * i / 3); petal5(mb, p + e * r * .16, e * .06 + n, e, r * 1.25, r * .95, k, -.16, .12, n * .4 + e, .16)
+    for i in range(3): e = R_(t + 1 + TAU * i / 3); petal(mb, p + e * r * .14, e * .45 + n, e, r * .75, r * .3, STEM, e + n)
+def crown(mb, c, r, sq, n, size, k, low=-.4, core=.80, wide=.55, dark=MOSS, young=None):
     """Leaves over a round head, all turned to the light of the crown as a whole; the dark heart hides the gaps."""
     x, y, z = c; m = 9; pr = [(-.98 if low < -.9 else low, 0)] + [(low + (1 - low) * i / 4, 1) for i in range(5)]; ring = lambda h: core * r * math.sqrt(max(0, 1 - h * h))
     H = [low + (.97 - low) * i / 4 for i in range(5)]
@@ -40,21 +67,38 @@ def crown(mb, c, r, sq, n, size, k, low=-.4, core=.80, wide=.55, dark=MOSS):
             P = lambda e, f: V((x + ring(H[e]) * math.cos(TAU * f / m), y + ring(H[e]) * math.sin(TAU * f / m), z + core * r * sq * H[e])); q = [P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i + 1, j)]; o = sum(q, V((0, 0, 0))) / 4 - V(c); sheet(mb, q, dark, [(0, 0), (1, 0), (1, 1), (0, 1)], o, o)
     for i in range(n):
         h = low + (1 - low) * (i + .5) / n; q = math.sqrt(max(0, 1 - h * h)); a = i * GOLD_ + x; d = V((q * math.cos(a), q * math.sin(a), h)); w = 1 + .16 * math.sin(3 * a + y) * q; p = V(c) + V((d.x, d.y, d.z * sq)) * r * w * U_(.74, .92)
-        petal(mb, p, d * .8 + V((U_(-.7, .7), U_(-.7, .7), U_(-.4, .6))), d + V((0, 0, .3)), size * U_(.75, 1.25), size * wide, k, d + V((U_(-.25, .25), U_(-.25, .25), .35)), i % 3 == 0)
+        leaf4(mb, p, d * .8 + V((U_(-.7, .7), U_(-.7, .7), U_(-.4, .6))), d + V((0, 0, .3)), size * U_(.75, 1.25), size * wide, young if young and h > .45 and i % 3 == 0 else k, d + V((U_(-.25, .25), U_(-.25, .25), .35)))
 def rosebush(mb, x, y, z, r, k, blooms=8):
-    crown(mb, (x, y, z + r * .45), r, .95, round(62 * r), .42, ROSELEAF, -.35, .70)
-    for i in range(blooms): h = .18 + .78 * (i + .5) / blooms; q = math.sqrt(1 - h * h); a = i * GOLD_ + x * 3; d = V((q * math.cos(a), q * math.sin(a), h)); rose(mb, V((x, y, z + r * .45)) + d * r * .98, d + V((0, -.15, .35)), .27 * U_(.85, 1.15), k)
+    crown(mb, (x, y, z + r * .45), r, .95, round(66 * r), .40, ROSELEAF, -.35, .70, .62, MOSS, YOUNGLEAF)
+    for i in range(blooms): h = .18 + .78 * (i + .5) / blooms; q = math.sqrt(1 - h * h); a = i * GOLD_ + x * 3; d = V((q * math.cos(a), q * math.sin(a), h)); rose(mb, V((x, y, z + r * .45)) + d * r * .98, d + V((0, -.15, .35)), .29 * U_(.82, 1.15), k)
+    for i in range(3): a = i * 2.1 + y * 5; d = V((.62 * math.cos(a), .62 * math.sin(a), .78)); bud(mb, V((x, y, z + r * .45)) + d * (r + .20), d + V((0, 0, .5)), .15, k)
 def iris(mb, x, y, z, k=IRIS):
     for i in range(4): a = i * GOLD_ + x * 5; petal(mb, (x + .1 * math.cos(a), y + .1 * math.sin(a), z), (.28 * math.cos(a), .28 * math.sin(a), 1), (math.cos(a), math.sin(a), .1), U_(.8, 1.15), .16, BLADE, (math.cos(a) * .5, math.sin(a) * .5, 1), True)
-    h = U_(.95, 1.15); [petal(mb, (x, y, z + h), (math.cos(t), math.sin(t), -.25), (0, 0, 1), .27, .24, k, (math.cos(t) * .4, math.sin(t) * .4, 1)) for t in (0, 2.1, 4.2)]; [petal(mb, (x, y, z + h), (.35 * math.cos(t), .35 * math.sin(t), 1), (-math.cos(t), -math.sin(t), .3), .26, .2, k, (0, 0, 1), True) for t in (1, 3.1, 5.2)]
+    h = U_(.95, 1.15); t0 = U_(0, TAU); c = V((x, y, z + h)); up = V((0, 0, 1)); E_ = lambda t: V((math.cos(t0 + t), math.sin(t0 + t), 0)); stem(mb, (x, y, z), c)
+    for i in range(3):                                                 # three falls that hang, three standards that lean together
+        e = E_(TAU * i / 3); petal5(mb, c, e + up * .10, up, .36, .34, FALL if k == IRIS else k, -.04, .34, e * .5 + up, .30, True)
+        e = E_(TAU * i / 3 + 1.05); petal5(mb, c + e * .05, e * .28 + up, e, .36, .31, k, -.12, .16, e * .5 + up, .24, True)
 def orange(mb, p, r):
     n0 = len(mb.m); kit_lathe(mb, [(0, -r), (.78 * r, -.6 * r), (r, 0), (.72 * r, .68 * r), (0, r)], 'garden_bloom', 7, T(*p))
     for i in range(n0, len(mb.m)): mb.uv[i] = [cell(ORANGE, .5 + .45 * math.sin(u / r), .1 + .8 * min(1, max(0, v / (3 * r)))) for u, v in mb.uv[i]]
 def tulip(mb, x, y, z, k):
-    for i in range(3): a = i * 2.1 + x * 7; petal(mb, (x, y, z), (.75 * math.cos(a), .75 * math.sin(a), .75), (0, 0, 1), U_(.34, .5), .15, BLADE, (math.cos(a) * .4, math.sin(a) * .4, 1))
-    h = U_(.55, .72); [petal(mb, (x, y, z + h), (.45 * math.cos(t), .45 * math.sin(t), 1), (math.cos(t), math.sin(t), .4), .28, .22, k, (math.cos(t), math.sin(t), .9), True) for t in (.3, 1.87, 3.44, 5.01)]
+    for i in range(3): a = i * 2.1 + x * 7; e = V((math.cos(a), math.sin(a), 0)); leaf4(mb, (x, y, z), e * .6 + V((0, 0, .85)), (0, 0, 1), U_(.50, .70), .19, BLADE, e * .4 + V((0, 0, 1)), .22)
+    h = U_(.74, .94); t0 = U_(0, TAU); up = V((0, 0, 1)); c = V((x + U_(-.04, .04), y + U_(-.04, .04), z + h)); stem(mb, (x, y, z), c)
+    for i in range(6): t = t0 + TAU * i / 6; e = V((math.cos(t), math.sin(t), 0)); j = i % 2; petal5(mb, c + e * .03, e * (.30 if j else .40) + up, e, .40, .31, k, -.22, .10 if j else .03, e + up * .7, .16)
 def lavender(mb, x, y, z):
-    for i in range(9): a = i * GOLD_ + x; d = V((.55 * math.cos(a), .55 * math.sin(a), 1)); petal(mb, (x, y, z), d, (math.cos(a), math.sin(a), .5), .5, .08, BLADE, d); petal(mb, V((x, y, z)) + d * .42, d, (math.cos(a), math.sin(a), .5), .36, .12, LAVENDER, d + V((0, 0, .5)), True)
+    for i in range(11):
+        a = i * GOLD_ + x; q = .10 + .26 * (i % 3) / 2; e = V((math.cos(a), math.sin(a), 0)); d = e * q + V((0, 0, 1)); p = V((x, y, z)) + e * .08; h = U_(.42, .60)
+        petal(mb, p, d, e, h, .06, STEM, d + V((0, -.3, .5))); [petal(mb, p + d * h * .86, d, r_, .34, .115, LAVENDER, V((0, -.4, 1)) + e * .4, True) for r_ in (e, V((-e.y, e.x, 0)))]
+def star_flower(mb, p, n, r, k, m=5):
+    a, b_, n = frame3(n); t = U_(0, TAU)
+    for i in range(m): e = a * math.cos(t + TAU * i / m) + b_ * math.sin(t + TAU * i / m); petal(mb, p, e + n * .3, n, r, r * .85, k, e * .4 + n)
+def cover(mb, q, x0, x1, y0, y1, n):
+    """Low leaves over the open soil of a bed, a small bloom here and there."""
+    for i in range(n):
+        x, y = U_(x0, x1), U_(y0, y1)
+        if not inside(q, x, y, .10): continue
+        for j in range(4): a = U_(0, TAU); leaf4(mb, (x, y, SZ), (math.cos(a), math.sin(a), U_(.5, 1.1)), (0, 0, 1), U_(.24, .36), .17, BOX if i % 2 else ROSELEAF, (0, 0, 1))
+        if i % 3 == 0: star_flower(mb, (x, y, SZ + .30), (U_(-.2, .2), U_(-.4, .1), 1), .13, (WHITE, SAFFRON, PINK)[i // 3 % 3])
 # ---------------------------------------------------------------- polygons: kerbs, basins and floors cut round them
 def ccw(p): return p if sum(p[i - 1][0] * p[i][1] - p[i][0] * p[i - 1][1] for i in range(len(p))) > 0 else p[::-1]
 def inset(p, w):
@@ -228,14 +272,16 @@ for s in (-1, 1):
     # the front beds: tulips in rows before, roses in the middle, irises along the back
     for x, y, r, k in ((3.4, -7.75, .62, PINK), (5.0, -6.75, .80, CRIMSON), (6.75, -7.35, .72, BLUSH), (7.3, -5.95, .62, PINK)): rosebush(b, s * x, y, SZ, r, k, 9)
     for i in range(9):
-        for j in range(2): x, y = 2.55 + .56 * i + .28 * j + U_(-.06, .06), -8.02 + .30 * j + U_(-.05, .05); (inside(q, s * x, y, .12) and math.hypot(x - 3.4, y + 7.75) > .55) and tulip(b, s * x, y, SZ, (SAFFRON, CRIMSON, SAFFRON, APRICOT)[(i // 2 + j) % 4])
+        for j in range(2): x, y = 2.55 + .56 * i + .28 * j + U_(-.06, .06), -8.02 + .30 * j + U_(-.05, .05); (inside(q, s * x, y, .12) and math.hypot(x - 3.4, y + 7.75) > .55) and tulip(b, s * x, y, SZ, (GOLDEN, FLAMED, GOLDEN, APRICOT)[(i // 2 + j) % 4])
     for i in range(7): x, y = 5.0 + .42 * i, -5.68 + U_(-.08, .08); inside(q, s * x, y, .08) and iris(b, s * x, y, SZ)
     for x, y in ((3.9, -6.55), (5.9, -7.95), (6.1, -6.1), (4.4, -7.7)): lavender(b, s * x, y, SZ)
+    xs = sorted((s * 2.2, s * 8.6)); cover(b, q, *xs, -8.6, -5.2, 52)
     # the rear beds: an orange tree over roses and irises
     q = hedge(b, mir(REAR, s))
     for x, y, r, k in ((3.6, .35, .62, SAFFRON), (4.95, -.55, .76, MAGENTA), (6.2, .45, .66, BLUSH)): rosebush(b, s * x, y, SZ, r, k, 8)
-    for i in range(5): iris(b, s * (5.6 + .45 * i), -1.05 + U_(-.08, .08), SZ, IRIS if i % 2 else BLUSH)
-    for x, y in ((4.4, .55), (5.5, .6), (8.1, .55)): lavender(b, s * x, y, SZ)
+    for i in range(5): iris(b, s * (5.6 + .45 * i), -1.05 + U_(-.08, .08), SZ, IRIS if i % 2 else WHITE)
+    for x, y in ((4.4, .55), (5.5, .6), (8.0, .45), (8.05, -.75), (6.95, .5), (7.0, -.6)): lavender(b, s * x, y, SZ)
+    xs = sorted((s * 3.0, s * 8.9)); cover(b, q, *xs, -1.4, 1.1, 80)
     tx, ty, tz = s * 7.55, -.15, SZ + 4.15; tube(b, [(tx, ty, SZ - .1), (tx - .08, ty + .05, SZ + 1.1), (tx + .04, ty, SZ + 2.3), (tx, ty, SZ + 3.4)], [.24, .17, .14, .10], 'planebark', 7, caps=False)
     crown(b, (tx, ty, tz), 1.42, .92, 250, .56, ORANGELEAF, -.8, .66, .5, ORANGELEAF)
     for i in range(15): a = i * GOLD_; hh = -.65 + 1.35 * ((i * .618) % 1); e = math.sqrt(1 - hh * hh) * 1.40; orange(b, (tx + e * math.cos(a), ty + e * math.sin(a), tz + 1.28 * hh), .17)

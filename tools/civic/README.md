@@ -158,14 +158,16 @@ border), `frond_thatch`, `date_heap` (four bands from v = 0: gold, red, amber, d
 ## The garden
 
 `garden.py` builds a paradise garden on two levels: on the terrace a kushk with carpets, curtains and lanterns under a skirt of turquoise tile and
-a dome, before it a carved slope between niches, and below an eight-pointed pool with three channels between four sunken beds. `petal` cuts a
-petal or leaf from a picture and `face` says how it takes the light; `rosebush`, `tulip`, `lavender`, `hedge`, `crown` and `orange` are made of
-it. `drape` ties a curtain to its column, `flat` cuts the paving round the basins and `basin` lines them. The model holds neither water nor cypresses:
+a dome, before it a carved slope between niches, and below an eight-pointed pool with three channels between four sunken beds. Flowers are cut
+from pictures: `petal5` is a curved petal with a cupped rib and a lip that turns back, `leaf4` a folded leaf, `petal` a flat one, and `shaped`
+gives each corner its own light so that few faces look round. `rose` has five open petals, five closed ones and a wound heart; `bud`, `tulip`,
+`iris`, `lavender`, `cover` (low leaves over the soil), `hedge` and `crown` are made of the same. `drape` ties a curtain to its column, `flat` cuts the paving round the basins and `basin` lines them. The model holds neither water nor cypresses:
 `SPECS.garden` in `src/render-assets.js` pours the basins and the `falls`, `COURT_TREES.garden` in `src/grove.js` plants the trees and
 `CLOTH.garden` moves the curtains. Change them together; `tests/garden.test.mjs` compares them.
 
-`gen_garden.py` draws one material with relief and roughness, `garden_bloom`: a sheet of 4 x 4 pictures (eight petals, three leaves, a blade,
-pomegranate, orange, lavender, moss). `WASH=garden_wash.py` wets the stone by the water and wears the paths; the light of the lanterns, the
+`gen_garden.py` draws one material with relief and roughness, `garden_bloom`: a sheet of 5 x 5 pictures (rose petals
+and rose hearts in five colours, iris, tulips, leaves, orange, lavender, moss). A petal is pale along the outline `EDGE`, which is that of
+`petal5`: change both. `WASH=garden_wash.py` wets the stone by the water and wears the paths; the light of the lanterns, the
 niches and the oil lamps is baked (`GLOW`) and comes up with the street lamps.
 
 ## The spearmaker
