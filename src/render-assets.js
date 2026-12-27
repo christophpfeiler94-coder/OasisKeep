@@ -193,8 +193,8 @@ const SPECS = {
   dungeon:    { file: 'dungeon', fit: 1.96 }, // gaol with a barred pit and a hanging cage (Tripo, from the ChatGPT concept)
   pitch:      { file: 'pitch', fit: 1.0, sunk: true }, // one straight, mirrored trench tile along X (Tripo); render.js pitchKit cuts it into sectors so runs, corners and ends join up
   killingpit: { file: 'killingpit', fit: 0.98, sunk: true }, // stakes under a thatch mat (Tripo, tools/repair)
-  well:       { file: 'well', fit: 0.98, water: [{ x: -.04, y: .275, z: -.003, r: .184, floor: 'lime', depth: .17, silt: .12 }, // in the shaft, a hand below its rim
-    { x: .25, y: .19, z: .217, r: .061, n: 16, floor: 'lime', depth: .035, silt: .1 }] }, // and in the pail. Meshy well (Chris, from the wiki concept): tiled roof on posts over a stone shaft, 1x1
+  well:       { file: 'well', fit: 0.98, water: [{ x: -.04, y: .275, z: -.003, r: .184, floor: 'lime', depth: .06 }, // in the shaft, a hand below its rim
+    { x: .25, y: .19, z: .217, r: .061, n: 16, floor: 'lime', depth: .06 }] }, // and in the pail. Meshy well (Chris, from the wiki concept): tiled roof on posts over a stone shaft, 1x1
   // Built and baked in code like the university (tools/civic/): a brick caserne with an iwan gate, drill yard and watch turret; the tanner's yard
   barracks:   { file: 'barracks', fit: 2.94, origin: true, cloth: CLOTH.barracks },
   camelyard:  { file: 'camelyard', unit: .1, origin: true, water: [{ x: 12.75, y: 1.76, z: 5.2, w: 1.02, d: 5.92, floor: 'lime', silt: .3 }] }, // tools/civic/camelyard.py; the camels in it: render-camels.js
