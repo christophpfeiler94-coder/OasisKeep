@@ -669,7 +669,7 @@ or the dark of a well) or a function from a place on the bed to its colour; `dep
 colour of the water. Basins that are alike share a mesh. `falls` beside `water` lists sheets of water that leave a lip or glide down a slope
 (`x`, `y`, `z`, `w`, `run`, `drop`, `turn`, `bow`); they are drawn with the jets. The citadel lists its court's under `pools`,
 as their floor of marble differs for a rival. For instanced buildings take `basinSheet` and one `basinWater` material, as
-`src/render-civic.js` does for reservoirs and aqueducts. The runnel of the date grove, the goats' trough and the vats of the tannery keep their own.
+`src/render-civic.js` does for reservoirs and aqueducts. The well has water in its shaft and in the pail beside it. The runnel of the date grove, the goats' trough and the vats of the tannery keep their own.
 
 ## The peasant's hands
 
