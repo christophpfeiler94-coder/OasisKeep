@@ -12,8 +12,9 @@ const SETTLE = 5;                // seconds in which a fallen tunnel levels out
 const ease = (a, b, x) => { const t = max(0, min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lump = (x, z, k) => .5 * sin(x * 3.1 + k) * cos(z * 2.7 - k) + .3 * sin(x * 7.7 - z * 5.9 + k * 2) + .2 * sin(z * 13 + x * 9 + k);
 const GAPE = 1.5; // the mouths are this much wider than the rings below, and half as much higher
+const EDGE = 1.1; // tiles from the middle of a mouth to where the ridge begins
 const LANES = 15, RINGS = [[1.5, 0], [1.3, .02], [1.12, .075], [.96, .14], [.82, .185], [.72, .19]]; // across the ridge; the rim of a mouth: radius, height
-const THROAT = [[.72, .19, .8], [.66, .165, .5], [.6, .14, .27], [.53, .11, .12], [.44, .085, .05], [.3, .07, .015], [0, .065, .005]], SPOKES = 48;
+const THROAT = [[.72, .19, .8], [.66, .165, .5], [.6, .14, .27], [.53, .11, .12], [.44, .095, .05], [.32, .09, .015], [.2, .09, .008], [.1, .09, .006], [0, .09, .005]], SPOKES = 48;
 
 // A sheet of sand in the world's own place, in the material of the dunes (render-dunes.js), so it runs into the ground without a seam.
 function sheet(scene, rows, cols) {
@@ -32,9 +33,9 @@ export function burrows({ scene, drawKey, uModel, ground, size, fx, sand }) {
   const key = {}, seen = new Map(), diving = [], up = new Map(), dark = new THREE.MeshLambertMaterial({ color: 0xb99872, vertexColors: true, side: THREE.DoubleSide }); let puff = 0, turn = 0;
   // the ridge over the tunnel, highest where the beast is now, cracked open along its back
   function ridge(q, clock, flat) {
-    const { t } = q, dx = (t.tx - t.x) / t.len, dz = (t.ty - t.y) / t.len, rows = max(2, min(q.rows, floor((q.dug + .6 - .7) / STEP) + 1)), k = t.id * 1.7;
+    const { t } = q, dx = (t.tx - t.x) / t.len, dz = (t.ty - t.y) / t.len, rows = max(2, min(q.rows, floor((q.dug + .6 - EDGE) / STEP) + 1)), k = t.id * 1.7;
     for (let j = 0; j < q.rows; j++) {
-      const s = .7 + min(j, rows - 1) * STEP, back = q.dug - s, fresh = t.open ? 0 : exp(-max(0, back) / 1.1), end = ease(-.6, .3, back) * ease(.7, 1.3, s) * ease(.6, 1.2, t.len - s);
+      const s = EDGE + min(j, rows - 1) * STEP, back = q.dug - s, fresh = t.open ? 0 : exp(-max(0, back) / 1.1), end = ease(-.6, .3, back) * ease(EDGE, EDGE + .6, s) * ease(EDGE - .1, EDGE + .5, t.len - s);
       const wide = .78 + .2 * lump(s * .9, k, 1) + .12 * fresh, high = (.15 + .05 * lump(s * 1.3, k, 3) + .24 * fresh) * end * flat, shift = .13 * sin(s * 1.3 + k) + .06 * sin(s * 3.7 - k);
       for (let i = 0; i < LANES; i++) {
         const v = i / (LANES - 1) * 2 - 1, a = v * wide + shift * end, x = t.x + dx * s - dz * a, z = t.y + dz * s + dx * a;
@@ -49,7 +50,7 @@ export function burrows({ scene, drawKey, uModel, ground, size, fx, sand }) {
     const m = q.mouths[end] ||= { rim: sheet(scene, RINGS.length, SPOKES + 1), throat: null }; if (abs((m.open ?? -1) - open) < .004 && m.rim.m.material === sand()) return;
     m.open = open; const [x0, z0] = mouths(q.t)[end], k = q.t.id * 2.3 + end * 4, point = (r, h, i) => {
       const a = i % SPOKES / SPOKES * PI * 2, c = cos(a), s = sin(a), l = lump(c * 1.7, s * 1.7, k), R = r * GAPE * (.6 + .4 * open) * (1 + .13 * l), x = x0 + c * R, z = z0 + s * R;
-      return [x, h * (1 + GAPE) / 2 * open * (1 + .5 * l + .25 * lump(x * 4, z * 4, k)), z];
+      return [x, h * (1 + GAPE) / 2 * open * (1 + ease(.3, .6, r) * (.5 * l + .25 * lump(x * 4, z * 4, k))), z];
     };
     RINGS.forEach(([r, h], j) => { for (let i = 0; i <= SPOKES; i++) { const [x, y, z] = point(r, h, i); m.rim.put(j * (SPOKES + 1) + SPOKES - i, x, ground(x, z) + y - (j ? .012 : .04), z, y); } }); m.rim.done(sand());
     if (m.throat) { scene.remove(m.throat); m.throat.geometry.dispose(); }
@@ -64,7 +65,7 @@ export function burrows({ scene, drawKey, uModel, ground, size, fx, sand }) {
     turn++;
     for (const t of state.tunnels || []) {
       let q = seen.get(t.id);
-      if (!q || q.t.x !== t.x || q.t.tx !== t.tx || q.t.y !== t.y) { if (q) drop(q); const rows = Math.ceil((t.len - 1) / STEP) + 1; seen.set(t.id, q = { at: t.dug > 1 ? clock - 9 : clock, dug: t.dug, rows, ridge: sheet(scene, rows, LANES), mouths: [] }); }
+      if (!q || q.t.x !== t.x || q.t.tx !== t.tx || q.t.y !== t.y) { if (q) drop(q); const rows = Math.max(2, Math.ceil((t.len - EDGE - .3) / STEP) + 1); seen.set(t.id, q = { at: t.dug > 1 ? clock - 9 : clock, dug: t.dug, rows, ridge: sheet(scene, rows, LANES), mouths: [] }); }
       q.t = t; q.gone = 0; q.live = state.time; q.dug = max(min(t.dug, q.dug + dt * TUNNEL.speed * 1.5), t.dug - 1); if (t.open) { q.open ||= clock; q.dug = t.len; }
     }
     puff -= dt;
