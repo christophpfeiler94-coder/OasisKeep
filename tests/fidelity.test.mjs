@@ -31,6 +31,7 @@ test('every tuning gives settings the renderer knows, and never writes to a High
   for(const k in ULTRA_CHOICES)for(const v of ULTRA_CHOICES[k]){
     const o=ultraOptions({[k]:v}),q=ultraQuality(o);
     assert.ok(RESOLUTIONS.includes(q.resolution),q.resolution);assert.ok(AO_MODES.includes(q.ao),q.ao);
+    assert.equal(q.shadows,o.shadows==='off'?'off':'on');
     assert.ok(q.lod>1);assert.ok(ultraCascades(o).every(n=>n>=2048));
     for(const key of Object.keys(PROFILES.Ultra))assert.ok(key in q,key);
   }

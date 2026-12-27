@@ -1570,14 +1570,16 @@ export function createRenderer(canvas,forceWebGL=false) {
     const same=ultra&&['vegetation','effects'].every(k=>tuned[k]===next[k]);  // the rest are dials of the renderer
     if(ultra&&!same){post.setLook(null);ultra.stop();ultra=null;}
     kept||={profile,quality,resMode,shadowMode,aoMode,gradeOn,detailMode,aa,lightPass};
-    tuned=next;
+    const shade=tuned?.shadows;tuned=next;
     const q=ultraQuality(next);
-    adoptQuality({profile:'Ultra',quality:q,resMode:q.resolution,shadowMode:'on',aoMode:q.ao,gradeOn:true,detailMode:'auto',aa:'Auto',lightPass:'Auto'});
-    if(same)return;
+    adoptQuality({profile:'Ultra',quality:q,resMode:q.resolution,shadowMode:q.shadows,aoMode:q.ao,gradeOn:true,detailMode:'auto',aa:'Auto',lightPass:'Auto'});
+    // without shadows the fine ones traced over the picture go too
+    const finish=()=>post.setLook(next.shadows==='off'?{...ultra.look,contact:null}:ultra.look);
+    if(same){if(shade!==next.shadows)finish();return;}
     ultra=createUltra({THREE,scene,camera,renderer,Inst,poses,terrain,model:getUnitModel,loadTexture:loadCompressed,sun:()=>sun,
       groves:()=>[...Object.values(flora||{}),grovePalm,cypresses,civic.greenery].filter(g=>g instanceof GroveBatch),
       props:()=>Object.entries(flora||{}).filter(([,I])=>I instanceof ChunkInst),plumes,vfx,ground:duneH,sky:()=>skyLight},next);
-    post.setLook(ultra.look);
+    finish();
   }
   function leaveUltra(){
     if(!kept)return;
