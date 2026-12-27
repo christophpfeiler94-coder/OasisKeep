@@ -73,33 +73,56 @@ export function createFootprint() {
     }
     if(pits.length&&!open){open=true;for(const [m,uv] of grounds){m.maskNode=texture(atlas,uv).b.lessThan(.5);m.needsUpdate=true;}}
   }
-  function paint(records) {
-    const data=atlas.image.data,pits=[];
-    data.fill(0);
+  // The mark one building leaves, as a small picture of its own. It is worked out once: what is built next door does not alter it.
+  function stamp({ b,mesh,real },stands) {
+    const size=Math.max(b.w,b.h)*samples+96,left=Math.floor((b.x+b.w/2)*samples-size/2),upper=Math.floor((b.y+b.h/2)*samples-size/2);
+    const data=new Uint8Array(2*size*size);let x0=size,y0=size,x1=-1,y1=-1;
     function dab(a,b,weight=1) {
       for (const [dx,dy,o,d] of brush) {
         const x=a+dx,y=b+dy;
-        if (x<0 || y<0 || x>=W || y>=H) continue;
-        const i=(y*W+x)*4;
+        const u=x-left,v=y-upper;
+        if (x<0 || y<0 || x>=W || y>=H || u<0 || v<0 || u>=size || v>=size) continue;
+        const i=(v*size+u)*2;
+        if(u<x0)x0=u;if(u>x1)x1=u;if(v<y0)y0=v;if(v>y1)y1=v;
         data[i]=Math.max(data[i],o*weight);
         data[i+1]=Math.max(data[i+1],d*weight);
       }
     }
-    for (const { b,mesh,real } of records.values()) {
-      if (b.type === 'pitch' || b.type === 'killingpit') { if (real) pits.push(b); continue; }
+    const x = (b.x+b.w/2)*samples, y = (b.y+b.h/2)*samples;
+    if (b.type === 'aqueduct') dab(x,y);
+    else if (stands) {
+      const low=YARDS[b.type]?.4:1; // a knee-high wall darkens little ground: a wide dark ring makes the yard float
+      const pts = baseOf(mesh.geometry), c=Math.round(Math.cos(mesh.rotation.y)), s=Math.round(Math.sin(mesh.rotation.y));
+      // a flight of stairs is stretched and moved up to its wall
+      const moved=b.type === 'stairs', k=moved ? mesh.scale.x : 1;
+      const ox=moved ? mesh.position.x*samples : x, oy=moved ? mesh.position.z*samples : y;
+      for (let i=0;i<pts.length;i+=2) dab(Math.round(ox+c*k*pts[i]+s*pts[i+1]), Math.round(oy+c*pts[i+1]-s*k*pts[i]),low);
+    } else {
+      const weight=b.type === 'road' ? .52 : .9;
+      for (let u=0;u<b.w*samples;u+=2) for (let v=0;v<b.h*samples;v+=2) dab(b.x*samples+u+1,b.y*samples+v+1,weight);
+    }
+    const w=Math.max(0,x1-x0+1),h=Math.max(0,y1-y0+1),mark=new Uint8Array(2*w*h);
+    for(let v=0;v<h;v++)mark.set(data.subarray(2*((y0+v)*size+x0),2*((y0+v)*size+x0+w)),2*v*w);
+    return {x:left+x0,y:upper+y0,w,h,mark};
+  }
+  const marks=new WeakMap();                                   // record -> its mark, and what it was worked out from
+  function markOf(rec){
+    const {b,mesh,real}=rec,stands=!!(real&&mesh),old=marks.get(rec);
+    const from=[stands&&mesh.geometry,b.type,b.x,b.y,b.w,b.h,stands&&mesh.rotation.y,stands&&mesh.position.x,stands&&mesh.position.z,stands&&mesh.scale.x];
+    if(old&&from.every((v,i)=>v===old.from[i]))return old.mark;
+    const mark=stamp(rec,stands);marks.set(rec,{from,mark});return mark;
+  }
+  function paint(records) {
+    const data=atlas.image.data,pits=[];
+    data.fill(0);
+    for (const rec of records.values()) {
+      const b=rec.b;
+      if (b.type === 'pitch' || b.type === 'killingpit') { if (rec.real) pits.push(b); continue; }
       if (b.type === 'canal') continue;
-      const x = (b.x+b.w/2)*samples, y = (b.y+b.h/2)*samples;
-      if (b.type === 'aqueduct') { dab(x,y); continue; }
-      if (real && mesh) {
-        const low=YARDS[b.type]?.4:1; // a knee-high wall darkens little ground: a wide dark ring makes the yard float
-        const pts = baseOf(mesh.geometry), c=Math.round(Math.cos(mesh.rotation.y)), s=Math.round(Math.sin(mesh.rotation.y));
-        // a flight of stairs is stretched and moved up to its wall
-        const moved=b.type === 'stairs', k=moved ? mesh.scale.x : 1;
-        const ox=moved ? mesh.position.x*samples : x, oy=moved ? mesh.position.z*samples : y;
-        for (let i=0;i<pts.length;i+=2) dab(Math.round(ox+c*k*pts[i]+s*pts[i+1]), Math.round(oy+c*pts[i+1]-s*k*pts[i]),low);
-      } else {
-        const weight=b.type === 'road' ? .52 : .9;
-        for (let u=0;u<b.w*samples;u+=2) for (let v=0;v<b.h*samples;v+=2) dab(b.x*samples+u+1,b.y*samples+v+1,weight);
+      const {x,y,w,h,mark}=markOf(rec);
+      for(let v=0,k=0;v<h;v++)for(let i=((y+v)*W+x)*4,end=i+w*4;i<end;i+=4,k+=2){
+        if(mark[k]>data[i])data[i]=mark[k];
+        if(mark[k+1]>data[i+1])data[i+1]=mark[k+1];
       }
     }
     dig(pits,data);

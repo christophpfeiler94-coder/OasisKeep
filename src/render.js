@@ -47,6 +47,7 @@ import { crown, headMatrix } from './sockets.js';
 import { createPosePool, incline } from './render-poses.js';
 import { rankOf } from './tactics.js';
 import { buildingLevel, plantLevel, sharpRatio, AO_MODES, AA_METHODS, LIGHT_PASSES, PROFILES, RESOLUTIONS, fixedRatio, reflectionSize, profileMatch, cascadePixels } from './render-quality.js';
+import { createSteady, steadyRange } from './steady.js';
 import { declined } from './config.js';
 // Three.js view of the sim state. Render agent. Sim (x,y) -> three (x, 0, y).
 import * as THREE from 'three';
@@ -69,6 +70,7 @@ import { reloadOf } from './warfare.js';
 import { loadModels, finishBuildings, getModel, getYard, getUnitModel, wantUnit, LIVING, getProp, getCarry, getStored, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
+import { NearLight } from './near-light.js';
 import { SunCascades } from './cascades.js';
 import { createShore } from './render-shore.js';
 import { plantings } from './planting.js';
@@ -190,8 +192,14 @@ class ChunkInst {
         m.visible = this._vis; this.cells.set(k, m); this.scene.add(m);
       }
       const A = m.instanceMatrix.array, C = this.Cl && m.instanceColor.array;
-      for (let j = 0; j < idx.length; j++) { A.set(M.subarray(idx[j] * 16, idx[j] * 16 + 16), j * 16); if (C) C.set(this.Cl.subarray(idx[j] * 3, idx[j] * 3 + 3), j * 3); }
-      m.count = idx.length; m.instanceMatrix.needsUpdate = true; if (C) m.instanceColor.needsUpdate = true;
+      let moved = m.count !== idx.length || m.boundingSphere === null, dyed = moved; // most cells are as they were: nothing to send to the graphics card
+      for (let j = 0; j < idx.length; j++) {
+        for (let a = j * 16, b = idx[j] * 16, e = a + 16; a < e; a++, b++) if (A[a] !== M[b]) { A[a] = M[b]; moved = true; }
+        if (C) for (let a = j * 3, b = idx[j] * 3, e = a + 3; a < e; a++, b++) if (C[a] !== this.Cl[b]) { C[a] = this.Cl[b]; dyed = true; }
+      }
+      if (C && dyed) m.instanceColor.needsUpdate = true;
+      if (!moved) continue;
+      m.count = idx.length; m.instanceMatrix.needsUpdate = true;
       instSphere(m, A, idx.length);
     }
   }
@@ -238,12 +246,15 @@ export function createRenderer(canvas,forceWebGL=false) {
     if(Object.hasOwn(PROFILES,saved))profile=saved;
   } catch {}
   let quality=PROFILES[profile];
-  let resMode = 'auto'; try { const v = localStorage.getItem('oasiskeep.resmode'); if (RESOLUTIONS.includes(v)) resMode = v; } catch (e) { /* storage blocked */ }
+  let resMode = 'auto'; try { const v = localStorage.getItem('oasiskeep.resmode'); if (RESOLUTIONS.includes(v)) resMode = v;
+    // High used to be fixed at native. Whoever had it chosen before gets the smooth one once; native can still be picked by hand.
+    if (!localStorage.getItem('oasiskeep.steady')) { localStorage.setItem('oasiskeep.steady', '1'); if (profile === 'High' && v === 'native') localStorage.setItem('oasiskeep.resmode', resMode = 'smooth'); } } catch (e) { /* storage blocked */ }
   const DPR = () => Math.min(2, window.devicePixelRatio || 1);
   const sharp = () => sharpRatio(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, DPR());
   const RES_STEP = 0.125, resHi = () => Math.min(sharp(), Math.max(2, DPR() + 0.5)), resLo = () => Math.max(1, DPR() * 0.6);
   // 'auto' starts a step above the screen's density (1.5x on a 1x monitor) and climbs from there if the GPU has room
-  const fullRatio = () => resMode==='auto' ? Math.min(resHi(),Math.max(DPR(),1.5)) :
+  const steady = createSteady(), range = () => steadyRange(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, DPR());
+  const fullRatio = () => resMode==='smooth' ? range().start : resMode==='auto' ? Math.min(resHi(),Math.max(DPR(),1.5)) :
     fixedRatio(canvas.clientWidth||window.innerWidth,canvas.clientHeight||window.innerHeight,DPR(),resMode);
   let pixelRatio = fullRatio();
   renderer.setPixelRatio(pixelRatio);
@@ -1430,7 +1441,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const flames = [[0xff7a1a, 0.9, 0.17, 0.42], [0xffb030, 0.85, 0.12, 0.34], [0xffe28a, 0.8, 0.07, 0.24]].map(([c, o, r, h]) => {
     const f = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7, 1, true), flameMat(c, o)); f.position.y = 0.08 + h / 2; fire.add(f); return f;
   });
-  const fireLight = new THREE.PointLight(0xff8a36, 2.2, 4.5, 1.6); fireLight.position.y = 0.55; fire.add(fireLight);
+  const fireLight = new NearLight(0xff8a36, 2.2, 4.5, 1.6); fireLight.position.y = 0.55; fire.add(fireLight);
   function fireUpdate(cf) {
     if (!cf) { fire.visible = false; return; }
     fire.visible = true; fire.position.set(cf.x + 0.5, duneH(cf.x+.5,cf.y+.5), cf.y + 0.5);
@@ -2263,7 +2274,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (state.team) TEAMS = state.team;
     const t0 = performance.now(); clock += dt;
     if (dunes.data) windWay.value.set(...dunes.data.wind); // smoke, dust, flames and rain all go down the map's one wind
-    if (dunes.shape(state)) { mapVersionSeen = -1; sun.shadow.needsUpdate = true; }
+    const blown = dunes.shape(state); if (blown) { if (blown === 'map') mapVersionSeen = -1; else floraBuildings = -1; sun.shadow.needsUpdate = true; } // sand cleared for a building moves the plants on it, not the ground's paint
     if (state.mapVersion !== mapVersionSeen) { mapVersionSeen = state.mapVersion; paintTerrain(state); rebuildFlora(state); }
     else if (flora && state.buildings.size !== floraBuildings) rebuildFlora(state); // shrubs clear out of new buildings
     syncBuildings(state);
@@ -2379,12 +2390,12 @@ export function createRenderer(canvas,forceWebGL=false) {
     courtView();
     cypresses?.frame(camera,treePixels,compact,allowance,scene.fog.far,fadeTime);
     if(grovePalm instanceof GroveBatch)grovePalm.frame(camera,treePixels,compact,allowance,scene.fog.far,fadeTime);
-    // shadow map: redrawn every other frame while the game runs fast (units' shadows trail by at most one frame), every
-    // frame when it is slow or being measured. Between redraws the old map and its matrix stay consistent with each other.
-    sun.shadow.needsUpdate = renderer.shadowMap.enabled && (takingPhoto || !!bench || perfDt > 1 / 45 || (frameNo & 1) === 0);
+    // shadow map: redrawn every other frame (units' shadows trail by at most one frame), every frame
+    // when it is being measured. Redrawing it more often while the game is slow would only slow it further. Between redraws the old map and its matrix stay consistent with each other.
+    sun.shadow.needsUpdate = renderer.shadowMap.enabled && (takingPhoto || !!bench || (frameNo & 1) === 0);
     if(cascades && sun.castShadow)cascades.frame(cam.dist,sun.shadow.needsUpdate);
     stats.syncMs = performance.now() - t0;
-    const r0 = performance.now(); gpuBegin(!takingPhoto && resMode === 'auto' && (frameNo & 3) === 0);
+    const r0 = performance.now(); gpuBegin(!takingPhoto && (resMode === 'auto' || resMode === 'smooth') && (frameNo & 3) === 0);
     // Poses and LODs can change which meshes are live on every frame.
     // Hide them after synchronization, then restore exactly those meshes.
     const hide=bench && STEPS[bench.i].hide;
@@ -2409,7 +2420,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     upT += perfDt;
     if (shadowMode === 'auto' && !bench && upT > 8 && perfDt < 0.25 && !lowQ) {
       slowT = perfDt > 0.04 ? slowT + perfDt : Math.max(0, slowT - perfDt * 0.5);
-      if (slowT > 4 && (resMode !== 'auto' || pixelRatio <= resLo() + 1e-3)) { lowQ = 1; slowT = 0; renderer.shadowMap.enabled = false; sun.castShadow = false; applyBudget(); }
+      if (slowT > 4 && (resMode !== 'auto' && resMode !== 'smooth' || pixelRatio <= (resMode === 'smooth' ? range().lo : resLo()) + 1e-3)) { lowQ = 1; slowT = 0; renderer.shadowMap.enabled = false; sun.castShadow = false; applyBudget(); }
     }
   }
   // ---------- dynamic resolution ('auto') ----------
@@ -2426,6 +2437,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   function applyPendingRatio() { if (dyn.pending == null) return; const r = dyn.pending; dyn.pending = null; renderer.setPixelRatio(pixelRatio = r); resize(); }
   function dynRes(perfDt) {
     dyn.time += perfDt;
+    if (resMode === 'smooth' && !bench && !document.hidden) { const r = steady.frame(perfDt, pixelRatio, range()); if (r !== null) setRatio(r); return; }
     if (resMode !== 'auto' || bench || perfDt > 0.25 || document.hidden) return;
     dyn.t += perfDt; dyn.n++; dyn.sum += perfDt;
     if (dyn.t < 1) return;
@@ -2470,6 +2482,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         const n=++dest.gpuSamples;
         dest.gpuMs=((dest.gpuMs||0)*(n-1)+ms)/n;
       }else{
+        if(resMode==='smooth')steady.timed(ms);
         dyn.gpu.push(ms);
         if(dyn.gpu.length>60)dyn.gpu.shift();
       }
@@ -2522,7 +2535,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   }
   function resize() {
     vw = canvas.clientWidth || window.innerWidth; vh = canvas.clientHeight || window.innerHeight;
-    const ratio = resMode === 'auto' ? Math.min(resHi(), Math.max(resLo(), pixelRatio)) : fullRatio();
+    const ratio = resMode === 'auto' ? Math.min(resHi(), Math.max(resLo(), pixelRatio)) : resMode === 'smooth' ? Math.min(range().hi, Math.max(range().lo, pixelRatio)) : fullRatio();
     if (pixelRatio !== ratio) renderer.setPixelRatio(pixelRatio = ratio);
     renderer.setSize(vw, vh, false); camera.aspect = vw / vh; camera.updateProjectionMatrix();
   }
@@ -2578,7 +2591,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     get cascadeSizes() { return sun.castShadow?cascades?.sizes||[sun.shadow.mapSize.x]:[]; },
     setResolution(mode) {
       resMode = RESOLUTIONS.includes(mode) ? mode : 'auto'; try { localStorage.setItem('oasiskeep.resmode', resMode); } catch (e) { /* storage blocked */ }
-      slowT = 0; upT = 0; Object.assign(dyn, { hold: 0, ceilT: 0, probe: null, lastUp: -99, time: 0 }); setRatio(fullRatio()); // applied before the next frame is drawn
+      steady.reset(); slowT = 0; upT = 0; Object.assign(dyn, { hold: 0, ceilT: 0, probe: null, lastUp: -99, time: 0 }); setRatio(fullRatio()); // applied before the next frame is drawn
     },
     get shadows() { return shadowMode; },
     get ao() { return aoMode; },
