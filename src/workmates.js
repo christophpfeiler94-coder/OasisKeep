@@ -34,6 +34,8 @@ export const LABOUR={
   rip:{base:'idle',keys:stroke(k=>({lean:.12,bow:.8,R:[.012,.45+.069*k,.205+.015*k],L:[.012,.45+.069*k,.255+.015*k]}))},
   haul:{base:'idle',keys:handOver(RIMS.wheel,.04)},
   wind:{base:'idle',keys:handOver(RIMS.winch,.3)},
+  // a bucket of water thrown at a fire (bucket-chain.js): held before him, drawn back, swung up, and the water is gone at the third frame
+  heave:{base:'idle',keys:[[.02,.46,.17],[.18,.47,.12],[.10,.52,.25],[-.03,.68,.30],[-.05,.70,.29]].map(([lean,up,ahead])=>({lean,bow:Math.max(.3,lean),...both(.09,up,ahead)}))},
   dip:{base:'idle',keys:stroke(k=>({lean:0,bow:.8,R:[.012,.60+.141*k,.25],L:[.012,.53+.141*k,.25]}))},
 };
 

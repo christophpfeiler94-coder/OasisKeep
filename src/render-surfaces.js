@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { texture, int, vec3, dFdx, dFdy, dot, cross, normalize, clamp,
+import { Fn, If, struct, texture, int, vec3, vec4, dFdx, dFdy, dot, cross, normalize, clamp,
   normalGeometry, positionGeometry, positionView, materialNormal } from 'three/tsl';
 import { materialSheet } from './material-sheets.js';
 import { layers } from './surface-library.js';
@@ -46,12 +46,23 @@ export function sampleFinish(id,coord){
 // Project in model space. Compute the screen derivatives of this same
 // surface in view space, so instances can pitch, roll, or scale unevenly
 // without rotating their relief towards a fixed world direction.
-export function projectedFinish(id,scale,p=positionGeometry,N=normalGeometry){
+// One axis nearly always wins outright; the others are then not read. when: a condition under which the surface is seen at all.
+const Finish=struct({grain:'vec4',lean:'vec3'});
+export function projectedFinish(id,scale,p=positionGeometry,N=normalGeometry,when=null){
   const a=N.abs().pow(5),w=a.div(a.x.add(a.y).add(a.z).max(1e-6));
   const q=p.mul(scale);
-  const x=sampleFinish(id,q.zy).mul(w.x),y=sampleFinish(id,q.xz).mul(w.y),z=sampleFinish(id,q.xy).mul(w.z);
-  const sample=x.add(y).add(z);
-  const slope=vec3(y.g.add(z.g),x.b.add(z.b),x.g.add(y.b)).mul(2).sub(w.oneMinus());
+  const read=Fn(()=>{
+    const sample=vec4(0).toVar(),slope=vec3(0).toVar();
+    const ways=[[q.zy,w.x,c=>vec3(0,c.b,c.g)],[q.xz,w.y,c=>vec3(c.g,0,c.b)],[q.xy,w.z,c=>vec3(c.g,c.b,0)]].map(([at,k,lean])=>
+      ({at:at.toVar(),k:k.toVar(),lean,dx:dFdx(at).toVar(),dy:dFdy(at).toVar()}));
+    const all=()=>ways.forEach(({at,k,lean,dx,dy},i)=>If(k.greaterThan(.01),()=>{
+      const c=sampleFinish(id,at).grad(dx,dy).toVar();
+      sample.addAssign(c.mul(k));slope.addAssign(lean(c.mul(2).sub(1)).mul(k));
+    }));
+    if(when)If(when,all);else all();
+    return Finish(sample,slope);
+  })();
+  const sample=read.get('grain'),slope=read.get('lean');
   return {sample,normal:(strength,base)=>slopeNormal(slope,p,strength,base)};
 }
 function slopeNormal(slope,p,strength,n=materialNormal){

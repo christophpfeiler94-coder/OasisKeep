@@ -48,10 +48,31 @@ export function developmentInfo(state, b, owner = PLAYER) {
   if (b.development) info.reason = 'Work in progress';
   else if (b.fire || b.hp < b.maxHp * .75 || b.mend) info.reason = 'Repair damage first.';
   else if (n === 2 && !b.road && !rlvl(state, owner, 'masonry')) info.reason = 'Connect a paved road or study Masonry I.';
-  else if (isHuman(state, owner) && !canAfford(state, cost)) info.reason = 'Not enough resources.';
+  else if (isHuman(state, owner) && !canAfford(state, cost)) { info.reason = 'Not enough resources.'; info.short = true; }
   else if (b.type === 'keep' && roomy(state)) { const plot = secondPlot(state, b); if (plot.blockers) info.reason = plotReason(plot); else info.ok = true; }
   else info.ok = true;
   return info;
+}
+
+// Several buildings at once: which of them the purse can raise by one level (go), the lowest levels and the cheapest first,
+// which are only short of goods (wait), and why the others cannot start. Changes nothing.
+export function developmentPlan(state, ids) {
+  const plan = { go: [], cost: {}, wait: [], waitCost: {}, busy: 0, done: 0, held: {} }, ready = [], left = { ...state.res };
+  for (const id of new Set(ids)) {
+    const b = state.buildings.get(id); if (!b || b.owner !== PLAYER || !canDevelop(b)) continue;
+    const info = developmentInfo(state, b);
+    if (info.ok || info.short) ready.push({ id, level: info.level, cost: info.cost, sum: Object.values(info.cost).reduce((n, v) => n + v, 0) });
+    else if (b.development) plan.busy++;
+    else if (info.complete && b.type !== 'keep') plan.done++;
+    else plan.held[info.reason] = (plan.held[info.reason] || 0) + 1;
+  }
+  ready.sort((a, b) => a.level - b.level || a.sum - b.sum || a.id - b.id);
+  for (const { id, cost } of ready) {
+    const can = Object.keys(cost).every(k => (left[k] || 0) >= cost[k]), sum = can ? plan.cost : plan.waitCost;
+    (can ? plan.go : plan.wait).push(id);
+    for (const k in cost) { sum[k] = (sum[k] || 0) + cost[k]; if (can) left[k] -= cost[k]; }
+  }
+  return plan;
 }
 
 export function develop(state, b, owner = PLAYER) {

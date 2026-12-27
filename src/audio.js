@@ -26,6 +26,7 @@ const CH = { chop: 'work', pick: 'work', anvil: 'work', saw: 'work', scythe: 'wo
 const TOOL_GAIN={anvil:.48,lathe:.38,pulley:.48,ripsaw:.38,drawSaw:.34,decant:.42,sledge:.46};
 Object.assign(CH,{
   step:'steps',hoof:'steps',bird:'landscape',cricket:'landscape',
+  bucket:'nature',
   joint:'work',cartRoad:'work',cartEarth:'work',
   masonry:'build',pegs:'build',finish:'build',honour:'notice',
   equip:'click',order:'click',attackOrder:'click',
@@ -231,6 +232,7 @@ export function createAudio() {
       case 'heal': at('heal', e.at[0], e.at[1], 0.4); break;
       case 'ignite': at('whoosh', e.x, e.y, 1); break;
       case 'doused': at('hiss', e.x, e.y, 0.8); break;
+      case 'splash': at('bucket', e.x, e.y, .6); break;
       case 'repair': at('pegs', e.x, e.y, .71); break;
       case 'dug': at('plip',e.x+.5,e.y+.5,.6,.1,{channel:'build'});break;
       case 'dock': at('timber',e.x,e.y,.58,1.1);break;

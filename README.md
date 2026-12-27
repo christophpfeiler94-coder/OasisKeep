@@ -72,6 +72,10 @@ Sharp targets a 3840 × 2160 pixel budget at up to 3× supersampling and keeps
 native density on larger screens. Auto detail selects building meshes by
 projected size. Max keeps the original meshes at every distance.
 
+The High preset uses **Resolution → Smooth**: up to the screen's own density,
+fewer pixels while frames come late, and more again once they are on time
+(`src/steady.js`). Choose **Native** to hold the full density at any cost.
+
 Building meshes above 8,000 triangles get two simplified index buffers from
 a background worker using the same free meshoptimizer package as unit LODs.
 If workers or the CDN are unavailable, buildings retain their full geometry.

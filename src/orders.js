@@ -64,6 +64,7 @@ const RUN = {
   merchant(s, turn) { return town.merchantDeal(s, turn); },
   keeps(s) { openKeeps(s); }, // the same for one from before the second keep had a plot of its own
   fletchers(s) { res.openFletchers(s); }, // the same for one from before the fletcher made the upgrades for bowmen
+  buckets(s) { realm.openBuckets(s); }, // the same for one from before the people fought fires with buckets
   dunes(s) { core.settleDunes(s); }, // only in a journal: a save from before the dunes was opened here (save.js)
   tax(s, n) { eco.setTax(s, n); }, rations(s, n) { eco.setRations(s, n); },
   trade(s, r, n) { return eco.trade(s, r, n); },
@@ -139,6 +140,12 @@ export const answer = (s,yes) => go(s,['answer',yes],OK,()=>realm.answer(s,yes))
 export const setProduct = (s, b, k) => go(s, ['make', b.id, k], OK, () => eco.setProduct(s, b, k));
 export const setLevy = (s, group, n) => go(s,['levy', group, n], OK, () => town.setLevy(s, group, n));
 export const develop = (s, id) => go(s,['develop', id], OK, () => town.develop(s, house(s, id)));
+// several buildings: one order for each that can be paid for now, so replays and online battles need nothing new
+export function developAll(s, ids) {
+  const plan = town.developmentPlan(s, ids); let n = 0, reason = plan.wait.length ? 'Not enough resources.' : 'None of them can be upgraded right now.';
+  for (const id of plan.go) { const r = develop(s, id); if (r?.ok) n++; else reason = r?.reason || reason; }
+  return n ? { ok: true, n } : { ok: false, n, reason };
+}
 export const joinStores = (s, ids) => { const i = yards.joinInfo(s, ids); return i.ok ? go(s,['join', i.list.map(b => b.id)], OK, () => RUN.join(s, ids)) : i; };
 export const splitStore = (s, id) => go(s,['split', id], OK, () => RUN.split(s, id));
 export const acceptMerchant = (s, turn) => go(s,['merchant', turn], OK, () => town.merchantDeal(s, turn));

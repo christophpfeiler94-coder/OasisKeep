@@ -217,13 +217,13 @@ table.mk tr.mkh td{text-align:center;padding-left:6px;font-size:10.5px;color:var
 .item .cs{display:flex;justify-content:center;flex-wrap:wrap;font-size:11px;opacity:.85}
 .item .cost{margin:0 2px}
 .item .cost.no,#binfo .cost.no{color:#b3261a;font-weight:600}
-.item:hover img{transform:translateY(-3px) scale(1.04);filter:drop-shadow(0 0 6px rgba(255,236,170,.95)) drop-shadow(0 3px 2px rgba(70,40,5,.45))}
+.item:hover img{transform:translateY(-3px);filter:drop-shadow(0 0 6px rgba(255,236,170,.95)) drop-shadow(0 3px 2px rgba(70,40,5,.45))}
 .item.on{background:radial-gradient(ellipse at 50% 60%,rgba(255,245,205,.75),rgba(255,245,205,0) 70%)}
 .item.on img{filter:drop-shadow(0 0 7px rgba(214,150,40,1)) drop-shadow(0 3px 2px rgba(70,40,5,.45))}
+/* What is still too dear shows its price in red. Its picture stays as clear as the others. */
 .item.on span{text-decoration:underline;text-decoration-color:#a0461c;text-underline-offset:2px}
 .item .hk{position:absolute;top:2px;left:6px;font:700 10.5px/1 system-ui,sans-serif;font-style:normal;color:#7a5220;opacity:.75;pointer-events:none}
 .item.locked{opacity:.45;filter:grayscale(.9)}.item.locked::after{content:'🔒';position:absolute;top:3px;right:6px;font-size:12px}
-.item.off img{filter:grayscale(.85) sepia(.25) drop-shadow(0 3px 2px rgba(70,40,5,.35));opacity:.7}
 #binfo{position:absolute;left:12px;right:12px;bottom:1px;display:flex;gap:10px;align-items:center;justify-content:center;font:italic 12px var(--serif);color:#4a3112;pointer-events:none;white-space:nowrap;overflow:hidden}
 #binfo b{font-style:normal;font-weight:700}
 #binfo .cs{display:inline-flex;font-style:normal}
@@ -668,7 +668,7 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
           <div><kbd data-key="map">V</kbd> · <kbd data-key="layer">O</kbd></div><span>Expand the map · cycle water, irrigation, roads, housing and military influence. Hold Shift to go back one layer.</span>
           <div><kbd data-key="photo">P</kbd></div><span>Photo mode. Drag to turn, use R and C to rise and descend, H to hide controls, Enter to save a PNG, Esc to return. Online matches continue.</span>
           <div>Left-click</div><span>Select a building or unit · place a building</span>
-          <div>Left-drag</div><span>Box-select soldiers · draw walls (drag at a slant for a 45° wall)</span>
+          <div>Left-drag</div><span>Box-select soldiers or buildings · draw walls (drag at a slant for a 45° wall)</span>
           <div>Right-click</div><span>Move / attack with selected soldiers · cancel a tool · set a barracks' rally point</span>
           <div>Right-drag</div><span>Form the selected soldiers up along the line you draw</span>
           <div><kbd data-key="follow">C</kbd> then right-click</div><span>Soldiers selected: follow that unit — they march behind it, guard it and stay with it until another order</span>
@@ -677,7 +677,8 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
           <div><kbd data-key="unqueue">⌫</kbd></div><span>Clear future orders while finishing the current one</span>
           <div><kbd data-key="amove">G</kbd> then right-click</div><span>Soldiers selected: attack-move — they march there and fight every enemy on the way</span>
           <div><kbd data-key="stop">T</kbd> · <kbd data-key="hold">H</kbd></div><span>Soldiers selected: stop where they stand · hold ground (never leave the spot; spearmen holding still brace against cavalry)</span>
-          <div>Drag a box over stockpiles</div><span>Select several (or <kbd>Shift</kbd> + click, or double-click one for all its neighbours), then <b>Unify</b> them into one large yard</span>
+          <div>Drag a box over buildings</div><span>Select several (or <kbd>Shift</kbd> + click), then <b>Upgrade</b> them all with one button. Soldiers in the box come first</span>
+          <div>Drag a box over stockpiles</div><span>Select only stockpiles (or double-click one for all its neighbours), then <b>Unify</b> them into one large yard</span>
           <div>Mouse at the edge</div><span>Scroll the map</span>
           <div><kbd>1</kbd>…<kbd>9</kbd></div><span>Pick the building with that number in the open build tab (press again to put it away)</span>
           <div><kbd>Shift</kbd>+<kbd>1</kbd>…<kbd>6</kbd></div><span>Open a build tab: 1 Castle · 2 Industry · 3 Food · 4 Town · 5 Weapons · 6 Monuments (or <kbd data-key="tab">Tab</kbd> / <kbd>Shift</kbd>+<kbd data-key="tab">Tab</kbd>)</span>
@@ -872,7 +873,7 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
         <button class="menubtn" id="oGrade" title="A warm, gentle colour grade over the picture. Off: the plain image (a little faster)">Colour grade: on</button>
         <button class="menubtn" id="oLight" title="Follow the sun, or hold the sky at a fixed hour">Lighting · Cycle</button>
         <button class="menubtn" id="oWeather" title="Rain, snow, dust and wind. Gameplay rules stay the same.">Weather effects: on</button>
-        <button class="menubtn" id="oRes" title="Auto: as sharp as your graphics card keeps up with · Sharp: supersampling up to 4K · Native: your screen's pixel density">Resolution: auto</button>
+        <button class="menubtn" id="oRes" title="Auto: as sharp as your graphics card keeps up with · Sharp: supersampling up to 4K · Smooth: as sharp as your screen, less while the game would stutter · Native: always your screen's pixel density">Resolution: auto</button>
         <button class="menubtn" id="oDetail" title="Auto: full models up close, light versions far away · Max: full models everywhere and sharper shadows">Detail: auto</button>
         <button class="menubtn" id="oBenchBtn">Measure graphics</button>
         <div id="oBench" class="bench hidden"></div>

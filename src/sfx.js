@@ -103,6 +103,7 @@ export function createSfx(ctx, out) {
     fire: [0.4, (o, t) => { noise(o, t, { type: 'lowpass', f: 500, f1: 260, g: 0.3, a: 0.2, d: 0.8 }); for (let i = 0; i < 9; i++) noise(o, t, { f: j(3000, 0.6), q: 4, g: 0.24, d: 0.018, w: R() }); return 1.1; }],
     whoosh: [0.3, (o, t) => noise(o, t, { type: 'lowpass', f: 300, f1: 2200, g: 0.7, a: 0.16, d: 0.6 })],
     hiss: [0.5, (o, t) => noise(o, t, { type: 'highpass', f: 3000, g: 0.16, a: 0.05, d: 0.9 })],
+    bucket: [0.12, (o, t) => { noise(o, t, { f: j(900), f1: 380, q: 0.8, g: 0.4, a: 0.03, d: 0.22 }); return noise(o, t, { type: 'highpass', f: 2600, g: 0.12, a: 0.06, d: 0.5, w: 0.16 }); }],
     horn: [3, (o, t) => { let m = 0; const v = ctx.createBiquadFilter(); v.type = 'lowpass'; v.frequency.value = 900; v.connect(o); for (const [f, w, d] of [[147, 0, 0.6], [220, 0.62, 1.3]]) for (const k of [1, 1.006, 2]) m = tone(v, t, { type: 'sawtooth', f: f * k, g: k === 2 ? 0.07 : 0.16, a: 0.09, d, w }); return m; }],
     gallop: [0.35, (o, t) => { let m = 0; for (let i = 0; i < 6; i++) m = noise(o, t, { type: 'lowpass', f: j(480), f1: 130, g: 0.4, d: 0.06, w: (i / 3 | 0) * 0.3 + (i % 3) * 0.085 }); return m; }],
     heal: [0.8, (o, t) => { let m = 0; [660, 880, 1320].forEach((f, i) => { m = tone(o, t, { f, g: 0.06, a: 0.02, d: 0.5, w: i * 0.09 }); }); return m; }],
@@ -113,7 +114,7 @@ export function createSfx(ctx, out) {
     click: [0.04, (o, t) => tone(o, t, { type: 'triangle', f: 620, f1: 420, g: 0.1, d: 0.035 })],
   };
   // measured peaks evened out (offline render), so that a saw or a hoof carries as well as a blow
-  const MAKE = { clash: 1.7, thud: 1.1, bow: 2.2, throw: 1.6, drum: 0.9, impact: 0.8, collapse: 0.9, death: 4, place: 1.6, tear: 3, coin: 3.2, drop: 5, pick: 2.4, anvil: 1.2, saw: 5, scythe: 3, goat: 3.5, fire: 3, whoosh: 3, hiss: 1.8, horn: 1.8, gallop: 5, heal: 2.4, chime: 1.8, letter: 2, swarm: 1.6, rain: 1.6, click: 1.6 };
+  const MAKE = { clash: 1.7, thud: 1.1, bow: 2.2, throw: 1.6, drum: 0.9, impact: 0.8, collapse: 0.9, death: 4, place: 1.6, tear: 3, coin: 3.2, drop: 5, pick: 2.4, anvil: 1.2, saw: 5, scythe: 3, goat: 3.5, fire: 3, whoosh: 3, hiss: 1.8, bucket: 2.2, horn: 1.8, gallop: 5, heal: 2.4, chime: 1.8, letter: 2, swarm: 1.6, rain: 1.6, click: 1.6 };
   // recorded takes: name -> decoded buffers. LEVEL brings each to the loudness of its made-up twin; TUNED ones keep their pitch
   const lastTake = {}, LEVEL = {}, TUNED = { horn: 1, chime: 1, heal: 1 }, GAP = { fire: 1.2, gallop: 0.7, saw: 0.9 };
   async function load(files, level = {}) {

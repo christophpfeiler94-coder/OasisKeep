@@ -38,7 +38,7 @@ export const MONUMENTS = {
 export const PRICES = { wood: [10, 5], stone: [14, 7], iron: [30, 15], wheat: [16, 8], flour: [22, 11], tea: [26, 13], bread: [24, 12], dates: [20, 10], cheese: [20, 10], fish: [20, 10], bows: [60, 30], spears: [40, 20], swords: [80, 40], leather: [24, 12], crossbows: [90, 45], armour: [70, 35] };
 
 // passable: 'all' = anyone can walk over it, 'owner' = only owner's units, undefined = blocks
-// needs: 'canal' = sand or fertile soil, no palm (irrigation canal); 'onRock' = every tile ROCK (quarry); 'onOre' = every tile an iron ore deposit (iron mine; deposits sit inside the rock fields, see maps.js placeOre); 'fertile' = every tile fertile; 'nearRock' = a ROCK tile within 1 of footprint; 'nearPalm' = PALM within 6; 'nearWater' = WATER within 1
+// needs: 'canal' = sand or fertile soil, no palm (irrigation canal); 'onRock' = every tile ROCK (quarry); 'onOre' = every tile an iron ore deposit (iron mine; they stand apart from the stone, see veins.js); 'fertile' = every tile fertile; 'nearRock' = a ROCK tile within 1 of footprint; 'nearPalm' = PALM within 6; 'nearWater' = WATER within 1
 export const BUILDINGS = {
   ...LANDMARKS,
   keep:       { label: 'Keep',        cat: 'castle',   w: 3, h: 3, hp: 3000, cost: {}, housing: 8, buildable: false, desc: 'Your lord\'s seat. Lose it and the game is over.' },
@@ -58,7 +58,7 @@ export const BUILDINGS = {
   stockpile:  { label: 'Stockpile',   cat: 'industry', w: 2, h: 2, hp: 400,  cost: { wood: 5 }, needs: 'stockpileChain', desc: 'Stores wood, stone, iron, wheat, flour and leather (weapons go to the armoury). Every new stockpile must be built against an existing one (Stronghold style).' },
   woodcutter: { label: 'Woodcutter',  cat: 'industry', w: 2, h: 2, hp: 200,  cost: { wood: 5 }, workers: 1, needs: 'nearPalm', desc: 'Fells palms for wood.' },
   quarry:     { label: 'Quarry',      cat: 'industry', w: 2, h: 2, hp: 300,  cost: { wood: 20 }, workers: 1, needs: 'onRock', desc: 'Cuts stone. Must be built on a stone outcrop.' },
-  ironmine:   { label: 'Iron Mine',   cat: 'industry', w: 2, h: 2, hp: 300,  cost: { wood: 20 }, workers: 1, needs: 'onOre', desc: 'Digs iron ore out of the rock. Must be built on an iron ore deposit inside a rock field.' },
+  ironmine:   { label: 'Iron Mine',   cat: 'industry', w: 2, h: 2, hp: 300,  cost: { wood: 20 }, workers: 1, needs: 'onOre', desc: 'Digs iron ore out of the rock. Must be built on an iron vein: dark, rust-red rocks that stand apart from the stone.' },
   camelyard:  { label: 'Camel Yard', cat: 'industry', w: 3, h: 3, hp: 300, cost: { wood: 20, gold: 40 }, workers: 1, desc: 'A trainer raises up to three pack camels here, one after another. Workplaces that no road joins to their store heap their goods beside the wall and carry on working, and the camels bring the goods in. Where you have paved a road, the goods wagon does the work.' },
   // saltpan (salt trade good) temporarily removed — restore from git history / wiki notes when wanted
   granary:    { label: 'Granary',     cat: 'food',     w: 2, h: 2, hp: 400,  cost: { wood: 10 }, desc: 'Stores food and feeds your people.' },
@@ -77,9 +77,9 @@ export const BUILDINGS = {
   road:       { label: 'Paved Road', cat: 'town', w: 1, h: 1, hp: 100, drag: true, passable: 'all', cost: { gold: 1 }, desc: 'Connect workshops and homes to stores, markets or the keep. Porters move 35% faster on a connected road.' },
   aqueduct:   { label: 'Aqueduct', cat: 'town', w: 1, h: 1, hp: 280, drag: true, passable: 'all', cost: { stone: 2 }, desc: 'Drag stone arches from a well, reservoir, flowing canal or river. Head falls with distance. People can pass beneath the arches.' },
   reservoir:  { label: 'Cistern', cat: 'town', w: 2, h: 2, hp: 680, cost: { stone: 25, wood: 8, gold: 30 }, desc: 'A raised reservoir. Stores up to 100 measures of surplus water, renews pressure and supplies nearby districts when a line is cut.' },
-  well:       { label: 'Well',        cat: 'town',     w: 1, h: 1, hp: 200,  cost: { stone: 8 }, desc: 'Fresh water for 20 people raises popularity, and buckets for the fire: wells put out burning buildings within 10 tiles.' },
+  well:       { label: 'Well',        cat: 'town',     w: 1, h: 1, hp: 200,  cost: { stone: 8 }, desc: 'Fresh water for 20 people raises popularity, and buckets for the fire: when a building burns within 24 tiles, your people run here for water. The closer the well, the sooner the fire is out.' },
   // the mood of the streets (realm.js FEAR): a garden lifts it, a dungeon presses it down
-  garden:     { label: 'Garden',      cat: 'town',     w: 2, h: 2, hp: 150,  cost: { wood: 10, gold: 60 }, desc: 'Roses, cypresses and a fountain. +1 popularity a month and your soldiers strike 3% harder, but people work 4% slower. Up to five count; a dungeon cancels one out.' },
+  garden:     { label: 'Garden',      cat: 'town',     w: 2, h: 2, hp: 150,  cost: { wood: 10, gold: 60 }, desc: 'Roses, cypresses and running water before a tiled pavilion. +1 popularity a month and your soldiers strike 3% harder, but people work 4% slower. Up to five count; a dungeon cancels one out.' },
   dungeon:    { label: 'Dungeon',     cat: 'town',     w: 2, h: 2, hp: 500,  cost: { stone: 20, gold: 40 }, desc: 'Fear keeps hands busy. People work 4% faster, but -1 popularity a month and your soldiers strike 3% weaker. Up to five count; a garden cancels one out.' },
   // Stronghold's inn: a keeper carries tea from the stockpile and pours it for the town; served people raise popularity
   chaikhana:  { label: 'Chaikhana',   cat: 'town',     w: 4, h: 4, hp: 300,  cost: { wood: 20, gold: 60 }, workers: 1, desc: 'A teahouse under the plane trees. The chaikhana keeper fetches tea from the stockpile; every chaikhana with tea serves 25 people and drinks 1 tea per 5 guests a month. Tea for everyone: up to +6 popularity.' },

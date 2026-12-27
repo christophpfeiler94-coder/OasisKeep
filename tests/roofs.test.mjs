@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { DECK, deckGeometry, observatoryShell, timuridGeometry, observatoryBanner } from '../src/observatory-deck.js';
 
@@ -65,17 +67,18 @@ test('the sun motif and metal, glaze, contact and relief maps ship with a compac
     }
   }
 });
-test('the build shelf uses transparent 256-pixel studio renders of the landmarks, the stores and the yards',async()=>{
-  const [{default:icons},{INFRASTRUCTURE}]=await Promise.all([
-    import('../assets/icons/buildings.js'),import('../assets/icons/civic.js')
-  ]);
-  const art={...icons,...INFRASTRUCTURE};
-  for(const name of ['observatory','chaikhana','stockpile','granary','goatfarm','tannery','mausoleum','sultanhan','ulughbeg']){
-    const path=new URL(art[name]).pathname;
-    assert.ok(path.endsWith('/architecture/'+name+'.webp'));
+test('the build shelf uses a transparent 256-pixel photograph of every building in the game',async()=>{
+  const {default:icons}=await import('../assets/icons/buildings.js'),seen=new Set();
+  for(const [name,url] of Object.entries(icons)){
+    const path=new URL(url).pathname;
+    assert.ok(path.endsWith('/architecture/'+(name==='ark'?'arkkeep':name)+'.webp'),name);
     const img=await sharp(path).metadata();
-    assert.deepEqual([img.width,img.height,img.hasAlpha],[256,256,true]);
+    assert.deepEqual([img.width,img.height,img.hasAlpha],[256,256,true],name);
+    const {data}=await sharp(path).extractChannel('alpha').raw().toBuffer({resolveWithObject:true});
+    assert.ok(data.filter(v=>v>128).length>7000,name+' fills its picture');
+    seen.add(createHash('sha1').update(await readFile(path)).digest('hex'));
   }
+  assert.equal(seen.size,Object.keys(icons).length,'no two buildings share a picture');
 });
 
 test('the baked roof kit preserves UV charts, pivots, normals and bounded far geometry',async()=>{

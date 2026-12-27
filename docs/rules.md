@@ -107,3 +107,17 @@ A Hovel grows into a House and then a Merchant's House by itself. Nobody pays fo
 - Bread, tea and faith reach only as many homes as the town can serve. Homes where all else is in order come first, then the finer ones, then the older ones.
 - Select a home to see what it has and what is missing. The Town ledger counts the homes of each level.
 - Rival lords follow the same rules. They build no chapels or tea houses, so their homes stop at the House.
+
+## Fire and the bucket chain
+
+A burning building loses its health within about 37 seconds unless somebody puts the fire out. A well does not do that by itself. The people do (`src/bucket-chain.js`):
+
+- Up to five people go to each fire: the idle from the campfire, and workers within 18 tiles, the one whose own workplace burns first.
+- Each runs to the well with the shortest way to the fire (at most 24 tiles from it), fills a bucket, runs on, throws it and goes back for more. A bucket takes four seconds off a fire that would last 40.
+- A worker then goes back to his work with the load he had. People from the campfire walk home.
+- Nobody goes where enemy soldiers stand, and whoever meets them turns back. Drive raiders off to save the building.
+- Rival lords' people do the same, so breaking their wells still helps a fire along.
+
+With a well four tiles away and people at hand a fire is out in about ten seconds and costs a quarter of the building's health. With a well 22 tiles away it takes twice as long and costs half. The numbers are in `FIRE` in `src/realm.js`.
+
+Battles recorded before this rule (`state.roster` below 12) replay with wells that put out fires within ten tiles by themselves. A save from then follows the new rule once it is opened.

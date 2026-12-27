@@ -55,6 +55,9 @@ export const CLOTH={
     { kind: 1, box: [-9.6, 2.7, 8.5, -4.7, 3.42, 8.9], dir: [0, 0, 1], ramp: [1, 3.42, 2.8] },
     { kind: 2, box: [-9.6, 3.1, 5.0, -4.7, 4.6, 8.65], dir: [0, 1, 0], ramp: [2, 8.55, 5.1], arch: true },
     { kind: 1, box: [-4.2, 4.6, 8.7, -2.65, 7.4, 8.85], dir: [0, 0, 1], ramp: [1, 7.38, 4.75] }],
+  garden: [ // the curtains of the kushk, tied to its columns; below the cord they hang free
+    ...[-1, 1].flatMap(s => [[3.4, 4.62], [2.28, 3.4]].map(([a, b]) => ({ kind: 1, box: [Math.min(s * a, s * b), 3.39, -5.3, Math.max(s * a, s * b), 5.36, -4.75], dir: [0, 0, 1], ramp: [1, 5.36, 3.4] }))),
+    ...[-1, 1].map(s => ({ kind: 1, box: [s * 5.05 - .2, 3.39, -8.23, s * 5.05 + .2, 5.36, -7.2], dir: [1, 0, 0], ramp: [1, 5.36, 3.4] }))],
   datefarm: [ // the town's banner between the press and the ladder
     { kind: 1, box: [-2.75, 2.7, -.88, -1.2, 5.79, -.68], dir: [0, 0, 1], ramp: [1, 5.75, 2.8] }],
   hovel: [ // the washing on its line beside the yard

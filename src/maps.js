@@ -6,6 +6,7 @@ import { MAP_W, MAP_H, MAP_MARGIN, TERRAIN } from './defs.js';
 import { rand, idx, inBounds } from './core.js';
 import { frontier } from './frontier.js';
 import { decodeChart, installChart } from './cartography.js';
+import { partVeins } from './veins.js';
 
 const { SAND, FERTILE, WATER, ROCK, PALM } = TERRAIN;
 
@@ -180,7 +181,7 @@ const authored={name:'Workshop',blurb:'Hand-painted terrain and keep positions.'
 export const mapDef = (id) => id==='workshop'?authored:Object.hasOwn(MAPS,id)?MAPS[id]:MAPS[DEFAULT_MAP];
 export function battleMap(opts,seed) {
   const id=opts.map==='workshop'||Object.hasOwn(MAPS,opts.map)?opts.map:DEFAULT_MAP;
-  const d=id==='frontier'?frontier(seed,opts.lords):id==='workshop'?decodeChart(opts.chart):null;
+  const d=id==='frontier'?frontier(seed,opts.lords,-1,opts.veins!==false):id==='workshop'?decodeChart(opts.chart):null;
   const slots=d?d.slots:MAPS[id].slots;
   return {id,d,slots};
 }
@@ -189,16 +190,18 @@ export function skirmishMaps(chart){
 }
 
 // Draw a map into state.map, then clear the ground around the keeps that will stand on it.
-export function genMapInto(state, id, nLords) {
-  if(id==='frontier'){installChart(frontier(state.seed,nLords),state.map);return;}
+// veins: iron in outcrops of its own (veins.js); false only for recordings from before (replay.js).
+export function genMapInto(state, id, nLords, veins = true) {
+  if(id==='frontier'){installChart(frontier(state.seed,nLords,-1,veins),state.map);return;}
   const M = mapDef(id), K = kit(state), { terrain, trees } = state.map;
   terrain.fill(SAND);
   M.gen(kit(state, MAP_MARGIN));
   fillMargin(state, K);
   for (const [x, y] of M.slots.slice(0, nLords)) K.clear(Math.max(0, x - 7), Math.max(0, y - 6), Math.min(MAP_W - 1, x + 9), Math.min(MAP_H - 1, y + 9));
   for (const slot of M.slots.slice(0, nLords)) homeGarden(state, slot);
+  const seams = placeOre(state);
+  if (veins) partVeins({ terrain, ore: state.map.ore, seams, slots: M.slots.slice(0, nLords), roads: M.roads });
   for (let i = 0; i < terrain.length; i++) trees[i] = terrain[i] === PALM ? 24 : 0;
-  placeOre(state);
 }
 // Every lord starts with oasis soil within reach of his keep: a green patch with room for four 4x4 farms, laid on the nearest
 // open ground outside the castle's plot (on the side that already has most green, so it joins an oasis where there is one).
@@ -221,7 +224,7 @@ function homeGarden(state, [kx, ky]) {
 }
 
 // The desert ring around the core: land to expand into. A jittered grid over the whole ring (one spot per ~11 x 11 tiles)
-// gets palm groves on patches of green, stone outcrops (each gets its iron ore, see placeOre) and now and then a small
+// gets palm groves on patches of green, stone outcrops (each has an iron vein near it, see placeOre) and now and then a small
 // spring-fed oasis; the rest stays open sand with loose palms and scrub. The grid covers all four sides alike, so no
 // lord gains much from it; only open sand is drawn on, and a spot right at the core's border is skipped, so whatever a
 // map already puts there stays as it is (its rivers and cliffs run on through the ring to the edge, see K.line).
@@ -257,12 +260,13 @@ function fillMargin(state, K) {
   for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) if (inRing(x, y) && sand(x, y) && rand(state) < 0.016) K.set(x, y, PALM);
 }
 
-// Iron ore deposits: a 3x3 (or, in small outcrops, 2x2) patch of rock tiles inside each rock field that an iron mine
+// The iron seams: a 3x3 (or, in small outcrops, 2x2) patch of rock tiles inside each rock field that an iron mine
 // (2x2, every tile on ore) can stand on. The patch sits as deep in the field as it can while still touching open
 // ground on one side, because the miners need a free tile next to the mine. Bigger fields (cliffs) get more patches.
+// partVeins (veins.js) then moves each of them out of the stone. -> the tiles of every patch
 function placeOre(state) {
   const { terrain } = state.map, ore = state.map.ore || (state.map.ore = new Uint8Array(MAP_W * MAP_H));
-  ore.fill(0);
+  ore.fill(0); const seams = [];
   const rock = (x, y) => inBounds(x, y) && terrain[idx(x, y)] === ROCK;
   const open = (x, y) => inBounds(x, y) && terrain[idx(x, y)] !== ROCK && terrain[idx(x, y)] !== WATER;
   const seen = new Uint8Array(MAP_W * MAP_H);
@@ -288,9 +292,10 @@ function placeOre(state) {
           if (s > bestS) { bestS = s; best = [x, y]; }
         }
         if (!best) break;
-        picked.push(best); for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) ore[idx(best[0] + dx, best[1] + dy)] = 1;
+        picked.push(best); const seam = []; for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) { const i = idx(best[0] + dx, best[1] + dy); ore[i] = 1; seam.push(i); } seams.push(seam);
       }
       if (picked.length) break;
     }
   }
+  return seams;
 }

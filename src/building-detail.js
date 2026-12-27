@@ -24,19 +24,26 @@ const close = float(1).sub(smoothstep(.004, .022, footprint)).mul(surfaceQuality
 // Keep the painted colour and material identity of every building.
 // The second layer is measured in world tiles and independent of atlas
 // resolution. Sway marks the cloth pieces, including flags and awnings.
-const surfaces=new Map();
+// A sheet is read once for each pixel, however many of a material's channels ask for it: they have to share the node.
+const sheets=new WeakMap(),softer=new WeakMap();
+const once=(known,map,make)=>{if(!known.has(map))known.set(map,make());return known.get(map);};
+export const sheetOf=map=>once(sheets,map,()=>texture(map));
+const paintOf=map=>once(softer,map,()=>texture(map).bias(float(-.44)));
+const shown=new Map();
 const wood=new Set(['stockpile']);
 const stone=new Set(['market','dungeon','granary','stables','teafarm','chaikhana','chapel','quarry','well']);
 const adobe=new Set(['bazaar','wheatfarm','hovel','hovel2','hovel3']);
-function surface(f){
-  const type=f.building,key=type+(f.cloth?':cloth':'');
+// covered: 1 where another surface lies over this one; there it is not read at all. It belongs to one sheet, map.
+const under=new WeakMap();
+function surface(f,map,covered){
+  const type=f.building,key=type+(f.cloth?':cloth':''),surfaces=covered?once(under,map,()=>new Map()):shown;
   if(!surfaces.has(key)){
     const index=wood.has(type)?finishes.oak:stone.has(type)?finishes.sandstone:
       adobe.has(type)?finishes.adobe:type==='mercpost'?finishes.linen:finishes.limestone;
     const fabric=f.cloth?attribute('_sway','vec4').x.greaterThanEqual(0):null;
     const id=fabric?fabric.select(finishes.linen,index):index;
     const rate=index===finishes.linen?3.4:index===finishes.adobe?.83:index===finishes.oak?1.54:1.28;
-    const swatch=projectedFinish(id,fabric?fabric.select(3.4,rate):rate);
+    const swatch=projectedFinish(id,fabric?fabric.select(3.4,rate):rate,undefined,undefined,covered?.lessThan(.999));
     surfaces.set(key,swatch);
   }
   return surfaces.get(key);
@@ -71,17 +78,17 @@ const laid=(map,flags)=>guided(map,flags.building,{outside,open:shelter,close},!
 export function buildingColor(map,flags) {
   if(flags.fort)return fortColour(map,outside);
   if(flags.marble)return SETS[flags.marble].colour(map,outside,flags.team);
-  const detail=surface(flags).sample;
   if(flags.guide){
-    const s=laid(map,flags),kept=tint(s.paint,detail,close.mul(.5).add(.06));
+    const s=laid(map,flags),detail=surface(flags,map,s.on).sample,kept=tint(s.paint,detail,close.mul(.5).add(.06));
     return mix(kept,snowTint(s.rgb.mul(shelter.oneMinus().mul(.19).oneMinus()),roofSnow(s.height,shelter),s.height),s.on);
   }
   if(flags.scans){
-    const s=swapped(flags.building,!!flags.team),{rgb:sheet,own}=swappedPaint(map,s,flags.building),rgb=flags.team?livery(sheet):sheet,h=mix(detail.r,s.height,s.on);
+    const s=swapped(flags.building,!!flags.team),{rgb:sheet,own}=swappedPaint(map,s,flags.building),rgb=flags.team?livery(sheet):sheet,detail=surface(flags,map,s.on.mul(own)).sample,h=mix(detail.r,s.height,s.on);
     return mix(tint(rgb,detail,close.mul(.35).add(.05)),snowTint(rgb,roofSnow(h,shelter),h),s.on.mul(own));
   }
+  const detail=surface(flags).sample;
   if(flags.tiled)return tint(GLOWS.has(flags.building)?forgePaint(map).paint:tiledPaint(map),detail,close.mul(.35).add(.05));
-  const color = texture(map).bias(float(-.44)).rgb;
+  const color = paintOf(map).rgb;
   const contrast = clamp(color.sub(texture(map).bias(float(1)).rgb), -.07, .07);
   return tint(color.add(contrast.mul(.44).mul(close)).max(0), detail, close.mul(.77).add(.08));
 }
@@ -94,7 +101,7 @@ export function dressBuilding(mat) {
   if(mat.userData.scans)return dressSwapped(mat);
   if(mat.userData.tiled)return dressCivic(mat);
   if(mat.userData.guide)return dressScanned(mat);
-  const rgb = texture(mat.map).rgb, glaze = mat.userData.building==='mercpost' ? float(0) : mat.userData.cloth ?
+  const rgb = sheetOf(mat.map).rgb, glaze = mat.userData.building==='mercpost' ? float(0) : mat.userData.cloth ?
     ceramic(rgb).mul(attribute('_sway','vec4').x.lessThan(0).select(1,0)) : ceramic(rgb); // blue cloth is not glazed tile
   const swatch=surface(mat.userData),detail=swatch.sample;
   mat.normalNode = swatch.normal(close.mul(.51));
@@ -106,7 +113,7 @@ export function dressBuilding(mat) {
   mat.aoNode = sky.mul(shelter).mul(surfaceCavity(detail)).mul(foot.mul(.16).oneMinus());
 }
 function dressScanned(mat) {
-  const s=laid(mat.map,mat.userData),swatch=surface(mat.userData),detail=swatch.sample,cap=roofSnow(s.height,shelter);
+  const s=laid(mat.map,mat.userData),swatch=surface(mat.userData,mat.map,s.on),detail=swatch.sample,cap=roofSnow(s.height,shelter);
   const kept=ceramic(s.paint).mul(mat.userData.cloth?attribute('_sway','vec4').x.lessThan(0).select(1,0):1);
   const carved=microNormal(s.line.min(1.15).mul(.006),1);                                  // joints and edges of the paint, pressed into the surface
   mat.normalNode=mix(swatch.normal(close.mul(.51)),s.normal(close.mul(.85).add(.1).mul(cap.oneMinus()),carved),s.on).normalize();
@@ -121,18 +128,18 @@ function dressScanned(mat) {
 // Repeating materials are sharp by themselves; their sheet is the baked shade. Where its alpha is 0 the sheet is the paint
 // itself: the keep's banners, carvings and timber (tools/citadel/keep_dress.py).
 function tiledPaint(map){
-  const sheet=texture(map);
+  const sheet=sheetOf(map);
   return sheet.rgb.mul(mix(vec3(1),civicPaint(),sheet.a));
 }
-// In the sheets of the forge and the iron mine the alpha is the firelight or lamplight that falls there (src/hearth-glow.js).
-const GLOWS=new Set(['blacksmith','ironmine','spearmaker','siegeworks']);
+// In the sheets of the forge, the iron mine and the garden the alpha is the firelight or lamplight that falls there (src/hearth-glow.js).
+const GLOWS=new Set(['blacksmith','ironmine','spearmaker','siegeworks','garden']);
 function forgePaint(map,paint=civicPaint()){
-  const sheet=texture(map);
+  const sheet=sheetOf(map);
   return hearthGlow(sheet.rgb.mul(1.43).mul(paint),sheet.a); // clean material stands at .7 there
 }
 function dressCivic(mat) {
   const fire=GLOWS.has(mat.userData.building)?forgePaint(mat.map):null;
-  const rgb=fire?fire.paint:tiledPaint(mat.map),own=fire?float(1):texture(mat.map).a,swatch=surface(mat.userData),detail=swatch.sample;
+  const rgb=fire?fire.paint:tiledPaint(mat.map),own=fire?float(1):sheetOf(mat.map).a,swatch=surface(mat.userData),detail=swatch.sample;
   mat.normalNode=swatch.normal(close.mul(.22),civicNormal(own));
   const cap=roofSnow(detail.r,shelter);
   mat.roughnessNode=mix(clamp(mix(float(.82),civicRoughness,own).add(detail.a.sub(.7).mul(.3)).sub(rainAmount.mul(.22)),.2,.98),.82,cap);
@@ -152,7 +159,7 @@ function swapped(type,team=false){
 }
 function swappedPaint(map,s,type){                                             // own: 0 where the sheet is the paint itself
   if(GLOWS.has(type)){const fire=forgePaint(map,s.rgb);return {rgb:fire.paint,own:float(1),fire};}
-  const sheet=texture(map);return {rgb:sheet.rgb.mul(mix(vec3(1),s.rgb,sheet.a)),own:sheet.a};
+  const sheet=sheetOf(map);return {rgb:sheet.rgb.mul(mix(vec3(1),s.rgb,sheet.a)),own:sheet.a};
 }
 function dressSwapped(mat){
   const s=swapped(mat.userData.building),{rgb,own,fire}=swappedPaint(mat.map,s,mat.userData.building),cap=roofSnow(s.height,shelter);

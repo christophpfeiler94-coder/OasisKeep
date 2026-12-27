@@ -48,7 +48,7 @@ async function boot() {
     planner:createPlanner(),
     diff: savedDiff, skirmish: sk, state: skGame(firstSeed), seed: firstSeed, R, ui: null, input: null, audio: createAudio(),
     speed: 1, lastSpeed: 1, started: false, helpOpen: false, helpFrom: null, realmOpen: false, ended: false, screen: null, mission: null, menu: null,
-    mode: { kind: 'select' }, sel: { units: new Set(), building: 0, group: null }, // group: ids when several stockpiles are selected at once
+    mode: { kind: 'select' }, sel: { units: new Set(), building: 0, group: null }, // group: ids when several buildings are selected at once
     setSpeed(n) { if (app.net.playing) { app.net.setSpeed(+n); return; } n = [0, 1, 2, 4].includes(+n) ? +n : 1; if (n) app.lastSpeed = n; app.speed = n; app.ui && app.ui.update(); },
     setMode(m) {
       if(app.replay?.active && m.kind!=='select')return;

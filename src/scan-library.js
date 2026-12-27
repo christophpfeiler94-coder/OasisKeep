@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { Fn, If, texture, uniformArray, int, float, vec2, vec3, vec4, mix, smoothstep, dFdx, dFdy, dot, cross, normalize, max, atan,
+import { Fn, If, struct, texture, uniformArray, int, float, vec2, vec3, vec4, mix, smoothstep, dFdx, dFdy, dot, cross, normalize, max, atan,
   positionGeometry, normalGeometry, positionWorld, positionView, normalWorldGeometry, materialNormal } from 'three/tsl';
 import { materialSheet } from './material-sheets.js';
 import { readPack, joinLayers } from './civic-materials.js';
@@ -65,22 +65,25 @@ function sides(id,p,N,lying){
   return [[p.zy,w.x,lying.side],[p.xz,w.y,lying.top],[p.xy,w.z,lying.side]].map(([q,k,turn])=>({q:across(q.mul(scale),turn).mul(vec2(1,-1)),k,turn:float(turn)}));
 }
 const read=(sheet,id,{q,k},dx,dy)=>sheet.sample(q).depth(int(id)).grad(dx,dy).mul(k);
-const gather=(sheet,id,plan,shape)=>Fn(()=>{
-  const all=vec4(0).toVar();
+const Felt=struct({relief:'vec4',rough:'float'});
+function gathering(sheet,id,plan,add){
   const ways=plan.map(s=>({...s,dx:dFdx(s.q).toVar(),dy:dFdy(s.q).toVar()}));
-  ways.forEach((s,i)=>If(s.k.greaterThan(.01),()=>{shape(read(sheet,id,s,s.dx,s.dy),i,all,s.k,s.turn);}));
-  return all;
-})();
+  ways.forEach((s,i)=>If(s.k.greaterThan(.01),()=>{add(read(sheet,id,s,s.dx,s.dy).toVar(),i,s.k,s.turn);}));
+}
 // One scanned surface over a model: rgb in the town's tone, rough, height, metal, and normal(strength, base).
 export function scanned(id,{p=positionGeometry,N=normalGeometry,lying={side:0,top:0}}={}){
   const plan=sides(id,p,N,lying),fact=facts.element(int(id));
-  const colour=gather(paint,id,plan,(c,i,all)=>all.addAssign(c));
+  const colour=Fn(()=>{const all=vec4(0).toVar();gathering(paint,id,plan,c=>all.addAssign(c));return all;})();
   // xyz: the slope of the relief in the model's own space, w: height
-  const relief=gather(surface,id,plan,(c,i,all,k,lie)=>{
-    const t=c.xy.sub(k.mul(.502)).mul(2),u=mix(t.x,t.y,lie),v=mix(t.y,t.x,lie);
-    all.addAssign(i===0?vec4(0,v,u,c.w):i===1?vec4(u,0,v,c.w):vec4(u,v,0,c.w));
-  });
-  const rough=gather(surface,id,plan,(c,i,all)=>all.addAssign(c)).z;
+  const felt=Fn(()=>{
+    const relief=vec4(0).toVar(),rough=float(0).toVar();
+    gathering(surface,id,plan,(c,i,k,lie)=>{
+      const t=c.xy.sub(k.mul(.502)).mul(2),u=mix(t.x,t.y,lie),v=mix(t.y,t.x,lie);
+      relief.addAssign(i===0?vec4(0,v,u,c.w):i===1?vec4(u,0,v,c.w):vec4(u,v,0,c.w));rough.addAssign(c.z);
+    });
+    return Felt(relief,rough);
+  })();
+  const relief=felt.get('relief'),rough=felt.get('rough');
   return {id,rgb:colour.rgb.mul(tints.element(int(id))),rough,height:relief.w,metal:fact.z,
     normal:(strength=1,base=materialNormal)=>tilt(relief.xyz.mul(fact.y),p,strength,base)};
 }

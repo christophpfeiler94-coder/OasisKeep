@@ -832,6 +832,8 @@ Keep: Bright leaf baskets give an instant colour cue in the far view; Banner emb
 
 ### 25. Garden
 
+Built anew in code (`tools/civic/garden.py`), with every finding below answered but one: gardens side by side do not join yet. The scores and findings are those of the old model.
+
 The strongest concept of the 13: a true charbagh with four channels and an eight-point star pool, readable from any height. The orange stone, plastic leaves and dead water keep it one step below excellent.
 
 Scores: silhouette 9, geometry 7, textures 6, materials 4, authenticity 8, consistency 5, performance 5 (average 6.3).  

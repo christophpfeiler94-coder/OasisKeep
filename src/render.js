@@ -7,7 +7,7 @@ import { engineYards,inHand,laneTaken,underWay } from './engine-yard.js';
 import { GroveBatch } from './grove-batches.js';
 import { treeSite, courtTrees, COURT_TREES } from './grove.js';
 import { hearth } from './hearth.js';
-import { trackField, windWay, daylight } from './light-field.js';
+import { trackField, windWay, daylight, lanternPower } from './light-field.js';
 import { stoke, hearthOf, forging } from './hearth-place.js';
 import { arrowShape, missileMaterial } from './missiles.js';
 import { showEvent, boulderWeight, wallOf } from './effects.js';
@@ -49,6 +49,7 @@ import { crown, headMatrix } from './sockets.js';
 import { createPosePool, incline } from './render-poses.js';
 import { rankOf } from './tactics.js';
 import { buildingLevel, plantLevel, sharpRatio, AO_MODES, AA_METHODS, LIGHT_PASSES, PROFILES, RESOLUTIONS, fixedRatio, reflectionSize, profileMatch, cascadePixels } from './render-quality.js';
+import { createSteady, steadyRange } from './steady.js';
 import { declined } from './config.js';
 // Three.js view of the sim state. Render agent. Sim (x,y) -> three (x, 0, y).
 import * as THREE from 'three';
@@ -71,16 +72,20 @@ import { reloadOf } from './warfare.js';
 import { loadModels, finishBuildings, getModel, getYard, getUnitModel, wantUnit, LIVING, getProp, getCarry, getStored, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
+import { NearLight } from './near-light.js';
 import { SunCascades } from './cascades.js';
 import { createShore } from './render-shore.js';
 import { plantings } from './planting.js';
 import { gpuMeter, distribution } from './frame-metrics.js';
 import { createTerrain } from './render-terrain.js';
+import { VEINS } from './iron-vein.js';
 import { createDunes } from './render-dunes.js';
 import { world } from './dunes.js';
 import { weatherFx, particleMode } from './fxprefs.js';
 import { createVFX } from './render-vfx.js';
 import { createFire } from './render-fire.js';
+import { pails, heaveAt } from './render-pail.js';
+import { toolMesh } from './forge.js';
 
 const SKY = 0xeed9b4; // the haze colour too: a pale, warm dust the distance fades into
 const RES_COLOR = { wood: 0x8a5a2b, stone: 0xb8b0a2, wheat: 0xe0b83a, flour: 0xf1ead8, bread: 0xc98a4a, dates: 0x8a2f2a, gold: 0xe6b422, bows: 0x5e3b1a, spears: 0x70747c, crossbows: 0x5e3b1a, leather: 0xa8713f, armour: 0x8a5229 };
@@ -192,8 +197,14 @@ class ChunkInst {
         m.visible = this._vis; this.cells.set(k, m); this.scene.add(m);
       }
       const A = m.instanceMatrix.array, C = this.Cl && m.instanceColor.array;
-      for (let j = 0; j < idx.length; j++) { A.set(M.subarray(idx[j] * 16, idx[j] * 16 + 16), j * 16); if (C) C.set(this.Cl.subarray(idx[j] * 3, idx[j] * 3 + 3), j * 3); }
-      m.count = idx.length; m.instanceMatrix.needsUpdate = true; if (C) m.instanceColor.needsUpdate = true;
+      let moved = m.count !== idx.length || m.boundingSphere === null, dyed = moved; // most cells are as they were: nothing to send to the graphics card
+      for (let j = 0; j < idx.length; j++) {
+        for (let a = j * 16, b = idx[j] * 16, e = a + 16; a < e; a++, b++) if (A[a] !== M[b]) { A[a] = M[b]; moved = true; }
+        if (C) for (let a = j * 3, b = idx[j] * 3, e = a + 3; a < e; a++, b++) if (C[a] !== this.Cl[b]) { C[a] = this.Cl[b]; dyed = true; }
+      }
+      if (C && dyed) m.instanceColor.needsUpdate = true;
+      if (!moved) continue;
+      m.count = idx.length; m.instanceMatrix.needsUpdate = true;
       instSphere(m, A, idx.length);
     }
   }
@@ -240,12 +251,15 @@ export function createRenderer(canvas,forceWebGL=false) {
     if(Object.hasOwn(PROFILES,saved))profile=saved;
   } catch {}
   let quality=PROFILES[profile];
-  let resMode = 'auto'; try { const v = localStorage.getItem('oasiskeep.resmode'); if (RESOLUTIONS.includes(v)) resMode = v; } catch (e) { /* storage blocked */ }
+  let resMode = 'auto'; try { const v = localStorage.getItem('oasiskeep.resmode'); if (RESOLUTIONS.includes(v)) resMode = v;
+    // High used to be fixed at native. Whoever had it chosen before gets the smooth one once; native can still be picked by hand.
+    if (!localStorage.getItem('oasiskeep.steady')) { localStorage.setItem('oasiskeep.steady', '1'); if (profile === 'High' && v === 'native') localStorage.setItem('oasiskeep.resmode', resMode = 'smooth'); } } catch (e) { /* storage blocked */ }
   const DPR = () => Math.min(2, window.devicePixelRatio || 1);
   const sharp = () => sharpRatio(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, DPR());
   const RES_STEP = 0.125, resHi = () => Math.min(sharp(), Math.max(2, DPR() + 0.5)), resLo = () => Math.max(1, DPR() * 0.6);
   // 'auto' starts a step above the screen's density (1.5x on a 1x monitor) and climbs from there if the GPU has room
-  const fullRatio = () => resMode==='auto' ? Math.min(resHi(),Math.max(DPR(),1.5)) :
+  const steady = createSteady(), range = () => steadyRange(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, DPR());
+  const fullRatio = () => resMode==='smooth' ? range().start : resMode==='auto' ? Math.min(resHi(),Math.max(DPR(),1.5)) :
     fixedRatio(canvas.clientWidth||window.innerWidth,canvas.clientHeight||window.innerHeight,DPR(),resMode);
   let pixelRatio = fullRatio();
   renderer.setPixelRatio(pixelRatio);
@@ -517,9 +531,11 @@ export function createRenderer(canvas,forceWebGL=false) {
         }
       } else if (t[i] === TERRAIN.ROCK && !occ[i] && !covered.has(i)) { // no outcrop prop under a quarry / iron mine
         if (flora && flora.rock) {
-          if (flora.orenode && state.map.ore && state.map.ore[i]) { // iron ore deposit: where iron mines go
-            const s = 0.84 + h3 * 0.36, I = flora.orenode; // veins breaking the surface, sunk into the bed of rock round them
-            I.put(I.next(), x + 0.5 + (h2 - 0.5) * 0.4, -0.04 - 0.05 * h1, y + 0.5 + (h1 - 0.5) * 0.4, h1 * 6.283, s, s * (0.62 + h2 * 0.36), s);
+          const I = state.map.ore?.[i] ? flora['vein' + (x + 2 * y) % 3] || flora.orenode : null;
+          if (I) { // an iron vein, where iron mines go (veins.js, iron-vein.js): its rocks lie along one strike, highest in the middle
+            const ore = state.map.ore, deep = (ore[i - 1] && ore[i + 1] ? .5 : 0) + (ore[i - MAP_W] && ore[i + MAP_W] ? .5 : 0), s = 0.98 + h3 * 0.2 + deep * 0.2;
+            const yaw = Math.sin(x * .11 + y * .07) * 2 + (h1 < .5 ? 0 : Math.PI) + (h2 - .5) * 1.1;
+            I.put(I.next(), x + 0.5 + (h2 - 0.5) * 0.24, -0.02 - 0.04 * h1, y + 0.5 + (h1 - 0.5) * 0.24, yaw, s, s * (0.9 + h2 * 0.25 + deep * 0.35), s);
           }
         } else {
           const s = 0.9 + h1 * 0.7;
@@ -586,13 +602,14 @@ export function createRenderer(canvas,forceWebGL=false) {
   const postsOf = b => b.ark ? arkPosts : raised(b)?.posts;
   // second-wave building models: syncBuildings swaps each gray box for its model on the next frame (rec.real)
   const machines=enginePool(scene,Inst);
+  const pail=pails(scene,Inst); // in the hands of those who fight a fire
   const yards=engineYards(scene,{model:getUnitModel,want:wantUnit,side:MI});
   const setupUnits = () => { // Tripo characters: one instanced mesh per pose frame and owner, for every kind that has arrived
     for (const kind of [...Object.keys(UNITS), ...LIVING]) {
       const um = getUnitModel(kind); if (!um || uModel[kind]) continue;
       if(um.gear){uModel[kind]={gear:um.gear,n:[]};continue;}
-      const fr = { sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, howdah: um.howdah || null, gaits: um.gaits || null, muzzle: um.muzzle || null, bulk: um.bulk, between: um.between || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], armour(um.mat[o]), 64, { cast: true, receive: true }));
-      uModel[kind] = fr;
+      const fr = { palms: um.palms, height: um.height, sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, howdah: um.howdah || null, gaits: um.gaits || null, muzzle: um.muzzle || null, bulk: um.bulk, between: um.between || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], armour(um.mat[o]), 64, { cast: true, receive: true }));
+      uModel[kind] = fr; if (kind === 'peasant') pail.fit(toolMesh('bucket'), um.mat[0]);
       const rm = um.mount && getUnitModel(kind + '@rider'); // mounted kinds: the soldier riding it, drawn on the saddle
       if (rm) { const rr = { attack: rm.attack, n: Object.keys(rm.frames) }; for (const f in rm.frames) rr[f] = [0, 1].map((o) => new Inst(scene, rm.frames[f], rm.mat[o], 64, { cast: true })); fr.mount = um.mount; uModel[kind + '@rider'] = rr; fr.rider = rr; }
     }
@@ -662,7 +679,8 @@ export function createRenderer(canvas,forceWebGL=false) {
         if(pr.grove){flora[n]=new GroveBatch(scene,Inst,pr);if(pr.small)flora[n].tint=[2.0,1.3,1.75];} // desert scrub is grey-olive, not garden green
         else flora[n]=new ChunkInst(scene,pr.geo,pr.mat,caps[n]||400,{cast:!flat[n],receive:true});
       }
-      const ore = getProp('orenode'); if (ore) flora.orenode = new ChunkInst(scene, ore.geo, ore.mat, 256, { cast: true, receive: true }); // iron ore deposits (state.map.ore)
+      const ore = getProp('orenode'); if (ore) flora.orenode = new ChunkInst(scene, ore.geo, ore.mat, 256, { cast: true, receive: true }); // iron veins (state.map.ore)
+      for (const n of VEINS) { const pr = getProp(n); if (pr) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, 128, { cast: true, receive: true }); }
       for (const n of ['arch', 'deadpalm']) { // Meshy nature props (see render-assets NATURE_SIZES)
         const pr = getProp(n); if (pr && !declined('props', n)) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, n === 'arch' ? 32 : 400, { cast: n !== 'scrubpatch', receive: n === 'arch' });
       }
@@ -994,8 +1012,8 @@ export function createRenderer(canvas,forceWebGL=false) {
       const order = b.type === 'siegeworks' && inHand(state, b.id);
       const at = order ? underWay(order) : b.owner !== PLAYER || hand?.anim === 'work'; // the hands on the wheel, the cart being pushed
       const busy = b.owner !== PLAYER ? true : def.workers ? !!hand : true; // enemy and worker-less buildings always run
-      const lamps = b.type === 'ironmine', burns = lamps || b.type === 'blacksmith' || b.type === 'spearmaker' || b.type === 'siegeworks', lit = lamps ? busy : at; // the coals of the forge; the lamps in the mine burn while it has a miner
-      const fire = burns ? rec.mesh.userData.heat = stoke(rec.mesh.userData.heat ?? (lit ? 1 : 0), lit, busy, dt) : 0;
+      const lamps = b.type === 'ironmine', evening = b.type === 'garden', burns = lamps || evening || b.type === 'blacksmith' || b.type === 'spearmaker' || b.type === 'siegeworks', lit = lamps ? busy : at; // the coals of the forge; the lamps in the mine burn while it has a miner, those of a garden after dark
+      const fire = burns ? rec.mesh.userData.heat = evening ? lanternPower.value : stoke(rec.mesh.userData.heat ?? (lit ? 1 : 0), lit, busy, dt) : 0;
       rec.staffed = busy; rec.at = at; // for those who lend a hand: workmates.js
       for (const p of rec.parts) {
         const sp = p.sp, m = p.m; if (burns) m.userData.heat = fire;
@@ -1469,7 +1487,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const flames = [[0xff7a1a, 0.9, 0.17, 0.42], [0xffb030, 0.85, 0.12, 0.34], [0xffe28a, 0.8, 0.07, 0.24]].map(([c, o, r, h]) => {
     const f = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7, 1, true), flameMat(c, o)); f.position.y = 0.08 + h / 2; fire.add(f); return f;
   });
-  const fireLight = new THREE.PointLight(0xff8a36, 2.2, 4.5, 1.6); fireLight.position.y = 0.55; fire.add(fireLight);
+  const fireLight = new NearLight(0xff8a36, 2.2, 4.5, 1.6); fireLight.position.y = 0.55; fire.add(fireLight);
   function fireUpdate(cf) {
     if (!cf) { fire.visible = false; return; }
     fire.visible = true; fire.position.set(cf.x + 0.5, duneH(cf.x+.5,cf.y+.5), cf.y + 0.5);
@@ -1575,7 +1593,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     vegetation.begin(cam,animationTime,lowQ||profile==='Low');
     for (const k in uInst) { uInst[k][0].begin(); uInst[k][1].begin(); }
     earshot.begin(); drumsOn.length = 0; for (const id of selUnits) { const d = state.units.get(id); if (d?.drumming) drumsOn.push(d); }
-    eachUnitInst(_uBegin); poses.begin(); ranks.begin();wagons.begin();regalia.begin();
+    eachUnitInst(_uBegin); poses.begin(); pail.begin(); ranks.begin();wagons.begin();regalia.begin();
     carry.begin(); for (const k in carryP) carryP[k].begin(); rings.begin(); bars.begin(); discs.begin(); shadowBlobs.begin(); frameNo++;
     life.begin(state,animationTime,clock,camera,bRecs,atmosphere.hour.day,lowQ,lodScale);
     // the garrison of an upper keep: each man at a post along the wall-walk (in order of joining: the front walls first),
@@ -1681,7 +1699,9 @@ export function createRenderer(canvas,forceWebGL=false) {
           if (def.drum) samplePose(key, um.work, (state.time + fraction) / (DRUM.beat * 4) * um.work.length); // in time with every other drum, and with its sound
           const set = def.drum ? null : js ? !declined('anims', u.kind + '.' + js[0]) && ((js[2] && um.sets[js[0] + '@' + js[2]]) || um.sets[js[0]]) : um.work;
           if (set) samplePose(key, set, (clock / (js ? js[1] : 1.2) + r.phase * .13) * set.length);
-        } else if (um.mount && an === 'idle') {
+        } else if (an === 'fill' && um.sets.dip) samplePose(key, um.sets.dip, .5 + .5 * Math.sin((u.t + fraction) * 7.5) + .5, false); // hauls the bucket up, hand over hand
+        else if (an === 'throw' && um.sets.heave) samplePose(key, um.sets.heave, heaveAt(u.t + fraction), false);
+        else if (um.mount && an === 'idle') {
           const rest = um.sets.rest || um.attack;
           samplePose(key, rest, (clock / 4 + r.phase * .13) * rest.length);
         } else if (an === 'idle' && u.cohesion && (def.shield && u.form === 'shield' || def.brace && u.form === 'pike')) {
@@ -1706,6 +1726,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         if (def.mounted && !def.big) roll -= Math.max(-.11, Math.min(.11, (r.turn || 0) * .02 * Math.min(1, (r.v || 0) / 2))); // lean into the bend
         drawKey(um, key, own, px, py, pz, poseDir, US, motion.twist + life1.twist, 0, motion.lean+pitch, roll, def.big || def.siege ? 0 : rank, life1.sway + motion.sway / US,u.regiment,plant,u.carrying&&!cart?loadPoint:null);
         r.regiment=u.regiment;
+        if (u.pail && u.st === 'douse' && u.step !== 'fill') pail.put(um.palms, key, px, py, pz, poseDir, US, um.height, u.pail === 2, an === 'throw' ? heaveAt(u.t + fraction) : -1);
         if (def.siege) drawCrew(u, r, px, py, pz, own, an,near && graded);
         r.f = f; r.poseDir=poseDir;
         if (um.rider) { // the rider sits on the saddle and shoots / swings from it
@@ -1777,18 +1798,18 @@ export function createRenderer(canvas,forceWebGL=false) {
       wagons.put(b.id,own,x,y,dir,dt,false,0,b.stow?.res,b.stow?wagonFill(b,b.stow.res,b.stow.n):0,camera.position,lodScale);
     }
     herds.frame(state,dt,state.time,fraction,camera);
-    const post = selBuilding && state.buildings.get(selBuilding); // the keep's bowmen and an engine on a bastion
+    const post = selBuilding && !selGroup && state.buildings.get(selBuilding); // the keep's bowmen and an engine on a bastion
     if (post?.type === 'keep') aimFrom(post.x + post.w / 2, post.y + post.h / 2, keepRange(state, post));
     else if (post?.treb) aimFrom(post.x + post.w / 2, post.y + post.h / 2, TREBUCHET.range, TREBUCHET.min);
     drawReach();
     earshot.end(); drawFallen(state);
     if (uRecs.size !== state.units.size) for (const [id, r] of uRecs) if (r.stamp !== frameNo) uRecs.delete(id);
     for (const b of state.buildings.values()) {
-      if (b.hp < b.maxHp || b.id === selBuilding) putBar(b.x + b.w / 2, tallOf(b) + (b.type === 'wall' ? 1.03 : .35), b.y + b.h / 2, 0.5 + b.w * 0.3, Math.max(0, b.hp / b.maxHp), b.owner === PLAYER);
+      if (b.hp < b.maxHp || b.id === selBuilding && !selGroup) putBar(b.x + b.w / 2, tallOf(b) + (b.type === 'wall' ? 1.03 : .35), b.y + b.h / 2, 0.5 + b.w * 0.3, Math.max(0, b.hp / b.maxHp), b.owner === PLAYER);
     }
     // idle people gather around the campfire (Stronghold style): drawn from the idle pool, facing the fire
     const cf = state.campfire;
-    if (cf) life.circle(cf, Math.floor(state.pop.idle || 0), US, groundMark);
+    if (cf) life.circle(cf, Math.max(0, Math.floor((state.pop.idle || 0) - (state.eco?.homing?.size || 0))), US, groundMark);
     { // a mounted trebuchet's two engineers stand on the tower top either side of it, working it after each throw
       const em = uModel.engineer;
       if (em) for (const b of state.buildings.values()) {
@@ -1808,7 +1829,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     fireUpdate(cf); life.end();
     for (const k in uInst) { uInst[k][0].end(); uInst[k][1].end(); }
-    eachUnitInst(_uEnd); poses.end(); ranks.end();wagons.end();regalia.end();
+    eachUnitInst(_uEnd); poses.end(); pail.end(); ranks.end();wagons.end();regalia.end();
     carry.end(); for (const k in carryP) carryP[k].end(); rings.end(); bars.end(); discs.end(); shadowBlobs.end();
     vegetation.end();
   }
@@ -1818,7 +1839,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const selBox = new THREE.Group(), selMat = new THREE.MeshBasicMaterial({ color: 0xffe27a, fog: false, depthTest: false, depthWrite: false, transparent: true, opacity: 0.95 });
   const selBars = [0, 1, 2, 3].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 0.02, 1), selMat); m.renderOrder = 15; m.frustumCulled = false; selBox.add(m); return m; });
   selBox.visible = false; scene.add(selBox);
-  const groupBars = new Inst(scene, new THREE.BoxGeometry(1, 0.02, 1), selMat, 64, { order: 15, cull: false }); let selGroup = null; // several stockpiles at once
+  const groupBars = new Inst(scene, new THREE.BoxGeometry(1, 0.02, 1), selMat, 64, { order: 15, cull: false }); let selGroup = null; // several buildings at once
   function frameGroup(state) {
     groupBars.begin();
     for (const id of selGroup || []) {
@@ -2258,7 +2279,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   }
   // ---------- date groves: a palm on every field tile; the bunches under the crown swell from green to amber ----------
   let grovePalm = null, groveDates = null;
-  // the cypresses in the courts of the monuments, once the building itself stands
+  // the cypresses in the courts of the monuments and in the gardens, once the building itself stands
   let cypresses = null;
   function courtView() {
     const plant = !cypresses && getProp('cypress');
@@ -2341,7 +2362,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (state.team) TEAMS = state.team;
     const t0 = performance.now(); clock += dt;
     if (dunes.data) windWay.value.set(...dunes.data.wind); // smoke, dust, flames and rain all go down the map's one wind
-    if (dunes.shape(state)) { mapVersionSeen = -1; sun.shadow.needsUpdate = true; }
+    const blown = dunes.shape(state); if (blown) { if (blown === 'map') mapVersionSeen = -1; else floraBuildings = -1; sun.shadow.needsUpdate = true; } // sand cleared for a building moves the plants on it, not the ground's paint
     if (state.mapVersion !== mapVersionSeen) { mapVersionSeen = state.mapVersion; paintTerrain(state); rebuildFlora(state); }
     else if (flora && state.buildings.size !== floraBuildings) rebuildFlora(state); // shrubs clear out of new buildings
     syncBuildings(state);
@@ -2461,12 +2482,12 @@ export function createRenderer(canvas,forceWebGL=false) {
     courtView();
     cypresses?.frame(camera,treePixels,compact,allowance,scene.fog.far,fadeTime);
     if(grovePalm instanceof GroveBatch)grovePalm.frame(camera,treePixels,compact,allowance,scene.fog.far,fadeTime);
-    // shadow map: redrawn every other frame while the game runs fast (units' shadows trail by at most one frame), every
-    // frame when it is slow or being measured. Between redraws the old map and its matrix stay consistent with each other.
-    sun.shadow.needsUpdate = renderer.shadowMap.enabled && (takingPhoto || !!bench || perfDt > 1 / 45 || (frameNo & 1) === 0);
+    // shadow map: redrawn every other frame (units' shadows trail by at most one frame), every frame
+    // when it is being measured. Redrawing it more often while the game is slow would only slow it further. Between redraws the old map and its matrix stay consistent with each other.
+    sun.shadow.needsUpdate = renderer.shadowMap.enabled && (takingPhoto || !!bench || (frameNo & 1) === 0);
     if(cascades && sun.castShadow)cascades.frame(cam.dist,sun.shadow.needsUpdate);
     stats.syncMs = performance.now() - t0;
-    const r0 = performance.now(); gpuBegin(!takingPhoto && resMode === 'auto' && (frameNo & 3) === 0);
+    const r0 = performance.now(); gpuBegin(!takingPhoto && (resMode === 'auto' || resMode === 'smooth') && (frameNo & 3) === 0);
     // Poses and LODs can change which meshes are live on every frame.
     // Hide them after synchronization, then restore exactly those meshes.
     const hide=bench && STEPS[bench.i].hide;
@@ -2491,7 +2512,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     upT += perfDt;
     if (shadowMode === 'auto' && !bench && upT > 8 && perfDt < 0.25 && !lowQ) {
       slowT = perfDt > 0.04 ? slowT + perfDt : Math.max(0, slowT - perfDt * 0.5);
-      if (slowT > 4 && (resMode !== 'auto' || pixelRatio <= resLo() + 1e-3)) { lowQ = 1; slowT = 0; renderer.shadowMap.enabled = false; sun.castShadow = false; applyBudget(); }
+      if (slowT > 4 && (resMode !== 'auto' && resMode !== 'smooth' || pixelRatio <= (resMode === 'smooth' ? range().lo : resLo()) + 1e-3)) { lowQ = 1; slowT = 0; renderer.shadowMap.enabled = false; sun.castShadow = false; applyBudget(); }
     }
   }
   // ---------- dynamic resolution ('auto') ----------
@@ -2508,6 +2529,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   function applyPendingRatio() { if (dyn.pending == null) return; const r = dyn.pending; dyn.pending = null; renderer.setPixelRatio(pixelRatio = r); resize(); }
   function dynRes(perfDt) {
     dyn.time += perfDt;
+    if (resMode === 'smooth' && !bench && !document.hidden) { const r = steady.frame(perfDt, pixelRatio, range()); if (r !== null) setRatio(r); return; }
     if (resMode !== 'auto' || bench || perfDt > 0.25 || document.hidden) return;
     dyn.t += perfDt; dyn.n++; dyn.sum += perfDt;
     if (dyn.t < 1) return;
@@ -2552,6 +2574,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         const n=++dest.gpuSamples;
         dest.gpuMs=((dest.gpuMs||0)*(n-1)+ms)/n;
       }else{
+        if(resMode==='smooth')steady.timed(ms);
         dyn.gpu.push(ms);
         if(dyn.gpu.length>60)dyn.gpu.shift();
       }
@@ -2604,7 +2627,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   }
   function resize() {
     vw = canvas.clientWidth || window.innerWidth; vh = canvas.clientHeight || window.innerHeight;
-    const ratio = resMode === 'auto' ? Math.min(resHi(), Math.max(resLo(), pixelRatio)) : fullRatio();
+    const ratio = resMode === 'auto' ? Math.min(resHi(), Math.max(resLo(), pixelRatio)) : resMode === 'smooth' ? Math.min(range().hi, Math.max(range().lo, pixelRatio)) : fullRatio();
     if (pixelRatio !== ratio) renderer.setPixelRatio(pixelRatio = ratio);
     renderer.setSize(vw, vh, false); camera.aspect = vw / vh; camera.updateProjectionMatrix();
   }
@@ -2660,7 +2683,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     get cascadeSizes() { return sun.castShadow?cascades?.sizes||[sun.shadow.mapSize.x]:[]; },
     setResolution(mode) {
       resMode = RESOLUTIONS.includes(mode) ? mode : 'auto'; try { localStorage.setItem('oasiskeep.resmode', resMode); } catch (e) { /* storage blocked */ }
-      slowT = 0; upT = 0; Object.assign(dyn, { hold: 0, ceilT: 0, probe: null, lastUp: -99, time: 0 }); setRatio(fullRatio()); // applied before the next frame is drawn
+      steady.reset(); slowT = 0; upT = 0; Object.assign(dyn, { hold: 0, ceilT: 0, probe: null, lastUp: -99, time: 0 }); setRatio(fullRatio()); // applied before the next frame is drawn
     },
     get shadows() { return shadowMode; },
     get ao() { return aoMode; },

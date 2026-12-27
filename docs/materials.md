@@ -7,8 +7,8 @@ address shows the old paint, for comparing; only the walls and towers have no su
 | Family | Pieces | Where the scans are named |
 |---|---|---|
 | Fortress stone | walls, towers, gates, stairs, bridge | `src/fort-stone.js` |
-| Shared civic layers | homes (three levels), keep, armoury, barracks, blacksmith, camel yard, cathedral, tea house, date grove, fletcher, goat farm, granary, iron mine, quarry, siege workshop, spearmaker, stockpile, tannery, university, woodcutter | `CIVIC` |
-| One painted sheet each | well, bakery, bathhouse, chapel, dungeon, fishing hut, garden, market, mercenary post, mill, stables, tea farm, wheat farm | `SCANNED` and a guide sheet |
+| Shared civic layers | homes (three levels), keep, armoury, barracks, blacksmith, camel yard, cathedral, tea house, date grove, fletcher, garden, goat farm, granary, iron mine, quarry, siege workshop, spearmaker, stockpile, tannery, university, woodcutter | `CIVIC` |
+| One painted sheet each | well, bakery, bathhouse, chapel, dungeon, fishing hut, market, mercenary post, mill, stables, tea farm, wheat farm | `SCANNED` and a guide sheet |
 | Landmarks | Samanid mausoleum, Sultan Han, Ulugh Beg's observatory | `LANDMARK` |
 | Workshop kit | bazaar, madrasa, crates, sacks, pots, baskets, carried goods | `FINISH` |
 | Observatory | walls, doors and lattices | `arcadeSurface` |
@@ -17,6 +17,11 @@ address shows the old paint, for comparing; only the walls and towers have no su
 Kalyan Minaret are being rebuilt with scans of their own. Siege engines and the goods wagon already use CC0 scans
 (`tools/joinery-sources.json`). Killing pit, pitch, canal and reservoir are ground and water. Lanterns, the observatory's instruments and
 its painted deck are ornament; glazed tile, carving, leaves and food keep their own pictures everywhere. Terrain, plants and units were not touched.
+
+**The iron veins** of the map (`assets/models/ironvein.js`, `src/iron-vein.js`) are whole photographed rocks from Poly Haven, CC0, thinned and
+laid together as three groups of a tile each: `namaqualand_boulder_04` (Jenelle van Heerden), `namaqualand_boulder_02` (Greg Zaal, Rico
+Cilliers), `rock_07` and `rock_09` (Jenelle van Heerden). Build them again with `node tools/ironvein/build.mjs`; files and SHA-256 are in
+`tools/ironvein/sources.json`. Where they stand on a map: `src/veins.js`.
 
 ## The library
 

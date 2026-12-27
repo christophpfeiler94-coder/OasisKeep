@@ -70,7 +70,7 @@ test('a battle from before plays on as it was, and widens when its save is opene
   stepDevelopment(state, .1); assert.deepEqual([q.stage, q.w, q.maxHp, keepModel(q)], [2, 5, hp, 'keep2']);
 
   const setup = { map: 'four-wells', rivals: ['easy'] }, { setupOf, gameOptions } = await import('../src/skirmish.js'), sk = setupOf(setup);
-  const live = newGame(5, sk.rivals, gameOptions(sk)); live.roster = 7; recordBattle(live, { mode: 'skirmish', seed: 5, setup: sk });
+  const live = newGame(5, sk.rivals, { ...gameOptions(sk), veins: false }); live.roster = 7; recordBattle(live, { mode: 'skirmish', seed: 5, setup: sk });
   for (let i = 0; i < 20; i++) tick(live);
   order(live, live.keepId[PLAYER]); for (let i = 0; i < 700; i++) tick(live);
   const again = (await importSave(await saveFile(live))).state; for (let i = 0; i < 40; i++) tick(again);

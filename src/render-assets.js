@@ -13,6 +13,7 @@ import { loadRoad } from './render-road.js';
 import { loadWorkshop } from './workshop.js';
 import { workshopItem,loadInlay } from './render-workshop.js';
 import { simplifyIndex } from './lod-index.js';
+import { ironVeins } from './iron-vein.js';
 import { loadGrove } from './render-grove.js';
 import { createObservatory, fitObservatory, fitTimurid } from './observatory.js';
 import { troughPart } from './render-fountain.js';
@@ -58,7 +59,7 @@ import { NATURE_MESHES } from '../assets/models/nature.js';
 import { SLAVE, TORCH_SLAVE } from '../assets/models/slave.js';
 
 // Tripo goods (assets/models/goods.js): decimated meshes with the texture baked into sRGB vertex colours.
-// wood = stacked logs, ore = iron ore node (the iron deposits on the map, see maps.js placeOre), hay = rope-tied bale (wheat).
+// wood = stacked logs, ore = iron ore node (stands in for the iron veins of iron-vein.js if they fail to load), hay = rope-tied bale (wheat).
 function goodsGeo(name, table = GOODS_MESHES) {
   const w = table && table[name]; if (!w) return null;
   const dec = (s, T) => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new T(u.buffer); };
@@ -94,6 +95,9 @@ function goodsSized(name, size, table) { // like sizeProp, but keeps the shipped
   g.translate(-c.x, -bb.min.y, -c.z); const k = size / Math.max(sz.x, sz.y, sz.z); g.scale(k, k, k); g.computeBoundingSphere(); return g;
 }
 
+// The star-shaped pool of the garden: the inner edge of its kerb, as tools/civic/garden.py prints it.
+const GARDEN_STAR = [[2.71, 3.4], [1.91, 2.61], [1.91, 1.49], [.79, 1.49], [0, .69], [-.79, 1.49], [-1.91, 1.49], [-1.91, 2.61], [-2.71, 3.4], [-1.91, 4.19], [-1.91, 5.31], [-.79, 5.31], [0, 6.11], [.79, 5.31], [1.91, 5.31], [1.91, 4.19]]
+  .map(([x, z]) => [x, z - 3.4]).reverse();
 // target size in tiles. sx = size along X, y/z multipliers relative to sx (non-uniform for modular walls)
 const SPECS = {
   keep:      { file: 'keep',      fit: 3.0, platform: 0.5 }, // platform = the roof terrace soldiers man (measured from the mesh)
@@ -178,14 +182,19 @@ const SPECS = {
   chapel:     { file: 'chapel', fit: 1.96, parts: [{ node: 'bell', pivot: [0.307, 0.785, 0.022], axis: [1, 0, 0], motion: 'ring', amp: 0.5, speed: 3.2 }, { node: 'lanternL', pivot: [-0.12, 0.45, 0.105], axis: [1, 0, 0], motion: 'sway', amp: 0.1, speed: 1.6 }, { node: 'lanternR', pivot: [0.19, 0.45, 0.115], axis: [1, 0, 0], motion: 'sway', amp: 0.1, speed: 1.45 }] },
   bathhouse:  { file: 'bathhouse', fit: 1.96, smoke: [[-0.153, 0.78, -0.055, 'steam'], [0.163, 0.715, -0.098, 'steam']] },
   market:     { file: 'market', fit: 1.96 },
-  // charbagh courtyard (Tripo, Chris): a star with a bowl in its middle and four channels, measured on the model
-  garden:     { file: 'garden', fit: 1.96, water: [{ x: .008, y: .345, z: .101, floor: 'glazed', bowl: { y: .487, r: .08 }, jets: 6, reach: .165,
-    rim: [[.037, -.222], [.134, -.222], [.172, -.122], [.259, -.056], [.227, .028], [.227, .131], [.125, .158], [.057, .244], [-.038, .211], [-.14, .215], [-.163, .101], [-.262, .05], [-.221, -.043], [-.236, -.138], [-.132, -.162], [-.067, -.254]] },
-    ...[[-.545, .181, .0615, .49, .143], [.555, .1825, .138, .53, .132], [.0655, .2025, -.37, .13, .4], [-.005, .178, .58, .134, .404]].map(([x, y, z, w, d]) => ({ x, y, z, w, d, floor: 'glazed', depth: .07 }))] },
+  // tools/civic/garden.py: a kushk on its terrace, the carved slope, the star with a spout to each of three channels; the cypresses: COURT_TREES in grove.js
+  garden:     { file: 'garden', unit: .1, origin: true, normals: true, cloth: CLOTH.garden, water: [
+    { x: 0, y: 1.18, z: 3.4, floor: 'glazed', depth: .55, rim: GARDEN_STAR, bowl: { y: 2.36, r: .8 }, jets: 8, reach: 1.52 },
+    { x: 0, y: .86, z: -.665, w: 2.94, d: .81, floor: 'glazed', depth: .3 },
+    { x: 0, y: 2.46, z: -3.6, w: 1.7, d: 1.8, floor: 'glazed', depth: .3 },
+    ...[-1, 1].map(s => ({ x: 6.275 * s, y: .56, z: 3.4, w: 4.91, d: .96, floor: 'glazed', depth: .3 })), { x: 0, y: .56, z: 8, w: .96, d: 1.56, floor: 'glazed', depth: .3 }],
+    falls: [{ x: 0, y: 2.47, z: -2.72, w: 1.66, run: 1.75, drop: 1.52, bow: .12 }, // down the slope into its trough, over the spouts into the channels
+      ...[[-3.62, 3.4, -1], [3.62, 3.4, 1], [0, 7.02, 0]].map(([x, z, s]) => ({ x, y: 1.29, z, w: .44, run: .22, drop: .73, turn: s * Math.PI / 2 }))] },
   dungeon:    { file: 'dungeon', fit: 1.96 }, // gaol with a barred pit and a hanging cage (Tripo, from the ChatGPT concept)
   pitch:      { file: 'pitch', fit: 1.0, sunk: true }, // one straight, mirrored trench tile along X (Tripo); render.js pitchKit cuts it into sectors so runs, corners and ends join up
   killingpit: { file: 'killingpit', fit: 0.98, sunk: true }, // stakes under a thatch mat (Tripo, tools/repair)
-  well:       { file: 'well', fit: 0.98 }, // Meshy well (Chris, from the wiki concept): tiled roof on posts over a stone shaft, 1x1
+  well:       { file: 'well', fit: 0.98, water: [{ x: -.04, y: .275, z: -.003, r: .184, floor: 'lime', depth: .06 }, // in the shaft, a hand below its rim
+    { x: .25, y: .19, z: .217, r: .061, n: 16, floor: 'lime', depth: .06 }] }, // and in the pail. Meshy well (Chris, from the wiki concept): tiled roof on posts over a stone shaft, 1x1
   // Built and baked in code like the university (tools/civic/): a brick caserne with an iwan gate, drill yard and watch turret; the tanner's yard
   barracks:   { file: 'barracks', fit: 2.94, origin: true, cloth: CLOTH.barracks },
   camelyard:  { file: 'camelyard', unit: .1, origin: true, water: [{ x: 12.75, y: 1.76, z: 5.2, w: 1.02, d: 5.92, floor: 'lime', silt: .3 }] }, // tools/civic/camelyard.py; the camels in it: render-camels.js
@@ -293,7 +302,6 @@ export const getUnitModel = (kind) => (ready ? units[kind] || null : null);
 // The living orchard comes from Blender, with hand-built distance meshes.
 // The remaining props here use the original game's GLB loading path.
 const PROP_SPECS = {
-  ironore:     { file: 'ironore',     width: 1.4 },  // iron ore deposit: rust-red hematite outcrop (ChatGPT concept -> Tripo H3.1)
   rock:        { file: 'rock',        width: 1.15 }, // the quarry stone (kept as it was)
   deadtree:    { file: 'fdeadtree',   height: 1.5 },  // Dead Tree (Megascans)
   skeleton:    { file: 'fskull',      width: 0.32 },  // bleached cow skull, half in the sand (Megascans)
@@ -547,7 +555,7 @@ async function prepare(type, gltf) {
   const enemy = base.clone(); if (base.map) teamSwap(enemy);
   if (geo.getAttribute('_sway')) { clothShader(base); clothShader(enemy); for (const p of parts) if (!p.geo.getAttribute('_sway')) p.geo.setAttribute('_sway', new THREE.BufferAttribute(new Float32Array(p.geo.attributes.position.count * 4).fill(-1), 4)); } // a part is no cloth unless it says so
   if (spec.trough) parts.push(troughPart(WIND));
-  if (spec.water) for (const p of basinParts(spec.water, spec.origin ? sx : 1, WIND)) { if (spec.origin) p.pivot.y -= minY * sy; parts.push(p); }
+  if (spec.water) for (const p of basinParts(spec.water, spec.origin ? sx : 1, WIND, spec.falls)) { if (spec.origin) p.pivot.y -= minY * sy; parts.push(p); }
   if (spec.runnel) parts.push(...groveWater(sx, WIND));
   if(type==='observatory')parts.push(...await fitObservatory(geo,fromBase64,WIND));
   if (spec.pools) { // the citadel's court: basins as in render-basin.js, their floor of its own marble, one's own and a rival's
@@ -1193,6 +1201,18 @@ function makeRiders() {
   }
 }
 
+// Where his palms are in every frame, in the finished figure's own measures: x ahead, y up, z to his right (render-pail.js).
+function palmsOf(raw, hands, ctr, floor, k) {
+  const out = {}, H = (raw.idle.boundingBox || (raw.idle.computeBoundingBox(), raw.idle.boundingBox)).max.y - floor;
+  const place = (ahead, up, left) => [(ahead * H - ctr.x) * k, up * H * k, (-left * H - ctr.z) * k];
+  for (const f in raw) {
+    const bent = raw[f].userData.hands, h = hands[f]; if (!bent && !h) continue;
+    out[f] = {};
+    ['R', 'L'].forEach((s, i) => { const at = (j) => h[s][j] + (h[s][j + 3] - h[s][j]) * .85; out[f][s] = bent ? place(...bent[i]) : place(at(2), at(1), at(0)); });
+  }
+  return out;
+}
+
 function prepareUnit(kind, gltf) {
   const spec = UNIT_SPECS[kind], raw = {}, rigParts = {}; let mat = null, nv = 1;
   if (spec.mount) return prepareMount(kind, gltf);
@@ -1222,6 +1242,7 @@ function prepareUnit(kind, gltf) {
   const ctr = bb.getCenter(new THREE.Vector3()), k = spec.authored ? spec.height : spec.length ? spec.length / (bb.max.x - bb.min.x) : spec.height / (bb.max.y - bb.min.y);
   if (spec.authored) { ctr.set(0, 0, 0); bb.min.y = 0; }
   idle.userData.crownWidth = spec.crownWidth || (spec.authored ? .1 : 0); // sockets.js: the spear tip beside him, or on his back, is not his helmet
+  const palms = kind === 'peasant' && bodyBox ? palmsOf(raw, HANDS.peasant, ctr, bb.min.y, k) : null;
   const frames = {}, done = new Set();
   for (const f in raw) {
     const g = raw[f]; if (done.has(g)) continue; done.add(g);
@@ -1242,7 +1263,7 @@ function prepareUnit(kind, gltf) {
   const sets = {};
   for (const n of Object.keys(frames)) { const m = /^([a-z@]+)\d+$/.exec(n); if (m && !sets[m[1]]) sets[m[1]] = group(m[1]); } // job sets, and job@tool sets with the tool in hand
   const fallbackWork = work.length ? work : sets.craft || (attack.length ? attack : ['idle']);
-  units[kind] = { sync: spec.rig ? spec.rig.sync : null, nv, frames, mat: [base, enemy], height: spec.height, walk: walk.length ? walk : ['idle'], attack: attack.length ? attack : ['idle'], work: fallbackWork, sets };
+  units[kind] = { palms, sync: spec.rig ? spec.rig.sync : null, nv, frames, mat: [base, enemy], height: spec.height, walk: walk.length ? walk : ['idle'], attack: attack.length ? attack : ['idle'], work: fallbackWork, sets };
 }
 
 // base64 -> bytes: the browser's own decoder (Uint8Array.fromBase64: Chrome 140+, Firefox 133+, Safari 18.2+) is ~6x faster
@@ -1373,7 +1394,8 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
     .concat([...FIRST_UNITS].map(unitJob))
     .concat(loadPlants(baseUrl),loadSurfaces(),loadRoad(),loadJoinery())
     .concat(prepareWorkshop(propJob,carryJob),loadInlay())
-    .concat(Object.keys(PROP_SPECS).filter(n=>!replacements.includes(n)).map(propJob));
+    .concat(Object.keys(PROP_SPECS).filter(n=>!replacements.includes(n)).map(propJob))
+    .concat(parseModule(loader,baseUrl+'ironvein.js',g=>Object.assign(props,ironVeins(g,toFloat,ANISO)),'ironvein'));
   const unitsIn = () => { // the second wave: every other unit, and what is put together from them
     try { makeRiders(); } catch (e) { console.warn('riders', e); }
     if (!units.halberdier && units.swordsman) units.halberdier = units.swordsman; // model missing: a swordsman stands in
@@ -1402,9 +1424,8 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
     if (onUnits) { try { onUnits(); } catch (e) { console.warn('onUnits', e); } }
   };
   return Promise.all(jobs).then(async () => {
-    const ore = props.ironore ? null : goodsSized('ore', 1.0);
-    if (props.ironore) props.orenode = props.ironore;
-    else if (ore) props.orenode = { geo: ore, mat: new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(1.12, 1.1, 1.06) }) };
+    const ore = props.vein0 ? null : goodsSized('ore', 1.0);
+    if (ore) props.orenode = { geo: ore, mat: new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(1.12, 1.1, 1.06) }) };
     // Meshy nature props (assets/models/nature.js), sized in tiles by their widest side
     for (const [n, size] of Object.entries(NATURE_SIZES)) {
       const g = goodsSized(n, size, NATURE_MESHES);

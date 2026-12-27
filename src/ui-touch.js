@@ -87,8 +87,8 @@ export function touchOrders(app,canvas,controls){
     const command=app.sel.units.size&&owned(),building=focused();
     if(!command||!queueing())queuedSelection=null;
     const selected=!!(app.sel.units.size||building),coop=!!app.net.battle?.coop;
-    const canRally=building?.owner===PLAYER&&RALLY_BUILDINGS[building.type];
-    const canAim=building?.owner===PLAYER&&building.treb;
+    const canRally=!app.sel.group&&building?.owner===PLAYER&&RALLY_BUILDINGS[building.type];
+    const canAim=!app.sel.group&&building?.owner===PLAYER&&building.treb;
     if((tool==='line'&&!command)||(tool==='rally'&&!canRally)||(tool==='aim'&&!canAim)){
       tool='';app.ui.setHint('',false);
     }

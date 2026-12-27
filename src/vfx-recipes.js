@@ -83,6 +83,13 @@ export function createRecipes(P){
       for(let i=0;i<4*w;i++)put(K.soot,x+sway(w*.6),top*pick(.4,.85),z+sway(h*.6),sway(.15),.4,sway(.15),pick(3,5),.26,1.35,.3,[.2,.19,.185],.5+i*.42);
       fx.scorch(x,z,max(w,h)*1.8,40);
     },
+    // a bucket of water flung along (dx, dz): a sheet of drops that lands reach further on, at height y1, and goes up in steam
+    bucketful(x,y,z,dx,dz,reach=.8,y1=.6){
+      if(!near(x,z,1.1))return;
+      const t=.32,rise=(y1-y)/t+4.9*t;
+      for(let i=0;i<42;i++){const far=pick(.65,1.1)*reach/t,side=sway(.7);put(K.drop,x+dx*.3+sway(.09),y+sway(.09),z+dz*.3+sway(.09),dx*far-dz*side,rise*pick(.8,1.1),dz*far+dx*side,pick(.3,.46),pick(.022,.062),.03,.8,WATER,i*.004);}
+      for(let i=0;i<4;i++)put(K.steam,x+dx*(reach+.3)+sway(.4),y1,z+dz*(reach+.3)+sway(.4),sway(.2),pick(.5,.8),sway(.2),pick(1,1.8),.2,.85,.42,[.88,.88,.9],t+i*.07);
+    },
     // ---------- dust ----------
     dust(x,y,z,count=6,spread=1,size=.5,col=SAND){
       if(!near(x,z))return;
