@@ -200,7 +200,7 @@ export function canPlace(state, type, x, y, owner = PLAYER) {
     if (def.needs === 'onRock' || def.needs === 'onOre') {
       if (t !== TERRAIN.ROCK) return { ok: false, reason: def.needs === 'onOre' ? 'Must stand on an iron ore deposit' : 'Must stand on stone' };
       if (def.needs === 'onOre' && !(state.map.ore && state.map.ore[i])) return { ok: false, reason: 'Must stand on an iron ore deposit' };
-      if (def.needs === 'onRock' && state.roster >= 10 && state.map.ore?.[i]) return { ok: false, reason: 'This is iron ore: an Iron Mine goes here' };
+      if (def.needs === 'onRock' && state.roster >= 11 && state.map.ore?.[i]) return { ok: false, reason: 'This is iron ore: an Iron Mine goes here' };
     }
     else if (t === TERRAIN.ROCK) return { ok: false, reason: 'Cannot build on rock' };
     else if (duneBody(state.map, i)) return { ok: false, reason: 'Cannot build on a dune' };

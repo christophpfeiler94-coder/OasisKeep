@@ -43,7 +43,7 @@ test('quarries keep to the stone and mines to the iron; battles from before keep
   const s=newGame(1234),p=patches(s.map).find(p=>p.length===9),x=p[0]%W,y=p[0]/W|0;
   assert.equal(canPlace(s,'ironmine',x,y,-1).ok,true);assert.equal(tileOk(s,BUILDINGS.quarry,x,y),false);
   assert.deepEqual(canPlace(s,'quarry',x,y,-1),{ok:false,reason:'This is iron ore: an Iron Mine goes here'});
-  s.roster=9;assert.equal(canPlace(s,'quarry',x,y,-1).ok,true);
+  s.roster=10;assert.equal(canPlace(s,'quarry',x,y,-1).ok,true);
 });
 test('the vein is light to draw: three groups, one material, four free scans',async()=>{
   await MeshoptDecoder.ready;const file=new URL('../assets/models/ironvein.js',import.meta.url);

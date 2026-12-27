@@ -1,6 +1,6 @@
 // Iron lies in outcrops of its own, a few tiles from the stone field it was found in. The map makers first choose the seams inside the
 // rock (placeOre in maps.js, the deposits of frontier.js); partVeins then turns each seam back into plain stone and lets the iron break
-// the surface on the nearest open sand its miners could have walked to. Only for battles from state.roster 10 on: older saves and
+// the surface on the nearest open sand its miners could have walked to. Only for battles from state.roster 11 on: older saves and
 // recordings keep iron and stone together. All of it is whole numbers, so every player's machine finds the same places.
 import { MAP_W as W, MAP_H as H, TERRAIN as T } from './defs.js';
 

@@ -102,7 +102,7 @@ export function tileOk(state, def, tx, ty) {
   if (state.map.occ[i] || (t === TERRAIN.WATER && def.needs !== 'shore')) return false;
   if (def.needs === 'onOre') return t === TERRAIN.ROCK && !!(state.map.ore && state.map.ore[i]);
   if ((t === TERRAIN.ROCK) !== (def.needs === 'onRock')) return false;
-  if (def.needs === 'onRock' && state.roster >= 10 && state.map.ore?.[i]) return false;
+  if (def.needs === 'onRock' && state.roster >= 11 && state.map.ore?.[i]) return false;
   if (def.needs === 'fertile' && t !== TERRAIN.FERTILE) return false;
   return true;
 }

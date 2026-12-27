@@ -161,10 +161,11 @@ test('saves keep their dunes; one from before them gets them round its buildings
   const s=newGame(31);
   assert.deepEqual(decode(JSON.parse(JSON.stringify(encode(s)))).map.dune,s.map.dune);
   const setup=setupOf({map:'dry-river',rivals:['normal']});
-  const old=recordBattle(newGame(612,setup.rivals,{...gameOptions(setup),dunes:false}),{mode:'skirmish',seed:612,setup});
+  const ago=newGame(612,setup.rivals,{...gameOptions(setup),dunes:false,veins:false});ago.roster=10; // older than the iron's own outcrops, too
+  const old=recordBattle(ago,{mode:'skirmish',seed:612,setup});
   assert.equal(old.map.dune,undefined);assert.equal(old.journal.version,1);
   // a town where the same map has a dune today
-  const today=newGame(612,setup.rivals,gameOptions(setup)).map.dune,spot=today.h.indexOf(Math.max(...today.h));
+  const today=newGame(612,setup.rivals,{...gameOptions(setup),veins:false}).map.dune,spot=today.h.indexOf(Math.max(...today.h));
   for(let i=0;i<30;i++)tick(old);
   const {placeBuilding:order}=await import('../src/orders.js');
   Object.assign(old.res,{});

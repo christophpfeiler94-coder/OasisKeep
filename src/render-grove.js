@@ -2,7 +2,7 @@ import * as T from 'three';
 import { Fn, attribute, texture, vec2, vec3, vec4, uv, mix, sin, cos, smoothstep, normalMap,
   positionLocal, positionGeometry, normalize, screenCoordinate, interleavedGradientNoise } from 'three/tsl';
 import { decodeGrove, GROVE, isBush } from './grove.js';
-import { pushBlades, backlight, bladeNormal } from './foliage.js';
+import { pushBlades, backlight, bladeNormal, sealEdges } from './foliage.js';
 import { localLight, lamplight, windForce } from './light-field.js';
 import { rainAmount } from './building-detail.js';
 import { roofSnow, snowTint } from './render-snow.js';
@@ -53,7 +53,7 @@ async function atlas(channel){
 
 function material(tick,paint,surface,small,far,crop=false){
   const opts={side:T.DoubleSide,alphaTest:far?.185:.245,alphaToCoverage:true};
-  const mat=far?new T.MeshLambertNodeMaterial(opts):new T.MeshStandardNodeMaterial(opts);
+  const mat=sealEdges(far?new T.MeshLambertNodeMaterial(opts):new T.MeshStandardNodeMaterial(opts));
   const rig=attribute('_rig','vec4'),colour=attribute('_tint','vec3').mul(2);
   const kind=rig.x.mul(255);
   // 0 trunk, 1 cut base, 2 folded pinna, 3 frond, 4 dates,

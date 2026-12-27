@@ -3,20 +3,27 @@ import assert from 'node:assert/strict';
 import { arena, march } from './arena.mjs';
 import { placeBuilding, spawnUnit, rlvl } from '../src/core.js';
 import { RESEARCH, UNITS, FIRE_ARROW, SIEGE_SHOT, BUILDINGS } from '../src/defs.js';
-import { RESEARCH_SITES, studiesAt, seatOf, studyOf, researchInfo, startResearch, stepResearch } from '../src/research.js';
+import { openFletchers, RESEARCH_SITES, studiesAt, seatOf, studyOf, researchInfo, startResearch, stepResearch } from '../src/research.js';
 import { armourOf, reloadOf, batter, scorch } from '../src/warfare.js';
 import { moveSpeed } from '../src/tactics.js';
 import { orderAttack } from '../src/military.js';
 import { ROUTES, roadOf, sendCaravan, singe, ignite } from '../src/realm.js';
+import { newGame } from '../src/game.js';
+import { setupOf, gameOptions } from '../src/skirmish.js';
+import { saveFile, importSave } from '../src/save.js';
+import { recordBattle } from '../src/journal.js';
+import { tick, checksum } from '../src/battle.js';
+import { playback, readReplay, recording } from '../src/replay.js';
 import RESEARCH_ART from '../assets/icons/research.js';
 import { branches } from '../src/ui-town.js';
 
-const field = (studies = {}, roster = 7) => { const s = arena(); s.roster = roster; s.research = { 0: { ...studies } }; Object.assign(s.res, { gold: 9000, wood: 2000, iron: 900, stone: 900 }); return s; };
+const field = (studies = {}, roster = 10) => { const s = arena(); s.roster = roster; s.research = { 0: { ...studies } }; Object.assign(s.res, { gold: 9000, wood: 2000, iron: 900, stone: 900 }); return s; };
 const build = (s, type, x, y = 60, owner = 0) => { const b = placeBuilding(s, type, x, y, owner, { free: true }); assert.ok(b, type); b.raisedAt = null; return b; };
 
-test('soldiers are armed at the blacksmith, engines at the siege workshop, and the two learned houses share the rest evenly', () => {
+test('soldiers are armed at the blacksmith, bowmen at the fletcher, engines at the siege workshop, and the two learned houses share the rest evenly', () => {
   const s = field(), at = type => studiesAt(s, { type, owner: 0, works: 1 });
-  assert.deepEqual(at('blacksmith').sort(), ['armour', 'arrows', 'astronomy', 'blades', 'drill', 'firearrows']);
+  assert.deepEqual(at('blacksmith').sort(), ['armour', 'blades', 'drill']);
+  assert.deepEqual(at('fletcher').sort(), ['arrows', 'astronomy', 'firearrows']);
   assert.deepEqual(at('siegeworks').sort(), ['axles', 'boulders', 'frames', 'naphtha', 'winches']);
   const levels = type => at(type).reduce((n, k) => n + RESEARCH[k].levels, 0);
   // evenly but for the royal roads, which only the university can teach
@@ -38,14 +45,34 @@ test('a battle from before keeps its old studies where they were', () => {
 });
 
 test('fire arrows need broadheads, and Ulugh Beg gives the astronomers a second seat', () => {
-  const s = field(), smithy = build(s, 'blacksmith', 60);
-  assert.match(researchInfo(s, smithy, 'firearrows').reason, /Requires/);
-  s.research[0].arrows = 1; assert.ok(startResearch(s, smithy, 'firearrows').ok);
-  assert.equal(startResearch(s, smithy, 'blades').ok, false); // one thing on the anvil at a time
+  const s = field(), smithy = build(s, 'blacksmith', 60), bowyer = build(s, 'fletcher', 64);
+  assert.match(researchInfo(s, bowyer, 'firearrows').reason, /Requires/);
+  s.research[0].arrows = 1; assert.match(researchInfo(s, smithy, 'firearrows').reason, /Studied at the fletcher/);
+  assert.ok(startResearch(s, bowyer, 'firearrows').ok);
+  assert.equal(startResearch(s, bowyer, 'astronomy').ok, false); // one thing on the bench at a time
+  assert.ok(startResearch(s, smithy, 'blades').ok); // the smith works on beside it
   stepResearch(s, 200); assert.equal(rlvl(s, 0, 'firearrows'), 1);
   const ulugh = { id: 1, type: 'ulughbeg', owner: 0, works: .5 };
   assert.equal(seatOf(s, ulugh), ''); ulugh.works = 1; assert.equal(seatOf(s, ulugh), 'observatory');
   assert.ok(researchInfo(s, ulugh, 'farming').ok);
+});
+
+test('a battle from before makes its arrows at the forge, until its save is opened', async () => {
+  const s = field({}, 9), at = (t, type) => studiesAt(t, { type, owner: 0, works: 1 });
+  assert.deepEqual(at(s, 'blacksmith').sort(), ['armour', 'arrows', 'astronomy', 'blades', 'drill', 'firearrows']); assert.deepEqual(at(s, 'fletcher'), []);
+  const smithy = build(s, 'blacksmith', 60), bowyer = build(s, 'fletcher', 64);
+  assert.ok(startResearch(s, smithy, 'arrows').ok); openFletchers(s);
+  assert.deepEqual(at(s, 'fletcher').sort(), ['arrows', 'astronomy', 'firearrows']);
+  assert.match(researchInfo(s, bowyer, 'arrows').reason, /Already/);
+  stepResearch(s, 200); assert.equal(rlvl(s, 0, 'arrows'), 1); // what the smith had in hand is finished
+  const old = field({}, 6); openFletchers(old); assert.deepEqual(at(old, 'fletcher'), []); assert.ok(at(old, 'observatory').includes('arrows'));
+
+  const setup = { map: 'four-wells', rivals: ['easy'] }, sk = setupOf(setup), live = newGame(5, sk.rivals, { ...gameOptions(sk), veins: false });
+  live.roster = 9; recordBattle(live, { mode: 'skirmish', seed: 5, setup: sk });
+  for (let i = 0; i < 20; i++) tick(live);
+  const again = (await importSave(await saveFile(live))).state; for (let i = 0; i < 40; i++) tick(again);
+  assert.equal(at(again, 'fletcher').length, 3);
+  const p = playback(readReplay(recording(again))); assert.ok(p.seek(p.duration)); assert.equal(checksum(p.state), checksum(again)); assert.equal(at(p.state, 'fletcher').length, 3);
 });
 
 test('a burning arrow keeps burning in soldiers and bites engines, unless raw hides cover them', () => {
