@@ -146,6 +146,8 @@ s.map.trees.fill(0);delete s.map.rise;delete s.map.dune;
       if(flat)keep.clear();
       const back=[],was=scene.background,node=scene.backgroundNode,fog=scene.fog;
       scene.traverse(m=>{if(solid(m)&&!keep.has(m)&&m.visible){back.push([m,m.layers.mask]);m.layers.mask=0;}});
+      const leaves=new Set([...keep].flatMap(m=>m.material).filter(m=>m.blending===T.CustomBlending&&m.blendSrcAlpha===T.ZeroFactor));
+      for(const m of leaves){m.blendSrcAlpha=T.OneFactor;m.blendDstAlpha=T.OneMinusSrcAlphaFactor;} // foliage leaves the canvas's alpha alone; here it has to write it
       if(ground){
         const [x0,y0,x1,y1]=ground;
         sheet.position.set(X+(x0+x1)/2,.015,Y+(y0+y1)/2);sheet.scale.set(x1-x0,1,y1-y0);scene.add(sheet);
@@ -157,6 +159,7 @@ s.map.trees.fill(0);delete s.map.rise;delete s.map.dune;
       renderer.setRenderTarget(old);renderer.setClearColor(color,alpha);
       scene.background=was;scene.backgroundNode=node;scene.fog=fog;scene.remove(sheet);
       for(const [m,mask] of back)m.layers.mask=mask;
+      for(const m of leaves){m.blendSrcAlpha=T.ZeroFactor;m.blendDstAlpha=T.OneFactor;}
       let text='';const a=new Uint8Array(side*side); // WebGL reads from the bottom up
       for(let y=0;y<side;y++)for(let x=0;x<side;x++)a[y*side+x]=px[((side-1-y)*side+x)*4+3];
       for(let i=0;i<a.length;i+=8192)text+=String.fromCharCode(...a.subarray(i,i+8192));
