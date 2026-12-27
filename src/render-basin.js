@@ -96,7 +96,19 @@ export function fallingWater(clock) {
 // The water of a building: a list of basins in the measures of its model, k its scale in the game. A basin is { x, y, z } and a shape as in
 // basinSheet, with floor (a name in FLOORS or a function), depth and silt. bowl { y, r } is a raised bowl in its middle, from which `jets` jets
 // arch over its lip and come down `reach` from the middle. Basins that are alike share one mesh and one material.
-export function basinShapes(list, k) {
+// falls: sheets of water { x, y, z, w wide } that leave a lip and come down `drop` lower and `run` further on, toward z unless turned (turn, about
+// the vertical); bow lifts them off a slope they glide down, else they drop freely. They share the jets' mesh.
+export function fallSheet({ w, run, drop, bow, turn = 0 }, k) {
+  const g = new THREE.PlaneGeometry(1, 1, 4, 8), p = g.attributes.position, u = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const across = p.getX(i), t = .5 - p.getY(i);                              // from the lip (0) to the foot (1)
+    p.setXYZ(i, across * w * k, (bow === undefined ? -drop * t * t : -drop * t) * k, (run * t) * k);
+    if (bow) { const l = Math.hypot(run, drop); p.setY(i, p.getY(i) + bow * run / l * k); p.setZ(i, p.getZ(i) + bow * drop / l * k); }
+    u.setXY(i, (across + .5) * Math.max(.6, w), t);
+  }
+  g.computeVertexNormals(); return g.rotateY(turn);
+}
+export function basinShapes(list, k, falls = []) {
   const alike = new Map(), arcs = [], [o] = list, place = (g, b, y) => g.translate((b.x - o.x) * k, (y - o.y) * k, (b.z - o.z) * k);
   const size = b => ({ ...b, r: b.r && b.r * k, rim: b.rim?.map(([x, z]) => [x * k, z * k]), w: b.w * k, d: b.d * k });
   for (const b of list) {
@@ -112,10 +124,11 @@ export function basinShapes(list, k) {
       for (const g of [up, down]) arcs.push(place(g.rotateY(2 * Math.PI * (i + .5) / jets), b, b.y));
     }
   }
+  for (const f of falls) arcs.push(place(fallSheet(f, k), f, f.y));
   return { at: new THREE.Vector3(o.x, o.y, o.z).multiplyScalar(k), sheets: [...alike.values()].map(({ sheets, look }) => ({ geo: mergeGeometries(sheets), look })), jets: arcs.length ? mergeGeometries(arcs) : null };
 }
-export function basinParts(list, k, clock) {
+export function basinParts(list, k, clock, falls) {
   civicPreview(); civicDetail();
-  const { at, sheets, jets } = basinShapes(list, k), part = (node, geo, mat) => ({ node, pivot: at.clone(), geo, mat: [mat, mat], shadow: false });
+  const { at, sheets, jets } = basinShapes(list, k, falls), part = (node, geo, mat) => ({ node, pivot: at.clone(), geo, mat: [mat, mat], shadow: false });
   return [...sheets.map(({ geo, look }, i) => part('water' + i, geo, basinWater(clock, look))), ...jets ? [part('jets', jets, fallingWater(clock))] : []];
 }
