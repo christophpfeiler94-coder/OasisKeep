@@ -19,6 +19,10 @@ export function makeTracks(){
     t.x=x;t.y=y;t.c=cs;t.s=sn;t.shape=shape;t.weight=weight;t.at=time;
     head=(head+1)%CAP;count=Math.min(count+1,CAP);pending=true;
   }
+  function rut(x,y,cs,sn,ground){
+    const w=material[ground];
+    if(enabled&&w)push(x,y,cs,sn,3,w,real);
+  }
   function contact(s,x,y,dir,foot,kind){
     if(!enabled)return;
     const i=Math.floor(y)*MAP_W+Math.floor(x);
@@ -26,9 +30,7 @@ export function makeTracks(){
     const ground=surface(s,x,y,weatherFx()),w=material[ground];
     if(!w)return;
     const cs=Math.cos(dir),sn=Math.sin(dir);
-    if(kind==='wheel'){
-      for(const side of [-.32,.32])push(x-sn*side,y+cs*side,cs,sn,3,w,real);
-    }else if(kind==='hoof'||kind==='elephant'){
+    if(kind==='hoof'||kind==='elephant'){
       const side=(foot?-1:1)*(kind==='hoof'?.135:.185),shape=kind==='hoof'?1:2;
       for(const gap of [-.237,.237])
         push(x-sn*side+cs*gap,y+cs*side+sn*gap,cs,sn,shape,w,real);
@@ -98,6 +100,6 @@ export function makeTracks(){
     }
     return !!stamped||wasMarked;
   }
-  return {contact,reset,update,get left(){return left;},get top(){return top;},
+  return {contact,rut,reset,update,get left(){return left;},get top(){return top;},
     get size(){return count;},get marks(){return stamped;}};
 }

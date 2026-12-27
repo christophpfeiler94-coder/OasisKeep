@@ -115,6 +115,27 @@ test('houses come down as well as towers, gently when dismantled',()=>{
   view.destroyed({type:'demolish',btype:'road',id:9,x:4,y:4},null);
   assert.equal(view.debris.length,0);
 });
+test('rammed timbers fly away from the wall and settle in their own tile coordinates',()=>{
+  class Batch {
+    constructor(){this.M=new Float32Array(16*64);this.mesh={matrices:this.M};}
+    begin(){this.n=0;}next(){return this.n++;}end(){}
+    color(i,r,g,b){assert.ok([r,g,b].every(Number.isFinite));}
+  }
+  const scene=new THREE.Scene(),s={mil:{},buildings:new Map()};
+  const view=createSiegeView(scene,Batch,{dust(){}},()=>.5,()=>({}));
+  view.breakApart(38,75,31,'palisade',1,12,true,-1.65,0);
+  const M=view.meshes[0].matrices;
+  assert.ok(view.debris.every(p=>p.timber&&p.w>p.d*3));
+  assert.ok(view.debris.reduce((sum,p)=>sum+p.vx,0)<0);
+  let landings=0;
+  for(let i=0;i<60;i++)view.frame(s,.05,null,{debris(){landings++;}});
+  assert.ok(landings>0);
+  for(const [i,p] of view.debris.entries()){
+    assert.equal(p.bounced,3);
+    for(const [j,v] of [p.x,.5+p.h/2,p.z].entries())assert.ok(Math.abs(M[i*16+12+j]-v)<1e-4);
+  }
+  assert.ok(M.every(Number.isFinite));
+});
 test('gusts swing about the mean, weather builds up, and a pennant stays on its pole',()=>{
   let sum=0;
   for(let t=0;t<600;t+=.5){const g=breeze(t);assert.ok(g>.6&&g<1.4);sum+=g/1200;}

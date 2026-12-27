@@ -332,7 +332,12 @@ function landProjectiles(state, mil) {
     if (t && foe(state, shot.owner, t.owner)) {
       const shooter = state.units.get(shot.source);
       const attacker = shooter?.kind === shot.kind ? shooter : shot.kind ? { kind: shot.kind, owner: shot.owner, x: shot.from?.[0], y: shot.from?.[1] } : null;
+      const before = t.guardUntil;
       const damage = shot.from ? guard(state, t, ...shot.from, true, shot.damage) : shot.damage;
+      // A successful guard already reports the contact. Unblocked arrows
+      // land here, even if the archer is gone or this shot came from a save.
+      if (before === t.guardUntil) emit(state, { type: 'hit', target: t.id, kind: t.kind, arrow: true,
+        x: t.x, y: t.y, dx: t.x - (shot.from?.[0] ?? t.x), dy: t.y - (shot.from?.[1] ?? t.y) });
       hitUnit(state, attacker, t, damage, shot.owner);
     }
   }
@@ -464,13 +469,13 @@ function battleMult(state, u, def, t) {
     if (braced) {
       const row = t.form === 'pike' && t.cohesion;
       hitUnit(state, t, u, blow(state, t, td) * COMBAT.brace * (row ? 1.4 : 1) * (spiked ? 1 + RESEARCH.buttspikes.per : 1));
-      emit(state, { type: 'brace', x: u.x, y: u.y, owner: t.owner });
+      emit(state, { type: 'brace', x: u.x, y: u.y, owner: t.owner, dir: t.dir });
       return k * (row ? 0.46 : 0.8);
     }
     k *= COMBAT.charge * (u.form === 'wedge' && u.cohesion ? 1.2 : 1);
     u.fatigue = Math.min(100, (u.fatigue || 0) + 12);
     t.morale = Math.max(0, (t.morale ?? 85) - 12);
-    emit(state, { type: 'charge', x: t.x, y: t.y, owner: u.owner });
+    emit(state, { type: 'charge', x: t.x, y: t.y, owner: u.owner, dir: u.dir });
   }
   return guard(state, t, u.x, u.y, false, k);
 }
@@ -485,12 +490,14 @@ function engageUnit(state, mil, u, def, t, dt) {
     if (d > 1e-4) u.dir = atan2(t.y - u.y, t.x - u.x);
     if (u.cd <= 0) {
       u.cd = def.cd; u.swingSide = -(u.swingSide || 1);
+      const before = t.guardUntil;
       const k = battleMult(state, u, def, t), dmg = blow(state, u, def) * k;
       if (u.hp <= 0) return true; // broke on braced pikes
       u.didT = state.time;
       if (def.ranged) looseArrow(state, [u.x, u.y], t, u.owner, u.kind, dmg, u.id);
       else {
-        emit(state, { type: 'hit', x: t.x, y: t.y, target: t.id });
+        if (before === t.guardUntil) emit(state, { type: 'hit', x: t.x, y: t.y, target: t.id,
+          kind: t.kind, dx: t.x - u.x, dy: t.y - u.y });
         hitUnit(state, u, t, dmg);
       }
       if (def.trample) trampleSplash(state, u, t, (modern(state) ? strike(state, u, drumPower(state, u)) : def.dmg) * TRAMPLE.splash);
@@ -642,7 +649,8 @@ function towerTrebuchets(state, mil, dt) {
       const SP = sh.splash || T.splash, d = hypot(u.x - sh.x, u.y - sh.y); if (d > SP) continue;
       damageUnit(state, u, (sh.dmg || (modern(state) ? T.stone : T.dmg)) * (1 - 0.5 * d / SP) * (modern(state) ? stoneThrough(state, u) : UNITS[u.kind].siege ? T.vsSiege : 1));
     }
-    if (sh.bid) { const tb = state.buildings.get(sh.bid); if (tb && foe(state, sh.owner, tb.owner)) { damageBuilding(state, tb.id, T.bdmg * batter(state, sh.owner)); emit(state, { type: 'hit', x: sh.x, y: sh.y }); naphthaHit(state, sh.owner, state.buildings.get(sh.bid)); } } // a stone aimed at a building
+    // The flying stone already carries its own impact at the facade.
+    if (sh.bid) { const tb = state.buildings.get(sh.bid); if (tb && foe(state, sh.owner, tb.owner)) { damageBuilding(state, tb.id, T.bdmg * batter(state, sh.owner)); naphthaHit(state, sh.owner, state.buildings.get(sh.bid)); } }
   }
 }
 // where a tower trebuchet's chosen target is now ({ x, y, bid }), or null: none set, gone, or out of its reach (then it
@@ -786,7 +794,8 @@ function engageBuilding(state, mil, u, def, dt) {
           (mil.projectiles ||= []).push({ due, building: target.id, damage: hurt, owner: u.owner, kind: u.kind });
           emit(state, { type: def.siege ? 'boulder' : 'arrow', source: u.id, from: [u.x, u.y], to, owner: u.owner, flight, due });
         } else {
-          emit(state, { type: 'hit', x: cx, y: cy });
+          emit(state, { type: 'hit', x: cx, y: cy, dx: cx - u.x, dy: cy - u.y,
+            btype: target.type, attacker: u.kind });
           strikeBuilding(state, target, hurt, u.owner, def);
         }
       } // didT: he is getting somewhere (enemy-ai.js checkRetreat)

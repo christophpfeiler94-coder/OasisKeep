@@ -80,6 +80,59 @@ try{
   await shot('canal',60.6,56.35,4);
   await page.evaluate(()=>app.R.setProfile('Low'));
   assert.equal((await shot('low',61.45,58.4,3)).counts[0],0);
+  // The short arrow lands and its slot is filled by a stone already heard.
+  // A new arrow reuses the stone's old slot. Its first pass is inaudible.
+  const passes=await page.evaluate(()=>{
+    const {R,state:s,audio}=app,attempts=[];
+    R.setSound({...audio,flyby(state,x,h,z){
+      attempts.push(z);
+      return z===59||z===60&&attempts.filter(v=>v===60).length>1;
+    }});
+    const shoot=(type,z,flight)=>{
+      s.events.length=0;
+      s.events.push({type,owner:0,from:[60,z],to:[63,z],flight,due:s.time+flight});
+      R.handleEvents(s);
+    };
+    const step=()=>{s.time+=.04;R.frame(s,.04,.04);};
+    shoot('arrow',58,.065);
+    shoot('boulder',59,.6);
+    step();step();
+    shoot('arrow',60,.6);
+    step();step();step();
+    R.setSound(audio);
+    return attempts;
+  });
+  assert.deepEqual(passes,[58,59,60,60]);
+  // The slot for the final hiss follows the renderer clock. Pause midway,
+  // complete one throw and reset the same scene during the second.
+  const fire=await page.evaluate(async()=>{
+    const {R,state:s,audio}=app,{plumes,post}=R._dbg,draw=post.draw,hits=[];
+    await plumes.load();
+    const b=[...s.buildings.values()].find(b=>b.type==='datefarm');
+    const z=b.y+b.h/2;
+    R.setProfile('Medium');
+    Object.assign(R.cam,{x:b.x+.5,y:z,dist:5});
+    R.setSound({...audio,quench(x,y,h){hits.push([x,y,h]);}});
+    const frame=dt=>R.frame(s,dt,.04);
+    const cast=()=>{
+      s.events.length=0;
+      s.events.push({type:'splash',id:b.id,x:b.x-.5,y:z,dir:0});
+      R.handleEvents(s);
+    };
+    try{
+      post.draw=()=>{};
+      b.fire={left:8};frame(.05);
+      const ablaze=plumes.active.has(b.id);
+      cast();frame(.15);frame(0);frame(0);frame(.15);
+      const before=hits.length;
+      frame(.03);cast();frame(.1);
+      b.fire=null;R.reset(s);frame(.25);
+      return {ablaze,before,hits,clear:!plumes.active.has(b.id),x:b.x,z};
+    }finally{post.draw=draw;R.setSound(audio);}
+  });
+  assert.ok(fire.ablaze && fire.clear);
+  assert.equal(fire.before,0);assert.equal(fire.hits.length,1);
+  assert.ok(Math.abs(fire.hits[0][0]-fire.x-.12)<1e-6&&fire.hits[0][1]===fire.z&&fire.hits[0][2]>.5);
   assert.deepEqual(errors,[]);assert.deepEqual(issues,[]);
 }finally{
   await b.close();await game.close();

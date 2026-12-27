@@ -9,11 +9,17 @@ try{
   const {page,errors}=await testPage(ctx,host.url,{viewport:{width:960,height:680}});
   page.setDefaultTimeout(10000);
   const cdp=await ctx.newCDPSession(page);
-  const touch=async(type,...points)=>cdp.send('Input.dispatchTouchEvent',{
-    type:'touch'+type,touchPoints:points.map(([x,y],id)=>({x,y,id:id+1}))
+  const dispatch=(type,points,timestamp)=>cdp.send('Input.dispatchTouchEvent',{
+    type:'touch'+type,timestamp,touchPoints:points.map(([x,y],id)=>({x,y,id:id+1}))
   });
+  const touch=(type,...points)=>dispatch(type,points);
   const drag=async(a,b)=>{
-    await touch('Start',a);await touch('Move',b);await touch('End');
+    // Sample one quick swipe. Waiting for the renderer to acknowledge
+    // each event can otherwise turn a pan into a long press on slow GPUs.
+    const t=Date.now()/1000;
+    await dispatch('Start',[a],t);
+    await dispatch('Move',[b],t+.032);
+    await dispatch('End',[],t+.064);
   };
   const button=action=>page.locator('#touchBar [data-action="'+action+'"]');
   const use=action=>button(action).tap();
@@ -21,7 +27,7 @@ try{
   const state=()=>page.evaluate(()=>{
     app.input.frame(.016);
     app.input.drawRoutes();
-    return {selected:[...app.sel.units],orders:s.journal.orders.map(o=>o[2]),wood:s.res.wood,
+    return {selected:[...app.sel.units],orders:s.journal.orders.map(o=>o[2]),wood:s.res.wood,cues:window.cues,
       mode:app.mode.kind,cam:{...app.R.cam},preview:document.getElementById('hint').textContent};
   });
   const setup=await page.evaluate(async()=>{
@@ -29,6 +35,10 @@ try{
     const {Vector3}=await import('three');
     app.start();
     const s=window.s=app.state,R=app.R;
+    // Observe the actual commands sent by the touch UI to the mixer.
+    const ui=app.audio.ui;
+    window.cues=[];
+    app.audio.ui=(name,...args)=>{window.cues.push(name);return ui(name,...args);};
     s.units.clear();s.map.terrain.fill(TERRAIN.SAND);s.map.trees.fill(0);s.mapVersion++;s.navVersion++;
     const army=[spawnUnit(s,'archer',0,62,64),spawnUnit(s,'archer',0,63.4,64),spawnUnit(s,'spearman',0,65.1,64)];
     const foe=spawnUnit(s,'swordsman',1,67,64);
@@ -45,7 +55,9 @@ try{
   // Finish the software renderer's first frame before the timed double tap.
   await page.screenshot();
   await tap(setup.archer);
-  assert.deepEqual((await state()).selected,setup.ids.slice(0,1));
+  const first=await state();
+  assert.deepEqual(first.selected,setup.ids.slice(0,1));
+  assert.ok(first.cues.includes('equip'));
   // The first HUD rebuild can exceed the double-tap window on a software
   // renderer under load. Dispatch the pair back to back with the HUD ready.
   await page.screenshot();
@@ -58,10 +70,12 @@ try{
   const move=await state();
   assert.equal(move.orders.length,1);
   assert.equal(move.orders[0][0],'move');
+  assert.equal(move.cues.filter(name=>name==='order').length,1);
   await tap(setup.foe);
   const attack=await state();
   assert.equal(attack.orders.at(-1)[0],'attack');
   assert.equal(attack.orders.at(-1)[2],setup.enemy);
+  assert.equal(attack.cues.filter(name=>name==='attackOrder').length,1);
   await use('line');
   await drag([325,182],[565,226]);
   const formed=await state();
@@ -77,7 +91,7 @@ try{
   assert.equal(await page.evaluate(()=>app.input.following),false);
   assert.ok((await state()).cam.x>64);
   await use('clear');
-  console.log('Selection, attack, formation and follow tested');
+  console.log('Selection, attack, formation, follow and command sounds tested');
   await page.evaluate(()=>app.setMode({kind:'build',type:'hovel'}));
   await tap([420,203]);
   const afterTap=await state();

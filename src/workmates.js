@@ -46,10 +46,12 @@ export const LABOUR={
 // goes on; the others are there as long as the building has its hands.
 const swing=(s,out)=>{out.at=1+s;return out;}; // never past the last frame
 const turned=(rim,angle,out)=>{out.at=ROUND*angle/(2*(rim.from-rim.to));return out;};
+// Where the blade meets the timber, shared by the sawdust and the sound source.
+export const SAW_CUT={woodcutter:[3.5,4.9,6.0],siegeworks:[9.65,3.55,-2.05]};
 export const STATIONS={
   woodcutter:[
     {x:-.62,z:6.0,h:5.05,face:[1,0],set:'saw',drive:(r,o)=>swing(sawing(r),o)},
-    {x:7.2,z:6.0,h:.28,face:[-1,0],set:'sawlow',drive:(r,o)=>swing(sawing(r),o),dust:[3.5,4.9,6.0]}],
+    {x:7.2,z:6.0,h:.28,face:[-1,0],set:'sawlow',drive:(r,o)=>swing(sawing(r),o),dust:SAW_CUT.woodcutter}],
   quarry:[
     {x:5.09,z:1.585,h:.5,face:[.5,-.866],set:'haul',drive:(r,o)=>turned(RIMS.wheel,turnAt(r.hoist?.lift||0),o)},
     {x:.2,z:7.2,h:.45,face:[-1,0],set:'craft@knife',drive:(r,o,t)=>{o.at=t/1.25*ROUND;return o;},chips:[-1.5,1.9,7.2]}],
@@ -57,9 +59,20 @@ export const STATIONS={
     {x:-7.4,z:-7.89,h:8.15,face:[0,1],set:'wind',drive:(r,o)=>turned(RIMS.winch,-(r.wound||0),o)},
     {x:-1.9,z:9.35,h:.05,face:[0,-1],set:'push',drive:(r,o)=>{o.pushed=r.sledge||0;return o;}}],
   datefarm:[{x:-2.35,z:5.35,h:.14,face:[0,1],set:'dip',drive:(r,o)=>swing(r.well?.rise||0,o),pours:[-3.2,2.5,7.3]}],
-  siegeworks:[{x:11.2,z:-2.05,h:4.1,face:[-1,0],set:'rip',at:true,drive:(r,o)=>swing(sawing(r),o)}],
+  siegeworks:[{x:11.2,z:-2.05,h:4.1,face:[-1,0],set:'rip',at:true,drive:(r,o)=>swing(sawing(r),o),dust:SAW_CUT.siegeworks}],
 };
 export const sawing=rec=>rec.stroke?Math.sin(rec.stroke.t)*rec.stroke.rate:0;
+
+// Return the direction of a new stroke once. A saw bites at the turn of
+// the handle. A winch or sledge only sounds after the slack is taken up.
+export function driveTool(c,sp,working,dt){
+  const stroke=sp.motion==='stroke',before=c.t;
+  c.rate+=((working?1:0)-c.rate)*Math.min(1,dt*(stroke?.9:.6));
+  c.t+=dt*sp.speed*c.rate;
+  if(!working||c.rate<.55||dt===0)return 0;
+  const phase=stroke?.5:-.2,beat=Math.floor(c.t/Math.PI+phase);
+  return Math.floor(before/Math.PI+phase)===beat?0:beat%2?-1:1;
+}
 
 // ---------------------------------------------------------------- the well sweep of the date grove
 // Down with the skin, a moment under water, up, over the trough, and a breath. rise runs from -1 (in the water) to 1 (at the
@@ -68,11 +81,14 @@ export const WELL={down:1.7,fill:.8,up:2.3,pour:1.7,rest:.9,low:-1.3,high:.9};
 const LAP=WELL.down+WELL.fill+WELL.up+WELL.pour+WELL.rest;
 export function drawWater(w,dt,going){
   const {down,fill,up,pour}=WELL,home=down+fill+up+pour;
+  const wasPouring=w.pouring;
   if(going||w.t<home)w.t=(w.t+dt)%LAP;      // left at the trough, never in the water
   const t=w.t;
   w.rise=t<down?1-2*smooth(t/down):t<down+fill?-1:t<down+fill+up?2*smooth((t-down-fill)/up)-1:1;
   const p=(t-down-fill-up)/pour;w.tip=p>0&&p<1?Math.sin(Math.PI*unit(p))**.7:0;
   w.full=t>down+fill*.5&&p<.35;
+  w.pouring=w.full&&w.tip>.35;
+  w.beginPour=wasPouring===false&&w.pouring&&dt>0;
   return w;
 }
 export const newWell=seed=>({t:seed%1*LAP,rise:0,tip:0});

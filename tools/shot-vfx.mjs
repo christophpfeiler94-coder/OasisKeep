@@ -16,6 +16,11 @@ const EFFECTS={
   gallopgrass:{at:[59.4,60,9,.2,.55],pre:1.6,gap:.16,ground:1,set:k=>{const us=[];for(let i=0;i<8;i++)us.push(k.unit('horsearcher',0,51.5-(i>3?1.4:0),58+(i%4)*1.2));k.settle();k.mil.orderMove(k.s,us.map(u=>u.id),68,60);}},
   elephant:{at:[58.5,60,7,.2,.5],pre:1.6,gap:.2,set:k=>{const u=k.unit('warelephant',0,54.4,60);for(let i=0;i<5;i++)k.unit('spearman',1,60+(i%2)*.7,59+i*.5);k.settle();k.mil.orderMove(k.s,[u.id],66,60);}},
   march:{at:[60,60,9,.2,.6],pre:1.4,gap:.2,set:k=>{const us=[];for(let i=0;i<24;i++)us.push(k.unit('swordsman',0,54-(i>>2)*.8,58.6+(i%4)*.8));k.settle();k.mil.orderMove(k.s,us.map(u=>u.id),68,60);}},
+  convoy:{at:[59,60.5,7.8,-.52,.72],sky:'Sunset',pre:.45,gap:.42,set:k=>{
+    for(let x=53;x<58;x++)for(let y=58;y<62;y++)k.build('road',x,y,0);
+    const ram=k.unit('ram',0,56.9,61,{crew:4}),cat=k.unit('catapult',0,57.8,58.8,{crew:2});
+    k.settle();k.mil.orderMove(k.s,[ram.id,cat.id],72,60.3);
+  }},
   drum:{at:[60,60,7,.1,.7],pre:.6,gap:.1,set:k=>{const d=k.unit('drummer',0,60,60);for(let i=0;i<6;i++){k.hard(k.unit('swordsman',0,61.8,57.8+i*.8));k.hard(k.unit('spearman',1,63.1,57.8+i*.8));}k.R.setSelection(new Set([d.id]),0);}},
   heal:{at:[60,60,5.5,.1,.6],pre:0,gap:.14,set:k=>{const d=k.unit('dervish',0,60,60);k.unit('hakim',0,58.6,60.5);for(let i=0;i<5;i++){const u=k.unit('swordsman',0,60+1.4*Math.cos(i*1.25),60+1.4*Math.sin(i*1.25));u.hp*=.4;}}},
   feedback:{at:[60,60,7,.1,.7],pre:.2,gap:.09,set:k=>{const a=k.unit('swordsman',0,58,60),b=k.unit('spearman',0,60,60),c=k.unit('archer',0,62,60);for(let i=0;i<4;i++)k.unit('spearman',0,57+i*2,58.4);k.step();
@@ -32,6 +37,14 @@ const EFFECTS={
   pitch:{at:[60,60.5,9,.2,.6],pre:.05,gap:.3,set:k=>{let f;for(let x=56;x<64;x++){const q=k.build('pitch',x,60,0);f??=q;}for(let i=0;i<5;i++)k.hard(k.unit('swordsman',1,57+i*1.4,60.4));k.settle();k.realm.lightPitch(k.s,f);}},
   pitchnight:{at:[60,60.5,9,.2,.6],pre:.05,gap:.3,sky:'Moonlight',set:k=>EFFECTS.pitch.set(k)},
   housefire:{at:[61,59,13,.4,.55],pre:0,gap:.7,set:k=>{const b=k.build('hovel',60,60,0);k.build('bakery',63,60,0);k.settle();k.step();k.realm.ignite(k.s,b);b.hp=1e5;b.maxHp=1e5;}},
+  brigade:{at:[60.15,61.1,4.6,-.46,.44],sky:'Sunset',pre:.6,gap:.09,set:k=>{
+    const b=k.build('hovel',60,60,0);
+    k.thrower=k.unit('peasant',0,59.5,61,{anim:'throw',dir:0,st:'douse',step:'throw',pail:2,t:.31,fire:b.id});
+    k.settle();k.realm.ignite(k.s,b);
+  },tick:(k,i)=>{
+    const u=k.thrower;u.t=.31+.09*i;
+    if(i===1){u.pail=1;k.emit({type:'splash',id:u.fire,x:u.x,y:u.y,dir:u.dir});}
+  }},
   firenight:{at:[61,59,13,.4,.55],pre:2,gap:.5,sky:'Moonlight',set:k=>EFFECTS.housefire.set(k)},
   burnout:{at:[61,60,12,.4,.55],pre:1.5,gap:.35,set:k=>{EFFECTS.housefire.set(k);const b=[...k.s.buildings.values()][0];b.fire.left=3;}},
   firelow:{at:[61,61,10,.4,.55],pre:2,gap:.3,profile:'Low',set:k=>EFFECTS.housefire.set(k)},
@@ -132,7 +145,8 @@ try{
     try{
       const o={at:e.at,pre:e.pre,skip:e.skip,profile:process.env.PROFILE||e.profile||'High',sky:process.env.SKY||e.sky||'Daylight',ground:e.ground,lake:e.lake};
       await page.evaluate(([n,o])=>stage(n,EFFECTS[n].set,o),[n,o]);
-      if(/fire|pitch|burn|naph|oil|night/.test(n)){await page.evaluate(()=>R=app.R._dbg.plumes.load?.());}
+      if(/fire|pitch|burn|naph|oil|night|brigade/.test(n)){await page.evaluate(()=>app.R._dbg.plumes.load?.());}
+      if(n==='brigade')await page.evaluate(()=>assets.finishBuildings(app.R._dbg.bRecs));
       const parts=[];
       for(let i=0;i<frames;i++){
         const label=await page.evaluate(([n,i,gap])=>{EFFECTS[n].tick?.(kit,i);if(i)run(gap);look();return info();},[n,i,e.gap]);

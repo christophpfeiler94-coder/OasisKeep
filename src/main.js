@@ -58,7 +58,10 @@ async function boot() {
     select(unitIds, buildingId, quiet, group = null) {
       const before = app.sel.units, next = new Set(unitIds || []);
       if(!next.size||[...next].some(id=>!before.has(id)))app.input?.stopFollowing();
-      if ([...next].some((id) => { if (before.has(id)) return false; const u = app.state.units.get(id); return u && u.owner === PLAYER && u.kind !== 'peasant'; })) app.audio.ack('select');
+      if ([...next].some((id) => { if (before.has(id)) return false; const u = app.state.units.get(id); return u && u.owner === PLAYER && u.kind !== 'peasant'; })) {
+        if (!quiet) app.audio.ui('equip', .52);
+        app.audio.ack('select');
+      }
       app.sel.units = next; app.sel.building = app.sel.units.size ? 0 : buildingId || 0; app.sel.group = app.sel.building && group?.length > 1 ? [...group] : null;
       R.setSelection(app.sel.units, app.sel.building, app.sel.group); if (app.ui) app.ui.selectionChanged();
     },

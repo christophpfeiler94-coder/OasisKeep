@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { BUILDINGS, TOWERS } from './defs.js';
+import { BUILDINGS, GATES, TOWERS } from './defs.js';
 import { breachStage, RAMPART, SAPPER } from './siege.js';
 import { tileHash } from './core.js';
 import { BUILDING_H } from './dimensions.js';
@@ -65,16 +65,20 @@ export function createSiegeView(scene, Inst, fx, ground, wallShape) {
     colour.setHex(wood ? 0x805133 : 0xb89263).multiplyScalar(value);
     chunks.color(i, colour.r, colour.g, colour.b);
   }
-  function breakApart(x, z, id, type, h, count, blast = false) {
-    const timber = type === 'palisade';
+  function breakApart(x, z, id, type, h, count, blast = false, kickX = 0, kickZ = 0) {
+    const timber = type === 'palisade' || !!GATES[type];
+    const width = blast ? .31 : (BUILDINGS[type]?.w || 1) * .6;
+    const floor = ground(x,z);
     for (let k = 0; k < count; k++) {
       const r = n => tileHash(id + k * 31, 57 * k + n * 341);
       const a = r(1) * Math.PI * 2, speed = (.3 + r(2) * 1.7) * (blast ? 1.8 : 1);
-      const w = .1 + r(5) * .19, width = (BUILDINGS[type]?.w || 1) * .6;
+      const w = .1 + r(5) * .19;
       if (debris.length >= 320) debris.shift();
       debris.push({ x: x + (r(4) - .5) * width, z: z + (r(3) - .5) * width,
-        y: .2 + h * r(6), vx: speed * Math.cos(a), vz: speed * Math.sin(a), vy: (blast ? 2 : 0) + r(7) * 1.8,
-        w, h: w * .53, d: w * .7, yaw: a, spin: r(8) * 7 - 3.5, shade: .64 + r(9) * .62,
+        y: blast ? Math.max(floor + .12, h + (r(6) - .5) * .25) : floor + .2 + h * r(6),
+        vx: speed * Math.cos(a) + kickX, vz: speed * Math.sin(a) + kickZ, vy: (blast ? 2 : 0) + r(7) * 1.8,
+        w: timber ? w * 1.75 : w, h: w * (timber ? .3 : .53), d: w * (timber ? .34 : .7),
+        yaw: a, spin: (r(8) - .5) * (timber ? 13 : 7), shade: .64 + r(9) * .62,
         t: 0, bounced: 0, timber, age: 7 + r(11) * 4 });
     }
   }
@@ -126,7 +130,7 @@ export function createSiegeView(scene, Inst, fx, ground, wallShape) {
       ladders.put(ladders.next(), x, 0, z, yaw, 1, (.13 + .87 * progress) * (b.type === 'palisade' ? .76 : 1), 1);
     }
   }
-  function frame(state, dt, plumes) {
+  function frame(state, dt, plumes, audio) {
     for (const batch of batches) batch.begin();
     for (const b of state.buildings.values()) {
       if (b.sap || b.ladder) site(b);
@@ -159,7 +163,7 @@ export function createSiegeView(scene, Inst, fx, ground, wallShape) {
       p.t += dt;
       if (p.t >= p.age) continue;
       debris[keep++] = p;
-      if (p.bounced < 3) {
+      if (p.bounced < 3 && dt > 0) {
         const steps = Math.max(1, Math.ceil(dt * 40)), step = dt / steps;
         for (let j = 0; j < steps; j++) {
           p.x += p.vx * step; p.z += p.vz * step;
@@ -167,13 +171,17 @@ export function createSiegeView(scene, Inst, fx, ground, wallShape) {
           const floor = Math.max(0, ground(p.x, p.z)) + p.h * .5;
           if (p.y <= floor) {
             p.y = floor; p.vy *= -.32; p.vx *= .61; p.vz *= .61; p.bounced++;
-            if (p.bounced === 1 && p.w > .2) fx.dust(p.x, floor, p.z, 1, .52, .22);
+            if (p.bounced === 1 && p.w > .2) {
+              fx.dust(p.x, floor, p.z, 1, .52, .22);
+              audio?.debris(p.x,p.z,floor,p.timber);
+            }
             if (p.bounced >= 3) break;
           }
         }
       }
       const factor = p.bounced < 3 ? p.t * p.spin : 0;
-      block(p.x, p.y - Math.max(0, p.t - p.age + 1) * .23, p.yaw, factor, factor * .65, p.w, p.h, p.d, p.timber, p.shade);
+      block(p.x, p.y - Math.max(0, p.t - p.age + 1) * .23, p.z, p.yaw, factor, factor * .65,
+        p.w, p.h, p.d, p.timber, p.shade);
     }
     debris.length = keep;
     for (const batch of batches) { batch.end(); batch.mesh.visible = batch.n > 0; }

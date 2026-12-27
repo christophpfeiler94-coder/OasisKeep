@@ -1,9 +1,10 @@
-// The sprites of the effects, painted in code: 8 x 4 cells. Not pictures but matter: how thick the smoke is (alpha), which way
+// The sprites of the effects, painted in code: 8 x 5 cells. Each cell stores thickness (alpha), which way
 // its surface faces (red, green) and how deep inside or how hot a spot is (blue), so render-vfx.js can light them like the rest
 // of the world: bright on the sun's side, dark at night, orange over a fire.
-export const CELL=128, COLS=8, ROWS=4;
+export const CELL=128, COLS=8, ROWS=5;
 export const FRAME={smoke:0,dust:8,ring:12,glow:13,chip:14,splinter:16,spark:18,glint:19,flame:20,scorch:24,crater:25,wave:26,
-  drop:27,crown:28,ripple:29,leaf:30,grains:31};
+  drop:27,crown:28,ripple:29,leaf:30,grains:31,
+  glancing:32,jet:33,spray:34,foam:35,cinder:36,seal:37,shard:38,sprayDust:39};
 
 const clamp=(x,a=0,b=1)=>x<a?a:x>b?b:x;
 const step=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
@@ -69,6 +70,40 @@ function specks(n,k,count,size,streak){                 // many small grains; st
     o.a=step(0,.6,a);o.h=a*.4;o.b=.7;
   };
 }
+// A sheet of droplets or grit seen end-on. Individual fingers of spray
+// taper from a bright broken crest. Positive y follows the velocity.
+function spray(n,seed,wet){
+  return (x,y,o)=>{
+    const v=(y+1)*.5, width=wet?.37+.56*v:.14+.46*v, side=x/width;
+    const jets=n.at(side*8+seed,v*3), grain=n.at(x*47+seed,y*34);
+    if(wet){
+      // Narrow streams split as they rise. Cut holes into the thin top
+      // edge, leaving a dense skirt where the sheet meets the surface.
+      const fold=n.at(side*4+seed,v*1.9),rim=.61+.34*fold;
+      const sheet=step(1,.41,Math.abs(side))*step(.02,.23,v)*step(rim+.03,rim-.19,v);
+      o.a=sheet*clamp((jets+grain*.66+.5-v*.92)*1.62);
+      o.h=sheet*(.25+.46*fold+.19*grain);o.b=.47+.31*grain+.22*v;
+      return;
+    }
+    const body=step(1,.12,Math.abs(side))*step(0,.39,v)*step(.97,.53,v);
+    o.a=body*clamp((jets+grain*.58-.51)*2.8);
+    o.h=body*(.34+jets*.32);
+    o.b=.26+.53*grain;
+  };
+}
+// The eight-pointed tile pattern repeats around two interlaced squares.
+// The wider trace keeps the ornament legible from the strategy camera.
+function seal(x,y,o){
+  const r=Math.hypot(x,y),a=Math.atan2(y,x);
+  const diamond=(Math.abs(x)+Math.abs(y))*Math.SQRT1_2;
+  const d=Math.min(Math.max(Math.abs(x),Math.abs(y)),diamond);
+  const ink=(delta,w)=>1-step(w*.46,w,Math.abs(delta));
+  const edge=ink(r-.89,.018)+ink(r-.82,.028)*(.55+.45*Math.cos(32*a));
+  const star=ink(d-.54,.024)+.5*ink(d-.475,.013);
+  const petal=ink(r-.35-.085*Math.cos(8*a),.02);
+  o.a=clamp(edge+star+petal+.23*ink(r-.63,.24));
+  o.b=.55+.45*o.a;
+}
 export function paintSprites(size=CELL){
   const data=new Uint8Array(size*COLS*size*ROWS*4),W=size*COLS,o={a:0,h:0,b:0,nx:0,ny:0},height=new Float32Array(size*size);
   const n=noise(5),put=(cell,f,bump=1.5)=>{
@@ -105,5 +140,35 @@ export function paintSprites(size=CELL){
   put(FRAME.ripple,(x,y,o)=>{const r=Math.hypot(x,y),q=n.fbm(x*3+2,y*3+2,3);o.a=(Math.exp(-(((r-.8)/.06)**2))+.6*Math.exp(-(((r-.56)/.05)**2))+.35*Math.exp(-(((r-.34)/.05)**2)))*clamp(q*2-.3)*step(1,.9,r);o.h=o.a*.4;o.b=.8;});
   put(FRAME.leaf,(x,y,o)=>{const w=.2*(1-y*y)*(1-.3*y),q=x-.22*(1-y*y);o.a=step(0,.06,w-Math.abs(q))*(Math.abs(y)<.9?1:0);o.nx=clamp(q*4,-1);o.b=Math.abs(q)<.02?.9:.6;},0);
   put(FRAME.grains,specks(n,7,64,.045,1.4));
+  put(FRAME.glancing,(x,y,o)=>{
+    const r=Math.hypot(x,y),u=Math.abs(x),v=Math.abs(y);
+    const edge=Math.exp(-v*(19+70*u))+.58*Math.exp(-u*(28+86*v));
+    o.a=clamp((edge+.62*Math.exp(-r*r*39))*step(.97,.16,r));
+    o.b=step(.93,.04,r);
+  },0);
+  // Stretch these in flight. White-hot tip, thin tail and torn edges.
+  put(FRAME.jet,(x,y,o)=>{
+    const v=(y+1)*.5,w=.055+.19*v**3;
+    o.a=Math.exp(-((x/w)**2))*step(0,.56,v)*step(.98,.82,v);
+    o.b=.15+.85*step(.08,.84,v);
+  },0);
+  put(FRAME.spray,spray(n,11,true),.32);
+  put(FRAME.foam,(x,y,o)=>{
+    const r=Math.hypot(x,y),f=n.fbm(x*8+18,y*8,3),grain=n.at(x*38,y*38);
+    const froth=step(.93,.37,r+(f-.5)*.49)*step(.11,.42,r)*step(1,.84,r);
+    o.a=froth*clamp((f+grain*.39-.47)*3.2);o.h=froth*f*.23;o.b=.55+grain*.45;
+  },.48);
+  put(FRAME.cinder,(x,y,o)=>{
+    const v=(y+1)*.5,f=n.fbm(x*6+31,y*5,3);
+    const edge=1-Math.abs(x+.4*(f-.5))/.52;
+    o.a=clamp((edge+f-.73)*2.5)*step(0,.52,v)*step(1,.81,v);
+    o.b=clamp(v+f-.38);
+  },0);
+  put(FRAME.seal,seal,0);
+  put(FRAME.shard,(x,y,o)=>{
+    const edge=Math.min(.59-x+.16*y,x+.36+y*.43,.56-y-.31*x,y+.68-.42*x);
+    o.a=step(0,.032,edge);o.h=edge*.48;o.b=.42+.42*step(.13,.01,edge)+.1*n.at(x*16,y*13);
+  });
+  put(FRAME.sprayDust,spray(n,37,false),.42);
   return {data,width:W,height:size*ROWS};
 }

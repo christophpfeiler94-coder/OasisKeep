@@ -3,7 +3,7 @@
 // there, foot(unit) of the soldier, surface(x, y) as in acoustics.js, top(building), burning(id)}.
 import { UNITS, BUILDINGS, GATES, TOWERS } from './defs.js';
 import { FLAMMABLE } from './realm.js';
-import { GROUND, SAND, MORTAR } from './vfx-recipes.js';
+import { BUCKET_FLIGHT, GROUND, SAND, MORTAR } from './vfx-recipes.js';
 
 const heavy=kind=>{const d=UNITS[kind];return !d?0:d.big||d.siege?2:d.mounted?1:0;};
 export const armourOf=(kind,toss=.5)=>{
@@ -15,15 +15,56 @@ export const dustOf=type=>type==='palisade'||FLAMMABLE.has(type)?[.76,.55,.36]:M
 export const boulderWeight=(state,e)=>e.treb||state.units.get(e.source)?.kind==='trebuchet'?1.5:1;
 
 const plot=type=>BUILDINGS[type]||{w:1,h:1};
-// a blow against a building: from the side the attacker stands on; a ram hits harder than an axe
-function onBuilding(c,e){
-  const {state}=c;let from=null,best=9;
-  for(const u of state.units.values()){
-    if(u.anim!=='attack')continue;const d=Math.hypot(u.x-e.x,u.y-e.y)-(u.kind==='ram'?.8:0);if(d<best){best=d;from=u;}
+// Sound and picture agree on the material even after a lethal hit. The
+// guard event is the only time a raised shield actually took the blow.
+export function contactMaterial(e,unit){
+  if(e.type==='parry')return 'steel';
+  if(e.type==='block')return 'shield';
+  if(e.btype)return wallOf(e.btype);
+  return e.target?armourOf(e.kind||unit?.kind,1):'ground';
+}
+export const battering=e=>!!e.btype&&heavy(e.attacker)===2;
+
+// Keep the hiss on the same clock as the spray, including pauses and fast
+// playback. The sound still lands with particles switched off.
+export function bucketLandings(){
+  const pending=[];
+  return {
+    mark(x,y,h){if(pending.length<32)pending.push({x,y,h,left:BUCKET_FLIGHT});},
+    step(dt,audio,cam){
+      if(!pending.length||dt<=0)return;
+      let closest,dist=Infinity;
+      for(let i=pending.length-1;i>=0;i--){
+        const p=pending[i];
+        if((p.left-=dt)>1e-8)continue;
+        const d=(cam.x-p.x)**2+(cam.y-p.y)**2;
+        if(d<dist){dist=d;closest=p;}
+        pending[i]=pending[pending.length-1];
+        pending.pop();
+      }
+      if(closest)audio?.quench(closest.x,closest.y,closest.h);
+    },
+    clear(){pending.length=0;},
+  };
+}
+
+function contact(c,e){
+  const u=c.unit(e.target||e.id),what=contactMaterial(e,u);
+  const length=Math.hypot(e.dx||0,e.dy||0);
+  const dx=length?e.dx/length:-Math.cos(u?.dir||0),dz=length?e.dy/length:-Math.sin(u?.dir||0);
+  if(what==='ground'){
+    c.fx.footfall(c.surface(e.x,e.y),e.x,e.y,0,2,2);
+    return;
   }
-  if(!from||best>2.6)return null;
-  const l=Math.hypot(e.x-from.x,e.y-from.y)||1,dx=l>.05?(e.x-from.x)/l:Math.cos(from.dir),dy=l>.05?(e.y-from.y)/l:Math.sin(from.dir);
-  const b=c.at(e.x+dx*.2,e.y+dy*.2)||c.at(e.x,e.y);return b&&{b,dx,dy,ram:from.kind==='ram',big:heavy(from.kind)>0};
+  if(e.btype){
+    const x=e.x-dx*.06,z=e.y-dz*.06;
+    if(battering(e))c.fx.batter(what,x,.42,z,dx,dz);
+    else c.fx.strike(what,x,.45,z,dx,dz);
+    return;
+  }
+  const d=UNITS[e.kind||u?.kind],offset=what==='steel'?.34:what==='shield'?.24:.15;
+  const y=(u?c.foot(u):c.height(e.x,e.y))+(d?.big?.8:d?.mounted?.65:what==='steel'?.55:.44);
+  c.fx.strike(what,e.x-dx*offset,y,e.y-dz*offset,dx,dz,e.arrow?.7:1);
 }
 export const EFFECTS={
   build(c,e){const b=c.building(e.id);c.fx.construct(e.x,e.y,b?.w||1,b?.h||1);},
@@ -37,22 +78,22 @@ export const EFFECTS={
   dug(c,e){c.fx.dust(e.x+.5,.1,e.y+.5,4,.7,.5);},
   dock(c,e){c.fx.dust(e.x,1.1,e.y,7,.9,.6,MORTAR);},
   ignite(c,e){const b=c.building(e.id);c.fx.ignite(e.x,b?.type==='pitch'?.05:(b?c.top(b):1)*.55,e.y,b?Math.min(2.4,b.w):1);},
-  doused(c,e){const b=c.at(e.x,e.y);c.fx.doused(e.x,e.y,b?.w||2,b?.h||2,b?c.top(b):1);},
-  splash(c,e){const b=c.building(e.id),w=b?.w||1,h=b?.h||1,to=(b?Math.min(1.1,c.top(b)*.55):.5)+c.ground(e.x,e.y);c.fx.bucketful(e.x,c.ground(e.x,e.y)+.55,e.y,Math.cos(e.dir),Math.sin(e.dir),.55+.12*Math.max(w,h),to);},
-  oil(c,e){const [x,y]=e.from||[e.x,e.y];c.fx.pour(x+(e.x-x)*.35,Math.max(.9,c.height(x,y))+.35,y+(e.y-y)*.35,e.x,e.y,c.ground(e.x,e.y));},
-  hit(c,e){
-    const t=e.target&&c.unit(e.target);
-    if(t){const h=c.foot(t)+(UNITS[t.kind].big?.8:UNITS[t.kind].mounted?.6:.42),dx=-Math.cos(t.dir||0),dy=-Math.sin(t.dir||0);
-      c.fx.strike(armourOf(t.kind,c.fx.toss?.()??Math.random()),e.x-dx*.18,h,e.y-dy*.18,dx,dy,1);return;}
-    const w=onBuilding(c,e);
-    if(w){const what=wallOf(w.b.type),x=e.x-w.dx*.06,y=e.y-w.dy*.06;if(w.ram||w.big)c.fx.batter(what,x,.42,y,w.dx,w.dy);else c.fx.strike(what,x,.45,y,w.dx,w.dy,1);return;}
-    c.fx.footfall(c.surface(e.x,e.y),e.x,e.y,0,2,2);    // trodden under an elephant's feet
+  doused(c,e){const b=c.at(e.x,e.y);c.fx.doused(e.x,e.y,b?.w||2,b?.h||2,b?c.top(b):1,e.bucket?BUCKET_FLIGHT:0);},
+  scoop(c,e){c.fx.scoop(e.x,c.ground(e.x,e.y)+.28,e.y,Math.cos(e.dir||0),Math.sin(e.dir||0));},
+  splash(c,e){
+    const b=c.building(e.id),dx=Math.cos(e.dir||0),dz=Math.sin(e.dir||0);
+    // He faces the centre. Aim just inside the near face, even from a corner.
+    const edge=(x,d,start,width)=>Math.abs(d)<1e-5?0:((d>0?start:start+width)-x)/d;
+    const at=b?Math.max(edge(e.x,dx,b.x,b.w),edge(e.y,dz,b.y,b.h)):.7;
+    const distance=Math.max(.62,Math.min(1.55,at+.12)),x=e.x+dx*distance,z=e.y+dz*distance;
+    const h=c.ground(x,z)+(b?Math.min(1.1,c.top(b)*.8):.65);
+    c.fx.bucketful(e.x,c.ground(e.x,e.y)+.55,e.y,dx,dz,distance-.3,h);
+    c.buckets?.mark(x,z,h);
   },
-  block(c,e){c.fx.strike('shield',e.x,c.height(e.x,e.y)+.45,e.y,0,0,1.2);},
-  parry(c,e){c.fx.strike('steel',e.x,c.height(e.x,e.y)+.55,e.y);},
-  charge(c,e){let from=null,d=3;for(const u of c.state.units.values())if(u.owner===e.owner&&UNITS[u.kind].mounted){const q=Math.hypot(u.x-e.x,u.y-e.y);if(q<d){d=q;from=u;}}
-    c.fx.charge(e.x,c.ground(e.x,e.y),e.y,from?Math.cos(from.dir):0,from?Math.sin(from.dir):0,(GROUND[c.surface(e.x,e.y)]||GROUND.sand).col);},
-  brace(c,e){c.fx.brace(e.x,c.ground(e.x,e.y),e.y,0,0);},
+  oil(c,e){const [x,y]=e.from||[e.x,e.y];c.fx.pour(x+(e.x-x)*.35,Math.max(.9,c.height(x,y))+.35,y+(e.y-y)*.35,e.x,e.y,c.ground(e.x,e.y));},
+  hit:contact,block:contact,parry:contact,
+  charge(c,e){c.fx.charge(e.x,c.ground(e.x,e.y),e.y,Math.cos(e.dir||0),Math.sin(e.dir||0),(GROUND[c.surface(e.x,e.y)]||GROUND.sand).col);},
+  brace(c,e){c.fx.brace(e.x,c.ground(e.x,e.y),e.y,Math.cos(e.dir||0),Math.sin(e.dir||0));},
   death(c,e){c.fx.death(e.x,e.y,c.height(e.x,e.y),heavy(e.kind),(GROUND[c.surface(e.x,e.y)]||GROUND.sand).col);if(UNITS[e.kind]?.siege)c.fx.debris(e.x,.5,e.y,14,2.4,[.42,.27,.15]);},
   drum(c,e){c.fx.beat(e.x,c.height(e.x,e.y),e.y,e.stroke);},
   horn(c,e){c.fx.horn(e.x,c.height(e.x,e.y),e.y);},

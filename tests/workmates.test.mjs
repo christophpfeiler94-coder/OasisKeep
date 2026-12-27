@@ -10,7 +10,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { unwrapModel } from '../src/model-stream.js';
 import { HANDS } from '../assets/models/hands.js';
 import { armBender, labourPoses, pushPoses, wagonGrip } from '../src/porter.js';
-import { LABOUR, STATIONS, ROUTES, RIMS, WELL, TALL, plan, routeAt, comings, watchAt, WATCH, drawWater, newWell, skinLift, sweepAngle } from '../src/workmates.js';
+import { LABOUR, STATIONS, ROUTES, RIMS, WELL, TALL, plan, routeAt, comings, watchAt, WATCH, drawWater, newWell, skinLift, sweepAngle, driveTool } from '../src/workmates.js';
 import { HOIST, turnAt } from '../src/hoist.js';
 
 await MeshoptDecoder.ready;
@@ -134,6 +134,41 @@ test('fewer people are out by night, and the same moment always shows the same p
   const hash=(a,b)=>{const x=Math.sin(a*127.1+b*311.7)*43758.5453;return x-Math.floor(x);};
   const count=day=>{let n=0;for(let id=1;id<60;id++)comings(ROUTES.hovel,id,500+id*3,day,hash,()=>n++);return n;};
   assert.ok(count(1)>4*count(0)&&count(1)>10);assert.equal(count(1),count(1));
+});
+test('work sounds follow both directions of the tool and stay quiet while parked',()=>{
+  for(const [motion,speed] of [['stroke',4.4],['stroke',3.7],['slide',.7],['wind',.55]]){
+    for(const dt of [1/60,.13,.31]){
+      const sp={motion,speed},c={rate:1,t:0},beats=[];
+      while(c.t<Math.PI*4){
+        const turn=driveTool(c,sp,true,dt);
+        if(turn)beats.push(turn);
+        const frozen={...c};
+        assert.equal(driveTool(c,sp,true,0),0);
+        assert.deepEqual(c,frozen);
+      }
+      assert.deepEqual(beats,motion==='stroke'?[-1,1,-1,1]:[1,-1,1,-1]);
+      for(let i=0;i<10/dt;i++)assert.equal(driveTool(c,sp,false,dt),0);
+    }
+  }
+});
+test('each full skin makes one sound on its first visible spill, including across a pause',()=>{
+  const lap=WELL.down+WELL.fill+WELL.up+WELL.pour+WELL.rest;
+  for(const dt of [1/60,.11,.26]){
+    const w=newWell(0);
+    let starts=0,visible=0;
+    for(let i=0;i<3*lap/dt;i++){
+      const before=w.pouring;
+      drawWater(w,dt,true);
+      assert.equal(w.pouring,w.full&&w.tip>.35);
+      assert.equal(w.beginPour,!before&&w.pouring);
+      if(w.beginPour)starts++;
+      if(w.pouring)visible++;
+      drawWater(w,0,true);
+      assert.equal(w.beginPour,false);
+    }
+    assert.equal(starts,3);
+    assert.ok(visible>=starts);
+  }
 });
 test('the skin goes down into the well and up to the trough, and the sweep carries it',()=>{
   const w=newWell(0),tip=[-3.37,1.91];let low=9,high=-9,poured=0;

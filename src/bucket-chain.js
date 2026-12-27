@@ -139,7 +139,10 @@ export function stepBucket(state, own, u, dt) {
     case 'well': {
       let w = state.buildings.get(u.well);
       if (!w) { u.well = pickWell(state, own, u.x, u.y, b); w = state.buildings.get(u.well); go(u, 'well'); if (!w) { standDown(u); return; } }
-      if (reach(state, own, u, w, dt)) { u.step = 'fill'; u.t = 0; }
+      if (reach(state, own, u, w, dt)) {
+        u.step = 'fill'; u.t = 0;
+        emit(state, { type: 'scoop', id: w.id, x: midX(w), y: midY(w), dir: u.dir });
+      }
       return;
     }
     case 'fill':

@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { createParticles, KINDS, TIERS, CAPACITY, TRAILS, FLAT } from '../src/particles.js';
-import { createRecipes, GROUND } from '../src/vfx-recipes.js';
-import { EFFECTS, SILENT, showEvent, armourOf, wallOf } from '../src/effects.js';
+import { createRecipes, GROUND, BUCKET_FLIGHT } from '../src/vfx-recipes.js';
+import { EFFECTS, SILENT, showEvent, armourOf, wallOf, bucketLandings } from '../src/effects.js';
 import { paintSprites, FRAME, CELL, COLS, ROWS } from '../src/vfx-atlas.js';
 import { UNITS } from '../src/defs.js';
+import { createRipples } from '../src/water-physics.js';
 
 const seeded=(s=7)=>()=>((s=(s*16807)%2147483647)-1)/2147483646;
 const pool=tier=>{const P=createParticles(seeded());P.setTier(tier||'high');const fx=createRecipes(P);Object.assign(fx.eye,{x:0,y:0,dist:20});return {P,fx};};
@@ -50,6 +51,94 @@ test('time standing still moves nothing; smoke goes down the wind, faster when i
   const [x,z]=drift(1),[X]=drift(2.5);
   assert.ok(x>.15&&z<-.08);assert.ok(X>x*2);
 });
+test('a late burst moves only after ignition and every particle survives a camera crossing',()=>{
+  const {P}=pool();
+  P.spawn(KINDS.chip,0,1,0,1,0,0,1,.1,.1,1,[1,1,1],.09);
+  assert.equal(look(P),0);P.move(.1);assert.equal(look(P),1);
+  assert.ok(Math.abs(P.out.place[0]-.01)<.0001);
+  P.clear();
+  for(const z of [-1,0,2,4,50])P.spawn(KINDS.chip,z,1,z,0,0,0,1,.1,.1,1,[1,1,1]);
+  const n=P.write(0,0,0,0,0,-1,40);
+  assert.deepEqual(Array.from({length:n},(_,i)=>P.out.place[i*4]),[-1,0,2,4,50]);
+});
+test('a water sheet stays attached until it breaks up and its falling drops disturb the surface',()=>{
+  const {P,fx}=pool(),lake=createRipples(64,8);
+  lake.centre(4,4,new Float32Array(64).fill(1),8,8);
+  P.setSplash(lake.splash);
+  fx.splash(4,4,1,1,0);
+  for(let i=0;i<5;i++)P.move(1/30);
+  const n=look(P),{place,lean,shape}=P.out;
+  let crests=0;
+  for(let o=0;o<n*4;o+=4)if(shape[o+2]===FRAME.spray){
+    const x=place[o]-.5*lean[o],z=place[o+2]-.5*lean[o+2];
+    assert.ok(Math.abs(Math.hypot(x-4,z-4)-.14)<.001);
+    assert.ok(Math.abs(place[o+1]-.5*lean[o+1]-.035)<.001);
+    assert.ok(lean[o+1]>.1);crests++;
+  }
+  assert.ok(crests>0&&!lake.active);
+  for(let i=0;i<60;i++)P.move(1/30);
+  assert.ok(lake.active&&lake.height.some(h=>h<0));
+  assert.equal(look(P),0);
+  lake.clear();lake.centre(4,4,new Float32Array(64).fill(-1),8,8);
+  fx.splash(4,4);for(let i=0;i<60;i++)P.move(1/30);
+  assert.equal(lake.active,false);
+});
+test('a tipped water skin only sheds blue drops while siege oil leaves a burn',()=>{
+  const {P,fx}=pool();
+  fx.pourWater(2,.25,3,-1,0,3);
+  P.move(.1);
+  assert.equal(look(P),3);
+  for(let o=0;o<12;o+=4){
+    assert.equal(P.out.shape[o+2],FRAME.drop);
+    assert.ok(P.out.colour[o+2]>P.out.colour[o]);
+    assert.ok(Math.abs(P.out.place[o]-2)<.12 && Math.abs(P.out.place[o+2]-3)<.1);
+  }
+  for(let i=0;i<20;i++)P.move(.04);
+  assert.equal(P.count,0);
+  fx.pour(2,1.3,3,2.4,3);
+  for(let i=0;i<16;i++)P.move(.05);
+  const n=look(P);
+  assert.ok(Array.from({length:n},(_,i)=>P.out.shape[4*i+2]).includes(KINDS.scorch.frame));
+});
+test('wood shavings are confined to close views of working tools',()=>{
+  const {P,fx}=pool();
+  fx.eye.calm=true;fx.shavings(0,.3,0);
+  fx.eye.calm=false;fx.shavings(31,.3,0);
+  fx.eye.dist=40;fx.shavings(0,.3,0);
+  assert.equal(look(P),0);
+  fx.eye.dist=6;fx.shavings(0,.3,0);P.move(.04);
+  assert.equal(look(P),3);
+});
+test('new accents respect reduced motion and queued trails disappear with the particle switch',()=>{
+  function burst(calm){
+    const {P,fx}=pool();fx.eye.calm=calm;
+    fx.whirl(0,0,0,4);fx.strike('steel',0,.6,0,1,0);fx.splash(0,0);
+    fx.naphthaBurst(0,.3,0);fx.boulderImpact(0,.4,0,1,'stone',1,0,true);
+    P.move(.08);
+    fx.fuse(0,2,0,1,0,0,.7,true);
+    const n=look(P),sprites=new Set(Array.from({length:n},(_,i)=>P.out.shape[i*4+2]));
+    fx.streak(0,0,0,1,0,0);P.setTier('off');assert.equal(look(P),0);
+    return sprites;
+  }
+  const full=burst(false),calm=burst(true);
+  for(const name of ['seal','glancing','jet','cinder','spray','sprayDust']){
+    assert.ok(full.has(FRAME[name]),name);
+    assert.ok(!calm.has(FRAME[name]),name);
+  }
+  for(const name of ['foam','shard','glint'])assert.ok(calm.has(FRAME[name]),name);
+});
+test('hot metal cools and lit smoke turns dark, even when drawn twice on pause',()=>{
+  const {P}=pool();
+  for(const k of [KINDS.jet,KINDS.smokeLit])P.spawn(k,0,1,0,0,1,0,1,.1,.1,1,[.1,.1,.1]);
+  P.move(.04);look(P);
+  const start=P.out.colour.slice(0,8);
+  assert.ok(P.out.lean[7]>.4);assert.ok(start[4]>1);
+  P.move(.5);look(P);
+  assert.ok(P.out.colour[1]<start[1]&&P.out.colour[2]<start[2]);
+  assert.ok(P.out.colour[4]<.12);assert.equal(P.out.lean[7],0);
+  const end=P.out.colour.slice(0,8);
+  P.move(0);look(P);assert.deepEqual(P.out.colour.slice(0,8),end);
+});
 test('dust stands on the dunes and chips come to rest on them',()=>{
   const {P,fx}=pool();P.setGround((x,z)=>1+.2*x);fx.debris(0,1.3,0,10,1,[.6,.6,.5]);
   for(let i=0;i<22;i++){P.move(1/30);const n=look(P);for(let q=0;q<n;q++)assert.ok(P.out.place[q*4+1]>=1+.2*P.out.place[q*4]-.12);}
@@ -76,6 +165,49 @@ test('each effect shows something when its event comes',()=>{
     assert.ok(P.count>0,type+' shows nothing');
   }
   assert.equal(showEvent({},{type:'arrow'}),false);
+});
+test('a bucket hisses at the near wall when the spray lands, even with particles off',()=>{
+  const b={x:1,y:0,w:2,h:2},cam={x:0,y:1};
+  for(const tier of ['high','medium','low','off']){
+    const {P,fx}=pool(tier),buckets=bucketLandings(),hits=[];
+    const audio={quench(...p){hits.push(p);}};
+    const c={fx,buckets,building:()=>b,ground:()=>.1,top:()=>2};
+    showEvent(c,{type:'splash',id:1,x:.5,y:1,dir:0});
+    const tick=dt=>{P.move(dt);buckets.step(dt,audio,cam);};
+    const steam=()=>Array.from({length:look(P)},(_,i)=>P.out.shape[4*i+2]).some(f=>f>=FRAME.dust&&f<FRAME.dust+4);
+    for(let i=0;i<15;i++)tick(.02);
+    tick(0);assert.equal(hits.length,0);assert.equal(steam(),false);
+    tick(BUCKET_FLIGHT-.3+.001);tick(.2);
+    assert.equal(hits.length,1);
+    assert.ok(Math.abs(hits[0][0]-1.12)<1e-6&&hits[0][1]===1&&Math.abs(hits[0][2]-1.2)<1e-6);
+    if(tier==='high')assert.ok(steam());
+    if(tier==='off')assert.equal(P.count,0);
+    buckets.mark(2,1,.7);buckets.clear();tick(1);assert.equal(hits.length,1);
+    buckets.mark(2,1,.7);buckets.mark(12,1,1);tick(.4);
+    assert.deepEqual(hits[1],[2,1,.7]);assert.equal(hits.length,2);
+  }
+});
+test('only a bucket delays the final clouds of steam and the scorched ground',()=>{
+  for(const bucket of [true,false]){
+    const {P,fx}=pool();
+    showEvent({fx,at:()=>null},{type:'doused',x:0,y:0,bucket});
+    P.move(.04);
+    assert.equal(look(P)>0,!bucket);
+    P.move(BUCKET_FLIGHT);
+    assert.ok(look(P)>1);
+  }
+});
+test('reduced motion keeps the bucket arc and well ripple, with fewer flying drops',()=>{
+  const count=calm=>{
+    const {P,fx}=pool();fx.eye.calm=calm;
+    fx.scoop(0,.28,0,1,0);fx.bucketful(1,.55,0,1,0);
+    const n=P.count;P.move(.15);
+    const frames=Array.from({length:look(P)},(_,i)=>P.out.shape[4*i+2]);
+    assert.ok(frames.includes(FRAME.drop)&&frames.includes(FRAME.ripple)&&frames.includes(FRAME.spray));
+    P.move(3);assert.equal(P.count,0);
+    return n;
+  };
+  assert.ok(count(true)<count(false)/2);
 });
 test('blows sound the material they meet',()=>{
   assert.equal(armourOf('swordsman',.1),'shield');assert.equal(armourOf('swordsman',.9),'mail');assert.equal(armourOf('archer'),'cloth');
