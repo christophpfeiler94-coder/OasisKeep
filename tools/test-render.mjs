@@ -47,7 +47,14 @@ try{
       Object.assign(R.cam,{x,y:z,dist:d,yaw:0,pitch:.6});
       R.frame(s,.04,.05);
       const dbg=R._dbg,plant=dbg.flora.palm;
-      return {counts:plant.groups.map(group=>group.n),size:assets.getProp('palm').resolution(),
+      // Soft leaf edges must not leave holes in the canvas: the page's own
+      // colour would shine through them as a pale rim.
+      const copy=new OffscreenCanvas(canvas.width,canvas.height).getContext('2d');
+      copy.drawImage(canvas,0,0);
+      const px=copy.getImageData(0,0,canvas.width,canvas.height).data;
+      let holes=0;
+      for(let i=3;i<px.length;i+=4)if(px[i]<255)holes++;
+      return {holes,counts:plant.groups.map(group=>group.n),size:assets.getProp('palm').resolution(),
         planters:dbg.civic.greenery?.count,triangles:R.stats.tris};
     };
     return fields.length;
@@ -57,6 +64,7 @@ try{
     const row=await page.evaluate(args=>window.shot(...args),[x,z,d]);
     console.log(key,row);
     assert.ok(row.triangles>100);
+    assert.equal(row.holes,0,key+' lets the page show through');
     if(process.env.SHOTS){
       await mkdir(process.env.SHOTS,{recursive:true});
       await page.screenshot({path:process.env.SHOTS+'/grove-'+key+'.png'});
