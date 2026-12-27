@@ -1558,9 +1558,9 @@ export function createRenderer(canvas,forceWebGL=false) {
     if(!curtain&&!kept){pacer.stop();return;}                              // High draws as it always has
     if(!curtain||curtain.ask||takingPhoto)return;
     curtain.since||=performance.now();
-    curtain.calm=pacer.waiting>12?0:curtain.calm+1;                       // the last few show their High surface until they are ready
+    curtain.calm=pacer.missing||pacer.waiting>40?0:curtain.calm+1;        // no hole in the view; the last few show their High surface
     const t=performance.now()-curtain.since;
-    if(t>400&&curtain.calm>3||t>2500){curtain.lift?.();curtain=null;if(!ultra)pacer.stop();}
+    if(t>400&&curtain.calm>3||t>6000){curtain.lift?.();curtain=null;if(!ultra)pacer.stop();}
   }
   function paceShot(){if(curtain?.ask){try{curtain.lift=holdPicture(renderer.domElement);}catch{/* the picture may blink instead */}const go=curtain.ask;curtain.ask=null;go();}}
   async function enterUltra(next){

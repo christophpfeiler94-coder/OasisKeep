@@ -6,6 +6,7 @@
 // - a surface that throws the same shadow as its stand-in shares that shadow's shader.
 // It works on the renderer's own objects (three.js r187: _objects, _nodes, _pipelines); if those are not there it stays out of the way.
 export const BUDGET=6, MOST=4;                 // ms of new objects a frame, pipelines under way at once
+export const HIDDEN=16;                        // pipelines at once while a held picture covers the canvas
 export const URGENT=10, MOST_URGENT=12;        // the same on top, for what would be missing from the picture without it
 const standIns=new WeakMap(),shapes=new WeakSet();
 // mat replaces other. same: it leaves the outline alone, so that both throw the same shadow.
@@ -37,7 +38,7 @@ export function createPacer(renderer,scene,eye=null){
   }
   function build(object,material,camera,lights,group,clip,pass,urgent){
     const mirror=eye&&camera!==eye&&!renderer._currentSourceMaterial,floor=urgent?-URGENT:mirror&&!covered?BUDGET/2:0;   // the lake is drawn first, but matters least
-    if(flight>=(urgent?MOST_URGENT:MOST)||left<floor-BUDGET)return false;
+    if(flight>=(covered?HIDDEN:urgent?MOST_URGENT:MOST)||left<floor-BUDGET)return false;
     const t=performance.now(),jobs=[];
     try{
       const r=objects.get(object,material,scene,camera,lights,renderer._currentRenderContext,clip,pass);
@@ -58,12 +59,14 @@ export function createPacer(renderer,scene,eye=null){
     if(ready)direct.call(renderer,object,material,scene,camera,lights,group,clip,pass);
     return ready;
   }
+  const ready=(object,material,lights,pass)=>{const r=peek(object,material,lights,pass);return !!r&&pipelines.get(r).pipeline!==undefined&&pipelines.isReady(r);};
   function draw(object,material,at,camera,lights,group,clip,pass){
     if(exact||at!==scene||renderer._currentRenderBundle!==null||object.name==='Background.mesh')return direct.call(renderer,object,material,at,camera,lights,group,clip,pass);
     const source=renderer._currentSourceMaterial,other=standInOf(source||material),seen=!covered&&!source&&camera===eye;
     if(attempt(object,material,camera,lights,group,clip,pass,seen&&!other))return;
     waiting++;watch?.(object,material,camera,pass,flight,left);
-    if(covered)return;
+    // Behind a held picture: what would be a hole in the view if it were lifted now.
+    if(covered){if(!source&&camera===eye&&!(other&&ready(object,other,lights,pass)))gone++;return;}
     if(!source){if(!(other&&attempt(object,other,camera,lights,group,clip,pass,seen))&&camera===eye)gone++;return;}
     if(!other)return;
     // In the shadow pass the engine lends the parts of the surface to one common material.
