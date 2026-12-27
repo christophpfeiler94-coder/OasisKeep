@@ -119,6 +119,45 @@ try{
     assert.ok(report.siege&&report.moving);
     assert.equal(report.sources,7,'two strikes, two steps, one rain loop, a flyby and a release');
   }
+  const weather=await page.evaluate(async()=>{
+    const {createSfx}=await import('./src/sfx.js');
+    const sr=48000,ctx=new OfflineAudioContext(1,sr*3,sr);
+    let t=0,sources=0,modulators=0,stops=0;
+    Object.defineProperty(ctx,'currentTime',{get:()=>t});
+    for(const method of ['createBufferSource','createOscillator']){
+      const make=ctx[method].bind(ctx);
+      ctx[method]=()=>{
+        if(method==='createBufferSource')sources++;else modulators++;
+        const node=make(),stop=node.stop.bind(node);
+        node.stop=when=>{stops++;stop(when);};
+        return node;
+      };
+    }
+    const fx=createSfx(ctx,ctx.destination);
+    const play=(time,on)=>{
+      t=time;
+      fx.setWind(on?.5:0);fx.setRain(on?.75:0);
+    };
+    play(0,true);play(.12,true);
+    // Load while the temporary layers play. A constant test signal
+    // exposes any step in the gain envelope on a pause or fast resume.
+    const signal=ctx.createBuffer(1,sr,sr);signal.getChannelData(0).fill(.2);
+    await fx.load({},{wind:.52});
+    fx.takes.wind=fx.takes.shower=[signal];
+    play(.37,true);play(.87,false);
+    play(1.35,true);play(1.4,false);play(1.45,true);
+    play(2.2,false);play(2.35,false);
+    const data=(await ctx.startRendering()).getChannelData(0);
+    let jump=0;
+    for(let i=Math.round(sr*.7);i<data.length;i++)jump=Math.max(jump,Math.abs(data[i]-data[i-1]));
+    const quiet=(a,b)=>data.subarray(a*sr,b*sr).every(x=>x===0);
+    return {sources,modulators,stops,jump,steady:data[Math.round(.85*sr)],silent:quiet(1.2,1.34)&&quiet(2.5,3)};
+  });
+  console.log('Weather',weather);
+  assert.equal(weather.sources,8);
+  assert.equal(weather.modulators,1,'only the temporary wind needs a modulator');
+  assert.equal(weather.stops,weather.sources+weather.modulators);
+  assert.ok(weather.jump<.0001&&Math.abs(weather.steady-.115)<.001&&weather.silent);
   const fallback=await page.evaluate(async()=>{
     const {createSfx}=await import('./src/sfx.js'),{CUES}=await import('./src/foley.js');
     const ctx=new OfflineAudioContext(1,44100,44100);

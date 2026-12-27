@@ -16,6 +16,11 @@ const EFFECTS={
   gallopgrass:{at:[59.4,60,9,.2,.55],pre:1.6,gap:.16,ground:1,set:k=>{const us=[];for(let i=0;i<8;i++)us.push(k.unit('horsearcher',0,51.5-(i>3?1.4:0),58+(i%4)*1.2));k.settle();k.mil.orderMove(k.s,us.map(u=>u.id),68,60);}},
   elephant:{at:[58.5,60,7,.2,.5],pre:1.6,gap:.2,set:k=>{const u=k.unit('warelephant',0,54.4,60);for(let i=0;i<5;i++)k.unit('spearman',1,60+(i%2)*.7,59+i*.5);k.settle();k.mil.orderMove(k.s,[u.id],66,60);}},
   march:{at:[60,60,9,.2,.6],pre:1.4,gap:.2,set:k=>{const us=[];for(let i=0;i<24;i++)us.push(k.unit('swordsman',0,54-(i>>2)*.8,58.6+(i%4)*.8));k.settle();k.mil.orderMove(k.s,us.map(u=>u.id),68,60);}},
+  convoy:{at:[59,60.5,7.8,-.52,.72],sky:'Sunset',pre:.45,gap:.42,set:k=>{
+    for(let x=53;x<58;x++)for(let y=58;y<62;y++)k.build('road',x,y,0);
+    const ram=k.unit('ram',0,56.9,61,{crew:4}),cat=k.unit('catapult',0,57.8,58.8,{crew:2});
+    k.settle();k.mil.orderMove(k.s,[ram.id,cat.id],72,60.3);
+  }},
   drum:{at:[60,60,7,.1,.7],pre:.6,gap:.1,set:k=>{const d=k.unit('drummer',0,60,60);for(let i=0;i<6;i++){k.hard(k.unit('swordsman',0,61.8,57.8+i*.8));k.hard(k.unit('spearman',1,63.1,57.8+i*.8));}k.R.setSelection(new Set([d.id]),0);}},
   heal:{at:[60,60,5.5,.1,.6],pre:0,gap:.14,set:k=>{const d=k.unit('dervish',0,60,60);k.unit('hakim',0,58.6,60.5);for(let i=0;i<5;i++){const u=k.unit('swordsman',0,60+1.4*Math.cos(i*1.25),60+1.4*Math.sin(i*1.25));u.hp*=.4;}}},
   feedback:{at:[60,60,7,.1,.7],pre:.2,gap:.09,set:k=>{const a=k.unit('swordsman',0,58,60),b=k.unit('spearman',0,60,60),c=k.unit('archer',0,62,60);for(let i=0;i<4;i++)k.unit('spearman',0,57+i*2,58.4);k.step();

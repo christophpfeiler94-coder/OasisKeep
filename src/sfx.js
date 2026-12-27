@@ -121,7 +121,6 @@ export function createSfx(ctx, out) {
     await Promise.all(Object.keys(files).flatMap((name) => files[name].map(async (b64) => {
       try { const b = await ctx.decodeAudioData(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer); (takes[name] = takes[name] || []).push(b); } catch (e) { /* the made-up one stands in */ }
     })));
-    if (wind && takes.wind) { const v = wind.level; wind.stop(); wind = null; setWind(v); }
   }
   function take(name, to, t, path) {
     const l = takes[name]; let i = R() * l.length | 0; if (l.length > 1 && i === lastTake[name]) i = (i + 1) % l.length; lastTake[name] = i;
@@ -153,42 +152,47 @@ export function createSfx(ctx, out) {
     else sound.onended = release;
     return true;
   }
-  // the wind: a quiet desert breeze that swells in a sandstorm
-  let wind = null;
-  function setWind(level) {
-    if (!wind && !level) return;
-    if (!wind) {
-      const s = ctx.createBufferSource(), g = ctx.createGain(), l = ctx.createOscillator(); s.loop = true; g.gain.value = 0; g.connect(out);
-      if (takes.wind) { s.buffer = takes.wind[0]; s.connect(g); }
-      else { const f = ctx.createBiquadFilter(), lg = ctx.createGain(); s.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = 420; f.Q.value = 0.8; l.frequency.value = 0.13; lg.gain.value = 180; l.connect(lg); lg.connect(f.frequency); s.connect(f); f.connect(g); }
-      s.start(); l.start(); wind = { g, k: takes.wind ? LEVEL.wind ?? 1 : 1, stop() { s.stop(); l.stop(); g.disconnect(); } };
-    }
-    wind.level = level; wind.g.gain.setTargetAtTime(level * wind.k, ctx.currentTime, level ? 1.2 : .055);
-  }
-  // Rain follows the weather for the full shower, including loaded games.
-  // Fade at the edges and stop the loop when the game is paused or muted.
-  let rain = null;
-  function setRain(level) {
-    const t = ctx.currentTime, recording = takes.shower?.[0];
-    if (rain && (!level || rain.buffer !== recording)) {
-      rain.g.gain.setTargetAtTime(0,t,.045);
-      rain.s.stop(t+.26);
-      rain = null;
-    }
-    if (!level) return;
-    if (!rain) {
-      const s = ctx.createBufferSource(), g = ctx.createGain();
-      s.buffer = recording || noiseBuf; s.loop = true;
-      g.gain.value = 0; g.connect(out);
-      if (recording) s.connect(g);
-      else {
-        const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 5800;
-        s.connect(f); f.connect(g);
+  // The weather follows the game clock. Crossfade the temporary noise
+  // into the recording, and release every source after a pause or mute.
+  function weatherLoop(name) {
+    const wind=name==='wind', rise=wind?1.2:.38, fade=.032;
+    let loop;
+    return level=>{
+      if(!loop&&!level)return;
+      const t=ctx.currentTime, recording=takes[name]?.[0];
+      const swap=loop && loop.recording!==recording;
+      if(loop&&(!level||swap)){
+        // Nine time constants put the cut below -78 dB of its initial level.
+        loop.g.gain.setTargetAtTime(0,t,fade);
+        loop.s.stop(t+9*fade);
+        loop.lfo?.stop(t+9*fade);
+        loop=null;
       }
-      s.onended = () => g.disconnect();
-      s.start(t); rain = {s,g,buffer:recording};
-    }
-    rain.g.gain.setTargetAtTime(level*(recording ? .42 : .06),t,.38);
+      if(!level)return;
+      if(!loop){
+        const s=ctx.createBufferSource(), g=ctx.createGain();
+        s.buffer=recording||noiseBuf; s.loop=true;
+        g.gain.value=0; g.connect(out);
+        loop={s,g,recording};
+        if(recording)s.connect(g);
+        else{
+          const f=ctx.createBiquadFilter();
+          f.type=wind?'bandpass':'lowpass';
+          f.frequency.value=wind?420:5800;
+          if(wind){
+            const lfo=loop.lfo=ctx.createOscillator(), depth=ctx.createGain();
+            f.Q.value=.8; lfo.frequency.value=.13; depth.gain.value=180;
+            lfo.connect(depth); depth.connect(f.frequency); lfo.start(t);
+          }
+          s.connect(f); f.connect(g);
+        }
+        s.onended=()=>g.disconnect();
+        s.start(t);
+      }
+      const gain=wind ? (recording ? LEVEL.wind??1 : 1) : (recording ? .42 : .06);
+      loop.g.gain.setTargetAtTime(level*gain,t,swap?fade:rise);
+    };
   }
+  const setWind=weatherLoop('wind'), setRain=weatherLoop('shower');
   return { play, setWind, setRain, load, field:field.update, takes, names: [...Object.keys(FX), ...Object.keys(CUES)] };
 }

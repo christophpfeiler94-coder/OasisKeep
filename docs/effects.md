@@ -53,6 +53,8 @@ milliseconds, with quiet space between cuts.
 
 `src/foley.js` decodes each bank once after the first audio gesture and
 slices at the device sample rate. Each cue has a synthesized fallback.
+If a storm starts during loading, the wind and rain crossfade into their
+recordings. Pausing, muting or resetting fades out and stops both loops.
 `src/sfx.js` varies the take and playback rate and reserves the last two
 voices for signals and orders. A volley shares one cooldown per cue.
 `src/audio.js` picks the loudest source after distance and obstruction.
@@ -75,6 +77,6 @@ selection and command cues on the touch interface. For visual review, use
 the game's staged scenes and the 200-unit stress check.
 
 ```bash
-SHOTS=artifacts/effects node tools/shot-vfx.mjs arrowswall boulderwall naphtha water heal
+SHOTS=artifacts/effects node tools/shot-vfx.mjs convoy arrowswall boulderwall naphtha water heal
 PERF=1 node tools/shot-vfx.mjs
 ```

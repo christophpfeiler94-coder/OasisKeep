@@ -307,7 +307,7 @@ export function createAudio() {
     else if (threat) { calmT += 0.15; if (calmT > 8) { threat = false; advisor('repelled'); mood('peace'); } }
   }
   function reset() {
-    world=cam=null;room=nextBed=0;sfx?.field(null,null);sfx?.setRain(0);
+    world=cam=null;room=nextBed=0;sfx?.field(null,null);sfx?.setRain(0);sfx?.setWind(0);
     keepHp = -1; threat = false; calmT = 0; queue.length = 0; for (const k in last) delete last[k]; mood('peace');
   }
 
