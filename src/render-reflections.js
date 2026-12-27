@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Fn,If,clamp,vec2,vec3,select,mix,texture,uniform,float } from 'three/tsl';
+import { loadAgain } from './fetch-again.js';
 import { PROBE_SIDE as size, PROBE_STRIDE as stride, PROBE_STEPS as levels,
   PROBE_MIN,PROBE_MAX } from './probe-layout.js';
 
@@ -22,7 +23,7 @@ function sampler(){
     probe=texture(t);
     probe.mergeable=false;
     const url=new URL('../assets/materials/sky-gloss.webp',import.meta.url);
-    loaded=new THREE.TextureLoader().loadAsync(url.href).then(atlas=>{
+    loaded=loadAgain(new THREE.TextureLoader(),url.href).then(atlas=>{
       atlas.generateMipmaps=false;
       atlas.minFilter=atlas.magFilter=THREE.LinearFilter;
       atlas.flipY=false;atlas.needsUpdate=true;

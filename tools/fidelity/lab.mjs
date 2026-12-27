@@ -15,6 +15,13 @@ export async function openLab({width=1600,height=1000,dpr=1,api='webgpu',mode='h
     const raf=window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame=f=>f.name==='loop'?0:raf(f);
   },{api,mode,store});
+  // CUT=peasant,archer:2 breaks off the first 2 downloads of those files (all of them without a number)
+  if(process.env.CUT){
+    const [names,times]=process.env.CUT.split(':'),seen=new Map();
+    await page.route(u=>names.split(',').some(n=>new RegExp('/'+n+'\\.(js|glb|ktx2|bin)$').test(u.pathname)),r=>{
+      const u=r.request().url(),n=(seen.get(u)||0)+1;seen.set(u,n);return n>(+times||Infinity)?r.continue():r.abort('connectionreset');
+    });
+  }
   await page.goto(game.url+'/',{waitUntil:'load'});
   await page.waitForFunction(()=>window.__game?.app?.R);
   await page.evaluate(async ([profile,mode,ultra])=>{

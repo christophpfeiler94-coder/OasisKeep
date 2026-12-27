@@ -2,6 +2,7 @@
 // existing GPU buffers and adds one vec4 per soldier, even for the 55k-vertex
 // elephant. No copies of the vertex arrays and no per-soldier skeleton updates.
 import * as THREE from 'three/webgpu';
+import { standIn, standInOf } from './ultra/pace.js';
 import { attribute, positionLocal, normalLocal, vec2, vec3, mix, smoothstep, sin, cos, normalize } from 'three/tsl';
 
 const deform = (Material,type) => class extends Material {
@@ -48,6 +49,7 @@ function posed(base) {
   if (!m) {
     m = (base.isMeshStandardNodeMaterial ? new Armoured() : new PoseMaterial()).copy(base);
     materials.set(base, m);
+    const other = standInOf(base); if (other) standIn(m, posed(other), !base.positionNode);
   }
   return m;
 }

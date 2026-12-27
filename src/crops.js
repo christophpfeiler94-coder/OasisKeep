@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { plantMaterial } from './render-light.js';
 import { cameraViewMatrix, normalize, normalViewGeometry, vec4 } from 'three/tsl';
+import { loadAgain } from './fetch-again.js';
 
 // What grows on the fields, one tile at a time: stubble, green shoots, wheat in ear; tea hedges and the fresh leaf on top of them.
 // Every stalk and sprig is a cut-out of assets/materials/crops.webp (tools/make-crops.py); render.js says which stage stands where.
@@ -149,7 +150,7 @@ export function bankRing(size=4){
   return s.done();
 }
 const picture=async(name,fit)=>{
-  const image=await new T.ImageLoader().loadAsync(new URL('../assets/materials/'+name,import.meta.url).href),t=new T.Texture(image);
+  const image=await loadAgain(new T.ImageLoader(),new URL('../assets/materials/'+name,import.meta.url).href),t=new T.Texture(image);
   t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;fit?.(t,image);t.needsUpdate=true;return t;
 };
 // -> { material, yard } with the pictures in place, or null while they are on their way or if they never come

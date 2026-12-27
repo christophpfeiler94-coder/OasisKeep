@@ -5,6 +5,7 @@ import { materialSheet } from './material-sheets.js';
 import { readPack, joinLayers } from './civic-materials.js';
 import { cloudField } from './light-field.js';
 import { SCANS } from './scan-table.js';
+import { fetchAgain } from './fetch-again.js';
 
 // The town's scanned materials: real stone, clay, wood, cloth and metal (tools/scans/library.json, all CC0), one layer each of two
 // texture arrays. Colour is the bare photograph; the surface sheet holds the tangent normal, the roughness and the height with its
@@ -39,7 +40,7 @@ async function small(){
   swap(paint,c);swap(surface,s);
 }
 async function pack(name,srgb){
-  const response=await fetch(at(name));
+  const response=await fetchAgain(at(name));
   if(!response.ok)throw Error('Missing '+name);
   const pack=readPack(await response.arrayBuffer());
   if(pack.layers!==scanLayers)throw Error('Unexpected number of scans');

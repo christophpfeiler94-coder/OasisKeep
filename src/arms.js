@@ -4,6 +4,7 @@ import { civicPaint, civicNormal, civicRoughness, civicMetal, civicFull, civicPr
 import { lamplight, localLight } from './light-field.js';
 import { glossySky } from './render-reflections.js';
 import { rainAmount } from './building-detail.js';
+import { fetchAgain } from './fetch-again.js';
 
 // Swords, spears, bows, crossbows, armour and leather on their way to the armoury and in store there: the arms of the drill yard
 // (tools/civic/arms.py) in the photographic materials of the great buildings. They are fetched with the first building that
@@ -44,7 +45,7 @@ export function armsMaterial(light=1){
 const white=1.42; // marble has to read as the white stone beside the grey of the quarry, also from high up and at dusk
 const isMarble=name=>/^(marble\d?|block)$/.test(name);
 async function pieces(file,names){
-  const r=await fetch(new URL('../assets/models/'+file,import.meta.url));
+  const r=await fetchAgain(new URL('../assets/models/'+file,import.meta.url));
   if(!r.ok)throw Error('Missing '+file);
   const items=await readArms(await r.arrayBuffer()),mat=armsMaterial(),pale=names.some(isMarble)&&armsMaterial(white);
   await civicPreview();civicDetail();

@@ -2,6 +2,7 @@
 // in the device sample rate: offsets also work at 44.1 kHz and on mobile.
 import { FOLEY } from '../assets/audio/foley.js';
 import { battering, contactMaterial } from './effects.js';
+import { fetchAgain } from './fetch-again.js';
 
 const strikes = {
   steel: 'parry', shield: 'shield', mail: 'mail', wood: 'shield',
@@ -30,7 +31,7 @@ export async function loadFoley(ctx, takes) {
   await Promise.all(Object.entries(FOLEY).map(async ([bank, cues]) => {
     try {
       const url = new URL(`../assets/audio/${bank}.mp3`, import.meta.url);
-      const res = await fetch(url);
+      const res = await fetchAgain(url);
       if (!res.ok) return;
       const recording = await ctx.decodeAudioData(await res.arrayBuffer());
       const pcm = recording.getChannelData(0), sr = recording.sampleRate;

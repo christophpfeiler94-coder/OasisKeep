@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { again } from './fetch-again.js';
 
 export function decodeCraft({n,total,vb,ib},decode){
   const packed=new Uint8Array(20*n),indices=new Uint32Array(total);
@@ -31,7 +32,7 @@ export function decodeCraft({n,total,vb,ib},decode){
   return geo;
 }
 export async function instrumentParts(decode){
-  const [{default:kit}]=await Promise.all([import('../assets/models/instruments.js'),MeshoptDecoder.ready]);
+  const [{default:kit}]=await Promise.all([again(()=>import('../assets/models/instruments.js')),MeshoptDecoder.ready]);
   return Object.entries(kit).map(([node,{pivot,axis,layers}])=>{
     const lods=layers.map(level=>decodeCraft(level,decode));
     return {node,pivot:new T.Vector3(...pivot),geo:lods[0],lods,
@@ -40,6 +41,6 @@ export async function instrumentParts(decode){
 }
 
 export async function arcadeLayers(decode){
-  const [{default:kit}]=await Promise.all([import('../assets/models/arcade.js'),MeshoptDecoder.ready]);
+  const [{default:kit}]=await Promise.all([again(()=>import('../assets/models/arcade.js')),MeshoptDecoder.ready]);
   return kit.map(level=>decodeCraft(level,decode));
 }

@@ -9,6 +9,7 @@ import { groundWetness, rainAmount, masonryMaterial, microNormal, outside } from
 import { arcadeSurface, scansOn } from './scan-buildings.js';
 import { scanPreview, scanDetail } from './scan-library.js';
 import { roofSnow, snowTint } from './render-snow.js';
+import { loadAgain } from './fetch-again.js';
 
 function placeholder(r,g,b,srgb=false){
   const t=new THREE.DataTexture(new Uint8Array([r,g,b,255]),1,1);
@@ -20,7 +21,7 @@ function placeholder(r,g,b,srgb=false){
 }
 async function load(src,suffix,srgb=false){
   const url=new URL('../assets/materials/'+src+suffix+'.webp',import.meta.url);
-  const t=await new THREE.TextureLoader().loadAsync(url.href);
+  const t=await loadAgain(new THREE.TextureLoader(),url.href);
   if(srgb)t.colorSpace=THREE.SRGBColorSpace;
   t.flipY=false;t.anisotropy=16;
   t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;
@@ -89,7 +90,7 @@ export function fitTimurid(){
 async function equip(geo,decode,clock){
   const url=new URL('../assets/materials/star-atlas.webp',import.meta.url);
   // Keep the original kit if the optional art cannot be decoded.
-  const [parts,atlas]=await Promise.all([instrumentParts(decode),new THREE.TextureLoader().loadAsync(url.href)]);
+  const [parts,atlas]=await Promise.all([instrumentParts(decode),loadAgain(new THREE.TextureLoader(),url.href)]);
   atlas.colorSpace=THREE.SRGBColorSpace;
   atlas.flipY=false;atlas.anisotropy=16;atlas.needsUpdate=true;
   const mat=new THREE.MeshStandardNodeMaterial();

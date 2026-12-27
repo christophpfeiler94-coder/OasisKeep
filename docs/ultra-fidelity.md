@@ -42,6 +42,8 @@ Not photographed in motion: children, loose and pack camels, engineers. Detail w
 
 - `node tools/fidelity/shots.mjs slice battle ...` photographs staged scenes in both modes from the same camera and clock.
 - `node tools/fidelity/bench.mjs slice battle ...` times them (`SIZE`, `MODES`, `PARTS=1` for the cost of each part). Run it alone.
+- `node tools/fidelity/pace-check.mjs` plays in real time: frames per second, the pixel ratio Ultra settles on, and how long the picture is held at the switch.
+- `node tools/fidelity/hitch.mjs` finds the longest frames while panning, zooming, meeting new units and fighting.
 - `node tools/fidelity/switch.mjs` presses the menu's buttons back and forth and compares picture, settings, memory and simulation.
 - Figure maps: `tools/ultra/export-units.mjs`, `unit-ao.py` (Blender), `unit-surfaces.py`, `pack-units.mjs` (needs `npm i --no-save ktx2-encoder`).
   They are derived from the game's own artwork. `unit-motion.py` weighs what may move; `pack-materials.mjs` packs the scans.
@@ -64,10 +66,18 @@ MacBook Air M3 without a fan, 2560×1440 at native resolution. Median frame in m
 - The cost is mostly per pixel: in alternating runs 1080p instead of 1440p saved 15 to 28 ms, ambient occlusion off 7 to 11 ms.
 - 60 frames a second at 1440p (16.7 ms) is not reached on this machine in either mode. A desktop graphics card has not been tried.
 - Renderer memory: 0.4 to 1.3 GB in High, 0.8 to 1.35 GB in Ultra. Ultra's own files are 84 MB, figures fetched one by one.
-- Switching to Ultra in the big city at 1600×900: longest pause 1.6 s, 6.6 s in all pauses over 0.1 s, spread over the change.
+- Real time with the smooth resolution, a settlement by the lake and a battle: 58 to 60 frames a second in a 1500×913 window; 52 and 59 on a
+  dense 1470×830 screen (about 43 before). To get there Ultra may fall to .75 of the pixel ratio (.8 on a dense screen) while frames come late.
+- Longest frame before and after shaders were compiled beside the game (`src/ultra/pace.js`): pan 1467 to 233 ms, zoom 1233 to 83, new units
+  217 to 50, battle 1250 to 183, the switch 783 to 167. At the switch the last picture stays up for .8 to 1.4 s in the staged
+  city and 2.5 to 4.5 s in a running skirmish on a dense screen, 6 s at most.
+- The same skirmish in an everyday Chrome (1470×836, dense): 58 to 59 frames a second at the own keep, 38 to 50 over the rival's walled castle.
 
 ## Limits
 
+- A building under construction keeps the High surface until it stands.
+- `src/ultra/pace.js` uses private parts of three.js r187 and must be checked at every upgrade; without them it stays out of the way.
+- After a jump of the camera some objects can appear a few frames late. Pauses of about .2 s while panning remain, cause unknown.
 - No new figure meshes, faces or gaits. The models have no finer source, so more triangles would only smooth them; that needs new artwork.
 - No new global illumination, screen-space reflections, volumetric light or parallax on buildings were added for Ultra.
 - From very far away the gain is modest; it is clearest in close and middle views.
