@@ -31,7 +31,7 @@ export function struck(geo, name) {
   return by[name] = g;
 }
 
-export function crownView(scene, { model, want, side, lod, record }) {
+export function crownView(scene, { model, want, side, lod, record, ghost }) {
   const up = new Map(); // building id -> { b, now, next }, each { name, mesh, md }
   const drop = c => { if (c) scene.remove(c.mesh); };
   function raise(b, name, distance) {
@@ -43,7 +43,7 @@ export function crownView(scene, { model, want, side, lod, record }) {
   }
   // The stage a crown is at: 1 for finished, else the share of its height that stands.
   function dress(c, share, falling) {
-    const { mesh, md } = c;
+    const { mesh, md } = c; if (share < 1 && c.solid) { mesh.material = c.solid; c.solid = null; }
     if (share >= 1) { if (c.own) { mesh.material = c.own; c.own = null; delete mesh.userData.rise; } return; }
     const own = c.own ||= mesh.material.userData.ultraOf || mesh.material;
     mesh.userData.rise = falling ? falling : courseHeight(share, md.height);
@@ -73,7 +73,6 @@ export function crownView(scene, { model, want, side, lod, record }) {
         if (c.next) dress(c.next, share);
         if (c.now) dress(c.now, c.next ? 0 : 1, c.next && courseHeight(share, c.next.md.height));
         for (const k of [c.now, c.next]) if (k) {
-          k.mesh.visible = !c.clear;
           const level = all || !k.md.lods ? 0 : lod(k.md, k.mesh.position, k.level);
           k.mesh.geometry = k.md.lods?.[level] || k.md.geo; k.level = level;
         }
@@ -81,9 +80,13 @@ export function crownView(scene, { model, want, side, lod, record }) {
         if (turned !== undefined) for (const k of [c.now, c.next]) if (k) k.mesh.rotation.y = turned;
       }
     },
-    clear(b, on) { const c = up.get(b.id); if (c) c.clear = on; }, // out of the way of whoever looks inside
+    // See-through for whoever looks inside.
+    clear(b, on) {
+      const now = up.get(b.id)?.now; if (!now || now.own) return;
+      if (on) { now.solid ||= now.mesh.material; now.mesh.material = ghost(now.solid); } else if (now.solid) { now.mesh.material = now.solid; now.solid = null; }
+    },
     // As the renderer keeps its own buildings, for whoever goes over their surfaces: those that are finished.
-    *records() { for (const { now } of up.values()) if (now && !now.own) yield { mesh: now.mesh, real: true }; },
+    *records() { for (const { now } of up.values()) if (now && !now.own && !now.solid) yield { mesh: now.mesh, real: true }; },
     height(b) { return up.get(b.id)?.now?.md.height || 0; },
     get meshes() { return [...up.values()].flatMap(c => [c.now, c.next]).filter(Boolean).map(k => k.mesh); },
   };

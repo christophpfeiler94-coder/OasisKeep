@@ -3,8 +3,8 @@ strike(-11, 11, -7, 9, 11.0, 18); strike(-11, -8.3, -7, 9, 1.6, 13); strike(8.6,
 def eyes(x, y, z, r, n, h=1.2, mat='ark_ashlar'):
     """A low dome with rings of thick glass caps."""
     t = cupola(b, x, y, z + .7, r, 14, 2, mat, h, neck=[(r * 1.14, z, 'ashlar'), (r * 1.14, z + .3, 'inlay'), (r * 1.14, z + .6, 'ashlar'), (r, z + .7, None)])
-    for k, f in ((n, .82), (n // 2, .48)):
-        for i in range(k): a = TAU * (i + .5) / k; q = r * f; c = z + .7 + r * h * 1.0 * math.sqrt(max(0, 1 - f * f)) + .12; lathe(b, [(.36, c - .3), (.36, c + .14), (.22, c + .28), (0, c + .3)], ['limestone', 'ark_lamp', 'ark_lamp'], 7, T(x + q * math.cos(a), y + q * math.sin(a), 0))
+    for k, f in () if mat == 'gold' else ((n, .82), (n // 2, .48)):
+        for i in range(k): a = TAU * (i + .5) / k; q = r * f; c = z + .7 + r * h * 1.0 * math.sqrt(max(0, 1 - f * f)) + .12; lathe(b, [(.46, c - .3), (.46, c + .1), (.34, c + .14), (.24, c + .32), (0, c + .38)], ['limestone', 'limestone', 'dome_plain', 'dome_plain'], 7, T(x + q * math.cos(a), y + q * math.sin(a), 0))
     return t
 Z = 12.2; crowned_wall(-9.3, 9.3, -4.4, 7.5, 10.6, Z, S_('inlay', 'stars'), False)
 for x, y in ((-9.3, 7.2), (9.3, 7.2), (-9.3, -4.6), (9.3, -4.1)): turnp(b, T(x, y, 0), [(1.0, .9, 'ashlar'), (1.0, 2.4, 'cable'), (.8, 2.7, 'bond'), (.72, 10.3, 'cable'), (.8, 10.6, 'inlay'), (.8, 11.4, 'ashlar'), (1.1, 11.7, 'cope'), (1.1, Z + .1, 'ashlar'), (0, Z + .15, None)], 0, 360, 12)
