@@ -12,13 +12,14 @@ export function liftAt(t){
 export const turnAt=(lift,rig=HOIST)=>lift*rig.travel*rig.falls/rig.drum;                // radians of the wheel and its drum
 export const newHoist=seed=>({t:HOIST.up+HOIST.hold+HOIST.down+seed%1*HOIST.rest,lift:0,time:0});
 export function haul(w,at,dt){
-  const landed=LAP-HOIST.rest,prev=w.lift;
+  const landed=LAP-HOIST.rest,prev=w.lift,from=w.t;
   if(at||w.t<landed)w.t=(w.t+dt)%LAP;
   w.lift=liftAt(w.t);w.time+=dt;
   // Catch the first turn under load in each direction and the landing,
   // even when a frame spans the instant of contact.
   w.pull=(prev<.08&&w.lift>=.08)||(prev>.92&&w.lift<=.92);
-  w.setDown=prev>0&&w.lift===0;
+  // The eased lift can round just below zero on the last moving frame.
+  w.setDown=from<landed&&w.t>=landed;
   return w;
 }
 const UP={x:0,y:1,z:0};

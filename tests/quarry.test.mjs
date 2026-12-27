@@ -74,10 +74,11 @@ test('the crane starts for a hand at the quarry and never leaves a block in the 
   assert.equal(liftAt(HOIST.up+1),1);
 });
 test('one pull each way and a single landing even across pauses or an interrupted shift',()=>{
+  const lap=HOIST.up+HOIST.hold+HOIST.down+HOIST.rest;
   for(const dt of [1/60,.13,.42]){
     const w=newHoist(.75),cues=[];
-    for(let i=0;i<32/dt;i++){
-      haul(w,i*dt<7,dt);
+    for(let i=0;i<2*lap/dt;i++){
+      haul(w,i*dt<HOIST.up/2,dt);
       if(w.pull)cues.push(w.lift<.5?'up':'down');
       if(w.setDown)cues.push('land');
       haul(w,false,0);
