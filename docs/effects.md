@@ -10,6 +10,10 @@ direct panning and skips room reflections and the ambient sound field.
 * Send cavalry across sand and onto a paved road. Horse hooves strike in
   pairs, camels land with a softer thump and elephants shake the ground.
   A blacksmith's hammer and sparks share an animation cue.
+* Follow a loaded wagon off the paving. The sharp rattle gives way to a
+  softer grind. A heavy siege engine creaks twice per wheel turn. Look
+  for boot prints beside twin ruts that match each axle's width. Along a
+  road edge, only the wheel on soft ground cuts into it.
 * Visit a working Spearmaker to hear the rasp and see fresh shavings as
   the bow reverses. At the Siege Workshop, listen for a creak under load
   and the knocks as the crew seats the timbers of a new engine.
@@ -27,10 +31,11 @@ direct panning and skips room reflections and the ambient sound field.
 * Place a dervish near wounded soldiers. A jade eight-pointed seal
   expands across the healing radius. Promotions use a smaller gold seal.
 
-The existing SFX and group controls set the levels. Weather effects also
-control the rain loop. Reduced motion skips the extra flashes, spark fans,
-jets and expanding seals. Particle quality still limits the number of
-sprites and trails. The new sprites use the same instanced draw as the rest.
+The Workers slider controls carts and the Battle slider controls siege
+engines. The engineers pushing them use Footsteps. Weather effects also
+control the rain loop. Reduced motion skips wheel spray, extra flashes,
+spark fans, jets and expanding seals. Particle quality still limits the
+number of sprites and trails. The new sprites share the existing draw call.
 
 ## Editing the effects
 
@@ -43,7 +48,7 @@ milliseconds, with quiet space between cuts.
 | Bank | Contents |
 | --- | --- |
 | `arsenal.mp3` | Weapon and projectile contacts, engines, pottery, oil, water and the dervish whirl |
-| `town.mp3` | Boots, hooves, camel steps, construction, workshops, mines, wells, orders, promotions and birds |
+| `town.mp3` | Boots, hooves, camel steps, wheels and axles, construction, workshops, mines, wells, orders, promotions and birds |
 | `oasis.mp3` | Running water, palm leaves and rain loops |
 
 `src/foley.js` decodes each bank once after the first audio gesture and
@@ -55,14 +60,19 @@ voices for signals and orders. A volley shares one cooldown per cue.
 The simulation supplies the actual guard result, target material and
 direction as transient events. `src/effects.js` interprets the same contact
 for sound and picture. Strides, tool strokes and tumbling debris take
-their timing from the renderer. Variations in the mix and particle system
-do not use the simulation's random stream.
+their timing from the renderer. `src/wheels.js` uses each model's wheel
+radius and distance travelled to time the axle sounds. Only the nearest
+cart and siege engine sound when a column starts moving in sync.
+Variations in the mix and particle system do not use the simulation's
+random stream.
 
 ## Checking a change
 
 Run `npm test` and `npm run test:audio`. The latter decodes every cut at
-44.1 and 48 kHz in Chromium and renders the mix offline. For visual review,
-use the game's staged scenes and the 200-unit stress check.
+44.1 and 48 kHz in Chromium, renders the mix offline and checks that the
+cart and siege controls work independently. `npm run test:touch` checks
+selection and command cues on the touch interface. For visual review, use
+the game's staged scenes and the 200-unit stress check.
 
 ```bash
 SHOTS=artifacts/effects node tools/shot-vfx.mjs arrowswall boulderwall naphtha water heal

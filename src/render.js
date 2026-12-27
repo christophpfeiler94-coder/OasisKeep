@@ -1,6 +1,7 @@
 import { homeLevel, homeModel, isHome } from './homes.js';
 import { pushBars,drums,workStation,pushStation,crankTurn } from './siege-crew.js';
 import { wheelRadius,releasePoint,launchDelay } from './engines.js';
+import { wheelEffects } from './wheels.js';
 import { enginePool,mountScale } from './render-engines.js';
 import { engineYards,inHand,laneTaken,underWay } from './engine-yard.js';
 import { GroveBatch } from './grove-batches.js';
@@ -1329,11 +1330,12 @@ export function createRenderer(canvas,forceWebGL=false) {
   }
   const footing={},crewFloor={},seat={};
   const station={},crewBase={};
-  function drawOperators(kind,n,own,x,y,z,dir,scale,pitch,roll,since,cd,stride,walking,graded){
+  function drawOperators(kind,n,own,x,y,z,dir,scale,pitch,roll,since,cd,stride,walking,graded,distance=0,gait=1){
     const em=uModel.engineer;
     if(!em||!n)return;
     const cranking=drums[kind]&&!walking&&em.sets?.winch?.length;
     for(let i=0;i<n;i++){
+      let phase;
       if(cranking&&i<2){
         workStation(kind,i,station);
         const keys=em.sets.winch;
@@ -1341,7 +1343,10 @@ export function createRenderer(canvas,forceWebGL=false) {
       }else if(!cranking&&pushBars[kind]?.[i>>1]&&em.sets?.push?.length){
         pushStation(kind,i,station);
         const set=em.sets.push;
-        if(walking)samplePose(crewKey,set,(stride+i*.29)*set.length);
+        if(walking){
+          phase=stride+i*.29;
+          samplePose(crewKey,set,phase*set.length);
+        }
         else still(crewKey,em.brace?'brace':set[0]);
       }else{
         // The third trebuchet engineer guards the spare ammunition.
@@ -1361,6 +1366,8 @@ export function createRenderer(canvas,forceWebGL=false) {
         if(Math.abs(offset)>.02)crewBase.y+=offset-Math.sign(offset)*.02;
         plant=footCode(crewFloor.along,crewFloor.across+Math.tan(bank),lean);
       }
+      // One pusher carries the sound of the crew so the axle stays audible.
+      if(distance && phase!==undefined)wheels.crewStep(stateSeen,crewBase,heading,phase,distance,gait,i===0?audio:null);
       drawKey(em,crewKey,own,crewBase.x,crewBase.y,crewBase.z,heading,scale,0,0,lean,bank,0,0,null,plant);
     }
   }
@@ -1607,18 +1614,12 @@ export function createRenderer(canvas,forceWebGL=false) {
       const foot=r.stride>=second?1:0;
       const walking=an==='walk'&&animationTime>0&&distance>.0001;
       const canPrint=walking&&!u.tw&&!u.wl&&!u.floorH&&Math.abs(support)<=.001&&cam.dist<24;
-      if(canPrint&&def.siege){
-        r.wheel=(r.wheel||0)+distance;
-        while(r.wheel>=.15){
-          r.wheel-=.15;
-          tracks.contact(state,px-r.wheel*Math.cos(r.dir),pz-r.wheel*Math.sin(r.dir),r.dir,foot,'wheel');
-        }
-      }
-      if (walking&&r.wakeStride!==undefined&&r.wakeStride!==foot) {
+      if(walking&&def.siege)wheels.roll(state,r,packedLook?'trebuchet@packed':u.kind,distance,px,py,pz);
+      if (!def.siege&&walking&&r.wakeStride!==undefined&&r.wakeStride!==foot) {
         if(py<.08)terrain.water.splash(px,pz,def.mounted?.045:.023);
-        if(!def.siege)audio?.footstep(state,px,py,pz,def.mounted&&u.kind);
-        if(!u.tw&&!u.wl&&!u.floorH&&support<=.03&&(def.mounted||def.siege||cam.dist<20))FX.footfall(surface(state,px,pz,weatherFx()),px,pz,r.dir,def.big||def.siege?2:def.mounted?1:0,def.speed);
-        if(canPrint&&!def.siege){
+        audio?.footstep(state,px,py,pz,def.mounted&&u.kind);
+        if(!u.tw&&!u.wl&&!u.floorH&&support<=.03&&(def.mounted||cam.dist<20))FX.footfall(surface(state,px,pz,weatherFx()),px,pz,r.dir,def.big?2:def.mounted?1:0,def.speed);
+        if(canPrint){
           const overshoot=(r.stride-second*foot)*gait;
           tracks.contact(state,px-overshoot*Math.cos(r.dir),pz-overshoot*Math.sin(r.dir),r.dir,foot,
             u.kind==='warelephant'?'elephant':def.mounted?'hoof':'boot');
@@ -1653,7 +1654,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         machines.put(um.gear,r,own,px,py,pz,r.dir,US,pitch,roll,since,cycle,r.spin,dock,
           def.ranged?loadedRound(state,u,since):null);
         drawOperators(kind,u.crew??SIEGE_CREW[u.kind],own,px,py,pz,r.dir,US,pitch,roll,since,cycle,
-          r.stride,an==='walk',near&&graded);
+          r.stride,an==='walk',near&&graded,canPrint?distance:0,gait);
       }else if (um) {
         still(key);
         const lead = def.siege ? 0 : fadeLead(r, cart && an !== 'work' ? 'push' : carrying && an === 'walk' ? 'carry' : an, clock, cam.dist < 34 * lodScale ? an === 'attack' ? .12 : .15 : 0);
@@ -1746,8 +1747,10 @@ export function createRenderer(canvas,forceWebGL=false) {
       if (an==='work' && u.job && state.buildings.get(u.job)?.type==='blacksmith') life.smith(px,py,pz,r.dir,r,animationTime>0?audio:null);
       if(cart){
         const w=state.buildings.get(u.job);
-        wagons.put(u.job,own,px+Math.cos(r.dir)*wagons.ahead,pz+Math.sin(r.dir)*wagons.ahead,r.dir,dt,true,an==='walk'?distance:0,
-          u.carrying,u.carrying&&w?wagonFill(w,u.carrying,u.load):0,camera.position,lodScale);
+        const load=u.carrying&&w?wagonFill(w,u.carrying,u.load):0;
+        const wagon=wagons.put(u.job,own,px+Math.cos(r.dir)*wagons.ahead,pz+Math.sin(r.dir)*wagons.ahead,r.dir,dt,true,walking?distance:0,
+          u.carrying,load,camera.position,lodScale);
+        if(walking&&wagon)wheels.roll(state,wagon,'wagon',distance,wagon.x,py,wagon.z,load);
       }else if(u.carrying){
         if(!um)loadPoint.set(px,py+.6*US,pz);
         const {x,y,z}=loadPoint;
@@ -1768,6 +1771,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       else if (drumsOn.length && !def.siege && drumsOn.some((d) => state.team[d.owner] === state.team[u.owner] && (d.x - u.x) ** 2 + (d.y - u.y) ** 2 <= DRUM.range ** 2)) { const i = rings.next(); rings.put(i, px, r.h + .035, pz, 0, .92, 1, .92); followGrade(rings, i, px, r.h, pz, .92); rings.color(i, 1, .8, .3); }
       if (sel || u.hp < u.maxHp) putBar(r.x, py + (BIG[u.kind] || 0.95), r.y, BIG[u.kind] ? 0.9 : 0.5, Math.max(0, u.hp / u.maxHp), u.owner === PLAYER);
     }
+    wheels.flush(audio);
     for(const b of state.buildings.values())if(b.wagon&&!state.units.get(b.worker)?.cart){ // at its place beside the workshop
       const {x,y,dir}=b.wagon,own=state.team&&state.team[b.owner]===state.team[PLAYER]?0:1;
       wagons.put(b.id,own,x,y,dir,dt,false,0,b.stow?.res,b.stow?wagonFill(b,b.stow.res,b.stow.n):0,camera.position,lodScale);
@@ -1860,6 +1864,7 @@ export function createRenderer(canvas,forceWebGL=false) {
 
   // ---------- effects (sprite particles, see render-vfx.js) ----------
   const vfx = createVFX(scene, camera), FX = vfx.fx;
+  const wheels = wheelEffects(cam,US,tracks,FX);
   vfx.setGround((x, z) => duneH(x, z));
   vfx.particles.setSplash(terrain.water.splash);
   FX.eye.open = (x, z) => x >= 0 && z >= 0 && x < MAP_W && z < MAP_H && !stateSeen?.map.occ[(z | 0) * MAP_W + (x | 0)];
@@ -2343,6 +2348,8 @@ export function createRenderer(canvas,forceWebGL=false) {
     syncCanals(state, dt);
     animateParts(state, dt);
     applyCamera(impacts.frame(perfDt,!!eye||dt<=0));
+    if (budgetMode !== particleMode()) applyBudget();
+    vfx.view(cam, reducedMotion());
     camR.setFromMatrixColumn(camera.matrixWorld, 0); camU.setFromMatrixColumn(camera.matrixWorld, 1);
     if(!takingPhoto)applyPendingRatio();
     const projectedHeight=renderer.domElement.height*(eye?Math.tan(Math.PI/10)/Math.tan(camera.fov*Math.PI/360):1);
@@ -2428,8 +2435,6 @@ export function createRenderer(canvas,forceWebGL=false) {
         const x = b.x + 0.2 + Math.random() * (b.w - 0.4), y = (BUILDING_H[homeModel(b)] || 1) * (0.5 + Math.random() * 0.3), z = b.y + 0.2 + Math.random() * (b.h - 0.4);
         FX.smoke(x, y, z, true, 0.8 + b.w * 0.15); if (b.hp < b.maxHp * 0.25) { FX.fire(x, y - 0.1, z); FX.fire(x + 0.15, y - 0.15, z - 0.1); }
       } }
-    if (budgetMode !== particleMode()) applyBudget();
-    vfx.view(cam, reducedMotion());
     stepArrows(state, dt, Math.min(.0499,fraction));
     if (!lowQ && profile !== 'Low') { const dark = Math.max(.07, 1 - daylight.value); for (const p of burning) FX.glow(p.x, p.z, p.width * 4.2, p.amount * dark * .3 * (1 + .1 * Math.sin(clock * 11 + p.seed) + .07 * Math.sin(clock * 23))); }
     vfx.step(dt, scene.fog, sun, skyLight); stepMarkers(perfDt);

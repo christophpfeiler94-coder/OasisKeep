@@ -4,7 +4,7 @@ import { weatherFx, skyAt } from './fxprefs.js';
 import { MIXES, soundPath, surface, surroundings, localPoint, doppler, approach } from './acoustics.js';
 import { PLAYER, BUILDINGS, UNITS } from './defs.js';
 import { createSfx } from './sfx.js';
-import { loadFoley, contactSound, impactSound } from './foley.js';
+import { loadFoley, contactSound, impactSound, wheelSound } from './foley.js';
 
 const LS = 'oasiskeep.audio';
 const prefs = (() => { try { return { voice: 0.9, music: 0.45, sfx: 0.6, muted: false, ...JSON.parse(localStorage.getItem(LS) || '{}') }; } catch (e) { return { voice: 0.9, music: 0.45, sfx: 0.6, muted: false }; } })();
@@ -12,7 +12,7 @@ const prefs = (() => { try { return { voice: 0.9, music: 0.45, sfx: 0.6, muted: 
 export const CHANNELS = {
   steps:['Footsteps','Boots and hooves on sand, grass, snow, mud, wood and stone','sfx','step'],
   landscape:['Oasis','Moving water, palm leaves, birds and crickets','sfx','bird'],
-  work: ['Workers', 'Chopping, mining, workshops, cranes, goats, goods dropped off', 'sfx', 'chop'],
+  work: ['Workers', 'Chopping, mining, workshops, cranes, carts, goats and deliveries', 'sfx', 'chop'],
   build: ['Building', 'Masonry, woodwork, repairs and demolition', 'sfx', 'masonry'],
   battle: ['Battle', 'Blades, shields, arrows, war drums and siege engines', 'sfx', 'parry'],
   nature: ['Fire and weather', 'Flames, wind, rain, locusts', 'sfx', 'fire'],
@@ -26,7 +26,7 @@ const CH = { chop: 'work', pick: 'work', anvil: 'work', saw: 'work', scythe: 'wo
 const TOOL_GAIN={anvil:.48,lathe:.38,pulley:.48,ripsaw:.38,drawSaw:.34,decant:.42,sledge:.46};
 Object.assign(CH,{
   step:'steps',hoof:'steps',bird:'landscape',cricket:'landscape',
-  joint:'work',
+  joint:'work',cartRoad:'work',cartEarth:'work',
   masonry:'build',pegs:'build',finish:'build',honour:'notice',
   equip:'click',order:'click',attackOrder:'click',
 });
@@ -167,7 +167,7 @@ export function createAudio() {
   }
   // Called on the rendered stride boundary. No timer guessing a walk rate
   // and no new events or random numbers in the deterministic simulation.
-  function footstep(s,x,h,y,mount){
+  function footstep(s,x,h,y,mount,strength=1){
     if(!sfx||!cam||cam.dist>31||prefs.muted||!prefs.sfx||!level('steps')||ctx.currentTime<nextStep)return;
     const radius=mount?9:6.5;
     if((x-cam.x)**2+(y-cam.y)**2>radius*radius)return;
@@ -177,7 +177,7 @@ export function createAudio() {
     const fade=Math.min(1,(31-cam.dist)/18);
     const sound=mount==='warelephant'?'stomp':mount?'hoof':'step';
     const weight=mount==='warelephant' ? .56 : mount ? .5 : .35;
-    if(sfx.play(sound,path.gain*level('steps')*fade*weight,path.pan,path))
+    if(sfx.play(sound,path.gain*level('steps')*fade*weight*strength,path.pan,path))
       nextStep=ctx.currentTime+.041;
   }
   function flyby(s,x,h,y,vx,vh,vy,heavy){
@@ -320,6 +320,14 @@ export function createAudio() {
     onLine: null, onBuild: null, // set by the lord's video scenes (lord.js)
     advisor, ack, hold, ui, handleEvents, frame, reset, unlock,
     footstep,flyby,
+    wheel({x,y,z,ground,load},heavy){
+      if(!cam||cam.dist>=30)return;
+      const fade=Math.min(1,(30-cam.dist)/17);
+      const soft=ground==='snow'||ground==='mud';
+      const gain=(heavy?.54:.32+.036*load)*fade*(soft?.68:1);
+      const rate=(heavy?1:1.08-load*.047)*(soft?.92:1);
+      at(wheelSound(heavy,ground),x,z,gain,y,{rate});
+    },
     release(x,y,h,weight){at('sling',x,y,.63,h,{rate:weight>1?.83:1});},
     impact(x,y,h,material,weight,burning){
       at(impactSound(material,burning),x,y,weight>1?.96:.81,h,{rate:weight>1?.84:1});

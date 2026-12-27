@@ -117,7 +117,26 @@ export function createRecipes(P){
       for(let i=0;i<count;i++)put(K.chip,x+sway(.1),y,z+sway(.1),sway(.8),pick(1.1,1.9),sway(.8),pick(.4,.62),.07,.05,1,c);
     },
     coins(x,y,z,count=4,spread=.3){for(let i=0;i<count;i++)put(K.glint,x+sway(spread),y+sway(.1),z+sway(spread),sway(.3),pick(.4,1),sway(.3),pick(.5,1),1.7*eye.mag*.2,.08,.9,GOLD,i*.05);},
-    // A foot, a hoof or a wheel comes down. heavy: 0 a man, 1 a horse, 2 an elephant or an engine; pace: tiles a second
+    // Both rims kick material back and slightly out. On wet ground the
+    // grains stick together and fall, instead of hanging in the air.
+    wheel(ground,x,z,cs,sn,side,heavy){
+      if(!P.cap||eye.calm||!near(x,z,.85)||ground==='stone'||ground==='wood')return;
+      const g=GROUND[ground]||GROUND.sand;
+      if(R()>(heavy?.92:.5)*(eye.dist>13?.52:1))return;
+      const h=P.ground(x,z)+.036,spread=side*pick(.14,.37),back=pick(.19,.57);
+      const vx=-cs*back-sn*spread,vz=-sn*back+cs*spread;
+      if(g.wet||g.water){
+        put(K.drop,x,h,z,vx,pick(.75,1.58),vz,.48,heavy?.041:.029,.019,.88,g.col);
+        if(g.water)put(K.ripple,x,h,z,0,0,0,.68,.054,.43,.31,WATER);
+      }else if(g.leaf){
+        if(R()<.22)put(K.leaf,x,h,z,vx,pick(.58,1.24),vz,.61,.056,.031,.87,g.leaf);
+      }else{
+        const w=heavy?.51:.32;
+        put(K.scuff,x,h,z,vx,pick(.1,.24),vz,pick(.52,1.03),.105,w,heavy?.53:.4,g.col);
+        if(heavy&&R()<.37)put(K.grains,x,h,z,vx*1.65,.82,vz*1.65,.36,.15,.29,.74,g.col);
+      }
+    },
+    // A foot or a hoof comes down. heavy: 0 a man, 1 a horse, 2 an elephant; pace: tiles a second
     footfall(ground,x,z,dir,heavy,pace){
       const g=GROUND[ground]||GROUND.sand;
       if(g.water){if(near(x,z,.8))fx.wade(x,z,heavy);return;}
