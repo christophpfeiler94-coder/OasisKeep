@@ -44,7 +44,7 @@ const TEX = {
   archer:    { steel: [0.3447, 0.7021], dark: [0.2471, 0.5361], wood: [0.7471, 0.2646], leather: [0.5674, 0.2471] },
   spearman:  { steel: [0.7412, 0.2725], dark: [0.1768, 0.1748], wood: [0.9658, 0.8369], leather: [0.4268, 0.5752] },
   swordsman: { steel: [0.5732, 0.8701], dark: [0.3623, 0.7178], wood: [0.8115, 0.3389], leather: [0.6572, 0.3799] },
-  peasant:   { steel: [0.5669, 0.2505], dark: [0.5669, 0.2505], wood: [0.6646, 0.4253], leather: [0.4897, 0.3765], straw: [0.4380, 0.6665], bread: [0.3716, 0.9663] },
+  peasant:   { steel: [0.9102, 0.9436], dark: [0.9102, 0.9436], wood: [0.9268, 0.9436], leather: [0.9434, 0.9436], straw: [0.9600, 0.9436], bread: [0.9766, 0.9436] }, // painted on by tools/peasant/paint.py
 };
 
 const V = (a, i) => new THREE.Vector3(a[i], a[i + 1], a[i + 2]);

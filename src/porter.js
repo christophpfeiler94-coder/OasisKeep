@@ -6,7 +6,7 @@ import * as T from 'three';
 
 // where his palms close on the bar, in his own height: ahead of his middle, above the ground, out to each side
 export const wagonGrip={forward:.31,height:.55,span:.115};
-const LEAN=.17,WALK=8,HAND=.105,SHARE=8; // HAND: from the wrist to past the longest fingertip
+const LEAN=.17,WALK=8,HAND=.105,SHARE=8,STEP=.05; // STEP: how far his hips come forward at the most; HAND: from the wrist to past the longest fingertip
 const FIST='rope0',TURN=1.75,BEND=.66;      // the pose whose closed hands are borrowed; the furthest a forearm turns, and a wrist bends, to lay them on a bar
 const smooth=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t);};
 
@@ -19,7 +19,7 @@ export function armBender(raw,hands){
   const rest=raw.idle.attributes.position,n=rest.count,box=new T.Box3().setFromBufferAttribute(rest);
   const H=box.max.y-box.min.y,floor=box.min.y;
   const point=(a,i)=>new T.Vector3(a[i]*H,a[i+1]*H+floor,a[i+2]*H);
-  const joint=(k,side)=>{const a=hands[k][side];return {wrist:point(a,0),knuckle:point(a,3),elbow:point(a,6)};};
+  const joint=(k,side)=>{const a=hands[k][side];return {wrist:point(a,0),knuckle:point(a,3),elbow:point(a,6),shoulder:point(a,18)};};
   // The cloth of a sleeve slides over the arm, so its corners are hard to tell apart one by one. What they are is shared out
   // among neighbours, and the sleeve bends as one piece. Corners at the same place count as one.
   const spot=new Map(),weld=Array.from({length:n},(_,i)=>{const k=[rest.getX(i),rest.getY(i),rest.getZ(i)].map(v=>Math.round(v/H*2e4)).join();if(!spot.has(k))spot.set(k,i);return spot.get(k);});
@@ -38,9 +38,9 @@ export function armBender(raw,hands){
   };
   const arms=['R','L'].map(side=>{
     // how much a vertex strays from the forearm, and from the elbow, over all he does
+    const above=joint('idle',side),long=above.shoulder.distanceTo(above.elbow)/H;
     const sample=keys.filter((_,i)=>i%4===0||i<9),fore=new Float32Array(n),hand=new Uint8Array(n),upper=new Float32Array(n),v=new T.Vector3();
     const track=sample.map(k=>[raw[k].attributes.position,joint(k,side)]);
-    let shoulder=[],reach=0;
     for(let i=0;i<n;i++){
       let a=0,a2=0,b=0,b2=0,far=0;
       for(const [p,j] of track){
@@ -49,13 +49,11 @@ export function armBender(raw,hands){
       const m=track.length,se=Math.sqrt(Math.max(0,a2/m-(a/m)**2)),sw=Math.sqrt(Math.max(0,b2/m-(b/m)**2));
       // The fingers open and close from job to job, so their distance to the elbow does change. They never leave the wrist.
       if(far<HAND){fore[i]=hand[i]=1;continue;}
-      const near=1-smooth(.2,.27,Math.min(a,b)/m),arm=(1-smooth(.008,.03,se))*near;
+      const near=1-smooth(long,1.5*long,Math.min(a,b)/m),arm=(1-smooth(.008,.03,se))*near;
       fore[i]=arm*(1-smooth(.01,.035,sw));upper[i]=arm-fore[i];
-      if(upper[i]>.6){shoulder.push([a/m,i]);reach=Math.max(reach,a/m);}
     }
     even(fore,hand);even(upper,hand);
-    shoulder=shoulder.filter(([d])=>d>.8*reach).map(([,i])=>i);
-    return {side,fore,hand,upper,shoulder};
+    return {side,fore,hand,upper};
   });
   // his hand's own frame: across the palm (to the thumb of the right hand, away from it on the left), to the fingers, out of the palm
   const grasp=(k,side)=>{const a=hands[k][side],axis=i=>new T.Vector3(a[i],a[i+1],a[i+2]);return new T.Matrix4().makeBasis(axis(9),axis(12),axis(15)).setPosition(point(a,0));};
@@ -74,12 +72,14 @@ export function armBender(raw,hands){
         if(nor){v.fromBufferAttribute(nor,i).lerp(q.fromBufferAttribute(shut.normal,i).applyQuaternion(spin),w).normalize();nor.setXYZ(i,v.x,v.y,v.z);}
       }
     });
-    // the back leans in from the hips up
-    let back=least;const lean=p=>{const w=back*smooth(floor+.44*H,floor+.64*H,p.y);p.sub(hip).applyAxisAngle(x,w).add(hip);return w;};
+    // the back leans in from the hips up; where he has to reach, the hips go after the work as well, over feet that stay
+    let back=least;const lean=p=>{
+      const y=p.y,w=back*smooth(floor+.44*H,floor+.64*H,y);p.sub(hip).applyAxisAngle(x,w).add(hip);
+      if(back>least)p.z+=STEP*H*(back-least)/(bow-least)*smooth(floor+.06*H,floor+.44*H,y);
+      return w;
+    };
     const reach=arms.map(arm=>{
-      const j=joint(base,arm.side),S=new T.Vector3(),s=arm.side==='R'?-1:1,[side,up,ahead]=palms[arm.side];
-      for(const i of arm.shoulder)S.add(v.fromBufferAttribute(from.attributes.position,i));
-      S.divideScalar(Math.max(1,arm.shoulder.length));
+      const j=joint(base,arm.side),S=j.shoulder,s=arm.side==='R'?-1:1,[side,up,ahead]=palms[arm.side];
       const palm=j.wrist.clone().lerp(j.knuckle,.8).distanceTo(j.wrist),goal=new T.Vector3(s*side*H,floor+up*H,ahead*H);
       return {side:arm.side,palm,j,S,s,goal,l1:S.distanceTo(j.elbow),l2:j.elbow.distanceTo(j.wrist)+palm};
     });
@@ -136,7 +136,7 @@ export function armBender(raw,hands){
 }
 export function pushPoses(raw,hands,grip=wagonGrip,bend=armBender(raw,hands)){
   const out={},palm=[grip.span,grip.height,grip.forward];
-  if(bend)for(let f=0;f<WALK;f++)out['push'+f]=bend('walk'+f,{lean:LEAN,bar:[1,0,0],R:palm,L:palm});
+  if(bend)for(let f=0;f<WALK;f++)out['push'+f]=bend('walk'+f,{lean:LEAN,bow:.5,bar:[1,0,0],R:palm,L:palm});
   return out;
 }
 // The frames of every kind of work in the list (LABOUR in workmates.js): { set: { base, keys: [{ lean, R, L }, …] } }.

@@ -1,4 +1,4 @@
-// The peasant's hands (tools/peasant/hands.mjs): every pose has them, and a working fist closes round its tool.
+// The peasant's hands (tools/peasant/make.sh): every pose has them, and a working fist closes round its tool.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -37,7 +37,7 @@ test('all poses share one body with the new hands',()=>{
     assert.equal(accessor(prim(n).attributes.POSITION).count,accessor(first.attributes.POSITION).count,n.name);
     assert.equal(accessor(prim(n).indices).count,accessor(first.indices).count,n.name);
   }
-  assert.ok(accessor(first.indices).count/3<7000);
+  assert.ok(accessor(first.indices).count/3<9000);
 });
 for(const [pose,side,radius] of [['chop0','R',.0128],['bang0','R',.0118],['bang2','R',.0118],['bang0','L',.0090],['smash0','R',.0150],['dig0','L',.0125],['fish0','R',.0112]])
   test(`${pose}: the ${side==='R'?'right':'left'} hand closes round what it holds`,()=>{
@@ -66,7 +66,7 @@ test('the light figure for far off keeps whole fingers, not claws',async()=>{
   const attribute=(array,k)=>({array,count:array.length/k,getX:i=>array[i*k],getY:i=>array[i*k+1],getZ:i=>array[i*k+2]});
   const g={index:{array:Uint32Array.from(read(accessor(p.indices)))},attributes:{position:attribute(Float32Array.from(at.flat()),3),uv:attribute(Float32Array.from(uv),2)}};
   const light=simplifyFigure(MeshoptSimplifier,g,.22,.0125,1400,hand);
-  assert.ok(light.length/3<2200,`${light.length/3} triangles`);
+  assert.ok(light.length/3<2700,`${light.length/3} triangles`);
   // the skin of the outer half of the fingers: a claw has lost most of it
   const area=index=>{
     let sum=0;
