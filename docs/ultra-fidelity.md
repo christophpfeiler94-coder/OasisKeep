@@ -43,6 +43,7 @@ Not photographed in motion: children, loose and pack camels, engineers. Detail w
 - `node tools/fidelity/shots.mjs slice battle ...` photographs staged scenes in both modes from the same camera and clock.
 - `node tools/fidelity/bench.mjs slice battle ...` times them (`SIZE`, `MODES`, `PARTS=1` for the cost of each part). Run it alone.
 - `node tools/fidelity/pace-check.mjs` plays in real time: frames per second, the pixel ratio Ultra settles on, and how long the picture is held at the switch.
+- `node tools/fidelity/flash.mjs` reads the light of every frame before the finish and reports pixels that are absurdly bright.
 - `node tools/fidelity/hitch.mjs` finds the longest frames while panning, zooming, meeting new units and fighting.
 - `node tools/fidelity/switch.mjs` presses the menu's buttons back and forth and compares picture, settings, memory and simulation.
 - Figure maps: `tools/ultra/export-units.mjs`, `unit-ao.py` (Blender), `unit-surfaces.py`, `pack-units.mjs` (needs `npm i --no-save ktx2-encoder`).
@@ -75,6 +76,8 @@ MacBook Air M3 without a fan, 2560×1440 at native resolution. Median frame in m
 
 ## Limits
 
+- Specks of metal can mirror the sun up to 10,000 times brighter than white for a frame. The glow gets at most 6 (`limit` in `src/ultra/look.js`),
+  or it would flash over the screen. The Cinematic preset of High has a glow without that limit.
 - A building under construction keeps the High surface until it stands.
 - `src/ultra/pace.js` uses private parts of three.js r187 and must be checked at every upgrade; without them it stays out of the way.
 - After a jump of the camera some objects can appear a few frames late. Pauses of about .2 s while panning remain, cause unknown.

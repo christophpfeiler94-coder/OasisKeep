@@ -12,6 +12,8 @@ import { roofSnow, snowTint } from '../render-snow.js';
 import { leafSheet, leafLevels, SHEET_W, SHEET_H } from './flora-leaf.js';
 import { plantMesh, plantGeometry, loadParts, GROVE, isBush, PART } from './flora-shape.js';
 
+const TREE_PACE=.4;                              // palms and other trees are heavy: a frond takes about 8 seconds to swing there and back
+
 // deep: old leaves in the crown, fresh: new ones, dry: dead ones; bark: twigs; spare: how much sun comes through.
 const LEAVES={
   palm:{deep:[.150,.205,.080],fresh:[.300,.370,.115],blue:[.170,.225,.128],dry:[.46,.31,.14],bark:[.42,.35,.15],spare:1},
@@ -80,15 +82,16 @@ export function floraMaterial({kind,sheet,paint,relief,tick,noise,far=false,crop
       const top=vec3(grove.z,p.y.mul(.91*(1.49-.041)).div(g.y.max(.01)),grove.w);
       p.assign(mix(p,top,bunch.mul(ripe.oneMinus().mul(.48))));
     }else if(!small)p.addAssign(vec3(grove.z,0,grove.w).mul(smoothstep(.35,1.31,g.y)));
+    const time=small?tick:tick.mul(TREE_PACE);
     const way=vec3(windWay.x,0,windWay.y),over=vec3(windWay.y.negate(),0,windWay.x),spot=dot(p.xz,windWay);
     // A gust is a patch of moving air that crosses the grove; everything answers to it, each part at its own pace.
-    const gust=noise(p.xz.mul(.021).sub(windWay.mul(tick.mul(.045)))).level(0).r.sub(.5).mul(1.5).add(.55).max(.08).mul(windForce);
+    const gust=noise(p.xz.mul(.021).sub(windWay.mul(time.mul(.045)))).level(0).r.sub(.5).mul(1.5).add(.55).max(.08).mul(windForce);
     const own=floor(grove.y.div(2)).mul(1.7),phase=rig.w.mul(6.2832).add(own),h=smoothstep(.02,RISE[kind]||1.7,g.y);
-    const trunk=sin(tick.mul(.83).add(own).sub(spot.mul(.5))).mul(.35).add(.65).mul(h.mul(h)).mul(small?.016:.046);
-    const bob=sin(tick.mul(1.9).add(phase).sub(spot.mul(1.3))).mul(.62).add(sin(tick.mul(3.1).add(phase.mul(1.7))).mul(.3)),bow=rig.y.mul(rig.y);
-    const shiver=sin(tick.mul(7.3).add(phase.mul(3)).add(dot(g,vec3(19,13,23)))).mul(rig.z);
+    const trunk=sin(time.mul(.83).add(own).sub(spot.mul(.5))).mul(.35).add(.65).mul(h.mul(h)).mul(small?.016:.046);
+    const bob=sin(time.mul(1.9).add(phase).sub(spot.mul(1.3))).mul(.62).add(sin(time.mul(3.1).add(phase.mul(1.7))).mul(.3)),bow=rig.y.mul(rig.y);
+    const shiver=sin(time.mul(7.3).add(phase.mul(3)).add(dot(g,vec3(19,13,23)))).mul(rig.z);
     const move=way.mul(trunk.add(bow.mul(bob.mul(.4).add(.6)).mul(small?.022:.05)))
-      .add(over.mul(bow.mul(sin(tick.mul(1.37).add(phase.mul(2.3)))).mul(small?.012:.034)))
+      .add(over.mul(bow.mul(sin(time.mul(1.37).add(phase.mul(2.3)))).mul(small?.012:.034)))
       .add(vec3(0,bow.mul(bob).mul(small?.008:.036).add(shiver.mul(small?.004:.0075)),0)).add(over.mul(shiver.mul(small?.004:.0065)));
     p.addAssign(move.mul(gust).mul(smoothstep(0,.06,g.y)));
     if(small&&!far)p.addAssign(pushBlades(p,h.mul(g.y).mul(.45)));
