@@ -94,6 +94,9 @@ function goodsSized(name, size, table) { // like sizeProp, but keeps the shipped
   g.translate(-c.x, -bb.min.y, -c.z); const k = size / Math.max(sz.x, sz.y, sz.z); g.scale(k, k, k); g.computeBoundingSphere(); return g;
 }
 
+// The star-shaped pool of the garden: the inner edge of its kerb, as tools/civic/garden.py prints it.
+const GARDEN_STAR = [[2.71, 3.4], [1.91, 2.61], [1.91, 1.49], [.79, 1.49], [0, .69], [-.79, 1.49], [-1.91, 1.49], [-1.91, 2.61], [-2.71, 3.4], [-1.91, 4.19], [-1.91, 5.31], [-.79, 5.31], [0, 6.11], [.79, 5.31], [1.91, 5.31], [1.91, 4.19]]
+  .map(([x, z]) => [x, z - 3.4]).reverse();
 // target size in tiles. sx = size along X, y/z multipliers relative to sx (non-uniform for modular walls)
 const SPECS = {
   keep:      { file: 'keep',      fit: 3.0, platform: 0.5 }, // platform = the roof terrace soldiers man (measured from the mesh)
@@ -178,10 +181,14 @@ const SPECS = {
   chapel:     { file: 'chapel', fit: 1.96, parts: [{ node: 'bell', pivot: [0.307, 0.785, 0.022], axis: [1, 0, 0], motion: 'ring', amp: 0.5, speed: 3.2 }, { node: 'lanternL', pivot: [-0.12, 0.45, 0.105], axis: [1, 0, 0], motion: 'sway', amp: 0.1, speed: 1.6 }, { node: 'lanternR', pivot: [0.19, 0.45, 0.115], axis: [1, 0, 0], motion: 'sway', amp: 0.1, speed: 1.45 }] },
   bathhouse:  { file: 'bathhouse', fit: 1.96, smoke: [[-0.153, 0.78, -0.055, 'steam'], [0.163, 0.715, -0.098, 'steam']] },
   market:     { file: 'market', fit: 1.96 },
-  // charbagh courtyard (Tripo, Chris): a star with a bowl in its middle and four channels, measured on the model
-  garden:     { file: 'garden', fit: 1.96, water: [{ x: .008, y: .345, z: .101, floor: 'glazed', bowl: { y: .487, r: .08 }, jets: 6, reach: .165,
-    rim: [[.037, -.222], [.134, -.222], [.172, -.122], [.259, -.056], [.227, .028], [.227, .131], [.125, .158], [.057, .244], [-.038, .211], [-.14, .215], [-.163, .101], [-.262, .05], [-.221, -.043], [-.236, -.138], [-.132, -.162], [-.067, -.254]] },
-    ...[[-.545, .181, .0615, .49, .143], [.555, .1825, .138, .53, .132], [.0655, .2025, -.37, .13, .4], [-.005, .178, .58, .134, .404]].map(([x, y, z, w, d]) => ({ x, y, z, w, d, floor: 'glazed', depth: .07 }))] },
+  // tools/civic/garden.py: a kushk on its terrace, the carved slope, the star with a spout to each of three channels; the cypresses: COURT_TREES in grove.js
+  garden:     { file: 'garden', unit: .1, origin: true, normals: true, cloth: CLOTH.garden, water: [
+    { x: 0, y: 1.18, z: 3.4, floor: 'glazed', depth: .55, rim: GARDEN_STAR, bowl: { y: 2.36, r: .8 }, jets: 8, reach: 1.52 },
+    { x: 0, y: .86, z: -.665, w: 2.94, d: .81, floor: 'glazed', depth: .3 },
+    { x: 0, y: 2.46, z: -3.6, w: 1.7, d: 1.8, floor: 'glazed', depth: .3 },
+    ...[-1, 1].map(s => ({ x: 6.275 * s, y: .56, z: 3.4, w: 4.91, d: .96, floor: 'glazed', depth: .3 })), { x: 0, y: .56, z: 8, w: .96, d: 1.56, floor: 'glazed', depth: .3 }],
+    falls: [{ x: 0, y: 2.47, z: -2.72, w: 1.66, run: 1.75, drop: 1.52, bow: .12 }, // down the slope into its trough, over the spouts into the channels
+      ...[[-3.62, 3.4, -1], [3.62, 3.4, 1], [0, 7.02, 0]].map(([x, z, s]) => ({ x, y: 1.29, z, w: .44, run: .22, drop: .73, turn: s * Math.PI / 2 }))] },
   dungeon:    { file: 'dungeon', fit: 1.96 }, // gaol with a barred pit and a hanging cage (Tripo, from the ChatGPT concept)
   pitch:      { file: 'pitch', fit: 1.0, sunk: true }, // one straight, mirrored trench tile along X (Tripo); render.js pitchKit cuts it into sectors so runs, corners and ends join up
   killingpit: { file: 'killingpit', fit: 0.98, sunk: true }, // stakes under a thatch mat (Tripo, tools/repair)
@@ -547,7 +554,7 @@ async function prepare(type, gltf) {
   const enemy = base.clone(); if (base.map) teamSwap(enemy);
   if (geo.getAttribute('_sway')) { clothShader(base); clothShader(enemy); for (const p of parts) if (!p.geo.getAttribute('_sway')) p.geo.setAttribute('_sway', new THREE.BufferAttribute(new Float32Array(p.geo.attributes.position.count * 4).fill(-1), 4)); } // a part is no cloth unless it says so
   if (spec.trough) parts.push(troughPart(WIND));
-  if (spec.water) for (const p of basinParts(spec.water, spec.origin ? sx : 1, WIND)) { if (spec.origin) p.pivot.y -= minY * sy; parts.push(p); }
+  if (spec.water) for (const p of basinParts(spec.water, spec.origin ? sx : 1, WIND, spec.falls)) { if (spec.origin) p.pivot.y -= minY * sy; parts.push(p); }
   if (spec.runnel) parts.push(...groveWater(sx, WIND));
   if(type==='observatory')parts.push(...await fitObservatory(geo,fromBase64,WIND));
   if (spec.pools) { // the citadel's court: basins as in render-basin.js, their floor of its own marble, one's own and a rival's

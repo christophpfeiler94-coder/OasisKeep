@@ -579,7 +579,7 @@ The twelve palms are `datepalm` in `tools/blender-grove.py`. Each carries seven 
 their strands. They hang green after the harvest and ripen to gold, amber or brown, bunch by bunch. `tests/datefarm.test.mjs` checks the
 plot, the budget at all three distances, the cloth, the four mats, the water against its banks and beds, and the bunches.
 
-The slender `cypress` of the same file stands in the courts of the Kalyan Minaret and Shah-i-Zinda: 400 plumes of folded needles close
+The slender `cypress` of the same file stands in the garden and in the courts of the Kalyan Minaret and Shah-i-Zinda: 400 plumes of folded needles close
 up, cut-out sprays further off, on a dark closed heart. Its places are `COURT_TREES` in `src/grove.js`, and it appears once the
 building is complete. `blender --background --python tools/blender-grove.py -- --only cypress` leaves the other plants byte for byte as they were.
 
@@ -640,6 +640,18 @@ place and the way he faces in model units, a set from `LABOUR` or one of the mod
 nothing is saved. By night most stay in. `tests/workmates.test.mjs` measures it all on the finished models: palms on the tool, feet on the
 floor, nobody through a wall or a tree. `node tools/shot-world-anim.mjs sawyers well home` photographs them.
 
+## The garden
+
+The garden (`garden`) is built by `tools/civic/garden.py` on the shared materials, with one of its own from `tools/civic/gen_garden.py`: a
+sheet of petals, leaves, fruit and moss, drawn in code. It is a paradise garden on two levels after Fin in Kashan and the terraces of Shiraz. A
+kushk of eight carved columns stands on the terrace, with carpets, tied curtains, lanterns, a skirt of turquoise tile and a small dome; water runs
+down a carved slope between niches into an eight-pointed pool and over its spouts into three channels between beds of roses, irises and tulips.
+
+It has 30,700 triangles near, about 13,900 in the middle and 4,300 far (26,000, 26,000 and 18,800 before). The model file is 1.6 MB (1.2 MB before),
+the new layer adds 0.3 MB to the shared set, and the painted sheet's guide is gone. The cypresses are the game's own, the water comes from
+`src/render-basin.js` and moves, the curtains sway below their cords, and lanterns, niches and oil lamps come up with the street lamps.
+`tests/garden.test.mjs` checks the plot, the budget at all distances, the cloth, the water against its stone, the falls and the trees.
+
 ## Water in buildings
 
 `src/render-basin.js` puts the water of the oasis into tanks, pools, troughs, fountains and wells: the same waves and capillaries, the bending
@@ -653,7 +665,8 @@ water: [{ x: 12.5, y: 1.19, z: 14.8, r: 1.99, n: 16, floor: 'glazed', bowl: { y:
 
 A basin is round (`r`, `n` corners), `w` by `d`, or a `rim` of points. `floor` is a name in `FLOORS` (field stones, paving, lime, glazed tiles,
 or the dark of a well) or a function from a place on the bed to its colour; `depth` and `silt` (0 clear, 1 as brown as a ditch) make the
-colour of the water. Basins that are alike share a mesh. The citadel lists its court's under `pools`,
+colour of the water. Basins that are alike share a mesh. `falls` beside `water` lists sheets of water that leave a lip or glide down a slope
+(`x`, `y`, `z`, `w`, `run`, `drop`, `turn`, `bow`); they are drawn with the jets. The citadel lists its court's under `pools`,
 as their floor of marble differs for a rival. For instanced buildings take `basinSheet` and one `basinWater` material, as
 `src/render-civic.js` does for reservoirs and aqueducts. The runnel of the date grove, the goats' trough and the vats of the tannery keep their own.
 
