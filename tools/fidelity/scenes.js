@@ -69,7 +69,7 @@ const lone=type=>s=>{ground(s);const d=BUILDINGS[type];
   put(s,type,60,50);};
 const S={town:oasisTown,castle,battle:s=>battle(s,200),skirmish:s=>battle(s,40),city,
   footmen:line(['spearman','swordsman','archer','crossbowman','halberdier','immortal']),
-  folk:line(['peasant','engineer','hakim','dervish','drummer','slave']),
+  folk:line(['peasant','engineer','hakim','dervish','drummer','slave','prospector']),
   riders:s=>{ground(s);man(s,'horsearcher',58.7,60,.5);man(s,'camelknight',60.2,60,.5);man(s,'warelephant',62.2,60,.5);},
   enemies:line(['spearman','swordsman','archer','crossbowman','halberdier','immortal'],1),
   duel:s=>{ground(s);[0,.3,.65,.95].forEach((cd,i)=>{man(s,'swordsman',58.6+i*.95,59.7,.15,{anim:'attack',cd});man(s,'spearman',58.6+i*.95,60.9,2.9,{anim:'attack',cd},1);});},
@@ -78,6 +78,7 @@ const S={town:oasisTown,castle,battle:s=>battle(s,200),skirmish:s=>battle(s,40),
   // plants: a stand of palms on green ground, a date farm, dry margins with acacias and scrub
   palms:s=>{ground(s);seed=17;fill(s,52,52,68,64,T.FERTILE);for(let i=0;i<26;i++)s.map.terrain[(52+(rnd()*12|0))*W+52+(rnd()*16|0)]=T.PALM;for(let i=0;i<9;i++)s.map.terrain[(66+(rnd()*7|0))*W+50+(rnd()*22|0)]=T.PALM;{const b=near(s,'datefarm',64,58);if(b)economy.farmFields(b).forEach((f,i)=>{f.g=i/11;});}man(s,'peasant',60,62,1);man(s,'camelknight',63,63,.4);},
   siege:s=>{ground(s);man(s,'catapult',58,60,.6);man(s,'ram',61,60.4,.6);man(s,'siegetower',63.8,58.6,.6);put(s,'trebuchet',58,55);for(let i=0;i<5;i++)man(s,'engineer',58+i*1.1,62,1.4);},
+  marble:s=>{ground(s);put(s,'excavator',58,55);fill(s,63,56,65,58,T.ROCK);for(const [x,y] of [[59,59.6],[60.4,59.9],[61.8,59.5]])man(s,'prospector',x,y,1.3);},
   dunes:()=>{},
   blaze:s=>{oasisTown(s);for(const b of s.buildings.values())if(['market','bakery','barracks'].includes(b.type))realm.ignite(s,b);}};
 // scene, target x, z, distance, yaw, pitch, light
@@ -90,7 +91,7 @@ const V={
   duel:['duel',60,60.2,5,.15,.45,'Daylight'],march:['march',60,60,5.4,.35,.5,'Daylight'],
   skirmish:['skirmish',60,65.5,11,.5,.6,'Daylight'],battle:['battle',60,65.5,26,.5,.8,'Daylight'],battlewide:['battle',60,65.5,42,.5,.93,'Daylight'],
   palms:['palms',60,58,13,.6,.5,'Daylight'],palmclose:['palms',60,59,4.6,.5,.3,'Daylight'],palmsunset:['palms',60,58,10,2.3,.32,'Sunset'],dategrove:['palms',65,60,7,.5,.45,'Daylight'],palmwide:['palms',60,59,34,.6,.85,'Daylight'],drymargin:['palms',60,69.5,8,.4,.42,'Daylight'],
-  siege:['siege',60.6,59.4,7.4,.25,.45,'Daylight'],dunes:['dunes',40,40,17,.6,.6,'Daylight'],blaze:['blaze',70,59,11,.6,.6,'Daylight'],blazenight:['blaze',70,59,11,.6,.6,'Moonlight'],
+  siege:['siege',60.6,59.4,7.4,.25,.45,'Daylight'],marble:['marble',60.4,58.4,7.5,.35,.55,'Daylight'],dunes:['dunes',40,40,17,.6,.6,'Daylight'],blaze:['blaze',70,59,11,.6,.6,'Daylight'],blazenight:['blaze',70,59,11,.6,.6,'Moonlight'],
   city:['city',63,63,40,.6,.9,'Daylight'],cityclose:['city',60,66,13,.6,.6,'Daylight'],citynight:['city',62,64,24,.6,.75,'Moonlight'],
 };
 let staged='',edition=1000;

@@ -277,7 +277,7 @@ export function createTerrain(scene) {
     const coarse=tDetail.sample(spin.mul(p).mul(.137)),bed=smoothstep(.2,.8,lie.g);
     const loose=landW.mul(pool.oneMinus()).mul(powder.mul(.7).oneMinus()),bare=lush.mul(.7).oneMinus();
     const scour=sin(ripplePhase.mul(.37).add(n1.mul(5))).mul(windward);
-    const hollow=grit.tone.mul(bed.mul(.2).add(.42)).add(grit.wide.mul(.36)).add(coarse.r.sub(.5).mul(.17)).add(ripple.mul(sandW).mul(.075)).add(scour.mul(sandW).mul(.03));
+    const hollow=grit.tone.mul(bed.mul(.16).add(.27)).add(grit.wide.mul(.36)).add(coarse.r.sub(.5).mul(.17)).add(ripple.mul(sandW).mul(.075)).add(scour.mul(sandW).mul(.03));
     const paint=groundColor(),grey=dot(paint.rgb,vec3(.3,.59,.11));
     const sun=mix(paint.rgb,vec3(grey).mul(vec3(1.09,1,.86)),sandW.mul(.2));                // blown sand is paler than its photograph
     // Blown sand banked up against whatever stands in the wind: pale, smooth, with a ragged rim, thinner on the lee side.
@@ -287,7 +287,7 @@ export function createTerrain(scene) {
     rich.colorNode=vec4(mix(sun.mul(hollow.mul(loose).mul(bare).add(1)),blown,bank),1);
     const push=coarse.gb.sub(.5).mul(.2)
       .add(engraving.mul(1.6)).add(crest.mul(sandW).mul(1.5)).add(mapN.mul(.35)).mul(loose).mul(bare);
-    const face=covered.sub(push).add(grit.slope.mul(bed.mul(.35).add(.5)).mul(loose).mul(bare).mul(bank.mul(.7).oneMinus()));
+    const face=covered.sub(push).add(grit.slope.mul(bed.mul(.35).add(.36)).mul(loose).mul(bare).mul(bank.mul(.7).oneMinus()));
     rich.normalNode=normalize(cameraViewMatrix.mul(vec4(normalWorldGeometry.add(vec3(face.x,0,face.y)),0)).xyz);
     rich.roughnessNode=mat.roughnessNode.add(grit.rough.mul(.16).mul(loose)).clamp(.1,1);rich.emissiveNode=mat.emissiveNode;
     rich.aoNode=mat.aoNode.mul(hollow.mul(loose).add(1).clamp(.6,1));

@@ -25,7 +25,7 @@ export const ultraGrade=Fn(([c])=>{
 });
 export function contactShadow(depth,camera,sun){
   const node=sss(depth,camera,sun);
-  node.maxDistance.value=.2;node.thickness.value=.04;node.shadowIntensity.value=1;node.quality.value=.55;node.resolutionScale=1;
+  node.maxDistance.value=.2;node.thickness.value=.04;node.shadowIntensity.value=1;node.quality.value=.4;node.resolutionScale=.6;
   return node;
 }
 export function ultraLook({sun,effects}){

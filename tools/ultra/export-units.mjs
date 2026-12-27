@@ -1,12 +1,12 @@
 import { openLab } from '../fidelity/lab.mjs';
 import { writeFileSync } from 'node:fs';
-const out=process.argv[2];
+// node tools/ultra/export-units.mjs <dir> [kind ...]
+const out=process.argv[2],only=process.argv.slice(3);
 const l=await openLab({width:400,height:300,quiet:true});
 const kinds=await l.page.evaluate(async()=>{const A=lab.assets,D=lab.defs;for(const k of [...Object.keys(D.UNITS),...A.LIVING])A.wantUnit(k);
  lab.stage('footmen');await lab.settle(6);for(const k of [...Object.keys(D.UNITS),...A.LIVING])A.wantUnit(k);await lab.settle(7);
  return [...Object.keys(D.UNITS),...A.LIVING].flatMap(k=>[k,k+'@rider',k+'@torch']).filter(k=>A.getUnitModel(k)?.frames?.idle?.attributes&&!A.getUnitModel(k).gear);});
-console.log(kinds.join(' '));
-for(const k of kinds){
+for(const k of only.length?kinds.filter(k=>only.includes(k)):kinds){
  const r=await l.page.evaluate(async k=>{
   const T=await import('three/webgpu'),TSL=await import('three/tsl');const m=lab.assets.getUnitModel(k),g=m.frames.idle,map=m.mat[0].map||null,R=lab.R._dbg.renderer;
   const b64=a=>{const u=new Uint8Array(a.buffer,a.byteOffset,a.byteLength);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s);};
