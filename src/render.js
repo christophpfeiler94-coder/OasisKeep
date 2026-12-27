@@ -6,7 +6,7 @@ import { engineYards,inHand,laneTaken,underWay } from './engine-yard.js';
 import { GroveBatch } from './grove-batches.js';
 import { treeSite, courtTrees, COURT_TREES } from './grove.js';
 import { hearth } from './hearth.js';
-import { trackField, windWay, daylight } from './light-field.js';
+import { trackField, windWay, daylight, lanternPower } from './light-field.js';
 import { stoke, hearthOf, forging } from './hearth-place.js';
 import { arrowShape, missileMaterial } from './missiles.js';
 import { showEvent, boulderWeight, wallOf } from './effects.js';
@@ -1003,8 +1003,8 @@ export function createRenderer(canvas,forceWebGL=false) {
       const order = b.type === 'siegeworks' && inHand(state, b.id);
       const at = order ? underWay(order) : b.owner !== PLAYER || hand?.anim === 'work'; // the hands on the wheel, the cart being pushed
       const busy = b.owner !== PLAYER ? true : def.workers ? !!hand : true; // enemy and worker-less buildings always run
-      const lamps = b.type === 'ironmine', burns = lamps || b.type === 'blacksmith' || b.type === 'spearmaker' || b.type === 'siegeworks', lit = lamps ? busy : at; // the coals of the forge; the lamps in the mine burn while it has a miner
-      const fire = burns ? rec.mesh.userData.heat = stoke(rec.mesh.userData.heat ?? (lit ? 1 : 0), lit, busy, dt) : 0;
+      const lamps = b.type === 'ironmine', evening = b.type === 'garden', burns = lamps || evening || b.type === 'blacksmith' || b.type === 'spearmaker' || b.type === 'siegeworks', lit = lamps ? busy : at; // the coals of the forge; the lamps in the mine burn while it has a miner, those of a garden after dark
+      const fire = burns ? rec.mesh.userData.heat = evening ? lanternPower.value : stoke(rec.mesh.userData.heat ?? (lit ? 1 : 0), lit, busy, dt) : 0;
       rec.staffed = busy; rec.at = at; // for those who lend a hand: workmates.js
       for (const p of rec.parts) {
         const sp = p.sp, m = p.m; if (burns) m.userData.heat = fire;
@@ -2195,7 +2195,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   }
   // ---------- date groves: a palm on every field tile; the bunches under the crown swell from green to amber ----------
   let grovePalm = null, groveDates = null;
-  // the cypresses in the courts of the monuments, once the building itself stands
+  // the cypresses in the courts of the monuments and in the gardens, once the building itself stands
   let cypresses = null;
   function courtView() {
     const plant = !cypresses && getProp('cypress');
