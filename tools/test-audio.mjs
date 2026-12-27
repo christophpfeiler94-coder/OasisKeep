@@ -121,7 +121,7 @@ try{
   }
   const weather=await page.evaluate(async()=>{
     const {createSfx}=await import('./src/sfx.js');
-    const sr=48000,ctx=new OfflineAudioContext(1,sr*3,sr);
+    const sr=48000,ctx=new OfflineAudioContext(1,sr*4,sr);
     let t=0,sources=0,modulators=0,stops=0;
     Object.defineProperty(ctx,'currentTime',{get:()=>t});
     for(const method of ['createBufferSource','createOscillator']){
@@ -147,17 +147,27 @@ try{
     play(.37,true);play(.87,false);
     play(1.35,true);play(1.4,false);play(1.45,true);
     play(2.2,false);play(2.35,false);
+    const weather={sources,modulators,stops};
+    // Recorded water and leaves share the field with a procedural street.
+    // Every stop must be scheduled even when browser timers are suspended.
+    const axis=[1,0,0,0];
+    t=3;fx.takes.spring=fx.takes.fronds=[signal];
+    fx.field({yaw:0,pitch:.6},{water:axis,leaves:axis,street:axis},{water:1,leaves:1,street:0});
+    t=3.4;fx.field(null,null);
+    const scheduled=stops===sources+modulators;
     const data=(await ctx.startRendering()).getChannelData(0);
     let jump=0;
-    for(let i=Math.round(sr*.7);i<data.length;i++)jump=Math.max(jump,Math.abs(data[i]-data[i-1]));
+    for(let i=Math.round(sr*.7);i<sr*3;i++)jump=Math.max(jump,Math.abs(data[i]-data[i-1]));
     const quiet=(a,b)=>data.subarray(a*sr,b*sr).every(x=>x===0);
-    return {sources,modulators,stops,jump,steady:data[Math.round(.85*sr)],silent:quiet(1.2,1.34)&&quiet(2.5,3)};
+    return {...weather,jump,steady:data[Math.round(.85*sr)],silent:quiet(1.2,1.34)&&quiet(2.5,3),
+      field:scheduled&&!quiet(3.1,3.4)&&quiet(3.7,4)};
   });
   console.log('Weather',weather);
   assert.equal(weather.sources,8);
   assert.equal(weather.modulators,1,'only the temporary wind needs a modulator');
   assert.equal(weather.stops,weather.sources+weather.modulators);
   assert.ok(weather.jump<.0001&&Math.abs(weather.steady-.115)<.001&&weather.silent);
+  assert.ok(weather.field,'ambient sources fade out and stop on the audio clock');
   const fallback=await page.evaluate(async()=>{
     const {createSfx}=await import('./src/sfx.js'),{CUES}=await import('./src/foley.js');
     const ctx=new OfflineAudioContext(1,44100,44100);

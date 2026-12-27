@@ -83,6 +83,19 @@ export function acousticField(ctx,out,noise,takes={}){
       const g=ctx.createGain();g.channelCount=1;g.channelCountMode='explicit';
       g.connect(merger,0,i);return bus.map(src=>scale(src,g));
     });
+    // Schedule the end on the same clock as the fade. A throttled tab
+    // can otherwise run silent loops until its next JavaScript timer.
+    let active=0;
+    function mix(s,amp,lfo){
+      const weights=bus.map(g=>scale(amp,g)),fade=.028;
+      active++;
+      s.onended=()=>{amp.disconnect();if(--active===0)merger.disconnect();};
+      return {weights,stop(t){
+        for(const w of weights)w.setTargetAtTime(0,t,fade);
+        s.stop(t+9*fade);
+        lfo?.stop(t+9*fade);
+      }};
+    }
     function layer(freq,q,gain,rate,modulation){
       const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),amp=ctx.createGain();
       f.type='bandpass';f.frequency.value=freq;f.Q.value=q;
@@ -92,7 +105,7 @@ export function acousticField(ctx,out,noise,takes={}){
       lfo.connect(depth);depth.connect(amp.gain);amp.gain.value=gain;
       s.connect(f);f.connect(amp);
       s.start(0,rate%1);lfo.start();
-      return {weights:bus.map(g=>scale(amp,g)),stop(){s.stop();lfo.stop();amp.disconnect();}};
+      return mix(s,amp,lfo);
     }
     // Both recordings pass through the same world-space direction weights
     // as their stand-ins. They stay anchored to the water and the trees.
@@ -100,7 +113,7 @@ export function acousticField(ctx,out,noise,takes={}){
       const s=ctx.createBufferSource(),amp=ctx.createGain();
       s.loop=true;s.buffer=buffer;s.connect(amp);amp.gain.value=gain;
       s.start(0,Math.random()*buffer.duration);
-      return {weights:bus.map(g=>scale(amp,g)),stop(){s.stop();amp.disconnect();}};
+      return mix(s,amp);
     }
     const spring=takes.spring?.[0],fronds=takes.fronds?.[0];
     const layers={
@@ -115,17 +128,14 @@ export function acousticField(ctx,out,noise,takes={}){
         for(let j=0;j<4;j++)layer.weights[j].setTargetAtTime(land[key][j]*vol[key],t,.22);
     }
     function stop(){
-      for(const l of Object.values(layers))for(const w of l.weights)w.setTargetAtTime(0,ctx.currentTime,.028);
-      setTimeout(()=>{
-        for(const l of Object.values(layers))l.stop();
-        merger.disconnect();
-      },180);
+      const t=ctx.currentTime;
+      for(const l of Object.values(layers))l.stop(t);
     }
-    return {update,stop,spring};
+    return {update,stop,spring,fronds};
   }
   function update(c,land,vol){
     if(!land){bed?.stop();bed=null;return;}
-    if(!bed||bed.spring!==takes.spring?.[0]){bed?.stop();bed=soundBed();}
+    if(!bed||bed.spring!==takes.spring?.[0]||bed.fronds!==takes.fronds?.[0]){bed?.stop();bed=soundBed();}
     bed.update(c,land,vol);
   }
   return {connect,update};
