@@ -16,7 +16,7 @@ import { meadow } from './meadow.js';
 import { impactRig, hitStop, reducedMotion } from './feedback.js';
 import { fitPart } from './precincts.js';
 import { newHoist, haul, hang } from './hoist.js';
-import { newWell, drawWater, hangSkin } from './workmates.js';
+import { newWell, drawWater, hangSkin, driveTool, SAW_CUT } from './workmates.js';
 import { loadSurfaces } from './render-surfaces.js';
 import { opening } from './render-ground.js';
 import { loadInlay } from './render-workshop.js';
@@ -1013,35 +1013,43 @@ export function createRenderer(canvas,forceWebGL=false) {
           hang(m,sp,w);
           if(sp.role==='wheel'&&w.pull){
             m.getWorldPosition(_side);
-            audio?.pulley(_side.x,_side.z,_side.y);
+            audio?.tool('pulley',_side.x,_side.z,_side.y);
           }else if(sp.role==='load'&&w.setDown){
             m.getWorldPosition(_side);
             audio?.setDown(_side.x,_side.z,_side.y,b.type==='quarry');
           }
         } else if (sp.motion === 'pump') { // the bellows and their beam, one breath in while the other goes out
           p.rate += ((at ? 1 : 0) - p.rate) * Math.min(1, dt * 0.9); p.t += dt * sp.speed; m.quaternion.setFromAxisAngle(sp.axis, sp.amp * Math.sin(p.t) * p.rate);
-        } else if (sp.motion === 'slide') { // there and back along the rails while staffed, parked otherwise
-          p.rate += ((at ? 1 : 0) - p.rate) * Math.min(1, dt * 0.6); p.t += dt * sp.speed * p.rate;
-          const k = (0.5 - 0.5 * Math.cos(p.t)) * p.rate; m.position.copy(sp.pivot).addScaledVector(sp.axis, sp.amp * k); if (sp.role === 'sledge') rec.sledge = sp.amp * k;
-        } else if (sp.motion === 'wind') { // a drum winding its rope up and paying it out, in step with what slides on the end of it
-          p.rate += ((at ? 1 : 0) - p.rate) * Math.min(1, dt * 0.6); p.t += dt * sp.speed * p.rate;
-          m.quaternion.setFromAxisAngle(sp.axis, rec.wound = sp.amp * (0.5 - 0.5 * Math.cos(p.t)) * p.rate);
+        } else if (sp.motion === 'slide' || sp.motion === 'wind') { // drum, pail and ore sledge
+          const turn=driveTool(p,sp,at,dt),wind=sp.motion==='wind';
+          const offset=sp.amp*(.5-.5*Math.cos(p.t))*p.rate;
+          if(wind)m.quaternion.setFromAxisAngle(sp.axis,rec.wound=offset);
+          else m.position.copy(sp.pivot).addScaledVector(sp.axis,offset);
+          if(sp.role==='sledge')rec.sledge=offset;
+          if(turn && (wind || sp.role==='sledge')){
+            m.getWorldPosition(_side);
+            audio?.tool(wind?'pulley':'sledge',_side.x,_side.z,_side.y,turn>0?1:1.13);
+          }
         } else if (sp.motion === 'stroke') { // the turner's bow and the shaft its string goes round, driven by one clock so that nothing slips
           const c = rec.stroke ||= { rate: 0, t: p.t, by: sp.node };
           if (sp.node === c.by) {
-            const working = sp.staffed ? busy : at;
-            const stroke = Math.floor(c.t / Math.PI + .5); // the bow reverses at each extremum
-            c.rate += ((working ? 1 : 0) - c.rate) * Math.min(1, dt * 0.9);
-            c.t += dt * sp.speed * c.rate;
-            if (b.type === 'spearmaker' && working && c.rate > .55 && Math.floor(c.t / Math.PI + .5) > stroke) {
+            const turn=driveTool(c,sp,sp.staffed?busy:at,dt);
+            if (turn && SAW_CUT[b.type]) {
+              rec.mesh.localToWorld(_side.fromArray(SAW_CUT[b.type]).multiplyScalar(.1));
+              audio?.tool(turn<0?'ripsaw':'drawSaw',_side.x,_side.z,_side.y);
+            } else if (turn && b.type === 'spearmaker') {
               m.getWorldPosition(_side);
-              audio?.lathe(_side.x,_side.z,_side.y);
+              audio?.tool('lathe',_side.x,_side.z,_side.y);
               FX.shavings(_side.x,_side.y,_side.z);
             }
           }
           const s = Math.sin(c.t) * c.rate; if (sp.turn) m.quaternion.setFromAxisAngle(sp.axis, sp.turn * s); else m.position.copy(sp.pivot).addScaledVector(sp.axis, sp.amp * s);
         } else if (sp.motion === 'well') { // the sweep over the well, its cord and its skin, and what they spill
           hangSkin(m, sp, p === rec.parts[0] ? drawWater(rec.well ||= newWell(p.t), dt, busy) : rec.well);
+          if(sp.role==='skin'&&rec.well.beginPour){
+            m.getWorldPosition(_side);
+            audio?.tool('decant',_side.x,_side.z,_side.y);
+          }
         } else if (sp.motion === 'keel') { // the sills of the next engine, until the one on order takes their place
           if (underWay(order)) rec.lane = 2.6; else if (rec.lane && !laneTaken(state, b)) rec.lane = Math.max(0, rec.lane - dt);
           m.visible = !rec.lane; // and until the finished one is out of the way

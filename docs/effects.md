@@ -13,6 +13,10 @@ direct panning and skips room reflections and the ambient sound field.
 * Visit a working Spearmaker to hear the rasp and see fresh shavings as
   the bow reverses. At the Siege Workshop, listen for a creak under load
   and the knocks as the crew seats the timbers of a new engine.
+* Follow the pit saw through a cut. The teeth rasp on the downstroke and
+  brush the wood on the return. The ore sledge rattles as it starts to
+  move. At the date farm the water skin empties into the trough. These
+  sounds follow the tools and fade out as you pull back over the city.
 * Shoot into a shield line from the front and from behind. A successful
   block produces a single wooden knock with brass sparks. A blade parry
   has a brighter metal ring and throws sparks back along the attack.
@@ -38,7 +42,7 @@ milliseconds, with quiet space between cuts.
 | Bank | Contents |
 | --- | --- |
 | `arsenal.mp3` | Weapon and projectile contacts, engines, pottery, oil, water and the dervish whirl |
-| `town.mp3` | Boots, hooves, camel steps, construction, workshops, cranes, orders, promotions and birds |
+| `town.mp3` | Boots, hooves, camel steps, construction, workshops, mines, wells, orders, promotions and birds |
 | `oasis.mp3` | Running water, palm leaves and rain loops |
 
 `src/foley.js` decodes each bank once after the first audio gesture and
@@ -49,7 +53,7 @@ voices for signals and orders. A volley shares one cooldown per cue.
 
 The simulation supplies the actual guard result, target material and
 direction as transient events. `src/effects.js` interprets the same contact
-for sound and picture. Strides, hammer strokes and tumbling debris take
+for sound and picture. Strides, tool strokes and tumbling debris take
 their timing from the renderer. Variations in the mix and particle system
 do not use the simulation's random stream.
 

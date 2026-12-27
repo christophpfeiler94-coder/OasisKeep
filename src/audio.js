@@ -23,9 +23,10 @@ export const CHANNELS = {
   lord: ['Lords\' video scenes', 'Off: no scenes, the advisor speaks instead', 'voice', null],
 };
 const CH = { chop: 'work', pick: 'work', anvil: 'work', saw: 'work', scythe: 'work', goat: 'work', drop: 'work', place: 'build', tear: 'build', fire: 'nature', whoosh: 'nature', hiss: 'nature', swarm: 'nature', rain: 'nature', coin: 'notice', horn: 'notice', letter: 'notice', chime: 'notice', click: 'click' }; // everything else: battle
+const TOOL_GAIN={anvil:.48,lathe:.38,pulley:.48,ripsaw:.38,drawSaw:.34,decant:.42,sledge:.46};
 Object.assign(CH,{
   step:'steps',hoof:'steps',bird:'landscape',cricket:'landscape',
-  lathe:'work',joint:'work',pulley:'work',
+  joint:'work',
   masonry:'build',pegs:'build',finish:'build',honour:'notice',
   equip:'click',order:'click',attackOrder:'click',
 });
@@ -324,9 +325,11 @@ export function createAudio() {
     arrowLand(x,y,h,material){
       at(material==='water'?'plip':material==='stone'?'chink':'shaft',x,y,.46,h);
     },
-    hammer(x,y,h){at('anvil',x,y,.48,h);},
-    lathe(x,y,h){at('lathe',x,y,.38,h);},
-    pulley(x,y,h){at('pulley',x,y,.48,h);},
+    tool(name,x,y,h,rate=1){
+      // Fade the small, repeated details as the camera pulls out over the city.
+      if(!cam||cam.dist>=36)return;
+      at(name,x,y,TOOL_GAIN[name]*Math.min(1,(36-cam.dist)/15),h,{channel:'work',rate});
+    },
     setDown(x,y,h,stone=false){at(stone?'chink':'joint',x,y,.49,h,{channel:'work',rate:stone?.76:1});},
     complete(x,y,h){at('finish',x,y,.55,h);},
     debris(x,y,h,timber){at(timber?'shield':'chink',x,y,.21,h,{rate:.81});},
