@@ -26,6 +26,7 @@ export const ECO = {
   wheatfarm:  { time: 2, spots: 3, out: 'wheat', amount: 12, dest: 'stockpile' },
   goatfarm:   { time: 3, spots: 3, out: 'cheese', amount: 10, dest: 'granary', hides: { every: 3, out: 'leather', amount: 6, dest: 'stockpile' } }, // anywhere, a little slower than dates; hides: goatLoad()
   ironmine:   { time: 8, out: 'iron', amount: 4, dest: 'stockpile', atBuilding: true },
+  marblequarry: { time: 12, out: 'marble', amount: 4, dest: 'stockpile', atBuilding: true },
   saltpan:    { time: 6, out: 'salt', amount: 5, dest: 'stockpile', atBuilding: true },
   fishinghut: { time: 5, out: 'fish', amount: 8, dest: 'granary', atBuilding: true },
   // processors: take up to `batch` input from `src`, turn every `inPer` input into `outPer` output
@@ -76,6 +77,7 @@ const SPEED = UNITS.peasant.speed;
 // (woodcutters fell palms, farms walk their fields).
 export const WORK_SPOTS = {
   quarry:     { x: 0.15, y: -0.1, h: 0.045, dir: -Math.PI / 2 },  // on the quarry floor, facing the rock face
+  marblequarry: { x: -0.26, y: -0.03, h: 0.042, dir: -Math.PI / 2 }, // on the quarry floor, before the block he is cutting free
   ironmine:   { x: 0.12, y: 0.54, h: 0.018, dir: 0 },               // on the sorting floor, between the sledge way and the ore heap
   fishinghut: { x: -0.22, y: 0.5, h: 0.148, dir: Math.PI / 2 },   // end of the jetty, over the water
   mill:       { x: -0.45, y: 0.3, h: 0.0, dir: -Math.PI / 2 },    // at the millstone and flour sacks
@@ -109,7 +111,7 @@ export function farmFields(b) {
 function growFields(state, dt) {
   for (const b of state.buildings.values()) if (BUILDINGS[b.type] && BUILDINGS[b.type].fields) for (const fl of farmFields(b)) if (fl.g < 1) fl.g = Math.min(1, fl.g + dt / fieldGrow(b) * localProduction(state, b) * (b.irrigated ? IRR.farmBoost : 1) * (1 + RESEARCH.farming.per * rlvl(state, b.owner, 'farming')));
 }
-const GATHER = new Set(['woodcutter', 'quarry', 'datefarm', 'wheatfarm', 'teafarm', 'goatfarm', 'ironmine', 'saltpan', 'fishinghut']);
+const GATHER = new Set(['woodcutter', 'quarry', 'datefarm', 'wheatfarm', 'teafarm', 'goatfarm', 'ironmine', 'marblequarry', 'saltpan', 'fishinghut']);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 let OWN = PLAYER;                     // owner of the worker being stepped (set by the main loop)
 // the rival keeps one pooled store: every food is 'food', salt sells for gold
@@ -186,7 +188,7 @@ export function trade(state, res, amount) {
       if (!cap) return { ok: false, reason: st === 'armoury' ? 'Build an armoury to store weapons' : `Build a ${name} first` };
       if (storeUsed(state, st) + amount > cap) return { ok: false, reason: `The ${name} is full` };
     }
-    state.res.gold -= cost; state.res[res] += amount;
+    state.res.gold -= cost; state.res[res] = (state.res[res] || 0) + amount;
   } else {
     if ((state.res[res] || 0) < -amount) return { ok: false, reason: 'Not enough ' + res };
     state.res[res] += amount; state.res.gold += price[1] * lots;

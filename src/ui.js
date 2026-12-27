@@ -19,7 +19,7 @@ import { declined } from './config.js';
 // DOM HUD: top bar, build menu, panels, feed, minimap, overlays. Render agent.
 import { BUILDINGS, UNITS, RESOURCES, LATE_RESOURCES, PRICES, PLAYER, TERRAIN, MAP_W, MAP_H, MERC_COST, SIEGE_COST, FOODS, STORES, LORD_COLORS, TREBUCHET, TREB_MOUNTS, SIEGE_CREW, TREB_CREW, RESEARCH, ARK_KEEP, WEAPONS } from './defs.js';
 // what each troop is good for (the counter triangle in defs.js DAMAGE_VS)
-const UNIT_TIPS = { engineer: 'crews engines or raises ladders and digs mines at enemy walls. Choose a method, then right-click a fortification.', slave: 'digs irrigation canals near where you post him · right-click an enemy wooden building: he runs there with a torch, sets it on fire and goes on to the next', archer: 'arrows fly through light armour: beats horse archers and unarmoured men · no match for blades up close, so give him a front line', crossbowman: 'one heavy bolt at a time: goes through swordsmen, halberdiers and camel knights · slow to load, so keep spearmen in front of him', spearman: 'beats archers, riders and siege engines', swordsman: 'beats spearmen', hakim: 'heals the most wounded soldiers near him · keep him behind the line', dervish: 'whirls when friends are hurt: heals everyone around him a little and they take 15% less damage for a few seconds · unarmed', halberdier: 'stops riders and war elephants · loses to swordsmen and crossbow bolts', immortal: 'the royal guard, man for man the strongest on foot: locks shields and breaks charges · the ten thousand: when one falls, another takes his place at your barracks 40 seconds later for 30 gold and an idle peasant · needs the Ark Citadel', drummer: 'unarmed · stands and drums by himself when your soldiers within 6 tiles fight or march: they deal 20% more damage and keep their nerve · a second drum adds nothing · keep him behind the line', horsearcher: 'rides away from blades between shots · beats slow foot soldiers, loses to archers and camel knights', camelknight: 'rides down archers and horse archers · keep it away from halberds', warelephant: 'tramples formations and batters gates · arrows barely scratch it · pikes and halberds bring it down · needs the Ark Citadel', ram: 'breaks gates and walls · crew of 4 engineers', catapult: 'smashes walls from afar, or right-click soldiers to shoot at them · crew of 2 engineers', siegetower: 'foot soldiers climb over the wall it docks on, once its bridge is down (6 s) · crew of 4 engineers', trebuchet: 'out-ranges towers, smashes walls and shoots at soldiers you right-click · crew of 3 engineers' };
+const UNIT_TIPS = { prospector: 'unarmed · surveys the dunes round his post by himself and digs out the marble he finds · right-click dunes further off to send him there · on Stand Ground he waits', engineer: 'crews engines or raises ladders and digs mines at enemy walls. Choose a method, then right-click a fortification.', slave: 'digs irrigation canals near where you post him · right-click an enemy wooden building: he runs there with a torch, sets it on fire and goes on to the next', archer: 'arrows fly through light armour: beats horse archers and unarmoured men · no match for blades up close, so give him a front line', crossbowman: 'one heavy bolt at a time: goes through swordsmen, halberdiers and camel knights · slow to load, so keep spearmen in front of him', spearman: 'beats archers, riders and siege engines', swordsman: 'beats spearmen', hakim: 'heals the most wounded soldiers near him · keep him behind the line', dervish: 'whirls when friends are hurt: heals everyone around him a little and they take 15% less damage for a few seconds · unarmed', halberdier: 'stops riders and war elephants · loses to swordsmen and crossbow bolts', immortal: 'the royal guard, man for man the strongest on foot: locks shields and breaks charges · the ten thousand: when one falls, another takes his place at your barracks 40 seconds later for 30 gold and an idle peasant · needs the Ark Citadel', drummer: 'unarmed · stands and drums by himself when your soldiers within 6 tiles fight or march: they deal 20% more damage and keep their nerve · a second drum adds nothing · keep him behind the line', horsearcher: 'rides away from blades between shots · beats slow foot soldiers, loses to archers and camel knights', camelknight: 'rides down archers and horse archers · keep it away from halberds', warelephant: 'tramples formations and batters gates · arrows barely scratch it · pikes and halberds bring it down · needs the Ark Citadel', ram: 'breaks gates and walls · crew of 4 engineers', catapult: 'smashes walls from afar, or right-click soldiers to shoot at them · crew of 2 engineers', siegetower: 'foot soldiers climb over the wall it docks on, once its bridge is down (6 s) · crew of 4 engineers', trebuchet: 'out-ranges towers, smashes walls and shoots at soldiers you right-click · crew of 3 engineers' };
 import { YARDS, heldIn } from './stores.js';
 import { keepModel } from './dimensions.js';
 import { storeCap, storeUsed, capOf, lordColor, canPlace, rlvl, isHuman } from './core.js';
@@ -59,6 +59,7 @@ const ICON = {
   crossbows: svg('<path d="M8 3 V15" stroke="#8a5a2b" stroke-width="2"/><path d="M1.6 7 Q8 0.6 14.4 7" stroke="#3f5fa8" stroke-width="1.7" fill="none"/><path d="M1.6 7 L8 9.4 L14.4 7" stroke="#e8dcc0" stroke-width=".8" fill="none"/><path d="M8 1 V8" stroke="#c9b68c" stroke-width=".9"/>'),
   leather: svg('<path d="M4 2 L6 3.4 H10 L12 2 L13.6 4 L12 6.4 V10 L14 13 L11.6 14 L10 12.6 H6 L4.4 14 L2 13 L4 10 V6.4 L2.4 4 Z" fill="#b07a45"/><path d="M8 4.4 V11.6" stroke="#8a5629" stroke-width=".8"/>'),
   armour: svg('<path d="M5 2 L2 4 L3.2 7 L4.4 6.6 L4 14 H12 L11.6 6.6 L12.8 7 L14 4 L11 2 Q8 4.6 5 2 Z" fill="#96602f"/><path d="M4.4 7.6 H11.6 M4.2 10 H11.8 M4.1 12.2 H11.9" stroke="#e2c79a" stroke-width=".8" stroke-dasharray="1.2 .8"/>'),
+  marble: svg('<path d="M2 6.4 L7 3 L14 5.2 L14 10.6 L8.6 14 L2 11.6 Z" fill="#f3f1ec"/><path d="M2 6.4 L8.6 8.6 L14 5.2 M8.6 8.6 V14" stroke="#b9b6b2" stroke-width=".9" fill="none"/><path d="M3.6 9 L6.4 10.8 M10.4 9.6 L12.6 8.6" stroke="#8f9299" stroke-width=".7"/>'),
   spears: svg('<path d="M2 14 L11 5" stroke="#8a5a2b" stroke-width="1.5"/><path d="M14 2 L9.4 4.2 L11.8 6.6 Z" fill="#aab0ba"/>'),
   swords: svg('<path d="M12.6 2 L4.6 10" stroke="#d8dce4" stroke-width="2"/><path d="M3 9 L7 13" stroke="#c9a04a" stroke-width="1.6"/><path d="M4.2 11.8 L2 14" stroke="#6a4a2a" stroke-width="1.8"/>'),
   iron: svg('<path d="M2 11 L4 6 H12 L14 11 Z" fill="#6f7680"/><path d="M4 6 H12" stroke="#a8b0ba"/><path d="M5 9 H11" stroke="#555b63"/>'),
@@ -412,7 +413,7 @@ export function createUI(app) {
     const costOf = (k) => (siege ? SIEGE_COST[k] : merc ? MERC_COST[k] : UNITS[k].cost);
     for (const k in UNITS) {
       const d = UNITS[k];
-      if (siege ? !SIEGE_COST[k] : d.siege || d.stables || (!merc && d.cathedral) || (merc ? !MERC_COST[k] : !costEntries(d.cost).length)) continue; // slaves have no barracks cost, only a mercenary price
+      if (siege ? !SIEGE_COST[k] : d.siege || d.stables || d.prospect || (!merc && d.cathedral) || (merc ? !MERC_COST[k] : !costEntries(d.cost).length)) continue; // slaves have no barracks cost, only a mercenary price
       if (declined('units', k)) continue;
       const info = siege ? `${d.hp} hp · ${d.bdmg} dmg vs buildings · ${d.ranged ? 'range ' + d.range : 'melee'}` : `${d.hp} hp · ${blowText(k)} · ${d.ranged ? 'range ' + d.range : 'melee'}`;
       const b = el('button', 'btn wide', `${thumb('units', k)}<span class="g"><b>${merc && !siege && k !== 'slave' ? 'Mercenary ' + d.label.toLowerCase() : d.label}</b><small>${info}</small><span class="cs"></span></span>`);
@@ -650,7 +651,7 @@ export function createUI(app) {
       if (own && eco.PRODUCTS[b.type]) refreshers.push(productSection(p, b));
       if (own && studiesAt(S(), b).length) refreshers.push(researchSection(p, b));
       if (own && (b.type === 'market' || b.type === 'bazaar')) { refreshers.push(marketSection(p)); refreshers.push(caravanSection(p)); }
-      if (own && (b.type === 'barracks' || b.type === 'mercpost' || b.type === 'siegeworks' || b.type === 'stables' || b.type === 'cathedral')) refreshers.push(rallyNote(p)); // recruiting itself happens in the bar at the bottom
+      if (own && (b.type === 'barracks' || b.type === 'mercpost' || b.type === 'siegeworks' || b.type === 'stables' || b.type === 'cathedral' || b.type === 'excavator')) refreshers.push(rallyNote(p)); // recruiting itself happens in the bar at the bottom
       if (own && b.type === 'tower') p.appendChild(el('p', '', 'Select archers and right-click this tower to garrison it.'));
       if (own && b.type === 'bastion') p.appendChild(el('p', '', 'Select archers and right-click this bastion to man its roof deck (up to nine, +3 range).'));
       if (own && TREB_MOUNTS[b.type] && !declined('buildings', 'trebuchet')) refreshers.push(upgradeSection(p, b));
@@ -854,7 +855,7 @@ export function createUI(app) {
   }
 
   // ---------- recruitment bar (Stronghold style; replaces the build menu while a recruiting building is selected) ----------
-  const REC_HOMES = { barracks: { title: 'Barracks', src: false }, mercpost: { title: 'Mercenary Post', src: true }, siegeworks: { title: 'Siege Workshop', src: 'siege' }, stables: { title: 'Royal Stables', src: 'stables' }, cathedral: { title: 'Cathedral', src: 'cathedral' } };
+  const REC_HOMES = { barracks: { title: 'Barracks', src: false }, mercpost: { title: 'Mercenary Post', src: true }, siegeworks: { title: 'Siege Workshop', src: 'siege' }, stables: { title: 'Royal Stables', src: 'stables' }, cathedral: { title: 'Cathedral', src: 'cathedral' }, excavator: { title: 'Dune Excavator', src: 'excavator' } };
   let recKey = '', recRefresh = null;
   function recBuilding() { const s = S(), b = app.sel.building && !app.sel.group && s.buildings.get(app.sel.building); return b && b.owner === PLAYER && REC_HOMES[b.type] && !app.sel.units.size && app.mode.kind === 'select' ? b : null; }
   function renderRecruit() {
@@ -866,8 +867,8 @@ export function createUI(app) {
     recKey = key; box.innerHTML = '';
     const home = REC_HOMES[b.type], src = home.src, siege = src === 'siege', merc = src === true;
     const costOf = (k) => (siege ? SIEGE_COST[k] : merc ? MERC_COST[k] : UNITS[k].cost);
-    const stab = src === 'stables', cath = src === 'cathedral';
-    const kinds = Object.keys(UNITS).filter((k) => { const d = UNITS[k]; if (declined('units', k)) return false; return siege ? !!SIEGE_COST[k] : !d.siege && (merc ? !!MERC_COST[k] : !!d.stables === stab && !!d.cathedral === cath && costEntries(d.cost).length > 0); });
+    const stab = src === 'stables', cath = src === 'cathedral', dig = src === 'excavator';
+    const kinds = Object.keys(UNITS).filter((k) => { const d = UNITS[k]; if (declined('units', k)) return false; return siege ? !!SIEGE_COST[k] : !d.siege && (merc ? !!MERC_COST[k] : !!d.stables === stab && !!d.cathedral === cath && !!d.prospect === dig && costEntries(d.cost).length > 0); });
     const goods = []; for (const k of kinds) for (const r in costOf(k)) if (r !== 'gold' && !goods.includes(r)) goods.push(r);
     const nameOf = k=>regimentOf(S(),PLAYER,k)?.troop ||
       (merc && k !== 'slave' ? 'Mercenary ' + UNITS[k].label.toLowerCase() : UNITS[k].label);
@@ -895,7 +896,7 @@ export function createUI(app) {
     });
     const arm = el('div', 'arm'); wall.appendChild(arm);
     const slots = goods.map((r) => { const d = el('div', 'slot', `${ico(r, 28)}<b></b>`); d.title = r[0].toUpperCase() + r.slice(1) + ' in store'; arm.appendChild(d); return { r, d, n: d.querySelector('b') }; });
-    arm.appendChild(el('span', 'note', merc ? 'Mercenaries are paid in gold alone — no weapons needed.' : siege ? 'Train engineers first: every engine needs a crew of them, who ride with it.' : 'Weapons come from your armoury. Build a fletcher, spearmaker or blacksmith to make more. Crossbowmen need a crossbow (a fletcher set to crossbows) and leather armour (goat farm and tannery).'));
+    arm.appendChild(el('span', 'note', dig ? 'Prospectors survey the dunes round their post by themselves. Right-click the dunes with this house selected to plant a flag: new men start there.' : merc ? 'Mercenaries are paid in gold alone — no weapons needed.' : siege ? 'Train engineers first: every engine needs a crew of them, who ride with it.' : 'Weapons come from your armoury. Build a fletcher, spearmaker or blacksmith to make more. Crossbowmen need a crossbow (a fletcher set to crossbows) and leather armour (goat farm and tannery).'));
     let infoKey = '';
     function refresh() {
       const s = S(), cur = s.buildings.get(b.id); if (!cur) { app.select(null, 0); return; }

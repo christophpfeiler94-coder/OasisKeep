@@ -4,6 +4,7 @@ import { MAP_W, MAP_H, BUILDINGS, UNITS } from './defs.js';
 import { readRules } from './mods.js';
 import { validQueue } from './waypoints.js';
 import { validDunes } from './dunes.js';
+import { marbled, layMarble, validMarble } from './marble.js';
 import { settleDunes } from './core.js';
 import { keepStores } from './stores.js';
 import { roomy, openKeeps } from './keep-plot.js';
@@ -213,7 +214,7 @@ async function unpack(data, meta) {
         typeof item[key]!=='string'||!Object.hasOwn(catalog,item[key]))invalid();
     }
   }
-  if(!validQueue(state)||!validDunes(state.map))invalid();
+  if(!validQueue(state)||!validDunes(state.map)||!validMarble(state))invalid();
   if(state.mod)state.mod=readRules(state.mod);
   state.events = [];
   // A battle from before the dunes: the wind raises them now, round every building that stands. The journal notes when.
@@ -222,6 +223,7 @@ async function unpack(data, meta) {
   if(forged(state)&&!fletched(state)&&!state.over){logOrder(state,0,['fletchers']);openFletchers(state);} // from before the fletcher made the upgrades for bowmen
   if(forged(state)&&!speared(state)&&!state.over){logOrder(state,0,['spears']);openSpears(state);} // from before the spearmaker made upgrades
   if(!bucketed(state)&&!state.over){logOrder(state,0,['buckets']);openBuckets(state);} // from before the people fought fires with buckets
+  if(!marbled(state)&&!state.over){logOrder(state,0,['marble']);layMarble(state);} // from before there was marble under the dunes
   keepStores(state); // a battle from before every store had its own goods: they are laid out now
   // Preserve navVersion. A synthetic change here makes troops retry blocked
   // routes, changing outcomes after a load. Renderer.reset invalidates caches.

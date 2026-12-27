@@ -36,7 +36,7 @@ import { setMarbleTranscoder, SETS, shared } from './ark-marble.js';
 import { basinParts } from './render-basin.js';
 import { setScanTranscoder, scanPreview, scanDetail } from './scan-library.js';
 import { loadGuide, landmarkScans, civicScans } from './scan-buildings.js';
-import { loadArms, loadStores } from './arms.js';
+import { loadArms, loadStores, loadMarble } from './arms.js';
 import { buildingColor, dressBuilding, masonryMaterial, landmarkMaterial } from './building-detail.js';
 import { windForce } from './light-field.js';
 import { CLOTH, swayRegions } from './cloth-regions.js';
@@ -148,6 +148,14 @@ const SPECS = {
     { node: 'wheel', pivot: [5.15, 6.13, -4.26], axis: [.866, 0, .5], motion: 'hoist', role: 'wheel', sense: 1 },
     { node: 'load', pivot: [2.05, 5.28, 1.11], axis: [0, 1, 0], motion: 'hoist', role: 'load' },
     { node: 'falls', pivot: [2.05, 14.63, 1.11], axis: [0, 1, 0], motion: 'hoist', role: 'falls', fall: .935 }] },
+  marblequarry: { file: 'marblequarry', unit: .1, origin: true, sunk: true, flush: .054, normals: true, cloth: CLOTH.marblequarry, parts: [ // tools/civic/marblequarry.py; the windlass of its shear-legs: hoist.js
+    { node: 'drum', pivot: [6.246, 1.95, 1.373], axis: [.788, 0, .6157], motion: 'hoist', role: 'wheel', sense: 1, travel: .28, falls: 2, drum: .032 },
+    { node: 'load', pivot: [3.20, 4.07, 5.27], axis: [0, 1, 0], motion: 'hoist', role: 'load', travel: .28 },
+    { node: 'falls', pivot: [3.20, 9.5, 5.27], axis: [0, 1, 0], motion: 'hoist', role: 'falls', travel: .28, fall: .451 }] },
+  excavator:  { file: 'excavator', unit: .1, origin: true, sunk: true, flush: .054, normals: true, cloth: CLOTH.excavator, parts: [ // tools/civic/excavator.py; the spoil comes up from the pit while his men are out: hoist.js
+    { node: 'drum', pivot: [13.0, 2.18, 5.75], axis: [0, 0, -1], motion: 'hoist', role: 'wheel', sense: 1, travel: .42, falls: 1, drum: .031 },
+    { node: 'load', pivot: [6.68, 4.32, 4.10], axis: [0, 1, 0], motion: 'hoist', role: 'load', travel: .42 },
+    { node: 'falls', pivot: [6.68, 11.33, 4.10], axis: [0, 1, 0], motion: 'hoist', role: 'falls', travel: .42, fall: .706 }] },
   stockpile:  { file: 'stockpile',  unit: .1, origin: true }, // empty bays: the goods are drawn by goodsView in render.js
   siegeworks: { file: 'siegeworks', unit: .1, origin: true, sunk: true, flush: .02, normals: true, cloth: CLOTH.siegeworks, smoke: [[6.05, 2.3, 10.35, 'wisp']], parts: [ // tools/civic/siegeworks.py; the hoist on the tower: hoist.js, what is ordered: engine-yard.js
     { node: 'drum', pivot: [11.25, 16.25, -9.65], axis: [1, 0, 0], motion: 'hoist', role: 'wheel', sense: 1, travel: .56, falls: 1, drum: .038 },
@@ -514,7 +522,7 @@ async function prepare(type, gltf) {
   else { sx = spec.length / size.x; sy = sx * spec.ym; sz = sx * spec.zm; }
   const fort = !!geo.attributes._stone; // masonry: brings its own normals and shade
   geo.scale(sx, sy, sz); geo.computeBoundingBox(); if (!fort && !spec.normals) geo.computeVertexNormals(); // normals: true keeps the rounded ones of the model (SMOOTH in tools/bake-building.py)
-  const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); if (['armoury', 'tannery', 'barracks'].includes(type)) loadArms(goods => { arms = goods; }); if (type === 'stockpile' || type === 'granary') loadStores(goods => { stores = goods; }); }
+  const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); if (['armoury', 'tannery', 'barracks'].includes(type)) loadArms(goods => { arms = goods; }); if (type === 'stockpile' || type === 'granary') loadStores(goods => { stores = goods; }); if (type === 'marblequarry') wantMarble(); }
   if (spec.marble) { await SETS[spec.marble].preview(); SETS[spec.marble].detail(); }
   if (fort) { await fortPreview(); fortDetail(); }
   else repairAtlas(type, geo, sx * mesh.matrixWorld.getMaxScaleOnAxis());
@@ -1528,8 +1536,10 @@ function glbProp(n, tint) { // one vertex-coloured geometry from a downloaded GL
 }
 let arms = null; // photographic arms and leather (arms.js), once a building that handles them has been fetched
 let stores = null;
+let marbles = null; // the bare rock and the carried block (arms.js), once a deposit lies open or somebody has marble in hand
+export const wantMarble = () => { if (!marbles) loadMarble(all => { marbles = all; }); return marbles; };
 export const getStored = (res) => stores?.[res] || null;
-export const getCarry = (res) => arms?.[res] || carry[res] || carry.crate || null;
+export const getCarry = (res) => res === 'marble' ? wantMarble()?.block || carry.marble || carry.crate || null : arms?.[res] || carry[res] || carry.crate || null;
 function sizeProp(g, size) { // centre on x/z, sit on y = 0, longest side = size
   g.computeBoundingBox(); const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
   g.translate(-c.x, -bb.min.y, -c.z); const k = size / Math.max(sz.x, sz.y, sz.z); g.scale(k, k, k); g.computeVertexNormals(); return g;
@@ -1568,6 +1578,7 @@ function buildCarry() {
   carry.wood = { geo: tw || glbProp('wood', null) || lowPoly(logs), mat: vc };
   if (th) carry.wheat = { geo: th, mat: vc };
   const stone = [[box(0.12, 0.075, 0.09, -0.065, 0.0375, 0), 0xcdb994], [box(0.12, 0.075, 0.09, 0.065, 0.0375, 0.005), 0xc2ad86], [box(0.11, 0.07, 0.085, 0.0, 0.11, 0), 0xd8c6a2]];
+  carry.marble = { geo: lowPoly(stone.map(([g]) => [g, 0xe9e4da])), mat: vc }; // until marble.bin is there
   carry.stone = { geo: glbProp('stone', CARRY_GLB.stone.tint) || lowPoly(stone), mat: vc };
   const ingots = glbProp('iron', CARRY_GLB.iron.tint), gold = glbProp('iron', null);
   if (ingots) carry.iron = { geo: ingots, mat: vc };

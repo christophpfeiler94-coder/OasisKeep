@@ -200,7 +200,7 @@ export function createAudio() {
   }
   const ui = (name, k = 0.7) => { if (sfx && !prefs.muted && prefs.sfx) sfx.play(name, k * level(CH[name] || 'battle')); };
   // The smith and turner follow the visible hammer and bow strokes.
-  const JOB = { woodcutter: 'chop', quarry: 'pick', ironmine: 'pick', fletcher: 'saw', tannery: 'saw', wheatfarm: 'scythe', datefarm: 'scythe', teafarm: 'scythe', goatfarm: 'goat' };
+  const JOB = { woodcutter: 'chop', quarry: 'pick', marblequarry: 'pick', ironmine: 'pick', fletcher: 'saw', tannery: 'saw', wheatfarm: 'scythe', datefarm: 'scythe', teafarm: 'scythe', goatfarm: 'goat' };
   let workT = 0, fireT = 0;
   function sounds(state, e, at) {
     switch (e.type) {
@@ -236,6 +236,7 @@ export function createAudio() {
       case 'doused': if (!e.bucket) at('hiss', e.x, e.y, .8); break; // a thrown bucket hisses on landing
       case 'repair': at('pegs', e.x, e.y, .71); break;
       case 'dug': at('plip',e.x+.5,e.y+.5,.6,.1,{channel:'build'});break;
+      case 'marble': at(e.open?'masonry':'pick',e.x,e.y,.7,.2,{channel:'work'});break;
       case 'dock': at('timber',e.x,e.y,.58,1.1);break;
       case 'ladder': at('windlass',e.x,e.y,.46,.88);break;
       case 'resupply': at('masonry',e.x,e.y,.42,.4,{channel:'battle'});break;

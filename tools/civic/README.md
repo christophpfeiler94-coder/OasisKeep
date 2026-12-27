@@ -54,6 +54,21 @@ and how fast the fire is worked up; move `HEARTH` there if the hearth moves in `
 
 `craft.py` holds what the forge, the fletcher and the date grove share: both groups of materials, hand-shaped blocks, lofts, bars, nails, flat roofs.
 
+## The Dune Excavator and the marble
+
+`excavator.py` builds the lodge with its lookout, the shored pit and the tripod over it; `marblequarry.py` the white benches, the shear-legs
+and the mason's shade. Both take their tools, wedges, ladders and dressed blocks from `quarrywork.py`, which `quarry.py` uses as well. Each
+prints a `MOVING` line with the pivots of its hoist: copy them to `SPECS` in `src/render-assets.js` when something moves (y and z change
+places, and the new z is negative). The three `gen_marble.py` materials are `marble_cut` (sawn), `marble_wild` (weathered) and
+`marble_floor` (chips underfoot).
+
+`marble.py` makes `assets/models/marble.bin`: three groups of bare rock, a tile each, and the block a porter carries. The marble in the
+stockpile is an item of `stores.py`. After either: `node ../pack-goods.mjs marble.raw marble.bin` (or `stores.raw stores.bin`). Both are
+drawn lighter than their texture (`white` in `src/arms.js`), so that marble can be told from stone at dusk.
+
+`pack-layers.mjs` encodes every layer again whose pictures it finds in `textures/`. To add layers without touching the others, leave only
+the pictures of the new ones there.
+
 ## The iron mine
 
 `ironmine.py` builds the mine: a hill of red ironstone with a seam of haematite, a timbered adit, a hand windlass over the air shaft, and

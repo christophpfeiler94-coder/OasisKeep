@@ -18,7 +18,7 @@ const views={
   gatehouse:[.55,.36],greatgate:[.5,.42],
   pitch:[.7,.62,{ground:[-1.1,-.8,2.1,1.8],flat:true}],killingpit:[.7,.62,{ground:[-.35,-.35,1.35,1.35]}],
   barracks:[.42,.56],mercpost:[.5,.5],stables:[.5,.58],siegeworks:[.5,.58],
-  stockpile:[.42,.62],woodcutter:[.5,.52],quarry:[.5,.52],ironmine:[.5,.5],camelyard:[.4,.6],
+  stockpile:[.42,.62],woodcutter:[.5,.52],quarry:[.5,.52],ironmine:[.5,.5],excavator:[.5,.5],marblequarry:[.5,.52],camelyard:[.4,.6],
   datefarm:[.6,.62,plot(4)],wheatfarm:[.6,.62,plot(4)],teafarm:[.6,.62,plot(4)],goatfarm:[.52,.56,{herd:true}],
   fishinghut:[.6,.5,{ground:[-.1,-.1,2.1,2.25]}],
   granary:[.4,.52],mill:[.5,.42],bakery:[.5,.5],
@@ -99,7 +99,7 @@ s.map.trees.fill(0);delete s.map.rise;delete s.map.dune;
       canal:()=>{land(X-9,Y-5,X-5,Y+8,TERRAIN.WATER);row('canal',-5,0);for(let y=1;y<5;y++)put('canal',X,Y+y);},
     };
     const clear=()=>{
-      s.buildings.clear();s.map.occ.fill(0);s.map.terrain.fill(TERRAIN.SAND);s.map.ore.fill(0);s.navVersion++;s.mapVersion++;
+      s.buildings.clear();s.map.occ.fill(0);s.map.terrain.fill(TERRAIN.SAND);s.map.ore.fill(0);delete s.map.marble;s.navVersion++;s.mapVersion++;
     };
     window.raise=async type=>{ // puts the building up and finds out what the scene gained by it
       const model=type==='arkkeep'?'keep':type.replace(/^(hovel|keep)\d$/,'$1'),d=BUILDINGS[model],level=+type.match(/\d$/)?.[0]||1;
@@ -107,6 +107,7 @@ s.map.trees.fill(0);delete s.map.rise;delete s.map.dune;
       clear();
       if(d.needs==='fertile')land(X,Y,X+4,Y+4,TERRAIN.FERTILE);
       if(d.needs==='onRock'||d.needs==='onOre'){land(X,Y,X+d.w,Y+d.h,TERRAIN.ROCK);for(let y=0;y<d.h;y++)for(let x=0;x<d.w;x++)s.map.ore[(Y+y)*MAP_W+X+x]=1;}
+      if(d.needs==='onMarble'){s.map.marble=new Uint8Array(s.map.terrain.length);for(let y=0;y<d.h;y++)for(let x=0;x<d.w;x++){const i=(Y+y)*MAP_W+X+x;s.map.terrain[i]=TERRAIN.ROCK;s.map.marble[i]=1;}}
       if(d.needs==='shore')land(X-9,Y+d.h-1,X+12,Y+12,TERRAIN.WATER);
       if(d.needs==='nearPalm')land(X-5,Y,X-4,Y+1,TERRAIN.PALM);
       Object.assign(R.cam,{x:X+w/2,y:Y+w/2,dist:w*2+4,yaw:.5,pitch:.5});

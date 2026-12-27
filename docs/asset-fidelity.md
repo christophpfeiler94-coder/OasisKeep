@@ -478,6 +478,19 @@ A house of so many small pieces is nearly all seams, and the simplifier used to 
 stay as they are. `tests/fletcher.test.mjs` checks the plot, the budget at all three distances, the cloth, and that the bowyer kneels on
 the floor with the stave under their hands.
 
+## The Dune Excavator and the Marble Quarry
+
+Both were drawn first with Nano Banana 3 and then built in Blender on the shared materials (`tools/civic/excavator.py`,
+`tools/civic/marblequarry.py`), with three materials of their own from `tools/civic/gen_marble.py`. The excavator has about 38,000 triangles
+near, the quarry about 32,000; the files are 1.4 and 1.2 MB. The bare rock, the carried block and the marble in store are in
+`marble.bin` and `stores.bin`.
+
+| Source of `tools/civic/photos/` | Origin | Licence |
+| --- | --- | --- |
+| `marble_cut`, `marble_wild` | made for the game with Nano Banana 3, cut by hand so that they repeat | own |
+
+`tests/marble.test.mjs` covers where the deposits lie, the survey and the dig, who may build on them, saves and older recordings.
+
 ## The iron mine
 
 The mine (`ironmine`) is built by `tools/civic/ironmine.py` on the shared materials, with five of its own from `tools/civic/gen_mine.py`:

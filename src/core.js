@@ -163,6 +163,7 @@ export function mountTower(state, x, y, owner) {
   const b = buildingAt(state, x, y);
   return b && TREB_MOUNTS[b.type] && (owner < 0 || b.owner === owner) ? b : null;
 }
+const IN_ROCK = { onRock: 'Must stand on stone', onOre: 'Must stand on an iron ore deposit', onMarble: 'Must stand on a marble deposit: Dune Prospectors dig them out of the dunes' };
 export function canPlace(state, type, x, y, owner = PLAYER) {
   const def = BUILDINGS[type]; if (!def) return { ok: false, reason: 'Unknown building' };
   if(def.house && owner>=0 && houseOf(state,owner).site!==type)
@@ -197,8 +198,10 @@ export function canPlace(state, type, x, y, owner = PLAYER) {
     const i = idx(tx, ty), t = terrain[i];
     if (occ[i] && !(def.overWall && ownWall(state, occ[i], owner))) return { ok: false, reason: 'Occupied' };
     if (t === TERRAIN.WATER && def.needs !== 'shore') return { ok: false, reason: 'Cannot build on water' };
-    if (def.needs === 'onRock' || def.needs === 'onOre') {
-      if (t !== TERRAIN.ROCK) return { ok: false, reason: def.needs === 'onOre' ? 'Must stand on an iron ore deposit' : 'Must stand on stone' };
+    if (IN_ROCK[def.needs]) {
+      if (t !== TERRAIN.ROCK) return { ok: false, reason: IN_ROCK[def.needs] };
+      if (def.needs === 'onMarble' && !state.map.marble?.[i]) return { ok: false, reason: IN_ROCK.onMarble };
+      if (def.needs === 'onRock' && state.map.marble?.[i]) return { ok: false, reason: 'This is marble: a Marble Quarry goes here' };
       if (def.needs === 'onOre' && !(state.map.ore && state.map.ore[i])) return { ok: false, reason: 'Must stand on an iron ore deposit' };
       if (def.needs === 'onRock' && state.roster >= 11 && state.map.ore?.[i]) return { ok: false, reason: 'This is iron ore: an Iron Mine goes here' };
     }
@@ -224,7 +227,7 @@ export function canPlace(state, type, x, y, owner = PLAYER) {
   }
   let rot;
   if (def.needs === 'shore') { rot = shoreRot(state, def, x, y); if (rot < 0) return { ok: false, reason: 'The jetty must reach out over the water' }; }
-  if (def.needs === 'onRock' || def.needs === 'onOre') { // the workers still need one free tile next to it to reach the face
+  if (IN_ROCK[def.needs]) { // the workers still need one free tile next to it to reach the face
     let open = false;
     for (let ty = y - 1; ty <= y + def.h && !open; ty++) for (let tx = x - 1; tx <= x + def.w; tx++) {
       if (tx >= x && tx < x + def.w && ty >= y && ty < y + def.h) continue;
