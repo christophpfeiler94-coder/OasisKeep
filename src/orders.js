@@ -64,6 +64,7 @@ const RUN = {
   merchant(s, turn) { return town.merchantDeal(s, turn); },
   keeps(s) { openKeeps(s); }, // the same for one from before the second keep had a plot of its own
   fletchers(s) { res.openFletchers(s); }, // the same for one from before the fletcher made the upgrades for bowmen
+  buckets(s) { realm.openBuckets(s); }, // the same for one from before the people fought fires with buckets
   dunes(s) { core.settleDunes(s); }, // only in a journal: a save from before the dunes was opened here (save.js)
   tax(s, n) { eco.setTax(s, n); }, rations(s, n) { eco.setRations(s, n); },
   trade(s, r, n) { return eco.trade(s, r, n); },
