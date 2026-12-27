@@ -82,6 +82,8 @@ import { world } from './dunes.js';
 import { weatherFx, particleMode } from './fxprefs.js';
 import { createVFX } from './render-vfx.js';
 import { createFire } from './render-fire.js';
+import { pails, heaveAt } from './render-pail.js';
+import { toolMesh } from './forge.js';
 
 const SKY = 0xeed9b4; // the haze colour too: a pale, warm dust the distance fades into
 const RES_COLOR = { wood: 0x8a5a2b, stone: 0xb8b0a2, wheat: 0xe0b83a, flour: 0xf1ead8, bread: 0xc98a4a, dates: 0x8a2f2a, gold: 0xe6b422, bows: 0x5e3b1a, spears: 0x70747c, crossbows: 0x5e3b1a, leather: 0xa8713f, armour: 0x8a5229 };
@@ -598,13 +600,14 @@ export function createRenderer(canvas,forceWebGL=false) {
   const postsOf = b => b.ark ? arkPosts : raised(b)?.posts;
   // second-wave building models: syncBuildings swaps each gray box for its model on the next frame (rec.real)
   const machines=enginePool(scene,Inst);
+  const pail=pails(scene,Inst); // in the hands of those who fight a fire
   const yards=engineYards(scene,{model:getUnitModel,want:wantUnit,side:MI});
   const setupUnits = () => { // Tripo characters: one instanced mesh per pose frame and owner, for every kind that has arrived
     for (const kind of [...Object.keys(UNITS), ...LIVING]) {
       const um = getUnitModel(kind); if (!um || uModel[kind]) continue;
       if(um.gear){uModel[kind]={gear:um.gear,n:[]};continue;}
-      const fr = { sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, howdah: um.howdah || null, gaits: um.gaits || null, muzzle: um.muzzle || null, bulk: um.bulk, between: um.between || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], armour(um.mat[o]), 64, { cast: true, receive: true }));
-      uModel[kind] = fr;
+      const fr = { palms: um.palms, height: um.height, sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, howdah: um.howdah || null, gaits: um.gaits || null, muzzle: um.muzzle || null, bulk: um.bulk, between: um.between || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], armour(um.mat[o]), 64, { cast: true, receive: true }));
+      uModel[kind] = fr; if (kind === 'peasant') pail.fit(toolMesh('bucket'), um.mat[0]);
       const rm = um.mount && getUnitModel(kind + '@rider'); // mounted kinds: the soldier riding it, drawn on the saddle
       if (rm) { const rr = { attack: rm.attack, n: Object.keys(rm.frames) }; for (const f in rm.frames) rr[f] = [0, 1].map((o) => new Inst(scene, rm.frames[f], rm.mat[o], 64, { cast: true })); fr.mount = um.mount; uModel[kind + '@rider'] = rr; fr.rider = rr; }
     }
@@ -1551,7 +1554,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     vegetation.begin(cam,animationTime,lowQ||profile==='Low');
     for (const k in uInst) { uInst[k][0].begin(); uInst[k][1].begin(); }
     earshot.begin(); drumsOn.length = 0; for (const id of selUnits) { const d = state.units.get(id); if (d?.drumming) drumsOn.push(d); }
-    eachUnitInst(_uBegin); poses.begin(); ranks.begin();wagons.begin();regalia.begin();
+    eachUnitInst(_uBegin); poses.begin(); pail.begin(); ranks.begin();wagons.begin();regalia.begin();
     carry.begin(); for (const k in carryP) carryP[k].begin(); rings.begin(); bars.begin(); discs.begin(); shadowBlobs.begin(); frameNo++;
     life.begin(state,animationTime,clock,camera,bRecs,atmosphere.hour.day,lowQ,lodScale);
     // the garrison of an upper keep: each man at a post along the wall-walk (in order of joining: the front walls first),
@@ -1660,7 +1663,9 @@ export function createRenderer(canvas,forceWebGL=false) {
           if (def.drum) samplePose(key, um.work, (state.time + fraction) / (DRUM.beat * 4) * um.work.length); // in time with every other drum, and with its sound
           const set = def.drum ? null : js ? !declined('anims', u.kind + '.' + js[0]) && ((js[2] && um.sets[js[0] + '@' + js[2]]) || um.sets[js[0]]) : um.work;
           if (set) samplePose(key, set, (clock / (js ? js[1] : 1.2) + r.phase * .13) * set.length);
-        } else if (um.mount && an === 'idle') {
+        } else if (an === 'fill' && um.sets.dip) samplePose(key, um.sets.dip, .5 + .5 * Math.sin((u.t + fraction) * 7.5) + .5, false); // hauls the bucket up, hand over hand
+        else if (an === 'throw' && um.sets.heave) samplePose(key, um.sets.heave, heaveAt(u.t + fraction), false);
+        else if (um.mount && an === 'idle') {
           const rest = um.sets.rest || um.attack;
           samplePose(key, rest, (clock / 4 + r.phase * .13) * rest.length);
         } else if (an === 'idle' && u.cohesion && (def.shield && u.form === 'shield' || def.brace && u.form === 'pike')) {
@@ -1685,6 +1690,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         if (def.mounted && !def.big) roll -= Math.max(-.11, Math.min(.11, (r.turn || 0) * .02 * Math.min(1, (r.v || 0) / 2))); // lean into the bend
         drawKey(um, key, own, px, py, pz, poseDir, US, motion.twist + life1.twist, 0, motion.lean+pitch, roll, def.big || def.siege ? 0 : rank, life1.sway + motion.sway / US,u.regiment,plant,u.carrying&&!cart?loadPoint:null);
         r.regiment=u.regiment;
+        if (u.pail && u.st === 'douse' && u.step !== 'fill') pail.put(um.palms, key, px, py, pz, poseDir, US, um.height, u.pail === 2, an === 'throw' ? heaveAt(u.t + fraction) : -1);
         if (def.siege) drawCrew(u, r, px, py, pz, own, an,near && graded);
         r.f = f; r.poseDir=poseDir;
         if (um.rider) { // the rider sits on the saddle and shoots / swings from it
@@ -1764,7 +1770,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     // idle people gather around the campfire (Stronghold style): drawn from the idle pool, facing the fire
     const cf = state.campfire;
-    if (cf) life.circle(cf, Math.floor(state.pop.idle || 0), US, groundMark);
+    if (cf) life.circle(cf, Math.max(0, Math.floor((state.pop.idle || 0) - (state.eco?.homing?.size || 0))), US, groundMark);
     { // a mounted trebuchet's two engineers stand on the tower top either side of it, working it after each throw
       const em = uModel.engineer;
       if (em) for (const b of state.buildings.values()) {
@@ -1784,7 +1790,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     fireUpdate(cf); life.end();
     for (const k in uInst) { uInst[k][0].end(); uInst[k][1].end(); }
-    eachUnitInst(_uEnd); poses.end(); ranks.end();wagons.end();regalia.end();
+    eachUnitInst(_uEnd); poses.end(); pail.end(); ranks.end();wagons.end();regalia.end();
     carry.end(); for (const k in carryP) carryP[k].end(); rings.end(); bars.end(); discs.end(); shadowBlobs.end();
     vegetation.end();
   }

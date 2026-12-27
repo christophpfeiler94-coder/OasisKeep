@@ -1201,6 +1201,18 @@ function makeRiders() {
   }
 }
 
+// Where his palms are in every frame, in the finished figure's own measures: x ahead, y up, z to his right (render-pail.js).
+function palmsOf(raw, hands, ctr, floor, k) {
+  const out = {}, H = (raw.idle.boundingBox || (raw.idle.computeBoundingBox(), raw.idle.boundingBox)).max.y - floor;
+  const place = (ahead, up, left) => [(ahead * H - ctr.x) * k, up * H * k, (-left * H - ctr.z) * k];
+  for (const f in raw) {
+    const bent = raw[f].userData.hands, h = hands[f]; if (!bent && !h) continue;
+    out[f] = {};
+    ['R', 'L'].forEach((s, i) => { const at = (j) => h[s][j] + (h[s][j + 3] - h[s][j]) * .85; out[f][s] = bent ? place(...bent[i]) : place(at(2), at(1), at(0)); });
+  }
+  return out;
+}
+
 function prepareUnit(kind, gltf) {
   const spec = UNIT_SPECS[kind], raw = {}, rigParts = {}; let mat = null, nv = 1;
   if (spec.mount) return prepareMount(kind, gltf);
@@ -1230,6 +1242,7 @@ function prepareUnit(kind, gltf) {
   const ctr = bb.getCenter(new THREE.Vector3()), k = spec.authored ? spec.height : spec.length ? spec.length / (bb.max.x - bb.min.x) : spec.height / (bb.max.y - bb.min.y);
   if (spec.authored) { ctr.set(0, 0, 0); bb.min.y = 0; }
   idle.userData.crownWidth = spec.crownWidth || (spec.authored ? .1 : 0); // sockets.js: the spear tip beside him, or on his back, is not his helmet
+  const palms = kind === 'peasant' && bodyBox ? palmsOf(raw, HANDS.peasant, ctr, bb.min.y, k) : null;
   const frames = {}, done = new Set();
   for (const f in raw) {
     const g = raw[f]; if (done.has(g)) continue; done.add(g);
@@ -1250,7 +1263,7 @@ function prepareUnit(kind, gltf) {
   const sets = {};
   for (const n of Object.keys(frames)) { const m = /^([a-z@]+)\d+$/.exec(n); if (m && !sets[m[1]]) sets[m[1]] = group(m[1]); } // job sets, and job@tool sets with the tool in hand
   const fallbackWork = work.length ? work : sets.craft || (attack.length ? attack : ['idle']);
-  units[kind] = { sync: spec.rig ? spec.rig.sync : null, nv, frames, mat: [base, enemy], height: spec.height, walk: walk.length ? walk : ['idle'], attack: attack.length ? attack : ['idle'], work: fallbackWork, sets };
+  units[kind] = { palms, sync: spec.rig ? spec.rig.sync : null, nv, frames, mat: [base, enemy], height: spec.height, walk: walk.length ? walk : ['idle'], attack: attack.length ? attack : ['idle'], work: fallbackWork, sets };
 }
 
 // base64 -> bytes: the browser's own decoder (Uint8Array.fromBase64: Chrome 140+, Firefox 133+, Safari 18.2+) is ~6x faster

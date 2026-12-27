@@ -38,6 +38,7 @@ export const EFFECTS={
   dock(c,e){c.fx.dust(e.x,1.1,e.y,7,.9,.6,MORTAR);},
   ignite(c,e){const b=c.building(e.id);c.fx.ignite(e.x,b?.type==='pitch'?.05:(b?c.top(b):1)*.55,e.y,b?Math.min(2.4,b.w):1);},
   doused(c,e){const b=c.at(e.x,e.y);c.fx.doused(e.x,e.y,b?.w||2,b?.h||2,b?c.top(b):1);},
+  splash(c,e){const b=c.building(e.id),w=b?.w||1,h=b?.h||1,to=(b?Math.min(1.1,c.top(b)*.55):.5)+c.ground(e.x,e.y);c.fx.bucketful(e.x,c.ground(e.x,e.y)+.55,e.y,Math.cos(e.dir),Math.sin(e.dir),.55+.12*Math.max(w,h),to);},
   oil(c,e){const [x,y]=e.from||[e.x,e.y];c.fx.pour(x+(e.x-x)*.35,Math.max(.9,c.height(x,y))+.35,y+(e.y-y)*.35,e.x,e.y,c.ground(e.x,e.y));},
   hit(c,e){
     const t=e.target&&c.unit(e.target);

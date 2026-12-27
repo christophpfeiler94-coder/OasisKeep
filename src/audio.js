@@ -21,7 +21,7 @@ export const CHANNELS = {
   soldiers: ['Soldiers\' replies', '“Ready!” when you select or order them', 'voice', 's-sel-ready'],
   lord: ['Lords\' video scenes', 'Off: no scenes, the advisor speaks instead', 'voice', null],
 };
-const CH = { chop: 'work', pick: 'work', anvil: 'work', saw: 'work', scythe: 'work', goat: 'work', drop: 'work', place: 'build', tear: 'build', fire: 'nature', whoosh: 'nature', hiss: 'nature', swarm: 'nature', rain: 'nature', coin: 'notice', horn: 'notice', letter: 'notice', chime: 'notice', click: 'click' }; // everything else: battle
+const CH = { chop: 'work', pick: 'work', anvil: 'work', saw: 'work', scythe: 'work', goat: 'work', drop: 'work', place: 'build', tear: 'build', fire: 'nature', whoosh: 'nature', hiss: 'nature', splash: 'nature', swarm: 'nature', rain: 'nature', coin: 'notice', horn: 'notice', letter: 'notice', chime: 'notice', click: 'click' }; // everything else: battle
 Object.assign(CH,{step:'steps',hoof:'steps',bird:'landscape',cricket:'landscape'});
 if(!MIXES.includes(prefs.spatial))prefs.spatial=MIXES[0];
 for (const k of ['mix', 'off']) if (!prefs[k] || typeof prefs[k] !== 'object') prefs[k] = {};
@@ -196,6 +196,7 @@ export function createAudio() {
       case 'heal': at('heal', e.at[0], e.at[1], 0.4); break;
       case 'ignite': at('whoosh', e.x, e.y, 1); break;
       case 'doused': at('hiss', e.x, e.y, 0.8); break;
+      case 'splash': at('splash', e.x, e.y, 0.6); break;
       case 'repair': at('place', e.x, e.y, 0.8); break;
       case 'dock': at('impact', e.x, e.y, 0.8); break;
       case 'pack': { const u = state.units.get(e.id); if (u) at('saw', u.x, u.y, 0.7); break; }

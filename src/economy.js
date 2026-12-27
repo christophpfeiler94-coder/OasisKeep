@@ -8,7 +8,8 @@ import { updateWater, waterFor, housing, pavedBetween, wagonBay, heapPlace } fro
 // on peasant units (job, st, t, load, ...).
 import { atan2, cos, hypot, sin } from './dmath.js';
 import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, MONTH_SECONDS, PRICES, BAZAAR_TRADE, MONUMENTS, FOODS, STORES, WEAPONS, RESEARCH, RESEARCH_FOOD, RESEARCH_TOOLS } from './defs.js';
-import { FEAR, DESERT, storming } from './realm.js';
+import { FEAR, DESERT, FIRE, storming } from './realm.js';
+import { muster, stepBucket, standDown } from './bucket-chain.js';
 import { updateIrrigation, greenDesert, IRR } from './irrigation.js';
 const AIOF = (state) => (state.ais && state.ais[OWN]) || null; // the AI lord whose worker is being stepped
 import { duneSpeed } from './dunes.js';
@@ -219,18 +220,19 @@ function advise(state, key, text, kind = 'warn', cooldown = 45) {
   if (a[key] !== undefined && state.time - a[key] < cooldown) return;
   a[key] = state.time; pushMsg(state, text, kind); emit(state, { type: 'advise', key });
 }
-function setSt(u, st) { u.st = st; u.t = 0; u.path = null; u.pathI = 0; u.arrived = false; u.tgt = 0; }
-function face(u, b) { const dx = b.x + b.w / 2 - u.x, dy = b.y + b.h / 2 - u.y; if (dx || dy) u.dir = atan2(dy, dx); }
+export function setSt(u, st) { u.st = st; u.t = 0; u.path = null; u.pathI = 0; u.arrived = false; u.tgt = 0; }
+export function face(u, b) { const dx = b.x + b.w / 2 - u.x, dy = b.y + b.h / 2 - u.y; if (dx || dy) u.dir = atan2(dy, dx); }
 
 // Walk towards a goal. Returns 1 = there, 0 = on the way, -1 = no route (unit now waits a few seconds).
-function travel(state, u, dt, tx, ty, opts) {
+export function travel(state, u, dt, tx, ty, opts) {
   if (u.arrived) return 1;
   if (u.path) {
     const p = u.path[u.pathI];
     if (p && !tileCost(state, Math.floor(p[0]), Math.floor(p[1]), OWN)) { u.path = null; u.anim = 'idle'; return 0; } // route got blocked: re-path next tick
     const tile = state.map.occ[(u.y | 0) * MAP_W + (u.x | 0)];
     const paving = tile && state.buildings.get(tile);
-    const pace = paving?.type === 'road' && paving.road && paving.owner === OWN ? SPEED * roadPace(state, OWN) : u.cart ? SPEED * WAGON.sand : SPEED;
+    const haste = u.st === 'douse' ? u.pail === 2 ? FIRE.loaded : FIRE.run : 1; // running with buckets (bucket-chain.js)
+    const pace = haste * (paving?.type === 'road' && paving.road && paving.owner === OWN ? SPEED * roadPace(state, OWN) : u.cart ? SPEED * WAGON.sand : SPEED);
     if (u.camel) { // no road quickens a camel, and no sand slows it
       if (moveAlong(u, dt, SPEED * CAMELS.pace * (p && state.map.dune ? duneSpeed(state.map, u.x, u.y, p[0] - u.x, p[1] - u.y, 2) : 1))) { u.arrived = true; return 1; }
       return 0;
@@ -304,7 +306,7 @@ function goWork(state, u, dt, b) {
   return true;
 }
 // back out through the spot he came in by; true once outside
-function leave(u, dt) {
+export function leave(u, dt) {
   if (!u.inside && !u.entering) return true;
   const d = u.door || [u.x, u.y];
   if (hypot(d[0] - u.x, d[1] - u.y) < 0.3) u.floorH = 0;
@@ -750,13 +752,13 @@ function stepProcessor(state, u, b, dt) {
 
 // Workers run for the campfire when raiders come close, and go back once their workplace is clear.
 const FLEE_NEAR = 4.5, SAFE_DIST = 8;
-function enemyNear(state, x, y, r) {
+export function enemyNear(state, x, y, r) {
   for (const e of state.units.values()) if (e.owner !== OWN && state.team[e.owner] !== state.team[OWN] && e.kind !== 'peasant' && Math.abs(e.x - x) < r && Math.abs(e.y - y) < r && hypot(e.x - x, e.y - y) < r) return true;
   return false;
 }
 // no raiders around the campfire: people gather there and set out to work from it (checked twice a second)
 const CAMP_R = 9;
-function campSafe(state) {
+export function campSafe(state) {
   const e = state.eco, cf = state.campfire; if (!cf) return true;
   if (e.campT === undefined || state.time - e.campT >= 0.5 || state.time < e.campT) { const own = OWN; OWN = PLAYER; e.campT = state.time; e.campOk = !enemyNear(state, cf.x + 0.5, cf.y + 0.5, CAMP_R); OWN = own; }
   return e.campOk;
@@ -767,6 +769,7 @@ function fleeCheck(state, u, b, dt) {
     u.dangerT = 0.5;
     if (!u.fleeing) {
       if (enemyNear(state, u.x, u.y, FLEE_NEAR)) {
+        if (u.st === 'douse') standDown(u);
         u.fleeing = true; setSt(u, 'flee'); if (u.cart) { u.cart = 0; u.carrying = null; u.load = 0; } // he lets go of the wagon
         u.wait = 0; u.inside = 0; u.entering = false; u.floorH = 0;
         advise(state, 'flee', 'Raiders are attacking your workers! They ran to the campfire — send soldiers to clear the area.', 'warn', 30);
@@ -799,7 +802,7 @@ function stepWalker(state, u, dt) { // 'home' (laid-off worker walking back) or 
 }
 
 // ---------------------------------------------------------------- hiring / bookkeeping
-function spawnPoint(state, b) {
+export function spawnPoint(state, b) {
   const cf = state.campfire;
   if (cf) { // workers set out from the campfire, from a spot on the ring around it
     const a = rand(state) * Math.PI * 2;
@@ -817,7 +820,7 @@ function spawnPoint(state, b) {
   return best || [k.x + k.w / 2, k.y + k.h / 2];
 }
 // the walkable tile at the keep's front, nearest the campfire: where people come out of the castle
-function keepDoor(state) {
+export function keepDoor(state) {
   const k = keepOf(state); if (!k) return null;
   const cf = OWN === PLAYER ? state.campfire : null, tx = cf ? cf.x + 0.5 : k.x + k.w / 2, ty = cf ? cf.y + 0.5 : k.y + k.h + 2;
   let best = null, bd = 1e9;
@@ -1091,9 +1094,9 @@ export function stepEconomy(state, dt) {
     state.irrT = 1; updateIrrigation(state); updateWater(state, state.flowTime); updateWagons(state); updateHeaps(state);
     state.flowTime = 0; regrowPalms(state);
   }
-  for (const o of H) asHuman(state, o, () => { if (!(state.pop.idle >= 0)) state.pop.idle = 0; OWN = PLAYER; staffing(state); });
+  for (const o of H) asHuman(state, o, () => { if (!(state.pop.idle >= 0)) state.pop.idle = 0; OWN = PLAYER; staffing(state); muster(state, OWN); });
   if (state.ais) for (const ai of state.ais) if (ai) {
-    OWN = ai.owner; aiStaffing(state, dt);
+    OWN = ai.owner; aiStaffing(state, dt); muster(state, OWN);
     if ((ai.censusAt || 0) <= state.time) { ai.homes = settleHomes(state, ai.owner, rivalProvisions(state, ai)); census(state, ai.owner); ai.censusAt = state.time + MONTH_SECONDS; }
   }
 
@@ -1116,6 +1119,10 @@ function stepPeasant(state, u, dt, arriving) {
     if (u.st === 'home' || u.st === 'arrive') { stepWalker(state, u, dt); return; }
     const b = u.job ? state.buildings.get(u.job) : null;
     if (b && b.worker === u.id && fleeCheck(state, u, b, dt)) return;
+    if (u.st === 'douse') {
+      if (u.job && b?.worker !== u.id) { u.job = 0; delete u.duty; if (OWN === PLAYER) { state.pop.idle++; state.eco.homing.add(u.id); } } // his workplace is lost: he fights on as one of the idle
+      stepBucket(state, OWN, u, dt); return;
+    }
     if (!b || b.worker !== u.id) { layOff(state, u); return; }
     if (GATHER.has(b.type)) stepGatherer(state, u, b, dt); else if (b.type === 'chaikhana') stepChaikhana(state, u, b, dt); else if (b.type === 'camelyard') stepTrainer(state, u, b, dt); else stepProcessor(state, u, b, dt);
 }

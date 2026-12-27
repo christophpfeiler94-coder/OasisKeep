@@ -9,33 +9,43 @@ import { PLAYER, BUILDINGS, UNITS, PRICES, WEAPONS, MONTH_SECONDS, MAP_W, MAP_H,
 import { rand, emit, pushMsg, foe, ally, foesOf, damageBuilding, damageUnit, removeBuilding, rlvl, idx, inBounds, storeCap, storeUsed, humansOf, asHuman } from './core.js';
 import { lordName, traitOf } from './enemy-ai.js';
 
-const gap = (a, b) => Math.max(Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w), Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h), 0);
+export const gap = (a, b) => Math.max(Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w), Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h), 0);
 const rectD = (x, y, b) => hypot(Math.max(b.x - x, 0, x - (b.x + b.w)), Math.max(b.y - y, 0, y - (b.y + b.h)));
 
 // ---------- fire ----------
 // Soldiers who attack a wooden building set it alight sooner or later, and so do siege stones once Naphtha is researched.
 // A fire burns FIRE.life seconds, eats FIRE.dps of the building's health a second and can leap to a neighbour. Wells
-// nearby put it out: each one counts (up to three).
+// nearby put it out: each one counts (up to three). Since state.roster 12 a well does nothing by itself: people run to it for
+// buckets (bucket-chain.js), and water in the pipes does not put a fire out either.
 export const FLAMMABLE = new Set(['hovel', 'woodcutter', 'granary', 'datefarm', 'wheatfarm', 'teafarm', 'goatfarm', 'camelyard', 'fishinghut', 'mill', 'bakery', 'stockpile', 'market', 'chaikhana', 'fletcher', 'tannery', 'spearmaker', 'blacksmith', 'armoury', 'barracks', 'mercpost', 'stables', 'siegeworks', 'palisade']);
-export const FIRE = { life: 40, dps: 0.027, spread: 0.022, gap: 1, wellR: 10, well: 2.5, torch: 0.05, wet: 25 };
+export const FIRE = { life: 40, dps: 0.027, spread: 0.022, gap: 1, wellR: 10, well: 2.5, torch: 0.05, wet: 25,
+  // the bucket chain: seconds of burning one bucket takes away, people at a fire, seconds to fill a bucket and to swing it, how much
+  // faster than at work they run with an empty and a full one; tiles from the fire to a well, to a worker who is called and to the
+  // campfire; how near enemy soldiers keep them away
+  bucket: 4, crew: 5, fill: 1.2, swing: 0.4, run: 1.6, loaded: 1.35, reach: 24, call: 18, far: 45, danger: 4.5 };
+export const bucketed = (state) => state.roster >= 12 || !!state.buckets;
+export function openBuckets(state) { if (!bucketed(state)) state.buckets = true; } // a save from before the bucket chain, opened again (save.js)
 export function ignite(state, b, by = -1) {
   if (!b || !FLAMMABLE.has(b.type) || b.fire || (b.wetT || 0) > state.time) return false;
   b.fire = { left: FIRE.life }; state.burning = (state.burning || 0) + 1;
   emit(state, { type: 'ignite', id: b.id, x: b.x + b.w / 2, y: b.y + b.h / 2, owner: b.owner });
   if (b.owner === PLAYER && state.time - (state.fireMsg ?? -99) > 25) {
     state.fireMsg = state.time;
-    pushMsg(state, `Fire! Your ${BUILDINGS[b.type].label.toLowerCase()} is burning.${wellsNear(state, b) ? ' The people run to the well.' : ' There is no well close enough to fight it.'}`, 'bad');
+    pushMsg(state, `Fire! Your ${BUILDINGS[b.type].label.toLowerCase()} is burning.${fought(state, b) ? ' The people run to the well.' : ' There is no well close enough to fight it.'}`, 'bad');
   }
   return true;
 }
 function wellsNear(state, b) { let n = b.pressure >= 60 ? 1 : 0; for (const w of state.buildings.values()) if (w.type === 'well' && w.owner === b.owner && gap(w, b) <= FIRE.wellR) n++; return Math.min(3, n); }
+const fought = (state, b) => { if (!bucketed(state)) return wellsNear(state, b) > 0; for (const w of state.buildings.values()) if (w.type === 'well' && w.owner === b.owner && gap(w, b) <= FIRE.reach) return true; return false; };
+function putOut(state, b) { b.fire = null; b.wetT = state.time + FIRE.wet; emit(state, { type: 'doused', x: b.x + b.w / 2, y: b.y + b.h / 2 }); }
+export function quench(state, b) { if (b.fire && (b.fire.left -= FIRE.bucket) <= 0) putOut(state, b); } // a bucket of water
 function stepFires(state, dt) {
   if (!state.burning) return;
   let n = 0;
   for (const b of [...state.buildings.values()]) {
     if (!b.fire) continue;
-    b.fire.left -= dt * (1 + wellsNear(state, b) * FIRE.well);
-    if (b.fire.left <= 0) { b.fire = null; b.wetT = state.time + FIRE.wet; emit(state, { type: 'doused', x: b.x + b.w / 2, y: b.y + b.h / 2 }); continue; }
+    b.fire.left -= dt * (bucketed(state) ? 1 : 1 + wellsNear(state, b) * FIRE.well);
+    if (b.fire.left <= 0) { putOut(state, b); continue; }
     if (rand(state) < FIRE.spread * dt * 4) { // a spark flies to one of the neighbours
       const near = []; for (const o of state.buildings.values()) if (o !== b && !o.fire && FLAMMABLE.has(o.type) && gap(o, b) <= FIRE.gap) near.push(o);
       if (near.length) ignite(state, near[Math.floor(rand(state) * near.length)]);
