@@ -287,6 +287,9 @@ const UNIT_SPECS = {
   // the poultry of the yards (poultry.js, tools/living/chickens.py); the second coat is a dark hen
   hen: { file: 'hen', height: 1, authored: true, coat: [.46, .40, .38] },
   rooster: { file: 'rooster', height: 1, authored: true, coat: [1, 1, 1] },
+  // the birds in the air (birds.js, tools/living/birds.py); the second coat is one of the dark doves every flock has
+  dove: { file: 'dove', height: 1, authored: true, coat: [.56, .53, .52] },
+  eagle: { file: 'eagle', height: 1, authored: true, coat: [1, 1, 1] },
   // the camels: free ones on the open land and the pack camels of the camel yard (render-camels.js, tools/living/camels.py)
   dromedary: { file: 'dromedary', height: 1, authored: true, coat: [.62, .52, .45] },
   packcamel: { file: 'packcamel', height: 1, authored: true, coat: [.8, .74, .7] },
@@ -1322,8 +1325,8 @@ export function modelStats(){
 let secondWave=Promise.resolve();
 // Units few battles see are not part of the start-up download. The renderer asks for them when a keep becomes the Ark Citadel,
 // (a barracks for the drummer), or when it first meets one on the map: kind -> the unit drawn if the file fails
-const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish', crossbowman: 'archer', prospector: 'engineer', nanny: null, billy: null, boy: null, girl: null, dromedary: null, packcamel: null, hen: null, rooster: null };
-export const LIVING = ['nanny', 'billy', 'boy', 'girl', 'dromedary', 'packcamel', 'hen', 'rooster'];
+const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish', crossbowman: 'archer', prospector: 'engineer', nanny: null, billy: null, boy: null, girl: null, dromedary: null, packcamel: null, hen: null, rooster: null, dove: null, eagle: null };
+export const LIVING = ['nanny', 'billy', 'boy', 'girl', 'dromedary', 'packcamel', 'hen', 'rooster', 'dove', 'eagle'];
 const lateJobs = new Map(); let loadLate = null;
 export function wantUnit(kind) {
   if (!loadLate || units[kind] || !Object.hasOwn(LATE_UNITS, kind)) return lateJobs.get(kind);

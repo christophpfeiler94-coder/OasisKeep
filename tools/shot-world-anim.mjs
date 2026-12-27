@@ -32,6 +32,7 @@ export function buildTown(s, { placeBuilding, TERRAIN, MAP_W }) {
 
 // name: [building key or [x, z], distance, yaw, pitch, seconds per frame, options]
 // options: work = wait until its worker is at work; up = look-at height offset; run(s, town, tools) prepares the scene;
+// fly = keep the first bird of that kind in view, at the distance given;
 // tick(s, town, i) runs before every frame; follow(s, town) returns the point to look at.
 const near = 3.1;
 export const SUBJECTS = {
@@ -43,7 +44,8 @@ export const SUBJECTS = {
   sawyers: ['woodcutter', 2.8, .3, .45, .2, {}], well: ['datefarm', 3.4, .3, .5, .7, {}], home: ['hovel', 3.2, .3, .7, 2.5, {}],
   granary: [[49, 86], near, .3, .45, .35, {}], carrying: ['bakery', 2.4, .5, .5, .08, { carry: 1, worker: 1 }],
   campfire: [[43.5, 87.5], 4, .3, .6, .3, {}], street: [[56, 91], 7, .3, .6, .1, {}],
-  play: [[63, 90.5], 3.4, .3, .6, .14, { play: 1 }], hens: [[49.6, 88.3], 2.2, .3, .7, .1, { hens: 1 }], birds: [[48, 86], 8, .3, .25, .08, {}],
+  play: [[63, 90.5], 3.4, .3, .6, .14, { play: 1 }], hens: [[49.6, 88.3], 2.2, .3, .7, .1, { hens: 1 }], birds: [[48, 86], 3.4, .3, .5, .1, { fly: 'dove' }], dove: [[48, 86], 1.3, .3, .5, .05, { fly: 'dove' }],
+  eagles: [[43.5, 83.5], 8, .3, .7, .5, { fly: 'eagle' }], eagle: [[43.5, 83.5], 2.6, .3, .6, .05, { fly: 'eagle' }],
   keepflag: [[43.5, 83.5], 5, .3, .35, .12, { up: 2.6 }], gate: [[64.5, 84.5], 6, .3, .5, .3, {}],
   build: ['barracks', 5, .3, .6, .55, { raise: 'barracks' }], buildmill: ['mill', near, .3, .6, .45, { raise: 'mill' }], buildfar: ['barracks', 12, .3, .8, .55, { raise: 'barracks' }],
   works: [[76, 96], 11, .3, .6, 0, { monument: 'ulughbeg' }], burn: ['fletcher', 4, .3, .5, .35, { fire: 1 }], damaged: ['bakery', 4, .3, .5, .35, { hurt: .2 }],
@@ -91,13 +93,15 @@ async function main() {
         let fell = o.fell === 'tower' ? core.placeBuilding(s, 'tower', 72, 85, 0, { free: true }) : o.fell && b;
         if (fell) fell.raisedAt = 0;
         if (o.raise) { b.raisedAt = 0; draw(.05); b.raisedAt = s.time - .3; for (const r of R._dbg.bRecs?.values?.() || []) if (r.b === b) r.complete = false; }
-        const aim = () => { let x, z; if (o.worker && u()) { x = u().x; z = u().y; } else if (b) { x = b.x + b.w / 2; z = b.y + b.h / 2; } else [x, z] = key;
+        const aim = () => { let x, z;
+          if (o.fly) { const p = R._dbg.life.lead[o.fly]; return Object.assign(R.cam, { x: p.x - p.y / Math.tan(pitch) * Math.sin(yaw), y: p.z - p.y / Math.tan(pitch) * Math.cos(yaw), dist: dist + p.y / Math.sin(pitch), yaw, pitch }); } if (o.worker && u()) { x = u().x; z = u().y; } else if (b) { x = b.x + b.w / 2; z = b.y + b.h / 2; } else [x, z] = key;
           const k = (o.up || .45) / Math.max(.3, Math.tan(pitch)); Object.assign(R.cam, { x: x - k * Math.sin(yaw), y: z - k * Math.cos(yaw), dist, yaw, pitch }); };
         if (o.stations) frames = o.stations.length * 2;
         // the scene pass renders once per animation frame of the browser: give it one before every picture
         const beat = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
         const cols = 4, rows = Math.ceil(frames / cols), sheet = document.createElement('canvas'); sheet.width = cols * w; sheet.height = rows * h; const g = sheet.getContext('2d');
-        aim(); for (let i = 0; i < 4; i++) { draw(.05); await new Promise(r => setTimeout(r, i ? 60 : 350)); } // models, LODs, shaders settle
+        if (o.fly) { for (let i = 0; i < 100 && !assets.getUnitModel(o.fly); i++) { assets.wantUnit(o.fly); await new Promise(r => setTimeout(r, 200)); } draw(.05); }
+        aim(); for (let i = 0; i < 4; i++) { if (o.fly) aim(); draw(.05); await new Promise(r => setTimeout(r, i ? 60 : 350)); } // models, LODs, shaders settle
         if (o.raise) b.raisedAt = s.time - .3;
         for (let i = 0; i < frames; i++) {
           if (o.stations) { // each workplace twice: from above, then from the front

@@ -33,7 +33,7 @@ function readFrames(glb){
   return out;
 }
 const frames={},size={};
-for(const kind of ['nanny','billy','boy','girl','hen','rooster']){
+for(const kind of ['nanny','billy','boy','girl','hen','rooster','dove','eagle']){
   const url=new URL('../assets/models/'+kind+'.js',import.meta.url);
   size[kind]=(await stat(url)).size;
   frames[kind]=readFrames(Buffer.from((await import(url)).default,'base64'));
@@ -44,6 +44,7 @@ test('goats, poultry and children are light enough to stream and carry every pos
   const need={nanny:['idle','look0','look1','look2','lower0','lower4','graze0','graze1','sip0','sip3'],boy:['idle','walk7','run7','kick7']};
   need.billy=need.nanny;need.girl=need.boy;
   need.hen=['idle','look0','look1','look2','walk7','stoop0','stoop2','peck0','peck1'];need.rooster=[...need.hen,'crow0','crow1'];
+  need.dove=need.eagle=['idle','glide0','glide1',...Array.from({length:8},(_,i)=>'flap'+i)];
   for(const kind in frames){
     assert.ok(size[kind]<2.4e6,kind+' '+size[kind]);
     const all=Object.values(frames[kind]),n=all[0].v.length;
@@ -115,4 +116,19 @@ test('hen and rooster peck the ground on flat feet, never jump between poses, an
       last=now;
     }
   });
+});
+
+test('the birds in the air beat both wings alike, hold the body still and keep their feathers whole',()=>{
+  for(const [kind,span] of [['dove',.5],['eagle',1.25]]){
+    const set=frames[kind],rest=set.glide0.v,wide=f=>Math.max(...f.v.map(p=>p[0]))-Math.min(...f.v.map(p=>p[0]));
+    const tip=(f,g)=>{const far=f.v.filter((_,i)=>g*rest[i][0]>span*.42);return far.reduce((a,p)=>a+p[1],0)/far.length;};
+    assert.ok(wide(set.glide0)>span*.85&&wide(set.glide0)<=span*1.02,kind+' '+wide(set.glide0));
+    const heights=[];
+    for(let i=0;i<8;i++){
+      const f=set['flap'+i],l=tip(f,1),r=tip(f,-1);heights.push(l);
+      assert.ok(Math.abs(l-r)<span*.05,`${kind} flap${i}: ${l} ${r}`);
+      f.v.forEach((p,j)=>{if(Math.abs(rest[j][0])<span*.03)assert.ok(Math.hypot(...p.map((v,k)=>v-rest[j][k]))<span*.09,kind+' body');});
+    }
+    assert.ok(Math.max(...heights)>span*.15&&Math.min(...heights)<-span*.1,heights.join());
+  }
 });
