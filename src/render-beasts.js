@@ -98,11 +98,12 @@ export function burrows({ scene, drawKey, uModel, ground, size, fx, sand }) {
     const at = (clock - r.at) / UP; if (at >= 1 || at < 0) { up.delete(id); return null; }
     const k = ease(.6, 1, at); return { at, dir: r.dir, x: r.x + (x - r.x) * k, z: r.z + (z - r.z) * k };
   }
+  const lies = (id, clock) => { const r = up.get(id); return r ? ease(.62, 1, (clock - r.at) / UP) : 1; }; // how far it has come to lie on the sand, 0 to 1
   // the wavy line its belly presses into the sand (the course of the bends in ramlak.py)
   function furrow(tracks, state, r, x, z, distance) {
     r.drag = (r.drag || 0) + distance; if (r.drag < .13) return; r.drag = 0;
     const f = r.stride * PI * 2, side = .4 * cos(f), a = r.dir + .6 * sin(f); tracks.belly(state, x - sin(r.dir) * side, z + cos(r.dir) * side, a);
   }
   function clear() { for (const q of seen.values()) drop(q); seen.clear(); up.clear(); diving.length = 0; }
-  return { frame, sinking, event, rising, furrow, clear };
+  return { frame, sinking, event, rising, lies, furrow, clear };
 }

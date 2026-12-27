@@ -1308,6 +1308,19 @@ export function createRenderer(canvas,forceWebGL=false) {
     const i = discs.next(); discs.put(i, x, h + 0.006, z, 0, k, 1, k); discs.color(i, c[0], c[1], c[2]);
     followGrade(discs,i,x,h,z,k);
   };
+  // the same for a beast as long as the Ramlak: ovals that lie along it, tilted with the sand under both its ends
+  const WORM = { shade: [10.5, 3.6], team: [14.6, 5.2], picked: [1, 1] };
+  const wormRings = new Inst(scene, (() => { // the ring of a chosen one, as thin at the ends as at the sides
+    const p = [], n = [], K = 64; for (let i = 0; i <= K; i++) { const a = i / K * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); p.push(c * 2.95, 0, s * 1.05, c * 3.05, 0, s * 1.15); if (i < K) n.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(n); return g;
+  })(), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false, fog: false, side: THREE.DoubleSide }), 16, { color: true });
+  function oval(inst, x, h, z, dir, [long, wide], k, c) {
+    const i = inst.next(), e = 1.6, cx = Math.cos(dir), cz = Math.sin(dir), M = inst.M, o = i * 16;
+    inst.put(i, x, h, z, -dir, long * k, 1, wide * k); if (c) inst.color(i, c[0], c[1], c[2]);
+    const up = (duneH(x + cx * e, z + cz * e) - duneH(x - cx * e, z - cz * e)) / (2 * e), side = (duneH(x - cz * .6, z + cx * .6) - duneH(x + cz * .6, z - cx * .6)) / 1.2;
+    for (const q of [o, o + 8]) { const a = M[q] * cx + M[q + 2] * cz, b = M[q + 2] * cx - M[q] * cz; M[q + 1] = a * up + b * side; }
+    return i;
+  }
   let selUnits = new Set(), selBuilding = 0, frameNo = 0, clock = 0;
   // formation drag preview: gold slot rings + a facing arrow
   const prevRings = new Inst(scene, (() => { const g = new THREE.RingGeometry(0.22, 0.32, 16); g.rotateX(-Math.PI / 2); return g; })(),
@@ -1330,7 +1343,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   // the war elephant's howdah: render-assets carries its seats (model units) through every pose frame of the rigged
   // elephant (um.howdah); these fixed ones (along the body, across it; floor height) only serve a model without them
   const HOWDAH_SEATS = [[-0.15, -0.04], [-0.15, 0.08], [-0.25, 0.02]], HOWDAH_Y = 0.905;
-  const MARK = { warelephant: 2.4, sandworm: 4 }; // big beasts still get a ground mark, scaled up // big engines: health bar height, wide ring, no ground disc, easier to click
+  const MARK = { warelephant: 2.4 }; // big beasts still get a ground mark, scaled up // big engines: health bar height, wide ring, no ground disc, easier to click
   // trebuchet beam frames (render-assets TREB): fire 0-3 as the boulder leaves, settle 4-5, rest, then wind back 6-9 and wait cocked
   const trebFrame = (seq, since, cd) => since < 0 ? 'idle' : since < 0.32 ? seq[Math.min(3, Math.floor(since / 0.32 * 4))] : since < 0.9 ? seq[4 + Math.min(1, Math.floor((since - 0.32) / 0.58 * 2))]
     : since < cd * 0.35 ? 'idle' : seq[6 + Math.min(3, Math.floor((since - cd * 0.35) / (cd * 0.45) * 4))];
@@ -1674,7 +1687,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const k in uInst) { uInst[k][0].begin(); uInst[k][1].begin(); }
     earshot.begin(); drumsOn.length = 0; for (const id of selUnits) { const d = state.units.get(id); if (d?.drumming) drumsOn.push(d); }
     eachUnitInst(_uBegin); poses.begin(); pail.begin(); ranks.begin();wagons.begin();regalia.begin();
-    carry.begin(); for (const k in carryP) carryP[k].begin(); rings.begin(); bars.begin(); discs.begin(); shadowBlobs.begin(); frameNo++;
+    carry.begin(); for (const k in carryP) carryP[k].begin(); rings.begin(); wormRings.begin(); bars.begin(); discs.begin(); shadowBlobs.begin(); frameNo++;
     life.begin(state,animationTime,clock,camera,bRecs,atmosphere.hour.day,lowQ,lodScale);
     // the garrison of an upper keep: each man at a post along the wall-walk (in order of joining: the front walls first),
     // facing out over the parapet unless he is shooting
@@ -1868,9 +1881,11 @@ export function createRenderer(canvas,forceWebGL=false) {
           carry.put(i,x,y+.08,z,-r.dir,1,1,1);carry.color(i,c.r,c.g,c.b);
         }
       }
-      if (!BIG[u.kind] || MARK[u.kind]) groundMark(px, r.h, pz, u.inside ? null : discCol(state, u.owner), MARK[u.kind] || 1);
+      const lies = def.worm ? holes.lies(u.id, clock) : 1; // its ovals open as the last of it comes out of the hole
+      if (def.worm) { if (lies > 0) { oval(shadowBlobs, px, r.h + .01, pz, r.dir, WORM.shade, lies); oval(discs, px, r.h + .02, pz, r.dir, WORM.team, lies, discCol(state, u.owner)); } }
+      else if (!BIG[u.kind] || MARK[u.kind]) groundMark(px, r.h, pz, u.inside ? null : discCol(state, u.owner), MARK[u.kind] || 1);
       const sel = selUnits.has(u.id);
-      if (sel) { const i = rings.next(); { const rs = BIG[u.kind] ? 2.6 : 1.25; rings.put(i, px, r.h + 0.04, pz, 0, rs, 1, rs);followGrade(rings,i,px,r.h,pz,rs); } if (u.routUntil) rings.color(i, 1, 0.55, 0.05); else if (u.owner === PLAYER) rings.color(i, 0.45, 1, 0.5); else rings.color(i, 1, 0.4, 0.3); }
+      if (sel && lies > 0) { const i = def.worm ? oval(wormRings, px, r.h + .05, pz, r.dir, WORM.picked, lies) : rings.next(), ring = def.worm ? wormRings : rings; if (!def.worm) { const rs = BIG[u.kind] ? 2.6 : 1.25; rings.put(i, px, r.h + 0.04, pz, 0, rs, 1, rs);followGrade(rings,i,px,r.h,pz,rs); } if (u.routUntil) ring.color(i, 1, 0.55, 0.05); else if (u.owner === PLAYER) ring.color(i, 0.45, 1, 0.5); else ring.color(i, 1, 0.4, 0.3); }
       if (sel && def.drum) earshotOf(u, px, pz);
       if (sel && def.ranged) aimFrom(px, pz, unitRange(state, u, def), SIEGE_SHOT[u.kind]?.min);
       else if (drumsOn.length && !def.siege && drumsOn.some((d) => state.team[d.owner] === state.team[u.owner] && (d.x - u.x) ** 2 + (d.y - u.y) ** 2 <= DRUM.range ** 2)) { const i = rings.next(); rings.put(i, px, r.h + .035, pz, 0, .92, 1, .92); followGrade(rings, i, px, r.h, pz, .92); rings.color(i, 1, .8, .3); }
@@ -1914,7 +1929,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     fireUpdate(cf); life.end();
     for (const k in uInst) { uInst[k][0].end(); uInst[k][1].end(); }
     eachUnitInst(_uEnd); poses.end(); pail.end(); ranks.end();wagons.end();regalia.end();
-    carry.end(); for (const k in carryP) carryP[k].end(); rings.end(); bars.end(); discs.end(); shadowBlobs.end();
+    carry.end(); for (const k in carryP) carryP[k].end(); rings.end(); wormRings.end(); bars.end(); discs.end(); shadowBlobs.end();
     vegetation.end();
   }
 
@@ -2566,7 +2581,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       prevArrow.visible = true; prevArrow.position.set(cx + Math.cos(previewFace) * 0.9, 0.08 + duneH(cx, cy), cy + Math.sin(previewFace) * 0.9); prevArrow.rotation.y = -previewFace - Math.PI / 2;
     } else prevArrow.visible = false;
     prevRings.end();
-    discs.mesh.visible=rings.mesh.visible=bars.mesh.visible=markers.mesh.visible=!eye;
+    discs.mesh.visible=rings.mesh.visible=wormRings.mesh.visible=bars.mesh.visible=markers.mesh.visible=!eye;
     canalWaterTime.value = clock; if (terrain.setTime) terrain.setTime(clock);
     dunes.frame(cam, { weather: weatherFx(), low: !!lowQ || profile === 'Low', wet: state.rainUntil > state.time || state.snowUntil > state.time ? 1 : 0, photo: !!eye });
     storeView(state);
@@ -2683,7 +2698,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       instOf(atmosphere.lamp,atmosphere.glass,atmosphere.halo,walls,arms,palCore,palArm,wallFloor,
         mWalls,storeInst,stored,canalI,bridgeI,fieldSoil,fieldYard,fieldBank,crops,grovePalm,groveDates,cypresses));
     if(group==='people'){
-      const units=instOf(uInst,discs,shadowBlobs,carry,carryP,bars,rings,markers);
+      const units=instOf(uInst,discs,shadowBlobs,carry,carryP,bars,rings,wormRings,markers);
       eachUnitInst(I=>{if(I.n)units.push(I.mesh);});
       for(const I of poses.active)units.push(I.mesh);
       return units.concat(life.meshes,regalia.meshes,ranks.meshes,wagons.meshes,machines.meshes);
