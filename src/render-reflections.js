@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Fn,clamp,vec2,vec3,select,mix,texture,uniform,float } from 'three/tsl';
+import { Fn,If,clamp,vec2,vec3,select,mix,texture,uniform,float } from 'three/tsl';
 import { PROBE_SIDE as size, PROBE_STRIDE as stride, PROBE_STEPS as levels,
   PROBE_MIN,PROBE_MAX } from './probe-layout.js';
 
@@ -53,7 +53,9 @@ export function glossySky(){
     }
     const sun=vec2(v.x.mul(turns.y).sub(v.z.mul(turns.x)),v.z.mul(turns.y).add(v.x.mul(turns.x)));
     const stars=vec2(v.x.mul(turns.w).add(v.z.mul(turns.z)),v.z.mul(turns.w).sub(v.x.mul(turns.z)));
-    const radiance=mix(sample(stars,1),sample(sun,0),mixDay);
+    const radiance=vec3(0).toVar();                                         // by day the stars are not read, by night not the sun
+    If(mixDay.lessThan(1),()=>{radiance.addAssign(sample(stars,1).mul(mixDay.oneMinus()));});
+    If(mixDay.greaterThan(0),()=>{radiance.addAssign(sample(sun,0).mul(mixDay));});
     return radiance.mul(tint).mul(float(1).sub(level.mul(.26)));
   })();
 }

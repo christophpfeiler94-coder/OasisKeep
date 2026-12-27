@@ -449,7 +449,8 @@ export function createMenu(app) {
     app.R.setResolution(RESOLUTIONS[n]);renderOpts();
     $('oNote').textContent={
       auto:'Resolution adapts to frame time, with up to 2.5× supersampling on high-density screens.',
-      native:'Uses the display’s pixel density up to 2×.',
+      smooth:'As sharp as the display while the game runs smoothly. Draws fewer pixels while frames come late, for example when a laptop gets warm.',
+      native:'Always uses the display’s pixel density up to 2×.',
       '1080p':'Limits rendering to the pixel count of a 1920 × 1080 display.',
       '1440p':'Limits rendering to the pixel count of a 2560 × 1440 display.',
       sharp:'Supersamples up to UHD at most 3×. Native resolution takes priority on larger displays.',

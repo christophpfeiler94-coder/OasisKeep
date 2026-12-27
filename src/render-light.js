@@ -10,6 +10,7 @@ import { daylight, lanternPower, paintLights, windForce, breeze, approach, cityP
 import { lightProbe, temperature } from './sky-probe.js';
 import { BUILDING_H } from './render-models.js';
 import { updateAir } from './atmosphere.js';
+import { NearLight } from './near-light.js';
 import { dustAmount, rainAmount, groundWetness } from './building-detail.js';
 import { lightDirection } from './render-water.js';
 import { homeLevel, isHome } from './homes.js';
@@ -122,7 +123,7 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
   halo.mesh.userData.noMirror=true;
   const fall=precipitation(scene,BUILDING_H);
   const lights = [0,1].map(() => {
-    const light=new THREE.PointLight(new THREE.Color(...temperature(2420)),0,2.7,2);
+    const light=new NearLight(new THREE.Color(...temperature(2420)),0,2.7,2);
     scene.add(light); return light;
   });
   let points=[], lastState, nav, hour, previous='', angleOverride = null;

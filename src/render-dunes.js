@@ -80,7 +80,7 @@ function plumeGeometry(sites,wind,clear){
 }
 
 export function createDunes(scene,terrain){
-  const grid=new Float32Array(W*RES*H*RES),meshes=[],strength=uniform(0);
+  const grid=new Float32Array(W*RES*H*RES),meshes=[],cells=new Map(),piles=[],strength=uniform(0);
   let dune=null,mapSeen=null,nav=-1,version=-1,signs=[],plume=null,cosmetic=null,top=0;
   // spindrift
   const smoke=new THREE.MeshBasicNodeMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide});
@@ -98,40 +98,52 @@ export function createDunes(scene,terrain){
     return cosmetic.dune;
   }
   const closed=map=>{const c=closedTile(map);return i=>!!map.occ[i]||c(i);};
-  function build(state){
-    const clear=clearing(closed(state.map)),{sites,wind}=dune,cells=new Map();
-    for(const m of meshes){scene.remove(m);m.geometry.dispose();}
-    meshes.length=0;grid.fill(0);top=0;
-    for(const site of sites){
-      const [x0,y0,x1,y1]=siteBox(site,wind),key=Math.floor((x0+x1)/2/W*CELLS)*CELLS+Math.floor((y0+y1)/2/H*CELLS);
-      let c=cells.get(key);if(!c)cells.set(key,c={pos:[],nor:[],dune:[],idx:[]});
-      strip(site,wind,clear,c);
-      for(let v=Math.max(0,Math.floor(y0*RES));v<=Math.min(H*RES-1,y1*RES);v++)for(let u=Math.max(0,Math.floor(x0*RES));u<=Math.min(W*RES-1,x1*RES);u++){
-        const x=(u+.5)/RES,y=(v+.5)/RES,h=siteHeight(site,along(wind,x,y),across(wind,x,y));
-        if(h<=SINK)continue;
-        const k=v*W*RES+u,g=h*openness(clear,x,y)-SINK;if(g>grid[k])grid[k]=g;if(g>top)top=g;
-      }
+  // One dune: its sheet of mesh, and how high it stands on each spot of the grid.
+  function pile(site,wind,clear){
+    const [x0,y0,x1,y1]=siteBox(site,wind),at=[],h=[];
+    const d={cell:Math.floor((x0+x1)/2/W*CELLS)*CELLS+Math.floor((y0+y1)/2/H*CELLS),pos:[],nor:[],dune:[],idx:[]};
+    strip(site,wind,clear,d);
+    for(let v=Math.max(0,Math.floor(y0*RES));v<=Math.min(H*RES-1,y1*RES);v++)for(let u=Math.max(0,Math.floor(x0*RES));u<=Math.min(W*RES-1,x1*RES);u++){
+      const x=(u+.5)/RES,y=(v+.5)/RES,high=siteHeight(site,along(wind,x,y),across(wind,x,y));
+      if(high<=SINK)continue;
+      const g=high*openness(clear,x,y)-SINK;if(g>0){at.push(v*W*RES+u);h.push(g);}
     }
-    for(const c of cells.values()){
-      const g=new THREE.BufferGeometry();
-      g.setAttribute('position',new THREE.Float32BufferAttribute(c.pos,3));
-      g.setAttribute('normal',new THREE.Float32BufferAttribute(c.nor,3));
-      g.setAttribute('dune',new THREE.Float32BufferAttribute(c.dune,4));
-      g.setIndex(c.idx);g.computeBoundingSphere();
-      const m=new THREE.Mesh(g,terrain.duneMat);m.receiveShadow=m.castShadow=true;
-      scene.add(m);meshes.push(m);
+    d.at=Uint32Array.from(at);d.h=Float32Array.from(h);
+    return d;
+  }
+  // Only the dunes that something was built on or cleared from are laid again, and only their cells get a new mesh.
+  function build(state,stale){
+    const clear=clearing(closed(state.map)),{sites,wind}=dune,again=new Set();
+    sites.forEach((site,i)=>{if(stale(i)){piles[i]=pile(site,wind,clear);again.add(piles[i].cell);}});
+    piles.length=sites.length;
+    grid.fill(0);top=0;
+    for(const d of piles)for(let i=0;i<d.at.length;i++){const g=d.h[i],k=d.at[i];if(g>grid[k])grid[k]=g;if(g>top)top=g;}
+    for(const [cell,m] of cells)if(!piles.some(d=>d.cell===cell)){scene.remove(m);m.geometry.dispose();cells.delete(cell);}
+    for(const cell of again){
+      const own=piles.filter(d=>d.cell===cell),g=new THREE.BufferGeometry();
+      const joined=key=>{const out=new Float32Array(own.reduce((n,d)=>n+d[key].length,0));let n=0;for(const d of own){out.set(d[key],n);n+=d[key].length;}return out;};
+      g.setAttribute('position',new THREE.BufferAttribute(joined('pos'),3));
+      g.setAttribute('normal',new THREE.BufferAttribute(joined('nor'),3));
+      g.setAttribute('dune',new THREE.BufferAttribute(joined('dune'),4));
+      const idx=new Uint32Array(own.reduce((n,d)=>n+d.idx.length,0));let n=0,first=0;
+      for(const d of own){for(const i of d.idx)idx[n++]=first+i;first+=d.pos.length/3;}
+      g.setIndex(new THREE.BufferAttribute(idx,1));g.computeBoundingSphere();
+      let m=cells.get(cell);
+      if(m){m.geometry.dispose();m.geometry=g;}
+      else{cells.set(cell,m=new THREE.Mesh(g,terrain.duneMat));m.receiveShadow=m.castShadow=true;scene.add(m);}
     }
+    meshes.length=0;meshes.push(...cells.values());
     if(plume){scene.remove(plume);plume.geometry.dispose();plume=null;}
     const g=plumeGeometry(sites,wind,clear);
     if(g){plume=new THREE.Mesh(g,smoke);plume.renderOrder=4;plume.userData.noMirror=true;plume.visible=false;scene.add(plume);}
     terrain.setWind(...wind);
   }
-  // Which tiles inside a dune's box are closed (built on, felled or grown over): rebuild only when that changes.
+  // Which tiles in and right beside a dune's box are closed (built on, felled or grown over): rebuild only when that changes.
   function survey(state){
     const shut=closed(state.map);
     return dune.sites.map(site=>{
       const [x0,y0,x1,y1]=siteBox(site,dune.wind);let h=0;
-      for(let y=Math.max(0,y0|0);y<=Math.min(H-1,y1);y++)for(let x=Math.max(0,x0|0);x<=Math.min(W-1,x1);x++)
+      for(let y=Math.max(0,(y0|0)-1);y<=Math.min(H-1,y1+1);y++)for(let x=Math.max(0,(x0|0)-1);x<=Math.min(W-1,x1+1);x++)
         if(shut(y*W+x))h=Math.imul(h^(y*W+x),16777619)+1|0;
       return h;
     });
@@ -139,14 +151,14 @@ export function createDunes(scene,terrain){
   const height=(x,y)=>duneHeight(grid,W,H,x,y,RES);
   return {
     height,meshes,get plume(){return plume;},get top(){return top;},get data(){return dune;},
-    shape(state){ // true when the sand changed
+    shape(state){ // what has changed: nothing (''), the 'sand' round something built, or the whole 'map'
       const d=view(state);
-      if(d===dune&&state.map===mapSeen&&nav===state.navVersion&&version===state.mapVersion)return false;
+      if(d===dune&&state.map===mapSeen&&nav===state.navVersion&&version===state.mapVersion)return '';
       const fresh=d!==dune||state.map!==mapSeen;
       dune=d;mapSeen=state.map;nav=state.navVersion;version=state.mapVersion;
       const now=survey(state);
-      if(!fresh&&now.every((h,i)=>h===signs[i]))return false;
-      signs=now;build(state);return true;
+      if(!fresh&&now.every((h,i)=>h===signs[i]))return '';
+      const old=signs;signs=now;build(state,i=>fresh||now[i]!==old[i]);return fresh?'map':'sand';
     },
     frame(cam,{weather,low,wet,photo}){
       for(const m of meshes)if(m.material!==terrain.duneMat)m.material=terrain.duneMat;
