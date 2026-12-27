@@ -24,15 +24,15 @@ self.onmessage = async ({ data: { type, index, position, normal, uv, sway, tile,
   await S.ready;
   const lock = new Uint8Array(position.length / 3);
   if (sway) for (let i = 0; i < lock.length; i++) lock[i] = sway[i * 4] >= 0;
-  const loose = tile && LOOSE.has(type);
+  const crown = type.startsWith('crown-'), loose = tile && (crown || LOOSE.has(type)); // tools/crowns/: masonry like the Stone Mason's
   if (loose) keepMaterialsApart(position, tile, lock);
   // Buildings of repeating tiles: keep the pattern straight rather than the soft shade
   if (tile) { uv = new Float32Array(lock.length * 2); for (let i = 0; i < lock.length; i++) { uv[2 * i] = tile[4 * i] / 30; uv[2 * i + 1] = tile[4 * i + 1] / 30; } }
   // Masonry keeps its own shade: a wall merged into one face would else take the dark of the corbels over all its length
   let look = uv, weights = [1, 1];
   if (shade) { weights = [1, 1, 1]; look = new Float32Array(lock.length * 3); for (let i = 0; i < lock.length; i++) { look[3 * i] = uv[2 * i]; look[3 * i + 1] = uv[2 * i + 1]; look[3 * i + 2] = shade[i]; } }
-  const levels = (([mid, far, share, half = 0.48]) => [[half, mid], [share, far]])(loose ? LOOSE.get(type) : [0.003, 0.008, 0.18]).map(([ratio, error]) => {
-    const target = Math.max(1200, Math.round(index.length / 3 * ratio * (FINE[type] || 1))) * 3;
+  const levels = (([mid, far, share, half = 0.48]) => [[half, mid], [share, far]])(loose ? LOOSE.get(type) || [.003, .0045, .27] : [0.003, 0.008, 0.18]).map(([ratio, error]) => {
+    const target = Math.max(1200, Math.round(index.length / 3 * ratio * (FINE[type] || (crown ? .7 : 1)))) * 3;
     const [out] = S.simplifyWithAttributes(index, position, 3, look, weights.length, weights, lock, target, error, loose ? ['Permissive', 'PreserveFolds', 'Prune'] : ['PreserveFolds']);
     return out.length < index.length * 0.9 ? out : null;
   });

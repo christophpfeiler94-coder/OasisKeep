@@ -25,7 +25,7 @@ def pishtaq(M, w, h, z=0.0, d=1.1, a=None, spring=None, deep=.8, fill=None, cres
         r = max(.26, w * .045)
         for s in (-1, 1):
             p = N @ V((s * (w / 2 + r * .2), d * .4, 0)); q = T(p.x, p.y, p.z); t = h + .5 + r * 2.2; turnp(mb, q, [(r * 1.5, 0, 'ashlar'), (r * 1.5, .5, 'cable'), (r * 1.5, .75, 'ashlar'), (r, .95, 'bond'), (r, h * .62, 'cable'), (r * 1.15, h * .62 + .1, 'cable'), (r * 1.15, h * .62 + .34, 'ashlar'), (r, h * .62 + .44, 'bond'), (r * .96, t, None)], 0, 360, 14)
-            if TIER == 3: lantern_(mb, p.x, p.y, p.z + t, r * 1.05, r * 4.2, 6, 8)
+            if TIER == 3: u = drum(p.x, p.y, p.z + t - .3, r * 1.25, r * 4.2, 6); cupola(mb, p.x, p.y, u, r * 1.2, 10, 2, 'gold')
             else: turnp(mb, q, [(r * .96, t - .02, 'ashlar'), (r * 1.4, t + .18, 'cable'), (r * 1.4, t + .4, 'ashlar'), (r * 1.1, t + .5, None)], 0, 360, 14); cupola(mb, p.x, p.y, p.z + t + .5, r * 1.1, 8, 2)
     return N
 def minaret(mb, x, y, z, h, r=.75, seg=18, rows=('inlay', 'stars')):
@@ -33,7 +33,7 @@ def minaret(mb, x, y, z, h, r=.75, seg=18, rows=('inlay', 'stars')):
     M = T(x, y, z); k = lambda t: r * (1 - .26 * t); g_ = h * .74; p = [(r * 1.5, 0, 'ashlar'), (r * 1.5, h * .05, 'cable'), (r * 1.42, h * .07, 'ashlar')]; n = 3
     for i in range(n): t0, t1 = .09 + i * (.60 / n), .09 + (i + 1) * (.60 / n); p += [(k(t0), h * t0, 'bond'), (k(t1) + .02, h * t1 - r * 1.1, 'cable'), (k(t1) + .07, h * t1 - r * 1.0, rows[i % len(rows)]), (k(t1) + .07, h * t1 - r * .1, 'ashlar')]
     turnp(mb, M, p + [(k(.7), h * .70, 'ashlar'), (r * 1.25, g_, 'cable'), (r * 1.25, g_ + .25, 'plain'), (r * 1.25, g_ + r * .7, 'ashlar'), (r * 1.1, g_ + r * .7, 'ashlar'), (r * 1.1, g_ + .3, 'ashlar'), (0, g_ + .3, None)], 0, 360, seg)
-    return lantern_(mb, x, y, z + g_ + .3, r * .68, h * .15, 8, 16)
+    return beacon(x, y, z + g_ + .2, r * .72, h * .16)
 def windcatcher(mb, M, w=2.4, h=6.0, z=0.0, vents=3, d=None, cap=True):
     """A badgir of Yazd: a plain shaft, tall slots between ribs on every side, corbelled head; on the third level a cupola."""
     d = d or w; N = M @ T(0, 0, z); q = h * .46; solid(mb, -w / 2, w / 2, -d / 2, d / 2, [(.16, 0, 'ashlar'), (.16, .4, 'ashlar'), (0, .55, 'bond'), (0, q - .9, 'ashlar'), (.12, q - .8, 'cable'), (.12, q - .5, 'inlay'), (.12, q - .02, 'ashlar'), (.2, q + .1, 'ashlar'), (.2, q + .25, 'ashlar'), (-.1, q + .25, None)], M=N)
@@ -73,6 +73,59 @@ def talar(mb, x0, x1, y0, y1, z0, z1, n=4, m=1, r=.26):
     for i in range(n):
         for j in range(m): talar_column(mb, x0 + e + (x1 - x0 - 2 * e) * (i / (n - 1) if n > 1 else .5), y0 + e + (y1 - y0 - 2 * e) * (j / (m - 1) if m > 1 else 0), z0, z1 - .9, r, 10)
     box(mb, x0, x1, y0, y1, z1 - .92, z1 - .5, 'cedar_carved', bottom=True); solid(mb, x0, x1, y0, y1, [(0, z1 - .52, 'inlay'), (0, z1 - .1, 'ashlar'), (.22, z1 + .02, 'cope'), (.22, z1 + .3, 'ashlar'), (-.2, z1 + .34, None)]); mb.face_o([V(p) for p in ((x0, y0, z1 + .33), (x1, y0, z1 + .33), (x1, y1, z1 + .33), (x0, y1, z1 + .33))], 'ark_ashlar', (0, 0, 1))
+
+# ---- seen from afar: plain edges, fewer segments, small domes without ribs
+eased = lambda p, e=.09: p; merlon.__defaults__ = merlon.__defaults__[:-1] + (6,); cupola0, turnp0, spire0 = cupola, turnp, spire
+def voussoirs(mb, M, a, spring, w=.32, d=.14, mat='ark_ashlar', n=6, k=1.3, legs=0.0): archivolt(mb, M, a, spring, [(0, 0, mat), (0, d, mat), (w, d, mat), (w, 0, None)], n, k, legs)
+def turnp(mb, M, prof, a0=0.0, a1=360.0, seg=24, ease=.09, whole=False): r = max(p[0] for p in prof); turnp0(mb, M, prof, a0, a1, max(4, min(seg, 8 if r < .7 else 12 if r < 1.7 else 18 if r < 3 else 28)), ease, whole)
+def spire(mb, z, M=I, s=1.0): lathe(mb, [(.3 * s, z - .1 * s), (.14 * s, z + .3 * s), (.42 * s, z + .75 * s), (.14 * s, z + 1.2 * s), (.27 * s, z + 1.5 * s), (0, z + 2.9 * s)], 'brass', 6, M)
+def cupola(mb, x, y, z, r, ribs=16, seg=4, mat='ark_dome', h=1.12, spire_=None, M=I, neck=None):
+    if r > 1.7: return cupola0(mb, x, y, z, r, ribs, 2, mat, h, spire_, M, neck)
+    if neck: turnp(mb, M @ T(x, y, 0), neck, 0, 360, 12)
+    p = [(1.0, 0), (1.06, .2), (1.02, .5), (.83, .8), (.5, 1.04), (.18, 1.17), (0, 1.2)]; n = 10 if r < .9 else 12; L = cumlen(p); N = M @ T(x, y, 0); P = lambda i, j: N @ V((p[i][0] * r * math.cos(TAU * j / n), p[i][0] * r * math.sin(TAU * j / n), z + p[i][1] * r * h))
+    for j in range(n):
+        for i in range(6): t = lambda a, c: (c / 8, L[a] / L[-1]) if mat == 'ark_dome' else (TAU * r * c / n, L[a] * r); k = 3 if i == 5 else 4; mb.face([P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i + 1, j)][:k], mat, [t(i, j), t(i, j + 1), t(i + 1, j + 1), t(i + 1, j)][:k])
+    spire(mb, z + 1.2 * r * h, N, spire_ or max(.42, r * .22)); return z + 1.2 * r * h
+def vault(mb, M, a, L, z=0.0, n=4, mat="ark_ashlar", k=1.0, gable="ark_window", rib=.42):
+    """A pointed barrel vault along y from y = 0, 2a wide, on z; n + 1 ribs stand out of it, a window under an arch in each gable."""
+    N = M @ T(0, 0, z); p = [(x, c * k) for x, c in arch_pts(a, 0, 6)]; J = len(p) - 1; H_ = cumlen(p); f = H_[-1] / 2
+    for i in range(J):
+        (xa, za), (xb, zb) = p[i], p[i + 1]; w = V((zb - za, 0, xa - xb)); la, lb = (H_[i], H_[i + 1]) if i < J / 2 else (2 * f - H_[i], 2 * f - H_[i + 1]); m = 8 * n / 8
+        mb.face_o([N @ V(q) for q in ((xa, 0, za), (xa, L, za), (xb, L, zb), (xb, 0, zb))], mat, dirv(N, w), [(0, la / f), (n / 4, la / f), (n / 4, lb / f), (0, lb / f)] if mat == "ark_dome" else [(0, la), (L, la), (L, lb), (0, lb)])
+        o = lambda x, c: (x * (1 + .2 / a), c * (1 + .2 / a) + .0)
+        for g in range(n + 1):
+            y0 = (L - rib) * g / n; (Xa, Za), (Xb, Zb) = o(xa, za), o(xb, zb); mb.face_o([N @ V(q) for q in ((Xa, y0, Za), (Xa, y0 + rib, Za), (Xb, y0 + rib, Zb), (Xb, y0, Zb))], "limestone", dirv(N, w))
+            for y, s in ((y0, -1), (y0 + rib, 1)): mb.face_o([N @ V(q) for q in ((xa, y, za), (xb, y, zb), (Xb, y, Zb), (Xa, y, Za))], "limestone", dirv(N, (0, s, 0)))
+    for y, s in ((0, -1), (L, 1)):
+        G = N @ T(0, y, 0) @ (I if s < 0 else rotz(180)); mb.face_o([G @ V((x, .02, c)) for x, c in p], "ark_ashlar", dirv(G, (0, -1, 0)))
+        if gable: q = a * .42; e = a * .12; mb.face_o([G @ V((x, -.03, c)) for x, c in [(q, e)] + arch_pts(q, a * .5, 5) + [(-q, e)]], gable, dirv(G, (0, -1, 0))); voussoirs(mb, G, q, a * .5, a * .1, .14, "ark_ashlar", 5, legs=a * .5 - e)
+    spire(mb, z + a * 1.265 * k, M @ T(0, .3, 0), .6); spire(mb, z + a * 1.265 * k, M @ T(0, L - .3, 0), .6)
+def rim(h, gap=5.0, r=19.7, d=.55, crest=False):
+    """The garden wall on the edge of the plot, open in the middle of every side."""
+    for k in range(4):
+        for s in (-1, 1): L = r - 1.2 - gap / 2; N = rotz(90 * k) @ T(s * (gap / 2 + L / 2), -r, 0); run(b, N, -L / 2, L / 2, [(.14, 0, "ashlar"), (.14, .4, "ashlar"), (0, .5, "bond"), (0, h - .6, "inlay"), (0, h - .15, "cope"), (.13, h, "ashlar"), (.13, h + .22, "ashlar"), (-d - .13, h + .22, "ashlar"), (-d - .13, h, "ashlar"), (-d, h - .1, "bond"), (-d, 0, None)]); [b.face_o([N @ V((s_ * L / 2, y, z_)) for y, z_ in ((0, 0), (d, 0), (d, h + .2), (0, h + .2))], "ark_ashlar", dirv(N, (s_, 0, 0))) for s_ in (-1, 1)]; merlons(b, N, L, h + .2, .9, 2.4, d) if crest else None
+def cone(x, y, z, r, h, n, mat):
+    """A pointed roof of flat gores with a ridge on every joint."""
+    M = T(x, y, z)
+    for j in range(n):
+        for i in range(4):
+            t0, t1 = i / 4, (i + 1) / 4; g = lambda t: r * (1 - t) ** .94 + .06; p = [M @ V((g(t) * math.cos(TAU * a / n), g(t) * math.sin(TAU * a / n), h * t)) for a, t in ((j, t0), (j + 1, t0), (j + 1, t1), (j, t1))]; b.face(p, mat, [((j + c) / 8, t) for c, t in ((0, t0), (1, t0), (1, t1), (0, t1))] if mat == 'ark_dome' else None)
+    spire(b, z + h - .2, T(x, y, 0), max(.5, r * .2)); return z + h
+
+def lid(x0, x1, y0, y1, z, mat='ark_ashlar', up=1): b.face_o([V(p) for p in ((x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z))], mat, (0, 0, up))
+def crowned_wall(x0, x1, y0, y1, z0, z1, tile='inlay', foot=True):
+    """A block of masonry: foot, courses, a belt of tile under the coping, a flat roof."""
+    solid(b, x0, x1, y0, y1, ([(.16, z0, 'ashlar'), (.16, z0 + .7, 'cable'), (.16, z0 + .95, 'ashlar'), (0, z0 + 1.05, 'bond')] if foot else [(0, z0, 'bond')]) + [(0, z1 - 1.5, 'ashlar'), (.12, z1 - 1.4, 'cable'), (.12, z1 - 1.15, tile), (.12, z1 - .5, 'ashlar'), (.3, z1 - .4, 'cope'), (.3, z1, 'ashlar'), (-.3, z1 + .04, None)]); lid(x0, x1, y0, y1, z1 + .03)
+def drum(x, y, z, r, h, n=8, tile='inlay', fill='ark_window', seg=None):
+    """A drum of n sides with an arched, lit window in each; returns its top."""
+    M = T(x, y, 0); seg = seg or n; e = min(1, r / 1.6); q = r * math.cos(math.pi / seg); turnp(b, M @ rotz(180 / seg), [(r * 1.1, z, 'ashlar'), (r * 1.1, z + .5 * e, 'ashlar'), (r, z + .6 * e, 'bond'), (r, z + h - 1.3 * e, 'ashlar'), (r * 1.05, z + h - 1.2 * e, 'cable'), (r * 1.05, z + h - .95 * e, tile), (r * 1.05, z + h - .4 * e, 'ashlar'), (r * 1.13, z + h - .3 * e, 'cope'), (r * 1.13, z + h, 'ashlar'), (r * .8, z + h + .05, None)], 0, 360, seg)
+    for i in range(n):
+        N = M @ rotz(360 * i / n) @ T(0, -(q if seg == n else r) - .04, z + .9 * e); w = TAU * r / n; a = min(w * .26, h * .2); s = max(.2, h - 2.7 * e - a * 1.265); pts = [(a, 0)] + arch_pts(a, s, 4) + [(-a, 0)]; b.face_o([N @ V((c, 0, d)) for c, d in pts], fill, dirv(N, (0, -1, 0)), pts); voussoirs(b, N, a, s, .18, .14, 'ark_ashlar', 4, legs=s)
+    return z + h
+
+def beacon(x, y, z, r, h, mat=None, n=6):
+    """A small lit lantern house with a dome, on a tower."""
+    t = drum(x, y, z, r, h, n); return cupola(b, x, y, t, r, 10, 2, mat or S_('ark_ashlar', 'gold'))
 
 CUTS_ = []
 def strike(x0, x1, y0, y1, z0, z1):

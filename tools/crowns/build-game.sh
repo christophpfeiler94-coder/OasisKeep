@@ -14,5 +14,6 @@ one() {
 }
 export -f one; export PY H
 all=(); for f in $H/*.py; do k=$(basename $f .py); [ $k = crown ] || all+=(${k}2 ${k}3); done
-printf '%s\n' ${@:-"${all[@]}"} | xargs -P ${JOBS:-1} -I{} bash -c 'set -e; one {}'
-node $H/cuts.mjs
+printf '%s\n' ${@:-"${all[@]}"} | xargs -P ${JOBS:-1} -I{} bash -c 'set -e; one {}' || bad=1
+node $H/cuts.mjs # also when one of them failed: the others stand
+exit ${bad:-0}
