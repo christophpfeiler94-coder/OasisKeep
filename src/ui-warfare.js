@@ -1,6 +1,6 @@
 // The stat card of a selected unit, after Warcraft III: health, damage with its bonus, armour, speed, range, skills and
 // experience. Every number comes from warfare.js, the same rules the battle is fought with.
-import { UNITS, SIEGE_SHOT, FIRE_ARROW } from './defs.js';
+import { UNITS, RESEARCH, SIEGE_SHOT, FIRE_ARROW } from './defs.js';
 import { rlvl } from './core.js';
 import { ATTACKS, ARMOURS, EFFECT, SKILLS, WAR, armourOf, attackOf, modern, reduction, reloadOf, batter } from './warfare.js';
 import { RANKS, rankOf, moveSpeed } from './tactics.js';
@@ -50,6 +50,7 @@ export function stats(state, units) {
     kind: u.kind, n, hp: Math.ceil(mean(x => x.hp)), maxHp: Math.round(mean(x => x.maxHp)),
     attack: a && { type: a.type, min: a.min, max: a.max, bonus }, walls: def.siege ? Math.round(def.bdmg * batter(state, u.owner)) : def.bdmg >= 20 ? def.bdmg : 0,
     armour: { type: arm.type, points: arm.points, bonus: Math.round(total - arm.points), cut: reduction(total) },
+    spear: def.brace ? { heads: 1 + RESEARCH.spearheads.per * rlvl(state, u.owner, 'spearheads'), reach: RESEARCH.shafts.per * rlvl(state, u.owner, 'shafts'), spike: rlvl(state, u.owner, 'buttspikes') } : null,
     fire: u.kind === 'archer' && !!rlvl(state, u.owner, 'firearrows'),
     cd: def.siege ? +reloadOf(state, u.owner, def.cd).toFixed(1) : def.cd, range: def.ranged ? unitRange(state, u, def) : 0, speed: moveSpeed(u, def),
     rank, xp: Math.floor(u.xp || 0), next: RANKS[rank + 1]?.xp || 0, floor: RANKS[rank].xp || 0, kills: u.kills || 0,
@@ -74,8 +75,9 @@ function sheet(s) {
   out.push('<div class="pair">' + (s.attack || s.walls ? row('speed', 'Attack speed', pace(s.cd), `Every ${s.cd} s`) : '')
     + row('range', 'Range', s.range ? s.range.toFixed(1).replace('.0', '') : def.dmg || s.walls ? 'Melee' : '—', SIEGE_SHOT[s.kind] ? `Not under ${SIEGE_SHOT[s.kind].min}` : '') + '</div>');
   const skills = {};
-  for (const k of SKILLS[s.kind] || []) (skills[k.name] ||= []).push(`×${k.k} against ${k.vs}`);
-  if (def.brace) (skills['Brace'] = ['stops a charge from the front']);
+  for (const k of SKILLS[s.kind] || []) (skills[k.name] ||= []).push(`×${+(k.k * (s.spear?.heads || 1)).toFixed(2)} against ${k.vs}`);
+  if (def.brace) (skills['Brace'] = [s.spear.spike ? 'stops a charge from the front and the side, and hurts the rider 50% more' : 'stops a charge from the front']);
+  if (s.spear?.reach) (skills['Long shaft'] = [`reaches ${s.spear.reach.toFixed(1)} tiles further`]);
   if (def.shield) (skills['Shield'] = ['blocks part of arrows and blows from the front']);
   if (def.trample) (skills['Trample'] = ['hurts everyone around the target']);
   if (def.mounted && !def.ranged && !def.trample) (skills['Charge'] = ['×1.8 on the first blow after a run']);

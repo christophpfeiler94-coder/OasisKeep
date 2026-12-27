@@ -474,7 +474,7 @@ export function createUI(app) {
   // says which building studies what)
   const studyArt = k => k === 'astronomy' && !forged(S()) ? RESEARCH_ART.starcharts : STUDIES[k] || RESEARCH_ART[k] || RESEARCH_ART[RESEARCH[k]?.requires] || RESEARCH_ART.masonry;
   function researchSection(p, b) {
-    const seat = seatOf(S(), b), craft = seat === 'blacksmith' || seat === 'fletcher' || seat === 'siegeworks'; p.appendChild(el('h4', '', craft ? 'Upgrades' : 'Research'));
+    const seat = seatOf(S(), b), craft = seat === 'blacksmith' || seat === 'fletcher' || seat === 'spearmaker' || seat === 'siegeworks'; p.appendChild(el('h4', '', craft ? 'Upgrades' : 'Research'));
     const cur = el('div', 'rescur'); p.appendChild(cur);
     const who = RESEARCH_SITES[seat], known = new Set(studiesAt(S(), b));
     let branch = '';
