@@ -1362,9 +1362,15 @@ async function ktx2Loader(renderer, baseUrl) {
   if (renderer.init) await renderer.init(); // WebGPURenderer: its device must exist before the GPU's formats can be asked
   return new KTX2Loader(mgr).setTranscoderPath('').detectSupport(renderer);
 }
+// One transcoder for whoever needs a compressed picture later (src/ultra/).
+let transcoder=null;
+export async function loadCompressed(url){
+  if(!transcoder)throw Error('No KTX2 transcoder');
+  return (await transcoder).loadAsync(url);
+}
 export async function loadModels(baseUrl = '../assets/models/', onMore = null, renderer = null, onUnits = null) {
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder); // models ship meshopt-compressed (EXT_meshopt_compression)
-  if (renderer) { try { const ktx2 = await ktx2Loader(renderer, baseUrl); loader.setKTX2Loader(ktx2); setCivicTranscoder(ktx2); setFortTranscoder(ktx2); setScanTranscoder(ktx2); setMarbleTranscoder(ktx2); } catch (e) { console.warn('KTX2 transcoder unavailable', e); } }
+  if (renderer) { try { const ktx2 = await (transcoder = ktx2Loader(renderer, baseUrl)); loader.setKTX2Loader(ktx2); setCivicTranscoder(ktx2); setFortTranscoder(ktx2); setScanTranscoder(ktx2); setMarbleTranscoder(ktx2); } catch (e) { console.warn('KTX2 transcoder unavailable', e); } }
   let engineAssets;
   const equipment=loadForge();
   const unitJob = async kind => {

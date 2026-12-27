@@ -36,6 +36,8 @@ fn oasisWaves(p: vec2<f32>, t: f32, fine: f32) -> vec3<f32> {
 `);
 export const waves = Fn(([p,t,fine],{ renderer }) => (renderer.backend.isWebGPUBackend ? wavesGPU : wavesGL)(p,t,fine));
 export const lightDirection = uniform(new THREE.Vector3(-30,32,20).normalize());
+// Colour of deep and shallow water, and of the zenith it mirrors. Ultra Fidelity sets its own (src/ultra/).
+export const waterTone={deep:uniform(new THREE.Vector3(.008,.113,.154)),shoal:uniform(new THREE.Vector3(.039,.285,.255)),zenith:uniform(new THREE.Vector3(.098,.39,.66)),clear:uniform(new THREE.Vector3(2.40,1.27,.94))};
 export const WATER_LEVEL=.016;const level=WATER_LEVEL;
 const world=vec2(MAP_W,MAP_H);
 function surfaceGeometry(distances) {
@@ -160,7 +162,7 @@ function createSurface(time,banks,bed,sand,reflection,target,patch,impulses,cont
   const variation=normalMap.sample(p.mul(.009)).r.sub(.5);
   const depth=wet.max(0).mul(.53).min(2.25).mul(wave.z.mul(.045).add(.98)).mul(variation.mul(.82).add(1));
   const path=depth.div(max(.6,ray.y.negate()));
-  const through=exp(vec3(-2.40,-1.27,-.94).mul(path.add(depth.mul(.73))));
+  const through=exp(waterTone.clear.negate().mul(path.add(depth.mul(.73))));
   const bedPos=p.add(ray.xz.mul(path)).sub(slope.mul(.029));
   const pebbles=bed.sample(bedPos.mul(.82)).rgb;
   const silt=sand.sample(bedPos.mul(.31)).rgb;
@@ -172,7 +174,7 @@ function createSurface(time,banks,bed,sand,reflection,target,patch,impulses,cont
   const focal=causticA.add(causticB).sub(.57).sub(swell.a.mul(spectral).mul(.48))
     .mul(1.17).mul(daylight).mul(rainAmount.mul(.85).oneMinus());
   const lit=bottom.mul(vec3(.94,1.05,1.10)).mul(focal.mul(smoothstep(.01,.17,depth)).add(1));
-  const water=mix(vec3(.008,.113,.154),vec3(.039,.285,.255),exp(depth.mul(-1.3)));
+  const water=mix(waterTone.deep,waterTone.shoal,exp(depth.mul(-1.3)));
   const contactShade=texture(contacts,p.div(world)).r;
   const body=mix(water,lit,through).mul(contactShade.mul(.63).oneMinus());
   const scattered=impacts.a.mul(.68).add(a.a.sub(.5)).add(b.a.sub(.5));
@@ -190,7 +192,7 @@ function createSurface(time,banks,bed,sand,reflection,target,patch,impulses,cont
   const uv=screenUV.flipX().add(offset);
   const room=min(min(uv.x,uv.y),min(uv.x.oneMinus(),uv.y.oneMinus()));
   const mirror=texture(target.texture,clamp(uv,.001,.999)).rgb;
-  const sky=mix(vec3(.81,.75,.60),vec3(.098,.39,.66),smoothstep(.06,.78,R.y))
+  const sky=mix(vec3(.81,.75,.60),waterTone.zenith,smoothstep(.06,.78,R.y))
     .mul(mix(vec3(.045,.1,.22),vec3(1),daylight));
   const reflected=mix(sky,mirror,reflection.mul(smoothstep(.002,.042,room)));
   mat.emissiveNode=reflected.mul(f).add(lamplight().mul(.25));

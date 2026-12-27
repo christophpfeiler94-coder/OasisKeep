@@ -147,7 +147,7 @@ export async function loadGrove(tick){
     const [geo,mid,lo]=[0,1,2].map(i=>geometry(parts[name+i]));
     const [regular,distant]=mats[+small],mat=name==='datepalm'?farm:regular;
     plants[name]={geo,mid,lo,mat,distant,small,grove:true,cultivated:name==='datepalm',
-      refine,resolution:paint.resolution,relief:relief.resolution};
+      refine,resolution:paint.resolution,relief:relief.resolution,name,sheets:{paint:paint.node,relief:relief.node}};
   }
   return plants;
 }

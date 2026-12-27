@@ -9,6 +9,8 @@ import { createParticles, CAPACITY, TRAILS } from './particles.js';
 import { createRecipes } from './vfx-recipes.js';
 import { windForce, windWay } from './light-field.js';
 
+// Ultra Fidelity (src/ultra/): 1 thickens smoke and dust with folds, frays their rims and lets a low sun shine through them.
+export const billow=uniform(0);
 const BREEZE=.25;                                        // tiles a second in ordinary weather; a storm brings 2.5 times that
 export function createVFX(scene,camera){
   const P=createParticles(),fx=createRecipes(P),M=CAPACITY+TRAILS,{out}=P;
@@ -47,12 +49,16 @@ export function createVFX(scene,camera){
   const at=varying(vec2(mod(shape.z,COLS).add(g.x.add(.5)).div(COLS),floor(shape.z.div(COLS)).add(float(.5).sub(g.y)).div(ROWS)));
   mat.colorNode=Fn(()=>{
     const t=texture(map,at),soft=smoothstep(0,melt,clear),lens=smoothstep(.4,1.8,depth);
-    const a=t.a.mul(tint.a).mul(soft).mul(lens);
+    const fray=smoothstep(.1,.92,t.a.mul(t.b.mul(.9).add(.55))).mul(1.12).min(1),a=mix(t.a,fray,billow).mul(tint.a).mul(soft).mul(lens);
     If(a.lessThan(.004),()=>{Discard();});
     const q=t.rg.mul(2).sub(1),n=vec3(q,max(0,dot(q,q).oneMinus()).sqrt());
-    const facing=dot(n,light).mul(.72).add(.28).max(0),deep=t.b.mul(.8).add(.5);
-    const lit=tint.rgb.mul(skylight.mul(q.y.mul(.12).add(.94)).add(sunlight.mul(facing))).mul(deep);
-    const hot=t.b.mul(t.b),own=tint.rgb.mul(t.b.mul(.85).add(.3)).add(vec3(.9,.56,.2).mul(hot.mul(hot)).mul(tint.r.mul(.27)));
+    const facing=dot(n,light).mul(.72).add(.28).max(0),deep=mix(t.b.mul(.8).add(.5),t.b.mul(1.25).add(.22),billow);
+    const rim=t.a.oneMinus().mul(smoothstep(-.1,.8,sunView.z.negate())).mul(billow).mul(1.1);
+    const lit=tint.rgb.mul(skylight.mul(q.y.mul(.12).add(.94)).add(sunlight.mul(facing))).mul(deep).add(tint.rgb.mul(sunlight).mul(rim));
+    const hot=t.b.mul(t.b),plain=tint.rgb.mul(t.b.mul(.85).add(.3)).add(vec3(.9,.56,.2).mul(hot.mul(hot)).mul(tint.r.mul(.27)));
+    // Ultra: a flame is red at its rim and yellow at heart, not one colour all over.
+    const deepFire=tint.rgb.mul(mix(vec3(.55,.2,.12),vec3(1.25,1.35,1.2),smoothstep(.15,.85,t.b))).add(vec3(1.3,.85,.26).mul(hot.mul(hot)).mul(tint.r.mul(.4)));
+    const own=mix(plain,deepFire,billow);
     const haze=smoothstep(fogNear,fogFar,depth);
     const rgb=mix(mix(lit,fogColour,haze),own.mul(haze.oneMinus()),glow);
     return vec4(rgb.mul(a),a.mul(glow.mul(.6).oneMinus()));

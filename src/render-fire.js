@@ -33,7 +33,8 @@ function draw(scene,g,mat,order,name){
 function material(){
   return new T.MeshBasicNodeMaterial({transparent:true,depthWrite:false,fog:false});
 }
-function layers(tex,clock,span,step){
+// `dress` (Ultra Fidelity, src/ultra/effects-fire.js) burns another gas in the same volume.
+function layers(tex,clock,span,step,dress){
   const volume=texture3D(tex),mat=material();
   const origin=attribute('plumeOrigin','vec4'),config=attribute('plumeSource','vec4');
   const r=origin.w,pg=positionGeometry;
@@ -50,6 +51,10 @@ function layers(tex,clock,span,step){
     const q=brick.add(.5).add(p.mul(vec3(WIDTH-1,HEIGHT-1,WIDTH-1)));
     return volume.sample(q.div(vec3(...VOLUME))).level(0).rg;
   };
+  if(dress){
+    dress.gas({mat,clock,span,step,place:()=>({coord,data,sample:p=>{const f=frame.floor();return mix(sample(p,f),sample(p,f.add(1).mod(FRAMES)),frame.fract());}})});
+    return mat;
+  }
   mat.colorNode=Fn(()=>{
     const rise=coord.y;
     const gust=rise.mul(rise).mul(windForce).mul(.133);
@@ -133,12 +138,23 @@ export function createFire(scene,ground,records){
   const source=new T.InstancedBufferAttribute(new Float32Array(CAPACITY*4),4).setUsage(T.DynamicDrawUsage);
   const clock=uniform(0),span=uniform(new T.Vector3()),step=uniform(1/LAYERS);
   const active=new Set(),eye=new T.Vector3(),meshes=[];
-  let loading,ready=false,air,coals,kindled=embers();
+  let loading,ready=false,air,coals,kindled=embers(),dress=null,worn=null,burning=[];
   // A renderer reset can reuse the same state object. Drop fading fires
   // with the other effects and keep the volume texture loaded.
   function clear(){
     kindled=embers();active.clear();
     for(const mesh of meshes)mesh.visible=false;
+  }
+  let volume=null;
+  // Another gas and other embers for the same fires, or null for the fire of High Fidelity again.
+  function clothe(){
+    if(!ready||worn?.dress===dress||!worn&&!dress)return;
+    if(worn){air.material=worn.air;coals.material=worn.coals;coals.geometry=worn.geometry;for(const x of worn.made)x.dispose();worn=null;}
+    if(!dress)return;
+    const gas=layers(volume,clock,span,step,dress),glow=material(),bed=geometry(dress.sparks,origin,source);
+    dress.coals({mat:glow,clock});
+    worn={dress,air:air.material,coals:coals.material,geometry:coals.geometry,made:[gas,glow,bed]};
+    air.material=gas;coals.material=glow;coals.geometry=bed;
   }
   function load(){
     return loading??=(async()=>{
@@ -149,9 +165,10 @@ export function createFire(scene,ground,records){
         const tex=new T.Data3DTexture(bytes,...VOLUME);
         tex.format=T.RGFormat;tex.minFilter=tex.magFilter=T.LinearFilter;
         tex.needsUpdate=true;
+        volume=tex;
         air=draw(scene,geometry(LAYERS,origin,source),layers(tex,clock,span,step),4,'Flame and soot');
         coals=draw(scene,geometry(SPARKS,origin,source),sparks(clock),5,'Flying embers');
-        meshes.push(air,coals);ready=true;
+        meshes.push(air,coals);ready=true;clothe();
       }catch(error){console.warn('Using simple fire effects.',error);}
       return ready;
     })();
@@ -160,6 +177,7 @@ export function createFire(scene,ground,records){
     const budget=plumeBudget(profile,height);
     active.clear();
     for(const mesh of meshes)mesh.visible=false;
+    burning=[];
     if(!budget)return [];
     const projection=camera.projectionMatrix.elements;
     function project(x,y,z,width){
@@ -194,7 +212,7 @@ export function createFire(scene,ground,records){
       mesh.geometry.instanceCount=list.length;
       mesh.visible=true;
     }
-    return list;
+    return burning=list;
   }
-  return {active,frame,load,clear,meshes,get ready(){return ready;}};
+  return {active,frame,load,clear,meshes,dress(d){dress=d;clothe();},get burning(){return burning;},get ready(){return ready;}};
 }
