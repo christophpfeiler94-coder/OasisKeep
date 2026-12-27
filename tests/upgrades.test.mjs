@@ -67,7 +67,7 @@ test('a battle from before makes its arrows at the forge, until its save is open
   stepResearch(s, 200); assert.equal(rlvl(s, 0, 'arrows'), 1); // what the smith had in hand is finished
   const old = field({}, 6); openFletchers(old); assert.deepEqual(at(old, 'fletcher'), []); assert.ok(at(old, 'observatory').includes('arrows'));
 
-  const setup = { map: 'four-wells', rivals: ['easy'] }, sk = setupOf(setup), live = newGame(5, sk.rivals, gameOptions(sk));
+  const setup = { map: 'four-wells', rivals: ['easy'] }, sk = setupOf(setup), live = newGame(5, sk.rivals, { ...gameOptions(sk), veins: false });
   live.roster = 9; recordBattle(live, { mode: 'skirmish', seed: 5, setup: sk });
   for (let i = 0; i < 20; i++) tick(live);
   const again = (await importSave(await saveFile(live))).state; for (let i = 0; i < 40; i++) tick(again);

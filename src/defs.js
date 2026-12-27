@@ -38,7 +38,7 @@ export const MONUMENTS = {
 export const PRICES = { wood: [10, 5], stone: [14, 7], iron: [30, 15], wheat: [16, 8], flour: [22, 11], tea: [26, 13], bread: [24, 12], dates: [20, 10], cheese: [20, 10], fish: [20, 10], bows: [60, 30], spears: [40, 20], swords: [80, 40], leather: [24, 12], crossbows: [90, 45], armour: [70, 35] };
 
 // passable: 'all' = anyone can walk over it, 'owner' = only owner's units, undefined = blocks
-// needs: 'canal' = sand or fertile soil, no palm (irrigation canal); 'onRock' = every tile ROCK (quarry); 'onOre' = every tile an iron ore deposit (iron mine; deposits sit inside the rock fields, see maps.js placeOre); 'fertile' = every tile fertile; 'nearRock' = a ROCK tile within 1 of footprint; 'nearPalm' = PALM within 6; 'nearWater' = WATER within 1
+// needs: 'canal' = sand or fertile soil, no palm (irrigation canal); 'onRock' = every tile ROCK (quarry); 'onOre' = every tile an iron ore deposit (iron mine; they stand apart from the stone, see veins.js); 'fertile' = every tile fertile; 'nearRock' = a ROCK tile within 1 of footprint; 'nearPalm' = PALM within 6; 'nearWater' = WATER within 1
 export const BUILDINGS = {
   ...LANDMARKS,
   keep:       { label: 'Keep',        cat: 'castle',   w: 3, h: 3, hp: 3000, cost: {}, housing: 8, buildable: false, desc: 'Your lord\'s seat. Lose it and the game is over.' },
@@ -58,7 +58,7 @@ export const BUILDINGS = {
   stockpile:  { label: 'Stockpile',   cat: 'industry', w: 2, h: 2, hp: 400,  cost: { wood: 5 }, needs: 'stockpileChain', desc: 'Stores wood, stone, iron, wheat, flour and leather (weapons go to the armoury). Every new stockpile must be built against an existing one (Stronghold style).' },
   woodcutter: { label: 'Woodcutter',  cat: 'industry', w: 2, h: 2, hp: 200,  cost: { wood: 5 }, workers: 1, needs: 'nearPalm', desc: 'Fells palms for wood.' },
   quarry:     { label: 'Quarry',      cat: 'industry', w: 2, h: 2, hp: 300,  cost: { wood: 20 }, workers: 1, needs: 'onRock', desc: 'Cuts stone. Must be built on a stone outcrop.' },
-  ironmine:   { label: 'Iron Mine',   cat: 'industry', w: 2, h: 2, hp: 300,  cost: { wood: 20 }, workers: 1, needs: 'onOre', desc: 'Digs iron ore out of the rock. Must be built on an iron ore deposit inside a rock field.' },
+  ironmine:   { label: 'Iron Mine',   cat: 'industry', w: 2, h: 2, hp: 300,  cost: { wood: 20 }, workers: 1, needs: 'onOre', desc: 'Digs iron ore out of the rock. Must be built on an iron vein: dark, rust-red rocks that stand apart from the stone.' },
   camelyard:  { label: 'Camel Yard', cat: 'industry', w: 3, h: 3, hp: 300, cost: { wood: 20, gold: 40 }, workers: 1, desc: 'A trainer raises up to three pack camels here, one after another. Workplaces that no road joins to their store heap their goods beside the wall and carry on working, and the camels bring the goods in. Where you have paved a road, the goods wagon does the work.' },
   // saltpan (salt trade good) temporarily removed — restore from git history / wiki notes when wanted
   granary:    { label: 'Granary',     cat: 'food',     w: 2, h: 2, hp: 400,  cost: { wood: 10 }, desc: 'Stores food and feeds your people.' },

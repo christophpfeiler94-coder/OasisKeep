@@ -18,7 +18,8 @@ import { checksum, tick } from '../src/battle.js';
 import { setupOf, gameOptions } from '../src/skirmish.js';
 import { BUILDINGS, MAP_W as W, MAP_H as H, TERRAIN, UNITS } from '../src/defs.js';
 
-const GOLDEN={'twin-oases':2174972353,canyon:3991366370,frontier:1265908358};
+const GOLDEN={'twin-oases':918655345,canyon:795257424,frontier:88938726};
+const OLD={'twin-oases':2174972353,canyon:3991366370,frontier:1265908358};
 // One straight ridge from north to south with the wind from the west: foot at x=54, crest at x=60, slip face to x=63.
 function ridge(s,from=40,to=80,h=1.8){
   const n=(to-from)*2+1,of=v=>new Int16Array(n).fill(Math.round(v*256));
@@ -138,6 +139,9 @@ test('the same battle has the same dunes on every machine, and its checksum cove
   const keys={};
   for(const map of ['twin-oases','canyon','frontier'])keys[map]=createGame(2024,{map,lords:3}).map.dune.key;
   assert.deepEqual(keys,GOLDEN);
+  // recordings from before the iron had outcrops of its own still find the ground they were fought on
+  for(const map in OLD)keys[map]=createGame(2024,{map,lords:3,veins:false}).map.dune.key;
+  assert.deepEqual(keys,OLD);
   const a=newGame(9),b=newGame(9);
   assert.equal(checksum(a),checksum(b));
   b.map.dune.key^=1;assert.notEqual(checksum(a),checksum(b));
@@ -157,10 +161,11 @@ test('saves keep their dunes; one from before them gets them round its buildings
   const s=newGame(31);
   assert.deepEqual(decode(JSON.parse(JSON.stringify(encode(s)))).map.dune,s.map.dune);
   const setup=setupOf({map:'dry-river',rivals:['normal']});
-  const old=recordBattle(newGame(612,setup.rivals,{...gameOptions(setup),dunes:false}),{mode:'skirmish',seed:612,setup});
+  const ago=newGame(612,setup.rivals,{...gameOptions(setup),dunes:false,veins:false});ago.roster=10; // older than the iron's own outcrops, too
+  const old=recordBattle(ago,{mode:'skirmish',seed:612,setup});
   assert.equal(old.map.dune,undefined);assert.equal(old.journal.version,1);
   // a town where the same map has a dune today
-  const today=newGame(612,setup.rivals,gameOptions(setup)).map.dune,spot=today.h.indexOf(Math.max(...today.h));
+  const today=newGame(612,setup.rivals,{...gameOptions(setup),veins:false}).map.dune,spot=today.h.indexOf(Math.max(...today.h));
   for(let i=0;i<30;i++)tick(old);
   const {placeBuilding:order}=await import('../src/orders.js');
   Object.assign(old.res,{});

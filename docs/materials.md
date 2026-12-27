@@ -18,6 +18,11 @@ Kalyan Minaret are being rebuilt with scans of their own. Siege engines and the 
 (`tools/joinery-sources.json`). Killing pit, pitch, canal and reservoir are ground and water. Lanterns, the observatory's instruments and
 its painted deck are ornament; glazed tile, carving, leaves and food keep their own pictures everywhere. Terrain, plants and units were not touched.
 
+**The iron veins** of the map (`assets/models/ironvein.js`, `src/iron-vein.js`) are whole photographed rocks from Poly Haven, CC0, thinned and
+laid together as three groups of a tile each: `namaqualand_boulder_04` (Jenelle van Heerden), `namaqualand_boulder_02` (Greg Zaal, Rico
+Cilliers), `rock_07` and `rock_09` (Jenelle van Heerden). Build them again with `node tools/ironvein/build.mjs`; files and SHA-256 are in
+`tools/ironvein/sources.json`. Where they stand on a map: `src/veins.js`.
+
 ## The library
 
 `tools/scans/library.json` lists 25 materials, one layer each of two texture arrays that every building shares:

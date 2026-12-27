@@ -9,7 +9,7 @@ const E=process.env,[width,height]=(E.SIZE||'1000x640').split('x').map(Number);
 const V={
   whole:['middle',84,1.3,0,'Daylight'],far:['middle',58,.86,.6,'Daylight'],normal:['oasis',26,.9,.6,'Daylight'],near:['oasis',11,.62,.6,'Daylight'],
   edge:['edge',13,.72,.6,'Daylight'],edgefar:['edge',32,.9,.6,'Daylight'],shore:['shore',9,.62,.6,'Daylight'],shorelow:['shore',12,.45,2.4,'Sunset'],
-  rock:['rock',12,.62,.6,'Daylight'],rockfar:['rock',30,.9,.6,'Daylight'],cliff:['cliff',19,.62,.6,'Daylight'],ore:['ore',9,.62,.6,'Daylight'],orefar:['ore',28,.9,.6,'Daylight'],
+  rock:['rock',12,.62,.6,'Daylight'],rockfar:['rock',30,.9,.6,'Daylight'],cliff:['cliff',19,.62,.6,'Daylight'],ore:['ore',9,.62,.6,'Daylight'],orenear:['ore',5.5,.5,.6,'Daylight'],orelow:['ore',7,.42,2.6,'Sunset'],orefar:['ore',28,.9,.6,'Daylight'],
   road:['road',13,.75,.6,'Daylight'],wadi:['wadi',15,.75,.6,'Daylight'],open:['open',14,.7,.6,'Daylight'],openfar:['open',44,.9,.6,'Daylight'],
   grove:['grove',12,.6,.6,'Daylight'],ruin:['ruin',10,.6,.6,'Daylight'],border:['border',24,.6,-2.2,'Daylight'],borderlow:['border',14,.4,-2.2,'Sunset'],
   sunset:['oasis',24,.55,.6,'Sunset'],horizon:['open',16,.24,.6,'Daylight'],town:['keep',22,.8,.6,'Daylight'],townnear:['keep',10,.6,.6,'Daylight'],village:['keep',26,.85,.6,'Daylight','houses'],lane:['keep',11,.6,.6,'Daylight','houses'],night:['oasis',22,.8,.6,'Moonlight'],
