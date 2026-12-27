@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { hostGame } from '../serve.mjs';
 export async function openLab({width=1600,height=1000,dpr=1,api='webgpu',mode='high',profile='High',store={},vsync=true,quiet=false,ultra={}}={}){
   const executablePath=process.env.CHROME||['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome','/usr/bin/google-chrome','/usr/bin/chromium'].find(p=>existsSync(p));
-  const game=await hostGame({port:0});
+  const game=process.env.SITE?{url:process.env.SITE,close(){}}:await hostGame({port:0});     // SITE=http://… looks at a built or live site
   const b=await chromium.launch({executablePath,headless:true,args:['--enable-gpu','--ignore-gpu-blocklist','--use-angle=metal','--enable-unsafe-webgpu','--enable-dawn-features=allow_unsafe_apis','--enable-webgpu-developer-features','--disable-background-timer-throttling','--disable-renderer-backgrounding','--mute-audio',...(vsync?[]:['--disable-gpu-vsync','--disable-frame-rate-limit'])]});
   const ctx=await b.newContext({viewport:{width,height},deviceScaleFactor:dpr}),page=await ctx.newPage(),problems=[];
   page.setDefaultTimeout(180000);
