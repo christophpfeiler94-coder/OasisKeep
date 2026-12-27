@@ -55,7 +55,10 @@ export function createVFX(scene,camera){
     const facing=dot(n,light).mul(.72).add(.28).max(0),deep=mix(t.b.mul(.8).add(.5),t.b.mul(1.25).add(.22),billow);
     const rim=t.a.oneMinus().mul(smoothstep(-.1,.8,sunView.z.negate())).mul(billow).mul(1.1);
     const lit=tint.rgb.mul(skylight.mul(q.y.mul(.12).add(.94)).add(sunlight.mul(facing))).mul(deep).add(tint.rgb.mul(sunlight).mul(rim));
-    const hot=t.b.mul(t.b),own=tint.rgb.mul(t.b.mul(.85).add(.3)).add(vec3(.9,.56,.2).mul(hot.mul(hot)).mul(tint.r.mul(.27)));
+    const hot=t.b.mul(t.b),plain=tint.rgb.mul(t.b.mul(.85).add(.3)).add(vec3(.9,.56,.2).mul(hot.mul(hot)).mul(tint.r.mul(.27)));
+    // Ultra: a flame is red at its rim and yellow at heart, not one colour all over.
+    const deepFire=tint.rgb.mul(mix(vec3(.55,.2,.12),vec3(1.25,1.35,1.2),smoothstep(.15,.85,t.b))).add(vec3(1.3,.85,.26).mul(hot.mul(hot)).mul(tint.r.mul(.4)));
+    const own=mix(plain,deepFire,billow);
     const haze=smoothstep(fogNear,fogFar,depth);
     const rgb=mix(mix(lit,fogColour,haze),own.mul(haze.oneMinus()),glow);
     return vec4(rgb.mul(a),a.mul(glow.mul(.6).oneMinus()));

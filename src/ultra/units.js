@@ -1,17 +1,20 @@
 // Soldiers and townsfolk in Ultra Fidelity. Each kind gets the surface maps made from its own artwork (tools/ultra): relief,
 // roughness and metal at the full size of its paint, and a small map of self-shadow, skin and leather. Weapons and armour
-// pieces that carry their own finish keep it. The figures and their movements are the game's own, vertex for vertex.
+// pieces that carry their own finish keep it. The figures and their poses are the game's own, vertex for vertex;
+// what stirs between them is in motion.js.
 import * as T from 'three';
-import { attribute, texture, uv, uniform, vec2, vec3, vec4, float, mix, clamp, normalMap, smoothstep, materialColor,
+import { attribute, texture, uv, uniform, vec2, vec3, vec4, float, mix, clamp, normalMap, smoothstep, materialColor, varying, cross, fwidth,
   positionView, normalView, normalWorldGeometry, dot, length, dFdx, dFdy, max } from 'three/tsl';
 import { armour, weave } from '../armour.js';
 import { localLight, lamplight, daylight } from '../light-field.js';
-import { rainAmount, outside } from '../building-detail.js';
+import { rainAmount, outside, microNormal } from '../building-detail.js';
 import { glossySky } from '../render-reflections.js';
+import { living, weightSheet, restSheet, cornerOf } from './motion.js';
 
 export const UNIT_KINDS=new Set(['peasant','engineer','archer','crossbowman','spearman','swordsman','dervish','hakim','halberdier','immortal',
   'drummer','horsearcher','camelknight','warelephant','nanny','billy','boy','girl','dromedary','packcamel']);
 const SHARED={'horsearcher@rider':'horsearcher','camelknight@rider':'camelknight'};
+export const PAINTED=new Set(['slave','slave@torch']);
 export const surfaceKind=kind=>UNIT_KINDS.has(kind)?kind:SHARED[kind]||null;
 const bodyRelief=uniform(1.7);
 
@@ -59,31 +62,74 @@ export function unitSurface(base,surface,mask){
   mat.envNode=glossySky();
   return mat;
 }
+// The slave has painted corners and no artwork. His materials are told apart by the corner (tools/ultra/slave-skin.py) and the
+// weave is laid on his resting figure, so that it stays on him while he moves.
+export function cornerSurface(base,sheet,rest){
+  const mat=new T.MeshStandardNodeMaterial({side:base.side});
+  const k=varying(cornerOf(sheet)),at=varying(cornerOf(rest).xyz),paint=attribute('color','vec3').mul(uniform(base.color.clone())).toVar();
+  const skin=k.g,metal=k.b,hard=k.a.mul(metal.oneMinus()),cloth=skin.max(metal).max(hard).oneMinus();
+  const face=cross(dFdx(at),dFdy(at)).abs().toVar(),big=max(face.x,max(face.y,face.z));
+  const flat=face.x.greaterThanEqual(big).select(at.zy,face.z.greaterThanEqual(big).select(at.xy,at.xz)).toVar();
+  const near=smoothstep(.0002,.0011,length(fwidth(at))).oneMinus(),broad=smoothstep(.001,.005,length(fwidth(at))).oneMinus();
+  // Homespun: coarse threads, slubs and creases. Wood and leather take the long grain, skin only a little mottling.
+  const tight=texture(weave(),flat.mul(21)),wide=texture(weave(),flat.mul(vec2(5.3,2.1)).add(.37)),grain=texture(weave(),flat.mul(vec2(46,3)));
+  const h=mix(mix(tight.r,tight.a.mul(.35).add(.32),skin),mix(grain.a,wide.g,metal),hard.add(metal)).sub(.5).toVar(),slub=wide.a.sub(.5);
+  const lum=dot(paint,vec3(.3,.59,.11));
+  const worn=mix(paint,vec3(lum),cloth.mul(.16).add(metal.mul(.7)));
+  const ndv=normalView.dot(positionView.normalize().negate()).clamp(0,1),fuzz=ndv.oneMinus().pow(3).mul(cloth).mul(.34);
+  const colour=worn.mul(h.mul(near).mul(cloth.mul(.55).add(hard.mul(.6)).add(.08)).add(slub.mul(broad).mul(cloth.mul(.3).add(.1))).add(1)).mul(fuzz.add(1)).mul(metal.mul(.7).add(.86));
+  const {sky,bounce}=localLight(),shut=mix(float(1),k.r,.75);
+  const dusty=smoothstep(.0,.16,positionLocalHeight()).oneMinus().mul(outside.dust.mul(.5).add(.2));
+  const facing=outside.sun.dot(normalWorldGeometry);
+  const warmth=smoothstep(-.35,.1,facing).mul(smoothstep(.1,.55,facing).oneMinus()).mul(skin).mul(daylight);
+  mat.colorNode=vec4(mix(colour,vec3(.50,.335,.19),dusty.mul(.62)),1);
+  mat.normalNode=microNormal(h.mul(near).mul(cloth.mul(.8).add(hard.mul(.7)).add(.12)).add(slub.mul(broad).mul(cloth).mul(1.6)),.0012);
+  mat.roughnessNode=clamp(float(.92).sub(skin.mul(.4)).sub(hard.mul(.24)).sub(metal.mul(.5)).add(h.mul(.2)).sub(rainAmount.mul(.2)).add(dusty.mul(.2)),.16,1);
+  mat.metalnessNode=metal.mul(dusty.mul(.5).oneMinus()).mul(.85);
+  mat.aoNode=sky.mul(shut);
+  mat.emissiveNode=bounce.mul(colour).add(lamplight().mul(colour.add(.08))).add(vec3(.16,.035,.016).mul(warmth).mul(paint)).mul(shut);
+  mat.envNode=glossySky();
+  return mat;
+}
 function positionLocalHeight(){return attribute('position','vec3').y;}
 
 export function ultraUnits({scene,Inst,model,loadTexture,poses}){
-  const maps=new Map(),skins=new Map(),made=new Set(),asked=new Set();
+  const maps=new Map(),sheets=new Map(),skins=new Map(),made=new Set(),asked=new Set();
   let closed=false,busy=0;const queue=[];
+  const file=name=>new URL('../../assets/ultra/units/'+name,import.meta.url).href;
+  // A sheet of four bytes a corner, with room for the longest pose. Without one the kind is drawn standing, as in High.
+  const corners=async(kind,name)=>{
+    try{
+      const r=await fetch(file(kind.replace('@','-')+name));if(!r.ok)return null;
+      return weightSheet(new Uint8Array(await r.arrayBuffer()),Math.max(...Object.values(model(kind).frames).map(g=>g.attributes.position.count)));
+    }catch{return null;}
+  };
+  const artwork=async kind=>{
+    const pair=await Promise.all([loadTexture(file(kind+'.ktx2')),loadTexture(file(kind+'-mask.ktx2'))]);
+    for(const t of pair){t.colorSpace=T.NoColorSpace;t.anisotropy=8;t.needsUpdate=true;}
+    return pair;
+  };
+  const painted=async kind=>{const s=await corners(kind,'-skin.bin');if(!s)throw Error('no materials for '+kind);return [s,restSheet(model(kind).frames.idle)];};
   const next=()=>{
     while(busy<2&&queue.length){
       const kind=queue.shift();busy++;
-      const url=n=>new URL('../../assets/ultra/units/'+kind+n+'.ktx2',import.meta.url).href;
-      Promise.all([loadTexture(url('')),loadTexture(url('-mask'))]).then(pair=>{
-        for(const t of pair){t.colorSpace=T.NoColorSpace;t.anisotropy=8;t.needsUpdate=true;}
-        if(closed)for(const t of pair)t.dispose();else maps.set(kind,pair);
+      Promise.all([(PAINTED.has(kind)?painted:artwork)(kind),corners(kind,'-motion.bin')]).then(([pair,move])=>{
+        if(closed){for(const t of [...pair,move])t?.dispose();return;}
+        maps.set(kind,pair);if(move)sheets.set(kind,move);
       },()=>maps.set(kind,null)).finally(()=>{busy--;next();});
     }
   };
   // The kind's own instance for this pose, or null while its maps are still on the way.
   function pick(kind,frame,own,far){
-    const from=surfaceKind(kind);if(!from)return null;       // the slave has painted corners and no artwork: drawn as in High
+    const from=PAINTED.has(kind)?kind:surfaceKind(kind);if(!from)return null;
     const pair=maps.get(from);
     if(pair===undefined){if(!asked.has(from)){asked.add(from);queue.push(from);next();}return null;}
     if(!pair)return null;
     let set=skins.get(kind);
     if(!set){
       const um=model(kind);if(!um?.mat)return null;
-      skins.set(kind,set={um,mat:um.mat.map(m=>unitSurface(m,...pair)),near:new Map(),far:new Map()});
+      skins.set(kind,set={um,mat:um.mat.map(m=>(PAINTED.has(kind)?cornerSurface:unitSurface)(m,...pair)),near:new Map(),far:new Map()});
+      const sheet=kind===from&&sheets.get(kind);if(sheet){const node=living(kind,sheet);for(const m of set.mat)m.positionNode=node;}
     }
     const store=far?set.far:set.near,geom=(far?set.um.lo:set.um.frames)?.[frame];if(!geom)return null;
     let two=store.get(frame);if(!two)store.set(frame,two=[null,null]);
@@ -99,7 +145,8 @@ export function ultraUnits({scene,Inst,model,loadTexture,poses}){
     made.clear();
     for(const s of skins.values())for(const m of s.mat)m.dispose();
     for(const pair of maps.values())for(const t of pair||[])t.dispose();
-    skins.clear();maps.clear();
+    for(const t of sheets.values())t.dispose();
+    skins.clear();maps.clear();sheets.clear();
   }
   return {pick,each(cb){for(const I of made)cb(I);},dispose,get pending(){return busy+queue.length;},relief:bodyRelief};
 }

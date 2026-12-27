@@ -260,23 +260,36 @@ export function createTerrain(scene) {
 
   // Ultra Fidelity: the same ground with the relief of its grains, stones and wind marks brought out, and tone in the hollows.
   // Made the first time it is asked for, so High neither compiles nor pays for it.
-  let rich=null;
+  // Its grains, chips and cracks are scans (src/ultra/materials.js), picked by what lies there: laid at about life size, and once
+  // more much wider, so that the ground is not one even tone from far off.
+  let rich=null,scan=null;
+  const scanned=(pixel)=>{
+    const id=smoothstep(.45,.55,coats[0][1]).max(smoothstep(.5,.6,coats[3][1])).greaterThan(.5).select(3,
+      lie.g.add(n.sub(.5).mul(.5)).max(coats[4][1]).greaterThan(.5).select(2,trodden.max(coats[1][1]).greaterThan(.5).select(1,0)));
+    const spin=mat2(.8,-.6,.6,.8),q=spin.mul(p).add(vast.rg.mul(.9)),near=scan(id,q.mul(.62)),wide=scan(id.equal(3).select(1,id),q.yx.mul(.087));
+    const back=v=>mat2(.8,.6,-.6,.8).mul(vec2(v.x,v.y.negate()));               // the slope of a turned picture, turned back; its rows run down
+    return {tone:near.tone,rough:near.rough,wide:wide.tone,slope:back(near.xy).mul(smoothstep(.014,.05,pixel).oneMinus())};
+  };
   function richGround(){
     if(rich)return rich;
     rich=new THREE.MeshStandardNodeMaterial({roughness:.89});
-    const spin=mat2(.8,-.6,.6,.8),near=smoothstep(.006,.034,max(length(dFdx(p)),length(dFdy(p)))).oneMinus();
-    const grit=tDetail.sample(spin.mul(p).mul(1.63).add(.37)),coarse=tDetail.sample(spin.mul(p).mul(.137)),bed=smoothstep(.2,.8,lie.g);
+    const spin=mat2(.8,-.6,.6,.8),grit=scanned(max(length(dFdx(p)),length(dFdy(p))));
+    const coarse=tDetail.sample(spin.mul(p).mul(.137)),bed=smoothstep(.2,.8,lie.g);
     const loose=landW.mul(pool.oneMinus()).mul(powder.mul(.7).oneMinus()),bare=lush.mul(.7).oneMinus();
     const scour=sin(ripplePhase.mul(.37).add(n1.mul(5))).mul(windward);
-    const hollow=grit.r.sub(.5).mul(.34).mul(near).add(coarse.r.sub(.5).mul(.17)).add(ripple.mul(sandW).mul(.075)).add(scour.mul(sandW).mul(.03));
+    const hollow=grit.tone.mul(bed.mul(.2).add(.42)).add(grit.wide.mul(.36)).add(coarse.r.sub(.5).mul(.17)).add(ripple.mul(sandW).mul(.075)).add(scour.mul(sandW).mul(.03));
     const paint=groundColor(),grey=dot(paint.rgb,vec3(.3,.59,.11));
     const sun=mix(paint.rgb,vec3(grey).mul(vec3(1.09,1,.86)),sandW.mul(.2));                // blown sand is paler than its photograph
-    rich.colorNode=vec4(sun.mul(hollow.mul(loose).mul(bare).add(1)).mul(mix(float(1),float(.8),grit.a.mul(bed).mul(near))),1);
-    const push=grit.gb.sub(.5).mul(near).mul(bed.mul(.42).add(.24)).add(coarse.gb.sub(.5).mul(.2))
+    // Blown sand banked up against whatever stands in the wind: pale, smooth, with a ragged rim, thinner on the lee side.
+    const foot=texture(footprint.atlas,p.add(wind.mul(.34)).div(vec2(W,H))).g,bank=smoothstep(.16,.62,foot.add(n.sub(.5).mul(.5)).add(grit.wide.mul(.3)))
+      .mul(smoothstep(.02,.2,foot)).mul(loose).mul(bare).mul(trodden.mul(.35).oneMinus()).mul(rainAmount.oneMinus()).mul(.72);
+    const blown=mix(sandColour,vec3(dot(sandColour,vec3(.3,.59,.11))).mul(vec3(1.12,1,.82)),.45).mul(mix(.86,1.08,smoothstep(.2,.8,foot))).mul(grit.tone.mul(.12).add(1));
+    rich.colorNode=vec4(mix(sun.mul(hollow.mul(loose).mul(bare).add(1)),blown,bank),1);
+    const push=coarse.gb.sub(.5).mul(.2)
       .add(engraving.mul(1.6)).add(crest.mul(sandW).mul(1.5)).add(mapN.mul(.35)).mul(loose).mul(bare);
-    const face=covered.sub(push);
+    const face=covered.sub(push).add(grit.slope.mul(bed.mul(.35).add(.5)).mul(loose).mul(bare).mul(bank.mul(.7).oneMinus()));
     rich.normalNode=normalize(cameraViewMatrix.mul(vec4(normalWorldGeometry.add(vec3(face.x,0,face.y)),0)).xyz);
-    rich.roughnessNode=mat.roughnessNode;rich.emissiveNode=mat.emissiveNode;
+    rich.roughnessNode=mat.roughnessNode.add(grit.rough.mul(.16).mul(loose)).clamp(.1,1);rich.emissiveNode=mat.emissiveNode;
     rich.aoNode=mat.aoNode.mul(hollow.mul(loose).add(1).clamp(.6,1));
     footprint.pierce([rich,suv]);
     return rich;
@@ -344,11 +357,11 @@ export function createTerrain(scene) {
   function richDune(){                                       // the same for the dunes: sharper crests between the ripples, grit where sand has settled
     if(duneRich)return duneRich;
     duneRich=new THREE.MeshStandardNodeMaterial({roughness:.89});
-    const spin=mat2(.8,-.6,.6,.8),grit=tDetail.sample(spin.mul(p).mul(1.63).add(.37)),near=smoothstep(.006,.034,pixel).oneMinus();
+    const grit=scanned(pixel);
     const paint=duneSand(),grey=dot(paint.rgb,vec3(.3,.59,.11)),still=powder.mul(.7).oneMinus();
-    const hollow=grit.r.sub(.5).mul(.26).mul(near).add(swellTone.mul(.10)).add(ripple.mul(slip.oneMinus()).mul(.06)).sub(tongue.mul(.05)).mul(still);
+    const hollow=grit.tone.mul(slip.mul(-.6).add(1)).mul(.32).add(grit.wide.mul(.22)).add(swellTone.mul(.10)).add(ripple.mul(slip.oneMinus()).mul(.06)).sub(tongue.mul(.05)).mul(still);
     duneRich.colorNode=vec4(mix(paint.rgb,vec3(grey).mul(vec3(1.09,1,.86)),.2).mul(hollow.add(1)),1);
-    const push=wind.mul(swellSlope.mul(-.12)).add(grit.gb.sub(.5).mul(.24).mul(near)).add(engraving.mul(1.3)).add(crest.mul(slip.oneMinus())).mul(still);
+    const push=wind.mul(swellSlope.mul(-.12)).add(grit.slope.mul(.4)).add(engraving.mul(1.3)).add(crest.mul(slip.oneMinus())).mul(still);
     duneRich.normalNode=normalize(cameraViewMatrix.mul(vec4(normalWorldGeometry.add(vec3(face.x.add(push.x),0,face.y.add(push.y))),0)).xyz);
     duneRich.roughnessNode=duneFull.roughnessNode;duneRich.emissiveNode=duneFull.emissiveNode;duneRich.aoNode=duneFull.aoNode;
     footprint.pierce([duneRich,suv]);
@@ -542,7 +555,10 @@ export function createTerrain(scene) {
   return { water, materials, trails, cover:land.cover, reader:reader(land.cover), soilMat, stream, footprint, ground, skirt, dio, cliff, paint, paintCanals, shape, load,
     get duneMat(){return ground.material===plain?dunePlain:lavish?richDune():duneFull;},
     setWind(x,y){wind.value.set(x,y);},noise:uv=>tNoise.sample(uv),time:uTime,
-    setTime(t){uTime.value=t;},setUltra(on){lavish=on;if(ground.material!==plain)ground.material=on?richGround():mat;},setDetail(on,parallax=on){
+    setTime(t){uTime.value=t;},setUltra(on,read=null){
+      lavish=on;scan||=read;if(ground.material!==plain)ground.material=on?richGround():mat;
+      if(!on){rich?.dispose();duneRich?.dispose();}                               // the graph is kept for the next time, what the graphics card holds is not
+    },setDetail(on,parallax=on){
       ground.material=on?lavish?richGround():mat:plain;
       water.setDetail(on);
       materials.setDetail(on);

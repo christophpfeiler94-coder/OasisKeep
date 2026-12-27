@@ -625,7 +625,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       if(pm?.gear)uModel['trebuchet@packed']={gear:pm.gear,n:[]};
       else if (pm && !uModel['trebuchet@packed']) { const fr = { sync: null, nv: 1, walk: pm.walk, attack: pm.attack, work: pm.work, sets: pm.sets || {}, mount: null, snap: null, n: Object.keys(pm.frames) }; for (const f in pm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, pm.frames[f], pm.mat[o], 32, { cast: true })); uModel['trebuchet@packed'] = fr; }
       const tm = getUnitModel('slave@torch'); // a slave running with a torch
-      if (tm && !uModel['slave@torch']) { const fr = { sync: null, nv: 1, walk: tm.walk, attack: tm.attack, work: tm.work, sets: {}, mount: null, snap: tm.snap || null, gaits: tm.gaits || null, n: Object.keys(tm.frames) }; for (const f in tm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, tm.frames[f], tm.mat[o], 32, { cast: true })); uModel['slave@torch'] = fr; }
+      if (tm && !uModel['slave@torch']) { const fr = { kind: 'slave@torch', sync: null, nv: 1, walk: tm.walk, attack: tm.attack, work: tm.work, sets: {}, mount: null, snap: tm.snap || null, gaits: tm.gaits || null, n: Object.keys(tm.frames) }; for (const f in tm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, tm.frames[f], tm.mat[o], 32, { cast: true })); uModel['slave@torch'] = fr; }
     }
     const gear=getUnitModel('catapult')?.gear||getUnitModel('trebuchet')?.gear;
     if(gear){
@@ -1536,7 +1536,9 @@ export function createRenderer(canvas,forceWebGL=false) {
     const q=ultraQuality(next);
     adoptQuality({profile:'Ultra',quality:q,resMode:q.resolution,shadowMode:'on',aoMode:q.ao,gradeOn:true,detailMode:'auto',aa:'Auto',lightPass:'Auto'});
     if(same)return;
-    ultra=createUltra({THREE,scene,camera,renderer,Inst,poses,terrain,model:getUnitModel,loadTexture:loadCompressed,sun:()=>sun},next);
+    ultra=createUltra({THREE,scene,camera,renderer,Inst,poses,terrain,model:getUnitModel,loadTexture:loadCompressed,sun:()=>sun,
+      groves:()=>[...Object.values(flora||{}),grovePalm,cypresses,civic.greenery].filter(g=>g instanceof GroveBatch),
+      props:()=>Object.entries(flora||{}).filter(([,I])=>I instanceof ChunkInst),plumes,vfx,ground:duneH,sky:()=>skyLight},next);
     post.setLook(ultra.look);
   }
   function leaveUltra(){

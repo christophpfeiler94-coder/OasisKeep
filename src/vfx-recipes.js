@@ -17,7 +17,7 @@ const hex=h=>[((h>>16)&255)/255,((h>>8)&255)/255,(h&255)/255];
 
 export function createRecipes(P){
   const K=P.KINDS,R=P.random,put=P.spawn,sway=k=>(R()-.5)*k,pick=(a,b)=>a+R()*(b-a);
-  const eye={x:0,y:0,dist:20,mag:1,calm:false,open:null};      // open(x, z): no building stands there
+  const eye={x:0,y:0,dist:20,mag:1,calm:false,open:null,rich:0};      // open(x, z): no building stands there; rich: Ultra Fidelity (src/ultra/effects.js)
   const near=(x,z,k=1)=>hypot(x-eye.x,z-eye.y)<(eye.dist*.95+5)*k;    // on screen, more or less
   const heat=new Map(),rgb=h=>heat.get(h)||(heat.set(h,hex(h)),heat.get(h));
   const lit=(k,x,y,z,count,speed,up,col,size,life)=>{
@@ -60,6 +60,7 @@ export function createRecipes(P){
     torch(x,y,z){
       put(K.flame,x,y+.05,z,0,.1,0,pick(.36,.5),.24,.15,.9,FLAME);
       if(R()<.4)put(K.ember,x,y+.1,z,sway(.3),.5,sway(.3),pick(.5,.9),.035,.01,1,FLAME);
+      if(eye.rich){put(K.flash,x,y+.02,z,0,.05,0,.2,.2,.15,.42,WHITE_HOT);if(R()<.12)put(K.soot,x,y+.3,z,sway(.1),.5,sway(.1),pick(1,1.6),.07,.34,.2,SOOT);}
     },
     fire(x,y,z,size=1){
       put(K.flame,x+sway(.12),y+.36*size,z+sway(.12),0,.5,0,pick(.5,.85),.95*size,.6*size,.8,FLAME);
@@ -181,6 +182,8 @@ export function createRecipes(P){
       if(heavy===1&&R()<.4*g.much)put(K.grains,x,y+.05,z,-c*pace*.5,pick(.9,1.7),-s*pace*.5,.5,.2,.42,.9,g.col);
       if(heavy>1)for(let i=0;i<3;i++){const a=i*2.1+R();put(K.scuff,x,y,z,1.1*cos(a),.12,1.1*sin(a),.9,.24,.75,.55*g.much+.08,g.col);}
       if(g.leaf&&heavy&&R()<.5)put(K.leaf,x,y+.05,z,-c*pick(.4,1.2)+sway(.7),pick(.9,1.7),-s*pick(.4,1.2)+sway(.7),pick(.6,1),.07,.07,1,g.leaf);
+      // A thin veil hangs behind riders and marching men, knee high and see-through, and drifts off down the wind.
+      if(eye.rich&&g.much>.3&&R()<(heavy?.55:.3)*far)put(K.haze,x-c*.35+sway(.3),y+.05,z-s*.35+sway(.3),-c*pace*.12,.07,-s*pace*.12,pick(1.7,2.8),heavy?.42:.24,pick(.9,1.35)*(heavy?1.25:.8),(heavy?.3:.21)*g.much,g.col);
       if(g.wet)for(let i=0;i<1+heavy;i++)put(K.drop,x,y+.05,z,sway(1.4)-c*.5,pick(.7,1.4),sway(1.4)-s*.5,.5,.035,.035,1,g.col);
     },
     // ---------- water ----------
@@ -332,9 +335,18 @@ export function createRecipes(P){
       put(K.crater,x,y+.05,z,0,0,0,26,1.5*w,1.55*w,.62*min(1,.4+g.much),col.map(c=>c*.72));
       for(let i=0;i<8*w;i++)put(K.plume,x+sway(.3),y+.08,z+sway(.3),dx*.5+sway(1.2),pick(1.1,3.4)*sqrt(w),dz*.5+sway(1.2),pick(1.2,2.3),.34*w,pick(1,1.6)*w,.8*thick,col,R()*.05);
       for(let i=0;i<13*w;i++){const a=R()*TAU,s=pick(1.8,3.7)*sqrt(w);put(K.dust,x+.25*cos(a),y+.07,z+.25*sin(a),s*cos(a)+dx*.9,pick(.1,.4),s*sin(a)+dz*.9,pick(1.1,2.2),.4*w,pick(.95,1.5)*w,.78*thick,col,R()*.05);}
-      for(let i=0;i<6*w;i++)put(K.grains,x+sway(.2),y+.1,z+sway(.2),dx*1.2+sway(2.4),pick(2,4.6)*sqrt(w),dz*1.2+sway(2.4),1.2,.24,pick(.5,.9)*w,.95,col);
+      const fine=eye.rich?.5:1;                                                         // smaller grains, twice as many
+      for(let i=0;i<6*w/fine;i++)put(K.grains,x+sway(.2),y+.1,z+sway(.2),dx*1.2+sway(2.4),pick(2,4.6)*sqrt(w),dz*1.2+sway(2.4),1.2,.24*fine,pick(.5,.9)*w*fine,.95,col);
       lit(K.chip,x,y+.15,z,ceil(7*w),2.3*sqrt(w),3.6,STONE,.075*w,1.3);
       if(g.leaf)lit(K.leaf,x,y+.1,z,7,2,2.6,g.leaf,.08,1.2);
+      if(eye.rich&&!eye.calm){                                                          // clods that trail dust, and a skirt that rolls out along the ground
+        for(let i=0;i<5*w;i++){
+          const a=R()*TAU,v=pick(1.2,2.7)*sqrt(w),up=pick(2.6,4.4)*sqrt(w),vx=v*cos(a)+dx*.8,vz=v*sin(a)+dz*.8;
+          put(K.chip,x,y+.12,z,vx,up,vz,1.5,pick(.09,.17)*w,.09*w,1,col.map(c=>c*.62));
+          for(let j=1;j<4;j++){const t=j*.09;put(K.scuff,x+vx*t,y+.12+up*t-4.9*t*t,z+vz*t,vx*.25,up*.12,vz*.25,pick(.5,.9),.1*w,.36*w,.42,col,t);}
+        }
+        for(let i=0;i<10*w;i++){const a=i*2.4+sway(.4),v=pick(2.6,3.6)*sqrt(w);put(K.scuff,x+.5*w*cos(a),y+.06,z+.5*w*sin(a),v*cos(a),.05,v*sin(a),pick(1.1,1.8),.3*w,pick(.8,1.2)*w,.36*thick,col,.04);}
+      }
       for(let i=0;i<3*w;i++)put(K.haze,x+sway(1.2),y+.25,z+sway(1.2),0,.1,0,pick(2.4,3.8),1*w,2.3*w,.4*thick,col,.3+R()*.4);
     },
     naphthaBurst(x,y,z,w=1){

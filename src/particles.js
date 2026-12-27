@@ -73,7 +73,7 @@ export function createParticles(random=Math.random){
   const out={place:f(M*4),colour:f(M*4),shape:f(M*4),lean:f(M*4),n:0};
   const order=new Uint16Array(N),bucket=new Uint8Array(N),starts=new Uint32Array(BUCKETS+1);
   const trail=f(TRAILS*12);let trails=0;
-  let n=0,cap=TIERS.high.cap,share=1,trailCap=TRAILS,windX=.24,windZ=.1,ground=null,splash=null,refused=0;
+  let n=0,cap=TIERS.high.cap,share=1,trailCap=TRAILS,windX=.24,windZ=.1,ground=null,splash=null,refused=0,fires=null;
 
   function spawn(k,x,y,z,ax,ay,az,seconds,from,to,opacity,colour,delay=0,fixed=0){
     if(!cap)return -1;
@@ -163,6 +163,12 @@ export function createParticles(random=Math.random){
         colour[o]+=heat*1.94;colour[o+1]+=heat*.48;colour[o+2]+=heat*.049;
         lean[o+3]=heat*.72;
       }
+      // Ultra Fidelity: smoke and dust close to a fire are lit by it, from below.
+      else if(fires&&k.soft&&k.glow===0){
+        let warm=0;
+        for(const h of fires){const dx=px[i]-h.x,dy=(py[i]-h.y)*.8,dz=pz[i]-h.z;warm+=h.amount/(1+(dx*dx+dy*dy+dz*dz)*2.6/(h.width*h.width));}
+        warm=Math.min(1,warm*.75);if(warm>.04){warm*=warm;colour[o]+=warm*.95;colour[o+1]+=warm*.25;colour[o+2]+=warm*.03;lean[o+3]=warm*.55;}
+      }
     }
     for(let q=0;q<trails;q++,m++){
       const o=m*4,s=q*12;
@@ -181,7 +187,7 @@ export function createParticles(random=Math.random){
       trail[s+7]=colour[0];trail[s+8]=colour[1];trail[s+9]=colour[2];trail[s+10]=opacity;trail[s+11]=sprite;return true;
     },
     setTier(name,factor=1){const t=TIERS[name]||TIERS.high;cap=t.cap;share=t.share*factor;trailCap=t.trails;if(n>cap)n=cap;if(trails>trailCap)trails=trailCap;},
-    setWind(x,z){windX=x;windZ=z;},setGround(f){ground=f;},setSplash(f){splash=f;},
+    setWind(x,z){windX=x;windZ=z;},setGround(f){ground=f;},setSplash(f){splash=f;},setFires(list){fires=list?.length?list:null;},
     ground:(x,z)=>ground?ground(x,z):0,
     clear(){n=0;trails=0;out.n=0;},
     get count(){return n;},get cap(){return cap;},get share(){return share;},get refused(){return refused;},get wind(){return [windX,windZ];},
