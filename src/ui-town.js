@@ -21,6 +21,7 @@ const row = (title, value) => `<div class="row"><span class="g">${title}</span><
 const cache = (e, html) => { if (html !== e._last) { e.innerHTML = html; e._last = html; } };
 const groups = [
   ['Bows', ['arrows', 'astronomy', 'firearrows']],
+  ['Spears', ['spearheads', 'shafts', 'buttspikes']],
   ['Blades & armour', ['blades', 'armour', 'drill']],
   ['Shot', ['naphtha', 'boulders', 'winches']],
   ['Frames & wheels', ['frames', 'axles']],

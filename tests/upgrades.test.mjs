@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { arena, march } from './arena.mjs';
 import { placeBuilding, spawnUnit, rlvl } from '../src/core.js';
 import { RESEARCH, UNITS, FIRE_ARROW, SIEGE_SHOT, BUILDINGS } from '../src/defs.js';
-import { openFletchers, RESEARCH_SITES, studiesAt, seatOf, studyOf, researchInfo, startResearch, stepResearch } from '../src/research.js';
-import { armourOf, reloadOf, batter, scorch } from '../src/warfare.js';
+import { openFletchers, openSpears, RESEARCH_SITES, studiesAt, seatOf, studyOf, researchInfo, startResearch, stepResearch } from '../src/research.js';
+import { armourOf, reloadOf, batter, scorch, winged } from '../src/warfare.js';
 import { moveSpeed } from '../src/tactics.js';
-import { orderAttack } from '../src/military.js';
+import { orderAttack, unitRange } from '../src/military.js';
 import { ROUTES, roadOf, sendCaravan, singe, ignite } from '../src/realm.js';
 import { newGame } from '../src/game.js';
+import { stepAI } from '../src/enemy-ai.js';
 import { setupOf, gameOptions } from '../src/skirmish.js';
 import { saveFile, importSave } from '../src/save.js';
 import { recordBattle } from '../src/journal.js';
@@ -16,14 +17,16 @@ import { tick, checksum } from '../src/battle.js';
 import { playback, readReplay, recording } from '../src/replay.js';
 import RESEARCH_ART from '../assets/icons/research.js';
 import { branches } from '../src/ui-town.js';
+import { stats } from '../src/ui-warfare.js';
 
 const field = (studies = {}, roster = 10) => { const s = arena(); s.roster = roster; s.research = { 0: { ...studies } }; Object.assign(s.res, { gold: 9000, wood: 2000, iron: 900, stone: 900 }); return s; };
 const build = (s, type, x, y = 60, owner = 0) => { const b = placeBuilding(s, type, x, y, owner, { free: true }); assert.ok(b, type); b.raisedAt = null; return b; };
 
-test('soldiers are armed at the blacksmith, bowmen at the fletcher, engines at the siege workshop, and the two learned houses share the rest evenly', () => {
-  const s = field(), at = type => studiesAt(s, { type, owner: 0, works: 1 });
+test('soldiers are armed at the blacksmith, bowmen at the fletcher, spears at the spearmaker, engines at the siege workshop, and the two learned houses share the rest evenly', () => {
+  const s = field({}, 13), at = type => studiesAt(s, { type, owner: 0, works: 1 });
   assert.deepEqual(at('blacksmith').sort(), ['armour', 'blades', 'drill']);
   assert.deepEqual(at('fletcher').sort(), ['arrows', 'astronomy', 'firearrows']);
+  assert.deepEqual(at('spearmaker').sort(), ['buttspikes', 'shafts', 'spearheads']);
   assert.deepEqual(at('siegeworks').sort(), ['axles', 'boulders', 'frames', 'naphtha', 'winches']);
   const levels = type => at(type).reduce((n, k) => n + RESEARCH[k].levels, 0);
   // evenly but for the royal roads, which only the university can teach
@@ -32,6 +35,7 @@ test('soldiers are armed at the blacksmith, bowmen at the fletcher, engines at t
   const all = Object.keys(RESEARCH_SITES).flatMap(at);
   assert.deepEqual([...all].sort(), Object.keys(RESEARCH).sort()); // every line once and nowhere else
   for (const k of all) { assert.ok(branches.get(k), k); assert.ok(RESEARCH[k].requires === undefined || RESEARCH[RESEARCH[k].requires], k); }
+  assert.ok(RESEARCH_ART.spearheads && RESEARCH_ART.shafts && RESEARCH_ART.buttspikes);
   assert.ok(RESEARCH_ART.firearrows && RESEARCH_ART.starcharts !== RESEARCH_ART.astronomy);
 });
 
@@ -118,4 +122,65 @@ test('burning arrows set a palisade alight, plain ones hardly scratch it', () =>
   const burning = run(true), plain = run(false);
   assert.ok(burning.fire || burning.left < plain.left, JSON.stringify([burning, plain]));
   assert.equal(typeof ignite, 'function'); assert.ok(BUILDINGS.palisade);
+});
+
+test('spears are made better at the spearmaker, in a battle from before once its save is opened', async () => {
+  const s = field({}, 13), maker = build(s, 'spearmaker', 60), smithy = build(s, 'blacksmith', 64);
+  assert.match(researchInfo(s, smithy, 'spearheads').reason, /Studied at the spearmaker/);
+  assert.match(researchInfo(s, maker, 'buttspikes').reason, /Requires/);
+  assert.ok(startResearch(s, maker, 'spearheads').ok); assert.ok(startResearch(s, smithy, 'blades').ok);
+  stepResearch(s, 200); assert.equal(rlvl(s, 0, 'spearheads'), 1); assert.ok(researchInfo(s, maker, 'buttspikes').ok);
+
+  const old = field({}, 12), at = t => studiesAt(t, { type: 'spearmaker', owner: 0, works: 1 });
+  assert.deepEqual(at(old), []); openSpears(old); assert.equal(at(old).length, 3);
+  const ancient = field({}, 6); openSpears(ancient); assert.deepEqual(at(ancient), []);
+
+  const sk = setupOf({ map: 'four-wells', rivals: ['easy'] }), live = newGame(5, sk.rivals, gameOptions(sk));
+  assert.equal(live.roster, 13); live.roster = 12; recordBattle(live, { mode: 'skirmish', seed: 5, setup: sk });
+  for (let i = 0; i < 20; i++) tick(live);
+  const again = (await importSave(await saveFile(live))).state; for (let i = 0; i < 40; i++) tick(again);
+  assert.equal(at(again).length, 3);
+  const p = playback(readReplay(recording(again))); assert.ok(p.seek(p.duration)); assert.equal(checksum(p.state), checksum(again)); assert.equal(at(p.state).length, 3);
+});
+
+test('winged heads bite riders and elephants, long shafts reach further, for everyone with a spear and nobody else', () => {
+  const s = field({ spearheads: 2, shafts: 2 }, 13), rider = spawnUnit(s, 'camelknight', 1, 54.5, 50.5), foot = spawnUnit(s, 'swordsman', 1, 54.5, 52.5), beast = spawnUnit(s, 'warelephant', 1, 54.5, 55.5);
+  for (const kind in UNITS) {
+    const u = spawnUnit(s, kind, 0, 50.5, 50.5), spear = !!UNITS[kind].brace;
+    for (const t of [rider, beast]) assert.ok(Math.abs(winged(s, u, t) - (spear ? 1.3 : 1)) < 1e-9, kind);
+    assert.equal(winged(s, u, foot), 1);
+    if (!UNITS[kind].ranged) assert.ok(Math.abs(unitRange(s, u, UNITS[kind]) - UNITS[kind].range - (spear ? .4 : 0)) < 1e-9, kind);
+    s.units.delete(u.id);
+  }
+  const card = stats(s, [spawnUnit(s, 'halberdier', 0, 50.5, 50.5)]);
+  assert.ok(Math.abs(card.spear.heads - 1.3) < 1e-9 && Math.abs(card.spear.reach - .4) < 1e-9 && !card.spear.spike);
+});
+
+test('a planted butt spike stops a charge from the side and hurts the rider more, but not from behind', () => {
+  // the spearman at rest looks along angle 0; the rider comes galloping in from the angle asked for
+  const charge = (studies, from) => {
+    const s = field(studies, 13), rider = spawnUnit(s, 'camelknight', 0, 52.5 + Math.cos(from) * 1.2, 52.5 + Math.sin(from) * 1.2), foot = spawnUnit(s, 'spearman', 1, 52.5, 52.5);
+    s.research[1] = studies; foot.dir = 0; foot.maxHp = foot.hp = 4000; foot.cd = 99; rider.maxHp = rider.hp = 4000; rider.run = 5; rider.cd = 0;
+    orderAttack(s, [rider.id], foot.id); rider.run = 5; const seen = [];
+    for (let i = 0; i < 6 && !seen.length; i++) { s.events = []; tick(s); seen.push(...s.events.filter(e => e.type === 'brace' || e.type === 'charge').map(e => e.type)); foot.dir = 0; }
+    return { seen: seen[0], lost: 4000 - rider.hp };
+  };
+  const spiked = { spearheads: 1, buttspikes: 1 }, side = Math.PI / 2, back = Math.PI;
+  assert.equal(charge({}, 0).seen, 'brace'); assert.equal(charge({}, side).seen, 'charge');
+  assert.equal(charge(spiked, 0).seen, 'brace'); assert.equal(charge(spiked, side).seen, 'brace'); assert.equal(charge(spiked, back).seen, 'charge');
+  assert.ok(charge(spiked, 0).lost > charge({}, 0).lost * 1.3);
+});
+
+test('a rival with a smithy and a spearmaker makes his spears better too', () => {
+  const rival = roster => {
+    const s = field({}, roster), ai = s.ai, k = s.lords[1]; let n = 0;
+    for (const type of ['blacksmith', 'spearmaker']) for (let y = k.y - 9; y < k.y + 9 && n < 2; y++) { const b = placeBuilding(s, type, k.x - 9 + n * 4, y, 1, { free: true }); if (b) { b.raisedAt = null; n++; break; } }
+    assert.equal(n, 2); ai.attacks = 5;
+    for (let i = 0; i < 30; i++) ai.home.push(spawnUnit(s, 'spearman', 1, k.x + 4 + i % 6, k.y + 5 + (i / 6 | 0)).id);
+    for (let i = 0; i < 400; i++) { Object.assign(ai.res, { gold: 9000, wood: 900, iron: 900, stone: 900 }); stepAI(s, 1); stepResearch(s, 40); s.time++; }
+    return s.research[1];
+  };
+  const now = rival(13), before = rival(12);
+  assert.ok(now.spearheads && now.shafts && now.blades, JSON.stringify(now));
+  assert.ok(before.blades && !before.spearheads && !before.shafts && !before.buttspikes, JSON.stringify(before));
 });

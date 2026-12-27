@@ -13,7 +13,7 @@ import { declined } from './config.js';
 // Pure sim module (node-safe, deterministic). Private data lives in state.mil and in extra fields on non-peasant units.
 import { IRR } from './irrigation.js';
 import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, dmgVs, FORT_DMG, KEEP_DMG, GATE_DMG, TRAMPLE, TREBUCHET, TOWER_RANGE_BONUS, TOWER_DAMAGE_TAKEN, WATCHTOWER_RANGE_BONUS, TOWERS, GARRISON, HEAL, DERVISH, DRUM, COMBAT, RENEW, SIEGE_SHOT, TREB_MOUNTS, GATES, WALL_RANGE_BONUS, WALL_DAMAGE_TAKEN, MERC_COST, SIEGE_COST, SIEGE_CREW, TREB_CREW, RESEARCH, MONUMENTS, FIRE_ARROW } from './defs.js';
-import { modern, strike, fortArrow, through, stoneThrough, scorch, reloadOf, batter } from './warfare.js';
+import { modern, strike, fortArrow, through, stoneThrough, scorch, winged, reloadOf, batter } from './warfare.js';
 import { rand, idx, inBounds, pushMsg, emit, evictUnits, canAfford, pay, placeBuilding, damageBuilding, removeBuilding, buildingAt, spawnUnit, removeUnit, damageUnit, tileCost, tileLevel, canClimb, foe, ally, rlvl, isHuman, joyOf, asHuman } from './core.js';
 import { lordName } from './enemy-ai.js';
 import { ignite, naphthaHit, FIRE, FLAMMABLE, TORCH, canBurn, FEAR, DESERT, storming, singe } from './realm.js';
@@ -302,7 +302,7 @@ function hitUnit(state, u, t, dmg, owner) {
   const mult = (onTower(state, t) ? TOWER_DAMAGE_TAKEN * (1 - .08 * ((state.buildings.get(t.tw).stage || 1) - 1)) : onWall(state, t) ? WALL_DAMAGE_TAKEN : 1) * (modern(state) ? through(state, u && u.kind, t) : dmgVs(u ? u.kind : 'keep', t.kind) * researchMult(state, u, t, owner));
   if (t.scanT !== undefined && !t.tu) t.scanT = Math.min(t.scanT, 0.1);
   const hp = t.hp;
-  const killed = damageUnit(state, t, dmg * mult * scorch(state, u, t), u);
+  const killed = damageUnit(state, t, dmg * mult * scorch(state, u, t) * winged(state, u, t), u);
   if (!killed) singe(state, u, t);
   if (u && t.kind !== 'peasant' && hp > 0 && foe(state, t.owner, u.owner)) {
     gainExperience(state, u, Math.min(hp, hp - t.hp) * 0.46 + (killed ? 12 : 0));
@@ -365,6 +365,7 @@ function trampleWalk(state, dt) {
 export function unitRange(state, u, def) {
   let r=unitRange0(state,u,def);
   if(u.form==='pike' && u.cohesion && def.brace)r+=.32;
+  if(def.brace)r+=RESEARCH.shafts.per*rlvl(state,u.owner,'shafts');
   if(u.kind==='archer'){
     if(u.regiment==='timurid' && u.aimTime>=1)r+=.75;
     if(readySite(state,u.owner,'ulughbeg'))r+=.5;
@@ -458,10 +459,11 @@ function battleMult(state, u, def, t) {
   if (off > COMBAT.rearA) k *= COMBAT.rear;
   else if (off > COMBAT.flankA) k *= COMBAT.flank;
   if (charging) {
-    const braced = td.brace && t.ord === HOLD && !t.routUntil && (t.run || 0) < 0.3 && off < COMBAT.flankA;
+    const spiked = td.brace && rlvl(state, t.owner, 'buttspikes'); // a planted spear holds against the flank too
+    const braced = td.brace && t.ord === HOLD && !t.routUntil && (t.run || 0) < 0.3 && off < (spiked ? COMBAT.rearA : COMBAT.flankA);
     if (braced) {
       const row = t.form === 'pike' && t.cohesion;
-      hitUnit(state, t, u, blow(state, t, td) * COMBAT.brace * (row ? 1.4 : 1));
+      hitUnit(state, t, u, blow(state, t, td) * COMBAT.brace * (row ? 1.4 : 1) * (spiked ? 1 + RESEARCH.buttspikes.per : 1));
       emit(state, { type: 'brace', x: u.x, y: u.y, owner: t.owner });
       return k * (row ? 0.46 : 0.8);
     }
