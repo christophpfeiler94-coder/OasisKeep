@@ -180,7 +180,7 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
       if (low) return;
       if (w.dust && r.stroke?.rate>.3) { const n=Math.floor(clock*9); if (n!==r.shed && cos(r.stroke.t)<0) { const p=world(base,w.dust); FX.sawdust(p.x,p.y,p.z,3); } r.shed=n; }
       if (w.chips) { const n=Math.floor(clock/1.25); if (n!==r.chipped) { const p=world(base,w.chips); FX.dust(p.x,p.y,p.z,1,.08,.09,[.86,.80,.70]); } r.chipped=n; }
-      if (w.pours && r.well?.full && r.well.tip>.35) { const n=Math.floor(clock*14); if (n!==r.poured) { const p=world(base,w.pours); ahead.set(-1,0,0).transformDirection(base.matrixWorld); FX.pour(p.x,p.y,p.z,ahead.x,ahead.z,3); } r.poured=n; }
+      if (w.pours && r.well?.full && r.well.tip>.35) { const n=Math.floor(clock*14); if (n!==r.poured) { const p=world(base,w.pours); ahead.set(-1,0,0).transformDirection(base.matrixWorld); FX.pourWater(p.x,p.y,p.z,ahead.x,ahead.z,3); } r.poured=n; }
     });
   }
   // Somebody on his way about the yard of a home, the ramp of a keep or the court of a monument.

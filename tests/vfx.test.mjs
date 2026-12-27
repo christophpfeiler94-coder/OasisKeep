@@ -83,6 +83,23 @@ test('a water sheet stays attached until it breaks up and its falling drops dist
   fx.splash(4,4);for(let i=0;i<60;i++)P.move(1/30);
   assert.equal(lake.active,false);
 });
+test('a tipped water skin only sheds blue drops while siege oil leaves a burn',()=>{
+  const {P,fx}=pool();
+  fx.pourWater(2,.25,3,-1,0,3);
+  P.move(.1);
+  assert.equal(look(P),3);
+  for(let o=0;o<12;o+=4){
+    assert.equal(P.out.shape[o+2],FRAME.drop);
+    assert.ok(P.out.colour[o+2]>P.out.colour[o]);
+    assert.ok(Math.abs(P.out.place[o]-2)<.12 && Math.abs(P.out.place[o+2]-3)<.1);
+  }
+  for(let i=0;i<20;i++)P.move(.04);
+  assert.equal(P.count,0);
+  fx.pour(2,1.3,3,2.4,3);
+  for(let i=0;i<16;i++)P.move(.05);
+  const n=look(P);
+  assert.ok(Array.from({length:n},(_,i)=>P.out.shape[4*i+2]).includes(KINDS.scorch.frame));
+});
 test('wood shavings are confined to close views of working tools',()=>{
   const {P,fx}=pool();
   fx.eye.calm=true;fx.shavings(0,.3,0);

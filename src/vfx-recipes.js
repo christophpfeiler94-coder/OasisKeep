@@ -97,7 +97,7 @@ export function createRecipes(P){
       for(let i=0;i<count;i++)put(K.chip,x+sway(.06),y,z+sway(.05),sway(.22),pick(-.3,.15),sway(.22),pick(.5,.8),pick(.014,.026),.012,.95,[.80,.60,.36]);
       if(R()<.5)put(K.dust,x,y-.05,z,sway(.1),-.12,sway(.1),pick(.6,1),.05,.2,.4,[.80,.64,.42]);
     },
-    pour(x,y,z,dx=0,dz=0,count=5){
+    pourWater(x,y,z,dx=0,dz=0,count=5){
       if(!near(x,z,.7))return;
       for(let i=0;i<count;i++)put(K.drop,x+sway(.03),y+sway(.03),z+sway(.03),dx*pick(.2,.5)+sway(.08),pick(-.2,.1),dz*pick(.2,.5)+sway(.08),.45,pick(.025,.045),.025,.9,WATER);
     },
