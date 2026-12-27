@@ -76,6 +76,8 @@ MacBook Air M3 without a fan, 2560×1440 at native resolution. Median frame in m
 
 ## Limits
 
+- Shadows can be set to Off in the Ultra options. The sun then casts none and the fine contact shadows go too. The soft dark spot under each
+  soldier and the shading in corners (Ambient occlusion, an option of its own) stay.
 - Specks of metal can mirror the sun up to 10,000 times brighter than white for a frame. The glow gets at most 6 (`limit` in `src/ultra/look.js`),
   or it would flash over the screen. The Cinematic preset of High has a glow without that limit.
 - A building under construction keeps the High surface until it stands.

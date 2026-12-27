@@ -399,6 +399,13 @@ neck bends and stretches while the body tips over the hips, so the beak reaches 
 flat feet. `src/poultry.js` walks three birds about a doorstep, whole strides at a time, and lets them peck, look about and crow.
 A second coat makes the dark hen. Their Ultra surfaces are built by `tools/ultra/` like those of the other figures.
 
+The birds in the air are a rock dove and a steppe eagle, each from two Nano Banana 3 pictures at 4K, one from straight above and one
+from straight below, given to Tripo H3.5 as front and back, with detailed geometry and "extreme" 8K colour. The game holds the
+colour at 2K. A dove has 6,400 triangles, an eagle 7,400. `birds.py <dove|eagle>` lifts the head, which looks down in the pictures,
+folds the legs under the tail and bends each wing along one line from shoulder to tip: eight poses of a beat and two of the glide.
+`src/birds.js` leads seven doves round the town in bursts of beats and glides, and two eagles in wide circles over the keep. The
+second coat makes the dark doves. `SHOTS=dir node tools/shot-world-anim.mjs birds dove eagles eagle` photographs them.
+
 ## Lanterns
 
 The street lantern and the hand lantern on the bazaar's rugs are modelled and painted by `tools/lanterns/` and drawn by
@@ -702,24 +709,30 @@ colour of the water. Basins that are alike share a mesh. `falls` beside `water` 
 as their floor of marble differs for a rival. For instanced buildings take `basinSheet` and one `basinWater` material, as
 `src/render-civic.js` does for reservoirs and aqueducts. The well has water in its shaft and in the pail beside it. The runnel of the date grove, the goats' trough and the vats of the tannery keep their own.
 
-## The peasant's hands
+## The peasant
 
-His body was cut down from five million triangles to six thousand, which left 64 of them for the right hand: a mitten with a spike
-for a thumb that never closed on a tool. `tools/peasant/hands.mjs` takes both hands off above the wrist in all 95 poses and sews on
-new ones: four jointed fingers and a thumb, with knuckles, nails and creases painted in his own skin tone on a strip added
-below his colour sheet (2048 x 2304). Each job has its posture: loose while walking, half closed, flat under a tray, or a fist
-bent joint by joint until the fingers touch a haft of the tool's own radius. Two hands on one haft turn at the wrist to lie along it,
-the smith's left fist gives way outwards for the tongs, and hands that hang loose swing out of the way of the robe.
+He is made from the rigged original (25,401 triangles, 87 joints with every finger bone, 8K colour) by `tools/peasant/make.sh`:
 
-The figure has 6,770 triangles instead of 6,000 and the file grew by 0.3 MB. The script starts from the old model:
+1. `fit.py`, `frames.py`: his skeleton is laid on each of the 95 poses of the first, cruder peasant, whose hand tracks say where a
+   tool has to be and whose shins and belt say how his legs fold: skin alone lets a knee under the robe bend backwards. The robe hangs from both legs at once and its lining moves with its outside, or it would tear in a crouch.
+2. `fingers.py`: each finger bends at its three joints until its own skin touches a haft of the tool's thickness, and the thumb
+   closes over it from the other side. Hands that hold nothing hang loose or half closed, and the bread tray lies on both palms.
+3. `reduce.py`, `paint.py`: small tears in the scan are closed and he goes down to 7,904 triangles, of which hands and forearms
+   keep all 1,571 they had. He is painted anew from the 8K colour: body in 2048 x 2048, skin of the arms in a strip below
+   (`HAND_CHART` in `src/lod-index.js`, which keeps the fingers whole in the light figure too).
+4. `drape.py`, `bake.py`, `write.mjs`: where he kneels or squats (craft, milk, lift) robe and trousers follow the first man's cloth,
+   since bones turn a robe inside out there. The finished poses go to `assets/models/peasant.js`, and the places where his real hands hold things to
+   `assets/models/hands.js`, with his shoulder joint at the end of each row for `armBender`.
 
 ```sh
-npm ci
-git show 098a4e6:assets/models/peasant.js > old.js
-node tools/peasant/hands.mjs old.js assets/models/peasant.js
+npm ci && pip install numpy scipy pillow xatlas
+sh tools/peasant/make.sh ancient-man-rigged.glb     # about three minutes; the original is kept with the project files, not here
 ```
 
-A new tool radius belongs in its `jobs` table. `tests/peasant-hands.test.mjs` checks that the fists close round their tools.
+A new tool radius belongs in `JOBS` in `fingers.py` and in `RAD` in `fit.py`. `tests/peasant-hands.test.mjs` checks that the fists
+close round their tools. After a rebuild his Ultra maps have to be made again (`docs/ultra-fidelity.md`).
+His arms are shorter than the stretched ones of the first man: at the saw, the winch and the well he leans in further and his hips
+come forward (`STEP` in `src/porter.js`).
 
 The smith's hammer is a forged cross-peen hammer in `tools/forge.mjs` (788 triangles; `node tools/bake-forge.mjs`): a waisted head with
 chamfers, a round struck face, a wedge in the eye and an oval ash haft that swells towards the hand. The spearmaker uses it too.

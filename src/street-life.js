@@ -225,6 +225,7 @@ export function cityWalks() {
         if (n.play) draw.play(n.play,time+n.play.site);
         for (let i=0;i<n.hens.length;i++) draw.hen(n.hens[i],time+i*5.7,i);
         draw.birds(n.yards[0]||n.keep,time+o*12);
+        draw.eagles(n.keep,time+o*31);
       }
     }
   }

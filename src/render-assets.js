@@ -12,7 +12,7 @@ import { loadSurfaces } from './render-surfaces.js';
 import { loadRoad } from './render-road.js';
 import { loadWorkshop } from './workshop.js';
 import { workshopItem,loadInlay } from './render-workshop.js';
-import { simplifyIndex } from './lod-index.js';
+import { simplifyIndex, simplifyFigure, HAND_CHART } from './lod-index.js';
 import { ironVeins } from './iron-vein.js';
 import { loadGrove } from './render-grove.js';
 import { createObservatory, observatoryInstruments, fitObservatory, fitTimurid } from './observatory.js';
@@ -290,6 +290,9 @@ const UNIT_SPECS = {
   // the poultry of the yards (poultry.js, tools/living/chickens.py); the second coat is a dark hen
   hen: { file: 'hen', height: 1, authored: true, coat: [.46, .40, .38] },
   rooster: { file: 'rooster', height: 1, authored: true, coat: [1, 1, 1] },
+  // the birds in the air (birds.js, tools/living/birds.py); the second coat is one of the dark doves every flock has
+  dove: { file: 'dove', height: 1, authored: true, coat: [.56, .53, .52] },
+  eagle: { file: 'eagle', height: 1, authored: true, coat: [1, 1, 1] },
   // the camels: free ones on the open land and the pack camels of the camel yard (render-camels.js, tools/living/camels.py)
   dromedary: { file: 'dromedary', height: 1, authored: true, coat: [.62, .52, .45] },
   packcamel: { file: 'packcamel', height: 1, authored: true, coat: [.8, .74, .7] },
@@ -1326,8 +1329,8 @@ export function modelStats(){
 let secondWave=Promise.resolve();
 // Units few battles see are not part of the start-up download. The renderer asks for them when a keep becomes the Ark Citadel,
 // (a barracks for the drummer), or when it first meets one on the map: kind -> the unit drawn if the file fails
-const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish', crossbowman: 'archer', prospector: 'engineer', sandworm: null, nanny: null, billy: null, boy: null, girl: null, dromedary: null, packcamel: null, hen: null, rooster: null };
-export const LIVING = ['nanny', 'billy', 'boy', 'girl', 'dromedary', 'packcamel', 'hen', 'rooster'];
+const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish', crossbowman: 'archer', prospector: 'engineer', sandworm: null, nanny: null, billy: null, boy: null, girl: null, dromedary: null, packcamel: null, hen: null, rooster: null, dove: null, eagle: null };
+export const LIVING = ['nanny', 'billy', 'boy', 'girl', 'dromedary', 'packcamel', 'hen', 'rooster', 'dove', 'eagle'];
 const lateJobs = new Map(); let loadLate = null;
 export function wantUnit(kind) {
   if (!loadLate || units[kind] || !Object.hasOwn(LATE_UNITS, kind)) return lateJobs.get(kind);
@@ -1522,7 +1525,7 @@ export async function buildUnitLods() {
       let lg = byGeo.get(g);
       if (lg === undefined) {
         let idx = byIndex.get(g.index);
-        if (idx === undefined) { idx = simplifyIndex(S, g, 0.22, 0.0125, 1400); byIndex.set(g.index, idx); if (idx) { from += g.index.count / 3; to += idx.length / 3; } }
+        if (idx === undefined) { idx = kind === 'peasant' && g.attributes.uv ? simplifyFigure(S, g, 0.22, 0.0125, 1400, (i) => i < u.frames.idle.attributes.position.count && g.attributes.uv.getY(i) > HAND_CHART) : simplifyIndex(S, g, 0.22, 0.0125, 1400); byIndex.set(g.index, idx); if (idx) { from += g.index.count / 3; to += idx.length / 3; } }
         lg = idx ? loGeometry(g, idx) : null; byGeo.set(g, lg);
       }
       if (lg) lo[f] = lg;

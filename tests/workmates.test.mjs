@@ -57,6 +57,52 @@ test('every hand reaches what it holds',()=>{
     });
   });
 });
+test('fingers stay on their hands, and close where there is a bar to hold',()=>{
+  const all={...poses,...pushPoses(raw,HANDS.peasant)},idle=body.idle.P,skin=['R','L'].map(side=>{
+    const h=HANDS.peasant.idle[side],to=h.slice(12,15),out=[];
+    for(let i=0;i<idle.length;i+=3){const d=[0,1,2].map(k=>idle[i+k]-h[k]),up=d[0]*to[0]+d[1]*to[1]+d[2]*to[2];if(up>.03&&Math.hypot(...d)<.1)out.push(i/3);}
+    // the robe beside him is near his hand only while he stands
+    return out.filter(i=>['chop2','rope0','fish2'].every(k=>Math.hypot(...[0,1,2].map(c=>body[k].P[i*3+c]-HANDS.peasant[k][side][c]))<.105));
+  });
+  const long=(at,list)=>{let d=0;for(const i of list)for(const j of list)d=Math.max(d,Math.hypot(...[0,1,2].map(c=>at(c,i)-at(c,j))));return d;}; // from end to end
+  for(const k in all){
+    const p=all[k].attributes.position;
+    ['R','L'].forEach((side,s)=>{
+      assert.ok(skin[s].length>150);
+      const [ahead,up,left]=all[k].userData.hands[s],far=Math.max(...skin[s].map(i=>Math.hypot(p.getX(i)-left,p.getY(i)-up,p.getZ(i)-ahead)));
+      assert.ok(far<.075,`${k} ${side}: a fingertip ${far.toFixed(3)} from the palm`);
+      const size=long((c,i)=>[p.getX(i),p.getY(i),p.getZ(i)][c],skin[s]),[open,shut]=['idle','rope0'].map(q=>long((c,i)=>body[q].P[i*3+c],skin[s]));
+      if(k.startsWith('heave'))assert.ok(Math.abs(size-open)<Math.abs(size-shut),`${k} ${side}: the bucket lies between open hands`);
+      else assert.ok(Math.abs(size-shut)<Math.abs(size-open),`${k} ${side}: no fist, ${size.toFixed(3)} long`);
+    });
+  }
+});
+test('fists lie along what they hold, also between two frames',()=>{
+  // three places on the closed hand carry its frame from the pose it was made in to every other
+  const sub=(a,b)=>a.map((x,k)=>x-b[k]),dot=(a,b)=>a.reduce((d,x,k)=>d+x*b[k],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>a.map(x=>x/Math.hypot(...a));
+  const marks=['R','L'].map((side,s)=>{
+    const h=HANDS.peasant.idle[side],along=(i,o)=>dot(sub([0,1,2].map(k=>body.idle.P[i*3+k]),h.slice(0,3)),h.slice(o,o+3)),skin=[];
+    for(let i=0;i<body.idle.P.length/3;i++)if(along(i,12)>.018&&along(i,12)<.05&&['idle','chop2','rope0','fish2'].every(k=>Math.hypot(...[0,1,2].map(c=>body[k].P[i*3+c]-HANDS.peasant[k][side][c]))<.09))skin.push(i);
+    const end=(o,sign)=>[...skin].sort((a,b)=>sign*(along(b,o)-along(a,o))).slice(0,8);
+    return [end(9,s?-1:1),end(9,s?1:-1),end(12,-1)];
+  });
+  const frame=(at,s)=>{const [a,b,c]=marks[s].map(l=>[0,1,2].map(k=>l.reduce((d,i)=>d+at(i,k),0)/l.length)),x=unit(sub(a,b)),z=unit(cross(x,sub(c,b)));return [x,cross(z,x),z,Math.hypot(...sub(a,b))];};
+  const own=['R','L'].map((side,s)=>{const f=frame((i,k)=>body.rope0.P[i*3+k],s),thumb=HANDS.peasant.rope0[side].slice(9,12).map(x=>s?-x:x);return f.slice(0,3).map(e=>dot(e,thumb));});
+  const dir=(at,s)=>{const f=frame(at,s);return [[0,1,2].map(k=>own[s].reduce((d,w,e)=>d+w*f[e][k],0)),f[3]];};
+  for(const set in LABOUR){
+    const keys=LABOUR[set].keys;if(!keys[0].bar)continue;
+    keys.forEach((key,f)=>{
+      const a=poses[set+f].attributes.position.array,next=keys.length>3?(f+1)%keys.length:Math.min(f+1,keys.length-1),b=poses[set+next].attributes.position.array;
+      ['R','L'].forEach((side,s)=>{
+        const way=key.bar[side]||key.bar,to=[(s?-1:1)*way[0],way[1],way[2]],l=Math.hypot(...to),[v,long]=dir((i,k)=>a[i*3+k],s);
+        const angle=Math.acos(Math.min(1,v.reduce((q,x,k)=>q+x*to[k]/l,0)))*180/Math.PI;
+        assert.ok(angle<60,`${set}${f} ${side} lies ${angle.toFixed()} degrees across it`);
+        const half=dir((i,k)=>(a[i*3+k]+b[i*3+k])/2,s)[1];
+        assert.ok(half>long*.8,`${set}${f} ${side} shrinks to ${(half/long*100).toFixed()}% on the way to the next frame`);
+      });
+    });
+  }
+});
 test('the pushing walk is the one it was',()=>{
   const push=pushPoses(raw,HANDS.peasant);assert.equal(Object.keys(push).length,8);
   for(const k in push)for(const [ahead,up] of push[k].userData.hands)assert.ok(Math.hypot(ahead-wagonGrip.forward,up-wagonGrip.height)<.07);

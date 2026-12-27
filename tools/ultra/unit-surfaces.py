@@ -10,6 +10,7 @@ d, kinds = sys.argv[1], sys.argv[2:]
 # what the colours of an atlas stand for: grey metal, golden metal, hide of a beast (no cloth weave)
 STEEL = dict(swordsman=1, archer=1, spearman=1, crossbowman=.5, halberdier=1, immortal=.9, horsearcher=1, camelknight=1, warelephant=0, drummer=.5, engineer=.5)
 GOLD = dict(immortal=1, warelephant=.85, camelknight=.55, swordsman=.6, archer=.5, spearman=.5, halberdier=.55, horsearcher=.7, drummer=.6, dervish=.4)
+SKIN = dict(peasant=2048/2304)                           # from here down (HAND_CHART in src/lod-index.js)
 sm = lambda a, b, x: (lambda t: t*t*(3-2*t))(np.clip((x-a)/(b-a), 0, 1))
 def blur(x, s, w):                                        # a blur that reads only from painted charts
     return nd.gaussian_filter(x*w, s)/np.maximum(nd.gaussian_filter(w, s), 1e-3)
@@ -40,6 +41,7 @@ for kind in kinds:
     if kind == 'immortal': gold = sm(24, 30, hue)*sm(62, 52, hue)*sm(.3, .4, sat)*sm(.3, .42, hi)*sm(.12, .2, blur(lum, 5, w))
     gold = np.clip(blur(gold, 1.1, w)*1.15, 0, 1)
     skin = sm(6, 11, hue)*sm(27, 21, hue)*sm(.3, .4, sat)*sm(.7, .58, sat)*sm(.42, .6, hi)*sm(.03, .012, busy)*(1-gold)
+    if kind in SKIN: skin[int(H*SKIN[kind]):] = 1           # a strip of nothing but skin, also where it lies in shade
     leather = sm(44, 34, hue)*sm(.3, .46, sat)*sm(.6, .42, hi)*(1-gold)*(1-steel)*(1-skin)
     metal = np.clip(steel+gold, 0, 1)
     # Dark paint is a hollow. Cloth and skin fold broadly, rings and scales are crisp, and printed colour is not relief.
