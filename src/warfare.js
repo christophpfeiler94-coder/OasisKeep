@@ -96,6 +96,8 @@ export function fortArrow(state, owner, dmg) {
 export const through = (state, attacker, target) => effect(attacker, target.kind) * (1 - reduction(armourOf(state, target).total));
 // a burning arrow bites into timber engines, unless wet hides hang over them
 export const scorch = (state, shooter, target) => shooter?.kind === 'archer' && UNITS[target.kind].siege && rlvl(state, shooter.owner, 'firearrows') && !rlvl(state, target.owner, 'frames') ? FIRE_ARROW.engine : 1;
+// winged heads hold off what a spear is made for: riders and elephants (SKILLS), for everyone who carries one
+export const winged = (state, u, target) => u && UNITS[u.kind].brace && SKILLS[u.kind]?.some(s => s.on(target.kind)) ? 1 + RESEARCH.spearheads.per * rlvl(state, u.owner, 'spearheads') : 1;
 // how long an engine takes between two shots (cd without any study), and how much harder it is on walls
 export const reloadOf = (state, owner, cd) => cd * (1 - RESEARCH.winches.per * rlvl(state, owner, 'winches'));
 export const batter = (state, owner) => 1 + RESEARCH.boulders.per * rlvl(state, owner, 'boulders');

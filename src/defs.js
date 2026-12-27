@@ -105,7 +105,7 @@ export const BUILDINGS = {
   barracks:   { label: 'Barracks',    cat: 'military', w: 3, h: 3, hp: 600,  cost: { stone: 15 }, desc: 'Recruit troops here.' },
   fletcher:   { label: 'Fletcher',    cat: 'military', w: 2, h: 2, hp: 250,  cost: { wood: 20, gold: 30 }, workers: 1, desc: 'Turns wood into bows or, when you tell him to, into crossbows: slower work and more wood. All upgrades for your bowmen are made here too: arrowheads, composite bows and fire arrows. Work on an upgrade does not hold up the bows; a second fletcher can take on a second upgrade.' },
   tannery:    { label: 'Tannery',     cat: 'military', w: 2, h: 2, hp: 250,  cost: { wood: 20, gold: 30 }, workers: 1, desc: 'Turns goat leather into leather armour for crossbowmen. The hides come from your goat farms, which set them aside once a tannery stands.' },
-  spearmaker: { label: 'Spearmaker',  cat: 'military', w: 2, h: 2, hp: 250,  cost: { wood: 10, gold: 20 }, workers: 1, desc: 'Turns wood into spears.' },
+  spearmaker: { label: 'Spearmaker',  cat: 'military', w: 2, h: 2, hp: 250,  cost: { wood: 10, gold: 20 }, workers: 1, desc: 'Turns wood into spears. The upgrades for everyone who carries one are made here as well: heads, shafts and butt spikes.' },
   blacksmith: { label: 'Blacksmith',  cat: 'military', w: 2, h: 2, hp: 300,  cost: { wood: 20, gold: 40 }, workers: 1, desc: 'Forges iron into swords. Upgrades for all your soldiers are made here too: blades, armour and drill. Work on an upgrade does not hold up the swords; a second blacksmith can take on a second upgrade.' },
   mercpost:   { label: 'Mercenary Post', cat: 'military', w: 2, h: 2, hp: 400, cost: { wood: 20, stone: 10 }, desc: 'Hire desert mercenaries for gold alone — no weapons needed — and buy slaves to dig irrigation canals or set enemy buildings on fire.' },
   stables:    { label: 'Royal Stables', cat: 'military', w: 3, h: 3, hp: 500, cost: { wood: 25, stone: 15, gold: 40 }, desc: 'The lord\'s horses and camels, kept in style. Trains Horse Archers and Camel Knights, and your people are proud of it: +1 popularity (one stable counts).' },
@@ -228,7 +228,7 @@ export const KEEP2 = { size: 5 }; // the keep's second level stands on 5x5 tiles
 export const ARK_KEEP = { hp: 2000, taken: 0.67, size: 7 }; // the citadel needs a clear 7x7 plot that takes in the 3x3 keep (2.5x its size)
 // research (research.js), Warcraft 3 style: each line has levels bought one after another; per = effect per level; tier 3
 // needs the Ark Citadel. cost[i] / time[i] (game seconds) are for level i+1. site: the building that studies it: soldiers'
-// arms at the blacksmith, bows and arrows at the fletcher, engines at the siege workshop, sky, water and harvest at the
+// arms at the blacksmith, bows and arrows at the fletcher, spears at the spearmaker, engines at the siege workshop, sky, water and harvest at the
 // observatory, crafts and buildings at the university. since: only in battles begun under that state.roster; before: how the
 // line stood in battles older than 7; was: its site before the fletcher took it on (research.js fletched)
 export const RESEARCH = {
@@ -240,6 +240,13 @@ export const RESEARCH = {
     desc: 'Bows of horn, sinew and maple: +1 range per level for archers, crossbowmen, horse archers and the keep.' },
   firearrows: { label: 'Fire Arrows', site: 'fletcher', was: 'blacksmith', since: 7, requires: 'arrows', levels: 1, per: 1, cost: [{ wood: 40, iron: 10, gold: 200 }], time: [60],
     desc: 'Your archers shoot burning arrows. Whoever is hit burns for 3 seconds, engines take 60% more damage, wooden buildings and palisades catch fire, and pitch lights from further away.' },
+  // the spearmaker (spearwrights, everyone who carries a spear: UNITS brace)
+  spearheads: { label: 'Winged Spearheads', site: 'spearmaker', since: 13, levels: 3, per: .15, cost: [{ wood: 30, iron: 5, gold: 90 }, { wood: 60, iron: 12, gold: 180 }, { wood: 90, iron: 25, gold: 290 }], time: [40, 60, 80],
+    desc: 'Broad heads with side lugs hold off horse and beast: spearmen, halberdiers and Immortals deal +15% damage to riders and war elephants per level.' },
+  shafts:    { label: 'Cornel Shafts', site: 'spearmaker', since: 13, levels: 2, per: .2, cost: [{ wood: 60, gold: 120 }, { wood: 120, gold: 230 }], time: [45, 65],
+    desc: 'Longer shafts of tough cornel wood: +0.2 tiles of reach per level for spearmen, halberdiers and Immortals, so they strike first and the second rank fights too.' },
+  buttspikes: { label: 'Butt Spikes', site: 'spearmaker', since: 13, requires: 'spearheads', levels: 1, per: .5, cost: [{ wood: 40, iron: 10, gold: 180 }], time: [60],
+    desc: 'The spear is planted in the ground. Soldiers with spears who hold their ground also stop a charge from the side, and the rider who runs into them is hurt 50% more.' },
   // the blacksmith (smiths, your soldiers)
   blades:    { label: 'Damascus Steel', site: 'blacksmith', before: { site: 'observatory' }, levels: 3, per: 0.12, cost: [{ iron: 15, gold: 120 }, { iron: 30, gold: 220 }, { iron: 50, gold: 340 }], time: [40, 60, 80],
     desc: 'Spearmen, swordsmen, halberdiers, Immortals and camel knights deal +12% damage per level.' },
