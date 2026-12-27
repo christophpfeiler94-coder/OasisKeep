@@ -69,10 +69,13 @@ MacBook Air M3 without a fan, 2560×1440 at native resolution. Median frame in m
 - Real time with the smooth resolution, a settlement by the lake and a battle: 58 to 60 frames a second in a 1500×913 window; 52 and 59 on a
   dense 1470×830 screen (about 43 before). To get there Ultra may fall to .75 of the pixel ratio (.8 on a dense screen) while frames come late.
 - Longest frame before and after shaders were compiled beside the game (`src/ultra/pace.js`): pan 1467 to 233 ms, zoom 1233 to 83, new units
-  217 to 50, battle 1250 to 183, the switch 783 to 167. At the switch the last picture stays up for .8 to 1.4 s, 6 s at most.
+  217 to 50, battle 1250 to 183, the switch 783 to 167. At the switch the last picture stays up for .8 to 1.4 s in the staged
+  city and 2.5 to 4.5 s in a running skirmish on a dense screen, 6 s at most.
+- The same skirmish in an everyday Chrome (1470×836, dense): 58 to 59 frames a second at the own keep, 38 to 50 over the rival's walled castle.
 
 ## Limits
 
+- A building under construction keeps the High surface until it stands.
 - `src/ultra/pace.js` uses private parts of three.js r187 and must be checked at every upgrade; without them it stays out of the way.
 - After a jump of the camera some objects can appear a few frames late. Pauses of about .2 s while panning remain, cause unknown.
 - No new figure meshes, faces or gaits. The models have no finer source, so more triangles would only smooth them; that needs new artwork.

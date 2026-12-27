@@ -2755,7 +2755,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     },
     // Resolves with '' once the mode is drawn, or with the reason it could not be. The game never stops for it.
     setFidelity(mode,options=null) {
-      return ultraWork=ultraWork.then(async()=>{
+      return ultraWork=ultraWork.catch(()=>{}).then(async()=>{             // one change that failed must not block the next
         if(mode!=='ultra'){if(kept){await drawCurtain();pacer?.start();}leaveUltra();saveFidelity('high');return '';}
         await gpuInit;
         const reason=this.ultraBlocked;
