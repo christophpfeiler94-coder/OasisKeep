@@ -905,6 +905,10 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
   </div>
 </div>
 
-<script type="module" src="./src/main.js"></script>
+<script>
+// A part of the game that broke off on the way stops it before it starts. Then the page loads once more, twice at most.
+window.partMissing=()=>{try{const n=+sessionStorage.getItem('oasiskeep.reload')||0;if(n<2){sessionStorage.setItem('oasiskeep.reload',n+1);setTimeout(()=>location.reload(),1500);}}catch{/* no storage: leave the page as it is */}};
+</script>
+<script type="module" src="./src/main.js" onerror="partMissing()" onload="try{sessionStorage.removeItem('oasiskeep.reload')}catch{}"></script>
 </body>
 </html>

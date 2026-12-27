@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { again } from './fetch-again.js';
 
 // Positions in 1/4096 tile increments, signed normals, square-root colour,
 // hemispherical visibility and three channels of indirect diffuse irradiance.
@@ -37,6 +38,6 @@ export async function stoneLayers(type,decode){
     sultanhan:()=>import('../assets/models/sultanhan.js'),
     ulughbeg:()=>import('../assets/models/ulughbeg.js')
   };
-  const [{default:packed}]=await Promise.all([loaders[type](),MeshoptDecoder.ready]);
+  const [{default:packed}]=await Promise.all([again(loaders[type]),MeshoptDecoder.ready]);
   return packed.map(layer=>decodeMasonry(layer,decode));
 }

@@ -62,7 +62,9 @@ export function floraMaterial({kind,sheet,paint,relief,tick,noise,far=false,crop
   const crownwards=normalize(normalView.mul(faceDirection)),leafy=leaf.mul(old.oneMinus()).max(kind==='cypress'?old:float(0));
   if(far||small)mat.normalNode=small?crownwards:normalize(mix(normalView,crownwards,leafy));
   else mat.normalNode=normalize(mix(normalMap(vec3(relief.sample(uv()).rg,1),vec2(1.3)),crownwards,leafy));
-  const shade=open.mul(open).mul(.35).add(open.mul(.65)),{sky,bounce}=localLight();
+  const shade=open.mul(open).mul(.35).add(open.mul(.65)),field=localLight();
+  // Leaves lie many deep, so what changes little across one of them is worked out at its corners.
+  const place=varying(vec4(field.bounce,field.sky),'vPlace'),sky=place.w,bounce=place.xyz,lamps=varying(lamplight(),'vLamp');
   mat.aoNode=sky.mul(shade);
   mat.roughnessNode=mix(float(.9),mix(float(.56),float(.86),dead),leafy).sub(rainAmount.mul(.2)).add(snow.mul(.2)).clamp(.3,1);
   // Sun through the leaf: strongest at thin tips looking into the light, none deep inside the crown.
@@ -70,7 +72,7 @@ export function floraMaterial({kind,sheet,paint,relief,tick,noise,far=false,crop
   const against=dot(V,L).negate().max(0),behind=dot(normalWorldGeometry,L).negate().add(.35).max(0);
   const glow=against.pow(3).mul(.62).add(behind.mul(.2)).add(.05).mul(pal.spare).mul(along.mul(.6).add(.4)).mul(shade.mul(shade)).mul(dead.mul(.45).oneMinus());
   const through=diffuse(base).mul(vec3(1.12,1.04,.42)).mul(daylight).mul(sap).mul(.95).mul(glow).mul(leafy).mul(snow.oneMinus()).mul(rainAmount.mul(.42).oneMinus());
-  mat.emissiveNode=through.add(lamplight().add(bounce).mul(base).mul(shade));
+  mat.emissiveNode=through.add(lamps.add(bounce).mul(base).mul(shade));
 
   mat.positionNode=Fn(()=>{
     const p=positionLocal.toVar(),g=positionGeometry,ripe=mod(grove.y,2);

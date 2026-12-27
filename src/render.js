@@ -50,7 +50,7 @@ import { GAITS } from './gait.js';
 import { crown, headMatrix } from './sockets.js';
 import { createPosePool, incline } from './render-poses.js';
 import { rankOf } from './tactics.js';
-import { ultraBlocked, ultraOptions, ultraQuality, ultraCascades, savedUltra, saveUltra, saveFidelity } from './fidelity.js';
+import { ultraBlocked, ultraOptions, ultraQuality, ultraCascades, ultraStart, ultraFloor, cardTime, savedUltra, saveUltra, saveFidelity } from './fidelity.js';
 import { buildingLevel, plantLevel, sharpRatio, AO_MODES, AA_METHODS, LIGHT_PASSES, PROFILES, RESOLUTIONS, fixedRatio, reflectionSize, profileMatch, cascadePixels } from './render-quality.js';
 import { createSteady, steadyRange } from './steady.js';
 import { declined } from './config.js';
@@ -76,6 +76,9 @@ import { loadModels, loadCompressed, finishBuildings, getModel, getYard, getUnit
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
 import { NearLight, SunFirst } from './near-light.js';
+import { aside } from './image-decode.js';
+import { again } from './fetch-again.js';
+import { createPacer, holdPicture } from './ultra/pace.js';
 import { SunCascades } from './cascades.js';
 import { createShore } from './render-shore.js';
 import { plantings } from './planting.js';
@@ -243,7 +246,7 @@ function discCol(state, o) { const hex = state.colors && state.colors[o]; if (!h
 export function createRenderer(canvas,forceWebGL=false) {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance', forceWebGL });
   renderer.lighting.createNode=(lights=[])=>new SunFirst().setLights(lights);
-  let gpuReady = false; const gpuInit = renderer.init().then(() => { gpuReady = true; });
+  let gpuReady = false; const gpuInit = renderer.init().then(() => { gpuReady = true; aside.on = !!renderer.backend.isWebGPUBackend; });
   const deviceLost=new Promise(resolve=>{
     renderer.onDeviceLost=info=>{gpuReady=false;resolve(info);};
   });
@@ -264,7 +267,11 @@ export function createRenderer(canvas,forceWebGL=false) {
   const sharp = () => sharpRatio(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, DPR());
   const RES_STEP = 0.125, resHi = () => Math.min(sharp(), Math.max(2, DPR() + 0.5)), resLo = () => Math.max(1, DPR() * 0.6);
   // 'auto' starts a step above the screen's density (1.5x on a 1x monitor) and climbs from there if the GPU has room
-  const steady = createSteady(), range = () => steadyRange(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, DPR());
+  const steady = createSteady(), range = () => {
+    const w=canvas.clientWidth || window.innerWidth,h=canvas.clientHeight || window.innerHeight,r=steadyRange(w,h,DPR());
+    if(kept){r.start=Math.min(r.start,ultraStart(w,h,r.lo));r.lo=Math.min(r.lo,ultraFloor(DPR()));} // Ultra begins with fewer pixels, climbs where there is room and may fall further
+    return r;
+  };
   const fullRatio = () => resMode==='smooth' ? range().start : resMode==='auto' ? Math.min(resHi(),Math.max(DPR(),1.5)) :
     fixedRatio(canvas.clientWidth||window.innerWidth,canvas.clientHeight||window.innerHeight,DPR(),resMode);
   let pixelRatio = fullRatio();
@@ -1540,9 +1547,28 @@ export function createRenderer(canvas,forceWebGL=false) {
     applyDetail();applyShadows(shadowMode!=='off');applyBudget();
     resMode=q.resMode;steady.reset();Object.assign(dyn,{hold:0,ceilT:0,probe:null,lastUp:-99,time:0});setRatio(fullRatio());
   }
+  // Between the modes the last picture stays up while the new surfaces are made ready behind it (src/ultra/pace.js).
+  let pacer,curtain=null;
+  function drawCurtain(){
+    if(pacer===undefined)pacer=createPacer(renderer,scene,camera);
+    if(!pacer||curtain)return null;
+    return new Promise(done=>{curtain={ask:done,calm:0,since:0,lift:null};setTimeout(done,250);});       // no frame is drawn: go on without
+  }
+  function paceFrame(takingPhoto){
+    if(!pacer?.on&&!curtain)return;
+    pacer.frame(takingPhoto,!!curtain?.lift);
+    if(!curtain&&!kept){pacer.stop();return;}                              // High draws as it always has
+    if(!curtain||curtain.ask||takingPhoto)return;
+    curtain.since||=performance.now();
+    curtain.calm=pacer.missing||pacer.waiting>40?0:curtain.calm+1;        // no hole in the view; the last few show their High surface
+    const t=performance.now()-curtain.since;
+    if(t>400&&curtain.calm>3||t>6000){curtain.lift?.();curtain=null;if(!ultra)pacer.stop();}
+  }
+  function paceShot(){if(curtain?.ask){try{curtain.lift=holdPicture(renderer.domElement);}catch{/* the picture may blink instead */}const go=curtain.ask;curtain.ask=null;go();}}
   async function enterUltra(next){
     await initialModels;
-    const {createUltra}=await import('./ultra/index.js');
+    const {createUltra}=await again(()=>import('./ultra/index.js'));
+    await drawCurtain();pacer?.start();
     const same=ultra&&['vegetation','effects'].every(k=>tuned[k]===next[k]);  // the rest are dials of the renderer
     if(ultra&&!same){post.setLook(null);ultra.stop();ultra=null;}
     kept||={profile,quality,resMode,shadowMode,aoMode,gradeOn,detailMode,aa,lightPass};
@@ -2560,11 +2586,12 @@ export function createRenderer(canvas,forceWebGL=false) {
     const hide=bench && STEPS[bench.i].hide;
     const hidden=hide?parts(hide).filter(o=>o?.visible):null;
     if(hidden)for(const o of hidden)o.visible=false;
+    paceFrame(takingPhoto);
     try {
       if (pitchI) pitchPool.lay(pitchTiles, (x, y) => pitchAt(state, x, y), state.time);
       terrain.water.paint(renderer,camera,terrain,clock,
         reflectionSize(quality,cam.dist,lowQ || !terrain.ground.visible,detailMode==='max'),state.navVersion);
-      drawScene();
+      drawScene();paceShot();
     } finally {
       if(hidden)for(const o of hidden)o.visible=true;
       gpuEnd();
@@ -2595,7 +2622,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   function setRatio(r) { if (resMode === 'auto') r = Math.min(resHi(), Math.round(r / RES_STEP) * RES_STEP); dyn.pending = Math.abs(r - pixelRatio) < 1e-3 ? null : r; }
   function applyPendingRatio() { if (dyn.pending == null) return; const r = dyn.pending; dyn.pending = null; renderer.setPixelRatio(pixelRatio = r); resize(); }
   function dynRes(perfDt) {
-    dyn.time += perfDt;
+    dyn.time += perfDt;dyn.last = perfDt * 1000;
     if (resMode === 'smooth' && !bench && !document.hidden) { const r = steady.frame(perfDt, pixelRatio, range()); if (r !== null) setRatio(r); return; }
     if (resMode !== 'auto' || bench || perfDt > 0.25 || document.hidden) return;
     dyn.t += perfDt; dyn.n++; dyn.sum += perfDt;
@@ -2636,6 +2663,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     // benchmark step. A late reply must not contaminate the next sample.
     const dest=bench?measurements:null;
     meter.end(ms=>{
+      if(kept)ms=cardTime(ms,renderer.backend.timestampQueryPool?.render?.timestamps?.values(),dyn.last);
       stats.gpuMs=ms;
       if(dest){
         const n=++dest.gpuSamples;
@@ -2701,7 +2729,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   resize(); applyCamera();
 
   return {
-    _dbg: { scene, renderer, post, get sun(){return sun;}, get cascades(){return cascades;}, terrain, vfx, plumes, poses, fallen, siegeView, civic, life, herds, atmosphere, regalia,banners,camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
+    _dbg: { scene, renderer, post, get sun(){return sun;}, get cascades(){return cascades;}, get pacer(){return pacer;}, terrain, vfx, plumes, poses, fallen, siegeView, civic, life, herds, atmosphere, regalia,banners,camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
     deviceLost, ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
     setOverlay:createOverlay(scene),
     setSound(value){audio=value;},
@@ -2738,8 +2766,8 @@ export function createRenderer(canvas,forceWebGL=false) {
     },
     // Resolves with '' once the mode is drawn, or with the reason it could not be. The game never stops for it.
     setFidelity(mode,options=null) {
-      return ultraWork=ultraWork.then(async()=>{
-        if(mode!=='ultra'){leaveUltra();saveFidelity('high');return '';}
+      return ultraWork=ultraWork.catch(()=>{}).then(async()=>{             // one change that failed must not block the next
+        if(mode!=='ultra'){if(kept){await drawCurtain();pacer?.start();}leaveUltra();saveFidelity('high');return '';}
         await gpuInit;
         const reason=this.ultraBlocked;
         if(reason)return reason;

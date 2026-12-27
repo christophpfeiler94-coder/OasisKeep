@@ -6,6 +6,7 @@ import { lamplight, localLight, lanternPower, daylight, flameTime } from './ligh
 import { glossySky } from './render-reflections.js';
 import { rainAmount, dustAmount } from './building-detail.js';
 import { snowTint, roofSnow } from './render-snow.js';
+import { fetchAgain } from './fetch-again.js';
 
 // The street lanterns and the bazaar's hand lantern: hammered brass, forged iron, copper gone green, hand-blown glass, cedar and
 // stone, modelled and painted by tools/lanterns/. Shape, sky access and the light each corner gets from the flame are in
@@ -118,7 +119,7 @@ let job=null;
 // Resolves to {street,hand}, or to null when a file is missing; then the next call tries again.
 export function loadLanterns(){
   return job||=(async()=>{
-    const response=await fetch(at('models/lanterns.bin'));
+    const response=await fetchAgain(at('models/lanterns.bin'));
     if(!response.ok)throw Error('Missing lanterns');
     const [items,colour,surface]=await Promise.all([response.arrayBuffer().then(readLanterns),
       materialSheet(at('materials/lantern.webp'),SIZE,1,1,false),materialSheet(at('materials/lantern-surface.webp'),SIZE,1,1)]);
