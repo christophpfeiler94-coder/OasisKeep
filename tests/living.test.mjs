@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stat } from 'node:fs/promises';
 import { MeshoptDecoder } from 'meshoptimizer';
+import { flocks, birdAt, STRIDE } from '../src/poultry.js';
 import { herd,herdPose,coats,yard,trough,drinkRate } from '../src/herd.js';
 import { chases } from '../src/street-life.js';
 
@@ -32,16 +33,17 @@ function readFrames(glb){
   return out;
 }
 const frames={},size={};
-for(const kind of ['nanny','billy','boy','girl']){
+for(const kind of ['nanny','billy','boy','girl','hen','rooster']){
   const url=new URL('../assets/models/'+kind+'.js',import.meta.url);
   size[kind]=(await stat(url)).size;
   frames[kind]=readFrames(Buffer.from((await import(url)).default,'base64'));
 }
 const low=(f,at=()=>true)=>Math.min(...f.v.filter(at).map(p=>p[1]));
 
-test('goats and children are light enough to stream and carry every pose the game asks for',()=>{
+test('goats, poultry and children are light enough to stream and carry every pose the game asks for',()=>{
   const need={nanny:['idle','look0','look1','look2','lower0','lower4','graze0','graze1','sip0','sip3'],boy:['idle','walk7','run7','kick7']};
   need.billy=need.nanny;need.girl=need.boy;
+  need.hen=['idle','look0','look1','look2','walk7','stoop0','stoop2','peck0','peck1'];need.rooster=[...need.hen,'crow0','crow1'];
   for(const kind in frames){
     assert.ok(size[kind]<2.4e6,kind+' '+size[kind]);
     const all=Object.values(frames[kind]),n=all[0].v.length;
@@ -88,4 +90,29 @@ test('children stand 1 tall, keep their feet down and swing a foot through the b
     assert.ok(toe(3)>toe(0)+.12&&toe(3)>toe(7)+.12);
   }
   assert.deepEqual([0,3,4,10,11,20].map(chases),[0,0,1,1,2,2]);
+});
+
+test('hen and rooster peck the ground on flat feet, never jump between poses, and their feet follow the ground',()=>{
+  for(const kind of ['hen','rooster']){
+    const f=frames[kind],beak=f.idle.v.map((p,i)=>[p[2],i]).sort((a,b)=>b[0]-a[0]).slice(0,12).map(q=>q[1]);
+    for(const [name,x] of Object.entries(f))assert.ok(low(x)>-.002&&low(x)<.002,kind+' '+name+' '+low(x));
+    const tip=n=>Math.min(...beak.map(i=>f[n].v[i][1]));
+    assert.ok(tip('peck0')<.012&&tip('peck1')>.025&&tip('peck1')<.05,`${tip('peck0')} ${tip('peck1')}`);
+    // a foot on the ground goes back an eighth of the stride from one key to the next
+    const sole=f.walk1.v.map((p,i)=>i).filter(i=>f.walk1.v[i][0]>.005&&f.walk1.v[i][1]<.003&&f.walk2.v[i][1]<.003);
+    assert.ok(sole.length>20);
+    const back=sole.reduce((n,i)=>n+f.walk1.v[i][2]-f.walk2.v[i][2],0)/sole.length;
+    assert.ok(Math.abs(back-STRIDE[kind]/8)<.0012,kind+' '+back);
+  }
+  for(const flock of flocks)flock.forEach((one,i)=>{
+    const set=frames[one.kind];let last=null;
+    for(let t=0;t<60;t+=.02){
+      const k={};birdAt({},k,one,i,t);
+      assert.ok(set[k.from]&&set[k.to],k.from+' '+k.to);assert.ok(k.mix>=0&&k.mix<=1);
+      const a=set[k.from].v,b=set[k.to].v,now=[];
+      for(let j=0;j<a.length;j+=211)for(let c=0;c<3;c++)now.push(a[j][c]*(1-k.mix)+b[j][c]*k.mix);
+      if(last)for(let j=0;j<now.length;j++)assert.ok(Math.abs(now[j]-last[j])<.025,`${one.kind} at ${t.toFixed(2)}: ${k.from} ${k.to}`);
+      last=now;
+    }
+  });
 });

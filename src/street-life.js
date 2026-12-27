@@ -223,26 +223,12 @@ export function cityWalks() {
       }
       if (showDay) {
         if (n.play) draw.play(n.play,time+n.play.site);
-        for (let i=0;i<n.hens.length;i++) draw.hen(n.hens[i],time+i*5.7);
+        for (let i=0;i<n.hens.length;i++) draw.hen(n.hens[i],time+i*5.7,i);
         draw.birds(n.yards[0]||n.keep,time+o*12);
       }
     }
   }
   return { frame, clear, get routes(){return routes;} };
-}
-
-// Two hens scratch about a doorstep: a few steps along a ring, a stop, some pecks, on again. Heading follows the ring,
-// and the feet follow the ground covered. out: {dx, dz, dir, step, peck} for hen i at time t.
-export function henStep(out,t,i) {
-  const T=3.1+.7*i, f=t/T+i*.37, n=Math.floor(f), u=f-n;
-  const go=clamp(u/.42), r=.12+.05*i, arc=.95;
-  const a=(n+smooth(go))*arc*(i?-1:1);
-  out.dx=(i?.26:-.26)+r*Math.cos(a); out.dz=r*Math.sin(a);
-  out.dir=a+(i?-1:1)*Math.PI/2;
-  out.step=go<1 ? Math.sin(smooth(go)*arc*r/.03)*Math.sin(Math.PI*go) : 0;
-  const p=(u-.48)/.46;
-  out.peck=p>0&&p<1 ? Math.max(0,Math.sin(p*Math.PI*(4+2*i)))**2*Math.min(1,Math.sin(Math.PI*p)*3) : 0;
-  return out;
 }
 
 // Places round the campfire. Everyone keeps his place while others come and go; the first few already close the circle.

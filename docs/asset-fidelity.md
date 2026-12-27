@@ -386,6 +386,12 @@ in only when a farm or a child first comes into view; until then the farm keeps 
 `src/herd.js` times the goats and keeps the drinker in step with the ripples. `tests/living.test.mjs` holds feet, muzzles,
 timing and file sizes to account.
 
+The hen and the rooster of the yards came the same way: one Nano Banana 3 picture each, a Tripo H3.5 model with 4K colour (the
+game holds it at 2K), `plain.mjs`, `reduce.py` down to 5,000 triangles, then `chickens.py <hen|rooster>` and `pack.mjs`. The
+neck bends and stretches while the body tips over the hips, so the beak reaches the ground; the shanks swing from the hock over
+flat feet. `src/poultry.js` walks three birds about a doorstep, whole strides at a time, and lets them peck, look about and crow.
+A second coat makes the dark hen. Their Ultra surfaces are built by `tools/ultra/` like those of the other figures.
+
 ## Lanterns
 
 The street lantern and the hand lantern on the bazaar's rugs are modelled and painted by `tools/lanterns/` and drawn by

@@ -14,6 +14,7 @@ MOST = .06                                                  # units at full weig
 d = sys.argv[1]; out = os.path.join(os.path.dirname(__file__), '../../assets/ultra/units/')
 A = 9.
 # skirt: belt, hem, reach of the hem. keep: boxes that stand still. loose: box, axis, held, free, reach, own will, what is left out by its colour
+# faint: a small creature breathes less
 # box = x0,y0,z0,x1,y1,z1. head: x where the neck begins to turn, x where it turns fully, lowest y
 S = {
  'peasant': dict(skirt=(.35, .205, .014), loose=[((.01, .45, -.06, A, .55, -.018), 1, .545, .455, .012, 0)]),
@@ -47,6 +48,8 @@ S = {
  'billy': dict(horns=.47, beast=(.18, .40, .14), head=(.12, .25, .28), loose=[((-A, .33, -A, -.265, A, A), 0, -.265, -.34, .018, .5), ((.22, .27, -A, A, .36, A), 1, .355, .29, .010, 0)]),
  'dromedary': dict(beast=(.36, .62, .30), head=(.24, .42, .38), loose=[((-A, .26, -.05, -.462, .52, .05), 1, .50, .29, .030, .5)]),
  'packcamel': dict(broad=.14, beast=(.36, .62, .30), head=(.24, .42, .38), loose=[((-A, .26, -.05, -.475, .50, .05), 1, .48, .29, .030, .5)]),
+ 'hen': dict(faint=.3, beast=(.05, .15, .07), loose=[((-A, .10, -A, -.045, A, A), 0, -.045, -.10, .004, 0)]),
+ 'rooster': dict(faint=.3, beast=(.07, .17, .08), loose=[((-A, .11, -A, -.045, A, A), 0, -.045, -.13, .009, 0)]),
 }
 def sm(a, b, x): t = np.clip((x-a)/(b-a), 0, 1); return t*t*(3-2*t)
 def inside(p, b, soft=0):
@@ -84,7 +87,7 @@ for kind in sys.argv[2:] or S:
         breath = sm(.60, .70, y/tall)*sm(.87, .78, y/tall)*sm(.078, .045, np.abs(z))*sm(-.02, .025, x)*sm(.085, .07, x)*~arms
     if 'beast' in s:
         lo, hi, half = s['beast']; mid = (lo+hi)/2
-        breath = sm(half, half*.45, np.abs(x))*sm((hi-lo)*.62, (hi-lo)*.2, np.abs(y-mid))*sm(.015, .05, np.abs(z))*sm(s.get('broad', 9), s.get('broad', 9)-.02, np.abs(z))
+        breath = sm(half, half*.45, np.abs(x))*sm((hi-lo)*.62, (hi-lo)*.2, np.abs(y-mid))*sm(.015, .05, np.abs(z))*sm(s.get('broad', 9), s.get('broad', 9)-.02, np.abs(z))*s.get('faint', 1)
     if 'head' in s:
         a, b, low = s['head']; head = sm(a, b, x)*sm(low-.06, low+.06, y)
         if 'horns' in s: head[(y > s['horns']) & (x > 0)] = 1             # the skull is one piece

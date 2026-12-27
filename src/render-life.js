@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { PLAYER } from './defs.js';
 import { crafted } from './crafted.js';
-import { cityWalks, construction, frontage, henStep, circlePlace, CIRCLE } from './street-life.js';
+import { cityWalks, construction, frontage, circlePlace, CIRCLE } from './street-life.js';
 import { samplePose, still } from './motion.js';
 import { incline } from './render-poses.js';
 import { tileHash } from './core.js';
 import { wantUnit } from './render-assets.js';
 import { herd, herdPose, coats, yard } from './herd.js';
+import { flocks, birdAt } from './poultry.js';
 import { STATIONS, ROUTES, SIZE, comings, watchAt } from './workmates.js';
 
 const TAU=Math.PI*2;
@@ -29,6 +30,19 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
     }
     const i=I.next(); I.put(i,x,y,z,-dir,scale,scale,scale);
     if (pitch || roll) incline(I.M,i,pitch,roll);
+  }
+  // The sun's shadow lets go of anything as low as a bird's legs, so a soft shade under the body keeps it on the ground.
+  let shade;
+  function underneath(x,y,z,dir,size) {
+    if (!shade) {
+      const n=32, px=new Uint8Array(n*n*4), map=new THREE.DataTexture(px,n,n);
+      for (let i=0;i<n*n;i++) px[i*4+3]=235*Math.max(0,1-Math.hypot(i%n-15.5,Math.floor(i/n)-15.5)/15.5)**1.5;
+      map.magFilter=map.minFilter=THREE.LinearFilter; map.needsUpdate=true;
+      shade=new Inst(scene,new THREE.PlaneGeometry(.30,.21).rotateX(-Math.PI/2),
+        new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),16,{cast:false,receive:false});
+      pools.set('shade',shade);
+    }
+    shade.put(shade.next(),x,y+.004,z,-dir,size,1,size);
   }
   const height=(x,z)=>ground(s,x,z);
   // How far a stride carries each child, in heights (tools/living/children.py prints it). A run also flies between its steps.
@@ -89,17 +103,17 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
       part('wingR',x,h,z,dir,1,0,-flap+bank);
     }
   }
-  function hen(p,t) {
-    if (low || !visible(p.x,.15,p.y,.62)) return;
-    for (let i=0;i<2;i++) {
-      const {dx,dz,dir:a,step,peck}=henStep(bird,t,i);
-      const x=p.x+dx, z=p.y+dz, h=height(x,z), scale=i?1:.76;
-      part('hen',x,h,z,a,scale);
-      part('henHead',x+.054*cos(a)*scale,h+.125*scale,z+.054*sin(a)*scale,a,scale,-peck*2.19);
-      for (const side of [-1,1]) {
-        const d=side*.019*scale;
-        part('henFoot',x-sin(a)*d,h+.065*scale,z+cos(a)*d,a,scale,step*side*.5);
-      }
+  // Three birds about a doorstep, posed like the goats.
+  function hen(p,t,yard) {
+    if (low || !visible(p.x,.15,p.y,.8)) return;
+    if (!uModel.hen || !uModel.rooster) { wantUnit('hen'); wantUnit('rooster'); return; }
+    const flock=flocks[yard%flocks.length];
+    for (let i=0;i<flock.length;i++) {
+      const b=birdAt(bird,key,flock[i],i,t), x=p.x+b.dx, z=p.y+b.dz;
+      const h=height(x,z), {kind,coat,size}=flock[i];
+      drawKey(uModel[kind],key,coat,x,h,z,b.dir,size);
+      underneath(x,h,z,b.dir,size);
+      shown.birds++;
     }
   }
   function play(b,t) {
@@ -237,7 +251,7 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
     vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     volume.setFromProjectionMatrix(vp,camera.coordinateSystem);
     eye.copy(camera.position); range=(low?16:31)*lod;
-    shown={people:0,children:0,builders:0,goats:0,mates:0,folk:0};
+    shown={people:0,children:0,builders:0,goats:0,birds:0,mates:0,folk:0};
     for (const p of pools.values()) p.begin();
     people.frame(s,dt,day,low?1:3,draw);
     builders(state,records);
