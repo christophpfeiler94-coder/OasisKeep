@@ -1753,14 +1753,14 @@ export function createRenderer(canvas,forceWebGL=false) {
       wagons.put(b.id,own,x,y,dir,dt,false,0,b.stow?.res,b.stow?wagonFill(b,b.stow.res,b.stow.n):0,camera.position,lodScale);
     }
     herds.frame(state,dt,state.time,fraction,camera);
-    const post = selBuilding && state.buildings.get(selBuilding); // the keep's bowmen and an engine on a bastion
+    const post = selBuilding && !selGroup && state.buildings.get(selBuilding); // the keep's bowmen and an engine on a bastion
     if (post?.type === 'keep') aimFrom(post.x + post.w / 2, post.y + post.h / 2, keepRange(state, post));
     else if (post?.treb) aimFrom(post.x + post.w / 2, post.y + post.h / 2, TREBUCHET.range, TREBUCHET.min);
     drawReach();
     earshot.end(); drawFallen(state);
     if (uRecs.size !== state.units.size) for (const [id, r] of uRecs) if (r.stamp !== frameNo) uRecs.delete(id);
     for (const b of state.buildings.values()) {
-      if (b.hp < b.maxHp || b.id === selBuilding) putBar(b.x + b.w / 2, tallOf(b) + (b.type === 'wall' ? 1.03 : .35), b.y + b.h / 2, 0.5 + b.w * 0.3, Math.max(0, b.hp / b.maxHp), b.owner === PLAYER);
+      if (b.hp < b.maxHp || b.id === selBuilding && !selGroup) putBar(b.x + b.w / 2, tallOf(b) + (b.type === 'wall' ? 1.03 : .35), b.y + b.h / 2, 0.5 + b.w * 0.3, Math.max(0, b.hp / b.maxHp), b.owner === PLAYER);
     }
     // idle people gather around the campfire (Stronghold style): drawn from the idle pool, facing the fire
     const cf = state.campfire;
@@ -1794,7 +1794,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const selBox = new THREE.Group(), selMat = new THREE.MeshBasicMaterial({ color: 0xffe27a, fog: false, depthTest: false, depthWrite: false, transparent: true, opacity: 0.95 });
   const selBars = [0, 1, 2, 3].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 0.02, 1), selMat); m.renderOrder = 15; m.frustumCulled = false; selBox.add(m); return m; });
   selBox.visible = false; scene.add(selBox);
-  const groupBars = new Inst(scene, new THREE.BoxGeometry(1, 0.02, 1), selMat, 64, { order: 15, cull: false }); let selGroup = null; // several stockpiles at once
+  const groupBars = new Inst(scene, new THREE.BoxGeometry(1, 0.02, 1), selMat, 64, { order: 15, cull: false }); let selGroup = null; // several buildings at once
   function frameGroup(state) {
     groupBars.begin();
     for (const id of selGroup || []) {
