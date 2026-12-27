@@ -14,7 +14,7 @@ import { setLevy, setTax, acceptMerchant, develop } from './orders.js';
 // The pictures on the Develop button (assets/ui/develop.webp, eight in a row): every building has its own.
 const EMBLEMS = ('hovel chapel reservoir garden dungeon chaikhana cathedral university bathhouse market granary datefarm teafarm wheatfarm goatfarm fishinghut '
   + 'mill bakery stockpile woodcutter quarry ironmine camelyard armoury barracks fletcher tannery spearmaker blacksmith mercpost stables siegeworks '
-  + 'observatory keep tower watchtower bastion greatgate mausoleum sultanhan ulughbeg shahizinda bazaar kalyan madrasa ark yard house').split(' ');
+  + 'observatory keep tower watchtower bastion greatgate mausoleum sultanhan ulughbeg shahizinda bazaar kalyan madrasa ark yard excavator marblequarry house').split(' ');
 export const emblemOf = b => { const i = EMBLEMS.indexOf((b.cells || 1) > 1 ? 'yard' : b.type); return i < 0 ? EMBLEMS.length - 1 : i; };
 const pct = n => Math.round(n * 100) + '%';
 const row = (title, value) => `<div class="row"><span class="g">${title}</span><b class="num">${value}</b></div>`;
@@ -63,7 +63,7 @@ function cityWater(w) {
 const LINES = [
   ['wheatfarm', 'mill', 'bakery', 'granary'], ['datefarm', 'granary'], ['goatfarm', 'granary'], ['fishinghut', 'granary'],
   ['teafarm', 'chaikhana'], ['ironmine', 'blacksmith', 'armoury'], ['woodcutter', 'fletcher', 'armoury'],
-  ['woodcutter', 'spearmaker', 'armoury'], ['goatfarm', 'tannery', 'armoury'], ['quarry', 'stockpile'],
+  ['woodcutter', 'spearmaker', 'armoury'], ['goatfarm', 'tannery', 'armoury'], ['quarry', 'stockpile'], ['excavator', 'marblequarry', 'stockpile'],
 ];
 
 // A home's level, what it needs for the next one, and what it is about to lose.
@@ -193,7 +193,7 @@ export function townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON })
 
   function site(p, b) {
     const box = el('div', 'siteStatus'), button = el('button', 'btn wide develop');
-    const mark = emblemOf(b); button.style.setProperty('--ex', mark % 8 / 7 * 100 + '%'); button.style.setProperty('--ey', (mark >> 3) / 5 * 100 + '%');
+    const mark = emblemOf(b); button.style.setProperty('--ex', mark % 8 / 7 * 100 + '%'); button.style.setProperty('--ey', (mark >> 3) / 6 * 100 + '%');
     p.append(box);
     if (canDevelop(b)) p.append(button);
     const routes = chain(p, b);

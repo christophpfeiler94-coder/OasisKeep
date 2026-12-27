@@ -314,7 +314,7 @@ function recruitOne(state, ai, D) {
   const soldiersHome = soldierCount(state, home);
   // muster what the next attack needs, but match a threat: raiders at the gate, or a rival army that outgrows his own
   const sight=state.mission?null:report(ai,ai.target);
-  let foeArmy = 0; for (const u of sight?.troops || state.units.values()) if (u.owner === ai.target && u.kind !== 'peasant' && !UNITS[u.kind].siege && !UNITS[u.kind].dig) foeArmy++;
+  let foeArmy = 0; for (const u of sight?.troops || state.units.values()) if (u.owner === ai.target && u.kind !== 'peasant' && !UNITS[u.kind].siege && !UNITS[u.kind].dig && !UNITS[u.kind].prospect) foeArmy++;
   const target = Math.max(attackTarget(state, ai), ai.raid ? Math.ceil((ai.raid.n || 0) * 1.3) : 0, state.time > D.grace ? Math.round(foeArmy * D.match) : Math.round(foeArmy * D.match * 0.6));
   if (soldiersHome >= target + 2) return;
   // ...and once half an army stands ready, leave the gold for a building that is waiting on it

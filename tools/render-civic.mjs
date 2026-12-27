@@ -18,7 +18,7 @@ const views={
   gatehouse:[.55,.36],greatgate:[.5,.42],
   pitch:[.7,.62,{ground:[-1.1,-.8,2.1,1.8],flat:true}],killingpit:[.7,.62,{ground:[-.35,-.35,1.35,1.35]}],
   barracks:[.42,.56],mercpost:[.5,.5],stables:[.5,.58],siegeworks:[.5,.58],
-  stockpile:[.42,.62],woodcutter:[.5,.52],quarry:[.5,.52],ironmine:[.5,.5],camelyard:[.4,.6],
+  stockpile:[.42,.62],woodcutter:[.5,.52],quarry:[.5,.52],ironmine:[.5,.5],excavator:[.5,.5],marblequarry:[.5,.52],camelyard:[.4,.6],
   datefarm:[.6,.62,plot(4)],wheatfarm:[.6,.62,plot(4)],teafarm:[.6,.62,plot(4)],goatfarm:[.52,.56,{herd:true}],
   fishinghut:[.6,.5,{ground:[-.1,-.1,2.1,2.25]}],
   granary:[.4,.52],mill:[.5,.42],bakery:[.5,.5],
@@ -31,6 +31,8 @@ const views={
   shahizinda:[.5,.55],bazaar:[.48,.46],kalyan:[.5,.42],madrasa:[.33,.58],
   ulughbeg:[.5,.69],sultanhan:[.37,.52],mausoleum:[.47,.38],
   keep:[.42,.5],keep2:[.42,.5],arkkeep:[.4,.62],
+  armoury2:[.44,.56],armoury3:[.44,.56],barracks2:[.42,.56],barracks3:[.42,.56],
+  university2:[.4,.56],university3:[.4,.56],observatory2:[.49,.72],observatory3:[.49,.72],
 };
 const types=process.argv.length>2?process.argv.slice(2):Object.keys(views);
 for(const type of types)assert.ok(Object.hasOwn(views,type),type);
@@ -44,10 +46,12 @@ try{
     window.assets=await import('./src/render-assets.js');
     for(const k of [...types,'wall','bastion'])assets.wantModel(k);
   },types);
-  await page.waitForFunction(()=>assets.modelsReady());
+  await page.waitForFunction(types=>assets.modelsReady()&&types.every(k=>!/\d$/.test(k)||assets.getModel(k)),types);
   await page.evaluate(async types=>{ // the full sheets, not their previews
     const sheets=[['scan-library','scanDetail'],['civic-materials','civicDetail'],['fort-stone','fortDetail']];
     await Promise.all(sheets.map(async([file,name])=>(await import(`./src/${file}.js`))[name]()));
+    const {SETS}=await import('./src/ark-marble.js');
+    if(types.some(k=>/^ark|[23]$/.test(k)))await Promise.all([SETS.honey.detail(),SETS.ark.detail()]);
     if(types.includes('goatfarm'))while(!['nanny','billy'].every(k=>{assets.wantUnit(k);return assets.getUnitModel(k);}))await new Promise(r=>setTimeout(r,200));
   },types);
   await page.evaluate(async side=>{
@@ -99,14 +103,15 @@ s.map.trees.fill(0);delete s.map.rise;delete s.map.dune;
       canal:()=>{land(X-9,Y-5,X-5,Y+8,TERRAIN.WATER);row('canal',-5,0);for(let y=1;y<5;y++)put('canal',X,Y+y);},
     };
     const clear=()=>{
-      s.buildings.clear();s.map.occ.fill(0);s.map.terrain.fill(TERRAIN.SAND);s.map.ore.fill(0);s.navVersion++;s.mapVersion++;
+      s.buildings.clear();s.map.occ.fill(0);s.map.terrain.fill(TERRAIN.SAND);s.map.ore.fill(0);delete s.map.marble;s.navVersion++;s.mapVersion++;
     };
     window.raise=async type=>{ // puts the building up and finds out what the scene gained by it
-      const model=type==='arkkeep'?'keep':type.replace(/^(hovel|keep)\d$/,'$1'),d=BUILDINGS[model],level=+type.match(/\d$/)?.[0]||1;
+      const model=type==='arkkeep'?'keep':type.replace(/\d$/,''),d=BUILDINGS[model],level=+type.match(/\d$/)?.[0]||1;
       const w=level>1&&model==='keep'?5:d.w;
       clear();
       if(d.needs==='fertile')land(X,Y,X+4,Y+4,TERRAIN.FERTILE);
       if(d.needs==='onRock'||d.needs==='onOre'){land(X,Y,X+d.w,Y+d.h,TERRAIN.ROCK);for(let y=0;y<d.h;y++)for(let x=0;x<d.w;x++)s.map.ore[(Y+y)*MAP_W+X+x]=1;}
+      if(d.needs==='onMarble'){s.map.marble=new Uint8Array(s.map.terrain.length);for(let y=0;y<d.h;y++)for(let x=0;x<d.w;x++){const i=(Y+y)*MAP_W+X+x;s.map.terrain[i]=TERRAIN.ROCK;s.map.marble[i]=1;}}
       if(d.needs==='shore')land(X-9,Y+d.h-1,X+12,Y+12,TERRAIN.WATER);
       if(d.needs==='nearPalm')land(X-5,Y,X-4,Y+1,TERRAIN.PALM);
       Object.assign(R.cam,{x:X+w/2,y:Y+w/2,dist:w*2+4,yaw:.5,pitch:.5});

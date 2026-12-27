@@ -30,8 +30,8 @@ export async function readArms(bytes){
   if(at!==buffer.byteLength)throw Error('Invalid arms file');
   return items;
 }
-export function armsMaterial(){
-  const mat=new T.MeshStandardNodeMaterial({shadowSide:T.DoubleSide}),open=attribute('_shade','float'),paint=civicPaint().mul(open.mul(.45).add(.55)),{sky,bounce}=localLight();
+export function armsMaterial(light=1){
+  const mat=new T.MeshStandardNodeMaterial({shadowSide:T.DoubleSide}),open=attribute('_shade','float'),paint=civicPaint().mul(open.mul(.45).add(.55)).mul(light),{sky,bounce}=localLight();
   mat.colorNode=paint.mul(rainAmount.mul(.14).oneMinus());
   mat.normalNode=civicNormal(1);
   mat.roughnessNode=civicRoughness.sub(rainAmount.mul(.22)).clamp(.2,.98);
@@ -41,19 +41,27 @@ export function armsMaterial(){
   mat.emissiveNode=bounce.mul(open).add(lamplight()).mul(paint);
   return mat;
 }
+const white=1.42; // marble has to read as the white stone beside the grey of the quarry, also from high up and at dusk
+const isMarble=name=>/^(marble\d?|block)$/.test(name);
 async function pieces(file,names){
   const r=await fetch(new URL('../assets/models/'+file,import.meta.url));
   if(!r.ok)throw Error('Missing '+file);
-  const items=await readArms(await r.arrayBuffer()),mat=armsMaterial();
+  const items=await readArms(await r.arrayBuffer()),mat=armsMaterial(),pale=names.some(isMarble)&&armsMaterial(white);
   await civicPreview();civicDetail();
   for(const name of names)if(!items[name])throw Error('Missing '+name);
-  return Object.fromEntries(names.map(name=>{const [geo,mid,lo]=items[name];return [name,{geo,mid,lo,mat,key:file+name}];}));
+  return Object.fromEntries(names.map(name=>{const [geo,mid,lo]=items[name];return [name,{geo,mid,lo,mat:isMarble(name)?pale:mat,key:file+name}];}));
 }
 // What lies in the stockpile and the granary (tools/civic/stores.py), ten units to a piece: src/stores.js says where.
-export const storeGoods=['wood','stone','iron','wheat','flour','tea','leather','bread','dates','cheese','fish'];
+export const storeGoods=['wood','stone','iron','wheat','flour','tea','leather','bread','dates','cheese','fish','marble'];
 let job=null,storeJob=null;
 export function loadStores(ready){
   return storeJob||=pieces('stores.bin',storeGoods).then(ready).catch(error=>{storeJob=null;console.warn('Using the carried goods in the stores',error);});
+}
+// Marble where it lies bare, three groups of a tile each, and the block a porter carries (tools/civic/marble.py). Fetched when the first
+// deposit is dug free or the first block is sold; until then nothing of it is needed.
+let marbleJob=null;
+export function loadMarble(ready){
+  return marbleJob||=pieces('marble.bin',['marble0','marble1','marble2','block']).then(ready).catch(error=>{marbleJob=null;console.warn('Using plain rock for marble',error);});
 }
 // Calls ready(goods) once; a failed download is tried again with the next building.
 export function loadArms(ready){

@@ -103,6 +103,11 @@ def _(b):
             for j in range(n): q = [a[j], c[j], c[(j + 1) % n], a[(j + 1) % n]]; o = TAU * (j + .5) / n; b.face_o([v for v, _ in q], 'fish', dirv(M, (0, math.cos(o), math.sin(o))), [u for _, u in q])
     for lay in range(2):
         for k in range(5 - lay): fish(T(.06 * math.sin(k * 2.9 + lay), -.96 + .48 * k + .24 * lay, .42 + .2 * lay) @ rotz((180 if (k + lay) % 2 else 0) + RNG.uniform(-6, 6)) @ RX(RNG.uniform(-16, 16)), RNG.uniform(2.95, 3.15))
+TILE['marble_cut'] = 8.5; MAT['marble_cut'] = g['make_mat']('marble_cut', dict(tex='marble_cut', rough=.5))
+@item('marble', 1.13)
+def _(b):                                                            # sawn blocks, straighter than the stone beside them, a hand's breadth of air between
+    for i, (x0, x1, y0, y1) in enumerate(((-1.86, -.08, -1.86, -.04), (.08, 1.86, -1.84, .30), (-1.84, -.06, .12, 1.86), (.10, 1.84, .46, 1.86))):
+        adobe(b, x0, x1, y0, y1, 0, 1.125 + .015 * math.sin(i * 2), 'marble_cut', r=.06, wob=.015, step=.9)
 if 'show' in sys.argv:
     for i, n in enumerate(out):
         mb = part(n); src = out[n][0]

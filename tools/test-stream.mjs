@@ -146,7 +146,7 @@ try{
   });
   await wait(()=>A.getModel('university')?.lods&&A.getModel('arkkeep')&&A.getModel('mausoleum'));
   const selected=await stats();
-  assert.equal(selected.requests-start.requests,3);
+  assert.equal(selected.requests-start.requests,4); // three buildings, and the marble the porter was asked to carry
   assert.equal(selected.buildings,9);
   console.log('Selected buildings',selected);
   if(wrapped&&!full){
@@ -183,7 +183,7 @@ try{
       });
     });
     const final=await stats();
-    assert.equal(final.buildings,52);
+    assert.equal(final.buildings,62);
     console.log('Complete set and one dynastic landmark',final);
     const farm=await page.evaluate(()=>{
       const m=A.getModel('goatfarm');

@@ -8,6 +8,7 @@ import { readRules } from './mods.js';
 import { initAI, stepAI, DEFAULT_DIFFICULTY, lordName } from './enemy-ai.js';
 import { PLAYER } from './defs.js';
 import { stepResearch } from './research.js';
+import { layMarble } from './marble.js';
 import { stepRealm, scheduledWeather } from './realm.js';
 // difficulty: 'easy' | 'normal' | 'hard' (see DIFFICULTIES in enemy-ai.js), or one per rival as an array.
 // online (net.js): opts.humans = the owners played by people, 0..n-1; difficulty then lists the computer lords after them (may be empty)
@@ -19,7 +20,7 @@ export function newGame(seed, difficulty = DEFAULT_DIFFICULTY, opts = {}) {
   s.diff = diffs[0]; s.lordNames = opts.names || null;
   s.opts = opts.rules ? { ...opts.rules } : null; // skirmish rules: { wonder: monument victory, desert: storms, locusts, rain }
   if(opts.mod&&!s.humans)s.mod=readRules(opts.mod);
-  initEconomy(s); initAI(s, diffs, opts.policies); initMilitary(s);
+  initEconomy(s); initAI(s, diffs, opts.policies); initMilitary(s); layMarble(s);
   if(s.mod)for(const l of s.lords){
     const ai=s.ais[l.owner],stores=ai?ai.res:s.res;
     for (const [k,v] of Object.entries(s.mod.supplies||{})){

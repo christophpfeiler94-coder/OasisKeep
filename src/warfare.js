@@ -27,6 +27,7 @@ export const WAR = {
   peasant:     unit('', 0, 0, 0, 'none'),
   slave:       unit('blade', 1, 1, 2, 'light'),
   engineer:    unit('blade', 1, 1, 3, 'light', 1),
+  prospector:  unit('', 0, 0, 0, 'light'),
   archer:      unit('arrow', 13, 1, 6, 'medium'),
   crossbowman: unit('bolt', 30, 1, 12, 'medium', 1),
   spearman:    unit('blade', 5, 1, 4, 'medium'),

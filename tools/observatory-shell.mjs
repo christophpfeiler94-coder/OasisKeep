@@ -30,10 +30,14 @@ const plane=(a,r)=>{
   return (x,y,z=0)=>[DECK.x+c*(r+z)+s*x,y,DECK.z+s*(r+z)-c*x];
 };
 
-export function arcade(level=0){
+// `survey` collects every face by the name of its material instead, for the Stone Mason, who lays
+// the same building in other stone (tools/stonemason/observatory.py).
+export function arcade(level=0,survey=null){
   const fine=level===0,mid=level<=1;
   const pos=[],colour=[],uv=[],finish=[],index=[];
+  let part='Walls';
   function face(tile,points,tex=chart,tone=1,lamp=0){
+    if(survey){survey.push({part,tile,points,tex,lamp});return;}
     if(tex===chart&&span[tile]&&points.length===4){
       const [a,b,c,d]=points,unit=span[tile];
       const u=Math.max(travel(a,b),travel(c,d))/unit,v=Math.max(travel(b,c),travel(d,a))/unit;
@@ -378,7 +382,9 @@ export function arcade(level=0){
       box(p,'limestone',-w,w,i*.036-.002,i*.036+.034,-.01,.103-.035*i);
     }
   }
+  part='Portal';
   portal();
+  part='Walls';
 
   const start=polar(DECK.first,DECK.radius,0),end=polar(DECK.last,DECK.radius,0);
   // Face the inner arcade into the sighting slot.
@@ -471,7 +477,9 @@ export function arcade(level=0){
       }
     }
   }
+  part='Sextant';
   sextant();
+  part='Walls';
 
   // Floor in the open channel, including a low curved threshold at
   // ground level. The 4 x 4 building footprint remains unchanged.

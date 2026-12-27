@@ -21,7 +21,7 @@ export function plantings(map,cover){
     const put=(kind,s,sy=s,{spread=.8,yaw=h(90+n)*TAU,sink=0}={})=>{
       out.push({i,kind,x:x+.5+(h(60+n)-.5)*spread,z:y+.5+(h(75+n)-.5)*spread,yaw,s,sy,sink});n++;};
     if(k===ROCK){
-      if(ore?.[i])continue;
+      if(ore?.[i]||map.marble?.[i])continue;
       // One bed of rock: its blocks lie along the same strike, great ones deep inside, broken ones round the rim.
       const deep=F.rock(x+.5,y+.5),strike=lumps(x/19,y/19,9)*TAU,big=h(1);
       const s=big<.16?.55+h(2)*.25:deep<.6?.78+big*.5:1.02+h(2)*.62;
