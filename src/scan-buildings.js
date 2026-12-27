@@ -18,7 +18,7 @@ export const SCANNED={
 export const scansOn=!(typeof location!=='undefined'&&new URLSearchParams(location.search).get('scans')==='off');
 const guides=new Map();
 // These are built of the shared civic layers and need no guide: CIVIC below says which scan takes the place of which layer.
-const TILED=new Set('hovel hovel2 hovel3 keep armoury barracks blacksmith camelyard cathedral chaikhana datefarm fletcher garden goatfarm granary ironmine quarry siegeworks spearmaker stockpile tannery university woodcutter'.split(' '));
+const TILED=new Set('hovel hovel2 hovel3 keep armoury barracks blacksmith camelyard cathedral chaikhana datefarm excavator fletcher garden goatfarm granary ironmine marblequarry quarry siegeworks spearmaker stockpile tannery university woodcutter'.split(' '));
 export const civicScans=type=>scansOn&&TILED.has(type);
 export async function loadGuide(type){
   if(!scansOn||!Object.hasOwn(SCANNED,type)||civicScans(type))return false;

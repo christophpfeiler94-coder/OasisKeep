@@ -17,6 +17,7 @@ import { meadow } from './meadow.js';
 import { impactRig, hitStop, reducedMotion } from './feedback.js';
 import { fitPart } from './precincts.js';
 import { newHoist, haul, hang } from './hoist.js';
+import { prospectorsOf } from './marble.js';
 import { newWell, drawWater, hangSkin, driveTool, SAW_CUT } from './workmates.js';
 import { loadSurfaces } from './render-surfaces.js';
 import { opening } from './render-ground.js';
@@ -69,7 +70,7 @@ import { STONEWORK, keepModel } from './dimensions.js';
 import { yardKey, yardBeds } from './yard-model.js';
 import { createPitch } from './pitch-pool.js';
 import { reloadOf } from './warfare.js';
-import { loadModels, finishBuildings, getModel, getYard, getUnitModel, wantUnit, LIVING, getProp, getCarry, getStored, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { loadModels, finishBuildings, getModel, getYard, getUnitModel, wantUnit, LIVING, getProp, getCarry, wantMarble, getStored, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
 import { NearLight } from './near-light.js';
@@ -88,12 +89,12 @@ import { pails, heaveAt } from './render-pail.js';
 import { toolMesh } from './forge.js';
 
 const SKY = 0xeed9b4; // the haze colour too: a pale, warm dust the distance fades into
-const RES_COLOR = { wood: 0x8a5a2b, stone: 0xb8b0a2, wheat: 0xe0b83a, flour: 0xf1ead8, bread: 0xc98a4a, dates: 0x8a2f2a, gold: 0xe6b422, bows: 0x5e3b1a, spears: 0x70747c, crossbows: 0x5e3b1a, leather: 0xa8713f, armour: 0x8a5229 };
+const RES_COLOR = { wood: 0x8a5a2b, stone: 0xb8b0a2, marble: 0xeceae6, wheat: 0xe0b83a, flour: 0xf1ead8, bread: 0xc98a4a, dates: 0x8a2f2a, gold: 0xe6b422, bows: 0x5e3b1a, spears: 0x70747c, crossbows: 0x5e3b1a, leather: 0xa8713f, armour: 0x8a5229 };
 const CONNECTS = { wall: 1, palisade: 1, gatehouse: 1, greatgate: 1, tower: 1, watchtower: 1, bastion: 1, keep: 1 };
 const LINEAR = { wall: 1, palisade: 1, canal: 1, road: 1, aqueduct: 1, reservoir: 1 }; // walls: rebuildWalls; canals: syncCanals — not one mesh per building
 // workplace -> [peasant animation set, seconds per loop, tool in hand (unit-weapons.js bakes <set>@<tool> frames)]
 const JOB_ANIM = {
-  woodcutter: ['chop', 1.1, 'axe'], quarry: ['smash', 1.3, 'sledge'], ironmine: ['dig', 2.4, 'shovel'],
+  woodcutter: ['chop', 1.1, 'axe'], quarry: ['smash', 1.3, 'sledge'], ironmine: ['dig', 2.4, 'shovel'], marblequarry: ['mine', 1.6, 'hammer'],
   datefarm: ['pick', 2.4, 'basket'], wheatfarm: ['harvest', 1.6, 'sickle'], teafarm: ['pick', 2.0, 'basket'], chaikhana: ['lift', 2.6, 'tray'], goatfarm: ['milk', 2.2, 'bucket'], camelyard: ['rope', 4.2],
   fishinghut: ['fish', 6.0, 'rod'], mill: ['rope', 2.8, 'rope'], bakery: ['lift', 2.6, 'tray'],
   fletcher: ['craft', 2.0, 'knife'], spearmaker: ['craft', 1.7, 'knife'], tannery: ['craft', 1.7, 'knife'], blacksmith: ['bang', 1.2, 'hammer'],
@@ -497,7 +498,13 @@ export function createRenderer(canvas,forceWebGL=false) {
   let floraBuildings = -1,flowers=null,wild=null;
   const DECLINE = { bank0: 'shorerocks', bank1: 'shorerocks', bank2: 'shorerocks', sedge0: 'reeds', sedge1: 'reeds', lotus: 'reeds', shrub2: 'shrub', scrubpatch: 'shrub', drygrass: 'grass', grassstrip: 'grass', scree: 'rock' }; // the switch each belongs to
   const WET = { bank0: [.36, 1], bank1: [.36, 1], bank2: [.36, 1], sedge0: [.23, .57], sedge1: [.23, .57], lotus: [.24, .34] }, STONE = new Set(['rock', 'scree']); // how each darkens the water round its foot
+  function bareMarble() { // fetched with the first deposit that lies open (arms.js); until it is there the tiles show bare rock ground
+    const all = wantMarble(); if (!all) return false;
+    for (const n of ['marble0', 'marble1', 'marble2']) { const pr = all[n], I = flora[n] = new ChunkInst(scene, pr.geo, pr.mat, 32, { cast: true, receive: true }); I.mid = pr.mid; I.setLod(pr.lo); }
+    return true;
+  }
   function rebuildFlora(state) {
+    if (flora && state.map.marble && !flora.marble0) bareMarble();
     const t = state.map.terrain, tr = state.map.trees, occ = state.map.occ, cf = state.campfire;
     terrain.water.beginContacts();
     palms.begin(); rocks.begin(); if (flora) for (const k in flora) flora[k].begin();
@@ -530,7 +537,11 @@ export function createRenderer(canvas,forceWebGL=false) {
           palms.put(palms.next(), x + 0.3 + h2 * 0.4, 0, y + 0.3 + h1 * 0.4, h2 * 6.283, s, s * (0.9 + h2 * 0.3), s);
         }
       } else if (t[i] === TERRAIN.ROCK && !occ[i] && !covered.has(i)) { // no outcrop prop under a quarry / iron mine
-        if (flora && flora.rock) {
+        if (state.map.marble?.[i]) { // white rock a prospector has dug free: three groups that turn with the tile, highest in the middle of the deposit
+          const I = flora?.['marble' + (x + 2 * y) % 3], open = state.map.marble, deep = (open[i - 1] && open[i + 1] ? .5 : 0) + (open[i - MAP_W] && open[i + MAP_W] ? .5 : 0), s = .98 + h3 * .14 + deep * .12;
+          const worked = [-1, 0, 1].some((a) => [-1, 0, 1].some((c) => state.buildings.get(occ[i + a + c * MAP_W])?.type === 'marblequarry')), k = worked ? .72 : 1, tall = worked ? .4 : 1; // what is left beside a quarry has been cut down
+          if (I) I.put(I.next(), x + .5 + (h2 - .5) * .2, -.02 - .03 * h1, y + .5 + (h1 - .5) * .2, Math.floor(h2 * 4) * Math.PI / 2 + (h1 - .5) * .5, s * k, s * tall * (.85 + h2 * .2 + deep * .45), s * k);
+        } else if (flora && flora.rock) {
           const I = state.map.ore?.[i] ? flora['vein' + (x + 2 * y) % 3] || flora.orenode : null;
           if (I) { // an iron vein, where iron mines go (veins.js, iron-vein.js): its rocks lie along one strike, highest in the middle
             const ore = state.map.ore, deep = (ore[i - 1] && ore[i + 1] ? .5 : 0) + (ore[i - MAP_W] && ore[i + MAP_W] ? .5 : 0), s = 0.98 + h3 * 0.2 + deep * 0.2;
@@ -963,6 +974,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         const x=b.x+b.w*.5-view.x,y=b.y+b.h*.5-view.y;
         wantModel(requested,1+x*x+y*y);
         if(requested==='arkkeep')wantUnit('immortal');
+        if(requested==='excavator')wantUnit('prospector');
         if(b.type==='barracks'&&b.owner===PLAYER){wantUnit('drummer');wantUnit('crossbowman');}
       }
       const mk = getModel(requested)?requested:b.type==='keep'?'keep':isHome(b)?standIn(b,requested):getModel(b.type)?b.type:requested;
@@ -1010,7 +1022,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const b = rec.b, def = BUILDINGS[b.type];
       const hand = b.worker && state.units.get(b.worker);
       const order = b.type === 'siegeworks' && inHand(state, b.id);
-      const at = order ? underWay(order) : b.owner !== PLAYER || hand?.anim === 'work'; // the hands on the wheel, the cart being pushed
+      const at = b.type === 'excavator' ? prospectorsOf(state, b.owner) > 0 : order ? underWay(order) : b.owner !== PLAYER || hand?.anim === 'work'; // the hands on the wheel, the cart being pushed
       const busy = b.owner !== PLAYER ? true : def.workers ? !!hand : true; // enemy and worker-less buildings always run
       const lamps = b.type === 'ironmine', evening = b.type === 'garden', burns = lamps || evening || b.type === 'blacksmith' || b.type === 'spearmaker' || b.type === 'siegeworks', lit = lamps ? busy : at; // the coals of the forge; the lamps in the mine burn while it has a miner, those of a garden after dark
       const fire = burns ? rec.mesh.userData.heat = evening ? lanternPower.value : stoke(rec.mesh.userData.heat ?? (lit ? 1 : 0), lit, busy, dt) : 0;
@@ -1035,7 +1047,7 @@ export function createRenderer(canvas,forceWebGL=false) {
             audio?.tool('pulley',_side.x,_side.z,_side.y);
           }else if(sp.role==='load'&&w.setDown){
             m.getWorldPosition(_side);
-            audio?.setDown(_side.x,_side.z,_side.y,b.type==='quarry');
+            audio?.setDown(_side.x,_side.z,_side.y,b.type==='quarry'||b.type==='marblequarry');
           }
         } else if (sp.motion === 'pump') { // the bellows and their beam, one breath in while the other goes out
           p.rate += ((at ? 1 : 0) - p.rate) * Math.min(1, dt * 0.9); p.t += dt * sp.speed; m.quaternion.setFromAxisAngle(sp.axis, sp.amp * Math.sin(p.t) * p.rate);
@@ -1698,7 +1710,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           if (job?.camels) poseDir = herds.leads(job, state.time + fraction * .05) ?? poseDir;
           if (def.drum) samplePose(key, um.work, (state.time + fraction) / (DRUM.beat * 4) * um.work.length); // in time with every other drum, and with its sound
           const set = def.drum ? null : js ? !declined('anims', u.kind + '.' + js[0]) && ((js[2] && um.sets[js[0] + '@' + js[2]]) || um.sets[js[0]]) : um.work;
-          if (set) samplePose(key, set, (clock / (js ? js[1] : 1.2) + r.phase * .13) * set.length);
+          if (set) samplePose(key, set, (clock / (js ? js[1] : def.prospect ? 2.6 : 1.2) + r.phase * .13) * set.length);
         } else if (an === 'fill' && um.sets.dip) samplePose(key, um.sets.dip, .5 + .5 * Math.sin((u.t + fraction) * 7.5) + .5, false); // hauls the bucket up, hand over hand
         else if (an === 'throw' && um.sets.heave) samplePose(key, um.sets.heave, heaveAt(u.t + fraction), false);
         else if (um.mount && an === 'idle') {
@@ -1896,7 +1908,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     terrain.setDetail(!lowQ && (profile!=='Low' || detailMode==='max'),
       profile==='Ultra'||profile==='Cinematic'||detailMode==='max');
   }
-  const TRADES = { quarry: 'stone', ironmine: 'iron', mill: 'flour', woodcutter: 'wood' }; // the smith's sparks: life.smith
+  const TRADES = { quarry: 'stone', marblequarry: 'marble', ironmine: 'iron', mill: 'flour', woodcutter: 'wood' }; // the smith's sparks: life.smith
   const life = livingCity(scene,Inst,(s,x,z)=>standH(s,x,z)||duneH(x,z),FX,drawKey,uModel);
   const siegeView = createSiegeView(scene, Inst, FX, duneH, wallShape);
   // legacy helper: a small dust/colour burst (kept for any caller not yet on a named effect)
@@ -2366,7 +2378,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (dunes.data) windWay.value.set(...dunes.data.wind); // smoke, dust, flames and rain all go down the map's one wind
     const blown = dunes.shape(state); if (blown) { if (blown === 'map') mapVersionSeen = -1; else floraBuildings = -1; sun.shadow.needsUpdate = true; } // sand cleared for a building moves the plants on it, not the ground's paint
     if (state.mapVersion !== mapVersionSeen) { mapVersionSeen = state.mapVersion; paintTerrain(state); rebuildFlora(state); }
-    else if (flora && state.buildings.size !== floraBuildings) rebuildFlora(state); // shrubs clear out of new buildings
+    else if (flora && (state.buildings.size !== floraBuildings || state.map.marble && !flora.marble0 && bareMarble())) rebuildFlora(state); // shrubs clear out of new buildings
     syncBuildings(state);
     syncCanals(state, dt);
     animateParts(state, dt);
@@ -2454,6 +2466,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         const trade = TRADES[b.type], hand = trade && b.worker && state.units.get(b.worker);
         if (hand && hand.anim === 'work' && Math.random() < .45) FX.work(trade, hand.x, unitH(state, hand) + (trade === 'flour' ? .5 : .1), hand.y, hand.dir);
       }
+      for (const u of state.units.values()) if (UNITS[u.kind].prospect && u.anim === 'work' && Math.random() < .4) FX.work('earth', u.x, unitH(state, u) + .08, u.y, u.dir); // sand flies where a prospector digs
       for (const b of state.buildings.values()) if (!plumes.active.has(b.id) && b.hp < b.maxHp * 0.5 && Math.random() < 0.6) { // damaged: smoke, and fire once badly hurt
         const x = b.x + 0.2 + Math.random() * (b.w - 0.4), y = (BUILDING_H[homeModel(b)] || 1) * (0.5 + Math.random() * 0.3), z = b.y + 0.2 + Math.random() * (b.h - 0.4);
         FX.smoke(x, y, z, true, 0.8 + b.w * 0.15); if (b.hp < b.maxHp * 0.25) { FX.fire(x, y - 0.1, z); FX.fire(x + 0.15, y - 0.15, z - 0.1); }

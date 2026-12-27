@@ -40,6 +40,10 @@ Omitting `weather` leaves random events enabled. An empty array keeps the weathe
 
 `camelyard` is the camel yard. Its trainer raises up to three pack camels, 30 seconds each. A workplace within 48 tiles that no road joins to its store heaps its goods beside the wall and goes on working; the camels fetch them, up to three loads at a time. Where a road leads to the store there is no heap: its own worker carries the goods, or a goods wagon does.
 
+`excavator` is the Dune Excavator, 3 by 3 tiles, for 30 wood, 10 stone and 40 gold. It recruits up to three Dune Prospectors (`prospector`) for 25 gold each. A prospector searches the dunes within 40 tiles of his post by himself, 9 seconds for each patch of 4 by 4 tiles; sent elsewhere, he searches there, and on Stand Ground he waits. When he comes upon marble he digs, 60 seconds for one man and less for up to three. Then the rock lies bare, 3 by 3 tiles, for every lord to see and build on. Two deposits lie near each lord and two more anywhere; no deposit runs dry.
+
+`marblequarry` is the Marble Quarry, 2 by 2 tiles, for 25 wood and 20 gold. It stands only on bare marble and brings 4 marble (`marble`) every 12 seconds of work to the stockpile. No building costs marble yet. The market sells five for 80 gold and buys five for 32. Computer lords don't prospect. Older saves, recordings and campaign missions play as they did before there was marble.
+
 A meeting point can lie on a building. Set on the keep, the Ark Citadel, a tower or a wall, it sends new foot soldiers inside or up as long as there is a free place and a way in. Riders, engines and those who find it full gather at its foot.
 
 The stockpile and the granary show what is really in store. One pile stands for 10 units of a kind. Every store holds what was brought to that very one: workers deliver to the nearest store with room and fetch from the nearest that has the good. Building costs, trade and meals come out of the fullest store, and bought goods go where their like lies. Point at a store to read what is in it and in all of its kind.

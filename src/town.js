@@ -112,7 +112,7 @@ export function stepDevelopment(state, dt) {
 
 // Resident occupations are taken from the jobs actually filled at payday.
 export const CLASSES = { growers: 'Farmers & fishers', labourers: 'Labourers', artisans: 'Artisans' };
-const occupation = b => CLIMATE[b.type] ? 'growers' : ['woodcutter', 'quarry', 'ironmine', 'saltpan'].includes(b.type) ? 'labourers' : 'artisans';
+const occupation = b => CLIMATE[b.type] ? 'growers' : ['woodcutter', 'quarry', 'ironmine', 'marblequarry', 'saltpan'].includes(b.type) ? 'labourers' : 'artisans';
 export function setLevy(state, group, level) {
   if (typeof group !== 'string' || !Object.hasOwn(CLASSES, group) || !Number.isInteger(level) || level < -2 || level > 3) return { ok: false, reason: 'Invalid tax rate.' };
   (state.pop.levies ||= {})[group] = level;

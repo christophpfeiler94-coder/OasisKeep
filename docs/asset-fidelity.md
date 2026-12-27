@@ -236,6 +236,11 @@ legs or to the quiver, and moves it through the poses of `build.py`. Fists,
 string and bolt stay in code, because a grip and a drawn string must be
 exact. `source/` holds both models reduced to 13,500 and 2,600 triangles.
 `DRAFT=1` reuses the last atlas while poses are being worked on.
+The Dune Prospector (`tools/prospector/make.sh`) is a Tripo H3.5 model too,
+made from a Nano Banana 3 picture and textured at 4K; the game holds his
+picture at 2K. His arms are longer than the skeleton's, so `build.py` first
+draws them onto it joint by joint. Fists and shovel are code. `source/`
+holds him reduced to 14,000 triangles.
 `node tools/render-portrait.mjs immortal` redraws his portrait alone and
 `tools/shot-units.mjs` photographs units in the real renderer.
 
@@ -477,6 +482,19 @@ A house of so many small pieces is nearly all seams, and the simplifier used to 
 (`src/building-worker.js`) it may stitch seams of the pattern and drop what is too small to see, while points where two materials meet
 stay as they are. `tests/fletcher.test.mjs` checks the plot, the budget at all three distances, the cloth, and that the bowyer kneels on
 the floor with the stave under their hands.
+
+## The Dune Excavator and the Marble Quarry
+
+Both were drawn first with Nano Banana 3 and then built in Blender on the shared materials (`tools/civic/excavator.py`,
+`tools/civic/marblequarry.py`), with three materials of their own from `tools/civic/gen_marble.py`. The excavator has about 38,000 triangles
+near, the quarry about 32,000; the files are 1.4 and 1.2 MB. The bare rock, the carried block and the marble in store are in
+`marble.bin` and `stores.bin`.
+
+| Source of `tools/civic/photos/` | Origin | Licence |
+| --- | --- | --- |
+| `marble_cut`, `marble_wild` | made for the game with Nano Banana 3, cut by hand so that they repeat | own |
+
+`tests/marble.test.mjs` covers where the deposits lie, the survey and the dig, who may build on them, saves and older recordings.
 
 ## The iron mine
 

@@ -16,15 +16,15 @@ export const ENEMY = 1;
 export const LORD_COLORS = ['#2f6fd0', '#c23a2e', '#d6962a', '#8a4fc4'];
 export const MONTH_SECONDS = 20; // one game month at 1x speed
 
-export const RESOURCES = ['wood', 'stone', 'iron', 'wheat', 'flour', 'tea', 'bread', 'dates', 'cheese', 'fish', 'gold', 'leather', 'bows', 'crossbows', 'spears', 'swords', 'armour'];
+export const RESOURCES = ['wood', 'stone', 'iron', 'wheat', 'flour', 'tea', 'bread', 'dates', 'cheese', 'fish', 'gold', 'leather', 'marble', 'bows', 'crossbows', 'spears', 'swords', 'armour'];
 // shown in the top bar only once the player has some (keeps the bar short early on)
-export const LATE_RESOURCES = ['iron', 'tea', 'cheese', 'fish', 'swords', 'leather', 'crossbows', 'armour'];
+export const LATE_RESOURCES = ['iron', 'tea', 'cheese', 'fish', 'swords', 'leather', 'marble', 'crossbows', 'armour'];
 export const FOODS = ['bread', 'dates', 'cheese', 'fish'];
 // what each store holds and how much one building of it takes (Stronghold: build more to store more)
-export const STORES = { stockpile: { cap: 400, goods: ['wood', 'stone', 'iron', 'wheat', 'flour', 'tea', 'leather'] }, granary: { cap: 400, goods: FOODS },
+export const STORES = { stockpile: { cap: 400, goods: ['wood', 'stone', 'iron', 'wheat', 'flour', 'tea', 'leather', 'marble'] }, granary: { cap: 400, goods: FOODS },
   armoury: { cap: 200, goods: ['bows', 'crossbows', 'spears', 'swords', 'armour'] } }; // weapons and armour are kept in armouries only (Stronghold): no armoury, nowhere to put them
 export const WEAPONS = ['bows', 'crossbows', 'spears', 'swords', 'armour']; // what the armoury keeps; armour = the tanner's leather coats
-export const START_RES = { wood: 120, stone: 60, iron: 0, wheat: 0, flour: 0, tea: 0, bread: 30, dates: 30, cheese: 0, fish: 0, gold: 150, bows: 0, spears: 0, swords: 0, leather: 0, crossbows: 0, armour: 0 };
+export const START_RES = { wood: 120, stone: 60, iron: 0, wheat: 0, flour: 0, tea: 0, bread: 30, dates: 30, cheese: 0, fish: 0, gold: 150, bows: 0, spears: 0, swords: 0, leather: 0, crossbows: 0, armour: 0 }; // marble is not counted until the first load comes in: its absence keeps older recordings true
 // market prices per 5 units: [buy, sell]
 export const BAZAAR_TRADE = { buy: 0.8, sell: 1.25, caravan: 0.35, caravanEvery: 3 }; // price factors while you own the Trading Domes; caravan: share of your surplus (beyond 60 of each good) a caravan buys, one every caravanEvery months
 // the four monuments (one per lord), each its own road to victory:
@@ -35,10 +35,10 @@ export const MONUMENTS = {
   kalyan: { range: 11, dmg: 9, cd: 0.8, highRange: 1 }, // the muezzin's watch: arrows from the minaret; +1 range for archers on towers and walls
   madrasa: { speed: 1.35, cost: 0.7 },                // research 35% faster, 30% cheaper, and tier III without the Ark Citadel
 };
-export const PRICES = { wood: [10, 5], stone: [14, 7], iron: [30, 15], wheat: [16, 8], flour: [22, 11], tea: [26, 13], bread: [24, 12], dates: [20, 10], cheese: [20, 10], fish: [20, 10], bows: [60, 30], spears: [40, 20], swords: [80, 40], leather: [24, 12], crossbows: [90, 45], armour: [70, 35] };
+export const PRICES = { wood: [10, 5], stone: [14, 7], iron: [30, 15], wheat: [16, 8], flour: [22, 11], tea: [26, 13], bread: [24, 12], dates: [20, 10], cheese: [20, 10], fish: [20, 10], bows: [60, 30], spears: [40, 20], swords: [80, 40], leather: [24, 12], crossbows: [90, 45], armour: [70, 35], marble: [80, 32] };
 
 // passable: 'all' = anyone can walk over it, 'owner' = only owner's units, undefined = blocks
-// needs: 'canal' = sand or fertile soil, no palm (irrigation canal); 'onRock' = every tile ROCK (quarry); 'onOre' = every tile an iron ore deposit (iron mine; they stand apart from the stone, see veins.js); 'fertile' = every tile fertile; 'nearRock' = a ROCK tile within 1 of footprint; 'nearPalm' = PALM within 6; 'nearWater' = WATER within 1
+// needs: 'canal' = sand or fertile soil, no palm (irrigation canal); 'onRock' = every tile ROCK (quarry); 'onOre' = every tile an iron ore deposit (iron mine; they stand apart from the stone, see veins.js); 'onMarble' = every tile a marble deposit that a prospector has laid bare (marble.js); 'fertile' = every tile fertile; 'nearRock' = a ROCK tile within 1 of footprint; 'nearPalm' = PALM within 6; 'nearWater' = WATER within 1
 export const BUILDINGS = {
   ...LANDMARKS,
   keep:       { label: 'Keep',        cat: 'castle',   w: 3, h: 3, hp: 3000, cost: {}, housing: 8, buildable: false, desc: 'Your lord\'s seat. Lose it and the game is over.' },
@@ -55,10 +55,13 @@ export const BUILDINGS = {
   killingpit: { label: 'Killing Pit', cat: 'castle',   w: 1, h: 1, hp: 60,   cost: { wood: 6 }, passable: 'all', trap: 120, desc: 'A hidden spiked pit. The first enemy to step in takes heavy damage.' },
   pitch:      { label: 'Pitch Trench', cat: 'castle',   w: 1, h: 1, hp: 80,   cost: { wood: 1, gold: 4 }, passable: 'all', drag: true, desc: 'A ditch filled with pitch. When enemies step in and one of your bowmen (or the keep) is near, it goes up in flames along its whole length and burns everyone in it. One use. Your own people cross it unharmed.' },
   stairs:     { label: 'Stairs',      cat: 'castle',   w: 1, h: 1, hp: 300,  cost: { stone: 6 }, passable: 'owner', needs: 'wallSide', desc: 'Lets your soldiers climb onto walls and towers. Place it against a wall.' },
-  stockpile:  { label: 'Stockpile',   cat: 'industry', w: 2, h: 2, hp: 400,  cost: { wood: 5 }, needs: 'stockpileChain', desc: 'Stores wood, stone, iron, wheat, flour and leather (weapons go to the armoury). Every new stockpile must be built against an existing one (Stronghold style).' },
+  stockpile:  { label: 'Stockpile',   cat: 'industry', w: 2, h: 2, hp: 400,  cost: { wood: 5 }, needs: 'stockpileChain', desc: 'Stores wood, stone, iron, marble, wheat, flour and leather (weapons go to the armoury). Every new stockpile must be built against an existing one (Stronghold style).' },
   woodcutter: { label: 'Woodcutter',  cat: 'industry', w: 2, h: 2, hp: 200,  cost: { wood: 5 }, workers: 1, needs: 'nearPalm', desc: 'Fells palms for wood.' },
   quarry:     { label: 'Quarry',      cat: 'industry', w: 2, h: 2, hp: 300,  cost: { wood: 20 }, workers: 1, needs: 'onRock', desc: 'Cuts stone. Must be built on a stone outcrop.' },
   ironmine:   { label: 'Iron Mine',   cat: 'industry', w: 2, h: 2, hp: 300,  cost: { wood: 20 }, workers: 1, needs: 'onOre', desc: 'Digs iron ore out of the rock. Must be built on an iron vein: dark, rust-red rocks that stand apart from the stone.' },
+  // marble (marble.js): the excavator's prospectors find it under the dunes and dig it free, the marble quarry is built on what they find
+  excavator:  { label: 'Dune Excavator', cat: 'industry', w: 3, h: 3, hp: 350, cost: { wood: 30, stone: 10, gold: 40 }, desc: 'Digs and exposes buried mineral deposits. Recruit Dune Prospectors here: they survey the dunes, and where they find marble under the sand they dig until the rock lies bare. Build a Marble Quarry on it.' },
+  marblequarry: { label: 'Marble Quarry', cat: 'industry', w: 2, h: 2, hp: 300, cost: { wood: 25, gold: 20 }, workers: 1, needs: 'onMarble', desc: 'Cuts white marble for monuments, palaces and the finest buildings. Must be built on a marble deposit, which Dune Prospectors first have to find and dig out of the dunes.' },
   camelyard:  { label: 'Camel Yard', cat: 'industry', w: 3, h: 3, hp: 300, cost: { wood: 20, gold: 40 }, workers: 1, desc: 'A trainer raises up to three pack camels here, one after another. Workplaces that no road joins to their store heap their goods beside the wall and carry on working, and the camels bring the goods in. Where you have paved a road, the goods wagon does the work.' },
   // saltpan (salt trade good) temporarily removed — restore from git history / wiki notes when wanted
   granary:    { label: 'Granary',     cat: 'food',     w: 2, h: 2, hp: 400,  cost: { wood: 10 }, desc: 'Stores food and feeds your people.' },
@@ -125,6 +128,8 @@ export const UNITS = {
   slave:     { label: 'Slave',     hp: 20,  speed: 2.1, dmg: 2,  range: 1.2, cd: 1.3, bdmg: 1,  cost: {}, dig: true, torch: true, armor: 'light' },
   // siege crews trained at the siege workshop: every siege engine (and a bastion trebuchet) needs a crew of them (SIEGE_CREW)
   engineer:  { label: 'Engineer',  hp: 30,  speed: 2.2, dmg: 3,  range: 1.2, cd: 1.4, bdmg: 2,  cost: {}, engineer: true, armor: 'light' },
+  // the Dune Excavator's men (prospect: true, marble.js): they look for marble under the dunes round their post and dig it free. Unarmed
+  prospector: { label: 'Dune Prospector', hp: 30, speed: 2.2, dmg: 0, range: 0, cd: 1, bdmg: 0, cost: { gold: 25 }, prospect: true, armor: 'light' },
   archer:    { label: 'Archer',    hp: 40,  speed: 2.2, dmg: 10, range: 7,   cd: 1.4, bdmg: 1,  cost: { gold: 12, bows: 1 }, ranged: true, armor: 'light' },
   // the crossbowman (built in code, tools/crossbowman/): a fletcher's crossbow and a tanner's goat-leather coat. One bolt in the time an
   // archer looses two, but it goes through plate (DAMAGE_VS); a little shorter in reach, and slow on his feet
@@ -298,4 +303,4 @@ export const RESEARCH = {
 // arrow sets a wooden building alight; how much further off a bowman may stand to light a pitch trench
 export const FIRE_ARROW = { burn: 3, dps: 3, engine: 1.6, torch: .12, pitch: 1.35 };
 export const RESEARCH_FOOD = { datefarm: 1, wheatfarm: 1, teafarm: 1, goatfarm: 1, fishinghut: 1, mill: 1, bakery: 1 };
-export const RESEARCH_TOOLS = { woodcutter: 1, quarry: 1, ironmine: 1, fletcher: 1, spearmaker: 1, blacksmith: 1, tannery: 1 };
+export const RESEARCH_TOOLS = { woodcutter: 1, quarry: 1, marblequarry: 1, ironmine: 1, fletcher: 1, spearmaker: 1, blacksmith: 1, tannery: 1 };

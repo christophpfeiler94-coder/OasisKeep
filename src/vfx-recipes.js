@@ -469,7 +469,7 @@ export function createRecipes(P){
     work(what,x,y,z,dir=0){
       if(!near(x,z,.9))return;const c=cos(dir),s=sin(dir);
       if(what==='flour'){put(K.steam,x+sway(.5),y,z+sway(.5),sway(.2),.1,sway(.2),pick(1.6,2.6),.16,.62,.22,[.95,.9,.8]);return;}
-      const col=what==='wood'?WOOD:what==='earth'?SAND:what==='iron'?[.45,.33,.26]:STONE;
+      const col=what==='wood'?WOOD:what==='earth'?SAND:what==='marble'?[.9,.87,.81]:what==='iron'?[.45,.33,.26]:STONE;
       put(K.dust,x+.3*c,y,z+.3*s,-c*.4+sway(.4),.25,-s*.4+sway(.4),pick(.8,1.4),.1,.42,.32,what==='wood'?[.55,.43,.28]:col);
       lit(what==='wood'?K.splinter:K.chip,x+.3*c,y+.04,z+.3*s,2,.9,1.7,col,.045,.6);if(what==='iron'&&R()<.5)fx.sparks(x+.3*c,y+.04,z+.3*s,2);
     },

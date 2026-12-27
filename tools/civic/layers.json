@@ -133,5 +133,8 @@
   "spear_parts": [0.6, 0, "pbr"],
   "siege_yard": [0.95, 0, "pbr"],
   "plan_floor": [0.85, 0, "pbr"],
-  "garden_bloom": [0.55, 0, "pbr"]
+  "garden_bloom": [0.55, 0, "pbr"],
+  "marble_cut": [0.5, 0, "pbr"],
+  "marble_wild": [0.85, 0, "pbr"],
+  "marble_floor": [0.92, 0, "pbr"]
 }

@@ -21,7 +21,7 @@ export const SH_MENU = [
     { id: 'traps', label: 'Traps', icon: 'pitch', items: ['pitch', 'killingpit'] },
     { id: 'army', label: 'Military', icon: 'barracks', items: ['barracks', 'mercpost', 'stables', 'siegeworks'] },
   ] },
-  { id: 'industry', label: 'Industry', icon: 'woodcutter', items: ['stockpile', 'woodcutter', 'quarry', 'ironmine', 'camelyard'] },
+  { id: 'industry', label: 'Industry', icon: 'woodcutter', items: ['stockpile', 'woodcutter', 'quarry', 'ironmine', 'excavator', 'marblequarry', 'camelyard'] },
   { id: 'food', label: 'Food', icon: 'wheatfarm', groups: [
     { id: 'farms', label: 'Farms', icon: 'wheatfarm', items: ['datefarm', 'wheatfarm', 'teafarm', 'goatfarm', 'fishinghut'] },
     { id: 'foodproc', label: 'Granary and Bakers', icon: 'mill', items: ['granary', 'mill', 'bakery'] },
@@ -101,7 +101,9 @@ export function tileOk(state, def, tx, ty) {
   const i = ty * MAP_W + tx, t = state.map.terrain[i];
   if (state.map.occ[i] || (t === TERRAIN.WATER && def.needs !== 'shore')) return false;
   if (def.needs === 'onOre') return t === TERRAIN.ROCK && !!(state.map.ore && state.map.ore[i]);
+  if (def.needs === 'onMarble') return t === TERRAIN.ROCK && !!state.map.marble?.[i];
   if ((t === TERRAIN.ROCK) !== (def.needs === 'onRock')) return false;
+  if (def.needs === 'onRock' && state.map.marble?.[i]) return false;
   if (def.needs === 'onRock' && state.roster >= 11 && state.map.ore?.[i]) return false;
   if (def.needs === 'fertile' && t !== TERRAIN.FERTILE) return false;
   return true;
@@ -144,6 +146,7 @@ export function requirementText(def) {
   if (def.needs === 'onCanal') out.push('Lay it over one of your canals so your people can cross');
   if (def.needs === 'onRock') out.push('Must be built on a stone outcrop');
   if (def.needs === 'onOre') out.push('Must be built on an iron ore deposit (the dark, rust-red rocks that stand apart from the pale stone)');
+  if (def.needs === 'onMarble') out.push('Must be built on a marble deposit. Prospectors from the Dune Excavator find them under the dunes and dig them free');
   if (def.needs === 'nearRock') out.push('Must touch a rock outcrop');
   if (def.needs === 'nearWater') out.push('Must touch water');
   if (def.needs === 'shore') out.push('Front (jetty) over the water, back on land');

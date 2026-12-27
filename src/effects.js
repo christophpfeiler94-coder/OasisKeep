@@ -75,6 +75,7 @@ export const EFFECTS={
   demolish(c,e){const p=plot(e.btype);c.fx.collapse(e.x,e.y,p.w*.3,p.w*.8,p.h*.8,dustOf(e.btype),c.ground(e.x,e.y));},
   mine(c,e){c.fx.collapse(e.x,e.y,.9,1.4,1.4,SAND,0);c.fx.boulderImpact(e.x,.05,e.y,1.3,'sand');},
   sapping(c,e){c.fx.dust(e.x,.1,e.y,6,1.1,.6);},ladder(c,e){c.fx.dust(e.x,.1,e.y,5,.9,.5);},resupply(c,e){c.fx.dust(e.x,.1,e.y,5,.9,.5,MORTAR);},
+  marble(c,e){c.fx.dust(e.x,.1,e.y,e.open?12:5,e.open?1.5:.7,e.open?.8:.5);if(e.open)c.fx.dust(e.x,.4,e.y,5,.9,.6,[.92,.89,.83]);},
   dug(c,e){c.fx.dust(e.x+.5,.1,e.y+.5,4,.7,.5);},
   dock(c,e){c.fx.dust(e.x,1.1,e.y,7,.9,.6,MORTAR);},
   ignite(c,e){const b=c.building(e.id);c.fx.ignite(e.x,b?.type==='pitch'?.05:(b?c.top(b):1)*.55,e.y,b?Math.min(2.4,b.w):1);},

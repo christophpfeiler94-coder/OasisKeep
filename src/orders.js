@@ -4,6 +4,7 @@ import { logOrder, readOnly } from './journal.js';
 import * as diplomacy from './diplomacy.js';
 import * as town from './town.js';
 import * as yards from './yards.js';
+import { layMarble } from './marble.js';
 import { openKeeps } from './keep-plot.js';
 // Orders: everything a player can do to the battle. The UI calls these instead of the simulation.
 // Against the computer an order takes effect at once. In an online battle (link is set by net.js) it is sent as a short list
@@ -66,6 +67,7 @@ const RUN = {
   fletchers(s) { res.openFletchers(s); }, // the same for one from before the fletcher made the upgrades for bowmen
   spears(s) { res.openSpears(s); }, // the same for one from before the spearmaker made upgrades
   buckets(s) { realm.openBuckets(s); }, // the same for one from before the people fought fires with buckets
+  marble(s) { layMarble(s); }, // the same for one from before there was marble: newGame has hidden some at the start, but that battle knew none until now
   dunes(s) { core.settleDunes(s); }, // only in a journal: a save from before the dunes was opened here (save.js)
   tax(s, n) { eco.setTax(s, n); }, rations(s, n) { eco.setRations(s, n); },
   trade(s, r, n) { return eco.trade(s, r, n); },

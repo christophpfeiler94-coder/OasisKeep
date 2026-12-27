@@ -58,7 +58,7 @@ export function createMap(app) {
       detail=value+'% pressure';
     }
     if(layer==='homes' && own && b.quality!=null) detail+=' · '+b.quality+'/100';
-    const name=b?BUILDINGS[b.type].label:s.map.ore?.[i]?'Iron ore':duneBody(s.map,i)?'Dune · slow to climb, no building':tiles[s.map.terrain[i]];
+    const name=b?BUILDINGS[b.type].label:s.map.ore?.[i]?'Iron ore':s.map.marble?.[i]?'Marble':duneBody(s.map,i)?'Dune · slow to climb, no building':tiles[s.map.terrain[i]];
     const sector=letter(Math.floor(8*x/MAP_W))+(1+Math.floor(8*y/MAP_H));
     readout.textContent=[sector,x+', '+y,name,detail].filter(Boolean).join('  ·  ');
   }

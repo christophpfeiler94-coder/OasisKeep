@@ -12,12 +12,12 @@ def write(out, file):
     for i in range(48): z = 1 - (i + .5) / 48; a = i * 2.39996; r = math.sqrt(1 - z * z); rays.append((r * math.cos(a), r * math.sin(a), z))
     with open(os.path.join(D, 'out', file), 'wb') as f:
         for name, (mb, size) in out.items():
-            me = mb.build(name); me.calc_loop_triangles(); co = np.array([v.co for v in me.vertices]); lo, hi = co.min(0), co.max(0); k = size / max(hi[0] - lo[0], hi[1] - lo[1]) if size else .1; mid = (lo + hi) / 2 if size else np.zeros(3); lo[2] = lo[2] if size else 0; tree = BVHTree.FromPolygons([v.co for v in me.vertices], [t.vertices for t in me.loop_triangles]); uv = me.uv_layers[0].data; normals = me.corner_normals; seen = {}
+            me = mb.build(name); me.calc_loop_triangles(); co = np.array([v.co for v in me.vertices]); lo, hi = co.min(0), co.max(0); k = size / max(hi[0] - lo[0], hi[1] - lo[1]) if size else .1; mid = (lo + hi) / 2 if size else np.zeros(3); lo[2] = lo[2] if size else 0; tree = BVHTree.FromPolygons([v.co for v in me.vertices], [t.vertices for t in me.loop_triangles]); uv = me.uv_layers[0].data; normals = me.attributes['facing'].data if 'facing' in me.attributes else me.corner_normals; seen = {}
             rows = []
             for t in me.loop_triangles:
                 lay = names.index(me.materials[t.material_index].name[3:].split('.')[0]); spec = LAYERS[names[lay]]
                 for li in t.loops:
-                    vi = me.loops[li].vertex_index; n = V(normals[li].vector); key = (vi, tuple(round(c, 2) for c in n))
+                    vi = me.loops[li].vertex_index; n = V(normals[li].vector); n = n if n.length > .5 else V(t.normal); key = (vi, tuple(round(c, 2) for c in n))
                     if key not in seen:
                         s = n.orthogonal().normalized(); q = n.cross(s); p = V(me.vertices[vi].co) + V(t.normal) * .012 + n * .008; hit = 0
                         for x, y, z in rays: h = tree.ray_cast(p, s * x + q * y + n * z, 1.6); hit += (1 - .55 * h[3] / 1.6) * z if h[0] is not None else 0

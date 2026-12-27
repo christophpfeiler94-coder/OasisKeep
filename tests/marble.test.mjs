@@ -1,0 +1,112 @@
+// The way of the marble: hidden under the dunes, found and dug free by the Dune Excavator's prospectors, cut in a Marble Quarry.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BUILDINGS, MAP_W, TERRAIN, UNITS, STORES, PRICES } from '../src/defs.js';
+import { newGame, step } from '../src/game.js';
+import { canPlace, placeBuilding, removeBuilding, findPath, idx, buildingsOf } from '../src/core.js';
+import { recruit, orderMove, setStance, disband } from '../src/military.js';
+import { trade } from '../src/economy.js';
+import { DIG, expose, layMarble } from '../src/marble.js';
+import { duneBody, validDunes } from '../src/dunes.js';
+import { MAPS } from '../src/maps.js';
+import { saveFile, importSave } from '../src/save.js';
+import { recordBattle } from '../src/journal.js';
+import { recording, playback } from '../src/replay.js';
+import { setupOf, gameOptions } from '../src/skirmish.js';
+import * as orders from '../src/orders.js';
+import { tick } from '../src/battle.js';
+
+const start = (seed = 5, map = 'four-wells') => { const s = newGame(seed, ['easy'], { map }); Object.assign(s.res, { wood: 150, stone: 100, gold: 9000 }); s.pop.idle = 12; return s; };
+// the first free plot for a building, the nearest to (x, y)
+const put = (s, type, x, y) => {
+  for (let r = 0; r < 30; r++) for (let b = y - r; b <= y + r; b++) for (let a = x - r; a <= x + r; a++) if (Math.max(Math.abs(a - x), Math.abs(b - y)) === r && canPlace(s, type, a, b).ok) return placeBuilding(s, type, a, b);
+  return null;
+};
+const run = (s, seconds, until) => { for (let t = 0; t < seconds; t += .1) { step(s, .1); if (until?.()) return t; } return until ? -1 : seconds; };
+const tiles = q => Array.from({ length: 9 }, (_, i) => idx(q.x + i % 3, q.y + (i / 3 | 0)));
+
+test('every battlefield hides deposits under its dunes, the same for everyone, each within reach', () => {
+  for (const id of Object.keys(MAPS)) {
+    const a = newGame(77, ['easy'], { map: id }), b = newGame(77, ['easy'], { map: id });
+    assert.deepEqual(a.marble, b.marble);
+    const sites = a.marble.sites; assert.ok(sites.length === 6, id + ' has ' + sites.length);
+    for (const l of a.lords) assert.ok(sites.some(q => Math.hypot(q.x - l.x, q.y - l.y) < DIG.reach), id + ': none near lord ' + l.owner);
+    for (const [k, q] of sites.entries()) {
+      assert.ok(tiles(q).every(i => duneBody(a.map, i) && a.map.terrain[i] === TERRAIN.SAND && !a.map.occ[i]), id);
+      for (const o of sites.slice(k + 1)) assert.ok(Math.max(Math.abs(o.x - q.x), Math.abs(o.y - q.y)) >= DIG.apart);
+      assert.ok(findPath(a, a.lords[0].x + 1, a.lords[0].y + 5, q.x + 1.5, q.y + 1.5, { owner: -1 }), id);
+      assert.equal(canPlace(a, 'marblequarry', q.x, q.y, -1).ok, false);
+    }
+  }
+  assert.notDeepEqual(newGame(1, ['easy'], { map: 'four-wells' }).marble.sites, newGame(2, ['easy'], { map: 'four-wells' }).marble.sites);
+  assert.equal(newGame(1, ['easy'], { map: 'four-wells', dunes: false }).marble.sites.length, 0);
+});
+
+test('a prospector is trained only at the Dune Excavator, for gold and an idle hand, three to a house', () => {
+  const s = start(), L = s.lords[0];
+  assert.match(recruit(s, 'prospector', 'excavator').reason, /Dune Excavator/);
+  const b = put(s, 'excavator', L.x + 10, L.y + 2); assert.ok(b);
+  assert.equal(recruit(s, 'prospector').ok, false);
+  assert.equal(recruit(s, 'archer', 'excavator').ok, false);
+  const gold = s.res.gold;
+  for (let i = 0; i < DIG.men; i++) assert.ok(recruit(s, 'prospector', 'excavator', b.id).ok);
+  assert.equal(gold - s.res.gold, DIG.men * UNITS.prospector.cost.gold); assert.equal(s.pop.idle, 12 - DIG.men);
+  assert.match(recruit(s, 'prospector', 'excavator', b.id).reason, /room/);
+  const u = [...s.units.values()].find(q => q.kind === 'prospector'); disband(s, [u.id]);
+  assert.ok(recruit(s, 'prospector', 'excavator', b.id).ok);
+});
+
+test('he surveys the dunes by himself, finds the marble, lays it bare, and a quarry brings it to the stockpile', () => {
+  const s = start(), L = s.lords[0], b = put(s, 'excavator', L.x + 10, L.y + 2);
+  const q = s.marble.sites[0], men = [0, 0, 0].map(() => s.units.get(recruit(s, 'prospector', 'excavator', b.id).id));
+  orderMove(s, men.map(u => u.id), q.x + 1.5, q.y - 5);
+  const closed = tiles(q).map(i => s.map.dune.h[i]);
+  assert.ok(run(s, 400, () => s.marble.sites.some(o => o.seen & 1)) > 0, 'nothing found');
+  assert.ok(men.some(u => u.anim === 'work'));
+  assert.ok(run(s, 500, () => q.open) > 0, 'not laid bare');
+  assert.ok(closed.every(h => h > 0)); assert.ok(tiles(q).every(i => s.map.terrain[i] === TERRAIN.ROCK && s.map.marble[i] && !s.map.dune.h[i]));
+  assert.ok(validDunes(s.map));
+  for (const u of s.units.values()) assert.ok(s.map.terrain[idx(Math.floor(u.x), Math.floor(u.y))] !== TERRAIN.ROCK, u.kind + ' stands in the rock');
+  assert.match(canPlace(s, 'quarry', q.x, q.y).reason, /marble/i); assert.match(canPlace(s, 'ironmine', q.x, q.y).reason, /iron/i);
+  assert.equal(s.res.marble, undefined);
+  assert.ok(placeBuilding(s, 'marblequarry', q.x, q.y));
+  assert.ok(run(s, 400, () => s.res.marble >= 4) > 0, 'no marble came in');
+  const yard = buildingsOf(s, 0, 'stockpile')[0]; step(s, .1); assert.ok(yard.goods.marble >= 4);
+  assert.deepEqual(s.simErrors, undefined);
+});
+
+test('orders come first: he goes where he is sent, stands when told to, and says when there is nothing left', () => {
+  const s = start(), L = s.lords[0], b = put(s, 'excavator', L.x + 10, L.y + 2), u = s.units.get(recruit(s, 'prospector', 'excavator', b.id).id);
+  run(s, 3); assert.ok(u.pc, 'he sets out by himself');
+  orderMove(s, [u.id], L.x + 1, L.y + 8); assert.equal(u.pc, 0);
+  setStance(s, [u.id], 'hold'); run(s, 40); assert.ok(!u.pc && Math.hypot(u.x - u.hx, u.y - u.hy) < .5);
+  setStance(s, [u.id], 'def'); s.marble.seen[0].fill(1); s.messages.length = 0; run(s, 8);
+  assert.equal(s.messages.filter(m => /searched every dune/.test(m.text)).length, 1);
+});
+
+test('marble has a price at the market and room in the stockpile; no building asks for it yet', () => {
+  const s = start(), L = s.lords[0]; put(s, 'market', L.x + 10, L.y + 2);
+  assert.ok(STORES.stockpile.goods.includes('marble') && PRICES.marble[0] > PRICES.iron[0]);
+  for (const k in BUILDINGS) assert.equal(BUILDINGS[k].cost.marble, undefined, k);
+  assert.ok(trade(s, 'marble', 5).ok); assert.equal(s.res.marble, 5); assert.ok(trade(s, 'marble', -5).ok); assert.equal(s.res.marble, 0);
+});
+
+test('saves keep the dig, older saves are given marble when they are opened, and recordings agree', async () => {
+  const setup = setupOf({ map: 'four-wells', rivals: ['easy'] }), s = newGame(9, setup.rivals, gameOptions(setup));
+  recordBattle(s, { mode: 'skirmish', seed: 9, setup });
+  s.res.gold += 0; for (let i = 0; i < 20; i++) tick(s);
+  delete s.marble; // a battle from before
+  const { state } = await importSave(await saveFile(s)); assert.ok(state.marble.sites.length);
+  assert.equal(state.journal.orders.at(-1)[2][0], 'marble');
+  const L = state.lords[0]; let at = null;
+  for (let y = L.y - 4; y < L.y + 14 && !at; y++) for (let x = L.x + 8; x < L.x + 18; x++) if (canPlace(state, 'excavator', x, y).ok) { at = [x, y]; break; }
+  orders.placeBuilding(state, 'excavator', ...at, 0); for (let i = 0; i < 4; i++) tick(state);
+  const home = buildingsOf(state, 0, 'excavator')[0]; assert.ok(home);
+  orders.recruit(state, 'prospector', 'excavator', home.id); for (let i = 0; i < 900; i++) tick(state);
+  assert.ok([...state.units.values()].some(u => u.kind === 'prospector'));
+  const film = playback(recording(state)); assert.ok(film.seek(film.duration) && film.verified);
+  assert.deepEqual(film.state.marble, state.marble);
+  expose(state, state.marble.sites[0]);
+  const again = (await importSave(await saveFile(state))).state; assert.deepEqual(again.map.marble, state.map.marble);
+  state.marble.seen[0] = [1]; await assert.rejects(async () => importSave(await saveFile(state)));
+});

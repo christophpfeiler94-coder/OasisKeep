@@ -10,7 +10,7 @@ const { sin, cos, PI, hypot, atan2, min, max, floor, exp, tan } = Math;
 export const camelStride = .62 * 1.06;                       // tiles in one cycle of the walk (tools/living/camels.py)
 export const camelRing = .5;                                 // radius of the ring in the yard
 const PANNIER = [.263, .60, -.075];                          // middle of a basket's mouth: aside, up, ahead
-const STACK = new Set(['stone', 'wood', 'wheat', 'iron']);
+const STACK = new Set(['stone', 'wood', 'wheat', 'iron', 'marble']);
 const HEAP = [[-.33, 0], [-.11, 0], [.11, 0], [.33, 0]];     // along the wall, the second row before it or on top
 
 // The rope from the trainer's hands to the youngster's halter: a sagging line of unit length along x.

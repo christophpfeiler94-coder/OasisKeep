@@ -39,7 +39,7 @@ export function groupPanels({ app, el, toast, updateTop, costHTML, thumb, yards 
     function refresh() {
       const s = S(), plan = developmentPlan(s, ids), ready = plan.go.length + plan.wait.length;
       const lead = s.buildings.get(plan.go[0] ?? plan.wait[0] ?? ids[0]);
-      if (lead) { const mark = emblemOf(lead); button.style.setProperty('--ex', mark % 8 / 7 * 100 + '%'); button.style.setProperty('--ey', (mark >> 3) / 5 * 100 + '%'); }
+      if (lead) { const mark = emblemOf(lead); button.style.setProperty('--ex', mark % 8 / 7 * 100 + '%'); button.style.setProperty('--ey', (mark >> 3) / 6 * 100 + '%'); }
       button.disabled = !ready; button.classList.toggle('off', !plan.go.length);
       const title = !ready ? 'Nothing to upgrade now' : !plan.go.length ? `Upgrade ${many(ready, 'building')}` : plan.wait.length ? `Upgrade ${plan.go.length} of ${ready}` : `Upgrade ${ready === 1 ? '1 building' : `all ${ready}`}`;
       const small = !ready ? '' : !plan.go.length ? '<em>Not enough resources.</em>' : plan.wait.length ? `<em>Enough for ${plan.go.length}, the lowest levels first.</em>` : '';
