@@ -55,3 +55,8 @@ test('Ultra falls below the resolution of High only while frames come late',()=>
     run(240,()=>16.6);assert.ok(ratio>=range.lo,`${density}: ${ratio}`);
   }
 });
+
+test('the glow of Ultra is given no more than a few times white, or a glint of the sun flashes over the screen',async()=>{
+  const {ultraLook}=await import('../src/ultra/look.js'),{glow}=ultraLook({sun(){},effects:'high'});
+  assert.ok(glow.limit>glow.threshold&&glow.limit<=10);
+});
