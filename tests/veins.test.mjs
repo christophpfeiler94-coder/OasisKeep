@@ -54,3 +54,9 @@ test('the vein is light to draw: three groups, one material, four free scans',as
   const pins=Object.values(JSON.parse(await readFile(new URL('../tools/ironvein/sources.json',import.meta.url),'utf8')));
   assert.ok(pins.length>=20&&pins.every(p=>/^https:\/\/dl\.polyhaven\.org\//.test(p.url)));
 });
+test('a campaign recorded before the iron moved plays to the same end, its first buildings on their old ground',async()=>{
+  const {playback,readReplay}=await import('../src/replay.js');
+  const tape=await readFile(new URL('./fixtures/campaign-roster10.json',import.meta.url),'utf8'); // m1, recorded by the version before this rule
+  const film=playback(readReplay(tape));
+  assert.equal(film.state.roster,10);assert.ok(film.seek(film.duration)&&film.verified);
+});
