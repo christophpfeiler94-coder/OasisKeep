@@ -857,6 +857,11 @@ pigeon tower on the Goat Farm, a trading dome over the Market. `tools/crowns/REA
 mesh more for a building, no new stone; a town downloads a crown (0.2 to 1.2 MB) only when a building starts on that level, and until it is
 there the building keeps its old look.
 
+The old walls under a crown take on its stone (`src/crown-stone.js`): earth, brick and sandstone turn to honey travertine on the second
+level and to marble on the third, at the pace of the work. Colour alone cannot tell ochre stone from wood or grain, so each kind of
+building names its masonry: by layer (`layeredWall`), by the scan it is made of (`WALLS` in `src/scan-buildings.js`) or by workshop finish
+(`crowned` in `src/render-workshop.js`). It is a number on the mesh (`userData.facing`), so all levels share one material.
+
 ## The Kalyan Minaret and Shah-i-Zinda
 
 Built in code (`tools/timurid/`) in place of the generated models: 51,000 and 64,000 triangles close up with their own normals, one shared set

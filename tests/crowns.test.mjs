@@ -8,7 +8,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { CROWNED, STONEWORK, crownModel, crownNext } from '../src/dimensions.js';
 import { CUTS } from '../src/crown-cuts.js';
-import { struck } from '../src/crowns.js';
+import { struck, crownView } from '../src/crowns.js';
 import { BUILDINGS } from '../src/defs.js';
 import { canDevelop } from '../src/town.js';
 
@@ -30,6 +30,15 @@ test('a crown takes only the pieces in its boxes away and leaves the old shape a
   g.setAttribute('position', new THREE.Float32BufferAttribute([...c, ...c, ...c, 90, 90, 90, 91, 90, 90, 90, 91, 90], 3)); g.setIndex([0, 1, 2, 3, 4, 5]); g.addGroup(0, 3, 0); g.addGroup(3, 3, 1);
   const s = struck(g, name); assert.deepEqual([...s.index.array], [3, 4, 5]); assert.equal(g.index.count, 6); assert.equal(s, struck(g, name)); assert.equal(s.attributes.position, g.attributes.position);
   assert.deepEqual(s.groups.map(k => [k.start, k.count]), [[0, 0], [0, 3]]); assert.equal(s.userData.whole, g); assert.equal(struck(g, 'crown-none2'), g);
+});
+
+test('the walls under a crown turn to its stone at the pace of the work, and back when it is gone', () => {
+  const b = { id: 1, type: 'market', x: 4, y: 4, w: 3, h: 3, owner: 0, stage: 1, development: { next: 2, work: 25, seconds: 100 } }, state = { time: 1e4, buildings: new Map([[1, b]]) };
+  const md = { geo: new THREE.BoxGeometry(), mat: [0, 1].map(() => new THREE.MeshStandardMaterial()), height: 2 }, rec = { real: true, mesh: new THREE.Mesh(md.geo) };
+  const view = crownView(new THREE.Scene(), { model: () => md, want() {}, side: () => 0, lod: () => 0, record: () => rec, ghost: m => m }), look = () => { view.frame(state, { x: 0, y: 0 }); return rec.mesh.userData.facing; };
+  assert.equal(look(), 1.25); b.stage = 2; b.development = null; assert.equal(look(), 2);
+  b.development = { next: 3, work: 50, seconds: 100 }; assert.equal(look(), 2.5); b.stage = 3; b.development = null; assert.equal(look(), 3);
+  b.stage = 1; look(); assert.equal(view.meshes.length, 0); assert.equal(rec.mesh.userData.facing, 1);
 });
 
 test('the boxes in the game are those the crowns were modelled with', async () => {

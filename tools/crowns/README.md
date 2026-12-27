@@ -6,7 +6,8 @@ after a real place on the Silk Road (named in the first lines of its file). The 
 have whole models of their own (`../stonemason`), the keep too.
 
 - `<building>.py`: one crown, for both levels (`TIER` is 2 or 3).
-- `crown.py`: the shared pieces (portal, windcatcher, minaret, drum and dome, vault, cone, talar) on top of the Stone Mason's, and
+- `crown.py`: the shared pieces (portal in four `LOOKS`, windcatcher, minaret, drum and dome,
+  vault, cone, talar) on top of the Stone Mason's, and
   `strike(...)`, which names a box in which pieces of the old building go once the crown stands. `cuts.mjs` gathers those boxes into
   `src/crown-cuts.js`.
 - `build-game.sh bakery2 bakery3`: model, bake, pack into `assets/models/crown-*.js`. Without names it builds all. `QUICK=1` for a look
@@ -15,4 +16,5 @@ have whole models of their own (`../stonemason`), the keep too.
 
 `src/crowns.js` puts them into the game: a crown grows course by course with the work while the one before it is taken down, comes down in
 detail with distance and turns with its building. `CROWNED` in `src/dimensions.js` lists the buildings. A stockpile grown out of several
-yards has a shape of its own and wears none. `tests/crowns.test.mjs` checks stone, plot, budget and boxes.
+yards has a shape of its own and wears none. `src/crown-stone.js` turns the walls under
+a crown to its stone. `tests/crowns.test.mjs` checks stone, plot, budget and boxes.
