@@ -8,6 +8,7 @@ import { Fn, uniform, attribute, varying, texture3D, positionGeometry, vec2, vec
 import { daylight, windForce, windWay } from './light-field.js';
 import { BUILDING_H } from './dimensions.js';
 import { WIDTH, HEIGHT, ROW, FRAMES, FPS, VOLUME, CAPACITY, plumeBudget, plumeSources, embers, decodePlume } from './combustion.js';
+import { fetchAgain } from './fetch-again.js';
 
 const ratio=HEIGHT/WIDTH;
 const LAYERS=40,SPARKS=14;
@@ -159,7 +160,7 @@ export function createFire(scene,ground,records){
   function load(){
     return loading??=(async()=>{
       try{
-        const res=await fetch(new URL('../assets/vfx/embers.bin',import.meta.url));
+        const res=await fetchAgain(new URL('../assets/vfx/embers.bin',import.meta.url));
         if(!res.ok)throw Error('Missing fire volume.');
         const bytes=await decodePlume(await res.arrayBuffer());
         const tex=new T.Data3DTexture(bytes,...VOLUME);

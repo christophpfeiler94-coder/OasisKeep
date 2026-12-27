@@ -5,6 +5,7 @@ import { materialSheet } from './material-sheets.js';
 import { readPack, joinLayers } from './civic-materials.js';
 import { roofSnow, snowTint } from './render-snow.js';
 import { lamplight, localLight, cloudField } from './light-field.js';
+import { fetchAgain } from './fetch-again.js';
 
 // Walls, towers, gates, stairs and bridges are laid of one family of stone (tools/stone/). Its sheets hold single stones, each
 // with its own half of the joint round it, and the shader deals them out: course and place decide which picture a stone gets, so
@@ -42,7 +43,7 @@ async function small(){
 }
 async function large(){
   const colour=async()=>{
-    const response=await fetch(at('colour.bin'));
+    const response=await fetchAgain(at('colour.bin'));
     if(!response.ok)throw Error('Missing masonry');
     const pack=readPack(await response.arrayBuffer());
     if(pack.layers!==fortLayers)throw Error('Unexpected number of masonry sheets');
