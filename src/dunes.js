@@ -27,12 +27,12 @@ export const DUNE={
 export const GAITS=[
   {climb:.95,floor:.55,soft:.94,down:.2},   // on foot, elephants too
   {climb:.7,floor:.66,soft:.96,down:.2},    // horses
-  {climb:.35,floor:.82,soft:1,down:.2},     // camels: made for it
+  {climb:.35,floor:.82,soft:1,down:.2},     // camels and Ramlaks: made for it
   {climb:1.5,floor:.33,soft:.8,down:0},     // engines on wheels
 ];
 export const gaitOf=kind=>{
   const d=UNITS[kind];
-  return !d?0:d.siege?3:kind==='camelknight'?2:d.mounted&&!d.big?1:0;
+  return !d?0:d.siege?3:kind==='camelknight'||kind==='sandworm'?2:d.mounted&&!d.big?1:0;
 };
 // speed factor for a slope (rise over run, positive uphill)
 export function gradeFactor(gait,slope,body){

@@ -6,7 +6,7 @@ import { workSpeed, ECO, jobOf } from './economy.js';
 import { storeCap, storeUsed } from './core.js';
 import { season, merchant, commerceRate, taxes, CLASSES, LEVELS, canDevelop,
   developmentInfo, stageOf, climate, societyOf } from './town.js';
-import { HOMES, NEEDS, has, homeLevel, homeName, isHome, monthsLeft, wellKept } from './homes.js';
+import { HOMES, NEEDS, asked, has, homeLevel, homeName, isHome, monthsLeft, wellKept } from './homes.js';
 import { roadNear, pressureAt, waterFor, housing, tankCapacity, WATER_NEED, CONDUITS } from './water.js';
 import { irrigatedAt, FARMS } from './irrigation.js';
 import { setLevy, setTax, acceptMerchant, develop } from './orders.js';
@@ -63,11 +63,11 @@ function cityWater(w) {
 const LINES = [
   ['wheatfarm', 'mill', 'bakery', 'granary'], ['datefarm', 'granary'], ['goatfarm', 'granary'], ['fishinghut', 'granary'],
   ['teafarm', 'chaikhana'], ['ironmine', 'blacksmith', 'armoury'], ['woodcutter', 'fletcher', 'armoury'],
-  ['woodcutter', 'spearmaker', 'armoury'], ['goatfarm', 'tannery', 'armoury'], ['quarry', 'stockpile'], ['excavator', 'marblequarry', 'stockpile'],
+  ['woodcutter', 'spearmaker', 'armoury'], ['goatfarm', 'tannery', 'armoury'], ['quarry', 'stockpile'], ['excavator', 'marblequarry', 'stockpile'], ['camelyard', 'stockpile', 'hovel'],
 ];
 
 // A home's level, what it needs for the next one, and what it is about to lose.
-function homeStatus(b) {
+function homeStatus(b, state) {
   const n = homeLevel(b), job = b.development, left = monthsLeft(b), goal = Math.min(3, n + 1);
   let html = row(homeName(b) + ' · ' + n + '/3', b.road ? 'Road linked' : 'No road');
   if (job) html += `<p class="homeWork"><i><b style="width:${pct(Math.min(1, job.work / job.seconds))}"></b></i>${b.fire || b.hp < b.maxHp / 2 ? 'Building work is paused' : 'Being built up into a ' + HOMES[n]}</p>`;
@@ -75,7 +75,7 @@ function homeStatus(b) {
   else if (left) html += `<p class="homeWarn">Without what is missing it falls to a ${HOMES[n - 2] || HOMES[0]} in ${left} month${left > 1 ? 's' : ''}.</p>`;
   else html += `<p>${n === 3 ? 'The finest home in town. Keep it supplied.' : wellKept(b, goal) ? 'All it asks for is there. Building work starts soon.' : `Rises to a ${HOMES[n]} by itself once it has:`}</p>`;
   if (b.needs == null) return html;
-  return html + '<ul class="needs">' + NEEDS.map((need, i) => need.level > goal ? '' :
+  return html + '<ul class="needs">' + NEEDS.map((need, i) => need.level > goal || !asked(state, need) ? '' :
     `<li class="${has(b, i) ? 'met' : 'miss'}"><b>${need.label}</b>${has(b, i) ? '' : `<small>${need.hint}</small>`}</li>`).join('') + '</ul>';
 }
 function homeLedger(report) {
@@ -212,7 +212,7 @@ export function townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON })
       }
       if(cur.type==='sultanhan')html+=row('Caravan toll', (cur.road?6:3)+' gold in '+Math.ceil(10-(cur.toll||0))+'s');
       if(cur.works===1)html+=row('Monument','Dedicated');
-      if (isHome(cur)) html += homeStatus(cur);
+      if (isHome(cur)) html += homeStatus(cur, S());
       if (canDevelop(cur)) html += row(LEVELS[n - 1] + ' · ' + n + '/3', cur.road ? 'Road linked' : 'No road');
       if (cur.type === 'road') html += row('Depot connection', cur.road ? 'Linked' : 'Missing');
       if (WATER_NEED[cur.type] || housing(cur) || CONDUITS.has(cur.type)) {

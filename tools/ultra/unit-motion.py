@@ -50,6 +50,7 @@ S = {
  'packcamel': dict(broad=.14, beast=(.36, .62, .30), head=(.24, .42, .38), loose=[((-A, .26, -.05, -.475, .50, .05), 1, .48, .29, .030, .5)]),
  'hen': dict(faint=.3, beast=(.05, .15, .07), loose=[((-A, .10, -A, -.045, A, A), 0, -.045, -.10, .004, 0)]),
  'rooster': dict(faint=.3, beast=(.07, .17, .08), loose=[((-A, .11, -A, -.045, A, A), 0, -.045, -.13, .009, 0)]),
+ 'sandworm': dict(beast=(.0, .36, .60), loose=[((-A, -A, -A, -.72, A, A), 0, -.72, -1.04, .016, 1)]),  # the tip of its tail
 }
 def sm(a, b, x): t = np.clip((x-a)/(b-a), 0, 1); return t*t*(3-2*t)
 def inside(p, b, soft=0):

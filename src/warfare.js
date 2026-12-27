@@ -40,12 +40,13 @@ export const WAR = {
   horsearcher: unit('arrow', 15, 1, 5, 'light', 3),
   camelknight: unit('blade', 19, 1, 9, 'heavy', 4),
   warelephant: unit('crush', 40, 2, 9, 'fort', 1),
+  sandworm:    unit('', 0, 0, 0, 'heavy', 4),
   ram:         unit('siege', 0, 0, 0, 'engine', 2),
   siegetower:  unit('', 0, 0, 0, 'engine', 2),
   catapult:    unit('siege', 46, 1, 16, 'engine'),
   trebuchet:   unit('siege', 72, 1, 24, 'engine'),
 };
-const mounted = k => !!UNITS[k].mounted && k !== 'warelephant';
+const mounted = k => !!UNITS[k].mounted && k !== 'warelephant' && k !== 'sandworm';
 // What a soldier is trained for: a passive skill on his card, and a multiplier on the blow.
 export const SKILLS = {
   spearman:   [{ name: 'Pike', vs: 'riders', on: mounted, k: 2.5 }, { name: 'Pike', vs: 'elephants', on: k => k === 'warelephant', k: 3 }],

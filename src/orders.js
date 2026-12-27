@@ -5,6 +5,7 @@ import * as diplomacy from './diplomacy.js';
 import * as town from './town.js';
 import * as yards from './yards.js';
 import { layMarble } from './marble.js';
+import { openBeasts, bestDigger } from './beasts.js';
 import { openKeeps } from './keep-plot.js';
 // Orders: everything a player can do to the battle. The UI calls these instead of the simulation.
 // Against the computer an order takes effect at once. In an online battle (link is set by net.js) it is sent as a short list
@@ -68,6 +69,9 @@ const RUN = {
   spears(s) { res.openSpears(s); }, // the same for one from before the spearmaker made upgrades
   buckets(s) { realm.openBuckets(s); }, // the same for one from before the people fought fires with buckets
   marble(s) { layMarble(s); }, // the same for one from before there was marble: newGame has hidden some at the start, but that battle knew none until now
+  beasts(s) { openBeasts(s); }, // the same for one from before the Animal Trainer
+  burrow(s, l, x, y) { return mil.burrow(s, mine(s, l), num(x), num(y)); },
+  crawl(s, l, id, end) { return mil.crawl(s, mine(s, l), id | 0, end | 0); },
   dunes(s) { core.settleDunes(s); }, // only in a journal: a save from before the dunes was opened here (save.js)
   tax(s, n) { eco.setTax(s, n); }, rations(s, n) { eco.setRations(s, n); },
   trade(s, r, n) { return eco.trade(s, r, n); },
@@ -122,6 +126,8 @@ export function queueOrder(s,ids,cmd) {
 export const cancelQueue = (s, ids) => go(s,['unqueue',pack(ids)],undefined,()=>dropOrders(s,ids));
 export const orderAttack = (s, ids, t) => go(s,['attack', pack(ids), t], { sent: ids.length, cannot: [] }, () => mil.orderAttack(s, ids, t));
 export const orderBoard = (s, ids, t) => go(s,['board', pack(ids), t], OK, () => mil.orderBoard(s, ids, t));
+export const orderBurrow = (s, ids, x, y) => { if (link) { const i = bestDigger(s, ids, x, y); if (!i.worm) return i; } return go(s,['burrow', pack(ids), r2(x), r2(y)], OK, () => mil.burrow(s, ids, x, y)); };
+export const orderCrawl = (s, ids, id, end) => go(s,['crawl', pack(ids), id, end], OK, () => mil.crawl(s, ids, id, end));
 export const orderFollow = (s, ids, t) => go(s,['follow', pack(ids), t], OK, () => mil.orderFollow(s, ids, t));
 export const setSapper = (s, ids, mode) => go(s,['sap', pack(ids), mode], OK, () => siege.setSapper(s, ids, mode));
 export const defend = (s, id, action) => go(s,['defend', id, action], OK, () => siege.defensiveOrder(s, house(s, id), action));

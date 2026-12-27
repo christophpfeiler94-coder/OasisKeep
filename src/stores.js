@@ -6,11 +6,11 @@ export const PIECE=10,LAYERS=4;
 const bays=(rows,floor)=>({floor,pads:rows.flatMap((y,i)=>[-6.45,-2.15,2.15,6.45].filter(x=>i<rows.length-1||Math.abs(x)>3).map(x=>[x/10,-y/10]))});
 // The bays of tools/civic/stockpile.py and granary.py, back to front and left to right, in tiles from the middle of the plot.
 export const YARDS={
-  stockpile:{...bays([6.35,2.05,-2.25,-6.55],.062),home:{wood:0,stone:3,iron:7,wheat:5,flour:8,tea:12,leather:13,marble:1}},
+  stockpile:{...bays([6.35,2.05,-2.25,-6.55],.062),home:{wood:0,stone:3,iron:7,wheat:5,flour:8,tea:12,leather:13,marble:1,spice:10}},
   granary:{...bays([1.15,-2.95,-7.05],.08),home:{bread:0,dates:3,cheese:8,fish:9}},
 };
 // How far one piece raises the next, and how far that one is turned.
-export const RISE={wood:.07,stone:.113,iron:.074,wheat:.092,flour:.086,tea:.142,leather:.074,marble:.113,bread:.062,dates:.124,cheese:.08,fish:.07};
+export const RISE={wood:.07,stone:.113,iron:.074,wheat:.092,flour:.086,tea:.142,leather:.074,marble:.113,spice:.084,bread:.062,dates:.124,cheese:.08,fish:.07};
 const nearby=new WeakMap();                                // yard -> good -> the free bays, the nearest to its own first
 const nearOf=yard=>{
   if(nearby.has(yard))return nearby.get(yard);

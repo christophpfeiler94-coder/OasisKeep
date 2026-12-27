@@ -1,5 +1,6 @@
 import { readySite } from './civilizations.js';
-import { HOME, homeNews, settleHomes } from './homes.js';
+import { HOME, homeNews, settleHomes, spiceUse } from './homes.js';
+import { SPICE } from './beasts.js';
 import { census, commerceRate, finishMarketMonth, localProduction, recordTrade, season, spoil, stepDevelopment, taxes } from './town.js';
 import { updateWater, waterFor, housing, pavedBetween, wagonBay, heapPlace } from './water.js';
 // Economy: workers, production chains, food / tax / popularity, immigration, trade, advisor.
@@ -934,16 +935,18 @@ function faithful(state, owner) { // how many people the chapels and the cathedr
 function provisions(state, n, plan) {
   const { res } = state, stocked = FOODS.filter(k => plan.eats[k] > 0 || res[k] >= 1).length;
   return { rations: n > 0 && plan.r >= 2 && plan.ratio >= 1, variety: stocked > 1,
-    bread: (res.bread || 0) / Math.max(1, plan.want * .25), tea: teaService(state, n, false).cover, faith: faithful(state, PLAYER).served / Math.max(1, n) };
+    bread: (res.bread || 0) / Math.max(1, plan.want * .25), tea: teaService(state, n, false).cover, faith: faithful(state, PLAYER).served / Math.max(1, n),
+    spice: (res.spice || 0) / SPICE.home / Math.max(1, houses(state, PLAYER)) };
 }
+const houses = (state, owner) => { let n = 0; for (const b of state.buildings.values()) if (b.owner === owner && b.type === 'hovel') n++; return n; };
 // A rival's stores hold food of every kind together: what his farms, ovens and tea houses are tells the rest.
 function rivalProvisions(state, ai) {
-  const kinds = new Set(), n = Math.max(1, (ai.idle || 0) + (ai.workers || 0)); let tea = 0, bread = 0;
+  const kinds = new Set(), n = Math.max(1, (ai.idle || 0) + (ai.workers || 0)); let tea = 0, bread = 0, spice = state.mission ? 1e3 : 0; // a rival of the campaign has no Animal Trainer
   for (const b of state.buildings.values()) if (b.owner === ai.owner) {
     if (FARMS_OF[b.type]) kinds.add(FARMS_OF[b.type]);
-    if (b.type === 'chaikhana') tea += ECO.chaikhana.serves; else if (b.type === 'bakery') bread += 60;
+    if (b.type === 'chaikhana') tea += ECO.chaikhana.serves; else if (b.type === 'bakery') bread += 60; else if (b.type === 'camelyard') spice += SPICE.serves;
   }
-  return { rations: !ai.starving && ai.res.food >= 1, variety: kinds.size > 1, bread: bread / n, tea: tea / n, faith: faithful(state, ai.owner).served / n };
+  return { rations: !ai.starving && ai.res.food >= 1, variety: kinds.size > 1, bread: bread / n, tea: tea / n, faith: faithful(state, ai.owner).served / n, spice: spice / n };
 }
 const FARMS_OF = { datefarm: 'dates', goatfarm: 'cheese', fishinghut: 'fish', wheatfarm: 'bread' };
 function factors(state, n, plan) {
@@ -1008,6 +1011,7 @@ function monthly(state) {
   const report = census(state, PLAYER, plan), f = factors(state, n, plan);
   // eat
   for (const k in plan.eats) res[k] -= plan.eats[k];
+  { const used = spiceUse(state, PLAYER, SPICE.home); if (used) res.spice = Math.max(0, res.spice - used); }
   teaService(state, n, true); // the chaikhanas pour this month's tea
   // bathhouse upkeep
   let baths = 0; for (const b of state.buildings.values()) if (b.owner === PLAYER && b.type === 'bathhouse' && b.pressure >= 15) baths++;

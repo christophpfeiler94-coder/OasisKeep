@@ -7,7 +7,8 @@ import { touchOrders } from './ui-touch.js';
 import { keyOf, isKey, anyKey, norm } from './keys.js';
 import { BUILDINGS, UNITS, PLAYER, STORES, TOWERS, GARRISON } from './defs.js';
 import { canPlace, findPath, stockpileLoss } from './core.js';
-import { queueOrder, cancelQueue, placeBuilding, removeBuilding, removeBridge, orderMove, orderAttack, setRally, stopUnits, setStance, orderAttackMove, orderBoard, setTrebTarget, orderFollow } from './orders.js';
+import { queueOrder, cancelQueue, placeBuilding, removeBuilding, removeBridge, orderMove, orderAttack, setRally, stopUnits, setStance, orderAttackMove, orderBoard, setTrebTarget, orderFollow, orderBurrow, orderCrawl } from './orders.js';
+import { bestDigger, tunnelAt, canCrawl, TUNNEL } from './beasts.js';
 import { previewFormation, RALLY_BUILDINGS } from './military.js';
 import { FLAMMABLE } from './realm.js';
 import { canDevelop } from './town.js';
@@ -159,6 +160,12 @@ export function attachInput(app, canvas) {
     const b = R.pickBuilding(s, e.clientX, e.clientY);
     if (b && s.team[b.owner] !== s.team[PLAYER]) { torchHint(s, ids, b); attackTarget(s,ids,b,queued); return; }
     const g = onMap(s, R.pickGround(e.clientX, e.clientY)); if (!g) return;
+    const hole = tunnelAt(s, g.x, g.y); // the open mouth of one of your tunnels: men on foot go through, the rest gather beside it
+    if (hole && hole.t.owner === PLAYER && ids.some((id) => canCrawl(s.units.get(id) || { kind: 'peasant' }))) {
+      const r = orderCrawl(s, ids, hole.t.id, hole.end); if (!r?.ok) { app.ui.toast(r?.reason || 'No way in', 'info'); return; }
+      if (r.ids) { const rest = ids.filter((id) => !r.ids.includes(id)); if (rest.length) orderMove(s, rest, g.x, g.y); app.ui.toast(`${r.n} ${r.n === 1 ? 'man goes' : 'men go'} through the tunnel${r.left ? '. Riders and engines do not fit' : ''}.`, 'info'); }
+      R.marker(g.x, g.y, 0); app.audio.ack('move'); return;
+    }
     const tw = b && b.owner === PLAYER && GARRISON[b.type], wl = b && b.type === 'wall';
     const x = tw ? b.x + b.w / 2 : wl ? b.x + 0.5 : g.x, y = tw ? b.y + b.h / 2 : wl ? b.y + 0.5 : g.y;
     if (x < 0 || y < 0 || x >= s.map.w || y >= s.map.h) return;
@@ -202,6 +209,22 @@ export function attachInput(app, canvas) {
     if(!r?.ok){if(r?.reason)app.ui.toast(r.reason,'info');return;}
     R.marker(lead.x,lead.y,0);app.audio.ack('move');app.ui.selectionChanged();
     app.ui.toast(`Following the ${UNITS[lead.kind].label.toLowerCase()}. Any other order ends it.`,'info');
+  }
+  // Tunnel, then right-click: the Ramlak that is nearest and has a way goes down and comes up there
+  function aimBore(){app.setMode({kind:app.mode.kind==='bore'?'select':'bore'});}
+  function boreAt(cx,cy){
+    const s=S(),g=onMap(s,R.pickGround(cx,cy)); if(!g)return;
+    const i=bestDigger(s,soldiers(),g.x,g.y); if(!i.worm){app.ui.toast(i.reason,'info');return;} // the aim stays up
+    app.setMode({kind:'select'});
+    const r=orderBurrow(s,soldiers(),g.x,g.y); if(!r?.ok){if(r?.reason)app.ui.toast(r.reason,'info');return;}
+    R.marker(i.x,i.y,1);app.audio.ack('move');app.ui.selectionChanged();
+    app.ui.toast(`The Ramlak goes down. It comes up there in about ${Math.round(i.len/TUNNEL.speed)} seconds.`,'info');
+  }
+  // while aiming: the line it would take, or nothing where it cannot go
+  function showBore(cx,cy){
+    const s=S(),g=onMap(s,R.pickGround(cx,cy)),i=g&&bestDigger(s,soldiers(),g.x,g.y);
+    if(!i?.worm){R.setPreview(null);return;}
+    const n=Math.max(2,Math.round(i.len*1.4)),u=i.worm; R.setPreview(Array.from({length:n},(_,k)=>[u.x+(i.x-u.x)*(k+1)/n,u.y+(i.y-u.y)*(k+1)/n]),Math.atan2(i.y-u.y,i.x-u.x));
   }
   // Rome: Total War style: right-drag with soldiers selected draws the front line; they face away from the camera side
   let fdrag = null; // {a:{x,y}, b, face, width}
@@ -250,7 +273,7 @@ export function attachInput(app, canvas) {
     if(app.mode.kind==='build')app.ui.setHint('',false);
   }
   touch=touchOrders(app,canvas,{
-    soldiers,follow,aimFollow,followAt,rotate,following:()=>chase.active,stop:chase.stop,
+    soldiers,follow,aimFollow,followAt,boreAt,rotate,following:()=>chase.active,stop:chase.stop,
     select:clickSelect,order:rightClick,attack:attackMoveAt,remove:demolish,plan:()=>ghost,
     box:drawBox,commitBox:finishBox,commitLine:()=>sendFormation(null),
     begin(){
@@ -299,8 +322,9 @@ export function attachInput(app, canvas) {
         const g = R.pickGround(e.clientX, e.clientY), def = BUILDINGS[m.type];
         if (g && def.drag) { left.tile = footprintOrigin(def, g.x, g.y); refreshGhost(true); } else { refreshGhost(true); commitBuild(); left = null; }
       } else if (m.kind === 'demolish') demolishAt(e.clientX, e.clientY, false);
-      else if (m.kind === 'amove' || m.kind === 'follow') { app.setMode({ kind: 'select' }); left = null; } // the left button never gives an order: it puts the aim down and keeps the army
+      else if (m.kind === 'amove' || m.kind === 'follow' || m.kind === 'bore') { app.setMode({ kind: 'select' }); left = null; } // the left button never gives an order: it puts the aim down and keeps the army
     } else if (e.button === 2 && app.mode.kind === 'amove') attackMoveAt(e.clientX, e.clientY, e.shiftKey);
+    else if (e.button === 2 && app.mode.kind === 'bore') boreAt(e.clientX, e.clientY);
     else if (e.button === 2 && app.mode.kind === 'follow') followAt(e.clientX, e.clientY);
     else if (e.button === 2 && app.mode.kind === 'select' && soldiers().length) { const g = R.pickGround(e.clientX, e.clientY); fdrag = g ? { a: g, sx: e.clientX, sy: e.clientY, moved: false } : null; if (!g) pan = { x: e.clientX, y: e.clientY, moved: false, button: 2 }; }
     else if (e.button === 1 || e.button === 2) { pan = { x: e.clientX, y: e.clientY, moved: false, button: e.button }; }
@@ -309,6 +333,7 @@ export function attachInput(app, canvas) {
   window.addEventListener('mousemove', (e) => {
     if(app.photo?.active||touch.active||e.sourceCapabilities?.firesTouchEvents)return;
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = e.target === canvas; mouse.inWin = true;
+    if (app.mode.kind === 'bore') showBore(e.clientX, e.clientY);
     if (fdrag) { if (!fdrag.moved && Math.hypot(e.clientX - fdrag.sx, e.clientY - fdrag.sy) > 8) fdrag.moved = true; if (fdrag.moved) updateFormationDrag(e.clientX, e.clientY); }
     if (pan) {
       const dx = e.clientX - pan.x, dy = e.clientY - pan.y;
@@ -418,7 +443,7 @@ export function attachInput(app, canvas) {
     if (app.overlayOpen()) { if (k === 'Escape' || k === 'Enter' || is('help')) app.dismissOverlay(k === 'Escape' || k === 'Enter' ? k : 'h'); return; }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Tab'].includes(k) || anyKey(k)) e.preventDefault(); // only in the game: menus keep Tab, Space and the arrows
     // soldiers selected: attack-move, stop, hold ground (keys.js; the defaults are G, T and H)
-    const cmd = ['select', 'amove', 'follow'].includes(app.mode.kind) ? soldiers() : [];
+    const cmd = ['select', 'amove', 'follow', 'bore'].includes(app.mode.kind) ? soldiers() : [];
     if (cmd.length && is('unqueue')&&!e.target?.closest?.('input,textarea,select,[contenteditable]')) {
       e.preventDefault();
       if(!e.repeat){cancelQueue(S(),cmd);app.ui.selectionChanged();app.ui.toast('Route cleared. Current order retained.','info');}
@@ -458,7 +483,7 @@ export function attachInput(app, canvas) {
   return {
     drawRoutes:routeDisplay(app,canvas),
     get touch(){return touch.active;},
-    follow,aimFollow,stopFollowing:chase.stop,get following(){return chase.active;},
+    follow,aimFollow,aimBore,stopFollowing:chase.stop,get following(){return chase.active;},
     frame(dt) { // real-time dt
       touch.redraw();
       if(!app.replay?.active&&app.overlayOpen()){keys.clear();return;}
@@ -478,7 +503,7 @@ export function attachInput(app, canvas) {
       const turning = (id) => keyOf(id) === keyOf('turn') && app.mode.kind === 'build' && !BUILDINGS[app.mode.type].drag; // a key shared with 'turn' turns the building while placing one
       if (held('rotL') && !turning('rotL')) R.cam.yaw += dt * 1.6; if (held('rotR') && !turning('rotR')) R.cam.yaw -= dt * 1.6;
       ghostT += dt; if (ghostT > 0.25) { ghostT = 0; if (app.mode.kind === 'build') refreshGhost(true); }
-      canvas.style.cursor = app.mode.kind === 'build' ? 'copy' : app.mode.kind === 'amove' || app.mode.kind === 'follow' ? 'crosshair' : app.mode.kind === 'demolish' ? 'not-allowed' : pan && pan.moved ? 'grabbing' : 'default';
+      canvas.style.cursor = app.mode.kind === 'build' ? 'copy' : app.mode.kind === 'amove' || app.mode.kind === 'follow' || app.mode.kind === 'bore' ? 'crosshair' : app.mode.kind === 'demolish' ? 'not-allowed' : pan && pan.moved ? 'grabbing' : 'default';
     },
     release() {
       touch.reset();
@@ -487,6 +512,6 @@ export function attachInput(app, canvas) {
       R.setHoverStore(0);R.setPreview(null);R.setGhost(null);
       ghostKey='';ghost=null;selbox.classList.add('hidden');
     },
-    modeChanged() { if(touch.active)touch.reset();if(app.mode.kind==='build'||app.mode.kind==='demolish')chase.stop();left = null; ghostKey = ''; if (app.mode.kind !== 'build') { ghost = null; R.setGhost(null); } else refreshGhost(true); },
+    modeChanged() { R.setPreview(null); if(touch.active)touch.reset();if(app.mode.kind==='build'||app.mode.kind==='demolish')chase.stop();left = null; ghostKey = ''; if (app.mode.kind !== 'build') { ghost = null; R.setGhost(null); } else refreshGhost(true); },
   };
 }

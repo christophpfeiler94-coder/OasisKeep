@@ -16,7 +16,7 @@ const shots={
   peasant:['harvest@sickle1',-.52],slave:['walk0',-.48],engineer:['attack2',-.24],
   archer:['nocked',1.25],crossbowman:['idle',.35],prospector:['idle',.35], spearman:['attack2',.44],swordsman:['attack2',.44],
   dervish:['idle',-.27],hakim:['attack1',.74],halberdier:['idle',-.5],immortal:['attack3',.5],drummer:['work3',.42],
-  horsearcher:['attack3',.65],camelknight:['walk1',1.05],warelephant:['walk3',1.05],
+  horsearcher:['attack3',.65],camelknight:['walk1',1.05],warelephant:['walk3',1.05],sandworm:['rise3',1.2,1.16],
   ram:['idle',1.04],catapult:['idle',1.11],siegetower:['idle',.91],trebuchet:['idle',1.05],
 };
 // only: load and draw just these units
@@ -44,7 +44,7 @@ export async function studio(only=Object.keys(UNITS)) {
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
   ctx.imageSmoothingQuality='high';
   function draw(name,override={}) {
-    const [frame,yaw]=shots[name],src=units[name];
+    const [frame,yaw,margin=1.06]=shots[name],src=units[name];
     const geo=src.frames[override.frame||frame] || src.frames.idle;
     const def=UNITS[name];
     const elevation=override.elevation??(def.siege?.32:.12);
@@ -59,10 +59,11 @@ export async function studio(only=Object.keys(UNITS)) {
     for(let i=0;i<body.count;i++){
       p.fromBufferAttribute(body,i);
       if(!def.mounted && !def.siege && p.y>src.height*1.12)continue;
+      if(def.worm && p.y<0)continue; // the rest of it is still in the ground
       bb.expandByPoint(new T.Vector2(p.dot(right),p.dot(up)));
     }
     const ctr=bb.getCenter(new T.Vector2()),center=new T.Vector3().addScaledVector(right,ctr.x).addScaledVector(up,ctr.y);
-    const size=bb.getSize(new T.Vector2()),height=Math.max(size.y,size.x/aspect)*(override.margin||1.06);
+    const size=bb.getSize(new T.Vector2()),height=Math.max(size.y,size.x/aspect)*(override.margin||margin);
     const h=height/2,w=h*aspect;
     Object.assign(camera,{top:h,bottom:-h,left:-w,right:w});
     camera.position.copy(center).addScaledVector(eye,6);camera.lookAt(center);camera.updateProjectionMatrix();

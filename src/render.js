@@ -29,6 +29,7 @@ import { groundFrame, footCode, wheelAngles, seatAt } from './grounding.js';
 import { crests, standards } from './regalia.js';
 import { goodsWagons } from './render-wagon.js';
 import { camels } from './render-camels.js';
+import { burrows } from './render-beasts.js';
 import { wagonFill } from './economy.js';
 import { insignia } from './insignia.js';
 import { focusOf } from './flight.js';
@@ -90,7 +91,7 @@ import { pails, heaveAt } from './render-pail.js';
 import { toolMesh } from './forge.js';
 
 const SKY = 0xeed9b4; // the haze colour too: a pale, warm dust the distance fades into
-const RES_COLOR = { wood: 0x8a5a2b, stone: 0xb8b0a2, marble: 0xeceae6, wheat: 0xe0b83a, flour: 0xf1ead8, bread: 0xc98a4a, dates: 0x8a2f2a, gold: 0xe6b422, bows: 0x5e3b1a, spears: 0x70747c, crossbows: 0x5e3b1a, leather: 0xa8713f, armour: 0x8a5229 };
+const RES_COLOR = { wood: 0x8a5a2b, stone: 0xb8b0a2, marble: 0xeceae6, spice: 0xc9701d, wheat: 0xe0b83a, flour: 0xf1ead8, bread: 0xc98a4a, dates: 0x8a2f2a, gold: 0xe6b422, bows: 0x5e3b1a, spears: 0x70747c, crossbows: 0x5e3b1a, leather: 0xa8713f, armour: 0x8a5229 };
 const CONNECTS = { wall: 1, palisade: 1, gatehouse: 1, greatgate: 1, tower: 1, watchtower: 1, bastion: 1, keep: 1 };
 const LINEAR = { wall: 1, palisade: 1, canal: 1, road: 1, aqueduct: 1, reservoir: 1 }; // walls: rebuildWalls; canals: syncCanals — not one mesh per building
 // workplace -> [peasant animation set, seconds per loop, tool in hand (unit-weapons.js bakes <set>@<tool> frames)]
@@ -979,6 +980,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         wantModel(requested,1+x*x+y*y);
         if(requested==='arkkeep')wantUnit('immortal');
         if(requested==='excavator')wantUnit('prospector');
+        if(requested==='camelyard'&&state.beasts)wantUnit('sandworm');
         if(b.type==='barracks'&&b.owner===PLAYER){wantUnit('drummer');wantUnit('crossbowman');}
       }
       const mk = getModel(requested)?requested:b.type==='keep'?'keep':isHome(b)?standIn(b,requested):getModel(b.type)?b.type:requested;
@@ -1317,11 +1319,11 @@ export function createRenderer(canvas,forceWebGL=false) {
   const rallyLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineDashedMaterial({ color: 0x8fc4ff, dashSize: 0.3, gapSize: 0.2, transparent: true, opacity: 0.8 }));
   rallyLine.visible = false; scene.add(rallyLine);
   const US = 1.3; // unit model scale (readability at RTS zoom)
-  const BIG = { ram: 1.25, siegetower: 1.75, trebuchet: 1.55, warelephant: 1.85 };
+  const BIG = { ram: 1.25, siegetower: 1.75, trebuchet: 1.55, warelephant: 1.85, sandworm: 1.05 };
   // the war elephant's howdah: render-assets carries its seats (model units) through every pose frame of the rigged
   // elephant (um.howdah); these fixed ones (along the body, across it; floor height) only serve a model without them
   const HOWDAH_SEATS = [[-0.15, -0.04], [-0.15, 0.08], [-0.25, 0.02]], HOWDAH_Y = 0.905;
-  const MARK = { warelephant: 2.4 }; // big beasts still get a ground mark, scaled up // big engines: health bar height, wide ring, no ground disc, easier to click
+  const MARK = { warelephant: 2.4, sandworm: 2.6 }; // big beasts still get a ground mark, scaled up // big engines: health bar height, wide ring, no ground disc, easier to click
   // trebuchet beam frames (render-assets TREB): fire 0-3 as the boulder leaves, settle 4-5, rest, then wind back 6-9 and wait cocked
   const trebFrame = (seq, since, cd) => since < 0 ? 'idle' : since < 0.32 ? seq[Math.min(3, Math.floor(since / 0.32 * 4))] : since < 0.9 ? seq[4 + Math.min(1, Math.floor((since - 0.32) / 0.58 * 2))]
     : since < cd * 0.35 ? 'idle' : seq[6 + Math.min(3, Math.floor((since - cd * 0.35) / (cd * 0.45) * 4))];
@@ -1567,6 +1569,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     const b=goodsBatch(carryP,res,x,y,z);
     if(b)b.put(b.next(),x,y-(b.geom.boundingBox?.min.y||0)*size,z,yaw,size,size,size);
   }});
+  const holes=burrows({scene,drawKey,uModel,size:US,fx:()=>FX,sand:()=>terrain.duneMat,ground:(x,z)=>duneH(x,z)});
   const herds=camels({scene,drawKey,uModel,size:1.24,ground:(x,z)=>standH(stateSeen,x,z)||duneH(x,z),goods(res,x,y,z,yaw,size){
     const b=goodsBatch(carryP,res,x,y,z);
     if(b)b.put(b.next(),x,y-(b.geom.boundingBox?.min.y||0)*size,z,yaw,size,size,size);
@@ -1616,9 +1619,10 @@ export function createRenderer(canvas,forceWebGL=false) {
       fallenKey.to = 'idle'; fallenKey.mix = Math.min(1, age / .46);
       if (fallenKey.mix === 1) still(fallenKey);
       const side = Math.sin(f.hit - f.dir), back = Math.cos(f.hit - f.dir);
-      const roll = f.mounted ? f.spin : -side + .1 * f.spin;
+      const worm = UNITS[f.kind].worm; // it goes slack, and the sand takes it
+      const roll = worm ? 0 : f.mounted ? f.spin : -side + .1 * f.spin;
       const pitch = f.mounted ? 0 : back * fall.angle;
-      drawKey(um, fallenKey, own, f.x, h - (1 - fade) * .5, f.y, f.dir, US, fall.twist * f.spin,
+      drawKey(um, fallenKey, own, f.x, h - (1 - fade) * .5 - (worm ? .012 * age + fall.lift : 0), f.y, f.dir, US, worm ? 0 : fall.twist * f.spin,
         f.mounted ? 0 : fall.knee, pitch, fall.angle * roll,0,0,f.regiment);
       shadowBlobs.put(shadowBlobs.next(), f.x, ground + .005, f.y, -f.dir, 1.9 * fade, 1, fade);
     }
@@ -1685,14 +1689,15 @@ export function createRenderer(canvas,forceWebGL=false) {
       if(walking&&def.siege)wheels.roll(state,r,packedLook?'trebuchet@packed':u.kind,distance,px,py,pz);
       if (!def.siege&&walking&&r.wakeStride!==undefined&&r.wakeStride!==foot) {
         if(py<.08)terrain.water.splash(px,pz,def.mounted?.045:.023);
-        audio?.footstep(state,px,py,pz,def.mounted&&u.kind);
+        if(!def.worm)audio?.footstep(state,px,py,pz,def.mounted&&u.kind);
         if(!u.tw&&!u.wl&&!u.floorH&&support<=.03&&(def.mounted||cam.dist<20))FX.footfall(surface(state,px,pz,weatherFx()),px,pz,r.dir,def.big?2:def.mounted?1:0,def.speed);
-        if(canPrint){
+        if(canPrint&&!def.worm){
           const overshoot=(r.stride-second*foot)*gait;
           tracks.contact(state,px-overshoot*Math.cos(r.dir),pz-overshoot*Math.sin(r.dir),r.dir,foot,
             u.kind==='warelephant'?'elephant':def.mounted?'hoof':'boot');
         }
       }
+      if(def.worm&&canPrint)holes.furrow(tracks,state,r,px,pz,distance);
       r.wakeStride=foot;
       combatMotion(motion, u, def, state.time + fraction, cd);
       px += Math.cos(r.dir) * motion.forward; pz += Math.sin(r.dir) * motion.forward;
@@ -1705,7 +1710,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       let pitch=0,roll=0,plant=0;
       if(graded)py=r.h=duneH(px,pz);
       if(near && graded){
-        groundFrame(footing,duneH,px,pz,poseDir,def.siege?.58:def.mounted?.37:.18);
+        groundFrame(footing,duneH,px,pz,poseDir,def.siege?.58:def.worm?.85:def.mounted?.37:.18);
         if(vehicle){
           wheelAngles(footing,footing.along,footing.across);
           pitch=footing.pitch;roll=footing.roll;
@@ -1725,8 +1730,11 @@ export function createRenderer(canvas,forceWebGL=false) {
           r.stride,an==='walk',near&&graded,canPrint?distance:0,gait);
       }else if (um) {
         still(key);
+        const out=def.worm&&holes.rising(u.id,clock,px,pz); // it is still coming out of its hole
+        if(out){px=out.x;pz=out.z;py=duneH(px,pz);poseDir=out.dir;pitch=roll=0;}
         const lead = def.siege ? 0 : fadeLead(r, cart && an !== 'work' ? 'push' : carrying && an === 'walk' ? 'carry' : an, clock, cam.dist < 34 * lodScale ? an === 'attack' ? .12 : .15 : 0);
-        if (um.sync === 'dock' && u.docked) {
+        if (out) samplePose(key, um.sets.rise, out.at * (um.sets.rise.length - 1), false);
+        else if (um.sync === 'dock' && u.docked) {
           if (r.dockT == null) r.dockT = clock;
           samplePose(key, um.attack, (clock - r.dockT) / .9 * (um.attack.length - 1), false);
         } else if (an === 'walk') {
@@ -1748,19 +1756,19 @@ export function createRenderer(canvas,forceWebGL=false) {
           if (job?.camels) poseDir = herds.leads(job, state.time + fraction * .05) ?? poseDir;
           if (def.drum) samplePose(key, um.work, (state.time + fraction) / (DRUM.beat * 4) * um.work.length); // in time with every other drum, and with its sound
           const set = def.drum ? null : js ? !declined('anims', u.kind + '.' + js[0]) && ((js[2] && um.sets[js[0] + '@' + js[2]]) || um.sets[js[0]]) : um.work;
-          if (set) samplePose(key, set, (clock / (js ? js[1] : def.prospect ? 2.6 : 1.2) + r.phase * .13) * set.length);
+          if (set) samplePose(key, set, (clock / (js ? js[1] : def.prospect ? 2.6 : def.worm ? 3.4 : 1.2) + r.phase * .13) * set.length);
         } else if (an === 'fill' && um.sets.dip) samplePose(key, um.sets.dip, .5 + .5 * Math.sin((u.t + fraction) * 7.5) + .5, false); // hauls the bucket up, hand over hand
         else if (an === 'throw' && um.sets.heave) samplePose(key, um.sets.heave, heaveAt(u.t + fraction), false);
-        else if (um.mount && an === 'idle') {
+        else if ((um.mount || def.worm) && an === 'idle') {
           const rest = um.sets.rest || um.attack;
-          samplePose(key, rest, (clock / 4 + r.phase * .13) * rest.length);
+          samplePose(key, rest, (clock / (def.worm ? 9 : 4) + r.phase * .13) * rest.length);
         } else if (an === 'idle' && u.cohesion && (def.shield && u.form === 'shield' || def.brace && u.form === 'pike')) {
           if (um.sets.guard) still(key, um.sets.guard[0]); // his own shield-wall stance
           else still(key, um.attack[def.shield ? 0 : u.kind === 'halberdier' ? 3 : 1]);
         }
         // A shield faces its assailant. A parrying fighter brings the blade
         // up and meets the blow before completing the rest of the swing.
-        fadeKeys(r, key, clock);
+        if (out) r.fade = 0; else fadeKeys(r, key, clock);
         if (motion.guard && !r.fade && (def.shield || def.brace) && um.attack.length > 1) {
           if (key.mix > .5) key.from = key.to;
           key.to = um.sets.guard?.[0] || um.attack[u.reaction === 'block' ? 0 : 1]; key.mix = motion.guard;
@@ -1822,7 +1830,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         const wagon=wagons.put(u.job,own,px+Math.cos(r.dir)*wagons.ahead,pz+Math.sin(r.dir)*wagons.ahead,r.dir,dt,true,walking?distance:0,
           u.carrying,load,camera.position,lodScale);
         if(walking&&wagon)wheels.roll(state,wagon,'wagon',distance,wagon.x,py,wagon.z,load);
-      }else if(u.carrying){
+      }else if(u.carrying&&!def.worm){ // a Ramlak carries it in its throat
         if(!um)loadPoint.set(px,py+.6*US,pz);
         const {x,y,z}=loadPoint;
         const ci=goodsBatch(carryP,u.carrying,x,y,z);
@@ -1852,7 +1860,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (post?.type === 'keep') aimFrom(post.x + post.w / 2, post.y + post.h / 2, keepRange(state, post));
     else if (post?.treb) aimFrom(post.x + post.w / 2, post.y + post.h / 2, TREBUCHET.range, TREBUCHET.min);
     drawReach();
-    earshot.end(); drawFallen(state);
+    earshot.end(); drawFallen(state); holes.sinking(state, dt, clock);
     if (uRecs.size !== state.units.size) for (const [id, r] of uRecs) if (r.stamp !== frameNo) uRecs.delete(id);
     for (const b of state.buildings.values()) {
       if (b.hp < b.maxHp || b.id === selBuilding && !selGroup) putBar(b.x + b.w / 2, tallOf(b) + (b.type === 'wall' ? 1.03 : .35), b.y + b.h / 2, 0.5 + b.w * 0.3, Math.max(0, b.hp / b.maxHp), b.owner === PLAYER);
@@ -2116,6 +2124,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       switch (e.type) {
         // what the scene itself does (the effects of every event: effects.js)
         case 'destroyed': case 'demolish': siegeView.destroyed(e, bRecs.get(e.id)); break;
+        case 'burrow': case 'erupt': holes.event(e, clock); break;
         case 'mine': siegeView.breakApart(e.x, e.y, e.id, 'wall', .55, 22, true); break;
         case 'death': case 'surrender': rememberFall(e); break;
         case 'arrow': case 'boulder': {
@@ -2236,7 +2245,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     tracks.reset();
     vegetation.clear();
     for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
-    bRecs.clear(); uRecs.clear(); fallen.length = 0; siegeView.clear(); life.clear(); herds.clear(); vfx.clear(); for (const a of stuck) a.at = -99; aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
+    bRecs.clear(); uRecs.clear(); fallen.length = 0; siegeView.clear(); life.clear(); herds.clear(); holes.clear(); vfx.clear(); for (const a of stuck) a.at = -99; aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
     canalSeen='';canalPaintT=0;
     selUnits = new Set(); selBuilding = 0; setGhost(null); shapeGround(state);
   }
@@ -2506,11 +2515,13 @@ export function createRenderer(canvas,forceWebGL=false) {
         const trade = TRADES[b.type], hand = trade && b.worker && state.units.get(b.worker);
         if (hand && hand.anim === 'work' && Math.random() < .45) FX.work(trade, hand.x, unitH(state, hand) + (trade === 'flour' ? .5 : .1), hand.y, hand.dir);
       }
+      for (const u of state.units.values()) if (UNITS[u.kind].worm && u.anim === 'work') { const x = u.x + Math.cos(u.dir) * .7, z = u.y + Math.sin(u.dir) * .7; FX.work('earth', x, duneH(x, z) + .06, z, u.dir + Math.random() * 6.3); if (Math.random() < .3) FX.dust(x, duneH(x, z) + .1, z, 2, .6, .45); }
       for (const u of state.units.values()) if (UNITS[u.kind].prospect && u.anim === 'work' && Math.random() < .4) FX.work('earth', u.x, unitH(state, u) + .08, u.y, u.dir); // sand flies where a prospector digs
       for (const b of state.buildings.values()) if (!plumes.active.has(b.id) && b.hp < b.maxHp * 0.5 && Math.random() < 0.6) { // damaged: smoke, and fire once badly hurt
         const x = b.x + 0.2 + Math.random() * (b.w - 0.4), y = (BUILDING_H[homeModel(b)] || 1) * (0.5 + Math.random() * 0.3), z = b.y + 0.2 + Math.random() * (b.h - 0.4);
         FX.smoke(x, y, z, true, 0.8 + b.w * 0.15); if (b.hp < b.maxHp * 0.25) { FX.fire(x, y - 0.1, z); FX.fire(x + 0.15, y - 0.15, z - 0.1); }
       } }
+    holes.frame(state, dt, clock);
     stepArrows(state, dt, Math.min(.0499,fraction));
     if (!lowQ && profile !== 'Low') { const dark = Math.max(.07, 1 - daylight.value); for (const p of burning) FX.glow(p.x, p.z, p.width * 4.2, p.amount * dark * .3 * (1 + .1 * Math.sin(clock * 11 + p.seed) + .07 * Math.sin(clock * 23))); }
     shown.buckets.step(dt,audio,cam);

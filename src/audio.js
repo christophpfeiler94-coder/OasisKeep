@@ -236,6 +236,12 @@ export function createAudio() {
       case 'doused': if (!e.bucket) at('hiss', e.x, e.y, .8); break; // a thrown bucket hisses on landing
       case 'repair': at('pegs', e.x, e.y, .71); break;
       case 'dug': at('plip',e.x+.5,e.y+.5,.6,.1,{channel:'build'});break;
+      case 'burrow': at('collapse',e.x,e.y,.6,.2,{rate:.7});break;
+      case 'erupt': at('breach',e.x,e.y,.95,.1,{rate:.6});break;
+      case 'cavein': at('collapse',e.x,e.y,.7,.2,{rate:.85});break;
+      case 'rumble': at('breach',e.x,e.y,.8,.3,{rate:.45});break;
+      case 'crawl': at('scoop',e.x,e.y,.4,.4);break;
+      case 'spice': at('scoop',e.x,e.y,.6,.3,{channel:'work'});break;
       case 'marble': at(e.open?'masonry':'pick',e.x,e.y,.7,.2,{channel:'work'});break;
       case 'dock': at('timber',e.x,e.y,.58,1.1);break;
       case 'ladder': at('windlass',e.x,e.y,.46,.88);break;
