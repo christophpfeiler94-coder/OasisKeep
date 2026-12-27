@@ -974,6 +974,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         const x=b.x+b.w*.5-view.x,y=b.y+b.h*.5-view.y;
         wantModel(requested,1+x*x+y*y);
         if(requested==='arkkeep')wantUnit('immortal');
+        if(requested==='excavator')wantUnit('prospector');
         if(requested==='barracks'&&b.owner===PLAYER){wantUnit('drummer');wantUnit('crossbowman');}
       }
       const mk = getModel(requested)?requested:b.type==='keep'?'keep':isHome(b)?standIn(b,requested):requested;
@@ -1709,7 +1710,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           if (job?.camels) poseDir = herds.leads(job, state.time + fraction * .05) ?? poseDir;
           if (def.drum) samplePose(key, um.work, (state.time + fraction) / (DRUM.beat * 4) * um.work.length); // in time with every other drum, and with its sound
           const set = def.drum ? null : js ? !declined('anims', u.kind + '.' + js[0]) && ((js[2] && um.sets[js[0] + '@' + js[2]]) || um.sets[js[0]]) : um.work;
-          if (set) samplePose(key, set, (clock / (js ? js[1] : 1.2) + r.phase * .13) * set.length);
+          if (set) samplePose(key, set, (clock / (js ? js[1] : def.prospect ? 2.6 : 1.2) + r.phase * .13) * set.length);
         } else if (an === 'fill' && um.sets.dip) samplePose(key, um.sets.dip, .5 + .5 * Math.sin((u.t + fraction) * 7.5) + .5, false); // hauls the bucket up, hand over hand
         else if (an === 'throw' && um.sets.heave) samplePose(key, um.sets.heave, heaveAt(u.t + fraction), false);
         else if (um.mount && an === 'idle') {
@@ -2465,6 +2466,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         const trade = TRADES[b.type], hand = trade && b.worker && state.units.get(b.worker);
         if (hand && hand.anim === 'work' && Math.random() < .45) FX.work(trade, hand.x, unitH(state, hand) + (trade === 'flour' ? .5 : .1), hand.y, hand.dir);
       }
+      for (const u of state.units.values()) if (UNITS[u.kind].prospect && u.anim === 'work' && Math.random() < .4) FX.work('earth', u.x, unitH(state, u) + .08, u.y, u.dir); // sand flies where a prospector digs
       for (const b of state.buildings.values()) if (!plumes.active.has(b.id) && b.hp < b.maxHp * 0.5 && Math.random() < 0.6) { // damaged: smoke, and fire once badly hurt
         const x = b.x + 0.2 + Math.random() * (b.w - 0.4), y = (BUILDING_H[homeModel(b)] || 1) * (0.5 + Math.random() * 0.3), z = b.y + 0.2 + Math.random() * (b.h - 0.4);
         FX.smoke(x, y, z, true, 0.8 + b.w * 0.15); if (b.hp < b.maxHp * 0.25) { FX.fire(x, y - 0.1, z); FX.fire(x + 0.15, y - 0.15, z - 0.1); }

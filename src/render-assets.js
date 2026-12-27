@@ -272,6 +272,8 @@ const UNIT_SPECS = {
   // the march, a stroke on every second frame (render.js plays it on the simulation's own clock, DRUM.beat)
   drummer: { file: 'drummer', height: 0.64, authored: true },
   crossbowman: { file: 'crossbowman', height: 0.64, authored: true },
+  // the Dune Excavator's man (tools/prospector/), his shovel part of his frames. work0-7 is one spadeful
+  prospector: { file: 'prospector', height: 0.62, authored: true },
   // Not soldiers: the goats of the dairy, drawn by render-life.js on the same pose frames (tools/living/). coat = the tint of a
   // second animal from the same picture, in place of team colours
   nanny: { file: 'nanny', height: 1, authored: true, coat: [.62, .47, .36] },
@@ -1310,7 +1312,7 @@ export function modelStats(){
 let secondWave=Promise.resolve();
 // Units few battles see are not part of the start-up download. The renderer asks for them when a keep becomes the Ark Citadel,
 // (a barracks for the drummer), or when it first meets one on the map: kind -> the unit drawn if the file fails
-const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish', crossbowman: 'archer', nanny: null, billy: null, boy: null, girl: null, dromedary: null, packcamel: null };
+const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish', crossbowman: 'archer', prospector: 'engineer', nanny: null, billy: null, boy: null, girl: null, dromedary: null, packcamel: null };
 export const LIVING = ['nanny', 'billy', 'boy', 'girl', 'dromedary', 'packcamel'];
 const lateJobs = new Map(); let loadLate = null;
 export function wantUnit(kind) {

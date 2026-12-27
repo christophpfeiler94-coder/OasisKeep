@@ -40,6 +40,7 @@ try{
     housesnear:[()=>{[['swordsman','samanid',1.9],['swordsman','samanid',-1.2],['archer','timurid',.9],['archer','timurid',-1.5]].forEach(([q,regiment,face],i)=>put(q,0,59.25+i*.5,60,face,{regiment}));},[60,60,1.55,0,.3]],
     drum:[(k,o)=>{app.state.time=30.4;const d=put(k,0,60,60.6,1.4,{anim:'work',drumming:true});put(k,1,63.4,60.9,1.75,{anim:'work',drumming:true});
       for(let i=0;i<6;i++)put(o[0]||'swordsman',0,57+i*1.15,62.4,1.5,{anim:'attack',cd:.2*i});for(let i=0;i<5;i++)put(o[1]||'spearman',0,55.4+i*1.6,57.6,1.4);app.R.setSelection(new Set([d.id]),0);},[60,60.4,13,.1,.75]],
+    dig:[k=>{for(let i=0;i<8;i++){put(k,i>>2,57.9+(i%4)*1.35,59.3+(i>>2)*1.5,1.1,{anim:'work'});}},[60,60.1,7,0,.45]], // eight men, each at his own moment of the spadeful
     beat:[(k,o)=>{for(let i=0;i<5;i++)put(k,i%2,57.8+i*1.1,60,[1.5,1.2,1.9,-1.2,.6][i],{anim:'work',drumming:true});},[60,59.7,5.4,0,.42]],
   };
   for(const v of views){

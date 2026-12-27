@@ -236,6 +236,11 @@ legs or to the quiver, and moves it through the poses of `build.py`. Fists,
 string and bolt stay in code, because a grip and a drawn string must be
 exact. `source/` holds both models reduced to 13,500 and 2,600 triangles.
 `DRAFT=1` reuses the last atlas while poses are being worked on.
+The Dune Prospector (`tools/prospector/make.sh`) is a Tripo H3.5 model too,
+made from a Nano Banana 3 picture and textured at 4K; the game holds his
+picture at 2K. His arms are longer than the skeleton's, so `build.py` first
+draws them onto it joint by joint. Fists and shovel are code. `source/`
+holds him reduced to 14,000 triangles.
 `node tools/render-portrait.mjs immortal` redraws his portrait alone and
 `tools/shot-units.mjs` photographs units in the real renderer.
 
