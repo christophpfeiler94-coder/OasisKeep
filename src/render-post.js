@@ -84,7 +84,9 @@ export function createPost(renderer,scene,camera) {
     }
     if(blooming) {
       const g=look?.glow;
-      glow=g?bloom(source,g.strength,g.radius,g.threshold):bloom(source,.188,.31,.85);
+      // A speck of polished metal can mirror the sun thousands of times brighter than white for one frame. The glow would spread
+      // that over the whole screen as a flash, so it only gets to see light up to a limit.
+      glow=g?bloom(vec4(min(max(source.rgb,vec3(0)),vec3(g.limit)),source.a),g.strength,g.radius,g.threshold):bloom(source,.188,.31,.85);
       glow.setResolutionScale(g?.scale||.32);
     }
     if(photographic){
@@ -131,7 +133,7 @@ export function createPost(renderer,scene,camera) {
     } else if (current) release();
     renderer.render(scene,camera);
   }
-  return { draw, release, get gtao(){return gtao;}, get active(){return current;},
+  return { draw, release, get gtao(){return gtao;}, get beauty(){return beauty;}, get active(){return current;},
     get failed(){return failed;}, retry(){failed=false;},
     setLook(next){look=next;failed=false;release();} };
 }

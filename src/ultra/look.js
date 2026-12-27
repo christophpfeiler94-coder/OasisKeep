@@ -30,5 +30,5 @@ export function contactShadow(depth,camera,sun){
 }
 export function ultraLook({sun,effects}){
   return {id:'ultra',grade:ultraGrade,contact:(depth,camera)=>contactShadow(depth,camera,sun()),strength:dials.contact,
-    glow:effects==='high'?{strength:.09,radius:.42,threshold:1.05,scale:.3}:null};
+    glow:effects==='high'?{strength:.09,radius:.42,threshold:1.05,scale:.3,limit:6}:null};
 }
