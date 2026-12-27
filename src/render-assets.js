@@ -15,7 +15,7 @@ import { workshopItem,loadInlay } from './render-workshop.js';
 import { simplifyIndex } from './lod-index.js';
 import { ironVeins } from './iron-vein.js';
 import { loadGrove } from './render-grove.js';
-import { createObservatory, fitObservatory, fitTimurid } from './observatory.js';
+import { createObservatory, observatoryInstruments, fitObservatory, fitTimurid } from './observatory.js';
 import { troughPart } from './render-fountain.js';
 import { groveWater } from './render-runnel.js';
 import { modelStream, unwrapModel } from './model-stream.js';
@@ -23,7 +23,7 @@ import { rigRider } from './rider-rig.js';
 import { bodyMotion, fitWalk, GAITS, groundTravel, hoofPath, solveLeg, strideFor, UNIT_SCALE } from './gait.js';
 import { bridgeKeys } from './inbetween.js';
 import { UNITS } from './defs.js';
-import { keepModel } from './dimensions.js';
+import { STONEWORK, keepModel } from './dimensions.js';
 import { LANDMARKS } from './civilizations.js';
 import { stoneLayers } from './landmarks.js';
 import { plantMaterial } from './render-light.js';
@@ -210,6 +210,11 @@ const SPECS = {
   mercpost:   { file: 'mercpost', fit: 1.96, yaw: -0.192 },
   stairs:     { file: 'stairs',     unit: 1, origin: true }, // rise toward +X like the gray-box
 };
+// The Stone Mason's second and third levels, in the travertine and the marble of the keep's own: tools/stonemason/. Cloth, water and moving parts stay where they were.
+for (const type of STONEWORK) [[2, 'honey'], [3, 'ark']].forEach(([stage, marble]) => {
+  SPECS[type + stage] = { ...SPECS[type], file: type + stage, fit: 0, unit: .1, marble, normals: true, origin: true };
+});
+SPECS.observatory2.instruments = SPECS.observatory3.instruments = 3.296; // how high those stand that src/observatory.js puts on its roof
 
 // Units: Tripo characters baked into pose frames (tools/pose-units.mjs). Height in tiles before the renderer's unit scale.
 const UNIT_SPECS = {
@@ -451,7 +456,7 @@ function refreshNodes(mat) {
       const col = uniform(mat.color); // the material's own colour (materialColor would already include the map)
       const c = rgb.mul(col).toVar();
       if (f.weapon) { const w = attribute('_wcol', 'vec4'); If(w.a.greaterThan(0.5), () => { c.assign(col.mul(w.rgb)); }); } // Tripo weapons carry their colour per vertex
-      return vec4(c, tx.a);
+      return vec4(c, f.marble ? 1 : tx.a); // the alpha of a marble building is its lamplight: it must not thin the walls when they are seen through
     })();
   }
   if (f.cloth) {
@@ -514,7 +519,7 @@ async function prepare(type, gltf) {
   else { sx = spec.length / size.x; sy = sx * spec.ym; sz = sx * spec.zm; }
   const fort = !!geo.attributes._stone; // masonry: brings its own normals and shade
   geo.scale(sx, sy, sz); geo.computeBoundingBox(); if (!fort && !spec.normals) geo.computeVertexNormals(); // normals: true keeps the rounded ones of the model (SMOOTH in tools/bake-building.py)
-  const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); if (['armoury', 'tannery', 'barracks'].includes(type)) loadArms(goods => { arms = goods; }); if (type === 'stockpile' || type === 'granary') loadStores(goods => { stores = goods; }); }
+  const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); if (['armoury', 'tannery', 'barracks'].includes(type.replace(/\d$/, ''))) loadArms(goods => { arms = goods; }); if (type === 'stockpile' || type === 'granary') loadStores(goods => { stores = goods; }); }
   if (spec.marble) { await SETS[spec.marble].preview(); SETS[spec.marble].detail(); }
   if (fort) { await fortPreview(); fortDetail(); }
   else repairAtlas(type, geo, sx * mesh.matrixWorld.getMaxScaleOnAxis());
@@ -558,11 +563,12 @@ async function prepare(type, gltf) {
   if (spec.water) for (const p of basinParts(spec.water, spec.origin ? sx : 1, WIND, spec.falls)) { if (spec.origin) p.pivot.y -= minY * sy; parts.push(p); }
   if (spec.runnel) parts.push(...groveWater(sx, WIND));
   if(type==='observatory')parts.push(...await fitObservatory(geo,fromBase64,WIND));
+  if (spec.instruments) parts.push(...await observatoryInstruments(fromBase64,WIND).catch(e=>{console.warn('The observatory stands without its instruments',e);return [];}));
   if (spec.pools) { // the citadel's court: basins as in render-basin.js, their floor of its own marble, one's own and a rival's
     const [own, rival] = [false, true].map(red => basinParts(spec.pools.map(b => ({ ...b, floor: SETS.ark.poolFloor(b.w * sx, b.d * sz, red) })), sx, WIND));
     own.forEach((p, i) => { p.pivot.y -= minY * sy; p.mat[1] = rival[i].mat[0]; parts.push(p); });
   }
-  const height = geo.boundingBox.max.y;
+  const height = Math.max(geo.boundingBox.max.y, spec.instruments || 0);
   const smoke = (spec.smoke || []).map(([x, y, z, kind]) => { // chimney mouths, in the placed model's local space
     const v = new THREE.Vector3(x, y, z); if (spec.yaw) v.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw);
     return { at: new THREE.Vector3((v.x - ctr.x) * sx, (v.y - bb.min.y) * sy, (v.z - ctr.z) * sz), kind };

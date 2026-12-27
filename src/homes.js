@@ -2,6 +2,7 @@
 // itself, as goods and services reach it, and lets it go again when they stay away. Nobody pays for the work.
 // Runs once a month on the simulation's own clock, with the same rules for every lord.
 import { BUILDINGS } from './defs.js';
+import { stoneModel } from './dimensions.js';
 
 export const HOMES = ['Hovel', 'House', "Merchant's House"];
 export const HOME = { beds: 2, rise: 2, fall: 3, market: 12, comfort: 10, pressure: 25, seconds: 10 }; // months of plenty before the work starts, months of want before a level is lost; reach in tiles
@@ -23,7 +24,7 @@ const WANTS = [0, 0, bits(2), bits(3)]; // everything a home of that level must 
 export const isHome = b => b?.type === 'hovel';
 export const homeLevel = b => b.stage || 1;
 export const homeName = b => HOMES[homeLevel(b) - 1];
-export const homeModel = b => isHome(b) && homeLevel(b) > 1 ? 'hovel' + homeLevel(b) : b.type; // its model, its height and its picture
+export const homeModel = b => isHome(b) && homeLevel(b) > 1 ? 'hovel' + homeLevel(b) : stoneModel(b); // its model, its height and its picture
 export const has = (b, i) => !!((b.needs || 0) >> i & 1);
 export const wellKept = (b, level) => ((b.needs || 0) & WANTS[level]) === WANTS[level];
 export const monthsLeft = b => b.trend < 0 ? HOME.fall + b.trend : 0; // until it falls

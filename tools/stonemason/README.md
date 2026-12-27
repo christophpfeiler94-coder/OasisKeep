@@ -1,0 +1,23 @@
+# The Stone Mason
+
+The second and the third level of the Armoury (2x2), the Barracks (3x3), the University and the Observatory (4x4), in the stone of the
+keep's own second and third level: the honey travertine of `../kurgan`, the white marble of `../ark`. They stand on the plots the
+buildings already have.
+
+- `dress.py <name> <2|3>` is the mason. It borrows the vocabulary of `../ark/ark.py` (round merlons, coping, turned mouldings, bands of
+  inlay, domes), runs the building's own script (`../civic/<name>.py`) with those pieces in place of the plain ones, and then `lay` gives
+  every face that is still in the town's stone its place in the new one: broad faces in herringbone or ashlar, narrow ones as a course of
+  coping, small ones as one stone. Doors, lattices and medallions come from the keep's sheets too. Glass, books, brass and arms stay.
+- `armoury.py`, `barracks.py`, `university.py`, `observatory.py` say what the levels add: round corner towers and shafts on the second,
+  lanterns, minarets and trees in relief on the third.
+- The Observatory has no Blender script. `survey.mjs` writes down every face of `../observatory-shell.mjs` with the name of its material and
+  `observatory.py` builds from that, with a new floor for the roof. Its instruments and its banner stay the game's (`src/observatory.js`).
+- `wash.py` is the weather: dust at the foot and on the ledges, faint rain; half as much on the marble.
+- `build-game.sh [armoury2 ...]` runs the whole chain, some three minutes a building; `QUICK=1` bakes a smaller sheet. It needs the sheets of both
+  stones in `../kurgan/textures` and `../ark/textures` (`gen_honey.py`, `gen_marble.py`).
+
+A change to a building's own script reaches its upper levels only when they are built again. Moving parts, water and cloth are those of
+the first level (`SPECS` in `src/render-assets.js`), so they have to stay where they are. `tests/stonemason.test.mjs` checks the models.
+Pictures for the panels: `node tools/render-civic.mjs armoury2 armoury3 ...`.
+
+Outputs (`out/`, `game/`) are not committed.
