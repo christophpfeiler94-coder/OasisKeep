@@ -1,3 +1,4 @@
+import { groupPanels } from './ui-group.js';
 import { yardPanels } from './ui-yards.js';
 import { homeModel, homeName, isHome } from './homes.js';
 import { housing } from './water.js';
@@ -317,7 +318,7 @@ export function createUI(app) {
   const hpRow = () => { const r = el('div', '', '<div class="hp"><i></i></div><div class="row"><span class="g">Condition</span><span class="num"></span></div>'); return { node: r, bar: r.querySelector('i'), txt: r.querySelector('.num') }; };
   function setHp(h, hp, max) { const f = Math.max(0, Math.min(1, hp / max)); h.bar.style.width = f * 100 + '%'; h.bar.style.background = f > 0.5 ? 'var(--good)' : f > 0.25 ? 'var(--warn)' : 'var(--bad)'; h.txt.textContent = `${Math.max(0, Math.ceil(hp))} / ${max}`; }
 
-  const towns = townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON }), yards = yardPanels({ app, el, toast, thumb, ICON });
+  const towns = townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON }), yards = yardPanels({ app, el, toast, thumb, ICON }), groups = groupPanels({ app, el, toast, updateTop, costHTML, thumb, yards });
   function realmSection(p) {
     const s = S();
     p.appendChild(el('h4', '', 'General tax rate'));
@@ -609,7 +610,7 @@ export function createUI(app) {
     const close = el('button', 'x', '×'); close.title = 'Close'; close.onclick = () => { app.realmOpen = false; app.select(null, 0); renderPanel(); };
     const refreshers = [];
     const b = sel.building && s.buildings.get(sel.building);
-    if (sel.group) { refreshers.push(yards.group(p, sel.group)); }
+    if (sel.group) { refreshers.push(groups.group(p, sel.group)); }
     else if (sel.units.size) {
       const us = []; for (const id of sel.units) { const u = s.units.get(id); if (u) us.push(u); }
       if (us.length && us[0].owner === PLAYER && us.every(isSoldier)) { // orders are in the combat bar; here, what these soldiers are worth in a fight
@@ -855,7 +856,7 @@ export function createUI(app) {
   // ---------- recruitment bar (Stronghold style; replaces the build menu while a recruiting building is selected) ----------
   const REC_HOMES = { barracks: { title: 'Barracks', src: false }, mercpost: { title: 'Mercenary Post', src: true }, siegeworks: { title: 'Siege Workshop', src: 'siege' }, stables: { title: 'Royal Stables', src: 'stables' }, cathedral: { title: 'Cathedral', src: 'cathedral' } };
   let recKey = '', recRefresh = null;
-  function recBuilding() { const s = S(), b = app.sel.building && s.buildings.get(app.sel.building); return b && b.owner === PLAYER && REC_HOMES[b.type] && !app.sel.units.size && app.mode.kind === 'select' ? b : null; }
+  function recBuilding() { const s = S(), b = app.sel.building && !app.sel.group && s.buildings.get(app.sel.building); return b && b.owner === PLAYER && REC_HOMES[b.type] && !app.sel.units.size && app.mode.kind === 'select' ? b : null; }
   function renderRecruit() {
     const box = $('recruit'), b = recBuilding();
     if (!b) { box.classList.add('hidden'); recKey = ''; recRefresh = null; return; }

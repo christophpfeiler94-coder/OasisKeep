@@ -10,6 +10,8 @@ import { canPlace, findPath, stockpileLoss } from './core.js';
 import { queueOrder, cancelQueue, placeBuilding, removeBuilding, removeBridge, orderMove, orderAttack, setRally, stopUnits, setStance, orderAttackMove, orderBoard, setTrebTarget, orderFollow } from './orders.js';
 import { previewFormation, RALLY_BUILDINGS } from './military.js';
 import { FLAMMABLE } from './realm.js';
+import { canDevelop } from './town.js';
+import { isHome } from './homes.js';
 import { footprintOrigin, wallLineTiles, planSingle, planDrag, isSoldier, canDemolish, costText } from './ui-logic.js';
 
 export function attachInput(app, canvas) {
@@ -84,6 +86,8 @@ export function attachInput(app, canvas) {
   }
   app.confirmDemolish = confirmLoss;
   const isYard = (b) => !!b && b.type === 'stockpile' && b.owner === PLAYER;
+  const groupable = (b) => !!b && b.owner === PLAYER && canDevelop(b); // what can be selected together, to upgrade it
+  const chosen = () => app.sel.group || (groupable(S().buildings.get(app.sel.building)) ? [app.sel.building] : []);
   function clickSelect(e) {
     const s = S(), u = R.pickUnit(s, e.clientX, e.clientY);
     if (u) {
@@ -96,9 +100,9 @@ export function attachInput(app, canvas) {
       lastClick = { t: now, id: u.id }; return;
     }
     const b = R.pickBuilding(s, e.clientX, e.clientY), now = performance.now();
-    if (isYard(b)) { // several stockpiles, to join them: Shift+click adds one, a double-click takes all that would make one yard with it
-      const old = app.sel.group || (isYard(s.buildings.get(app.sel.building)) ? [app.sel.building] : []);
-      const near = now - lastClick.t < 350 && lastClick.id === b.id && !e.shiftKey ? neighbours(s, b) : null;
+    if (groupable(b)) { // several buildings: Shift+click adds one or takes it out, a double-click on a stockpile takes all that would make one yard with it
+      const old = chosen();
+      const near = isYard(b) && now - lastClick.t < 350 && lastClick.id === b.id && !e.shiftKey ? neighbours(s, b) : null;
       lastClick = { t: now, id: b.id };
       if (near) { app.select(null, near[0], false, near); return; }
       if (e.shiftKey && old.length) { const ids = old.includes(b.id) ? old.filter((id) => id !== b.id) : [...old, b.id]; app.select(null, ids[0] || 0, false, ids); return; }
@@ -123,7 +127,7 @@ export function attachInput(app, canvas) {
     if (app.mode.kind !== 'select') { app.setMode({ kind: 'select' }); return; }
     const ids = soldiers(), s = S();
     const queued=e.shiftKey||touch.queueing;
-    const sb = app.sel.building && s.buildings.get(app.sel.building);
+    const sb = app.sel.building && !app.sel.group && s.buildings.get(app.sel.building); // several buildings take no rally point or target
     if (!ids.length && sb && sb.owner === PLAYER && sb.treb) { // a tower trebuchet: right-click an enemy, a building or the ground to aim it
       const fu = R.pickUnit(s, e.clientX, e.clientY, (u) => s.team[u.owner] !== s.team[PLAYER]);
       const fb = !fu && R.pickBuilding(s, e.clientX, e.clientY);
@@ -230,10 +234,11 @@ export function attachInput(app, canvas) {
     selbox.classList.add('hidden');
     const ids=R.unitsInRect(S(),a.x,a.y,b.x,b.y,isSoldier).map(u=>u.id);
     if(append)for(const id of soldiers())if(!ids.includes(id))ids.push(id);
-    if(!ids.length){ // no soldiers in the box: the stockpiles in it
-      const yards=R.buildingsInRect(S(),a.x,a.y,b.x,b.y,isYard).map(b=>b.id);
-      if(append)for(const id of app.sel.group||(isYard(S().buildings.get(app.sel.building))?[app.sel.building]:[]))if(!yards.includes(id))yards.push(id);
-      if(yards.length){app.select(null,yards[0],false,yards);return;}
+    if(!ids.length){ // no soldiers in the box: the buildings in it that can be upgraded
+      const found=R.buildingsInRect(S(),a.x,a.y,b.x,b.y,groupable).map(b=>b.id),fresh=found.length;
+      if(append)for(const id of chosen())if(!found.includes(id))found.push(id);
+      if(!fresh&&R.buildingsInRect(S(),a.x,a.y,b.x,b.y,b=>b.owner===PLAYER&&isHome(b)).length)app.ui.toast('Homes rise by themselves once their needs are met','info');
+      if(found.length){app.select(null,found[0],false,found);return;}
     }
     if(ids.length||!append)app.select(ids,0);
   }

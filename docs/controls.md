@@ -10,6 +10,8 @@ Press **?** in the top bar to see the in-game guide. Custom key bindings appear 
 | Pick a unit or building | Click | Tap |
 | Select visible soldiers of one kind | Double-click a soldier | Double tap a soldier |
 | Select a group | Drag a box | Choose **Select** and draw a box |
+| Select several buildings | Drag a box with no soldiers in it, or Shift-click | Choose **Select** and draw a box |
+| Upgrade the selected buildings | **Upgrade** in the panel | **Upgrade** in the panel |
 | Add or remove a soldier | Shift-click | Choose **Select** and tap the soldier |
 | Select all troops | Z | Tap **Army** with nothing selected |
 | Add to a route | Shift + right-click, Shift + right-drag or Shift + G then right-click | Toggle **Queue** and tap destinations or use **Line** |
