@@ -469,6 +469,11 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
 .menubtn.danger{color:#ffc9bd;border-color:rgba(239,106,82,.55)}
 .optrow{display:grid;grid-template-columns:110px 1fr;align-items:center;gap:10px;margin:10px 0;text-align:left}
 .optrow label{color:var(--gold2);font:600 15px var(--serif)}
+#fidelityBox{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 12px}#fidelityBox legend{color:var(--gold2);font:600 15px var(--serif);padding:0 6px}
+#fidelityModes{display:grid;grid-template-columns:1fr 1fr;gap:8px}#fidelityModes button{padding:11px 8px;border:1px solid var(--line);border-radius:8px;background:rgba(40,28,14,.5);color:var(--ink);font:600 16px var(--serif)}
+#fidelityModes button[aria-pressed=true]{background:linear-gradient(#e2b85c,#b98a34);color:#2a1b08;border-color:var(--gold2)}#fidelityModes button:hover:not(:disabled),#fidelityModes button:focus-visible{border-color:var(--gold2);outline:none}#fidelityModes button:disabled{opacity:.5;cursor:default}
+#fidelityHelp{margin:8px 2px 0;color:var(--dim);font-size:13px;min-height:2.6em}#ultraTune summary{cursor:pointer;color:var(--gold2);font:600 14px var(--serif);margin-top:4px}
+#opt-gfx.ultra #profileBox,#opt-gfx.ultra #profileBox+.extraGraphics label:nth-child(-n+2),#opt-gfx.ultra :is(#oShadows,#oAO,#oGrade,#oRes,#oDetail){display:none!important}
 .optcard{width:min(580px,100%);display:flex;flex-direction:column;max-height:min(760px,calc(100vh - 32px));overflow:hidden}
 #optTabs{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:10px 0}#optTabs button{padding:6px 16px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--dim);font:600 15px var(--serif)}#optTabs button.on{background:rgba(217,170,78,.2);color:var(--gold2);border-color:var(--gold2)}
 .optbody{flex:1;min-height:0;overflow-y:auto;padding:2px 8px 6px;text-align:left}.optbody>div>.menubtn{display:block;width:100%}.optbody .pbtns{margin-top:4px}.optbody .pbtns .menubtn{text-align:center}
@@ -855,6 +860,14 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
       <div id="opt-gfx" class="pbtns hidden" role="tabpanel">
         <label id="scaleRow" for="hudScale">Interface size <select id="hudScale"></select><output id="hudMeasure" for="hudScale"></output></label>
         <label id="styleRow" for="hudStyle" title="Shah's court is painted: carved sandstone, brass and glazed tile. Persian tilework frames the panels in lapis and gold girih tiles. Enamel keeps the dark green panels.">Interface style <select id="hudStyle"></select></label>
+        <fieldset id="fidelityBox">
+          <legend>Graphics mode</legend>
+          <div id="fidelityModes" role="group" aria-label="Graphics mode">
+            <button data-fidelity="high">High Fidelity</button><button data-fidelity="ultra">Ultra Fidelity</button>
+          </div>
+          <p id="fidelityHelp" role="status"></p>
+          <details id="ultraTune" class="hidden"><summary>Adjust Ultra Fidelity</summary><div class="extraGraphics" id="ultraChoices"></div></details>
+        </fieldset>
         <fieldset id="profileBox">
           <legend>Graphics preset</legend>
           <div id="graphicsPresets" role="group" aria-label="Graphics preset"></div>

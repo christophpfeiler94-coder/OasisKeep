@@ -30,11 +30,13 @@ const grade = Fn(([c]) => {
 
 export function createPost(renderer,scene,camera) {
   let pipeline, beauty, gtao, lens, glow, screen, motion, current='', failed=false;
+  // Ultra Fidelity brings its own finish: {id, grade, contact(depth,camera), strength, glow}. Without it, nothing changes.
+  let look=null, touch=null;
   const texel=uniform(new THREE.Vector2()), strength=uniform(.5);
   function release() {
-    pipeline?.dispose(); screen?.dispose(); beauty?.dispose(); gtao?.dispose(); glow?.dispose(); lens?.dispose();
+    pipeline?.dispose(); screen?.dispose(); beauty?.dispose(); gtao?.dispose(); touch?.dispose(); glow?.dispose(); lens?.dispose();
     screen=null;motion=null;
-    pipeline=null; beauty=null; gtao=null; lens=null; glow=null; current='';
+    pipeline=null; beauty=null; gtao=null; lens=null; glow=null; touch=null; current='';
   }
   function setup(id,graded,settings,photographic,blooming,effect) {
     release();
@@ -68,18 +70,31 @@ export function createPost(renderer,scene,camera) {
         return screen.illuminate(lit,coord);
       });
     }
+    if(look?.contact){
+      touch=look.contact(depth,camera);
+      const lit=contact,shade=touch.getTextureNode(),power=look.strength,px=uniform(new THREE.Vector2());
+      touch.px=px;
+      // Four taps across the dither settle its grain. Highlights are in the sun and keep their light.
+      contact=(colour,coord)=>{
+        const at=shade.sample(coord).r.add(shade.sample(coord.add(px.mul(vec2(1,.5)))).r,shade.sample(coord.add(px.mul(vec2(-.5,1)))).r,
+          shade.sample(coord.add(px.mul(vec2(.5,-1)))).r).mul(.25);
+        const base=lit(colour,coord);
+        return vec4(base.rgb.mul(mix(float(1),at,power)),base.a);
+      };
+    }
     if(blooming) {
-      glow=bloom(source,.188,.31,.85);
-      glow.setResolutionScale(.32);
+      const g=look?.glow;
+      glow=g?bloom(source,g.strength,g.radius,g.threshold):bloom(source,.188,.31,.85);
+      glow.setResolutionScale(g?.scale||.32);
     }
     if(photographic){
-      lens=photoLens(camera,source,depth,contact,grade,glow);
+      lens=photoLens(camera,source,depth,contact,look?.grade||grade,glow);
       pipeline.outputNode=lens.result;
     }else{
       if(effect.heat||effect.blur)motion=exposurePass(camera,source,depth,screen.vectors,effect);
       let output=motion?contact(motion.colour,motion.uv):contact(source,screenUV);
       if(glow)output=output.add(glow);
-      pipeline.outputNode=graded?grade(output):output;
+      pipeline.outputNode=graded?(look?.grade||grade)(output):output;
     }
     pipeline.outputNode=screen.finish(pipeline.outputNode);
     current=id;
@@ -88,18 +103,19 @@ export function createPost(renderer,scene,camera) {
     const {width,height}=renderer.domElement;
     const settings=aoSettings(mode,width*height,low);
     const photographic=picture&&Object.keys(optics).some(k=>picture[k]!==optics[k]);
-    const blooming=photographic?(picture.glow>0 || picture.flare>0):graded&&profile==='Cinematic';
+    const blooming=photographic?(picture.glow>0 || picture.flare>0):graded&&(profile==='Cinematic'||!!look?.glow);
     const e={...effects(profile,aa,light,!!picture,low),...cameraEffects(profile,!!picture,low)};
     const extra=(e.aa==='MSAA'?'':'-'+e.aa)+(e.light==='Off'?'':'-'+e.light)
       +(e.heat?'-heat':'')+(e.blur?'-exposure'+e.blur:'');
-    const id=(graded?'grade':'plain')+'-'+(settings?.samples||0)+(photographic?'-lens':'')+(blooming?'-bloom':'')+extra;
+    const id=(graded?'grade':'plain')+'-'+(settings?.samples||0)+(photographic?'-lens':'')+(blooming?'-bloom':'')+(look?'-'+look.id:'')+extra;
     if (!failed && (graded || settings || photographic || extra)) {
       try {
         if (current!==id) setup(id,graded,settings,photographic,blooming,e);
         screen.size(width*height);
         if(motion)motion.size(width,height);
+        if(touch)touch.px.value.set(1/width,1/height);
         if(lens)lens.frame(picture,width,height);
-        if(glow)glow.strength.value=photographic?.76*picture.glow+.17*picture.flare:.137;
+        if(glow)glow.strength.value=photographic?.76*picture.glow+.17*picture.flare:look?.glow?look.glow.strength:.137;
         if (settings) {
           const scale=gtao.resolutionScale=settings.resolution;
           texel.value.set(1/(width*scale),1/(height*scale));
@@ -116,5 +132,6 @@ export function createPost(renderer,scene,camera) {
     renderer.render(scene,camera);
   }
   return { draw, release, get gtao(){return gtao;}, get active(){return current;},
-    get failed(){return failed;}, retry(){failed=false;} };
+    get failed(){return failed;}, retry(){failed=false;},
+    setLook(next){look=next;failed=false;release();} };
 }

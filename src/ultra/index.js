@@ -1,0 +1,35 @@
+// Ultra Fidelity, as one bundle that comes and goes. render.js makes it when the player chooses the mode and calls stop() when
+// they go back; everything made here is released again, and the game's own materials are never written to.
+import { ultraUnits } from './units.js';
+import { ultraBuildings } from './buildings.js';
+import { groundCover } from './ground-cover.js';
+import { ultraLook, dials } from './look.js';
+import { sap } from '../foliage.js';
+import { waterTone } from '../render-water.js';
+
+// Shared dials of the game's own shaders. Each goes back to where it stood.
+const TONES=[[waterTone.deep,[.010,.050,.058]],[waterTone.shoal,[.050,.158,.128]],[waterTone.zenith,[.17,.36,.58]],[waterTone.clear,[1.95,1.16,1.22]]];
+export function createUltra(ctx,options){
+  const units=ultraUnits(ctx),buildings=ultraBuildings(ctx),cover=groundCover(ctx,options.vegetation);
+  const kept=TONES.map(([u])=>u.value.clone()),leaf=sap.value;
+  for(const [u,v] of TONES)u.value.set(...v);
+  sap.value=2.7;ctx.terrain.setUltra(true);
+  // After the hour has set the lights: a stronger sun and less fill, so that form comes from light and not from paint.
+  function light(sun,sky,globe,hour){
+    const day=hour?.day??1;
+    sun.intensity*=1+.34*day;
+    sky.intensity*=1-.26*day;
+    dials.contact.value=.2+.34*day;
+    // After dusk the film curve would press lamplight into the dark: softer contrast, more of the colour of the flames.
+    dials.contrast.value=1.03+.10*day;dials.exposure.value=1.34-.18*day;dials.colour.value=1-.1*day;
+  }
+  function frame(state,cam,camera,lod,records,walls){
+    buildings.frame(records,walls);
+    cover.frame(state,cam,camera,lod);
+  }
+  return {units,buildings,cover,light,frame,look:ultraLook({sun:ctx.sun,effects:options.effects}),dials,
+    stop(){
+      units.dispose();buildings.dispose();cover.dispose();ctx.terrain.setUltra(false);
+      TONES.forEach(([u],i)=>u.value.copy(kept[i]));sap.value=leaf;
+    }};
+}

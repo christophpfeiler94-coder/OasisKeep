@@ -43,6 +43,7 @@ function pattern(){
   }
   return trim;
 }
+export const weave=pattern;
 const detailed=new WeakMap();
 
 // Close-up fighters and mounts share the world's irradiance, weather and

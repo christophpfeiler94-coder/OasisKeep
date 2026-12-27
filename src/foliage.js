@@ -12,6 +12,8 @@ field.magFilter=field.minFilter=THREE.LinearFilter;
 field.needsUpdate=true;
 const base=uniform(new THREE.Vector2()),map=texture(field);
 let active=false;
+// How much sun a leaf lets through. Ultra Fidelity raises it (src/ultra/), High stays at 1.
+export const sap=uniform(1);
 export const vegetation={
   begin(cam,dt,low) {
     if(low||cam.dist>31){
@@ -51,7 +53,7 @@ export function backlight(thickness,thin=false) {
   const forward=dot(V,lightDirection).negate().max(0);
   const transmission=away.mul(forward.pow(3).mul(.57).add(thin?.26:.105)).add(thin?.072:0);
   return diffuseColor.rgb.mul(vec3(.92,1,.48)).mul(daylight).mul(rainAmount.mul(.42).oneMinus())
-    .mul(transmission).mul(mix(.13,1,smoothstep(.04,.77,thickness)));
+    .mul(transmission).mul(sap).mul(mix(.13,1,smoothstep(.04,.77,thickness)));
 }
 
 // Alpha to coverage needs the leaf's alpha in the shader's output, but the

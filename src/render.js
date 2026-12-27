@@ -48,6 +48,7 @@ import { GAITS } from './gait.js';
 import { crown, headMatrix } from './sockets.js';
 import { createPosePool, incline } from './render-poses.js';
 import { rankOf } from './tactics.js';
+import { ultraBlocked, ultraOptions, ultraQuality, ultraCascades, savedUltra, saveUltra, saveFidelity } from './fidelity.js';
 import { buildingLevel, plantLevel, sharpRatio, AO_MODES, AA_METHODS, LIGHT_PASSES, PROFILES, RESOLUTIONS, fixedRatio, reflectionSize, profileMatch, cascadePixels } from './render-quality.js';
 import { createSteady, steadyRange } from './steady.js';
 import { declined } from './config.js';
@@ -69,7 +70,7 @@ import { keepModel } from './dimensions.js';
 import { yardKey, yardBeds } from './yard-model.js';
 import { createPitch } from './pitch-pool.js';
 import { reloadOf } from './warfare.js';
-import { loadModels, finishBuildings, getModel, getYard, getUnitModel, wantUnit, LIVING, getProp, getCarry, getStored, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { loadModels, loadCompressed, finishBuildings, getModel, getYard, getUnitModel, wantUnit, LIVING, getProp, getCarry, getStored, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
 import { NearLight } from './near-light.js';
@@ -251,6 +252,8 @@ export function createRenderer(canvas,forceWebGL=false) {
     if(Object.hasOwn(PROFILES,saved))profile=saved;
   } catch {}
   let quality=PROFILES[profile];
+  // Ultra Fidelity (src/ultra/): null in High. kept holds the player's own High settings meanwhile.
+  let ultra=null,kept=null,tuned=null,ultraWork=Promise.resolve();
   let resMode = 'auto'; try { const v = localStorage.getItem('oasiskeep.resmode'); if (RESOLUTIONS.includes(v)) resMode = v;
     // High used to be fixed at native. Whoever had it chosen before gets the smooth one once; native can still be picked by hand.
     if (!localStorage.getItem('oasiskeep.steady')) { localStorage.setItem('oasiskeep.steady', '1'); if (profile === 'High' && v === 'native') localStorage.setItem('oasiskeep.resmode', resMode = 'smooth'); } } catch (e) { /* storage blocked */ }
@@ -331,8 +334,8 @@ export function createRenderer(canvas,forceWebGL=false) {
   let detailMode = 'auto'; try { if (localStorage.getItem('oasiskeep.detail') === 'max') detailMode = 'max'; } catch (e) { /* storage blocked */ }
   const SHADOW_MAX = 8192;
   function applyDetail() {
-    const sizes=detailMode==='max'?[]:cascadePixels(profile);
-    if((cascades?.sizes.length||0)!==sizes.length){
+    const sizes=detailMode==='max'?[]:tuned?ultraCascades(tuned):cascadePixels(profile);
+    if((cascades?.sizes||[]).join()!==sizes.join()){
       // Lights own the compiled shadow node. Switch lights only at a change
       // of cascade count, keeping the live target and direction.
       const old=sun;
@@ -608,10 +611,10 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const kind of [...Object.keys(UNITS), ...LIVING]) {
       const um = getUnitModel(kind); if (!um || uModel[kind]) continue;
       if(um.gear){uModel[kind]={gear:um.gear,n:[]};continue;}
-      const fr = { palms: um.palms, height: um.height, sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, howdah: um.howdah || null, gaits: um.gaits || null, muzzle: um.muzzle || null, bulk: um.bulk, between: um.between || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], armour(um.mat[o]), 64, { cast: true, receive: true }));
+      const fr = { kind, palms: um.palms, height: um.height, sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, howdah: um.howdah || null, gaits: um.gaits || null, muzzle: um.muzzle || null, bulk: um.bulk, between: um.between || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], armour(um.mat[o]), 64, { cast: true, receive: true }));
       uModel[kind] = fr; if (kind === 'peasant') pail.fit(toolMesh('bucket'), um.mat[0]);
       const rm = um.mount && getUnitModel(kind + '@rider'); // mounted kinds: the soldier riding it, drawn on the saddle
-      if (rm) { const rr = { attack: rm.attack, n: Object.keys(rm.frames) }; for (const f in rm.frames) rr[f] = [0, 1].map((o) => new Inst(scene, rm.frames[f], rm.mat[o], 64, { cast: true })); fr.mount = um.mount; uModel[kind + '@rider'] = rr; fr.rider = rr; }
+      if (rm) { const rr = { kind: kind + '@rider', attack: rm.attack, n: Object.keys(rm.frames) }; for (const f in rm.frames) rr[f] = [0, 1].map((o) => new Inst(scene, rm.frames[f], rm.mat[o], 64, { cast: true })); fr.mount = um.mount; uModel[kind + '@rider'] = rr; fr.rider = rr; }
     }
   };
   const allUnitsIn = () => {
@@ -1505,10 +1508,42 @@ export function createRenderer(canvas,forceWebGL=false) {
   let lodScale = 1, lodNear2 = 16 * 16, PROP_LOD_FAR = 30;
   const uPick = (um, f, own, x, y, z) => {
     const lo = um.lo && um.lo[f];
+    if (ultra && um.kind) {
+      const c = camera.position, dx = c.x - x, dy = c.y - y, dz = c.z - z;
+      const I = ultra.units.pick(um.kind, f, own, !!lo && dx * dx + dy * dy + dz * dz > lodNear2 * lodScale * lodScale);
+      if (I) return I;
+    }
     if (lo && detailMode !== 'max') { const c = camera.position, dx = c.x - x, dy = c.y - y, dz = c.z - z; if (dx * dx + dy * dy + dz * dz > lodNear2 * lodScale * lodScale) return lo[own]; }
     return um[f][own];
   };
-  const eachUnitInst = (cb) => { for (const k in uModel) { const um = uModel[k]; for (const f of um.n) { cb(um[f][0]); cb(um[f][1]); } if (um.lo) for (const f in um.lo) { cb(um.lo[f][0]); cb(um.lo[f][1]); } } };
+  const eachUnitInst = (cb) => { for (const k in uModel) { const um = uModel[k]; for (const f of um.n) { cb(um[f][0]); cb(um[f][1]); } if (um.lo) for (const f in um.lo) { cb(um.lo[f][0]); cb(um.lo[f][1]); } } ultra?.units.each(cb); };
+  // Both ways set the live values only. What the player chose for High stays stored as it was.
+  function adoptQuality(q){
+    lowQ=0;slowT=0;upT=0;
+    detailMode=q.detailMode;aoMode=q.aoMode;gradeOn=q.gradeOn;aa=q.aa;lightPass=q.lightPass;shadowMode=q.shadowMode;
+    profile=q.profile;quality=q.quality;
+    applyDetail();applyShadows(shadowMode!=='off');applyBudget();
+    resMode=q.resMode;steady.reset();Object.assign(dyn,{hold:0,ceilT:0,probe:null,lastUp:-99,time:0});setRatio(fullRatio());
+  }
+  async function enterUltra(next){
+    await initialModels;
+    const {createUltra}=await import('./ultra/index.js');
+    const same=ultra&&['textures','vegetation','effects'].every(k=>tuned[k]===next[k]);  // the rest are dials of the renderer
+    if(ultra&&!same){post.setLook(null);ultra.stop();ultra=null;}
+    kept||={profile,quality,resMode,shadowMode,aoMode,gradeOn,detailMode,aa,lightPass};
+    tuned=next;
+    const q=ultraQuality(next);
+    adoptQuality({profile:'Ultra',quality:q,resMode:q.resolution,shadowMode:'on',aoMode:q.ao,gradeOn:true,detailMode:'auto',aa:'Auto',lightPass:'Auto'});
+    if(same)return;
+    ultra=createUltra({THREE,scene,camera,renderer,Inst,poses,terrain,model:getUnitModel,loadTexture:loadCompressed,sun:()=>sun},next);
+    post.setLook(ultra.look);
+  }
+  function leaveUltra(){
+    if(!kept)return;
+    const q=kept;kept=null;tuned=null;
+    post.setLook(null);ultra?.stop();ultra=null;
+    adoptQuality(q);
+  }
   const _uBegin = (I) => I.begin(), _uEnd = (I) => { I.end(); I.mesh.visible = I.n > 0; };
   const poses = createPosePool(scene, Inst), key = {}, motion = {}, life1 = {}, workplace = {}, riderKey = {}, crewKey = {};
   const fallen = [], fall = {}, fallenKey = {};
@@ -2389,6 +2424,8 @@ export function createRenderer(canvas,forceWebGL=false) {
     const burning=plumes.frame(state,camera,clock,lowQ?'Low':profile,projectedHeight);
     siegeView.frame(state,dt,plumes.active,audio);
     atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ,profile,sun,burning);
+    ultra?.light(sun,skyLight,atmosphere.globe,atmosphere.hour);
+    ultra?.frame(state,cam,camera,lodScale,bRecs,mWalls);
     banners.frame(state,dt,cam,lowQ||profile==='Low',deckOf,k=>k.ark?arkFlag:raised(k)?.standard);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
     machines.begin(camera,detailMode==='max'?Infinity:projectedHeight*quality.lod,
@@ -2663,12 +2700,34 @@ export function createRenderer(canvas,forceWebGL=false) {
     },
     stats, get lowQuality() { return !!lowQ && shadowMode === 'auto'; },
     get resolution() { return resMode; }, get pixelRatio() { return pixelRatio; },
-    get profile() { return profile; },
+    get profile() { return kept?.profile||profile; },
+    get fidelity() { return kept?'ultra':'high'; },
+    get ultraOptions() { return tuned||savedUltra(); },
+    // Why this machine cannot draw Ultra, or '' when it can.
+    get ultraBlocked() {
+      const b=renderer.backend,i=b?.adapterInfo||b?.adapter?.info||b?.device?.adapterInfo;
+      return ultraBlocked({webgpu:!!b?.isWebGPUBackend,software:/swiftshader|llvmpipe|basic render/i.test([i?.vendor,i?.architecture,i?.description].join(' ')),
+        textureSize:b?.device?.limits?.maxTextureDimension2D||0,memory:navigator.deviceMemory||8,mobile:/Android|iPhone|iPad/.test(navigator.userAgent)});
+    },
+    // Resolves with '' once the mode is drawn, or with the reason it could not be. The game never stops for it.
+    setFidelity(mode,options=null) {
+      return ultraWork=ultraWork.then(async()=>{
+        if(mode!=='ultra'){leaveUltra();saveFidelity('high');return '';}
+        await gpuInit;
+        const reason=this.ultraBlocked;
+        if(reason)return reason;
+        const next=ultraOptions(options||tuned||savedUltra());
+        try{await enterUltra(next);}
+        catch(e){console.warn('[Oasis Keep] Ultra Fidelity unavailable, staying in High.',e);leaveUltra();return 'Ultra could not be loaded. High stays on.';}
+        saveFidelity('ultra');saveUltra(next);return '';
+      });
+    },
     get customProfile() {
       return aa!=='Auto'||lightPass!=='Auto'||!profileMatch(quality,{resolution:resMode,shadows:shadowMode,ao:aoMode,grade:gradeOn,detail:detailMode});
     },
     setProfile(name) {
       if(!Object.hasOwn(PROFILES,name))return;
+      if(kept){leaveUltra();saveFidelity('high');}                                // a preset belongs to High
       profile=name;
       quality=PROFILES[name];
       try { localStorage.setItem('oasiskeep.profile',profile); } catch {}

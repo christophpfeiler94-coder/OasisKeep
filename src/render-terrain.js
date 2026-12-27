@@ -258,6 +258,31 @@ export function createTerrain(scene) {
     rainAmount.mul(.08).add(.132),pool);
   mat.aoNode=surface.a.mul(.65).add(.35).mul(sky).mul(trace.x.mul(.12).oneMinus());
 
+  // Ultra Fidelity: the same ground with the relief of its grains, stones and wind marks brought out, and tone in the hollows.
+  // Made the first time it is asked for, so High neither compiles nor pays for it.
+  let rich=null;
+  function richGround(){
+    if(rich)return rich;
+    rich=new THREE.MeshStandardNodeMaterial({roughness:.89});
+    const spin=mat2(.8,-.6,.6,.8),near=smoothstep(.006,.034,max(length(dFdx(p)),length(dFdy(p)))).oneMinus();
+    const grit=tDetail.sample(spin.mul(p).mul(1.63).add(.37)),coarse=tDetail.sample(spin.mul(p).mul(.137)),bed=smoothstep(.2,.8,lie.g);
+    const loose=landW.mul(pool.oneMinus()).mul(powder.mul(.7).oneMinus()),bare=lush.mul(.7).oneMinus();
+    const scour=sin(ripplePhase.mul(.37).add(n1.mul(5))).mul(windward);
+    const hollow=grit.r.sub(.5).mul(.34).mul(near).add(coarse.r.sub(.5).mul(.17)).add(ripple.mul(sandW).mul(.075)).add(scour.mul(sandW).mul(.03));
+    const paint=groundColor(),grey=dot(paint.rgb,vec3(.3,.59,.11));
+    const sun=mix(paint.rgb,vec3(grey).mul(vec3(1.09,1,.86)),sandW.mul(.2));                // blown sand is paler than its photograph
+    rich.colorNode=vec4(sun.mul(hollow.mul(loose).mul(bare).add(1)).mul(mix(float(1),float(.8),grit.a.mul(bed).mul(near))),1);
+    const push=grit.gb.sub(.5).mul(near).mul(bed.mul(.42).add(.24)).add(coarse.gb.sub(.5).mul(.2))
+      .add(engraving.mul(1.6)).add(crest.mul(sandW).mul(1.5)).add(mapN.mul(.35)).mul(loose).mul(bare);
+    const face=covered.sub(push);
+    rich.normalNode=normalize(cameraViewMatrix.mul(vec4(normalWorldGeometry.add(vec3(face.x,0,face.y)),0)).xyz);
+    rich.roughnessNode=mat.roughnessNode;rich.emissiveNode=mat.emissiveNode;
+    rich.aoNode=mat.aoNode.mul(hollow.mul(loose).add(1).clamp(.6,1));
+    footprint.pierce([rich,suv]);
+    return rich;
+  }
+  let lavish=false;
+
   // Low uses a separate shader. Setting relief strength to zero on the
   // full material still fetches three colour and three surface samples
   // per patch, and leaves the view-dependent puddle graph in the program.
@@ -501,10 +526,10 @@ export function createTerrain(scene) {
     materials.stream(cam,height,low,ultra,splatA,splatB,now);
   }
   return { water, materials, trails, cover:land.cover, reader:reader(land.cover), soilMat, stream, footprint, ground, skirt, dio, cliff, paint, paintCanals, shape, load,
-    get duneMat(){return ground.material===mat?duneFull:dunePlain;},
+    get duneMat(){return ground.material===plain?dunePlain:duneFull;},
     setWind(x,y){wind.value.set(x,y);},noise:uv=>tNoise.sample(uv),time:uTime,
-    setTime(t){uTime.value=t;},setDetail(on,parallax=on){
-      ground.material=on?mat:plain;
+    setTime(t){uTime.value=t;},setUltra(on){lavish=on;if(ground.material!==plain)ground.material=on?richGround():mat;},setDetail(on,parallax=on){
+      ground.material=on?lavish?richGround():mat:plain;
       water.setDetail(on);
       materials.setDetail(on);
       uDetail.value=on?1:0;uRelief.value=on&&parallax?1:0;

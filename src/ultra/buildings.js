@@ -1,0 +1,85 @@
+// Age and weather on every building in Ultra Fidelity. Each building material of the game is wrapped once: its own paint, scans
+// and finish stay underneath, and on top come blown sand at the foot and on ledges, washed streaks under the eaves, stone that
+// differs from course to course, and a fine grain that catches a low sun. New or changed building models are covered as well.
+import * as T from 'three/webgpu';
+import { attribute, vec2, vec3, vec4, float, mix, smoothstep, dot, abs, max, min, positionWorld, normalWorldGeometry, normalView,
+  dFdx, dFdy, length, materialColor, materialRoughness, normalize, sin } from 'three/tsl';
+import { microNormal, outside } from '../building-detail.js';
+import { settledSnow } from '../render-snow.js';
+import { windWay } from '../light-field.js';
+
+export function weathered(base,noise,has){
+  const mat=new T.MeshStandardNodeMaterial().copy(base);
+  mat.userData={...base.userData};mat.shadowSide=base.shadowSide;
+  const p=positionWorld,n=normalWorldGeometry,wall=smoothstep(.35,.8,n.y.abs()).oneMinus();
+  const along=mix(p.x,p.z,smoothstep(.45,.55,n.x.abs())),face=vec2(along,p.y);
+  const at=mix(p.xz,face,wall);
+  const broad=noise(at.mul(vec2(.034,.05))),mid=noise(at.mul(.19)),grain=noise(at.mul(1.35));
+  const near=smoothstep(.003,.016,max(length(dFdx(at)),length(dFdy(at)))).oneMinus();
+  const c=(base.colorNode?base.colorNode.rgb:materialColor.rgb).toVar(),l=dot(c,vec3(.3,.59,.11));
+  // Cloth, glazed tile and paint keep their colour: only what is the colour of earth and stone weathers.
+  const top=max(c.r,max(c.g,c.b)),low=min(c.r,min(c.g,c.b)),chroma=top.sub(low).div(top.max(.02));
+  const blue=smoothstep(-.02,.06,c.b.sub(c.r));
+  const cloth=has._sway?attribute('_sway','vec4').x.greaterThanEqual(0).select(1,0):float(0);
+  const mineral=blue.oneMinus().mul(smoothstep(.95,.7,chroma)).mul(float(1).sub(cloth.mul(.8)));
+  const tone=broad.r.sub(.5).mul(.2).add(mid.g.sub(.5).mul(.17)).add(grain.b.sub(.5).mul(.13).mul(near));
+  const warm=mix(vec3(1.045,1,.93),vec3(.95,.985,1.035),smoothstep(.3,.7,broad.b.mul(.6).add(mid.r.mul(.4))));
+  // Rain runs down from every edge and takes the dust with it: thin dark tails, longer where the wall is high.
+  const run=noise(vec2(along.mul(.52),p.y.mul(.035))).r.mul(.62).add(noise(vec2(along.mul(1.7),p.y.mul(.06))).g.mul(.38));
+  const streak=smoothstep(.54,.76,run).mul(wall).mul(smoothstep(.1,.7,p.y)).mul(mid.r.mul(.5).add(.5));
+  // Sand: heaped against the foot, more on the windward side, thin on flat ledges.
+  const windward=dot(n.xz,windWay.negate()).mul(.5).add(.5);
+  const heap=mid.r.mul(.13).add(broad.g.mul(.12)).add(windward.mul(.11)).add(.015);
+  const drift=smoothstep(heap,heap.mul(.18),p.y).mul(mix(float(.82),float(.2),smoothstep(.5,.9,n.y))).mul(blue.oneMinus());
+  const film=smoothstep(.72,.97,n.y).mul(smoothstep(.38,.72,mid.b.mul(.55).add(broad.r.mul(.45)))).mul(.3);
+  const splash=smoothstep(.62,.05,p.y).mul(wall).mul(mid.g.mul(.35).add(.12));
+  const sand=vec3(.55,.375,.21).mul(grain.r.mul(.3).add(.82));
+  const aged=c.mul(mix(vec3(1),warm,mineral.mul(.8))).mul(tone.mul(mineral.mul(.8).add(.2)).add(1)).mul(streak.mul(mineral.mul(.27).add(.06)).oneMinus())
+    .mul(splash.mul(.32).oneMinus()).toVar();
+  const cover=drift.max(film.mul(mineral.mul(.7).add(.3))).mul(settledSnow.oneMinus()).mul(outside.rain.mul(.6).oneMinus());
+  mat.colorNode=vec4(mix(aged,sand,cover),1);
+  const rough=base.roughnessNode||materialRoughness;
+  mat.roughnessNode=mix(rough.add(grain.g.sub(.5).mul(.12).mul(mineral)).clamp(.12,1),float(.96),cover);
+  if(base.metalnessNode)mat.metalnessNode=base.metalnessNode.mul(cover.oneMinus());
+  const relief=grain.r.mul(.0013).add(mid.r.mul(.0026)).mul(near).mul(mineral);
+  const bumped=microNormal(relief,1).sub(normalView);
+  if(base.normalNode)mat.normalNode=normalize(base.normalNode.add(bumped));
+  return mat;
+}
+
+export function ultraBuildings({terrain}){
+  const skins=new Map(),worn=new Set(),insts=new Set();
+  function skin(m,geometry){
+    if(!m?.isMeshStandardNodeMaterial||m.userData.ultraOf||m.transparent)return m;
+    let s=skins.get(m);
+    if(!s){
+      s=weathered(m,uv=>terrain.noise(uv),{_sway:!!geometry.attributes._sway});
+      s.userData.ultraOf=m;s.toJSON=()=>({});skins.set(m,s);
+    }
+    return s;
+  }
+  const dress=o=>{
+    if(!o.isMesh||o.userData.solid||!(o.userData.building||Array.isArray(o.material)||o.material?.userData?.building||o.material?.isMeshStandardNodeMaterial))return;
+    const old=o.material;
+    if(Array.isArray(old)){
+      if(old.every((m,i)=>skin(m,o.geometry)===m))return;
+      o.material=old.map(m=>skin(m,o.geometry));
+    }else{const s=skin(old,o.geometry);if(s===old)return;o.material=s;}
+    worn.add(o);
+  };
+  const fresh=m=>Array.isArray(m)?m.some(x=>x?.isMeshStandardNodeMaterial&&!x.userData.ultraOf):m?.isMeshStandardNodeMaterial&&!m.userData.ultraOf;
+  function frame(records,walls){
+    for(const rec of records.values())if(rec.mesh&&rec.real&&fresh(rec.mesh.material))rec.mesh.traverse(dress);
+    for(const part in walls||{})for(const I of walls[part])if(fresh(I.mat)){
+      I.mat=skin(I.mat,I.geom);I.mesh.material=I.mat;insts.add(I);
+    }
+  }
+  const back=m=>m?.userData?.ultraOf||m;
+  function dispose(){
+    for(const o of worn){o.material=Array.isArray(o.material)?o.material.map(back):back(o.material);if(o.userData.solid)o.userData.solid=back(o.userData.solid);}
+    for(const I of insts){I.mat=back(I.mat);I.mesh.material=I.mat;}
+    for(const s of skins.values())s.dispose();
+    worn.clear();insts.clear();skins.clear();
+  }
+  return {frame,dispose,get count(){return skins.size;}};
+}

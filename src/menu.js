@@ -2,6 +2,7 @@ import { mapSVG } from './campaign-chart.js';
 import { graphicsChoice, graphicsLabel } from './graphics-api.js';
 import { AO_MODES, AA_METHODS, LIGHT_PASSES, PROFILES, RESOLUTIONS } from './render-quality.js';
 // Main menu (Stronghold Crusader-style), campaign map + briefings, pause menu, options and the in-game objective tracker.
+import { FIDELITY_TEXT, ULTRA_CHOICES, ULTRA_LABELS } from './fidelity.js';
 import { weatherFx, setWeatherFx, LIGHT, lighting, setLighting, SHUTTERS, MIRAGE, shutterMode, mirageMode, motionPrefs, PARTICLES, particleMode, setParticles } from './fxprefs.js';
 import { ACTIONS, keyOf, keyName, nameOf, norm, refuse, bind, unbind, resetKeys, keysChanged } from './keys.js';
 import { CHANNELS } from './audio.js';
@@ -339,6 +340,7 @@ export function createMenu(app) {
     }
     $('presetHelp').textContent=app.R.customProfile?
       'Custom settings based on '+app.R.profile+'. Select a preset to restore its defaults.':PROFILES[app.R.profile].description;
+    renderFidelity();
     const sizes=app.R.cascadeSizes;
     $('oDriver').textContent='Renderer · '+graphicsLabel(graphicsChoice())+' · Using '+app.R.backend;
     $('oShadows').textContent = `Shadows · ${app.R.shadows}`+(sizes.length>1?` · ${sizes.length} cascades`:'');
@@ -352,6 +354,33 @@ export function createMenu(app) {
     $('oRes').textContent = `Resolution: ${app.R.resolution}`;
     $('oDetail').textContent = `Detail: ${app.R.detail}`;
     $('oNote').textContent = '';
+  }
+  // High or Ultra Fidelity. The world goes on while Ultra is being fetched; the buttons wait for it.
+  let fetching=false;
+  function renderFidelity(){
+    const on=app.R.fidelity,blocked=app.R.ultraBlocked;
+    for(const b of $('fidelityModes').children){
+      b.setAttribute('aria-pressed',String(b.dataset.fidelity===on));
+      b.disabled=fetching||b.dataset.fidelity==='ultra'&&!!blocked;
+    }
+    $('fidelityHelp').textContent=fetching?'Preparing Ultra Fidelity. You can keep playing.':blocked||FIDELITY_TEXT[on];
+    $('opt-gfx').classList.toggle('ultra',on==='ultra');$('ultraTune').classList.toggle('hidden',on!=='ultra');
+    if(on==='ultra')for(const k in ULTRA_CHOICES)$('ultra-'+k).value=app.R.ultraOptions[k];
+  }
+  async function choose(mode,options){
+    if(fetching)return;
+    fetching=true;renderFidelity();
+    const reason=await app.R.setFidelity(mode,options);
+    fetching=false;renderOpts();
+    if(reason)$('oNote').textContent=reason;
+  }
+  for(const b of $('fidelityModes').children)b.onclick=()=>{if(b.dataset.fidelity!==app.R.fidelity)choose(b.dataset.fidelity);};
+  for(const k in ULTRA_CHOICES){
+    const row=document.createElement('label'),pick=document.createElement('select');
+    row.textContent=ULTRA_LABELS[k];pick.id='ultra-'+k;
+    for(const v of ULTRA_CHOICES[k])pick.add(new Option(v[0].toUpperCase()+v.slice(1),v));
+    pick.onchange=()=>choose('ultra',{...app.R.ultraOptions,[k]:pick.value});
+    row.append(pick);$('ultraChoices').append(row);
   }
   $('oMusic').oninput = (e) => app.audio.setVolume('music', e.target.value / 100);
   $('oSfx').oninput = (e) => { app.audio.setVolume('sfx', e.target.value / 100); app.audio.ui('clash', 0.6); };

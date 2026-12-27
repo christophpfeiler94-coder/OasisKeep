@@ -12,6 +12,7 @@ import { tick } from './battle.js';
 import { createPlanner } from './planner.js';
 import { replayControls } from './ui-replay.js';
 import { createRenderer } from './render.js';
+import { savedFidelity } from './fidelity.js';
 import { graphicsChoice, webGLFirst, graphicsRecovery } from './graphics-api.js';
 import { createUI } from './ui.js';
 import { attachInput } from './ui-input.js';
@@ -37,6 +38,7 @@ async function boot() {
   try {
     R = createRenderer(canvas,await webGLFirst(navigator.gpu,graphicsChoice()));
     await R.ready;
+    if(savedFidelity()==='ultra')R.setFidelity('ultra');            // arrives while the menu is up; High stands in until then
   } catch (e) { fatal('Oasis Keep could not start graphics. Check that WebGPU or WebGL 2 is enabled.'); throw e; }
   const firstSeed = 1234;
   let savedDiff = DEFAULT_DIFFICULTY; try { const d = localStorage.getItem('oasiskeep.diff'); if (DIFFICULTIES[d]) savedDiff = d; } catch (e) { /* storage blocked */ }
