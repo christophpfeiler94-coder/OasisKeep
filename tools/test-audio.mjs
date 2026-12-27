@@ -20,13 +20,16 @@ try{
   if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/sound-panel.png'});
   assert.equal(await page.evaluate(()=>app.audio.spatial),'Headphones');
   assert.deepEqual(requests.sort(),Object.keys(FOLEY).sort());
-  await page.evaluate(()=>{
+  const passed=await page.evaluate(()=>{
     const a=app.audio,c={x:64,y:64,yaw:0,pitch:.7,dist:5},s=app.state;
     a.frame(s,c,1);a.footstep(s,65,0,65,'horsearcher');
-    a.flyby(s,63,.73,64,16,.21,0,false);a.impact(62,64,.1);
+    const heard=a.flyby(s,63,.73,64,16,.21,0,false);
+    a.impact(62,64,.1);
     a.handleEvents(s,[{type:'arrow',from:[64,66]},{type:'hit',x:62,y:65}]);
     a.frame(s,c,0);
+    return heard;
   });
+  assert.equal(passed,true,'the mixer acknowledges an audible pass');
   const result=await page.evaluate(async()=>{
     const {acousticField}=await import('./src/sound-field.js');
     const sr=44100;

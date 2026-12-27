@@ -193,7 +193,9 @@ export function createAudio() {
     if(rate<0||after>0)return;
     const to=localPoint(cam,tx,tz,th);
     path.flight={to,pan:Math.max(-.9,Math.min(.9,to[0]/4)),fromRate:doppler(rate),toRate:doppler(after),duration,heavy};
-    if(sfx.play('flyby',path.gain*level('battle')*(heavy?.58:.35),path.pan,path))nextFly=ctx.currentTime+.18;
+    if(!sfx.play('flyby',path.gain*level('battle')*(heavy?.58:.35),path.pan,path))return;
+    nextFly=ctx.currentTime+.18;
+    return true;
   }
   const ui = (name, k = 0.7) => { if (sfx && !prefs.muted && prefs.sfx) sfx.play(name, k * level(CH[name] || 'battle')); };
   // The smith and turner follow the visible hammer and bow strokes.

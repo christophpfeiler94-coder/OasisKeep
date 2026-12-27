@@ -1878,6 +1878,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   // arrows
   const NA = 256, aFrom = new Float32Array(NA * 3), aTo = new Float32Array(NA * 3), aT = new Float32Array(NA), aDur = new Float32Array(NA), aKind = new Uint8Array(NA); // kind 1 = catapult stone, 2 = burning naphtha pot
   const aTarget = new Uint32Array(NA), aDue = new Float64Array(NA), aScale = new Float32Array(NA);
+  const aPassed = new Uint8Array(NA); // one audible pass per projectile, even at slow game speeds
   let aN = 0;
   const aWall = new Uint8Array(NA), aWhole = new Uint32Array(NA), aLoosed = new Uint8Array(NA); // what it strikes: 0 the ground or a man, 1 masonry, 2 timber; whose wall; the engine has let go
   const aBurn = new Uint8Array(NA), aHeft = new Float32Array(NA), aBase = new Float32Array(NA * 3);                        // weight of a stone; where its engine stands
@@ -1947,7 +1948,17 @@ export function createRenderer(canvas,forceWebGL=false) {
             if (!state.map.occ[(z | 0) * MAP_W + (x | 0)]) stickArrow(x, duneH(x, z), z, ux / m, -steep / m, uz / m, 0, aBurn[i]);
           }
         }
-        const l = --aN; if (l !== i) { for (let k = 0; k < 3; k++) { aFrom[i * 3 + k] = aFrom[l * 3 + k]; aTo[i * 3 + k] = aTo[l * 3 + k]; } aT[i] = aT[l]; aDur[i] = aDur[l]; for (let k = 0; k < 3; k++) aBase[i * 3 + k] = aBase[l * 3 + k]; aHeft[i] = aHeft[l]; aBurn[i] = aBurn[l]; aLoosed[i] = aLoosed[l]; aWhole[i] = aWhole[l]; aKind[i] = aKind[l]; aWall[i] = aWall[l]; aTarget[i] = aTarget[l]; aDue[i] = aDue[l]; aScale[i]=aScale[l]; }
+        const l = --aN;
+        if (l !== i) {
+          for (let k = 0; k < 3; k++) {
+            aFrom[i * 3 + k] = aFrom[l * 3 + k];
+            aTo[i * 3 + k] = aTo[l * 3 + k];
+            aBase[i * 3 + k] = aBase[l * 3 + k];
+          }
+          aT[i] = aT[l]; aDur[i] = aDur[l]; aHeft[i] = aHeft[l]; aBurn[i] = aBurn[l];
+          aLoosed[i] = aLoosed[l]; aPassed[i] = aPassed[l]; aWhole[i] = aWhole[l];
+          aKind[i] = aKind[l]; aWall[i] = aWall[l]; aTarget[i] = aTarget[l]; aDue[i] = aDue[l]; aScale[i] = aScale[l];
+        }
         continue;
       }
       if (aT[i] < 0) { i++; continue; } // boulder still in the cup: the catapult arm is mid-swing
@@ -1959,8 +1970,11 @@ export function createRenderer(canvas,forceWebGL=false) {
         FX.launch(aBase[i*3],aBase[i*3+1],aBase[i*3+2],dx/(len||1),dz/(len||1),aHeft[i]);
       }
       const x = fx + dx * t, y = fy + dy * t + arc * 4 * t * (1 - t), z = fz + dz * t;
-      if(dt>0&&cam.dist<22&&Math.abs(x-cam.x)<6&&Math.abs(z-cam.y)<6)
-        audio?.flyby(state,x,y,z,dx/aDur[i],(dy+4*arc*(1-2*t))/aDur[i],dz/aDur[i],!!aKind[i]);
+      if(!aPassed[i]&&dt>0&&cam.dist<22&&Math.abs(x-cam.x)<6&&Math.abs(z-cam.y)<6){
+        // A slow stone can stay in range longer than the volley cooldown.
+        // Retry until the mixer accepts it, then let its pitch sweep finish.
+        if(audio?.flyby(state,x,y,z,dx/aDur[i],(dy+4*arc*(1-2*t))/aDur[i],dz/aDur[i],!!aKind[i]))aPassed[i]=1;
+      }
       const size=aScale[i], tangent=dy+arc*4*(1-2*t);
       const tl=Math.hypot(len,tangent)||1, tx=dx/tl, ty=tangent/tl, tz=dz/tl;
       if (aKind[i] === 2 && pots) { // yaw toward the target, then end over end
@@ -2033,7 +2047,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           const i = aN++, d = Math.hypot(e.to[0] - e.from[0], e.to[1] - e.from[1]); aKind[i] = e.type !== 'boulder' ? 0 : rlvl(state, e.owner, 'naphtha') ? 2 : 1;
           aFrom[i * 3] = e.from[0]; aFrom[i * 3 + 1] = standH(state, e.from[0], e.from[1]) + 0.45; aFrom[i * 3 + 2] = e.from[1];
           aTo[i * 3] = e.to[0]; aTo[i * 3 + 1] = standH(state, e.to[0], e.to[1]) + 0.3; aTo[i * 3 + 2] = e.to[1];
-          aTarget[i] = e.target || 0; aDue[i] = e.due || 0; aScale[i]=1; aLoosed[i] = 0; aHeft[i] = boulderWeight(state, e);
+          aTarget[i] = e.target || 0; aDue[i] = e.due || 0; aScale[i]=1; aLoosed[i] = aPassed[i] = 0; aHeft[i] = boulderWeight(state, e);
           aT[i] = 0; aDur[i] = e.flight || (aKind[i] ? Math.max(0.6, d / 7) : Math.max(0.18, d / 16));
           const shooter = state.units.get(e.source);
           aBurn[i] = !aKind[i] && shooter?.kind === 'archer' && rlvl(state, shooter.owner, 'firearrows') ? 1 : 0;

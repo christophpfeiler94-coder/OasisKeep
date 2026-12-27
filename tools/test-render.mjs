@@ -80,6 +80,29 @@ try{
   await shot('canal',60.6,56.35,4);
   await page.evaluate(()=>app.R.setProfile('Low'));
   assert.equal((await shot('low',61.45,58.4,3)).counts[0],0);
+  // The short arrow lands and its slot is filled by a stone already heard.
+  // A new arrow reuses the stone's old slot. Its first pass is inaudible.
+  const passes=await page.evaluate(()=>{
+    const {R,state:s,audio}=app,attempts=[];
+    R.setSound({...audio,flyby(state,x,h,z){
+      attempts.push(z);
+      return z===59||z===60&&attempts.filter(v=>v===60).length>1;
+    }});
+    const shoot=(type,z,flight)=>{
+      s.events.length=0;
+      s.events.push({type,owner:0,from:[60,z],to:[63,z],flight,due:s.time+flight});
+      R.handleEvents(s);
+    };
+    const step=()=>{s.time+=.04;R.frame(s,.04,.04);};
+    shoot('arrow',58,.065);
+    shoot('boulder',59,.6);
+    step();step();
+    shoot('arrow',60,.6);
+    step();step();step();
+    R.setSound(audio);
+    return attempts;
+  });
+  assert.deepEqual(passes,[58,59,60,60]);
   assert.deepEqual(errors,[]);assert.deepEqual(issues,[]);
 }finally{
   await b.close();await game.close();
