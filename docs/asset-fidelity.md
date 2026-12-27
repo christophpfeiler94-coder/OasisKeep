@@ -700,13 +700,14 @@ as their floor of marble differs for a rival. For instanced buildings take `basi
 He is made from the rigged original (25,401 triangles, 87 joints with every finger bone, 8K colour) by `tools/peasant/make.sh`:
 
 1. `fit.py`, `frames.py`: his skeleton is laid on each of the 95 poses of the first, cruder peasant, whose hand tracks say where a
-   tool has to be. The robe hangs from both legs at once and its lining moves with its outside, or it would tear in a crouch.
+   tool has to be and whose shins and belt say how his legs fold: skin alone lets a knee under the robe bend backwards. The robe hangs from both legs at once and its lining moves with its outside, or it would tear in a crouch.
 2. `fingers.py`: each finger bends at its three joints until its own skin touches a haft of the tool's thickness, and the thumb
    closes over it from the other side. Hands that hold nothing hang loose or half closed, and the bread tray lies on both palms.
 3. `reduce.py`, `paint.py`: small tears in the scan are closed and he goes down to 7,904 triangles, of which hands and forearms
    keep all 1,571 they had. He is painted anew from the 8K colour: body in 2048 x 2048, skin of the arms in a strip below
    (`HAND_CHART` in `src/lod-index.js`, which keeps the fingers whole in the light figure too).
-4. `bake.py`, `write.mjs`: the finished poses go to `assets/models/peasant.js`, and the places where his real hands hold things to
+4. `drape.py`, `bake.py`, `write.mjs`: where he kneels or squats (craft, milk, lift) robe and trousers follow the first man's cloth,
+   since bones turn a robe inside out there. The finished poses go to `assets/models/peasant.js`, and the places where his real hands hold things to
    `assets/models/hands.js`, with his shoulder joint at the end of each row for `armBender`.
 
 ```sh

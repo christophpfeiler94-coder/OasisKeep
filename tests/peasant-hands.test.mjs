@@ -59,6 +59,9 @@ for(const [pose,side,radius] of [['chop0','R',.0128],['bang0','R',.0118],['bang2
     assert.ok(around>=7,`closed on ${around} of 8 sides`);
   });
 
+test('his feet stay on the ground, also when he kneels or squats',()=>{
+  for(const n of json.nodes.filter(n=>n.mesh!==undefined))assert.ok(Math.min(...points(n.name).map(p=>p[1]))>-.09,`${n.name} sinks into the ground`);
+});
 test('the light figure for far off keeps whole fingers, not claws',async()=>{
   await MeshoptSimplifier.ready;
   const p=prim(json.nodes.find(n=>n.name==='idle')),at=points('idle'),t=read(accessor(p.attributes.TEXCOORD_0)),map=json.materials?.[p.material]?.pbrMetallicRoughness?.baseColorTexture?.extensions?.KHR_texture_transform;
