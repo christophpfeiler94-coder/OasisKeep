@@ -8,6 +8,6 @@ for i in pick:
         for u, v in ((-1, -1), (1, -1), (-1, 1), (1, 1)): cupola(b, x + u * r * .84, y + v * r * .84, z + 1.4, .7, 8, 2, 'gold', neck=[(.85, z + .5, 'ashlar'), (.85, z + 1.2, 'ashlar'), (.7, z + 1.4, None)])
 # the great screens: at the gate, and at the head of the street
 pishtaq(T(0, -28.4, .4), 17.6, S_(24, 30), d=1.5, a=4.4, spring=S_(9, 10.5), posts=True, crest=TIER == 3)
-pishtaq(T(0, 26.4, S_(8, 8)), 12.4, S_(22, 30), d=2.2, a=3.6, fill='ark_window', deep=1.3, posts=TIER == 3, crest=TIER == 3)
+box(b, -6.2, 6.2, 24.2, 26.4, 0, 8.1, 'ark_bond'); pishtaq(T(0, 24.2, 8), 12.4, S_(22, 30), d=2.2, a=3.6, fill='ark_window', deep=1.3, posts=TIER == 3, crest=TIER == 3)
 if TIER == 3:
     for s in (-1, 1): minaret(b, s * 11.2, -26.4, .4, 38, 1.7, 14)

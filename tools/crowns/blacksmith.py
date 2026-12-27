@@ -18,13 +18,13 @@ arcade_(b, T(-10.35, 4.3, 0) @ rotz(-90), 11.4, wall, 4, .5, fill=S_('ark_ashlar
 arcade_(b, T(10.35, 6.3, 0) @ rotz(90), 7.4, wall, 2, .5, fill=S_('ark_ashlar', 'ark_window'))
 for x, y in ((-10.0, 10.0), (10.0, 10.0), (-10.0, -1.4), (10.0, 2.6)): solid(b, x - .75, x + .75, y - .75, y + .75, [(.12, 0, 'ashlar'), (.12, 1, 'cable'), (.12, 1.3, 'ashlar'), (0, 1.4, 'bond'), (0, wall, 'ashlar'), (.15, wall + .1, 'inlay'), (.15, wall + .8, 'ashlar'), (.25, wall + .9, 'cope'), (.25, wall + 1.2, 'ashlar'), (-.7, wall + 1.3, None)]) if abs(x) < 9 else tower_(b, x * .965, y * .965 if y > 9 else y, .62, 0, wall + 1.2, [(wall * .62, 'inlay', .6)], 14, .15, 1.2)
 for x, y in ((-10.0, 10.0), (10.0, 10.0), (-10.0, -1.4), (10.0, 2.6)): cupola(b, x * .965, y * .965 if y > 9 else y, wall + 1.6, .62, 12, 2, S_('ark_ashlar', 'gold'), neck=[(.62, wall + 1.1, 'ashlar'), (.85, wall + 1.2, 'cable'), (.85, wall + 1.5, 'ashlar'), (.62, wall + 1.6, None)])
-pishtaq(T(1.25, 1.35, .55), 7.4, S_(12.2, 14.6), d=1.1, a=2.75, spring=S_(6.2, 7.2), posts=TIER == 3)      # the iwan of the hearth
+pishtaq(T(1.25, 1.35, .55), 7.4, S_(12.2, 14.6), d=1.1, a=2.75, spring=S_(6.2, 7.2), posts=False, look='plain')      # the iwan of the hearth
 box(b, -2.3, 4.8, 2.4, 9.7, 9.9, S_(11.6, 13), 'ark_bond')                  # its vault runs back to the stack
 stack(b, 1.4, 7.2, S_(11.4, 12.8), S_(22, 30), 1.95, S_(((16.4, 'inlay', 1.0),), ((16.8, 'stars', 1.5), (21.4, 'inlay', 1.0), (24.6, 'stars', 1.5))))
 z = 10.3; x, y, w = -6.0, 5.7, 7.0; solid(b, x - w / 2, x + w / 2, y - w / 2, y + w / 2, [(.1, z, 'ashlar'), (.1, z + .4, 'ashlar'), (0, z + .5, 'bond'), (0, z + 2.2, 'ashlar'), (.15, z + 2.3, 'inlay'), (.15, z + 2.9, 'ashlar'), (.25, z + 3.0, 'cope'), (.25, z + 3.3, 'ashlar'), (-1.5, z + 3.4, None)])
-greatdome(b, x, y, z + 3.2, 3.1, S_(.9, 2.2), S_(16, 24), S_('ark_ashlar', 'ark_dome'), 8)
+greatdome(b, x, y, z + 3.2, 3.1, S_(.9, 2.2), S_(16, 24), S_('ark_ashlar', 'dome_plain'), 8)
 if TIER == 3:                                                               # a second, gilded dome over the store of bars and its vent
-    greatdome(b, 7.4, 6.4, 10.4, 1.95, 1.2, 16, 'gold', 6)
+    greatdome(b, 7.4, 6.4, 10.4, 1.95, 1.2, 16, 'ark_ashlar', 6)
 else: cupola(b, 7.4, 6.4, 11.4, 1.9, 12, 2, 'ark_ashlar', neck=[(2.3, 10.2, 'ashlar'), (2.3, 10.9, 'inlay'), (2.3, 11.3, 'ashlar'), (1.9, 11.4, None)])
 talar(b, -9.7, -4.0, -8.5, -3.3, .75, 9.0, 2, 2, .2)
-if TIER == 3: cupola(b, -6.85, -5.9, 10.2, 1.7, 16, 3, 'gold', neck=[(2.1, 9.2, 'ashlar'), (2.1, 9.4, 'stars'), (2.1, 10.0, 'ashlar'), (1.7, 10.2, None)])
+if TIER == 3: cupola(b, -6.85, -5.9, 10.2, 1.7, 16, 3, 'ark_ashlar', neck=[(2.1, 9.2, 'ashlar'), (2.1, 9.4, 'stars'), (2.1, 10.0, 'ashlar'), (1.7, 10.2, None)])

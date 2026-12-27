@@ -14,7 +14,10 @@ for i in range(S_(8, 12)): turnp(b, T(X, Y, 0) @ rotz((i + .5) * 360 / S_(8, 12)
 arcade_(b, T(1.6, 9.65, .9) @ rotz(180), 14.6, 10.6, 5, .5, fill=S_('ark_bond', 'ark_window'), crest=False); arcade_(b, T(9.65, 4.6, .9) @ rotz(90), 9.6, 10.0, 3, .5, fill='ark_window', crest=False)
 for x, y in ((9.3, 9.3), (-5.5, 9.3)): turnp(b, T(x, y, 0), [(1.0, .5, 'ashlar'), (1.0, 2, 'cable'), (.8, 2.3, 'bond'), (.75, S_(13, 16), 'ashlar'), (1.05, S_(13.4, 16.4), 'inlay'), (1.05, S_(14.2, 17.2), 'ashlar'), (1.2, S_(14.4, 17.4), None)], 0, 360, 10); cone(x, y, S_(14.4, 17.4), 1.2, S_(2.6, 3.6), 8, S_('ark_ashlar', 'ark_dome'))
 if TIER == 3:
-    pishtaq(T(-.9, -2.5, .9), 7.2, 13.4, d=1.0, a=2.5, spring=6.0, posts=True, crest=False)
+    strike(-3.2, 1.4, -4.2, -1.55, 8.6, 13)                                 # the palm over the old door
+    N = T(-.9, -3.5, .9); arch_panel(b, 7.0, 8.4, 2.35, 4.6, 1.5, N, front='ark_islimi', reveal='ark_ashlar', back='ark_ashlar', sides='ark_bond', n=8, back_face=False); voussoirs(b, N, 2.35, 4.6, .4, .2, 'ark_ashlar', 8, legs=4.4)      # the gabled porch of Haghpat
+    framed(b, N, -3.5, 3.5, .3, 8.3, .45, 'stars', -.05); gable(T(-.9, -3.6, 0), 7.2, 9.2, 4.2, 3.4)
+    for s in (-1, 1): turnp(b, T(-.9 + s * 3.5, -3.45, 0), [(.6, .8, 'ashlar'), (.6, 1.4, 'cable'), (.42, 1.7, 'ashlar'), (.38, 7.8, 'ashlar'), (.62, 8.3, 'ashlar'), (.62, 9.2, None)], 0, 360, 10)
     for s in (-1, 1): solid(b, 6.15 + s * 2.75 - .55, 6.15 + s * 2.75 + .55, -.9, 1.5, [(.1, 11.2, 'ashlar'), (0, 11.8, 'bond'), (0, 17.6, 'inlay'), (0, 18.2, 'cope'), (.2, 18.5, 'ashlar'), (.2, 18.8, None)])
     lid(3.0, 9.3, -.9, 1.5, 18.8); crowned_wall(3.2, 9.1, -1.0, 1.6, 18.8, 20.4, 'inlay', False); cone(6.15, .3, 20.4, 2.2, 5.0, 8, 'ark_dome')
 else: cone(6.15, .3, 18.5, 1.5, 3.2, 8, 'ark_ashlar')

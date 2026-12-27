@@ -23,10 +23,8 @@ def slip(mb, cx, a, spring, ys, shell=None, w=.75, t=.9):
 wz = S_(9.0, 10.0); slip(b, -5.75, 8.55, S_(8.6, 11.2), (4.9, 8.1, 11.3, 14.5), S_('ark_ashlar', 'roofglaze')); slip(b, 9.5, 4.85, S_(18.2, 18.6), (4.6, 9.55, 14.5))
 arcade_(b, T(-5.75, 15.1, 0) @ rotz(180), 17.6, wz, 6, .5, fill=S_('ark_ashlar', 'ark_window'), crest=False); arcade_(b, T(-15.0, 9.9, 0) @ rotz(-90), 9.6, wz, 3, .5, fill=S_('ark_ashlar', 'ark_window'), crest=False); arcade_(b, T(9.7, 15.1, 0) @ rotz(180), 9.6, wz, 3, .5, fill=S_('ark_ashlar', 'ark_window'), crest=False)
 for y in (6.5, 9.7, 12.9): hanging_lamp(b, -5.75, y, S_(8.6, 11.2) + 8.55 * 1.265 + .5, 3.2, 1.7)      # over the drawing floor
-if TIER == 2:                                                               # lamps' piers at the mouth of the yard
-    for x in (-14.4, 14.4): pier(b, x, -14.2, 5.0, 1.4, 1.4); cupola(b, x, -14.2, 5.7, .75, 10, 2, 'ark_ashlar', neck=[(.8, 4.9, 'ashlar'), (.8, 5.5, 'ashlar'), (.75, 5.7, None)])
-else:
-    a, sp, ys = 13.9, 9.5, (2.3, -5.9, -14.1); w = .95
+if TIER == 3:
+    a, sp, ys = 13.9, 9.5, (2.3, -5.9); w = .95
     for y in ys:
         N = T(0, y, 0); ribarch(b, N, a, sp, w, 1.1, n=14); [voussoirs(b, N @ T(0, 0, 0) @ rotz(q) @ T(0, -.55, 0), a + .28, sp, .42, .05, 'turquoise', 14) for q in (0, 180)]; [pier(b, s * (a + w / 2), y, sp + .05, 1.35, 1.6) for s in (-1, 1)]
         top = sp + a * 1.265 + w; turnp(b, N, [(.8, top - .1, 'ashlar'), (.8, top + .4, 'stars'), (.8, top + 1.0, 'ashlar'), (.3, top + 1.2, 'gold'), (.75, top + 2.0, 'gold'), (.2, top + 2.8, 'gold'), (0, top + 4.2, None)], 0, 360, 12)

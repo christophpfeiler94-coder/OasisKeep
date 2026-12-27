@@ -15,13 +15,14 @@ def spear(mb, x, y, z, h, k=1.0, tilt=None):
         N = M @ rotz(a); r = [(x_ * (1 if a == 0 else .45), z_) for x_, z_ in P]
         for s in (-1, 1): mb.face_o([N @ V((x_, 0, z_)) for x_, z_ in [*r, *[(-u, v) for u, v in reversed(r[1:-1])]]], 'gold', dirv(N, (0, s, 0)))
 def fold(mb, M, w, z0, z1, d=1.0, foot=1.0):
-    """A buttress with a sharp edge, chevrons of tile running up it."""
+    """A buttress with a sharp edge, one chevron of tile across it."""
     for s in (-1, 1):
         a, c = s * w / 2, 0.0; q = [M @ V(p) for p in ((a, 0, z0), (0, -d * foot, z0), (0, -d * .8, z1), (a, 0, z1))]; mb.face_o(q, 'ark_bond', dirv(M, (s * d, -w / 2, 0)))
-        for i in range(int((z1 - z0 - 3) / 2.6)): z = z0 + 2.2 + i * 2.6; o = V((0, -.05, 0)); e = lambda t, zz: M @ (V((a * (1 - t), -d * (foot + (.8 - foot) * (zz - z0) / (z1 - z0)) * t, zz)) + V((s * .04, -.05, 0))); v0, v1 = rowv(S_('inlay', 'stars')); mb.face_o([e(0, z), e(1, z + .9), e(1, z + 1.8), e(0, z + .9)], 'ark_trims', dirv(M, (s * d, -w / 2, 0)), [(0, v0), (.25, v0), (.25, v1), (0, v1)])
+        for z in (z0 + (z1 - z0) * .66,): o = V((0, -.05, 0)); e = lambda t, zz: M @ (V((a * (1 - t), -d * (foot + (.8 - foot) * (zz - z0) / (z1 - z0)) * t, zz)) + V((s * .04, -.05, 0))); v0, v1 = rowv(S_('inlay', 'stars')); mb.face_o([e(0, z), e(1, z + .9), e(1, z + 1.8), e(0, z + .9)], 'ark_trims', dirv(M, (s * d, -w / 2, 0)), [(0, v0), (.25, v0), (.25, v1), (0, v1)])
     mb.face_o([M @ V(p) for p in ((-w / 2, 0, z1), (0, -d * .8, z1), (0, .1, z1 + 1.6))], 'ark_ashlar', dirv(M, (-1, -1, 1))); mb.face_o([M @ V(p) for p in ((w / 2, 0, z1), (0, -d * .8, z1), (0, .1, z1 + 1.6))], 'ark_ashlar', dirv(M, (1, -1, 1)))
 wall = 11.6
 for M, L, n in ((T(-3.4, 9.85, 0) @ rotz(180), 12.6, 5), (T(-9.95, 5.6, 0) @ rotz(-90), 8.4, 3), (T(6.2, 9.85, 0) @ rotz(180), 7.6, 3)): box(b, -L / 2, L / 2, 0, .3, 0, wall, 'ark_ashlar', M); [fold(b, M @ T(-L / 2 + L * (i + .5) / n, 0, 0), L / n * .8, 0, wall - 1.8, .55, 1.0) for i in range(n)]
+arcade_(b, T(9.75, 5.6, 0) @ rotz(90), 8.2, 8.0, 3, .35, fill='ark_bond', crest=False)      # and blind arches on the side of the store
 # the hall gets an upper arcade
 x0, x1, y0, y1 = -10.0, 2.9, 1.35, 10.0; cx, cy, L, D_ = (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0; h = S_(4.6, 6.4)
 solid(b, x0, x1, y0, y1, [(.0, 11.3, 'ashlar'), (.3, 11.5, 'cable'), (.3, 11.8, 'ashlar'), (.2, 11.85, S_('inlay', 'stars')), (.2, 12.7, 'ashlar'), (.35, 12.8, 'cope'), (.35, 13.1, 'ashlar'), (-.4, 13.15, None)]); box(b, x0 + .1, x1 - .1, y0 + .1, y1 - .1, 11.4, 13.12, 'ark_ashlar', bottom=True)

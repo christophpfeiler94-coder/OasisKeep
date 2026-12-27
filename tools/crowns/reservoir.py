@@ -5,8 +5,8 @@ for x in (-8.33, 8.33):
         windcatcher(b, T(x, y, 0), 3.5, S_(20.5, 25.0), 0, 3, cap=TIER == 3)
         if TIER == 2: cupola(b, x, y, 21.9, 1.0, 10, 2, 'ark_ashlar', neck=[(1.3, 21.4, 'ashlar'), (1.3, 21.75, 'ashlar'), (1.0, 21.9, None)])
 for k in range(4):                                                          # the rim between them: a gallery of small arches on the old wall
-    N = rotz(90 * k) @ T(0, -9.95, 0); arcade_(b, N, 12.7, S_(9.2, 9.4), S_(5, 5), .75, fill=S_('ark_ashlar', 'ark_window'), crest=False)
-pishtaq(T(0, -10.35, 0), 5.6, S_(12.0, 12.6), d=1.2, a=1.7, fill='gate', deep=.7, posts=False, crest=TIER == 3)
+    N = rotz(90 * k) @ T(0, -10.35, 0); arcade_(b, N, 13.3, S_(9.2, 9.4), S_(5, 5), .75, fill=S_('ark_ashlar', 'ark_window'), crest=False)
+pishtaq(T(0, -10.95, 0), 5.6, S_(12.0, 12.6), d=1.6, a=1.7, fill='gate', deep=.45, posts=False, crest=TIER == 3, look='plain')
 if TIER == 3:
     r = 3.5; F_, w = facets(r, 8)
     for i in range(8): marble_column(b, rotz(45 * i + 22.5) @ T(0, -r, 0), 4.6, 12.2, .24, 8)

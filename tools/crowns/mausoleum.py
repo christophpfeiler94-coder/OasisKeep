@@ -1,7 +1,7 @@
 # The Mausoleum: from the cube of the Samanids to the dome of Oljaitu at Soltaniyeh: a lit gallery round the roof, a screen at every door, and in the end a
 # glazed dome ringed by eight minarets.
 strike(-19, 19, -19, 19, 26.8, 45)
-for k in range(4): pishtaq(rotz(90 * k) @ T(0, -20.1, 1.6), 15, S_(25.0, 27.6), d=1.7, a=5.9, spring=S_(10.6, 11.6), posts=TIER == 3, crest=False)
+for k in range(4): pishtaq(rotz(90 * k) @ T(0, -20.1, 1.6), 15, S_(25.0, 27.6), d=1.7, a=5.9, spring=S_(10.6, 11.6), posts=TIER == 3, crest=False, look='ashlar')
 crowned_wall(-18.2, 18.2, -18.2, 18.2, 25.2, 27.4, S_('inlay', 'stars'), False)
 if TIER == 2:
     t = drum(0, 0, 27.4, 14.2, 6.6, 16, 'inlay'); cupola(b, 0, 0, t + .6, 13.2, 24, 4, 'ark_ashlar', .9, neck=[(14.2, t, 'ashlar'), (13.2, t + .6, None)])

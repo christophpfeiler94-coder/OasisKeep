@@ -12,11 +12,11 @@ if TIER == 2:
     for k, r_, c in ((0, 0, 1.0), (6, .56, .86), (12, .86, .46)):                                                 # caps of thick glass in the low dome
         for i in range(k): a = TAU * (i + .5 * (k == 12)) / k; q = V((X + R * .94 * r_ * math.cos(a), Y + R * .94 * r_ * math.sin(a), z + 1.4 + R * .94 * 1.2 * .72 * math.sqrt(1 - r_ * r_) - .12)); lathe(b, [(.46, q.z), (.46, q.z + .3), (.34, q.z + .32)], 'limestone', 8, T(q.x, q.y, 0)); lathe(b, [(.34, q.z + .3), (.24, q.z + .52), (0, q.z + .6)], 'ark_lamp', 8, T(q.x, q.y, 0))
     t = cupola(b, X, Y, z + 1.4, R * .94, 16, 2, 'ark_ashlar', .72, neck=[(R * 1.06, z, 'ashlar'), (R * 1.06, z + .5, 'cable'), (R * 1.04, z + .7, 'inlay'), (R * 1.02, z + 1.2, 'ashlar'), (R * .94, z + 1.4, None)])
-else: greatdome(b, X, Y, z, R * .98, 3.4, 24, windows=12)
+else: greatdome(b, X, Y, z, R * .98, 1.5, 24, 'dome_plain', 12)
 for x in (-8.6, 3.6):
     for y in (-2.6, 6.4): (cupola(b, x, y, z + .9, .75, 8, 2, 'ark_ashlar', neck=[(.95, z, 'ashlar'), (.95, z + .7, 'ashlar'), (.75, z + .9, None)]) if TIER == 2 else lantern_(b, x, y, z + .4, .8, 1.7, 6, 8, mat='gold'))
 # the chimney
-M = T(5.75, 4.85, 0); H = S_(19.5, 23.0); strike(4, 7.6, 3, 6.8, 13.4, 17); p = [(2.0, 11.4, 'ashlar'), (1.75, 12.2, 'bond')]
+M = T(5.75, 4.85, 0); H = S_(19.5, 26.5); strike(4, 7.6, 3, 6.8, 13.4, 17); p = [(2.0, 11.4, 'ashlar'), (1.75, 12.2, 'bond')]
 n = S_(3, 4); k = (H - 13.0 - 2) / n
 for i in range(n): c = 13.0 + k * i; p += [(1.5, c - .3, 'cable'), (1.55, c, S_('inlay', 'stars')), (1.55, c + .8, 'ashlar'), (1.62, c + .85, 'ashlar'), (1.62, c + 1.05, 'bond')]
 turnp(b, M, p + [(1.4, H - 2, 'ashlar'), (2.0, H - 1.2, 'cable'), (2.0, H - .9, 'inlay'), (2.0, H - .2, 'cope'), (2.15, H - .1, 'ashlar'), (2.15, H + .15, 'ashlar'), (.85, H + .25, 'dark'), (.85, H - 1.2, 'dark'), (0, H - 1.2, None)], 0, 360, 16)

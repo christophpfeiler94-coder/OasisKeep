@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { CROWNED } from './dimensions.js';
 import { precincts } from './precincts.js';
 import { basinParts } from './render-basin.js';
 import { loadWorkshop } from './workshop.js';
@@ -10,7 +11,7 @@ import { scanPreview,scanDetail } from './scan-library.js';
 // downloads are required to load a skirmish.
 export async function buildPrecinct(type,props,clock){
   const set=await loadWorkshop(type),plan=precincts[type],parts=[];
-  const flags={decorated:plan.decorated!==false,scans:true};
+  const flags={decorated:plan.decorated!==false,scans:true,crowned:CROWNED.has(type)};
   scanPreview();scanDetail();
   const item=workshopItem(type,set,flags);
   const {geo,mid,lo}=item;

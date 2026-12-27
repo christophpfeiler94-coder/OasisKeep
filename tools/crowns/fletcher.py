@@ -18,13 +18,13 @@ def oriel(mb, M, w, z, h, d=1.3, cap=True):
     box(mb, -w / 2, w / 2, 0, d, -.12, 0, 'cedar', N, bottom=True)
     for s in (-1, 1): beam(mb, M @ V((s * (w / 2 - .25), 0.05, z - 1.5)), M @ V((s * (w / 2 - .25), -d + .15, z - .1)), .26, 'cedar')
     if cap: P = [(-w / 2 - .4, -.4, h), (w / 2 + .4, -.4, h), (w / 2 + .1, d, h + 1.1), (-w / 2 - .1, d, h + 1.1)]; mb.face_o([N @ V(p) for p in P], S_('roofglaze', 'roofglaze'), dirv(N, (0, -.7, 1))); mb.face_o([N @ V((x, y, z_ - .08)) for x, y, z_ in P], 'cedar', dirv(N, (0, .7, -1))); [mb.face_o([N @ V(p) for p in ((s * (w / 2 + .4), -.4, h), (s * (w / 2 + .1), d, h), (s * (w / 2 + .1), d, h + 1.1))], 'cedar', dirv(N, (s, 0, 0))) for s in (-1, 1)]
-x0, x1, y0, y1 = -9.75, -1.35, 4.15, 10.0; z0, z1 = 14.2, S_(21.0, 27.5); cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-g_ = [(.12, z0, 'ashlar'), (.12, z0 + .4, 'cable'), (.12, z0 + .7, 'ashlar'), (0, z0 + .8, 'bond')] + S_([], [(0, 20.4, 'ashlar'), (.12, 20.5, 'cable'), (.12, 20.8, 'ashlar'), (.05, 20.9, 'stars'), (.05, 22.2, 'ashlar'), (.14, 22.3, 'plain'), (.14, 22.6, 'ashlar'), (0, 22.7, 'bond')]) + [(0, z1 - 1.8, 'ashlar'), (.12, z1 - 1.7, S_('inlay', 'stars')), (.12, z1 - .6, 'ashlar'), (.3, z1 - .5, 'cope'), (.3, z1, 'ashlar'), (-.3, z1 + .02, None)]
+x0, x1, y0, y1 = -9.75, -1.35, 4.15, 10.0; z0, z1 = 14.2, S_(21.0, 25.6); cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+g_ = [(.12, z0, 'ashlar'), (.12, z0 + .4, 'cable'), (.12, z0 + .7, 'ashlar'), (0, z0 + .8, 'bond')] + S_([], [(0, 20.2, 'ashlar'), (.12, 20.3, 'cable'), (.12, 20.6, 'ashlar'), (0, 20.7, 'bond')]) + [(0, z1 - 1.8, 'ashlar'), (.12, z1 - 1.7, S_('inlay', 'stars')), (.12, z1 - .6, 'ashlar'), (.3, z1 - .5, 'cope'), (.3, z1, 'ashlar'), (-.3, z1 + .02, None)]
 solid(b, x0, x1, y0, y1, g_); b.face_o([V(p) for p in ((x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1))], 'ark_ashlar', (0, 0, 1)); b.face_o([V(p) for p in ((x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0))], 'ark_ashlar', (0, 0, -1))
 F, Rt, L_, Bk = T(cx, y0, 0), T(x1, cy, 0) @ rotz(90), T(x0, cy, 0) @ rotz(-90), T(cx, y1, 0) @ rotz(180)
 oriel(b, F @ T(.9, 0, 0), 4.4, 15.9, 3.4, 1.4); bay(b, F @ T(-2.9, -.14, 15.6), 1.7, 3.6, .5, 2.0, 0, .1, front='ark_ashlar', fill='ark_window', vw=.16, n=5, sillstone=False); oriel(b, Rt, 3.0, 15.9, 3.2, 1.2)
 for N in (L_, Bk): [bay(b, N @ T(x, -.14, 15.6), 1.7, 3.6, .5, 2.0, 0, .1, front='ark_ashlar', fill='ark_window', vw=.16, n=5, sillstone=False) for x in (-1.6, 1.6)]
-if TIER == 3: oriel(b, F, 5.6, 23.2, 2.9, 1.5, True); oriel(b, Rt, 3.4, 23.2, 2.9, 1.3, True); oriel(b, L_, 3.4, 23.2, 2.9, .55, True)
+if TIER == 3: oriel(b, F, 5.6, 21.3, 2.6, 1.5, True); oriel(b, Rt, 3.4, 21.3, 2.6, 1.3, True); oriel(b, L_, 3.4, 21.3, 2.6, .55, True)
 # the talar on the roof
 h = S_(5.4, 6.6); talar(b, x0 - .3, x1 + .5, y0 - .5, y1 + .35, z1, z1 + h, 4, 2, .2); z = z1 + h
 for k, (N, L) in enumerate(((F, x1 - x0), (Rt, y1 - y0), (Bk, x1 - x0), (L_, y1 - y0))): box(b, -L / 2 + .1, L / 2 - .1, .3, .42, z1 + .1, z1 + 1.2, 'ark_jali', N); box(b, -L / 2, L / 2, .2, .5, z1 + 1.2, z1 + 1.4, 'cedar', N, bottom=True)

@@ -11,13 +11,26 @@ S_ = lambda *k: k[TIER - 2]                                                # S_(
 
 under = lambda h, a, spring, top=.45: min(spring, h - top - a * 1.265)           # the arch of half width a must close below h
 # ---- pieces the crowns share. M places a piece: it faces -y and stands on z = 0 of M unless a height is given
-def pishtaq(M, w, h, z=0.0, d=1.1, a=None, spring=None, deep=.8, fill=None, crest=True, posts=True, name='Pishtaq', foot=.35):
-    """A tall portal screen: strapwork (star mosaic) in a double frame round a pointed arch. fill: what closes the arch at its back; None leaves it
-    open right through. Its front is y = 0, it is d thick. posts: slim engaged columns at its edges, with small cupolas on the third level."""
-    mb = part(name + str(len(parts))) if False else parts.get(name) or part(name); N = M @ T(0, 0, z); a = a or w * .29; spring = under(h, a, spring or h * .52, .9); f = max(.28, w * .075); deep = d if fill is None else deep
-    arch_panel(mb, w, h, a, spring, deep, N, front='field', reveal='ark_ashlar', back='ark_bond', sides='ark_bond', n=8, back_face=True, top=True) if fill is None else bay(mb, N, w, h, a, spring, 0, deep, front='field', fill=fill, reveal='ark_ashlar', vw=0, n=8, sillstone=False, back=True)
+LOOKS = dict(star=('field', 'stars', 'inlay'), ashlar=('ark_bond', 'inlay', None), carved=(S_('ark_bond', 'ark_islimi'), S_('inlay', 'stars'), None), plain=('ark_bond', None, None))
+def pishtaq(M, w, h, z=0.0, d=1.1, a=None, spring=None, deep=.8, fill=None, crest=True, posts=True, name='Pishtaq', foot=.35, look='star', back=True):
+    """A tall portal screen round a pointed arch. fill: what closes the arch at its back; None leaves it open right through. Its front is y = 0, it is
+    d thick. look: strapwork in a double frame (star), coursed stone with two roundels (ashlar), carved arabesque (carved) or bare stone with a
+    moulded frame (plain). posts: slim engaged columns at its edges, with small cupolas on the third level. back: the far side is dressed too."""
+    mb = parts.get(name) or part(name); N = M @ T(0, 0, z); a = a or w * .29; spring = under(h, a, spring or h * .52, .9); f = max(.28, w * .075); deep = d if fill is None else deep; front, outer, inner = LOOKS[look]
+    arch_panel(mb, w, h, a, spring, deep, N, front=front, reveal='ark_ashlar', back='ark_bond', sides='ark_bond', n=8, back_face=True, top=True) if fill is None else bay(mb, N, w, h, a, spring, 0, deep, front=front, fill=fill, reveal='ark_ashlar', vw=0, n=8, sillstone=False, back=True)
     if fill is not None: box(mb, -w / 2, w / 2, deep, d + .01, 0, h, 'ark_bond', N)
-    framed(mb, N, -w / 2, w / 2, foot, h, f, 'stars', -.05); framed(mb, N, -w / 2 + f * 1.35, w / 2 - f * 1.35, foot, h - f * 1.35, f * .5, 'inlay', -.04); voussoirs(mb, N, a, spring, f * .8, .16, 'ark_ashlar', 8, legs=spring - foot)
+    if outer: framed(mb, N, -w / 2, w / 2, foot, h, f, outer, -.05)
+    else:                                                                   # a plain raised border
+        for x0, x1, z0, z1 in ((-w / 2, -w / 2 + f, 0, h - f), (w / 2 - f, w / 2, 0, h - f), (-w / 2, w / 2, h - f, h)): box(mb, x0, x1, -.16, .02, z0, z1, 'limestone', N, bottom=True)
+    if inner: framed(mb, N, -w / 2 + f * 1.35, w / 2 - f * 1.35, foot, h - f * 1.35, f * .5, inner, -.04)
+    voussoirs(mb, N, a, spring, f * .8, .16, 'ark_ashlar', 8, legs=spring - foot)
+    if look in ('ashlar', 'carved'):                                        # a roundel in either spandrel
+        edge = w / 2 - f * 1.25; q = min((edge - a * .62) * .42, (h - f * 1.25 - spring) * .3, w * .095)
+        if q > .35:
+            for s in (-1, 1): disc = [(q * math.cos(TAU * i / 12), q * math.sin(TAU * i / 12)) for i in range(12)]; K = N @ T(s * (edge - q * 1.12), 0, h - f * 1.25 - q * 1.12); mb.face_o([K @ V((x, -.12, c)) for x, c in disc], 'ark_medal', dirv(N, (0, -1, 0)), [(.5 + x / 2 / q, .5 + c / 2 / q) for x, c in disc]); [mb.face_o([K @ V(p) for p in ((x0, -.12, c0), (x1, -.12, c1), (x1 * 1.12, 0, c1 * 1.12), (x0 * 1.12, 0, c0 * 1.12))], 'limestone', dirv(N, (x0 + x1, -q, c0 + c1))) for (x0, c0), (x1, c1) in zip(disc, disc[1:] + disc[:1])]
+    if back:                                                                # the far side: the same belt, an arch, a buttress at either edge
+        B = N @ T(0, d, 0) @ rotz(180); e = max(.4, w * .09); strip(mb, B, -w / 2, w / 2, h - f * 1.1, h - f * .1, 'inlay', -.05); voussoirs(mb, B, a, spring, f * .8, .16, 'ark_ashlar', 6, legs=spring - foot)
+        for s in (-1, 1): x0, x1 = sorted((s * w / 2, s * (w / 2 - e))); o = min(1.1, e); t = h * .66; box(mb, x0, x1, -o, .02, 0, t, 'ark_bond', B, top='limestone'); mb.face_o([B @ V(p) for p in ((x0, -o, t), (x1, -o, t), (x1, 0, t + o * 1.6), (x0, 0, t + o * 1.6))], 'limestone', dirv(B, (0, -1.6, 1))); [mb.face_o([B @ V(p) for p in ((x, -o, t), (x, 0, t), (x, 0, t + o * 1.6))], 'ark_ashlar', dirv(B, (c, 0, 0))) for x, c in ((x0, -1), (x1, 1))]
     run(mb, N @ T(0, 0, 0), -w / 2, w / 2, [(0, h - .02, 'ashlar'), (.18, h + .12, 'cable'), (.18, h + .38, 'ashlar'), (.06, h + .5, 'ashlar'), (-d - .06, h + .5, 'ashlar'), (-d - .18, h + .38, 'ashlar'), (-d - .18, h + .12, 'ashlar'), (-d, h - .02, None)])
     for s in (-1, 1): mb.face_o([N @ V(p) for p in ((s * w / 2, -.18, h + .12), (s * w / 2, -.18, h + .38), (s * w / 2, -.06, h + .5), (s * w / 2, d + .06, h + .5), (s * w / 2, d + .18, h + .38), (s * w / 2, d + .18, h + .12))], 'ark_ashlar', dirv(N, (s, 0, 0)))
     if crest: merlons(mb, N, w, h + .48, max(.8, w * .11), max(.95, w * .13), min(.45, d * .5))
@@ -44,11 +57,11 @@ def windcatcher(mb, M, w=2.4, h=6.0, z=0.0, vents=3, d=None, cap=True):
             arch_panel(mb, s, h - q - .25, s * .30, (h - q) * .62, .3, F @ T(-L / 2 + s * (i + .5), 0, q + .25), front='ark_ashlar', reveal='ark_ashlar', back='ark_ashlar', n=3, top=False)
     solid(mb, -w / 2, w / 2, -d / 2, d / 2, [(0, h - .05, 'ashlar'), (.1, h + .05, 'inlay'), (.1, h + .5, 'ashlar'), (.34, h + .72, 'cope'), (.34, h + 1.0, 'ashlar'), (-.2, h + 1.06, None)], M=N); mb.face_o([N @ V(p) for p in ((-w / 2, -d / 2, h + 1.05), (w / 2, -d / 2, h + 1.05), (w / 2, d / 2, h + 1.05), (-w / 2, d / 2, h + 1.05))], 'ark_ashlar', (0, 0, 1))
     if cap: p = N @ V((0, 0, h + 1.05)); cupola(mb, p.x, p.y, p.z + .7, min(w, d) * .36, 16 if TIER == 3 else 12, 2, neck=[(min(w, d) * .42, p.z, 'ashlar'), (min(w, d) * .42, p.z + .2, 'inlay'), (min(w, d) * .42, p.z + .6, 'ashlar'), (min(w, d) * .36, p.z + .7, None)])
-def greatdome(mb, x, y, z, r, neck=1.6, ribs=24, mat='ark_dome', windows=8):
+def greatdome(mb, x, y, z, r, neck=1.6, ribs=24, mat='ark_dome', windows=8, h=1.12):
     """A drum of arched, glowing windows between belts of tile under a big ribbed dome. mat: 'gold' gilds it. Returns the height of its crown."""
     M = T(x, y, 0); turnp(mb, M, [(r * 1.12, z, 'ashlar'), (r * 1.12, z + .3, 'cable'), (r * 1.12, z + .55, 'ashlar'), (r * 1.0, z + .65, 'bond'), (r * 1.0, z + .65 + neck, 'ashlar'), (r * 1.08, z + .75 + neck, 'cable'), (r * 1.08, z + 1.0 + neck, 'stars'), (r * 1.08, z + 1.55 + neck, 'ashlar'), (r * 1.14, z + 1.62 + neck, 'ashlar'), (r * 1.14, z + 1.85 + neck, 'ashlar'), (r * .9, z + 1.95 + neck, None)], 0, 360, max(28, windows * 4))
     for i in range(windows): N = M @ rotz(360 * i / windows) @ T(0, -r * 1.0 - .03, z + .72); a = min(r * .16, neck * .3); pts = [(a, 0)] + arch_pts(a, neck * .5, 4) + [(-a, 0)]; mb.face_o([N @ V((x_, 0, z_)) for x_, z_ in pts], 'ark_window', dirv(N, (0, -1, 0)), pts); voussoirs(mb, N, a, neck * .5, .12, .1, 'ark_ashlar', 4, legs=neck * .5)
-    return cupola(mb, x, y, z + 1.9 + neck, r * .97, ribs, 3, mat)
+    return cupola(mb, x, y, z + 1.9 + neck, r * .97, ribs, 3, mat, h)
 def chortoq(mb, x, y, z, w, h, dome_=True, seg=16, open_=.3):
     """The four-arched pavilion of the Bukhara trading domes: open on every side, coped, domed."""
     M = T(x, y, z); t = min(.5, w * .12); sp = under(h, w * open_, h * .48)
@@ -79,8 +92,14 @@ eased = lambda p, e=.09: p; merlon.__defaults__ = merlon.__defaults__[:-1] + (6,
 def voussoirs(mb, M, a, spring, w=.32, d=.14, mat='ark_ashlar', n=6, k=1.3, legs=0.0): archivolt(mb, M, a, spring, [(0, 0, mat), (0, d, mat), (w, d, mat), (w, 0, None)], n, k, legs)
 def turnp(mb, M, prof, a0=0.0, a1=360.0, seg=24, ease=.09, whole=False): r = max(p[0] for p in prof); turnp0(mb, M, prof, a0, a1, max(4, min(seg, 8 if r < .7 else 12 if r < 1.7 else 18 if r < 3 else 28)), ease, whole)
 def spire(mb, z, M=I, s=1.0): lathe(mb, [(.3 * s, z - .1 * s), (.14 * s, z + .3 * s), (.42 * s, z + .75 * s), (.14 * s, z + 1.2 * s), (.27 * s, z + 1.5 * s), (0, z + 2.9 * s)], 'brass', 6, M)
+SHEETS = ('dome_plain', 'dome_rose', 'dome_star')                          # the town's painted glazes: four ribs to a sheet, where the keep's has eight
 def cupola(mb, x, y, z, r, ribs=16, seg=4, mat='ark_dome', h=1.12, spire_=None, M=I, neck=None):
-    if r > 1.7: return cupola0(mb, x, y, z, r, ribs, 2, mat, h, spire_, M, neck)
+    if mat in SHEETS:
+        n0 = len(mb.m); top = cupola(mb, x, y, z, r, ribs if r > 1.7 else 8, seg, 'ark_dome', h, spire_, M, neck)
+        for i in range(n0, len(mb.m)):
+            if mb.m[i] == 'ark_dome': mb.m[i] = mat; mb.uv[i] = [(u * 2, v) for u, v in mb.uv[i]]
+        return top
+    if r > 1.7: return cupola0(mb, x, y, z, r, ribs, 2, 'ark_bond' if mat == 'ark_ashlar' and r > 2 else mat, h, spire_, M, neck)      # a broad stone dome shows its courses
     if neck: turnp(mb, M @ T(x, y, 0), neck, 0, 360, 12)
     p = [(1.0, 0), (1.06, .2), (1.02, .5), (.83, .8), (.5, 1.04), (.18, 1.17), (0, 1.2)]; n = 10 if r < .9 else 12; L = cumlen(p); N = M @ T(x, y, 0); P = lambda i, j: N @ V((p[i][0] * r * math.cos(TAU * j / n), p[i][0] * r * math.sin(TAU * j / n), z + p[i][1] * r * h))
     for j in range(n):
@@ -103,13 +122,15 @@ def vault(mb, M, a, L, z=0.0, n=4, mat="ark_ashlar", k=1.0, gable="ark_window", 
 def rim(h, gap=5.0, r=19.7, d=.55, crest=False):
     """The garden wall on the edge of the plot, open in the middle of every side."""
     for k in range(4):
-        for s in (-1, 1): L = r - 1.2 - gap / 2; N = rotz(90 * k) @ T(s * (gap / 2 + L / 2), -r, 0); run(b, N, -L / 2, L / 2, [(.14, 0, "ashlar"), (.14, .4, "ashlar"), (0, .5, "bond"), (0, h - .6, "inlay"), (0, h - .15, "cope"), (.13, h, "ashlar"), (.13, h + .22, "ashlar"), (-d - .13, h + .22, "ashlar"), (-d - .13, h, "ashlar"), (-d, h - .1, "bond"), (-d, 0, None)]); [b.face_o([N @ V((s_ * L / 2, y, z_)) for y, z_ in ((0, 0), (d, 0), (d, h + .2), (0, h + .2))], "ark_ashlar", dirv(N, (s_, 0, 0))) for s_ in (-1, 1)]; merlons(b, N, L, h + .2, .9, 2.4, d) if crest else None
+        for s in (-1, 1):
+            L = r - 1.2 - gap / 2; N = rotz(90 * k) @ T(s * (gap / 2 + L / 2), -r, 0); run(b, N, -L / 2, L / 2, [(.14, 0, "ashlar"), (.14, .4, "ashlar"), (0, .5, "bond"), (0, h - .6, "inlay"), (0, h - .15, "cope"), (.13, h, "ashlar"), (.13, h + .22, "ashlar"), (-d - .13, h + .22, "ashlar"), (-d - .13, h, "ashlar"), (-d, h - .1, "bond"), (-d, 0, None)]); [b.face_o([N @ V((s_ * L / 2, y, z_)) for y, z_ in ((0, 0), (d, 0), (d, h + .2), (0, h + .2))], "ark_ashlar", dirv(N, (s_, 0, 0))) for s_ in (-1, 1)]; merlons(b, N, L, h + .2, .9, 2.4, d) if crest else None
+            if k: x = -s * (L / 2 - .2); turnp(b, N @ T(x, d / 2, 0), [(.75, 0, 'ashlar'), (.62, .6, 'bond'), (.55, h + .4, 'inlay'), (.55, h + .9, 'cope'), (.75, h + 1.0, 'ashlar'), (.75, h + 1.3, 'ashlar'), (0, h + 2.3, None)], 0, 360, 8)      # posts at the gaps
 def cone(x, y, z, r, h, n, mat):
     """A pointed roof of flat gores with a ridge on every joint."""
     M = T(x, y, z)
     for j in range(n):
         for i in range(4):
-            t0, t1 = i / 4, (i + 1) / 4; g = lambda t: r * (1 - t) ** .94 + .06; p = [M @ V((g(t) * math.cos(TAU * a / n), g(t) * math.sin(TAU * a / n), h * t)) for a, t in ((j, t0), (j + 1, t0), (j + 1, t1), (j, t1))]; b.face(p, mat, [((j + c) / 8, t) for c, t in ((0, t0), (1, t0), (1, t1), (0, t1))] if mat == 'ark_dome' else None)
+            t0, t1 = i / 4, (i + 1) / 4; g = lambda t: r * (1 - t) ** .94 + .06; p = [M @ V((g(t) * math.cos(TAU * a / n), g(t) * math.sin(TAU * a / n), h * t)) for a, t in ((j, t0), (j + 1, t0), (j + 1, t1), (j, t1))]; b.face(p, mat, [((j + c) / (4 if mat in SHEETS else 8), t) for c, t in ((0, t0), (1, t0), (1, t1), (0, t1))] if mat == 'ark_dome' or mat in SHEETS else None)
     spire(b, z + h - .2, T(x, y, 0), max(.5, r * .2)); return z + h
 
 def lid(x0, x1, y0, y1, z, mat='ark_ashlar', up=1): b.face_o([V(p) for p in ((x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z))], mat, (0, 0, up))

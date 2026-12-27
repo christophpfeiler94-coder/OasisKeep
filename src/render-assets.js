@@ -23,6 +23,7 @@ import { rigRider } from './rider-rig.js';
 import { bodyMotion, fitWalk, GAITS, groundTravel, hoofPath, solveLeg, strideFor, UNIT_SCALE } from './gait.js';
 import { bridgeKeys } from './inbetween.js';
 import { UNITS } from './defs.js';
+import { faced } from './crown-stone.js';
 import { STONEWORK, CROWNED, crownModel, crownNext, keepModel } from './dimensions.js';
 import { LANDMARKS } from './civilizations.js';
 import { stoneLayers } from './landmarks.js';
@@ -37,7 +38,7 @@ import { basinParts } from './render-basin.js';
 import { setScanTranscoder, scanPreview, scanDetail } from './scan-library.js';
 import { loadGuide, landmarkScans, civicScans } from './scan-buildings.js';
 import { loadArms, loadStores, loadMarble } from './arms.js';
-import { buildingColor, dressBuilding, masonryMaterial, landmarkMaterial } from './building-detail.js';
+import { buildingColor, masonryOf, dressBuilding, masonryMaterial, landmarkMaterial } from './building-detail.js';
 import { windForce } from './light-field.js';
 import { CLOTH, swayRegions } from './cloth-regions.js';
 // Loads the Tripo-generated GLB models and prepares them for the renderer.
@@ -464,7 +465,7 @@ function refreshNodes(mat) {
   const f = mat.userData, map = mat.map;
   if (f.team || f.weapon || f.building) {
     mat.colorNode = Fn(() => {
-      const tx = map ? texture(map) : vec4(1.0), rgb = (f.building ? buildingColor(map,f) : tx.rgb).toVar();
+      const tx = map ? texture(map) : vec4(1.0), rgb = (f.building ? CROWNED.has(f.building) ? faced(buildingColor(map,f), masonryOf(map,f)) : buildingColor(map,f) : tx.rgb).toVar();
       if (f.team && !f.guide && !f.scans) { // rival colours (scanned buildings turn theirs themselves, src/scan-buildings.js): blue faction cloth turns red, tested on the texel in sRGB (0..255) as the old canvas pass did
         const s = pow(clamp(rgb, 0.0, 1.0), vec3(1.0 / 2.2)).mul(255.0);
         const blue = s.b.greaterThan(s.r.add(18.0)).and(s.b.greaterThan(s.g.add(8.0)));

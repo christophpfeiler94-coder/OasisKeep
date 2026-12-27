@@ -15,12 +15,11 @@ for i in range(44):
     a = -90 + 360 * (i + .5) / 44
     if min(abs((a - t + 180) % 360 - 180) for t in AT) > 9: merlon(b, R(a) @ T(0, -13.15, 17.6), 1.3, 1.9, .6, i % 2 == 0); i % 2 and corbel(b, R(a) @ T(0, -12.62, 0), 15.98, .55, 1.0, .5)
 for i, a in enumerate(AT):
-    front = i in (0, 6); p = R(a) @ V((0, -12.0, 0)); r = 2.15; top = S_(20.2, 21.4) + front * S_(4.4, 6.0)
+    front = i in (2, 4); p = R(a) @ V((0, -12.0, 0)); r = 2.15; top = S_(20.2, 21.4) + front * S_(4.4, 6.0)
     tower_(b, p.x, p.y, r, 0, top, S_([(12.4, 'inlay', 1.2)], [(8.4, 'inlay', 1.0), (12.6, 'stars', 1.7)]) + ([(17.4, 'inlay', 1.2)] if front else []), 16, .7, 2.4)
-    if TIER == 2 and not front: q = r + .3; M = T(p.x, p.y, 0); turnp(b, M, [(r, top - .02, 'ashlar'), (q, top + .4, 'inlay'), (q, top + 1.2, 'ashlar'), (q + .1, top + 1.25, 'ashlar'), (q - .5, top + 1.3, 'ashlar'), (q - .5, top + .8, 'bond'), (0, top + .8, None)], 0, 360, 16); [merlon(b, M @ rotz(a + 60 * k) @ T(0, -q, top + 1.25), 1.5, 1.5, .4) for k in range(6)]
-    elif front: lantern_(b, p.x, p.y, top + .4, r - .1, S_(3.0, 4.2), 8, S_(12, 20), mat=S_('ark_ashlar', 'gold'))
-    else: cupola(b, p.x, p.y, top + 1.5, r - .1, 16, 3, 'ark_dome', neck=[(r, top - .1, 'ashlar'), (r + .3, top + .1, 'cable'), (r + .3, top + .4, 'ashlar'), (r, top + .5, 'stars'), (r, top + 1.3, 'ashlar'), (r + .15, top + 1.35, 'ashlar'), (r - .1, top + 1.5, None)])
+    if not front: q = r + .3; M = T(p.x, p.y, 0); turnp(b, M, [(r, top - .02, 'ashlar'), (q, top + .4, 'inlay'), (q, top + 1.2, 'ashlar'), (q + .1, top + 1.25, 'ashlar'), (q - .5, top + 1.3, 'ashlar'), (q - .5, top + .8, 'bond'), (0, top + .8, None)], 0, 360, 16); [merlon(b, M @ rotz(a + 60 * k) @ T(0, -q, top + 1.25), 1.5, 1.5, .4) for k in range(6)]; TIER == 3 and cone(p.x, p.y, top + .8, q - .6, 3.6, 10, 'ark_dome')
+    else: lantern_(b, p.x, p.y, top + .4, r - .1, S_(3.0, 4.2), 8, S_(12, 20), mat=S_('ark_ashlar', 'gold'))
     if TIER == 3 and not front: bay(b, R(a) @ T(0, -14.4, 4.4), 1.9, 3.4, .62, 1.7, 0, .2, front='ark_ashlar', fill='ark_window', n=5, vw=.16, sillstone=False); box(b, -.95, .95, .2, 1, 0, 3.4, 'limestone', R(a) @ T(0, -14.4, 4.4))
 for i, (t, u) in enumerate(zip(AT, AT[1:])):                                   # between them: a lattice window under a pointed arch
     N = R((t + u) / 2) @ T(0, -13.62, 5.0); bay(b, N, 4.2, 5.9, 1.15, 2.7, 0, .3, front=S_('ark_ashlar', 'ark_islimi'), fill='ark_window', n=6, vw=.24, legs=2.7, sillstone=False); box(b, -2.1, 2.1, .3, 1.4, -.05, 5.95, 'limestone', N); [box(b, s - .03, s + .03, 0, .4, 0, 5.9, 'limestone', N) for s in (-2.1, 2.1)]; framed(b, N, -2.1, 2.1, 0, 5.9, .4, S_('inlay', 'stars'), -.05)
-pishtaq(T(-.7, -15.2, 0), 9.6, S_(15.4, 17.6), d=4.2, a=3.2, spring=S_(5.4, 6.0), posts=False)
+pishtaq(T(-.7, -15.2, 0), 9.6, S_(15.4, 17.6), d=4.2, a=3.2, spring=S_(5.4, 6.0), posts=False, look='ashlar')

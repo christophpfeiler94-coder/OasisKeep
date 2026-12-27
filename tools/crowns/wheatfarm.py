@@ -13,7 +13,7 @@ def silo(x, y, r, h):
 x, y, r, H = -4.6, 4.2, S_(3.8, 4.1), S_(18.0, 24.0); rows = [(z0, m) for i in range(S_(1, 2)) for z0, m in ((S_(11.5, 9.6) + 7 * i, 'ark_islimi' if TIER == 3 else 'ark_ashlar'), (S_(12.6, 11.2) + 7 * i, 'ark_bond'))]
 t = fluted(x, y, .3, r, H - .3, 12, rows); turnp(b, T(x, y, 0), [(r * .9, t - .3, 'ashlar'), (r + .8, t + .7, 'cable'), (r + .8, t + .95, 'stars' if TIER == 3 else 'inlay'), (r + .8, t + 1.9, 'cope'), (r + 1.05, t + 2.1, 'ashlar'), (r + 1.05, t + 2.45, 'ashlar'), (r + .4, t + 2.5, None)], 0, 360, 28)
 cone(x, y, t + 2.4, r + .6, S_(7.0, 10.5), S_(16, 24), S_('ark_ashlar', 'ark_dome'))
-N = T(x, y - r - 1.45, .5); pishtaq(N, 4.6, S_(7.6, 9.6), d=1.6, a=1.25, spring=S_(3.2, 4.4), crest=False, fill='cedar')
+N = T(x, y - r - 1.45, .5); pishtaq(N, 4.6, S_(7.6, 9.6), d=1.6, a=1.25, spring=S_(3.2, 4.4), crest=False, fill='cedar', look='plain', posts=False)
 for a, c, q, k in S_(((4.0, 5.9, 2.35, 8.6),), ((3.3, 6.3, 2.2, 13.0), (7.4, 5.6, 1.9, 8.6))): silo(a, c, q, k)
 silo(7.6, 6.6, 1.7, 6.0) if TIER == 2 else None
 rim(1.6, 6.0)

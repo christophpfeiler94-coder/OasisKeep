@@ -15,6 +15,7 @@ for s in (-1, 1):                                                           # be
     # flying buttresses from the side towers up to the drum
     if TIER == 3:
         for yy in (6.5, 16.5):
-            P = [(s * (20.5 - 12 * u), yy, 27 + 9.0 * math.sin(u * math.pi / 2)) for u in (0, .25, .5, .75, 1)]
+            turnp(b, T(s * 20.5, yy, 0), [(1.5, .5, 'ashlar'), (1.5, 2.4, 'cable'), (1.25, 2.8, 'bond'), (1.05, 24.6, 'ashlar'), (1.4, 25.2, 'inlay'), (1.4, 26.2, 'cope'), (1.6, 26.6, 'ashlar'), (1.6, 27.2, 'ashlar'), (0, 29.4, None)], 0, 360, 10)      # each stands on a pier of its own
+            P = [(s * (20.5 - 14.4 * u), yy, 26.6 + 9.0 * math.sin(u * math.pi / 2)) for u in (0, .25, .5, .75, 1)]
             for p, q_ in zip(P, P[1:]): beam(b, p, q_, .8, 'limestone', 1.1)
-pishtaq(T(0, -16.8, 2.2), 13.2, S_(19, 24), d=1.6, a=4.0, spring=S_(8, 10), posts=TIER == 3, crest=TIER == 3)
+pishtaq(T(0, -16.8, 2.2), 13.2, S_(19, 24), d=1.6, a=4.0, spring=S_(8, 10), posts=TIER == 3, crest=TIER == 3, look='carved')

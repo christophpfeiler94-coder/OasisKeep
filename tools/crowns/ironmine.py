@@ -9,12 +9,12 @@ from mathutils import noise as noise_
 for n_, t_ in (('rock_bed', 9), ('ironstone', 6.4), ('marble_wild', 8)):
     if n_ not in MAT: TILE[n_] = t_; MAT[n_] = g['make_mat'](n_, dict(tex=n_, rough=.92))
 def crag(mb, x0, x1, y0, y1, z0, top, mat, seed=1, amp=1.0, bed=1.15, step=1.2, front=-99):
-    """Living rock round a box: beds that stand out and back, worn at the rim, a broken top. top(x): how high it stands there."""
+    """Living rock round a box: beds that stand out and back, worn at the rim, a broken top. top(x, y): how high it stands there."""
     way = []; c = V(((x0 + x1) / 2, (y0 + y1) / 2, 0))
     for (a, d), (e, f) in zip(((x0, y0), (x1, y0), (x1, y1), (x0, y1)), ((x1, y0), (x1, y1), (x0, y1), (x0, y0))): n = max(1, round(math.hypot(e - a, f - d) / step)); way += [(a + (e - a) * i / n, d + (f - d) * i / n) for i in range(n)]
-    N_ = len(way); K = int((max(top(x) for x, _ in way) - z0) / bed) + 1; q = lambda *p: noise_.noise(V(p) + V((seed * 7.3, 0, 0)))
+    N_ = len(way); K = int((max(top(*p) for p in way) - z0) / bed) + 1; q = lambda *p: noise_.noise(V(p) + V((seed * 7.3, 0, 0)))
     def at(i, k, up):                                                          # the foot (up = 0) or the lip (up = 1) of bed k
-        x, y = way[i % N_]; o = V((x, y, 0)) - c; o = V((max(-1, min(1, o.x / ((x1 - x0) / 2) * 1.6)) ** 3, max(-1, min(1, o.y / ((y1 - y0) / 2) * 1.02)) ** 3, 0)); s = amp * (.42 + .5 * q(k * 5.1, 0, .5) + .55 * q(x * .45, y * .45, k * 1.7) + 1.1 * q(x * .19, y * .19, k * .3)) - (.10 * up) - .02 * k; h = min(z0 + bed * (k + up), top(x) + .9 * q(x * .5, y * .5, 9)); r = V((x, y, h)) + o * max(.05, s); r.x, r.y = max(-10.45, min(10.45, r.x)), max(front, min(10.45, r.y)); return r
+        x, y = way[i % N_]; o = V((x, y, 0)) - c; o = V((max(-1, min(1, o.x / ((x1 - x0) / 2) * 1.6)) ** 3, max(-1, min(1, o.y / ((y1 - y0) / 2) * 1.02)) ** 3, 0)); s = amp * (.42 + .5 * q(k * 5.1, 0, .5) + .55 * q(x * .45, y * .45, k * 1.7) + 1.1 * q(x * .19, y * .19, k * .3)) - (.10 * up) - .02 * k; h = min(z0 + bed * (k + up), top(x, y) + .9 * q(x * .5, y * .5, 9)); r = V((x, y, h)) + o * max(.05, s); r.x, r.y = max(-10.45, min(10.45, r.x)), max(front, min(10.45, r.y)); return r
     for k in range(K):
         for i in range(N_): mb.face([at(i, k, 0), at(i + 1, k, 0), at(i + 1, k, 1), at(i, k, 1)], mat); k + 1 < K and mb.face([at(i, k, 1), at(i + 1, k, 1), at(i + 1, k + 1, 0), at(i, k + 1, 0)], mat)
     for i in range(N_): a, d = at(i, K - 1, 1), at(i + 1, K - 1, 1); m = lambda p: V((p.x, c.y + (p.y - c.y) * .15, p.z + .35)); mb.face([a, d, m(d), m(a)], mat); mb.face_o([m(a), m(d), V((d.x, c.y, d.z + .3)), V((a.x, c.y, a.z + .3))], mat, (0, 0, 1))
@@ -35,10 +35,10 @@ def gable(mb, M, w, z, h):
     """A doorway's pediment on two pilasters."""
     a = w * .32; box(mb, -a, a, -.12, .0, z, z + h, 'dark', M); [box(mb, *sorted((s * a, s * w / 2)), -.4, 0, z, z + h, 'limestone', M) for s in (-1, 1)]; box(mb, -w / 2 - .2, w / 2 + .2, -.55, 0, z + h, z + h + .55, 'limestone', M, bottom=True); slab(mb, [(-w / 2 - .25, 0), (w / 2 + .25, 0), (0, w * .36)], .5, M @ T(0, -.27, z + h + .5), 'limestone'); turnp(mb, M @ T(0, -.27, 0), [(.3, z + h + .5 + w * .34, 'ashlar'), (.42, z + h + 1.1 + w * .34, 'ashlar'), (0, z + h + 1.6 + w * .34, None)], 0, 360, 8)
 strike(-.3, 9.4, 1.4, 9.8, 7.5, 14); strike(2.6, 7.0, -.8, 9.8, 7.2, 14)
-F = T(4.75, 1.3, 0); h = S_(13.4, 17.6); crag(b, .2, 9.4, 2.6, 9.55, 0, lambda x: S_(9.5, 11.5) + .3 * x, 'ironstone', 5, .8, front=1.9)
-tomb(b, F, 8.4, 8.1, 4.4, h, 5, S_(0, 1), TIER == 3); gable(b, F @ T(0, -.02, 0), 2.8, S_(7.0, 7.4), S_(3.0, 4.0))
+F = T(4.75, 1.3, 0); h = S_(13.4, 17.6); crag(b, .2, 9.4, 2.6, 9.55, 0, lambda x, y: S_(9.5, 11.5) + .3 * x + 1.6 * noise_.noise(V((x * .5, y * .5, 3))), 'ironstone', 5, .8, front=1.9)
+tomb(b, F, 8.4, 7.4, 4.4, h, 5, S_(0, 1), TIER == 3); gable(b, F @ T(0, -.02, 0), 2.8, S_(7.0, 7.4), S_(3.0, 4.0))
 if TIER == 3:                                                               # a second front behind the winch, and lamps by the adit
-    G = T(-5.3, 7.7, 0); crag(b, -9.5, -.6, 8.6, 9.55, 0, lambda x: 11.5, 'ironstone', 8, .7, front=8.0); tomb(b, G, 7.4, 1.9, 7.0, 15.4, 4, 0, False); gable(b, G, 2.2, 8.4, 3.0)
+    G = T(-5.3, 7.7, 0); crag(b, -9.5, -.6, 8.6, 9.55, 0, lambda x, y: 11.5 + 2.2 * noise_.noise(V((x * .4, 1, 3))), 'ironstone', 8, .7, front=8.0); tomb(b, G, 7.4, 1.0, 7.0, 15.4, 4, 0, False); gable(b, G, 2.2, 8.4, 3.0)
     for s in (-1, 1): relief(b, F, *sorted((s * 1.8, s * 3.1)), 6.6, 10.6, 0, -.05)
-pishtaq(T(-1.95, -4.75, 0), 6.0, S_(8.8, 11.0), d=.9, a=1.95, spring=S_(3.6, 4.4), posts=False)      # the arch of the adit, wide enough for the cart
+pishtaq(T(-1.95, -4.75, 0), 6.0, S_(8.8, 11.0), d=.9, a=1.95, spring=S_(3.6, 4.4), posts=False, look='plain')      # the arch of the adit, wide enough for the cart
 for x in (-1.35, 1.35): hanging_lamp(b, -1.95 + x * 1.85, -4.95, S_(6.6, 7.8), .9, 1.1); box(b, -1.98 + x * 1.85, -1.92 + x * 1.85, -5.0, -4.6, S_(6.55, 7.75), S_(6.7, 7.9), 'iron', bottom=True)      # lamps on the face of the arch

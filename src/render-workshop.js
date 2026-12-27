@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { attribute, texture, uv, vec2, vec3, float, mix, normalMap, smoothstep, positionGeometry } from 'three/tsl';
 import { rainAmount, groundWetness, outside } from './building-detail.js';
+import { faced } from './crown-stone.js';
 import { fortress, fortNormal, masonryParts } from './fort-stone.js';
 import { lamplight,localLight,lanternPower } from './light-field.js';
 import { snowTint,roofSnow } from './render-snow.js';
@@ -73,9 +74,9 @@ function loadOrnament(high){
   }
   return jobs.get(n);
 }
-export function workshopMaterial({far=false,rival=false,decorated=false,outdoors=true,twoSided=false,masonry=false,scans=false}={}){
+export function workshopMaterial({far=false,rival=false,decorated=false,outdoors=true,twoSided=false,masonry=false,scans=false,crowned=false}={}){
   scans&&=scansOn;
-  const key=[far,rival,decorated,outdoors,twoSided,masonry,scans].join('/');
+  const key=[far,rival,decorated,outdoors,twoSided,masonry,scans,crowned].join('/');
   if(cache.has(key))return cache.get(key);
   const m=far?new T.MeshLambertNodeMaterial():new T.MeshStandardNodeMaterial();
   m.side=twoSided?T.DoubleSide:T.FrontSide;
@@ -90,6 +91,7 @@ export function workshopMaterial({far=false,rival=false,decorated=false,outdoors
     const blue=smoothstep(.011,.096,paint.b.sub(paint.r)).mul(smoothstep(.003,.05,paint.b.sub(paint.g)));
     paint=team.select(mix(paint,paint.bgr.mul(vec3(1.23,.52,.71)),blue),paint);
   }
+  if(crowned)paint=faced(paint,float(layer.lessThan(3.5))); // limestone, sandstone, ashlar and adobe
   const wet=outdoors?rainAmount.max(groundWetness.mul(smoothstep(0,.15,positionGeometry.y).oneMinus())):rainAmount;
   if(far){
     const cap=outdoors?roofSnow(float(.5),open):float(0);

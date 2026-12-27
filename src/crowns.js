@@ -49,10 +49,11 @@ export function crownView(scene, { model, want, side, lod, record, ghost }) {
     mesh.userData.rise = falling ? falling : courseHeight(share, md.height);
     mesh.material = (falling ? sinking : rising)(own);
   }
-  function strike(b, crown) {
+  function strike(b, crown, facing) {
     const rec = record(b); if (!rec?.real) return;
     const whole = rec.mesh.geometry.userData.whole || rec.mesh.geometry, geo = crown ? struck(whole, crown.name) : whole;
     if (rec.mesh.geometry !== geo) rec.mesh.geometry = geo;
+    rec.mesh.userData.facing = facing;
     return rec.mesh.rotation.y;
   }
   return {
@@ -76,7 +77,7 @@ export function crownView(scene, { model, want, side, lod, record, ghost }) {
           const level = all || !k.md.lods ? 0 : lod(k.md, k.mesh.position, k.level);
           k.mesh.geometry = k.md.lods?.[level] || k.md.geo; k.level = level;
         }
-        const turned = strike(b, c.now); // a gate turns with the walls beside it
+        const turned = strike(b, c.now, (c.now ? b.stage : 1) + (c.next ? share : 0)); // a gate turns with the walls beside it
         if (turned !== undefined) for (const k of [c.now, c.next]) if (k) k.mesh.rotation.y = turned;
       }
     },

@@ -7,7 +7,7 @@ def merlon(mb, N, w=1.3, h=2.3, t=.75, slit_=False, n=5):
     q = [(-w / 2, 0), (w / 2, 0), (w / 2, h * .55), (w * .40, h * .80), (w * .17, h * .96), (-w * .17, h * .96), (-w * .40, h * .80), (-w / 2, h * .55)]; slab(mb, q, t, N @ T(0, t / 2, 0), 'limestone')
 strike(-13.6, 13.6, -6, 6, 13.5, 24); strike(-13, 13, -7, -3.9, 1, 11.2); [strike(*sorted((s * 3.95, s * 12.7)), *sorted((q * 2.05, q * 5)), 2.5, 14) for s in (-1, 1) for q in (-1, 1)]
 top = S_(21.6, 25.5); X, r = 9.3, 4.55
-blue = S_([(8.4, 'inlay', 1.2), (15.6, 'stars', 1.6)], [(4.6, 'lapis', 3.4), (9.6, 'stars', 1.6), (12.8, 'lapis', 5.0), (19.4, 'stars', 1.6)])
+blue = S_([(8.4, 'inlay', 1.2), (15.6, 'stars', 1.6)], [(4.8, 'lapis', 1.1), (8.4, 'stars', 1.6), (18.7, 'lapis', 1.1), (21.2, 'stars', 1.6)])
 def crown_(x, y, z, r, n):
     """The corbelled fighting top of a round tower."""
     M = T(x, y, 0); q = r + .75; turnp(b, M, [(r, z - .05, 'ashlar'), (q, z + .9, 'braid'), (q, z + 2.1, 'ashlar'), (q + .12, z + 2.2, 'cope'), (q + .12, z + 2.5, 'ashlar'), (q - .7, z + 2.55, 'ashlar'), (q - .7, z + 1.4, 'bond'), (0, z + 1.4, None)], 0, 360, 28)
