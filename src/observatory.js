@@ -130,6 +130,9 @@ export async function fitObservatory(geo,decode,clock){
   ];
 }
 
+// What stands on the roof, for the Stone Mason's walls (tools/stonemason/observatory.py), which bring a floor of their own.
+export const observatoryInstruments=(decode,clock)=>equip(null,decode,clock);
+
 // The exterior and roof use separate charts. The Timurid school can still
 // share the roof without loading any of the tower's wall art or geometry.
 export async function createObservatory(decode,clock){

@@ -12,6 +12,7 @@ const LOOSE = new Map([['fletcher', [.003, .0045, .27]], ['blacksmith', [.003, .
   ['hovel', [.003, .0045, .27]], ['hovel2', [.003, .0045, .27]], ['hovel3', [.003, .0045, .27]], ['kalyan', [.003, .008, .16]], ['shahizinda', [.003, .008, .16]]]);
 // Models with much more detail close up than others of their size: from afar they need not cost more than those.
 const FINE = { arkkeep: .6, keep2: .6, kalyan: .7, shahizinda: .7 };
+for (const type of ['armoury', 'barracks', 'university', 'observatory']) for (const level of [2, 3]) { LOOSE.set(type + level, [.003, .0045, .27]); FINE[type + level] = level === 2 ? .8 : .7; } // tools/stonemason/
 function keepMaterialsApart(position, tile, lock) {
   const first = new Map(), key = i => [0, 1, 2].map(k => Math.round(position[3 * i + k] * 4000)).join();
   const borders = new Set();

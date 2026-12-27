@@ -1,5 +1,8 @@
 // Which model a keep wears: the first, the travertine one of its second level once it has its 5x5 plot (keep-plot.js), the Ark Citadel.
 export const keepModel = b => b.ark ? 'arkkeep' : b.stage > 1 && b.w > 3 ? 'keep2' : 'keep';
+// The Stone Mason's buildings: their second and third level stand in the stone of the keep's own (tools/stonemason/).
+export const STONEWORK = new Set(['armoury', 'barracks', 'university', 'observatory']);
+export const stoneModel = b => b.stage > 1 && STONEWORK.has(b.type) ? b.type + Math.min(3, b.stage) : b.type;
 // visual heights (tile units) used for picking, hp bars and garrison placement
 export const BUILDING_H = {
   mausoleum:4.19,sultanhan:3.08,ulughbeg:4.29,
@@ -7,4 +10,5 @@ export const BUILDING_H = {
   datefarm: 1.0, wheatfarm: 0.5, teafarm: 0.6, chaikhana: 1.6, mill: 1.9, bakery: 1.3, hovel: 1.07, hovel2: 1.5, hovel3: 2.2, chapel: 1.9, market: 1.1, barracks: 2.2, tannery: 1.0,
   fletcher: 1.2, spearmaker: 1.33, palisade: .81, killingpit: 0.2, ironmine: 1.3, saltpan: 0.6, goatfarm: 1.64, camelyard: 1.7, fishinghut: 1.5,
   road: .05, aqueduct: .98, reservoir: 1.62, well: 0.9, canal: 0.1, pitch: 0.08, garden: 1.45, dungeon: 1.1, bathhouse: 1.6, blacksmith: 1.4, mercpost: 1.8, siegeworks: 1.99, stairs: 1.0, stables: 1.5, bazaar: 4.6, shahizinda: 3.6, ark: 2.0, kalyan: 8.0, madrasa: 6.15, observatory: 2.4, cathedral: 5.1, university: 3.5,
+  armoury2: 2.4, armoury3: 2.4, barracks2: 2.9, barracks3: 2.9, university2: 3.5, university3: 3.5, observatory2: 3.3, observatory3: 3.3,
 };

@@ -31,6 +31,8 @@ const views={
   shahizinda:[.5,.55],bazaar:[.48,.46],kalyan:[.5,.42],madrasa:[.33,.58],
   ulughbeg:[.5,.69],sultanhan:[.37,.52],mausoleum:[.47,.38],
   keep:[.42,.5],keep2:[.42,.5],arkkeep:[.4,.62],
+  armoury2:[.44,.56],armoury3:[.44,.56],barracks2:[.42,.56],barracks3:[.42,.56],
+  university2:[.4,.56],university3:[.4,.56],observatory2:[.49,.72],observatory3:[.49,.72],
 };
 const types=process.argv.length>2?process.argv.slice(2):Object.keys(views);
 for(const type of types)assert.ok(Object.hasOwn(views,type),type);
@@ -44,10 +46,12 @@ try{
     window.assets=await import('./src/render-assets.js');
     for(const k of [...types,'wall','bastion'])assets.wantModel(k);
   },types);
-  await page.waitForFunction(()=>assets.modelsReady());
+  await page.waitForFunction(types=>assets.modelsReady()&&types.every(k=>!/\d$/.test(k)||assets.getModel(k)),types);
   await page.evaluate(async types=>{ // the full sheets, not their previews
     const sheets=[['scan-library','scanDetail'],['civic-materials','civicDetail'],['fort-stone','fortDetail']];
     await Promise.all(sheets.map(async([file,name])=>(await import(`./src/${file}.js`))[name]()));
+    const {SETS}=await import('./src/ark-marble.js');
+    if(types.some(k=>/^ark|[23]$/.test(k)))await Promise.all([SETS.honey.detail(),SETS.ark.detail()]);
     if(types.includes('goatfarm'))while(!['nanny','billy'].every(k=>{assets.wantUnit(k);return assets.getUnitModel(k);}))await new Promise(r=>setTimeout(r,200));
   },types);
   await page.evaluate(async side=>{
@@ -102,7 +106,7 @@ s.map.trees.fill(0);delete s.map.rise;delete s.map.dune;
       s.buildings.clear();s.map.occ.fill(0);s.map.terrain.fill(TERRAIN.SAND);s.map.ore.fill(0);s.navVersion++;s.mapVersion++;
     };
     window.raise=async type=>{ // puts the building up and finds out what the scene gained by it
-      const model=type==='arkkeep'?'keep':type.replace(/^(hovel|keep)\d$/,'$1'),d=BUILDINGS[model],level=+type.match(/\d$/)?.[0]||1;
+      const model=type==='arkkeep'?'keep':type.replace(/\d$/,''),d=BUILDINGS[model],level=+type.match(/\d$/)?.[0]||1;
       const w=level>1&&model==='keep'?5:d.w;
       clear();
       if(d.needs==='fertile')land(X,Y,X+4,Y+4,TERRAIN.FERTILE);
