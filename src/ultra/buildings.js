@@ -9,6 +9,7 @@ import { microNormal, outside } from '../building-detail.js';
 import { settledSnow } from '../render-snow.js';
 import { windWay } from '../light-field.js';
 import { scan, lean, madeOf, layerId } from './materials.js';
+import { finishedMaterial } from '../render-build.js';
 
 export function weathered(base,noise,has){
   const mat=new T.MeshStandardNodeMaterial().copy(base);
@@ -88,7 +89,7 @@ export function ultraBuildings({terrain}){
       if(beat%4||made)return m;                                // one new surface every fourth frame: a city does not stand still when Ultra comes on
       made=true;
       s=moving?seasoned(m,uv=>terrain.noise(uv)):weathered(m,uv=>terrain.noise(uv),geometry.attributes);
-      s.userData.ultraOf=m;s.toJSON=()=>({});
+      Object.defineProperty(s.userData,'ultraOf',{value:m});          // not listed, so a copy of the surface does not get a dead copy of it
       skins.set(m,s);
     }
     return s;
@@ -103,15 +104,16 @@ export function ultraBuildings({terrain}){
     worn.add(o);
   };
   const fresh=m=>Array.isArray(m)?m.some(x=>x?.isMeshStandardNodeMaterial&&!x.userData.ultraOf):m?.isMeshStandardNodeMaterial&&!m.userData.ultraOf;
+  // A building that is still going up wears the masons' surface (render-build.js) and is dressed once it stands.
   function frame(records,walls,engines){
     beat++;made=false;
     for(const I of engines||[])if(fresh(I.mat)){I.mat=skin(I.mat,I.geom,true);I.mesh.material=I.mat;insts.add(I);}
-    for(const rec of records.values())if(rec.mesh&&rec.real&&fresh(rec.mesh.material))rec.mesh.traverse(dress);
+    for(const rec of records.values())if(rec.mesh&&rec.real&&!(rec.b?.raisedAt!=null&&!rec.complete)&&fresh(rec.mesh.material))rec.mesh.traverse(dress);
     for(const part in walls||{})for(const I of walls[part])if(fresh(I.mat)){
       I.mat=skin(I.mat,I.geom);I.mesh.material=I.mat;insts.add(I);
     }
   }
-  const back=m=>m?.userData?.ultraOf||m;
+  const back=m=>{const own=finishedMaterial(m);return own?.userData?.ultraOf||own;};
   function dispose(){
     for(const o of worn){o.material=Array.isArray(o.material)?o.material.map(back):back(o.material);if(o.userData.solid)o.userData.solid=back(o.userData.solid);}
     for(const I of insts){I.mat=back(I.mat);I.mesh.material=I.mat;}

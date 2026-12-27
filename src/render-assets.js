@@ -12,7 +12,7 @@ import { loadSurfaces } from './render-surfaces.js';
 import { loadRoad } from './render-road.js';
 import { loadWorkshop } from './workshop.js';
 import { workshopItem,loadInlay } from './render-workshop.js';
-import { simplifyIndex } from './lod-index.js';
+import { simplifyIndex, simplifyFigure, HAND_CHART } from './lod-index.js';
 import { ironVeins } from './iron-vein.js';
 import { loadGrove } from './render-grove.js';
 import { createObservatory, observatoryInstruments, fitObservatory, fitTimurid } from './observatory.js';
@@ -58,6 +58,7 @@ import { LABOUR } from './workmates.js';
 import { GOODS_MESHES } from '../assets/models/goods.js';
 import { NATURE_MESHES } from '../assets/models/nature.js';
 import { SLAVE, TORCH_SLAVE } from '../assets/models/slave.js';
+import { fetchAgain, again, loadAgain } from './fetch-again.js';
 
 // Tripo goods (assets/models/goods.js): decimated meshes with the texture baked into sRGB vertex colours.
 // wood = stacked logs, ore = iron ore node (stands in for the iron veins of iron-vein.js if they fail to load), hay = rope-tied bale (wheat).
@@ -291,6 +292,9 @@ const UNIT_SPECS = {
   // the poultry of the yards (poultry.js, tools/living/chickens.py); the second coat is a dark hen
   hen: { file: 'hen', height: 1, authored: true, coat: [.46, .40, .38] },
   rooster: { file: 'rooster', height: 1, authored: true, coat: [1, 1, 1] },
+  // the birds in the air (birds.js, tools/living/birds.py); the second coat is one of the dark doves every flock has
+  dove: { file: 'dove', height: 1, authored: true, coat: [.56, .53, .52] },
+  eagle: { file: 'eagle', height: 1, authored: true, coat: [1, 1, 1] },
   // the camels: free ones on the open land and the pack camels of the camel yard (render-camels.js, tools/living/camels.py)
   dromedary: { file: 'dromedary', height: 1, authored: true, coat: [.62, .52, .45] },
   packcamel: { file: 'packcamel', height: 1, authored: true, coat: [.8, .74, .7] },
@@ -387,7 +391,7 @@ async function loadPlants(baseUrl){
   // The original orchard also supplies the meadow and remains available
   // when a browser lacks gzip streams or a new file cannot be downloaded.
   const [orchard,grove]=await Promise.all([
-    import(baseUrl+'orchard.js').then(m=>m.default).catch(e=>console.warn('Missing orchard',e)),
+    again(()=>import(baseUrl+'orchard.js')).then(m=>m.default).catch(e=>console.warn('Missing orchard',e)),
     loadGrove(WIND).catch(e=>console.warn('Using the original trees',e))
   ]);
   if(orchard)preparePlants(orchard);
@@ -1301,7 +1305,7 @@ function parseModule(loader, url, onGltf, label) {
   const source=new URL(url,import.meta.url);
   const native=!!local&&source.origin===location.origin&&source.pathname.endsWith('.js');
   if(native)source.pathname=source.pathname.slice(0,-3)+'.glb';
-  return fetch(source).then(async response=>{
+  return fetchAgain(source).then(async response=>{
     if(!response.ok)throw Error('HTTP '+response.status);
     const bytes=native?await response.arrayBuffer():fromBase64(unwrapModel(await response.text())).buffer;
     return new Promise((res,rej)=>loader.parse(bytes,'',async g=>{
@@ -1326,8 +1330,8 @@ export function modelStats(){
 let secondWave=Promise.resolve();
 // Units few battles see are not part of the start-up download. The renderer asks for them when a keep becomes the Ark Citadel,
 // (a barracks for the drummer), or when it first meets one on the map: kind -> the unit drawn if the file fails
-const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish', crossbowman: 'archer', prospector: 'engineer', nanny: null, billy: null, boy: null, girl: null, dromedary: null, packcamel: null, hen: null, rooster: null };
-export const LIVING = ['nanny', 'billy', 'boy', 'girl', 'dromedary', 'packcamel', 'hen', 'rooster'];
+const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish', crossbowman: 'archer', prospector: 'engineer', nanny: null, billy: null, boy: null, girl: null, dromedary: null, packcamel: null, hen: null, rooster: null, dove: null, eagle: null };
+export const LIVING = ['nanny', 'billy', 'boy', 'girl', 'dromedary', 'packcamel', 'hen', 'rooster', 'dove', 'eagle'];
 const lateJobs = new Map(); let loadLate = null;
 export function wantUnit(kind) {
   if (!loadLate || units[kind] || !Object.hasOwn(LATE_UNITS, kind)) return lateJobs.get(kind);
@@ -1363,7 +1367,7 @@ export function preloadBuildings(){
 // Apple and phones): a quarter of the memory of the old WebP textures. The Basis transcoder travels inside the artifact
 // (assets/basis.js): its sandbox lets a page import scripts from the CDN but not fetch() files there, which KTX2Loader does.
 async function ktx2Loader(renderer, baseUrl) {
-  const B = await import(baseUrl + '../basis.js');
+  const B = await again(()=>import(baseUrl + '../basis.js'));
   const bin = Uint8Array.from(atob(B.wasm), (c) => c.charCodeAt(0));
   const jsURL = URL.createObjectURL(new Blob([B.js], { type: 'application/javascript' })), wasmURL = URL.createObjectURL(new Blob([bin], { type: 'application/wasm' }));
   const mgr = new THREE.LoadingManager(); mgr.setURLModifier((u) => (u.endsWith('basis_transcoder.js') ? jsURL : u.endsWith('basis_transcoder.wasm') ? wasmURL : u));
@@ -1374,7 +1378,7 @@ async function ktx2Loader(renderer, baseUrl) {
 let transcoder=null;
 export async function loadCompressed(url){
   if(!transcoder)throw Error('No KTX2 transcoder');
-  return (await transcoder).loadAsync(url);
+  const loader=await transcoder;return loadAgain(loader,url);
 }
 export async function loadModels(baseUrl = '../assets/models/', onMore = null, renderer = null, onUnits = null) {
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder); // models ship meshopt-compressed (EXT_meshopt_compression)
@@ -1421,7 +1425,7 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
   const propJob=n=>parseModule(loader,baseUrl+PROP_SPECS[n].file+'.js',g=>prepareProp(n,g),n);
   const carryJob=n=>parseModule(loader,baseUrl+CARRY_GLB[n].file+'.js',g=>{carryGlb[n]=g;},CARRY_GLB[n].file);
   const jobs = Object.keys(SPECS).filter((t) => FIRST_WAVE.has(t)).map((type) => parseModule(loader, baseUrl + SPECS[type].file + '.js', (g) => prepare(type, g), type))
-    .concat([...FIRST_UNITS].map(unitJob))
+    .concat([...FIRST_UNITS].map(k=>unitJob(k).then(ok=>ok||unitJob(k))))   // whoever arrived damaged gets a second try at once
     .concat(loadPlants(baseUrl),loadSurfaces(),loadRoad(),loadJoinery())
     .concat(prepareWorkshop(propJob,carryJob),loadInlay())
     .concat(Object.keys(PROP_SPECS).filter(n=>!replacements.includes(n)).map(propJob))
@@ -1453,6 +1457,15 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
     try { snapToGround(); } catch (e) { console.warn('ground snap', e); }
     if (onUnits) { try { onUnits(); } catch (e) { console.warn('onUnits', e); } }
   };
+  // Whoever is still missing after that is asked for every now and then. He takes the place of his stand-in when he comes.
+  const comeLate=async(missing,rounds=20)=>{
+    for(let wait=3000;missing.length&&rounds--;wait=20000){
+      await new Promise(done=>setTimeout(done,wait));
+      missing=missing.filter(k=>!units[k]);let came=false;
+      for(const k of missing)if(await unitJob(k)&&units[k])came=true;
+      if(came)unitsIn();
+    }
+  };
   return Promise.all(jobs).then(async () => {
     const ore = props.vein0 ? null : goodsSized('ore', 1.0);
     if (ore) props.orenode = { geo: ore, mat: new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(1.12, 1.1, 1.06) }) };
@@ -1470,9 +1483,11 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
     secondWave=new Promise(resolve=>setTimeout(resolve,0)).then(()=>
       Promise.all(Object.keys(UNIT_SPECS).filter(k=>!FIRST_UNITS.has(k)&&!Object.hasOwn(LATE_UNITS,k)).map(unitJob))
     ).then(unitsIn).then(()=>{
+      comeLate(Object.keys(UNIT_SPECS).filter(k=>!units[k]&&!Object.hasOwn(LATE_UNITS,k)));
       loadLate=async kind=>{
         await unitJob(kind);
-        units[kind]||=units[LATE_UNITS[kind]];
+        if(!units[kind])comeLate([kind]);
+        if(!units[kind]&&units[LATE_UNITS[kind]])units[kind]=units[LATE_UNITS[kind]];   // never an empty entry: the loops over units trip over it
         try {snapToGround();} catch(e){console.warn('ground snap',e);}
         if(onUnits)onUnits();
       };
@@ -1489,7 +1504,7 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
 let simplifierP = null;
 // meshoptimizer's simplifier (MIT), from the same CDN as three.js
 const SIMPLIFIER_URL = 'https://cdn.jsdelivr.net/npm/meshoptimizer@1.3.0/meshopt_simplifier.js';
-const simplifier = () => (simplifierP ||= import(SIMPLIFIER_URL).then(async (m) => { await m.MeshoptSimplifier.ready; return m.MeshoptSimplifier; }));
+const simplifier = () => (simplifierP ||= again(()=>import(SIMPLIFIER_URL)).then(async (m) => { await m.MeshoptSimplifier.ready; return m.MeshoptSimplifier; }));
 export const LOD_STATS = {};
 let workT = 0; // yield to the game only after ~8 ms of simplifying, not after every model (a yield costs a frame)
 const breathe = () => (performance.now() - workT < 8 ? null : new Promise((r) => setTimeout(r, 0)).then(() => { workT = performance.now(); }));
@@ -1511,7 +1526,7 @@ export async function buildUnitLods() {
       let lg = byGeo.get(g);
       if (lg === undefined) {
         let idx = byIndex.get(g.index);
-        if (idx === undefined) { idx = simplifyIndex(S, g, 0.22, 0.0125, 1400); byIndex.set(g.index, idx); if (idx) { from += g.index.count / 3; to += idx.length / 3; } }
+        if (idx === undefined) { idx = kind === 'peasant' && g.attributes.uv ? simplifyFigure(S, g, 0.22, 0.0125, 1400, (i) => i < u.frames.idle.attributes.position.count && g.attributes.uv.getY(i) > HAND_CHART) : simplifyIndex(S, g, 0.22, 0.0125, 1400); byIndex.set(g.index, idx); if (idx) { from += g.index.count / 3; to += idx.length / 3; } }
         lg = idx ? loGeometry(g, idx) : null; byGeo.set(g, lg);
       }
       if (lg) lo[f] = lg;

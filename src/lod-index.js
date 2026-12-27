@@ -49,3 +49,17 @@ export function simplifyIndex(S, g, ratio, err, minTris) {
   }else [out]=S.simplify(src,pos,3,target,err,[]);
   return out.length < src.length * 0.75 ? out : null;
 }
+
+// The same for a figure whose hands have a chart of their own (hand(i): is vertex i painted from it?). Fingers are thinner than
+// the error a far body may have, and would wear down to claws. They get their own share of triangles and a finer measure.
+export const HAND_CHART=2048/2304; // the peasant's: a strip below his old artwork (tools/peasant/paint.py)
+export function simplifyFigure(S,g,ratio,err,minTris,hand,{share=240,fine=.0026}={}) {
+  const all=g.index.array,skin=[],rest=[];
+  for(let t=0;t<all.length;t+=3)(hand(all[t])&&hand(all[t+1])&&hand(all[t+2])?skin:rest).push(all[t],all[t+1],all[t+2]);
+  if(!skin.length)return simplifyIndex(S,g,ratio,err,minTris);
+  const body=simplifyIndex(S,{index:{array:rest},attributes:g.attributes},ratio,err,minTris);
+  if(!body)return null;
+  const [light]=S.simplify(Uint32Array.from(skin),posArray(g),3,share*3,fine,['LockBorder']);
+  const out=new Uint32Array(body.length+light.length);out.set(body);out.set(light,body.length);
+  return out;
+}

@@ -10,15 +10,18 @@ import { localLight, lamplight, daylight } from '../light-field.js';
 import { rainAmount, outside, microNormal } from '../building-detail.js';
 import { glossySky } from '../render-reflections.js';
 import { living, weightSheet, restSheet, cornerOf } from './motion.js';
+import { fetchAgain } from '../fetch-again.js';
+import { standIn } from './pace.js';
 
 export const UNIT_KINDS=new Set(['peasant','engineer','archer','crossbowman','spearman','swordsman','dervish','hakim','halberdier','immortal',
-  'drummer','prospector','horsearcher','camelknight','warelephant','nanny','billy','boy','girl','dromedary','packcamel','hen','rooster']);
+  'drummer','prospector','horsearcher','camelknight','warelephant','nanny','billy','boy','girl','dromedary','packcamel','hen','rooster','dove','eagle']);
 const SHARED={'horsearcher@rider':'horsearcher','camelknight@rider':'camelknight'};
 export const PAINTED=new Set(['slave','slave@torch']);
 export const surfaceKind=kind=>UNIT_KINDS.has(kind)?kind:SHARED[kind]||null;
+const ALOFT=new Set(['dove','eagle']);                    // no sand clings to what never touches the ground
 const bodyRelief=uniform(1.7);
 
-export function unitSurface(base,surface,mask){
+export function unitSurface(base,surface,mask,aloft=false){
   const dressed=armour(base),rich=dressed!==base&&dressed.isMeshStandardNodeMaterial;
   const mat=new T.MeshStandardNodeMaterial({map:base.map,side:base.side});
   mat.color.copy(base.color);
@@ -38,7 +41,7 @@ export function unitSurface(base,surface,mask){
   const colour=tone.mul(h.sub(.5).mul(fine).mul(.3).add(1)).mul(fuzz.add(1));
   const {sky,bounce}=localLight();
   const shut=mix(float(1),k.r,.68);                                                          // the hollows of the figure itself
-  const dusty=smoothstep(.0,.16,positionLocalHeight()).oneMinus().mul(outside.dust.mul(.5).add(.2));
+  const dusty=aloft?float(0):smoothstep(.0,.16,positionLocalHeight()).oneMinus().mul(outside.dust.mul(.5).add(.2));
   const sand=vec3(.50,.335,.19);
   const body=mix(colour,sand,dusty.mul(.62));
   // Blood under the skin: the shadow side of a face or an arm stays warm.
@@ -100,7 +103,7 @@ export function ultraUnits({scene,Inst,model,loadTexture,poses}){
   // A sheet of four bytes a corner, with room for the longest pose. Without one the kind is drawn standing, as in High.
   const corners=async(kind,name)=>{
     try{
-      const r=await fetch(file(kind.replace('@','-')+name));if(!r.ok)return null;
+      const r=await fetchAgain(file(kind.replace('@','-')+name));if(!r.ok)return null;
       return weightSheet(new Uint8Array(await r.arrayBuffer()),Math.max(...Object.values(model(kind).frames).map(g=>g.attributes.position.count)));
     }catch{return null;}
   };
@@ -128,8 +131,9 @@ export function ultraUnits({scene,Inst,model,loadTexture,poses}){
     let set=skins.get(kind);
     if(!set){
       const um=model(kind);if(!um?.mat)return null;
-      skins.set(kind,set={um,mat:um.mat.map(m=>(PAINTED.has(kind)?cornerSurface:unitSurface)(m,...pair)),near:new Map(),far:new Map()});
+      skins.set(kind,set={um,mat:um.mat.map(m=>(PAINTED.has(kind)?cornerSurface:unitSurface)(m,...pair,ALOFT.has(kind))),near:new Map(),far:new Map()});
       const sheet=kind===from&&sheets.get(kind);if(sheet){const node=living(kind,sheet);for(const m of set.mat)m.positionNode=node;}
+      set.mat.forEach((m,i)=>standIn(m,um.mat[i],!m.positionNode));
     }
     const store=far?set.far:set.near,geom=(far?set.um.lo:set.um.frames)?.[frame];if(!geom)return null;
     let two=store.get(frame);if(!two)store.set(frame,two=[null,null]);

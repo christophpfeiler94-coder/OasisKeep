@@ -13,7 +13,7 @@ const REST=[128,0,0,0];
 export const stir=uniform(1);     // dial for all of it, 0 stands still
 // Where a beast's neck turns, in its own units (x ahead, y up).
 export const NECKS={horsearcher:[.2,.55],camelknight:[.22,.52],nanny:[.14,.38],billy:[.14,.36],dromedary:[.26,.5],packcamel:[.26,.5]};
-const BEASTS=new Set([...Object.keys(NECKS),'warelephant','hen','rooster']);
+const BEASTS=new Set([...Object.keys(NECKS),'warelephant','hen','rooster','dove','eagle']);
 
 // The weights as a texture with room for the longest pose: some carry a tool behind the corners of the body.
 export function weightSheet(bytes,corners){

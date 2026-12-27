@@ -245,25 +245,7 @@ def camel():
         for y in [-.075,.075]: rod(sand,(x,y,.45),(x,y,.02),.044,5,.019)
     export('packFar')
 
-def birds():
-    white,grey,cream,beak,eye='eee6ce','757679','d2cfc0','db9740','38201c'
-    ball(cream,(0,0,0),(.117,.044,.046),(0,-.11,0),2)
-    ball(white,(.091,0,.026),(.039,.032,.035),detail=2)
-    rod(beak,(.114,0,.023),(.15,0,.018),.013,5,.002)
-    for side in [-1,1]:
-        ball(eye,(.105,.028*side,.036),(.006,.005,.006))
-        ball(grey,(-.121,.012*side,.003),(.06,.018,.01),(0,.12,-.2*side))
-    export('dove')
-    for side in [-1,1]:
-        ball(white,(0,side*.073,.002),(.09,.108,.015),(0,0,side*.33),2)
-        for i in range(7):
-            angle=.05+.078*i
-            x=.048-.016*i
-            y=side*(.187-.008*i)
-            ball(white if i<4 else grey,(x-.005*i,y,.002),(.015,.11-.007*i,.009),(0,0,side*angle))
-        for i in range(2):
-            ball('5f6266',(-.042,side*(.092+.021*i),.012),(.057,.007,.005),(0,0,.2*side))
-        export('wingL' if side>0 else 'wingR')
+def ball_game():
     ball('c74726',(0,0,0),(.067,.067,.067),detail=2)
     rod('f1b347',(0,0,-.009),(0,0,.009),.069,12)
     export('ball')
@@ -370,6 +352,6 @@ if __name__ == '__main__':
     lamp()
     baker()
     camel()
-    birds()
+    ball_game()
     shore()
     OUT.write_text('// Generated from tools/blender-props.py\nexport default '+json.dumps(PARTS,separators=(',',':'))+';\n')

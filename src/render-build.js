@@ -54,6 +54,7 @@ function fallingMaterial(base){
 export const rising=siteMaterial, sinking=fallingMaterial;
 const wrap=m=>Array.isArray(m)?m.map(siteMaterial):siteMaterial(m);
 const unwrap=m=>Array.isArray(m)?m.map(x=>finished.get(x)||x):finished.get(m)||m;
+export const finishedMaterial=m=>finished.get(m)||m;
 const wrapped=m=>Array.isArray(m)?m.every(x=>finished.has(x)):finished.has(m);
 
 const FOOTING=.1;

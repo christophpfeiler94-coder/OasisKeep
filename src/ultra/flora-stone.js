@@ -45,9 +45,9 @@ export function reedy(base){
   const c=mix(tint.mul(rise.mul(.45).add(.55)),blade,leaf);
   mat.colorNode=c;mat.roughnessNode=mix(float(.85),float(.5),leaf);
   const V=normalize(cameraPosition.sub(positionWorld)),against=dot(V,lightDirection).negate().max(0);
-  const shade=rise.mul(.65).add(.35),{sky,bounce}=localLight();
+  const shade=rise.mul(.65).add(.35),field=localLight(),place=varying(vec4(field.bounce,field.sky),'vPlace'),sky=place.w,bounce=place.xyz;
   mat.aoNode=sky.mul(shade);
-  mat.emissiveNode=c.mul(vec3(1.1,1.03,.45)).mul(daylight).mul(sap).mul(against.pow(3).mul(.42).add(.05)).mul(leaf).mul(shade).add(lamplight().add(bounce).mul(c).mul(shade));
+  mat.emissiveNode=c.mul(vec3(1.1,1.03,.45)).mul(daylight).mul(sap).mul(against.pow(3).mul(.42).add(.05)).mul(leaf).mul(shade).add(varying(lamplight(),'vLamp').add(bounce).mul(c).mul(shade));
   mat.positionNode=base.positionNode;
   return mat;
 }
