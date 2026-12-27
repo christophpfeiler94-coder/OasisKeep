@@ -2,6 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { MeshoptSimplifier } from 'meshoptimizer';
+import { simplifyFigure,HAND_CHART } from '../src/lod-index.js';
 import { MeshoptDecoder } from '../node_modules/three/examples/jsm/libs/meshopt_decoder.module.js';
 import { unwrapModel } from '../src/model-stream.js';
 import { HANDS } from '../assets/models/hands.js';
@@ -10,6 +12,13 @@ const glb=Buffer.from(unwrapModel(readFileSync(new URL('../assets/models/peasant
 const size=glb.readUInt32LE(12),json=JSON.parse(glb.subarray(20,20+size)),bin=glb.subarray(28+size);
 const accessor=i=>json.accessors[i],prim=node=>json.meshes[node.mesh].primitives[0];
 await MeshoptDecoder.ready;
+function read(a){ // the numbers of an accessor as they lie in the file
+  const v=json.bufferViews[a.bufferView],x=v.extensions.EXT_meshopt_compression,raw=new Uint8Array(x.count*x.byteStride);
+  MeshoptDecoder.decodeGltfBuffer(raw,x.count,x.byteStride,bin.subarray(x.byteOffset||0,(x.byteOffset||0)+x.byteLength),x.mode,x.filter);
+  const Type={5126:Float32Array,5122:Int16Array,5123:Uint16Array,5125:Uint32Array}[a.componentType],all=new Type(raw.buffer);
+  const wide=a.type==='SCALAR'?1:2,step=a.type==='SCALAR'?1:x.byteStride/Type.BYTES_PER_ELEMENT,from=(a.byteOffset||0)/Type.BYTES_PER_ELEMENT;
+  return Array.from({length:a.count*wide},(_,i)=>all[from+Math.floor(i/wide)*step+i%wide]/(a.normalized?{5122:32767,5123:65535}[a.componentType]:1));
+}
 function points(name){
   const node=json.nodes.find(n=>n.name===name),a=accessor(prim(node).attributes.POSITION),v=json.bufferViews[a.bufferView],x=v.extensions.EXT_meshopt_compression;
   const raw=new Uint8Array(x.count*x.byteStride);
@@ -49,3 +58,25 @@ for(const [pose,side,radius] of [['chop0','R',.0128],['bang0','R',.0118],['bang2
     assert.ok(best<radius*1.5,`and is held, not floating: ${best.toFixed(4)} of ${radius}`);
     assert.ok(around>=7,`closed on ${around} of 8 sides`);
   });
+
+test('the light figure for far off keeps whole fingers, not claws',async()=>{
+  await MeshoptSimplifier.ready;
+  const p=prim(json.nodes.find(n=>n.name==='idle')),at=points('idle'),t=read(accessor(p.attributes.TEXCOORD_0)),map=json.materials?.[p.material]?.pbrMetallicRoughness?.baseColorTexture?.extensions?.KHR_texture_transform;
+  const uv=t.map((v,i)=>v*(map?.scale?.[i%2]??1)+(map?.offset?.[i%2]??0)),hand=i=>uv[i*2+1]>HAND_CHART;
+  const attribute=(array,k)=>({array,count:array.length/k,getX:i=>array[i*k],getY:i=>array[i*k+1],getZ:i=>array[i*k+2]});
+  const g={index:{array:Uint32Array.from(read(accessor(p.indices)))},attributes:{position:attribute(Float32Array.from(at.flat()),3),uv:attribute(Float32Array.from(uv),2)}};
+  const light=simplifyFigure(MeshoptSimplifier,g,.22,.0125,1400,hand);
+  assert.ok(light.length/3<2200,`${light.length/3} triangles`);
+  // the skin of the outer half of the fingers: a claw has lost most of it
+  const area=index=>{
+    let sum=0;
+    for(let i=0;i<index.length;i+=3){
+      const q=[0,1,2].map(k=>index[i+k]);if(!q.every(hand))continue;
+      const [a,b,c]=q.map(k=>at[k]),mid=[0,1,2].map(k=>(a[k]+b[k]+c[k])/3);
+      if(!['R','L'].some(side=>{const h=HANDS.peasant.idle[side];return [0,1,2].reduce((s,k)=>s+(mid[k]-h[k])*h[12+k],0)>.05&&Math.hypot(...mid.map((v,k)=>v-h[k]))<.1;}))continue;
+      const u=b.map((v,k)=>v-a[k]),w=c.map((v,k)=>v-a[k]);sum+=Math.hypot(u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0])/2;
+    }
+    return sum;
+  };
+  const kept=area(light)/area(g.index.array);assert.ok(kept>.75,`${(kept*100).toFixed()}% of the skin`);
+});
