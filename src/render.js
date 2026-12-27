@@ -68,6 +68,7 @@ import {
 } from './render-models.js';
 import { YARDS, RISE, shareOf, layOut } from './stores.js';
 import { STONEWORK, keepModel } from './dimensions.js';
+import { crownView } from './crowns.js';
 import { yardKey, yardBeds } from './yard-model.js';
 import { createPitch } from './pitch-pool.js';
 import { reloadOf } from './warfare.js';
@@ -611,7 +612,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     const k2 = getModel('keep2'); if (k2) BUILDING_H.keep2 = k2.height;
     const ak = getModel('arkkeep'); if (ak) { arkTop = ak.platform; arkH = ak.height; arkPosts = ak.posts || null; arkFlag = ak.standard || null; setArkLamps(ak.lamps || null); }
   };
-  const tallOf = b => b.ark && arkH ? arkH : BUILDING_H[b.type === 'keep' ? keepModel(b) : homeModel(b)] || 1.2;
+  const tallOf = b => Math.max(crowns.height(b), b.ark && arkH ? arkH : BUILDING_H[b.type === 'keep' ? keepModel(b) : homeModel(b)] || 1.2);
   const raised = b => !b.ark && keepModel(b) === 'keep2' && getModel('keep2'); // the second level's model, once it is there
   const deckOf = b => b.ark ? arkTop : raised(b)?.platform ?? keepTop;
   const postsOf = b => b.ark ? arkPosts : raised(b)?.posts;
@@ -927,6 +928,11 @@ export function createRenderer(canvas,forceWebGL=false) {
     g.boundingBox = geo.boundingBox; g.computeBoundingSphere();
     splitCache.set(geo, g); return g;
   }
+  const crowns = crownView(scene, { model: getModel, want: wantModel, side: MI, record: b => bRecs.get(b.id), lod(md, pos, level) {
+    const view = camera.matrixWorldInverse.elements, focal = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
+    const depth = -(view[2] * pos.x + view[6] * md.height * 0.5 + view[10] * pos.z + view[14]);
+    return buildingLevel(md.extent * focal * quality.lod / Math.max(0.1, depth), level < 0 ? undefined : level);
+  } });
   function updateBuildingLods() {
     const focal = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
     const view = camera.matrixWorldInverse.elements;
@@ -2275,6 +2281,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const ghostOf = (m) => { let g = ghostMats.get(m); if (!g) { g = m.clone(); g.transparent = true; g.opacity = 0.22; g.depthWrite = false; ghostMats.set(m, g); } return g; };
   function setSeeThrough(rec, on) {
     if (!rec || !rec.mesh) return;
+    crowns.clear(rec.b, on);
     if (Array.isArray(rec.mesh.material)) { const m = rec.mesh.material; m[1] = on ? ghostOf(m[0]) : m[0]; return; } // tower: roof only
     rec.mesh.traverse((o) => { if (!o.isMesh) return; if (on) { o.userData.solid = o.userData.solid || o.material; o.material = ghostOf(o.userData.solid); } else if (o.userData.solid) o.material = o.userData.solid; });
   }
@@ -2436,11 +2443,12 @@ export function createRenderer(canvas,forceWebGL=false) {
     updateBuildingLods();
     if (ghostWaits && getModel(ghostWaits.type)) setGhost(ghostWaits);
     for (const rec of bRecs.values()) assembly(rec,state.time);
+    crowns.frame(state, eye || cam, detailMode === 'max');
     const burning=plumes.frame(state,camera,clock,lowQ?'Low':profile,projectedHeight);
     siegeView.frame(state,dt,plumes.active,audio);
     atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ,profile,sun,burning);
     ultra?.light(sun,skyLight,atmosphere.globe,atmosphere.hour);
-    ultra?.frame(state,cam,camera,lodScale,bRecs,mWalls,machines.batches);
+    ultra?.frame(state,cam,camera,lodScale,{*values(){yield* bRecs.values();yield* crowns.records();}},mWalls,machines.batches);
     banners.frame(state,dt,cam,lowQ||profile==='Low',deckOf,k=>k.ark?arkFlag:raised(k)?.standard);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
     machines.begin(camera,detailMode==='max'?Infinity:projectedHeight*quality.lod,
@@ -2640,7 +2648,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   function parts(group) {
     if(group==='terrain')return [...dunes.meshes,terrain.ground,terrain.skirt,terrain.dio,terrain.cliff,water];
     if(group==='nature')return instOf(palms,rocks,flora);
-    if(group==='buildings')return [...bRecs.values()].map(r=>r.mesh).concat(civic.meshes,banners.meshes,
+    if(group==='buildings')return [...bRecs.values()].map(r=>r.mesh).concat(crowns.meshes,civic.meshes,banners.meshes,
       instOf(atmosphere.lamp,atmosphere.glass,atmosphere.halo,walls,arms,palCore,palArm,wallFloor,
         mWalls,storeInst,stored,canalI,bridgeI,fieldSoil,fieldYard,fieldBank,crops,grovePalm,groveDates,cypresses));
     if(group==='people'){

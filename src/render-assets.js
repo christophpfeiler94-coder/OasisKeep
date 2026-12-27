@@ -23,7 +23,7 @@ import { rigRider } from './rider-rig.js';
 import { bodyMotion, fitWalk, GAITS, groundTravel, hoofPath, solveLeg, strideFor, UNIT_SCALE } from './gait.js';
 import { bridgeKeys } from './inbetween.js';
 import { UNITS } from './defs.js';
-import { STONEWORK, keepModel } from './dimensions.js';
+import { STONEWORK, CROWNED, crownModel, crownNext, keepModel } from './dimensions.js';
 import { LANDMARKS } from './civilizations.js';
 import { stoneLayers } from './landmarks.js';
 import { plantMaterial } from './render-light.js';
@@ -221,6 +221,10 @@ const SPECS = {
 // The Stone Mason's second and third levels, in the travertine and the marble of the keep's own: tools/stonemason/. Cloth, water and moving parts stay where they were.
 for (const type of STONEWORK) [[2, 'honey'], [3, 'ark']].forEach(([stage, marble]) => {
   SPECS[type + stage] = { ...SPECS[type], file: type + stage, fit: 0, unit: .1, marble, normals: true, origin: true };
+});
+// The crowns of all the others stand in the stone of the same two levels; they hang over a building, so they keep the height they are modelled at.
+for (const type of CROWNED) [[2, 'honey'], [3, 'ark']].forEach(([stage, marble]) => {
+  const name = 'crown-' + type + stage; SPECS[name] = { file: name, unit: .1, marble, normals: true, origin: true, aloft: true, cloth: CLOTH[name] };
 });
 SPECS.observatory2.instruments = SPECS.observatory3.instruments = 3.296; // how high those stand that src/observatory.js puts on its roof
 
@@ -523,7 +527,7 @@ async function prepare(type, gltf) {
   if (spec.yaw) geo.rotateY(spec.yaw);
   geo.computeBoundingBox();
   const bb = geo.boundingBox, size = bb.getSize(new THREE.Vector3()), ctr = bb.getCenter(new THREE.Vector3()); let minY = bb.min.y; // bb is updated in place below
-  if (spec.sunk) minY = bb.min.y = 0; // reaches below the ground, which is open there (render-ground.js)
+  if (spec.sunk || spec.aloft) minY = bb.min.y = 0; // reaches below the ground, which is open there (render-ground.js)
   if (spec.origin) { ctr.x = 0; ctr.z = 0; } // keep the model's own ground origin as the plot centre
   geo.translate(-ctr.x, -bb.min.y, -ctr.z);
   let sx, sy, sz;
@@ -1332,7 +1336,7 @@ export function wantUnit(kind) {
 // A still capture must not freeze a placeholder into a 4K photograph.
 export async function finishBuildings(records,includeEngines=true){
   const kinds=new Set();
-  for(const {b} of records.values())kinds.add(b.type==='keep'?keepModel(b):homeModel(b));
+  for(const {b} of records.values()){kinds.add(b.type==='keep'?keepModel(b):homeModel(b));for(const k of [crownModel(b),crownNext(b)])if(k)kinds.add(k);}
   const sites=[];
   for(const type of kinds)sites.push(wantModel(type));
   await Promise.all([...sites,stream.idle(),secondWave]);
