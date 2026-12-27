@@ -70,15 +70,17 @@ test('light runs smoothly over its rock: the model brings its own normals and th
   }
   assert.ok(all>3000&&near/all>.8,`${near} of ${all} corners`);
 });
-test('sledge, drum and pail move together, each about its own place',()=>{
+test('drum and pail move together, the sledge into the adit and back, each about its own place',()=>{
   assert.deepEqual(Object.keys(parts).sort(),['cart','drum','ironmine','pail']);
   assert.equal(new Set(spec.parts.map(p=>p.node.length)).size,1,'names of one length keep one time (src/render.js)');
-  assert.equal(new Set(spec.parts.map(p=>p.speed)).size,1);
+  assert.equal(new Set(spec.parts.filter(p=>p.node!=='cart').map(p=>p.speed)).size,1);
   const [cart,drum,pail]=['cart','drum','pail'].map(n=>({...spec.parts.find(p=>p.node===n),...extent(parts[n])}));
   for(const k of [1,2])assert.ok(Math.abs((drum.lo[k]+drum.hi[k])/2-drum.pivot[k])<.12,'the drum turns about its own axle');
   assert.ok(Math.abs(Math.abs(drum.amp)*.27-pail.amp)<.12,'as much rope is wound up as the pail rises');
   assert.ok(pail.hi[1]+pail.amp<drum.pivot[1]-.25,'the pail stops below the drum');
-  assert.ok(cart.hi[2]+cart.amp<9.6,'the sledge stays on the yard');
+  assert.equal(cart.axis[2],-1);assert.ok(cart.hi[2]<9.6,'the sledge stays on the yard');
+  assert.ok(cart.lo[2]-cart.amp>-4.4,'and stops before the end of the adit');
+  assert.ok(Math.abs(WORK_SPOTS.ironmine.x*10-cart.pivot[0])>2.2,'the miner stands clear of the man behind it');
 });
 test('the miner stands on the sorting floor with the ore heap before them',()=>{
   const spot=WORK_SPOTS.ironmine,X=spot.x*10,Z=spot.y*10,ahead=([x,,z])=>(x-X)*Math.cos(spot.dir)+(z-Z)*Math.sin(spot.dir),aside=([x,,z])=>(z-Z)*Math.cos(spot.dir)-(x-X)*Math.sin(spot.dir);

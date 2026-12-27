@@ -91,6 +91,16 @@ export function createRecipes(P){
         put(K.dust,x+.1*cos(a),y,z+.1*sin(a),s*cos(a)*1.4,pick(.15,.5)*(.4+.6*spread),s*sin(a)*1.4,pick(.9,1.8),size*.4,size*pick(1.1,1.8),.72,col);
       }
     },
+    // what a saw throws out below its cut, and what runs out of a tipped skin
+    sawdust(x,y,z,count=4){
+      if(!near(x,z,.7))return;
+      for(let i=0;i<count;i++)put(K.chip,x+sway(.06),y,z+sway(.05),sway(.22),pick(-.3,.15),sway(.22),pick(.5,.8),pick(.014,.026),.012,.95,[.80,.60,.36]);
+      if(R()<.5)put(K.dust,x,y-.05,z,sway(.1),-.12,sway(.1),pick(.6,1),.05,.2,.4,[.80,.64,.42]);
+    },
+    pour(x,y,z,dx=0,dz=0,count=5){
+      if(!near(x,z,.7))return;
+      for(let i=0;i<count;i++)put(K.drop,x+sway(.03),y+sway(.03),z+sway(.03),dx*pick(.2,.5)+sway(.08),pick(-.2,.1),dz*pick(.2,.5)+sway(.08),.45,pick(.025,.045),.025,.9,WATER);
+    },
     debris(x,y,z,count=6,speed=2.5,col=STONE){lit(col[0]>1.35*col[2]&&col[2]<.36?K.splinter:K.chip,x,y,z,count,speed,3,col,.085,.95);},
     sparks(x,y,z,count=4,dx=0,dz=0){
       for(let i=0;i<count;i++){const a=R()*TAU,s=pick(.8,2.6);put(K.spark,x,y,z,s*cos(a)+dx*1.8,pick(.4,2.4),s*sin(a)+dz*1.8,pick(.22,.5),.095*eye.mag,.03*eye.mag,1,STEEL);}

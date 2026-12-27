@@ -250,7 +250,7 @@ c = at(.865); lash(b, c, AX, .92, 4, .05, flat=.95, seg=14, up=UPP)       # and 
 for s in (-1, 1): M_ = T(-4.1, -6.35 + s * 1.05, F - .05) @ rotz(3 * s); loft(b, [[M_ @ V((x, y * w, z)) for x, y in ((-.45, -.32), (.45, -.32), (.45, .32), (-.45, .32))] for w, z in ((1.25, 0), (.5, .55))], 'yard_beam', None, 'yard_beam')
 pole(b, (-5.35, -7.15, 0), (-5.45, -7.2, 1.5), .14, .12, 'yard_beam', 7); tube(b, [V((-5.4, -7.15, .9)), V((-5.0, -6.6, 1.25)), at(.055) + UPP * .98 - SD * -.35, at(.055) + UPP * 1.02, at(.06) - SD * .7 + UPP * .72, at(.06) - SD * 1.0], .055, 'rope', 5, .6)
 # ---- the frame saw, left standing in the cut
-b = part('Saw'); S_ = Matrix((SD, AX, UPP)).transposed().to_4x4(); S_.translation = at(CUT + .012); S_ = S_ @ RY(4); HS, WS = 3.15, 1.22
+b = part('Saw', 'saw'); S_ = Matrix((SD, AX, UPP)).transposed().to_4x4(); S_.translation = at(CUT + .012); S_ = S_ @ RY(4); HS, WS = 3.15, 1.22
 for k in (-1, 1): timber(b, S_ @ V((k * WS, 0, -HS - .12)), S_ @ V((k * WS, 0, HS + .12)), .17, .22, 'oldwood', .03)
 for z in (-HS, HS): timber(b, S_ @ V((-WS - .85, 0, z)), S_ @ V((WS + .85, 0, z)), .20, .24, 'oldwood', .05)
 teeth(b, S_ @ RY(90) @ RX(90) @ T(0, 0, -.2), HS * 2 - .5, .42, 26, .02)
@@ -321,6 +321,9 @@ tube(b, [M_ @ V((.30 * math.cos(t), .30 * math.sin(t), .17)) for t in (math.radi
 HD = M_ @ T(-.02, -.30, .17) @ rotz(150); tube(b, [HD @ V((0, -.17, .0)), HD @ V((0, -.10, .02)), HD @ V((0, .03, .03)), HD @ V((0, .15, .0))], [.05, .11, .14, .08], 'leather', 8, .5)
 for k in (-1, 1): q = [HD @ V(p) for p in ((k * .03, .04, .14), (k * .12, .04, .10), (k * .10, .05, .25))]; b.face_o(q, 'leather', dirv(HD, (0, -1, 0))); b.face_o(q, 'leather', dirv(HD, (0, 1, 0)))
 b = parts['Behind']; weeds(b, -9.66, 7.6, 0, 9, .55); weeds(b, 9.62, 9.45, 0, 9, .6); weeds(b, -4.95, -9.72, 0, 8, .5); weeds(b, 9.68, 3.3, 0, 8, .55); weeds(b, -2.2, 9.68, 0, 7, .55); rubble(b, -9.6, 9.6, .2, 4); rubble(b, 9.62, 7.2, .18, 4); rubble(b, -7.0, -9.76, .13, 3)
+
+# ---- where the upper sawyer stands (src/workmates.js): a short plank let into the trunk, wedged up from below and tied down
+b = part('Footing'); sawn(b, (-.72, -7.25, 4.94), (-.72, -4.75, 4.94), 1.7, .20, 0); timber(b, (-1.36, -6.75, 4.50), (-1.36, -5.35, 4.50), .42, .62, 'yard_beam', .03); lash(b, at((-.72 + 4.75) / 12.9) + V((0, 0, .12)), AX, 1.10, 3, .05, seg=14, up=UPP); print('STROKE', S_.to_3x3() @ Z_)
 
 for b in parts.values(): b.v = [V((clampv(p.x, -10.06, 10.06), clampv(p.y, -10.06, 10.06), max(p.z, -.18))) for p in b.v]; black(b)      # nothing reaches out of the plot
 finish('Woodcutter', 'OasisKeep_Woodcutter.blend')

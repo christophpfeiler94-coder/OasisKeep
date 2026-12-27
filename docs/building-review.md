@@ -476,7 +476,7 @@ Keep: Huge palm flag on the roof makes it the easiest building to identify from 
 
 ### 13. Kalyan Minaret
 
-**Rebuilt on 2026-12-26** in code (`tools/timurid/`), 8.0 tiles high, with the bridge, the mosque corner and built muqarnas asked for below. What follows describes the old model. Still open: watchmen in the lantern.
+**Rebuilt on 2026-12-26** in code (`tools/timurid/`), 8.0 tiles high, with the bridge, the mosque corner and built muqarnas asked for below. What follows describes the old model. A watchman now walks round in the lantern; the call to prayer is still open.
 
 Good at a glance: the banded brick shaft and the bulging lantern are unmistakably Kalyan. The palm banner now hangs on the mosque and the lantern has a floor. Up close the crown is still melted, and as the 'tallest tower of the desert' it hardly tops an ordinary watchtower.
 
@@ -591,7 +591,7 @@ Keep: Saw-horse, stump with axe and log stack explain the trade without a label;
   *Fix:* Model palm trunks: diamond pattern of old leaf bases, fibrous rope-like bark, cut ends with dark vascular dots and no growth rings. docs/asset-fidelity.md describes this end texture for the palisade already, so reuse it.
 - **P2 · performance · effort M · gain 3.** 38,892 triangles close and still 16,704 far, for an object about 60 px wide in the far view. The new model has 38,300 close, 18,400 in the middle and 8,000 far, so only the far one is lighter.  
   *Fix:* Rebuild the frond roof as 6-8 bent cards per layer with the palm grove's leaf material; use closed, opaque roofs from the middle distance on. Target 38,892 / 9,000 / 2,000.
-- **P3 · animation · effort S · gain 3.** The saw is stuck still in the log although it is the best place to show the building at work.  
+- **Done · P3 · animation · effort S · gain 3.** The saw is stuck still in the log although it is the best place to show the building at work.  
   *Fix:* Split the saw as a sliding part (0.08 tile stroke, about 0.8 strokes a second, only while staffed) with a small sawdust puff.
 
 ### 17. Quarry

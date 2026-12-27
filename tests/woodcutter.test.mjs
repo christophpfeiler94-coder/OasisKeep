@@ -16,8 +16,8 @@ async function yard(){
   const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.decoder':MeshoptDecoder});
   const doc=await io.readBinary(new Uint8Array(Buffer.from((await import(file)).default,'base64')));
   const nodes=doc.getRoot().listNodes().filter(n=>n.getMesh());
-  assert.deepEqual(nodes.map(n=>n.getName()),['woodcutter']);
-  const m=nodes[0].getWorldMatrix(),prims=nodes[0].getMesh().listPrimitives();assert.equal(prims.length,1);
+  assert.deepEqual(nodes.map(n=>n.getName()).sort(),['saw','woodcutter']); // the saw moves: workmates.js
+  const body=nodes.find(n=>n.getName()==='woodcutter'),m=body.getWorldMatrix(),prims=body.getMesh().listPrimitives();assert.equal(prims.length,1);
   const get=n=>prims[0].getAttribute(n),n=get('POSITION').getCount(),at=new Float32Array(3*n),tile=new Float32Array(4*n),p=[];
   for(let i=0;i<n;i++){
     get('POSITION').getElement(i,p);for(let r=0;r<3;r++)at[3*i+r]=m[r]*p[0]+m[4+r]*p[1]+m[8+r]*p[2]+m[12+r];

@@ -51,7 +51,8 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addWeapons, weaponMesh, place } from './unit-weapons.js';
 import { HANDS } from '../assets/models/hands.js';
-import { pushPoses } from './porter.js';
+import { armBender, pushPoses, labourPoses } from './porter.js';
+import { LABOUR } from './workmates.js';
 import { GOODS_MESHES } from '../assets/models/goods.js';
 import { NATURE_MESHES } from '../assets/models/nature.js';
 import { SLAVE, TORCH_SLAVE } from '../assets/models/slave.js';
@@ -134,10 +135,11 @@ const SPECS = {
     water: [{ x: 12.5, y: 1.19, z: 14.8, r: 1.99, n: 16, floor: 'glazed', bowl: { y: 2.43, r: .92 }, jets: 6, reach: 1.45 }] },
   // economy (Anno-style concepts, 2x2 footprints; the model's own ground base fills the plot)
   // tools/civic/hovel.py, hovel2.py, hovel3.py: the same family's home on its three levels (src/homes.js)
-  hovel:      { file: 'hovel', unit: .1, origin: true, normals: true, smoke: [[5.9, 2.6, 4.9, 'smoke']] },
+  hovel:      { file: 'hovel', unit: .1, origin: true, normals: true, cloth: CLOTH.hovel, smoke: [[5.9, 2.6, 4.9, 'smoke']] },
   hovel2:     { file: 'hovel2', unit: .1, origin: true, normals: true, cloth: CLOTH.hovel2 },
   hovel3:     { file: 'hovel3', unit: .1, origin: true, normals: true, cloth: CLOTH.hovel3 },
-  woodcutter: { file: 'woodcutter', unit: .1, origin: true, normals: true, cloth: CLOTH.woodcutter }, // tools/civic/woodcutter.py
+  woodcutter: { file: 'woodcutter', unit: .1, origin: true, normals: true, cloth: CLOTH.woodcutter, parts: [ // tools/civic/woodcutter.py; its two sawyers: workmates.js
+    { node: 'saw', pivot: [0, 0, 0], axis: [-.535, .84, .095], motion: 'stroke', staffed: true, amp: .7, speed: 4.4 }] },
   quarry:     { file: 'quarry', unit: .1, origin: true, sunk: true, flush: .054, normals: true, cloth: CLOTH.quarry, parts: [ // tools/civic/quarry.py, its hill rooted in the ground; the crane: hoist.js
     { node: 'wheel', pivot: [5.15, 6.13, -4.26], axis: [.866, 0, .5], motion: 'hoist', role: 'wheel', sense: 1 },
     { node: 'load', pivot: [2.05, 5.28, 1.11], axis: [0, 1, 0], motion: 'hoist', role: 'load' },
@@ -147,17 +149,21 @@ const SPECS = {
     { node: 'drum', pivot: [11.25, 16.25, -9.65], axis: [1, 0, 0], motion: 'hoist', role: 'wheel', sense: 1, travel: .56, falls: 1, drum: .038 },
     { node: 'load', pivot: [4.57, 8.70, -3.29], axis: [0, 1, 0], motion: 'hoist', role: 'load', travel: .56 },
     { node: 'falls', pivot: [4.57, 19.17, -3.29], axis: [0, 1, 0], motion: 'hoist', role: 'falls', travel: .56, fall: .847 },
-    { node: 'keel', pivot: [0, 0, 0], axis: [0, 1, 0], motion: 'keel' }] },
+    { node: 'keel', pivot: [0, 0, 0], axis: [0, 1, 0], motion: 'keel' },
+    { node: 'saw', pivot: [0, 0, 0], axis: [-.208, .978, 0], motion: 'stroke', amp: .55, speed: 4.6 }] },
   stables:    { file: 'stables', fit: 2.94, cloth: CLOTH.stables, water: [{ x: 0, y: .147, z: -.1445, w: .608, d: .09, depth: .07, silt: .25 },
     ...[[-.083, -.325], [.258, .031], [.874, -.284]].map(([x, z]) => ({ x, y: .101, z, r: .036, n: 12, floor: 'dark', depth: .04 }))] }, // Royal Stables v2 (Tripo, from the ChatGPT concept)
   // tools/civic/ironmine.py, its foot in the ground; the lamps in the adit: hearth-glow.js. Parts whose names are equally long keep the same time.
   ironmine:   { file: 'ironmine', unit: .1, origin: true, sunk: true, normals: true, flush: .034, cloth: CLOTH.ironmine, parts: [
-    { node: 'cart', pivot: [-1.9, 0, 4.55], axis: [0, 0, 1], motion: 'slide', amp: .9, speed: .55 },
+    { node: 'cart', pivot: [-1.9, 0, 4.55], axis: [0, 0, -1], motion: 'slide', role: 'sledge', amp: 5, speed: .7 },
     { node: 'drum', pivot: [-5.4, 11.1, -5.2], axis: [1, 0, 0], motion: 'wind', amp: -3.7, speed: .55 },
     { node: 'pail', pivot: [-5.4, 0, -4.92], axis: [0, 1, 0], motion: 'slide', amp: 1.0, speed: .55 }] },
   granary:    { file: 'granary', unit: .1, origin: true },
   // tools/civic/datefarm.py: the farmer's yard in the middle 2x2, runnel and basins on the ring round it; the palms are drawn by render.js, the water by render-runnel.js
-  datefarm:   { file: 'datefarm', unit: .1, origin: true, cloth: CLOTH.datefarm, normals: true, sunk: true, runnel: true, smoke: [[1.55, 1.7, 1.5, 'steam']], parts: [{ node: 'sweep', pivot: [1.05, 4.36, 7.3], axis: [0, 0, 1], motion: 'sway', amp: .055, speed: .85 }] },
+  datefarm:   { file: 'datefarm', unit: .1, origin: true, cloth: CLOTH.datefarm, normals: true, sunk: true, runnel: true, smoke: [[1.55, 1.7, 1.5, 'steam']], parts: [ // the well sweep, its cord and its skin, moved by one clock: workmates.js
+    { node: 'sweep', pivot: [1.05, 4.36, 7.3], axis: [0, 0, 1], motion: 'well', role: 'sweep', tip: [-3.37, 1.91] },
+    { node: 'cord', pivot: [-2.32, 6.27, 7.3], axis: [0, 0, 1], motion: 'well', role: 'cord', tip: [-3.37, 1.91] },
+    { node: 'skin', pivot: [-2.35, 2.05, 7.3], axis: [0, 0, 1], motion: 'well', role: 'skin', tip: [-3.37, 1.91] }] },
   teafarm:    { file: 'teafarm', fit: 1.96 },  // tea grower's hut in the middle 2x2; the tea rows around it are drawn by render.js
   chaikhana:  { file: 'chaikhana', unit: .1, origin: true, cloth: CLOTH.chaikhana, smoke: [[7.6, 17.6, -17.4, 'smoke'], [14.5, 9.6, -8.5, 'steam']],
     water: [{ x: -2.2, z: 8.4, y: 1.62, r: 5.6, n: 8, turn: Math.PI / 8, floor: 'glazed', bowl: { y: 3.72, r: 1.62 }, jets: 8, reach: 3.6 }] },
@@ -512,7 +518,7 @@ async function prepare(type, gltf) {
     if (spec.yaw) { pg.rotateY(spec.yaw); pivot.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw); axis.applyAxisAngle(new THREE.Vector3(0, 1, 0), spec.yaw); }
     pg.translate(-ctr.x, -minY, -ctr.z); pg.scale(sx, sy, sz); pivot.set((pivot.x - ctr.x) * sx, (pivot.y - minY) * sy, (pivot.z - ctr.z) * sz);
     pg.translate(-pivot.x, -pivot.y, -pivot.z); if (!spec.normals) pg.computeVertexNormals();
-    parts.push({ ...ps, geo: pg, pivot, axis, amp: ps.motion === 'slide' ? (ps.amp || 0) * sx : ps.amp || 0 });
+    parts.push({ ...ps, geo: pg, pivot, axis, amp: ps.motion === 'slide' || ps.motion === 'stroke' ? (ps.amp || 0) * sx : ps.amp || 0 });
   }
   const src = mesh.material;
   // The ambient lighting attribute is shared by the wall kit, tower splits and every LOD.
@@ -1206,7 +1212,7 @@ function prepareUnit(kind, gltf) {
   const bodyBox=!spec.static&&raw.idle?new THREE.Box3().setFromBufferAttribute(raw.idle.attributes.position):null;
   if (!spec.static) { // weapons go into the hands in bake space, then the whole frame turns: model faces +Z, sim units face +X
     try { nv = addWeapons(kind, raw, HANDS) || 1; } catch (e) { console.warn('weapons', kind, e); }
-    if (kind === 'peasant') try { Object.assign(raw, pushPoses(raw, HANDS.peasant)); } catch (e) { console.warn('wagon pose', e); }
+    if (kind === 'peasant') try { const bend = armBender(raw, HANDS.peasant); Object.assign(raw, pushPoses(raw, HANDS.peasant, undefined, bend), labourPoses(bend, LABOUR)); } catch (e) { console.warn('hands at work', e); }
     for (const n in raw) raw[n].rotateY(Math.PI / 2);
   }
   if (spec.rig) Object.assign(raw, bakeRig(spec, rigParts));

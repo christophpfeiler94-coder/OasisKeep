@@ -7,6 +7,7 @@ import { incline } from './render-poses.js';
 import { tileHash } from './core.js';
 import { wantUnit } from './render-assets.js';
 import { herd, herdPose, coats, yard } from './herd.js';
+import { STATIONS, ROUTES, SIZE, comings, watchAt } from './workmates.js';
 
 const TAU=Math.PI*2;
 const {sin,cos}=Math;
@@ -14,7 +15,7 @@ const HEIGHT={boy:.46,girl:.45}; // render-assets.js UNIT_SPECS
 export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
   const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.83});
   const pools=new Map(), people=cityWalks(), key={}, bird={}, place={};
-  let s,clock,range,low,shown;
+  let s,clock,range,low,shown,day=1;
   const volume=new THREE.Frustum(), vp=new THREE.Matrix4(), bounds=new THREE.Sphere(), eye=new THREE.Vector3();
   function visible(x,y,z,far=1,r=1.5) {
     bounds.center.set(x,y,z); bounds.radius=r;
@@ -153,6 +154,68 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
       }
     }
   }
+  // Where something lies in the model of a building (ten units to a tile) in the world, and which way it faces there.
+  function stand(base,x,h,z,fx,fz) {
+    spot.set(x/10,h/10,z/10).applyMatrix4(base.matrixWorld);
+    ahead.set(fx,0,fz).transformDirection(base.matrixWorld);
+    return Math.atan2(ahead.z,ahead.x);
+  }
+  const drip=new THREE.Vector3(), hold={};
+  const world=(base,[x,h,z])=>drip.set(x/10,h/10,z/10).applyMatrix4(base.matrixWorld);
+  // The mates at the saw, the wheel, the windlass, the sledge and the well: their hands follow the moving part they hold.
+  function mates(r,list) {
+    const base=r.mesh, model=uModel.peasant, own=s.team[r.b.owner]===s.team[PLAYER]?0:1;
+    if (!model) return;
+    base.updateWorldMatrix(true,false);
+    list.forEach((w,i)=>{
+      if (w.at ? !r.at : !r.staffed) return;
+      const set=model.sets[w.set]; if (!set?.length) return;
+      hold.at=0; hold.pushed=undefined; w.drive(r,hold,clock+r.b.id);
+      const gone=(hold.pushed||0)*10, dir=stand(base,w.x+w.face[0]*gone,w.h,w.z+w.face[1]*gone,...w.face);
+      if (!visible(spot.x,spot.y+.4,spot.z,1.3,.7)) return;
+      if (hold.pushed!==undefined) samplePose(key,set,hold.pushed/(model.gaits?.push||.5)*set.length);
+      else samplePose(key,set,hold.at,set.length>3); // a stroke of three frames goes back the way it came
+      drawKey(model,key,own,spot.x,spot.y,spot.z,dir,SIZE,0,0,0,0,0,.003*sin(clock*1.9+i));
+      shown.mates++;
+      if (low) return;
+      if (w.dust && r.stroke?.rate>.3) { const n=Math.floor(clock*9); if (n!==r.shed && cos(r.stroke.t)<0) { const p=world(base,w.dust); FX.sawdust(p.x,p.y,p.z,3); } r.shed=n; }
+      if (w.chips) { const n=Math.floor(clock/1.25); if (n!==r.chipped) { const p=world(base,w.chips); FX.dust(p.x,p.y,p.z,1,.08,.09,[.86,.80,.70]); } r.chipped=n; }
+      if (w.pours && r.well?.full && r.well.tip>.35) { const n=Math.floor(clock*14); if (n!==r.poured) { const p=world(base,w.pours); ahead.set(-1,0,0).transformDirection(base.matrixWorld); FX.pour(p.x,p.y,p.z,ahead.x,ahead.z,3); } r.poured=n; }
+    });
+  }
+  // Somebody on his way about the yard of a home, the ramp of a keep or the court of a monument.
+  function walker(r,p,i) {
+    const dir=stand(r.mesh,p.x,p.h,p.z,cos(p.dir),sin(p.dir));
+    if (!visible(spot.x,spot.y+.3,spot.z,1.1,.5)) return;
+    const kid=p.who==='child', kind=i+r.b.id&1?'girl':'boy', model=kid?uModel[kind]:uModel.peasant;
+    if (!model) { if (kid) wantUnit(kind); return; }
+    const own=s.team[r.b.owner]===s.team[PLAYER]?0:1, scale=p.size*(.97+.06*tileHash(r.b.id,i));
+    const set=p.set && model.sets[p.set];
+    if (p.gait>.02) {
+      const seq=kid && p.run?model.sets.run:model.walk, step=kid?STRIDE[kind][p.run?'run':'walk']*HEIGHT[kind]:.82;
+      samplePose(key,seq,p.stride/(step*scale)*seq.length);
+      if (p.gait<1) { if (key.mix>.5) key.from=key.to; key.to='idle'; key.mix=1-p.gait; }
+    } else if (set?.length) {
+      samplePose(key,set,p.since/1.35*set.length);
+      const into=Math.min(1,p.since/.5,p.left/.5);
+      if (into<1) { if (key.mix>.5) key.from=key.to; key.to='idle'; key.mix=1-into; } // down to it and up again
+    } else still(key);
+    drawKey(model,key,own,spot.x,spot.y,spot.z,dir,scale,(1-p.gait)*(set?0:.05)*sin(clock*.8+i*2),0,0,0,0,.005*sin(clock*1.7+i));
+    shown.folk++;
+  }
+  const guard={};
+  function folk(records) {
+    for (const r of records.values()) {
+      if (!r.mesh || r.b.fire || construction(r.b,s.time)<1) continue;
+      const b=r.b, list=STATIONS[b.type], routes=ROUTES[r.mk], x=b.x+b.w/2, z=b.y+b.h/2;
+      if ((!list && !routes) || !visible(x,1,z,1.4,b.w)) continue;
+      if (list) mates(r,list);
+      if (!routes) continue;
+      r.mesh.updateWorldMatrix(true,false);
+      comings(routes,b.id,clock,day,tileHash,(p,i)=>walker(r,p,i));
+      if (r.mk==='kalyan') walker(r,watchAt(clock,guard),9);
+    }
+  }
   // Idle people round the campfire: breathing, looking about, now and then holding their hands to the fire.
   function circle(cf,idle,size,mark) {
     const model=uModel.peasant, warm=model?.sets.pick; // the picker's raised hand, held out to the fire
@@ -169,16 +232,17 @@ export function livingCity(scene,Inst,ground,FX,drawKey,uModel) {
       mark(x,h,z,null);
     }
   }
-  function begin(state,dt,t,camera,records,day,quality,lod) {
-    s=state; clock=t; low=quality;
+  function begin(state,dt,t,camera,records,daylight,quality,lod) {
+    s=state; day=daylight; clock=t; low=quality;
     vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     volume.setFromProjectionMatrix(vp,camera.coordinateSystem);
     eye.copy(camera.position); range=(low?16:31)*lod;
-    shown={people:0,children:0,builders:0,goats:0};
+    shown={people:0,children:0,builders:0,goats:0,mates:0,folk:0};
     for (const p of pools.values()) p.begin();
     people.frame(s,dt,day,low?1:3,draw);
     builders(state,records);
     goats(records);
+    folk(records);
   }
   function end() {
     for (const p of pools.values()) { p.end(); p.mesh.visible=!!p.n; }

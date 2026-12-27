@@ -16,6 +16,7 @@ import { meadow } from './meadow.js';
 import { impactRig, hitStop, reducedMotion } from './feedback.js';
 import { fitPart } from './precincts.js';
 import { newHoist, haul, hang } from './hoist.js';
+import { newWell, drawWater, hangSkin } from './workmates.js';
 import { loadSurfaces } from './render-surfaces.js';
 import { opening } from './render-ground.js';
 import { loadInlay } from './render-workshop.js';
@@ -994,6 +995,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const busy = b.owner !== PLAYER ? true : def.workers ? !!hand : true; // enemy and worker-less buildings always run
       const lamps = b.type === 'ironmine', burns = lamps || b.type === 'blacksmith' || b.type === 'spearmaker' || b.type === 'siegeworks', lit = lamps ? busy : at; // the coals of the forge; the lamps in the mine burn while it has a miner
       const fire = burns ? rec.mesh.userData.heat = stoke(rec.mesh.userData.heat ?? (lit ? 1 : 0), lit, busy, dt) : 0;
+      rec.staffed = busy; rec.at = at; // for those who lend a hand: workmates.js
       for (const p of rec.parts) {
         const sp = p.sp, m = p.m; if (burns) m.userData.heat = fire;
         if (sp.motion==='drink'){
@@ -1020,23 +1022,26 @@ export function createRenderer(canvas,forceWebGL=false) {
           p.rate += ((at ? 1 : 0) - p.rate) * Math.min(1, dt * 0.9); p.t += dt * sp.speed; m.quaternion.setFromAxisAngle(sp.axis, sp.amp * Math.sin(p.t) * p.rate);
         } else if (sp.motion === 'slide') { // there and back along the rails while staffed, parked otherwise
           p.rate += ((at ? 1 : 0) - p.rate) * Math.min(1, dt * 0.6); p.t += dt * sp.speed * p.rate;
-          const k = (0.5 - 0.5 * Math.cos(p.t)) * p.rate; m.position.copy(sp.pivot).addScaledVector(sp.axis, sp.amp * k);
+          const k = (0.5 - 0.5 * Math.cos(p.t)) * p.rate; m.position.copy(sp.pivot).addScaledVector(sp.axis, sp.amp * k); if (sp.role === 'sledge') rec.sledge = sp.amp * k;
         } else if (sp.motion === 'wind') { // a drum winding its rope up and paying it out, in step with what slides on the end of it
           p.rate += ((at ? 1 : 0) - p.rate) * Math.min(1, dt * 0.6); p.t += dt * sp.speed * p.rate;
-          m.quaternion.setFromAxisAngle(sp.axis, sp.amp * (0.5 - 0.5 * Math.cos(p.t)) * p.rate);
+          m.quaternion.setFromAxisAngle(sp.axis, rec.wound = sp.amp * (0.5 - 0.5 * Math.cos(p.t)) * p.rate);
         } else if (sp.motion === 'stroke') { // the turner's bow and the shaft its string goes round, driven by one clock so that nothing slips
-          const c = rec.stroke ||= { rate: 0, t: p.t };
-          if (p === rec.parts[0]) {
+          const c = rec.stroke ||= { rate: 0, t: p.t, by: sp.node };
+          if (sp.node === c.by) {
+            const working = sp.staffed ? busy : at;
             const stroke = Math.floor(c.t / Math.PI + .5); // the bow reverses at each extremum
-            c.rate += ((at ? 1 : 0) - c.rate) * Math.min(1, dt * 0.9);
+            c.rate += ((working ? 1 : 0) - c.rate) * Math.min(1, dt * 0.9);
             c.t += dt * sp.speed * c.rate;
-            if (at && c.rate > .55 && Math.floor(c.t / Math.PI + .5) > stroke) {
+            if (b.type === 'spearmaker' && working && c.rate > .55 && Math.floor(c.t / Math.PI + .5) > stroke) {
               m.getWorldPosition(_side);
               audio?.lathe(_side.x,_side.z,_side.y);
               FX.shavings(_side.x,_side.y,_side.z);
             }
           }
           const s = Math.sin(c.t) * c.rate; if (sp.turn) m.quaternion.setFromAxisAngle(sp.axis, sp.turn * s); else m.position.copy(sp.pivot).addScaledVector(sp.axis, sp.amp * s);
+        } else if (sp.motion === 'well') { // the sweep over the well, its cord and its skin, and what they spill
+          hangSkin(m, sp, p === rec.parts[0] ? drawWater(rec.well ||= newWell(p.t), dt, busy) : rec.well);
         } else if (sp.motion === 'keel') { // the sills of the next engine, until the one on order takes their place
           if (underWay(order)) rec.lane = 2.6; else if (rec.lane && !laneTaken(state, b)) rec.lane = Math.max(0, rec.lane - dt);
           m.visible = !rec.lane; // and until the finished one is out of the way
