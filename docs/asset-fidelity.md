@@ -704,7 +704,8 @@ He is made from the rigged original (25,401 triangles, 87 joints with every fing
 2. `fingers.py`: each finger bends at its three joints until its own skin touches a haft of the tool's thickness, and the thumb
    closes over it from the other side. Hands that hold nothing hang loose or half closed, and the bread tray lies on both palms.
 3. `reduce.py`, `paint.py`: small tears in the scan are closed and he goes down to 7,904 triangles, of which hands and forearms
-   keep all 1,571 they had. He is painted anew from the 8K colour: body in 2048 x 2048, skin of the arms in a strip below
+   keep all 1,571 they had. He is painted anew from the 8K colour (the near-black shadow painted
+   under his shirt above the belt is lifted, since bending opens that fold): body in 2048 x 2048, skin of the arms in a strip below
    (`HAND_CHART` in `src/lod-index.js`, which keeps the fingers whole in the light figure too).
 4. `drape.py`, `bake.py`, `write.mjs`: where he kneels or squats (craft, milk, lift) robe and trousers follow the first man's cloth,
    since bones turn a robe inside out there. The finished poses go to `assets/models/peasant.js`, and the places where his real hands hold things to
