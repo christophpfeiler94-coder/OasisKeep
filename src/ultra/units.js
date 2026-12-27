@@ -76,7 +76,7 @@ export function ultraUnits({scene,Inst,model,loadTexture,poses}){
   };
   // The kind's own instance for this pose, or null while its maps are still on the way.
   function pick(kind,frame,own,far){
-    const from=surfaceKind(kind);if(!from)return null;
+    const from=surfaceKind(kind);if(!from)return null;       // the slave has painted corners and no artwork: drawn as in High
     const pair=maps.get(from);
     if(pair===undefined){if(!asked.has(from)){asked.add(from);queue.push(from);next();}return null;}
     if(!pair)return null;

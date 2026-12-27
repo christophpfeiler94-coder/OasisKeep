@@ -73,7 +73,7 @@ import { reloadOf } from './warfare.js';
 import { loadModels, loadCompressed, finishBuildings, getModel, getYard, getUnitModel, wantUnit, LIVING, getProp, getCarry, getStored, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
-import { NearLight } from './near-light.js';
+import { NearLight, SunFirst } from './near-light.js';
 import { SunCascades } from './cascades.js';
 import { createShore } from './render-shore.js';
 import { plantings } from './planting.js';
@@ -240,6 +240,7 @@ const _dc = new Map();
 function discCol(state, o) { const hex = state.colors && state.colors[o]; if (!hex) return DISC[o] || DISC[1]; let c = _dc.get(hex); if (!c) { const n = parseInt(hex.slice(1), 16); c = [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; _dc.set(hex, c); } return c; }
 export function createRenderer(canvas,forceWebGL=false) {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance', forceWebGL });
+  renderer.lighting.createNode=(lights=[])=>new SunFirst().setLights(lights);
   let gpuReady = false; const gpuInit = renderer.init().then(() => { gpuReady = true; });
   const deviceLost=new Promise(resolve=>{
     renderer.onDeviceLost=info=>{gpuReady=false;resolve(info);};
@@ -1528,7 +1529,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   async function enterUltra(next){
     await initialModels;
     const {createUltra}=await import('./ultra/index.js');
-    const same=ultra&&['textures','vegetation','effects'].every(k=>tuned[k]===next[k]);  // the rest are dials of the renderer
+    const same=ultra&&['vegetation','effects'].every(k=>tuned[k]===next[k]);  // the rest are dials of the renderer
     if(ultra&&!same){post.setLook(null);ultra.stop();ultra=null;}
     kept||={profile,quality,resMode,shadowMode,aoMode,gradeOn,detailMode,aa,lightPass};
     tuned=next;
@@ -2425,7 +2426,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     siegeView.frame(state,dt,plumes.active,audio);
     atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ,profile,sun,burning);
     ultra?.light(sun,skyLight,atmosphere.globe,atmosphere.hour);
-    ultra?.frame(state,cam,camera,lodScale,bRecs,mWalls);
+    ultra?.frame(state,cam,camera,lodScale,bRecs,mWalls,machines.batches);
     banners.frame(state,dt,cam,lowQ||profile==='Low',deckOf,k=>k.ark?arkFlag:raised(k)?.standard);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
     machines.begin(camera,detailMode==='max'?Infinity:projectedHeight*quality.lod,
@@ -2525,7 +2526,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     // shadow map: redrawn every other frame (units' shadows trail by at most one frame), every frame
     // when it is being measured. Redrawing it more often while the game is slow would only slow it further. Between redraws the old map and its matrix stay consistent with each other.
     sun.shadow.needsUpdate = renderer.shadowMap.enabled && (takingPhoto || !!bench || (frameNo & 1) === 0);
-    if(cascades && sun.castShadow)cascades.frame(cam.dist,sun.shadow.needsUpdate);
+    if(cascades && sun.castShadow)cascades.frame(cam.dist,sun.shadow.needsUpdate,ultra&&!takingPhoto&&!bench&&renderer.shadowMap.enabled?frameNo:-1);
     stats.syncMs = performance.now() - t0;
     const r0 = performance.now(); gpuBegin(!takingPhoto && (resMode === 'auto' || resMode === 'smooth') && (frameNo & 3) === 0);
     // Poses and LODs can change which meshes are live on every frame.

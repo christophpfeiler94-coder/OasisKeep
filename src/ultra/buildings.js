@@ -3,7 +3,7 @@
 // differs from course to course, and a fine grain that catches a low sun. New or changed building models are covered as well.
 import * as T from 'three/webgpu';
 import { attribute, vec2, vec3, vec4, float, mix, smoothstep, dot, abs, max, min, positionWorld, normalWorldGeometry, normalView,
-  dFdx, dFdy, length, materialColor, materialRoughness, normalize, sin } from 'three/tsl';
+  dFdx, dFdy, length, positionGeometry, materialColor, materialRoughness, normalize, sin } from 'three/tsl';
 import { microNormal, outside } from '../building-detail.js';
 import { settledSnow } from '../render-snow.js';
 import { windWay } from '../light-field.js';
@@ -47,14 +47,35 @@ export function weathered(base,noise,has){
   return mat;
 }
 
+// Siege engines and other moving woodwork: the same age, but fixed to the piece itself, so that nothing swims as it rolls.
+export function seasoned(base,noise){
+  const mat=new T.MeshStandardNodeMaterial().copy(base);mat.userData={...base.userData};
+  const g=positionGeometry,n=normalWorldGeometry,at=vec2(g.x.add(g.z.mul(.73)),g.y.add(g.z.mul(.41)));
+  const broad=noise(at.mul(.31)),grain=noise(at.mul(vec2(1.1,3.7)));
+  const near=smoothstep(.003,.014,max(length(dFdx(at)),length(dFdy(at)))).oneMinus();
+  const c=(base.colorNode?base.colorNode.rgb:materialColor.rgb).toVar(),l=dot(c,vec3(.3,.59,.11));
+  const emblem=smoothstep(-.02,.05,c.b.sub(c.r));
+  const dusty=smoothstep(.5,.95,n.y).mul(broad.r.mul(.3).add(.04)).mul(emblem.oneMinus()).add(smoothstep(.42,.02,positionWorld.y).mul(.34)).mul(outside.rain.mul(.7).oneMinus()).min(.6);
+  const tone=broad.g.sub(.5).mul(.34).add(grain.r.sub(.5).mul(.3).mul(near));
+  mat.colorNode=vec4(mix(mix(c,vec3(l),.1).mul(tone.add(1)),vec3(.52,.37,.22),dusty),1);
+  mat.roughnessNode=(base.roughnessNode||materialRoughness).add(grain.g.sub(.5).mul(.2)).add(dusty.mul(.3)).clamp(.15,1);
+  if(base.metalnessNode)mat.metalnessNode=base.metalnessNode.mul(dusty.oneMinus());
+  if(base.normalNode)mat.normalNode=normalize(base.normalNode.add(microNormal(grain.r.mul(.0016).mul(near),1).sub(normalView)));
+  return mat;
+}
+
 export function ultraBuildings({terrain}){
+  let beat=-1,made=false;
   const skins=new Map(),worn=new Set(),insts=new Set();
-  function skin(m,geometry){
+  function skin(m,geometry,moving=false){
     if(!m?.isMeshStandardNodeMaterial||m.userData.ultraOf||m.transparent)return m;
     let s=skins.get(m);
     if(!s){
-      s=weathered(m,uv=>terrain.noise(uv),{_sway:!!geometry.attributes._sway});
-      s.userData.ultraOf=m;s.toJSON=()=>({});skins.set(m,s);
+      if(beat%4||made)return m;                                // one new surface every fourth frame: a city does not stand still when Ultra comes on
+      made=true;
+      s=moving?seasoned(m,uv=>terrain.noise(uv)):weathered(m,uv=>terrain.noise(uv),{_sway:!!geometry.attributes._sway});
+      s.userData.ultraOf=m;s.toJSON=()=>({});
+      skins.set(m,s);
     }
     return s;
   }
@@ -68,7 +89,9 @@ export function ultraBuildings({terrain}){
     worn.add(o);
   };
   const fresh=m=>Array.isArray(m)?m.some(x=>x?.isMeshStandardNodeMaterial&&!x.userData.ultraOf):m?.isMeshStandardNodeMaterial&&!m.userData.ultraOf;
-  function frame(records,walls){
+  function frame(records,walls,engines){
+    beat++;made=false;
+    for(const I of engines||[])if(fresh(I.mat)){I.mat=skin(I.mat,I.geom,true);I.mesh.material=I.mat;insts.add(I);}
     for(const rec of records.values())if(rec.mesh&&rec.real&&fresh(rec.mesh.material))rec.mesh.traverse(dress);
     for(const part in walls||{})for(const I of walls[part])if(fresh(I.mat)){
       I.mat=skin(I.mat,I.geom);I.mesh.material=I.mat;insts.add(I);

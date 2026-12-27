@@ -68,6 +68,7 @@ export function enginePool(scene,Inst){
       articulate(gear.kind,since,cd,spin,dock,submit);
     },
     end(){for(const I of batches.values())I.end();},
+    get batches(){return batches.values();},
     get meshes(){return Array.from(batches.values()).filter(I=>I.n).map(I=>I.mesh);}
   };
 }

@@ -340,6 +340,20 @@ export function createTerrain(scene) {
   duneFull.normalNode=normalize(cameraViewMatrix.mul(vec4(normalWorldGeometry.add(vec3(face.x,0,face.y)),0)).xyz);
   duneFull.roughnessNode=mix(surface.b.mul(.48).add(.49),float(.45),groundWetness.mul(.6));
   duneFull.aoNode=surface.a.mul(.65).add(.35).mul(sky).mul(slip.mul(dune.z).mul(.22).oneMinus());
+  let duneRich=null;
+  function richDune(){                                       // the same for the dunes: sharper crests between the ripples, grit where sand has settled
+    if(duneRich)return duneRich;
+    duneRich=new THREE.MeshStandardNodeMaterial({roughness:.89});
+    const spin=mat2(.8,-.6,.6,.8),grit=tDetail.sample(spin.mul(p).mul(1.63).add(.37)),near=smoothstep(.006,.034,pixel).oneMinus();
+    const paint=duneSand(),grey=dot(paint.rgb,vec3(.3,.59,.11)),still=powder.mul(.7).oneMinus();
+    const hollow=grit.r.sub(.5).mul(.26).mul(near).add(swellTone.mul(.10)).add(ripple.mul(slip.oneMinus()).mul(.06)).sub(tongue.mul(.05)).mul(still);
+    duneRich.colorNode=vec4(mix(paint.rgb,vec3(grey).mul(vec3(1.09,1,.86)),.2).mul(hollow.add(1)),1);
+    const push=wind.mul(swellSlope.mul(-.12)).add(grit.gb.sub(.5).mul(.24).mul(near)).add(engraving.mul(1.3)).add(crest.mul(slip.oneMinus())).mul(still);
+    duneRich.normalNode=normalize(cameraViewMatrix.mul(vec4(normalWorldGeometry.add(vec3(face.x.add(push.x),0,face.y.add(push.y))),0)).xyz);
+    duneRich.roughnessNode=duneFull.roughnessNode;duneRich.emissiveNode=duneFull.emissiveNode;duneRich.aoNode=duneFull.aoNode;
+    footprint.pierce([duneRich,suv]);
+    return duneRich;
+  }
   const dunePlain=new THREE.MeshLambertNodeMaterial();
   dunePlain.colorNode=Fn(()=>{
     const c=T.sand.sample(p.div(uvScale.sand).add(n2.sub(.5).mul(.028))).rgb.mul(region).mul(ridge.r.mul(.19).add(.92)).toVar();
@@ -526,7 +540,7 @@ export function createTerrain(scene) {
     materials.stream(cam,height,low,ultra,splatA,splatB,now);
   }
   return { water, materials, trails, cover:land.cover, reader:reader(land.cover), soilMat, stream, footprint, ground, skirt, dio, cliff, paint, paintCanals, shape, load,
-    get duneMat(){return ground.material===plain?dunePlain:duneFull;},
+    get duneMat(){return ground.material===plain?dunePlain:lavish?richDune():duneFull;},
     setWind(x,y){wind.value.set(x,y);},noise:uv=>tNoise.sample(uv),time:uTime,
     setTime(t){uTime.value=t;},setUltra(on){lavish=on;if(ground.material!==plain)ground.material=on?richGround():mat;},setDetail(on,parallax=on){
       ground.material=on?lavish?richGround():mat:plain;

@@ -152,7 +152,7 @@ export function groundCover({scene,terrain},level='high'){
     return mat;
   }
   // Three densities of each: at the feet, across the street, from the air.
-  const lawns=[[7,3,3600],[6,2,1900],[5,1,850]].map(([b,j,n],i)=>{const g=tuftGeometry(b,j,91+i);g.setAttribute('spot',scatter(Math.round(n*density),7));return g;});
+  const lawns=[[7,3,3000],[5,2,1700],[4,1,950]].map(([b,j,n],i)=>{const g=tuftGeometry(b,j,91+i);g.setAttribute('spot',scatter(Math.round(n*density),7));return g;});
   const gravel=[[1,900],[1,480],[0,170]].map(([d,n],i)=>{const g=stoneGeometry(5,d);g.setAttribute('spot',scatter(Math.round(n*Math.min(1.3,density)),23));return g;});
   for(const g of [...lawns,...gravel]){g.instanceCount=g.attributes.spot.count;g.boundingSphere=new T.Sphere(new T.Vector3(CELL/2,0,CELL/2),CELL*.75);}
   const mats=[grassMaterial(),stoneMaterial()],cols=Math.ceil(MAP_W/CELL),rows=Math.ceil(MAP_H/CELL),grows=[new Uint8Array(cols*rows),new Uint8Array(cols*rows)];
@@ -185,7 +185,7 @@ export function groundCover({scene,terrain},level='high'){
       for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
         const at=j*cols+i;if(!grows[0][at]&&!grows[1][at])continue;
         const d=Math.hypot(e.x-(i+.5)*CELL,e.y,e.z-(j+.5)*CELL)/lod;
-        if(grows[0][at])place(0,lawns[d<13?0:d<26?1:2],i,j);
+        if(grows[0][at])place(0,lawns[d<11?0:d<22?1:2],i,j);
         if(grows[1][at]&&d<34)place(1,gravel[d<9?0:d<18?1:2],i,j);
       }
     }

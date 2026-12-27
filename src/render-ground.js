@@ -58,8 +58,9 @@ export function createFootprint() {
   };
   // Leaving part of the ground out costs the graphics card its early depth test, so it only starts with the first pit.
   const grounds=[];
-  const pierce=(...materials)=>grounds.push(...materials);
   let open=false;
+  const cut=([m,uv])=>{m.maskNode=texture(atlas,uv).b.lessThan(.5);m.needsUpdate=true;};
+  const pierce=(...materials)=>{grounds.push(...materials);if(open)materials.forEach(cut);};     // Ultra's grounds may come after the first pit
   function dig(pits,data){
     const trench=new Set(pits.filter(b=>b.type==='pitch').map(b=>b.y*MAP_W+b.x));
     for(const b of pits)for(let j=-3;j<samples+3;j++)for(let i=-3;i<samples+3;i++){
@@ -71,7 +72,7 @@ export function createFootprint() {
       data[k+1]=Math.max(data[k+1],(150+90*tileHash(px+31,py))*near);
       data[k+2]=Math.max(data[k+2],holeByte(d));
     }
-    if(pits.length&&!open){open=true;for(const [m,uv] of grounds){m.maskNode=texture(atlas,uv).b.lessThan(.5);m.needsUpdate=true;}}
+    if(pits.length&&!open){open=true;grounds.forEach(cut);}
   }
   // The mark one building leaves, as a small picture of its own. It is worked out once: what is built next door does not alter it.
   function stamp({ b,mesh,real },stands) {

@@ -26,7 +26,8 @@ export class SunCascades extends CSMShadowNode{
     }
     return super.setup(builder);
   }
-  frame(zoom,redraw) {
+  // With a beat (Ultra Fidelity) the wide map is redrawn half as often as the near one and never in the same frame.
+  frame(zoom,redraw,beat=-1) {
     const z=Math.min(80,Math.max(3,Math.round(zoom)));
     const key=[z,this.main.aspect,this.main.fov].join();
     const update=this.key!==key;
@@ -34,7 +35,8 @@ export class SunCascades extends CSMShadowNode{
       this.key=key;this.planes=splits(z,this.sizes.length);this.maxFar=this.planes.at(-1);
       if(this.camera)this.updateFrustums();
     }
-    if(update||redraw)for(const l of this.lights)l.shadow.needsUpdate=true;
+    if(update||redraw&&beat<0)for(const l of this.lights)l.shadow.needsUpdate=true;
+    else if(beat>=0)for(const [i,l] of this.lights.entries())l.shadow.needsUpdate=i===0?(beat&1)===0:(beat&3)===(i&1?1:3);
   }
   release(){
     for(const n of this._shadowNodes)n.dispose();

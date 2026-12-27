@@ -5,6 +5,7 @@ import { ultraBuildings } from './buildings.js';
 import { groundCover } from './ground-cover.js';
 import { ultraLook, dials } from './look.js';
 import { sap } from '../foliage.js';
+import { billow } from '../render-vfx.js';
 import { waterTone } from '../render-water.js';
 
 // Shared dials of the game's own shaders. Each goes back to where it stood.
@@ -13,7 +14,7 @@ export function createUltra(ctx,options){
   const units=ultraUnits(ctx),buildings=ultraBuildings(ctx),cover=groundCover(ctx,options.vegetation);
   const kept=TONES.map(([u])=>u.value.clone()),leaf=sap.value;
   for(const [u,v] of TONES)u.value.set(...v);
-  sap.value=2.7;ctx.terrain.setUltra(true);
+  sap.value=2.7;billow.value=options.effects==='high'?1:0;ctx.terrain.setUltra(true);
   // After the hour has set the lights: a stronger sun and less fill, so that form comes from light and not from paint.
   function light(sun,sky,globe,hour){
     const day=hour?.day??1;
@@ -23,13 +24,13 @@ export function createUltra(ctx,options){
     // After dusk the film curve would press lamplight into the dark: softer contrast, more of the colour of the flames.
     dials.contrast.value=1.03+.10*day;dials.exposure.value=1.34-.18*day;dials.colour.value=1-.1*day;
   }
-  function frame(state,cam,camera,lod,records,walls){
-    buildings.frame(records,walls);
+  function frame(state,cam,camera,lod,records,walls,engines){
+    buildings.frame(records,walls,engines);
     cover.frame(state,cam,camera,lod);
   }
   return {units,buildings,cover,light,frame,look:ultraLook({sun:ctx.sun,effects:options.effects}),dials,
     stop(){
       units.dispose();buildings.dispose();cover.dispose();ctx.terrain.setUltra(false);
-      TONES.forEach(([u],i)=>u.value.copy(kept[i]));sap.value=leaf;
+      TONES.forEach(([u],i)=>u.value.copy(kept[i]));sap.value=leaf;billow.value=0;
     }};
 }

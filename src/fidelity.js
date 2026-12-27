@@ -9,12 +9,11 @@ export const FIDELITY_TEXT={
 export const ULTRA_CHOICES={
   scale:['smooth','native','1440p','1080p','sharp'],
   shadows:['high','ultra','medium'],
-  textures:['high','medium'],
-  ao:['high','ultra','off'],
+  ao:['medium','high','ultra','off'],
   vegetation:['high','ultra','medium'],
   effects:['high','medium'],
 };
-export const ULTRA_LABELS={scale:'Render resolution',shadows:'Shadows',textures:'Textures',ao:'Ambient occlusion',vegetation:'Vegetation',effects:'Effects'};
+export const ULTRA_LABELS={scale:'Render resolution',shadows:'Shadows',ao:'Ambient occlusion',vegetation:'Vegetation',effects:'Effects'};
 const KEY='oasiskeep.fidelity',TUNE='oasiskeep.ultra';
 const store=()=>{try{return globalThis.localStorage||null;}catch{return null;}};
 export function savedFidelity(s=store()){
@@ -45,8 +44,8 @@ export function ultraBlocked({webgpu,software=false,textureSize=0,memory=8,mobil
 }
 // The same shape as a preset of render-quality.js, so that the renderer reads it in the same places.
 export function ultraQuality(o=ultraOptions()){
-  const plants={medium:1.1,high:1.45,ultra:1.9}[o.vegetation];
-  return {resolution:o.scale,shadows:'on',shadowSize:4096,ao:{off:'Off',high:'High',ultra:'Cinematic'}[o.ao],grade:true,
+  const plants={medium:1.05,high:1.22,ultra:1.6}[o.vegetation];
+  return {resolution:o.scale,shadows:'on',shadowSize:4096,ao:{off:'Off',medium:'Auto',high:'High',ultra:'Cinematic'}[o.ao],grade:true,
     lod:plants,mirror:1024,reflectTo:30,particles:1,description:FIDELITY_TEXT.ultra};
 }
 export const ultraCascades=o=>({medium:[2048,2048],high:[4096,2048],ultra:[4096,4096,2048]})[o.shadows];

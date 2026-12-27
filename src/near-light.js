@@ -14,3 +14,11 @@ class NearNode extends THREE.PointLightNode{
 }
 export class NearLight extends THREE.PointLight {}
 NearLight.registerNode(NearNode);
+// The engine sorts lights by age. A sun made anew (another number of shadow cascades) would come after the lamps, whose skipped
+// branch then holds the first use of the running totals, and every lamp and fire goes dark. Near lights always come last.
+export class SunFirst extends THREE.LightsNode{
+  setupLightsNode(builder){
+    const all=super.setupLightsNode(builder);
+    return [...all.filter(n=>!(n instanceof NearNode)),...all.filter(n=>n instanceof NearNode)];
+  }
+}
