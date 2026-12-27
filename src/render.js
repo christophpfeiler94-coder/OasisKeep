@@ -10,7 +10,7 @@ import { hearth } from './hearth.js';
 import { trackField, windWay, daylight, lanternPower } from './light-field.js';
 import { stoke, hearthOf, forging } from './hearth-place.js';
 import { arrowShape, missileMaterial } from './missiles.js';
-import { showEvent, boulderWeight, wallOf } from './effects.js';
+import { showEvent, boulderWeight, bucketLandings, wallOf } from './effects.js';
 import { surface } from './acoustics.js';
 import { construction } from './street-life.js';
 import { meadow } from './meadow.js';
@@ -2052,7 +2052,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     markers.end();
   }
 
-  const shown = { state: null, fx: FX, unit: id => shown.state.units.get(id), building: id => shown.state.buildings.get(id), ground: (x, y) => duneH(x, y),
+  const shown = { state: null, fx: FX, buckets: bucketLandings(), unit: id => shown.state.units.get(id), building: id => shown.state.buildings.get(id), ground: (x, y) => duneH(x, y),
     at: (x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? shown.state.buildings.get(shown.state.map.occ[(y | 0) * MAP_W + (x | 0)]) : null,
     height: (x, y) => standH(shown.state, x, y) || duneH(x, y), foot: u => unitH(shown.state, u), surface: (x, y) => surface(shown.state, x, y, weatherFx()),
     top: tallOf, colour: r => RES_COLOR[r] || 0xffffff, burning: id => !!bRecs.get(id)?.b.fire };
@@ -2181,6 +2181,8 @@ export function createRenderer(canvas,forceWebGL=false) {
   applyBudget();
   function reset(state) {
     impacts.reset();
+    shown.buckets.clear();
+    plumes.clear();
     tracks.reset();
     vegetation.clear();
     for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
@@ -2458,6 +2460,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       } }
     stepArrows(state, dt, Math.min(.0499,fraction));
     if (!lowQ && profile !== 'Low') { const dark = Math.max(.07, 1 - daylight.value); for (const p of burning) FX.glow(p.x, p.z, p.width * 4.2, p.amount * dark * .3 * (1 + .1 * Math.sin(clock * 11 + p.seed) + .07 * Math.sin(clock * 23))); }
+    shown.buckets.step(dt,audio,cam);
     vfx.step(dt, scene.fog, sun, skyLight); stepMarkers(perfDt);
     const sb = !eye && selBuilding && state.buildings.get(selBuilding);
     frameGroup(eye ? { buildings: new Map() } : state);

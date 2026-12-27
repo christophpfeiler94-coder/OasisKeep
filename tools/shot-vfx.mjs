@@ -37,6 +37,14 @@ const EFFECTS={
   pitch:{at:[60,60.5,9,.2,.6],pre:.05,gap:.3,set:k=>{let f;for(let x=56;x<64;x++){const q=k.build('pitch',x,60,0);f??=q;}for(let i=0;i<5;i++)k.hard(k.unit('swordsman',1,57+i*1.4,60.4));k.settle();k.realm.lightPitch(k.s,f);}},
   pitchnight:{at:[60,60.5,9,.2,.6],pre:.05,gap:.3,sky:'Moonlight',set:k=>EFFECTS.pitch.set(k)},
   housefire:{at:[61,59,13,.4,.55],pre:0,gap:.7,set:k=>{const b=k.build('hovel',60,60,0);k.build('bakery',63,60,0);k.settle();k.step();k.realm.ignite(k.s,b);b.hp=1e5;b.maxHp=1e5;}},
+  brigade:{at:[60.15,61.1,4.6,-.46,.44],sky:'Sunset',pre:.6,gap:.09,set:k=>{
+    const b=k.build('hovel',60,60,0);
+    k.thrower=k.unit('peasant',0,59.5,61,{anim:'throw',dir:0,st:'douse',step:'throw',pail:2,t:.31,fire:b.id});
+    k.settle();k.realm.ignite(k.s,b);
+  },tick:(k,i)=>{
+    const u=k.thrower;u.t=.31+.09*i;
+    if(i===1){u.pail=1;k.emit({type:'splash',id:u.fire,x:u.x,y:u.y,dir:u.dir});}
+  }},
   firenight:{at:[61,59,13,.4,.55],pre:2,gap:.5,sky:'Moonlight',set:k=>EFFECTS.housefire.set(k)},
   burnout:{at:[61,60,12,.4,.55],pre:1.5,gap:.35,set:k=>{EFFECTS.housefire.set(k);const b=[...k.s.buildings.values()][0];b.fire.left=3;}},
   firelow:{at:[61,61,10,.4,.55],pre:2,gap:.3,profile:'Low',set:k=>EFFECTS.housefire.set(k)},
@@ -137,7 +145,8 @@ try{
     try{
       const o={at:e.at,pre:e.pre,skip:e.skip,profile:process.env.PROFILE||e.profile||'High',sky:process.env.SKY||e.sky||'Daylight',ground:e.ground,lake:e.lake};
       await page.evaluate(([n,o])=>stage(n,EFFECTS[n].set,o),[n,o]);
-      if(/fire|pitch|burn|naph|oil|night/.test(n)){await page.evaluate(()=>R=app.R._dbg.plumes.load?.());}
+      if(/fire|pitch|burn|naph|oil|night|brigade/.test(n)){await page.evaluate(()=>app.R._dbg.plumes.load?.());}
+      if(n==='brigade')await page.evaluate(()=>assets.finishBuildings(app.R._dbg.bRecs));
       const parts=[];
       for(let i=0;i<frames;i++){
         const label=await page.evaluate(([n,i,gap])=>{EFFECTS[n].tick?.(kit,i);if(i)run(gap);look();return info();},[n,i,e.gap]);

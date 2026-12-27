@@ -37,8 +37,11 @@ export function ignite(state, b, by = -1) {
 }
 function wellsNear(state, b) { let n = b.pressure >= 60 ? 1 : 0; for (const w of state.buildings.values()) if (w.type === 'well' && w.owner === b.owner && gap(w, b) <= FIRE.wellR) n++; return Math.min(3, n); }
 const fought = (state, b) => { if (!bucketed(state)) return wellsNear(state, b) > 0; for (const w of state.buildings.values()) if (w.type === 'well' && w.owner === b.owner && gap(w, b) <= FIRE.reach) return true; return false; };
-function putOut(state, b) { b.fire = null; b.wetT = state.time + FIRE.wet; emit(state, { type: 'doused', x: b.x + b.w / 2, y: b.y + b.h / 2 }); }
-export function quench(state, b) { if (b.fire && (b.fire.left -= FIRE.bucket) <= 0) putOut(state, b); } // a bucket of water
+function putOut(state, b, bucket = false) {
+  b.fire = null; b.wetT = state.time + FIRE.wet;
+  emit(state, { type: 'doused', x: b.x + b.w / 2, y: b.y + b.h / 2, bucket });
+}
+export function quench(state, b) { if (b.fire && (b.fire.left -= FIRE.bucket) <= 0) putOut(state, b, true); } // a bucket of water
 function stepFires(state, dt) {
   if (!state.burning) return;
   let n = 0;

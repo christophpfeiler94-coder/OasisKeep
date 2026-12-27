@@ -15,7 +15,7 @@ export const CHANNELS = {
   work: ['Workers', 'Chopping, mining, workshops, cranes, carts, goats and deliveries', 'sfx', 'chop'],
   build: ['Building', 'Masonry, woodwork, repairs and demolition', 'sfx', 'masonry'],
   battle: ['Battle', 'Blades, shields, arrows, war drums and siege engines', 'sfx', 'parry'],
-  nature: ['Fire and weather', 'Flames, wind, rain, locusts', 'sfx', 'fire'],
+  nature: ['Fire and weather', 'Flames, firefighting, wind, rain and locusts', 'sfx', 'fire'],
   notice: ['Signals', 'War horn, coins, letters, finished research', 'sfx', 'chime'],
   click: ['Clicks and orders', 'Buttons, unit selection and commands', 'sfx', 'order'],
   advisor: ['Advisor', 'Warnings and news', 'voice', 'a-welcome'],
@@ -26,7 +26,7 @@ const CH = { chop: 'work', pick: 'work', anvil: 'work', saw: 'work', scythe: 'wo
 const TOOL_GAIN={anvil:.48,lathe:.38,pulley:.48,ripsaw:.38,drawSaw:.34,decant:.42,sledge:.46};
 Object.assign(CH,{
   step:'steps',hoof:'steps',bird:'landscape',cricket:'landscape',
-  bucket:'nature',
+  scoop:'nature',castWater:'nature',quench:'nature',
   joint:'work',cartRoad:'work',cartEarth:'work',
   masonry:'build',pegs:'build',finish:'build',honour:'notice',
   equip:'click',order:'click',attackOrder:'click',
@@ -231,8 +231,9 @@ export function createAudio() {
       case 'horn': at('horn',e.x,e.y,.72,.72);break;
       case 'heal': at('heal', e.at[0], e.at[1], 0.4); break;
       case 'ignite': at('whoosh', e.x, e.y, 1); break;
-      case 'doused': at('hiss', e.x, e.y, 0.8); break;
-      case 'splash': at('bucket', e.x, e.y, .6); break;
+      case 'scoop': at('scoop', e.x, e.y, .56, .3); break;
+      case 'splash': at('castWater', e.x, e.y, .6, .55); break;
+      case 'doused': if (!e.bucket) at('hiss', e.x, e.y, .8); break; // a thrown bucket hisses on landing
       case 'repair': at('pegs', e.x, e.y, .71); break;
       case 'dug': at('plip',e.x+.5,e.y+.5,.6,.1,{channel:'build'});break;
       case 'dock': at('timber',e.x,e.y,.58,1.1);break;
@@ -331,6 +332,7 @@ export function createAudio() {
       at(wheelSound(heavy,ground),x,z,gain,y,{rate});
     },
     release(x,y,h,weight){at('sling',x,y,.63,h,{rate:weight>1?.83:1});},
+    quench(x,y,h){at('quench',x,y,.63,h);},
     impact(x,y,h,material,weight,burning){
       at(impactSound(material,burning),x,y,weight>1?.96:.81,h,{rate:weight>1?.84:1});
     },

@@ -3,7 +3,7 @@
 // there, foot(unit) of the soldier, surface(x, y) as in acoustics.js, top(building), burning(id)}.
 import { UNITS, BUILDINGS, GATES, TOWERS } from './defs.js';
 import { FLAMMABLE } from './realm.js';
-import { GROUND, SAND, MORTAR } from './vfx-recipes.js';
+import { BUCKET_FLIGHT, GROUND, SAND, MORTAR } from './vfx-recipes.js';
 
 const heavy=kind=>{const d=UNITS[kind];return !d?0:d.big||d.siege?2:d.mounted?1:0;};
 export const armourOf=(kind,toss=.5)=>{
@@ -24,6 +24,29 @@ export function contactMaterial(e,unit){
   return e.target?armourOf(e.kind||unit?.kind,1):'ground';
 }
 export const battering=e=>!!e.btype&&heavy(e.attacker)===2;
+
+// Keep the hiss on the same clock as the spray, including pauses and fast
+// playback. The sound still lands with particles switched off.
+export function bucketLandings(){
+  const pending=[];
+  return {
+    mark(x,y,h){if(pending.length<32)pending.push({x,y,h,left:BUCKET_FLIGHT});},
+    step(dt,audio,cam){
+      if(!pending.length||dt<=0)return;
+      let closest,dist=Infinity;
+      for(let i=pending.length-1;i>=0;i--){
+        const p=pending[i];
+        if((p.left-=dt)>1e-8)continue;
+        const d=(cam.x-p.x)**2+(cam.y-p.y)**2;
+        if(d<dist){dist=d;closest=p;}
+        pending[i]=pending[pending.length-1];
+        pending.pop();
+      }
+      if(closest)audio?.quench(closest.x,closest.y,closest.h);
+    },
+    clear(){pending.length=0;},
+  };
+}
 
 function contact(c,e){
   const u=c.unit(e.target||e.id),what=contactMaterial(e,u);
@@ -55,8 +78,18 @@ export const EFFECTS={
   dug(c,e){c.fx.dust(e.x+.5,.1,e.y+.5,4,.7,.5);},
   dock(c,e){c.fx.dust(e.x,1.1,e.y,7,.9,.6,MORTAR);},
   ignite(c,e){const b=c.building(e.id);c.fx.ignite(e.x,b?.type==='pitch'?.05:(b?c.top(b):1)*.55,e.y,b?Math.min(2.4,b.w):1);},
-  doused(c,e){const b=c.at(e.x,e.y);c.fx.doused(e.x,e.y,b?.w||2,b?.h||2,b?c.top(b):1);},
-  splash(c,e){const b=c.building(e.id),w=b?.w||1,h=b?.h||1,to=(b?Math.min(1.1,c.top(b)*.55):.5)+c.ground(e.x,e.y);c.fx.bucketful(e.x,c.ground(e.x,e.y)+.55,e.y,Math.cos(e.dir),Math.sin(e.dir),.55+.12*Math.max(w,h),to);},
+  doused(c,e){const b=c.at(e.x,e.y);c.fx.doused(e.x,e.y,b?.w||2,b?.h||2,b?c.top(b):1,e.bucket?BUCKET_FLIGHT:0);},
+  scoop(c,e){c.fx.scoop(e.x,c.ground(e.x,e.y)+.28,e.y,Math.cos(e.dir||0),Math.sin(e.dir||0));},
+  splash(c,e){
+    const b=c.building(e.id),dx=Math.cos(e.dir||0),dz=Math.sin(e.dir||0);
+    // He faces the centre. Aim just inside the near face, even from a corner.
+    const edge=(x,d,start,width)=>Math.abs(d)<1e-5?0:((d>0?start:start+width)-x)/d;
+    const at=b?Math.max(edge(e.x,dx,b.x,b.w),edge(e.y,dz,b.y,b.h)):.7;
+    const distance=Math.max(.62,Math.min(1.55,at+.12)),x=e.x+dx*distance,z=e.y+dz*distance;
+    const h=c.ground(x,z)+(b?Math.min(1.1,c.top(b)*.8):.65);
+    c.fx.bucketful(e.x,c.ground(e.x,e.y)+.55,e.y,dx,dz,distance-.3,h);
+    c.buckets?.mark(x,z,h);
+  },
   oil(c,e){const [x,y]=e.from||[e.x,e.y];c.fx.pour(x+(e.x-x)*.35,Math.max(.9,c.height(x,y))+.35,y+(e.y-y)*.35,e.x,e.y,c.ground(e.x,e.y));},
   hit:contact,block:contact,parry:contact,
   charge(c,e){c.fx.charge(e.x,c.ground(e.x,e.y),e.y,Math.cos(e.dir||0),Math.sin(e.dir||0),(GROUND[c.surface(e.x,e.y)]||GROUND.sand).col);},

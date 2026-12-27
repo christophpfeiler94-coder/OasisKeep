@@ -21,6 +21,9 @@ direct panning and skips room reflections and the ambient sound field.
   brush the wood on the return. The ore sledge rattles as it starts to
   move. At the date farm the water skin empties into the trough. These
   sounds follow the tools and fade out as you pull back over the city.
+* Watch villagers fight a fire near a well. Water gurgles at the shaft,
+  the bucket snaps forward in the villager's hands and the spray hisses
+  against the building. Pause in mid-throw to see the droplets in flight.
 * Shoot into a shield line from the front and from behind. A successful
   block produces a single wooden knock with brass sparks. A blade parry
   has a brighter metal ring and throws sparks back along the attack.
@@ -32,8 +35,9 @@ direct panning and skips room reflections and the ambient sound field.
   expands across the healing radius. Promotions use a smaller gold seal.
 
 The Workers slider controls carts and the Battle slider controls siege
-engines. The engineers pushing them use Footsteps. Weather effects also
-control the rain loop. Reduced motion skips wheel spray, extra flashes,
+engines. The engineers pushing them use Footsteps. Fire and weather
+controls the bucket brigade. Battle controls siege shots hitting water.
+Reduced motion thins the water arc and skips wheel spray, extra flashes,
 spark fans, jets and expanding seals. Particle quality still limits the
 number of sprites and trails. The new sprites share the existing draw call.
 
@@ -48,7 +52,7 @@ milliseconds, with quiet space between cuts.
 | Bank | Contents |
 | --- | --- |
 | `arsenal.mp3` | Weapon and projectile contacts, engines, pottery, oil, water and the dervish whirl |
-| `town.mp3` | Boots, hooves, camel steps, wheels and axles, construction, workshops, mines, wells, orders, promotions and birds |
+| `town.mp3` | Boots, hooves, camel steps, wheels and axles, construction, workshops, mines, wells, firefighting, orders, promotions and birds |
 | `oasis.mp3` | Running water, palm leaves and rain loops |
 
 `src/foley.js` decodes each bank once after the first audio gesture and
@@ -72,11 +76,11 @@ random stream.
 
 Run `npm test` and `npm run test:audio`. The latter decodes every cut at
 44.1 and 48 kHz in Chromium, renders the mix offline and checks that the
-cart and siege controls work independently. `npm run test:touch` checks
+cart, siege and firefighting controls work independently. `npm run test:touch` checks
 selection and command cues on the touch interface. For visual review, use
 the game's staged scenes and the 200-unit stress check.
 
 ```bash
-SHOTS=artifacts/effects node tools/shot-vfx.mjs convoy arrowswall boulderwall naphtha water heal
+SHOTS=artifacts/effects node tools/shot-vfx.mjs brigade convoy arrowswall boulderwall naphtha water heal
 PERF=1 node tools/shot-vfx.mjs
 ```

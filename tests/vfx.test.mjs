@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { createParticles, KINDS, TIERS, CAPACITY, TRAILS, FLAT } from '../src/particles.js';
-import { createRecipes, GROUND } from '../src/vfx-recipes.js';
-import { EFFECTS, SILENT, showEvent, armourOf, wallOf } from '../src/effects.js';
+import { createRecipes, GROUND, BUCKET_FLIGHT } from '../src/vfx-recipes.js';
+import { EFFECTS, SILENT, showEvent, armourOf, wallOf, bucketLandings } from '../src/effects.js';
 import { paintSprites, FRAME, CELL, COLS, ROWS } from '../src/vfx-atlas.js';
 import { UNITS } from '../src/defs.js';
 import { createRipples } from '../src/water-physics.js';
@@ -165,6 +165,49 @@ test('each effect shows something when its event comes',()=>{
     assert.ok(P.count>0,type+' shows nothing');
   }
   assert.equal(showEvent({},{type:'arrow'}),false);
+});
+test('a bucket hisses at the near wall when the spray lands, even with particles off',()=>{
+  const b={x:1,y:0,w:2,h:2},cam={x:0,y:1};
+  for(const tier of ['high','medium','low','off']){
+    const {P,fx}=pool(tier),buckets=bucketLandings(),hits=[];
+    const audio={quench(...p){hits.push(p);}};
+    const c={fx,buckets,building:()=>b,ground:()=>.1,top:()=>2};
+    showEvent(c,{type:'splash',id:1,x:.5,y:1,dir:0});
+    const tick=dt=>{P.move(dt);buckets.step(dt,audio,cam);};
+    const steam=()=>Array.from({length:look(P)},(_,i)=>P.out.shape[4*i+2]).some(f=>f>=FRAME.dust&&f<FRAME.dust+4);
+    for(let i=0;i<15;i++)tick(.02);
+    tick(0);assert.equal(hits.length,0);assert.equal(steam(),false);
+    tick(BUCKET_FLIGHT-.3+.001);tick(.2);
+    assert.equal(hits.length,1);
+    assert.ok(Math.abs(hits[0][0]-1.12)<1e-6&&hits[0][1]===1&&Math.abs(hits[0][2]-1.2)<1e-6);
+    if(tier==='high')assert.ok(steam());
+    if(tier==='off')assert.equal(P.count,0);
+    buckets.mark(2,1,.7);buckets.clear();tick(1);assert.equal(hits.length,1);
+    buckets.mark(2,1,.7);buckets.mark(12,1,1);tick(.4);
+    assert.deepEqual(hits[1],[2,1,.7]);assert.equal(hits.length,2);
+  }
+});
+test('only a bucket delays the final clouds of steam and the scorched ground',()=>{
+  for(const bucket of [true,false]){
+    const {P,fx}=pool();
+    showEvent({fx,at:()=>null},{type:'doused',x:0,y:0,bucket});
+    P.move(.04);
+    assert.equal(look(P)>0,!bucket);
+    P.move(BUCKET_FLIGHT);
+    assert.ok(look(P)>1);
+  }
+});
+test('reduced motion keeps the bucket arc and well ripple, with fewer flying drops',()=>{
+  const count=calm=>{
+    const {P,fx}=pool();fx.eye.calm=calm;
+    fx.scoop(0,.28,0,1,0);fx.bucketful(1,.55,0,1,0);
+    const n=P.count;P.move(.15);
+    const frames=Array.from({length:look(P)},(_,i)=>P.out.shape[4*i+2]);
+    assert.ok(frames.includes(FRAME.drop)&&frames.includes(FRAME.ripple)&&frames.includes(FRAME.spray));
+    P.move(3);assert.equal(P.count,0);
+    return n;
+  };
+  assert.ok(count(true)<count(false)/2);
 });
 test('blows sound the material they meet',()=>{
   assert.equal(armourOf('swordsman',.1),'shield');assert.equal(armourOf('swordsman',.9),'mail');assert.equal(armourOf('archer'),'cloth');

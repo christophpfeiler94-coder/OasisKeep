@@ -51,6 +51,7 @@ export const KINDS={
   glancing:kind('glancing',{frame:FRAME.glancing,fade:0,glow:1,keep:1,spin:1.6,rank:VITAL}),
   jet:    kind('jet',{frame:FRAME.jet,grav:9.8,drag:2.1,fade:0,glow:1,mode:ALONG,long:.085,bounce:.32,keep:.4}),
   spray:  kind('spray',{frame:FRAME.spray,grav:9.8,drag:1.1,wind:.24,fade:.07,glow:.09,mode:ALONG,soft:1,bounce:-1}),
+  stream: kind('stream',{frame:FRAME.spray,grav:9.8,drag:.2,fade:0,glow:.32,mode:ALONG,long:.078,bounce:-1,keep:.8}),
   bead:   kind('bead',{frame:FRAME.drop,grav:9.8,drag:.36,fade:.09,glow:.18,mode:ALONG,long:.019,bounce:-1}),
   foam:   kind('foam',{frame:FRAME.foam,fade:.1,glow:.16,mode:FLAT,keep:1}),
   cinder: kind('cinder',{frame:FRAME.cinder,grav:8,drag:1.1,wind:1,fade:0,glow:1,mode:ALONG,long:.133,bounce:.13}),

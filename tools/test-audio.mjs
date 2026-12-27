@@ -192,9 +192,9 @@ try{
   assert.ok(fallback.peak>.01&&Number.isFinite(fallback.peak));
   await page.selectOption('#oSpace','Simple');await page.click('#oSndReset');
   assert.equal(await page.evaluate(()=>app.audio.spatial),'Speakers');
-  // Observe the live mix. A muted wheel must neither start a source
-  // nor consume the next audible wheel's cooldown.
-  const wheels=await page.evaluate(()=>{
+  // Observe the live mix. A muted effect must neither start a source
+  // nor consume the next audible take's cooldown.
+  const starts=await page.evaluate(()=>{
     const a=app.audio,heard=[],start=AudioBufferSourceNode.prototype.start;
     a.frame(app.state,{x:64,y:64,yaw:0,pitch:.7,dist:5},1);
     const roll=(heavy,ground)=>a.wheel({x:64,y:.2,z:64,ground,load:3},heavy);
@@ -210,11 +210,21 @@ try{
       roll(true,'mud');roll(false,'sand');roll(false,'stone');
       a.setChannel('battle',{on:true});
       roll(true,'mud');
+      const water=()=>{
+        a.handleEvents(app.state,['scoop','splash','doused'].map(type=>({type,x:64,y:64,bucket:true})));
+        a.quench(64,64,.8);
+      };
+      a.setChannel('nature',{on:false});
+      water();a.impact(64,64,.1,'water',1,false);
+      a.setChannel('battle',{on:false});
+      a.setChannel('nature',{on:true});
+      water();
+      a.setChannel('battle',{on:true});
       return heard;
     }finally{AudioBufferSourceNode.prototype.start=start;}
   });
-  const cues=['engineRoad','cartEarth','cartRoad','engineEarth'];
-  assert.equal(wheels.length,cues.length);
-  cues.forEach((name,i)=>assert.ok(FOLEY.town[name].some(([,ms])=>ms===wheels[i]),name));
+  const cues=['engineRoad','cartEarth','cartRoad','engineEarth','splash','scoop','castWater','quench'];
+  assert.equal(starts.length,cues.length);
+  cues.forEach((name,i)=>assert.ok((FOLEY.town[name]||FOLEY.arsenal[name]).some(([,ms])=>ms===starts[i]),name));
   assert.deepEqual(errors,[]);
 }finally{await b.close();await game.close();}

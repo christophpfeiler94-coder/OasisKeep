@@ -31,6 +31,32 @@ test('the idle run to the nearest well, throw buckets and put the fire out, and 
   run(s, 20); assert.equal(crew(s).length, 0); assert.equal(s.eco.homing.size, 0); assert.equal(s.pop.idle, 6);
 });
 
+test('one scoop as a fill begins, one release per throw, and the final hiss belongs to the last bucket', () => {
+  const {s, put} = town(), home = put('hovel', 7, 0), well = put('well', 7, 5);
+  s.eco.immT = -999;
+  ignite(s, home);
+  let fills = 0, throws = 0, saved = 0;
+  run(s, 15, () => {
+    const scoops = s.events.filter(e => e.type === 'scoop');
+    assert.equal(scoops.length, crew(s).filter(u => u.step === 'fill' && u.t === 0).length);
+    for (const e of scoops) {
+      assert.deepEqual([e.id, e.x, e.y], [well.id, well.x + .5, well.y + .5]);
+      assert.ok(Number.isFinite(e.dir)); fills++;
+    }
+    for (const e of s.events) {
+      if (e.type === 'splash') { assert.equal(e.id, home.id); throws++; }
+      if (e.type === 'doused') { assert.equal(e.bucket, true); saved++; }
+    }
+  });
+  assert.ok(fills >= throws && throws > 1);
+  assert.equal(saved, 1);
+  // When the fire expires by itself, no water is in flight.
+  home.wetT = 0; ignite(s, home); home.fire.left = .01;
+  const expired = [];
+  run(s, .3, () => expired.push(...s.events.filter(e => e.type === 'doused')));
+  assert.deepEqual(expired.map(e => e.bucket), [false]);
+});
+
 test('a well does nothing by itself, and without one within reach nobody runs', () => {
   const alone = town(0); alone.s.eco.immT = -999; const a = alone.put('hovel', 7, 0); alone.put('well', 7, 3); ignite(alone.s, a);
   run(alone.s, 5); assert.ok(Math.abs(a.fire.left - (FIRE.life - 5)) < .2);

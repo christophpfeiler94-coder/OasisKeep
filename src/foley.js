@@ -63,6 +63,7 @@ export const CUES = {
   ripsaw: [.88, 'saw'], drawSaw: [.88, 'saw'], decant: [.95, 'drop'], sledge: [1.5, 'chop'],
   cartRoad: [.32, 'chop'], cartEarth: [.32, 'thud'],
   engineRoad: [.36, 'chop'], engineEarth: [.36, 'thud'],
+  scoop: [.29, 'drop'], castWater: [.15, 'bucket'], quench: [.18, 'hiss'],
   order: [.095, 'click'], attackOrder: [.095, 'click'], equip: [.2, 'click'],
   honour: [.8, 'coin'],
 };
@@ -70,7 +71,7 @@ export const CUES = {
 // Leave space for the important transients, even in a dense marching column.
 const detail = new Set(['step', 'hoof', 'stomp', 'bird', 'cricket', 'chop', 'pick', 'anvil',
   'scythe', 'saw', 'goat', 'drop', 'fire', 'flyby', 'plip', 'joint', 'lathe', 'pulley',
-  'ripsaw', 'drawSaw', 'decant', 'sledge', 'cartRoad', 'cartEarth', 'engineRoad', 'engineEarth']);
+  'ripsaw', 'drawSaw', 'decant', 'sledge', 'cartRoad', 'cartEarth', 'engineRoad', 'engineEarth', 'scoop']);
 const foreground = new Set(['breach', 'timber', 'shatter', 'impact', 'collapse', 'splash', 'ram', 'drum']);
 const signals = new Set(['order', 'attackOrder', 'equip', 'click', 'horn', 'chime']);
 export const voiceLimit = name => detail.has(name) ? 12 : signals.has(name) ? 22 : foreground.has(name) ? 20 : 16;

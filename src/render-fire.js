@@ -132,8 +132,14 @@ export function createFire(scene,ground,records){
   const origin=new T.InstancedBufferAttribute(new Float32Array(CAPACITY*4),4).setUsage(T.DynamicDrawUsage);
   const source=new T.InstancedBufferAttribute(new Float32Array(CAPACITY*4),4).setUsage(T.DynamicDrawUsage);
   const clock=uniform(0),span=uniform(new T.Vector3()),step=uniform(1/LAYERS);
-  const active=new Set(),eye=new T.Vector3(),meshes=[],kindled=embers();
-  let loading,ready=false,air,coals;
+  const active=new Set(),eye=new T.Vector3(),meshes=[];
+  let loading,ready=false,air,coals,kindled=embers();
+  // A renderer reset can reuse the same state object. Drop fading fires
+  // with the other effects and keep the volume texture loaded.
+  function clear(){
+    kindled=embers();active.clear();
+    for(const mesh of meshes)mesh.visible=false;
+  }
   function load(){
     return loading??=(async()=>{
       try{
@@ -190,5 +196,5 @@ export function createFire(scene,ground,records){
     }
     return list;
   }
-  return {active,frame,load,meshes,get ready(){return ready;}};
+  return {active,frame,load,clear,meshes,get ready(){return ready;}};
 }
