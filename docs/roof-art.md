@@ -45,7 +45,7 @@ The close view promotes one shared texture and keeps the mip chain for later zoo
 
 Run `npm test` to check geometry and material maps. With Chromium or Chrome available, `npm run test:stream` checks the fitted models, shared texture and all three detail levels in an actual browser. Set `CHROME` to the browser executable if needed.
 
-Rebuild the transparent menu artwork with `node tools/render-civic.mjs` or name a subset such as `node tools/render-civic.mjs observatory`. The renderer fits an orthographic camera to the projected model, renders at 1024 × 1024 with three-point lighting and downsamples the result to 256 × 256.
+Rebuild the transparent menu artwork with `node tools/render-civic.mjs` or name a subset such as `node tools/render-civic.mjs observatory`. It covers every building of the menu, photographed in the game's own renderer; see "Building menu" in `docs/interface-art.md`.
 
 ## Observatory instruments
 

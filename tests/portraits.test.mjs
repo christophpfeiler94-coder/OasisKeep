@@ -5,7 +5,7 @@ import { SLAVE } from '../assets/models/slave.js';
 import troops from '../assets/icons/army.js';
 import buildings from '../assets/icons/buildings.js';
 import research from '../assets/icons/research.js';
-import { INFRASTRUCTURE, STUDIES } from '../assets/icons/civic.js';
+import { STUDIES } from '../assets/icons/civic.js';
 import { scaleFor } from '../src/ui-scale.js';
 
 test('spade is a separate connected piece and digging poses have no stretched edges',()=>{
@@ -46,7 +46,7 @@ test('all troop, infrastructure and technology buttons have distinct ready-to-di
     assert.ok(data.readUIntLE(24,3)+1>=240 && data.readUIntLE(27,3)+1>=320,k);
     assert.ok(data[20]&16,k+' has transparency');
   }
-  for(const k in BUILDINGS)assert.ok(buildings[k]||INFRASTRUCTURE[k]||k==='trebuchet',k);
+  for(const k in BUILDINGS)assert.ok(buildings[k]||k==='trebuchet',k);
   for(const k in RESEARCH)assert.ok(research[k]||STUDIES[k],k);
 });
 test('interface scaling is independent of render resolution and bounded on small windows',()=>{
