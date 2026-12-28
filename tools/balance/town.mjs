@@ -1,6 +1,7 @@
 // A player of average skill builds a town against one computer lord. Prints a timeline and what went wrong.
 // node tools/balance/town.mjs --map=twin-oases --diff=normal --seeds=1,2,3 --mins=22 [--old] [--json]
 //   --old: the numbers and maps from before balance.js (state.roster 15)
+//   --lords: how many computer lords, everybody against everybody (1); a wave is then any army sent at him
 //   --pace: seconds between his orders. 4 is a practised player, 6 the average, 12 a newcomer who still reads the menus
 // He gives one order every six seconds, puts buildings near their work but not on the very best tile, keeps an eye on
 // food and mood, mans the keep and two watchtowers, sells what he has too much of, and fights raiders near his town.
@@ -10,6 +11,7 @@ import { tick } from '../../src/battle.js';
 import { BUILDINGS, UNITS, FOODS, TERRAIN, MAP_W, MAP_H } from '../../src/defs.js';
 import { canPlace, storeCap, storeUsed } from '../../src/core.js';
 import { ECO, population, getPopularityBreakdown } from '../../src/economy.js';
+import { setupOf, gameOptions } from '../../src/skirmish.js';
 import { hypot } from '../../src/dmath.js';
 import * as op from '../../src/orders.js';
 
@@ -40,14 +42,15 @@ const mine = (t) => [...s.buildings.values()].filter((b) => b.owner === 0 && (!t
   return best;
 }
 
-export function town({ seed = 1, diff = 'normal', map = 'twin-oases', mins = 22, old = false, pace = 6, every = 2, plan = ORDER, watch } = {}) {
-  const s = newGame(seed, [diff], { map, ...(old && { balance: false }), rules: { wonder: true, desert: true } });
+export function town({ seed = 1, diff = 'normal', map = 'twin-oases', mins = 22, old = false, pace = 6, every = 2, lords = 1, policies = [1, 2, 3], plan = ORDER, watch } = {}) {
+  const su = lords > 1 && setupOf({ map, rivals: Array(lords).fill(diff), policies, ffa: true });
+  const s = newGame(seed, su ? su.rivals : [diff], { ...(su ? gameOptions(su) : { map }), ...(old && { balance: false }), rules: { wonder: true, desert: true } });
   let r = (seed * 48271 + 11) >>> 0; const rnd = () => (r = Math.imul(r, 1664525) + 1013904223 >>> 0) / 4294967296; // his own dice
   const K = s.lords[0], E = s.lords[1], cx = K.x + 1.5, cy = K.y + 1.5, lm = {}, rows = [], stalls = [], noSite = {}, posted = new Set(), posts = new Map(), attacks = [], notes = {};
   const mine = (type) => [...s.buildings.values()].filter((b) => b.owner === 0 && (!type || b.type === type));
   const have = (type) => mine(type).length;
   const men = () => [...s.units.values()].filter((u) => u.owner === 0 && u.kind !== 'peasant');
-  const foes = () => [...s.units.values()].filter((u) => u.owner === 1 && u.kind !== 'peasant' && hypot(u.x - cx, u.y - cy) < 26);
+  const foes = () => [...s.units.values()].filter((u) => u.owner !== 0 && u.kind !== 'peasant' && hypot(u.x - cx, u.y - cy) < 26);
   const food = () => FOODS.reduce((n, f) => n + (s.res[f] || 0), 0), mark = (k) => { lm[k] ??= +(s.time / 60).toFixed(1); };
   let nextOrder = pace * 2, taxAt = 0, lastDone = 0, why = '', since = null, deadline = 0, peak = 0, hungry = 0, starved = 0, unhappy = 0, lostB = 0, lostW = 0, lastPop = 60;
   const done = () => { const gap = s.time - lastDone; if (since && gap > 60) stalls.push({ from: +(lastDone / 60).toFixed(1), secs: Math.round(gap), for: why }); lastDone = s.time; since = null; };
@@ -132,12 +135,13 @@ export function town({ seed = 1, diff = 'normal', map = 'twin-oases', mins = 22,
     if (s.res.wood > 150 && s.res.stone > 150) for (const type of ['fletcher', 'spearmaker', 'blacksmith', 'granary', 'datefarm', 'barracks', 'watchtower']) for (const b of mine(type)) if (op.develop(s, b.id)?.ok) { mark('level 2'); done(); return true; }
     return false;
   }
-  const ai = s.ais[1]; let seen = 0, wave = null; const homes = new Map();
+  const seen = new Set(), falls = {}; let wave = null; const homes = new Map();
   while (s.time < mins * 60 && !s.over) {
     tick(s);
-    for (const e of s.events) { if (e.type === 'destroyed' && e.owner === 0) { lostB++; if (wave) wave.lost++; } if (e.type === 'death' && e.owner === 0) { if (e.kind === 'peasant') lostW++; if (wave) wave.dead++; } if (e.type === 'death' && e.owner === 1 && wave) wave.killed++; }
+    for (const e of s.events) { if (e.type === 'destroyed' && e.owner === 0) { lostB++; if (wave) wave.lost++; } if (e.type === 'death' && e.owner === 0) { if (e.kind === 'peasant') lostW++; if (wave) wave.dead++; } if (e.type === 'death' && e.owner !== 0 && wave) wave.killed++; }
     s.events.length = 0;
-    if (ai.attacks > seen) { seen = ai.attacks; wave = { n: seen, at: +(s.time / 60).toFixed(1), size: ai.campaign?.n0 || 0, mine: men().length, lost: 0, dead: 0, killed: 0, keep: 1 }; attacks.push(wave); }
+    for (const l of s.lords) if (l.fallen) falls[l.owner] ??= +(s.time / 60).toFixed(1);
+    for (const ai of s.ais) if (ai?.campaign?.target === 0 && !seen.has(ai.campaign)) { seen.add(ai.campaign); wave = { n: seen.size, by: ai.owner, at: +(s.time / 60).toFixed(1), size: ai.campaign?.n0 || 0, mine: men().length, lost: 0, dead: 0, killed: 0, keep: 1 }; attacks.push(wave); }
     if (wave) { const k = s.buildings.get(s.keepId[0]); wave.keep = Math.min(wave.keep, k ? +(k.hp / k.maxHp).toFixed(2) : 0); }
     if (s.time >= nextOrder) { nextOrder = s.time + pace; act(); }
     const m = s.eco.lastMonth; if (m && m.month !== homes.month) { homes.month = m.month; if (m.ate < m.pop * .95 && s.pop.rations >= 2) hungry++; if (s.eco.fed < .5) starved++; if (s.pop.popularity < 50) unhappy++; peak = Math.max(peak, m.pop); lastPop = m.pop; }
@@ -147,19 +151,19 @@ export function town({ seed = 1, diff = 'normal', map = 'twin-oases', mins = 22,
   }
   // a stall is noted twice when it ends in an order: keep the longest of each
   const long = new Map(); for (const x of stalls) { const o = long.get(x.from); if (!o || x.secs > o.secs) long.set(x.from, { from: x.from, secs: x.secs, for: x.for }); }
-  return { seed, map, diff, over: s.over, min: +(s.time / 60).toFixed(1), rows, milestones: lm, stalls: [...long.values()], hungry, starved, unhappy, peak, lostB, lostW, attacks, notes, errors: s.simErrors, state: s };
+  return { seed, map, diff, over: s.over, min: +(s.time / 60).toFixed(1), rows, milestones: lm, stalls: [...long.values()], hungry, starved, unhappy, peak, lostB, lostW, attacks, falls, notes, errors: s.simErrors, state: s };
 }
 
 export const table = (rows) => { const k = Object.keys(rows[0] || {}); return [k.map((x) => x.padStart(9)).join(''), ...rows.map((r) => k.map((x) => String(r[x]).padStart(9)).join(''))].join('\n'); };
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const a = Object.fromEntries(process.argv.slice(2).map((v) => { const [k, x = true] = v.replace(/^--/, '').split('='); return [k, x]; }));
   for (const seed of String(a.seeds || a.seed || 1).split(',')) for (const map of String(a.map || 'twin-oases').split(',')) for (const diff of String(a.diff || 'normal').split(',')) {
-    const { state, ...o } = town({ seed: +seed, map, diff, mins: +(a.mins || 22), pace: +(a.pace || 6), old: !!a.old });
+    const { state, ...o } = town({ seed: +seed, map, diff, mins: +(a.mins || 22), pace: +(a.pace || 6), old: !!a.old, lords: +(a.lords || 1), policies: String(a.policies || '1,2,3').split(',').map(Number) });
     if (a.json) { console.log(JSON.stringify(o)); continue; }
     console.log(`\n== ${map} ${diff} seed ${seed}${a.old ? ' (old numbers)' : ''}: ${o.over || 'stands'} at ${o.min} min; hungry months ${o.hungry}, starving ${o.starved}, unhappy ${o.unhappy}; lost ${o.lostB} buildings, ${o.lostW} workers`);
     console.log(table(o.rows));
     console.log('reached: ' + Object.entries(o.milestones).map(([k, v]) => k + ' ' + v).join(', '));
     console.log('stalls: ' + (o.stalls.map((x) => `${x.from} min ${x.secs} s (${x.for})`).join('; ') || 'none'));
-    console.log('attacks: ' + (o.attacks.map((w) => `#${w.n} ${w.at} min ${w.size} men against ${w.mine}, killed ${w.killed}, cost ${w.dead} dead ${w.lost} buildings, keep ${Math.round(w.keep * 100)}%`).join('; ') || 'none'), Object.keys(o.notes).filter((k) => k.startsWith('no')).join(', '), o.errors || '');
+    console.log('attacks: ' + (o.attacks.map((w) => `#${w.n} ${w.at} min ${w.size} men of lord ${w.by} against ${w.mine}, killed ${w.killed}, cost ${w.dead} dead ${w.lost} buildings, keep ${Math.round(w.keep * 100)}%`).join('; ') || 'none'), Object.keys(o.notes).filter((k) => k.startsWith('no')).join(', '), o.errors || '', Object.keys(o.falls).length ? 'fallen: ' + JSON.stringify(o.falls) : '');
   }
 }

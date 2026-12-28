@@ -136,3 +136,17 @@ A burning building loses its health within about 37 seconds unless somebody puts
 With a well four tiles away and people at hand a fire is out in about ten seconds and costs a quarter of the building's health. With a well 22 tiles away it takes twice as long and costs half. The numbers are in `FIRE` in `src/realm.js`.
 
 Battles recorded before this rule (`state.roster` below 12) replay with wells that put out fires within ten tiles by themselves. A save from then follows the new rule once it is opened.
+
+## How computer lords make war
+
+In a skirmish the first months are the same as ever: after his first quiet time (nine minutes on easy, seven on normal, five on hard, give or take his character) a lord sends small bands. Five minutes later the open war begins (`openWar` and `WAR` in `src/enemy-ai.js`), and he fights to win:
+
+- Armies grow every three minutes, not only with every attack, so a lord who waits does not fall behind.
+- He compares his army with the other lord's and marches when the odds are good. The longer he has waited, the less he asks for. He prefers a lord who is weak, whose army is away, or whom somebody else already marches on.
+- Against another lord he leads almost everyone, and more men follow while he is winning. When the keep falls the army goes home.
+- If the other lord's army is already on its way to him, he stays, fights it before his own walls and then strikes back at once.
+- From minute 35 on recruits come more and more slowly in a war between computer lords, so that a won battle counts.
+
+Against a player much stays as it was: the size of an army, the warning before it marches and the pause between attacks. Nobody strikes back at a player without that pause, nobody waits for better odds, and two lords do not march on one player at the same time while they have other enemies.
+
+Campaign missions, older saves and older recordings play as they did. `node tools/balance/war.mjs` plays such a war, `tools/balance/town.mjs` plays an average player against one or more lords, and `tools/balance/duel.mjs` lets two groups of soldiers fight.
