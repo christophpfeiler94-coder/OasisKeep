@@ -50,6 +50,24 @@ export const canDemolish = (b) => !!b && b.owner === PLAYER && b.type !== 'keep'
 // top-left tile of a footprint centred on a ground point
 export function footprintOrigin(def, gx, gy) { return { x: Math.floor(gx - def.w / 2 + 0.5), y: Math.floor(gy - def.h / 2 + 0.5) }; }
 
+// The preview of a new building moves with the pointer itself, not from tile to tile, and settles onto its tiles once the pointer
+// rests; the coloured tiles under it always show where it will stand. Fed once a frame with the ground point under the pointer and
+// the middle of the snapped footprint; answers how far to draw the preview from that middle.
+const REST = .12, LOOSEN = .03, SETTLE = .06; // seconds without movement before it settles; how fast it lets go and comes to rest
+export function createGlide() {
+  let px = 0, py = 0, still = REST, free = 0, seen = false; const out = { x: 0, y: 0 };
+  return {
+    reset() { seen = false; free = 0; still = REST; out.x = out.y = 0; return out; },
+    frame(dt, g, mx, my) {
+      if (seen && Math.hypot(g.x - px, g.y - py) > 1e-3) still = 0; else still += dt;
+      seen = true; px = g.x; py = g.y;
+      const want = still < REST ? 1 : 0;
+      free += (want - free) * (1 - Math.exp(-dt / (want ? LOOSEN : SETTLE))); if (!want && free < .005) free = 0;
+      out.x = (g.x - mx) * free; out.y = (g.y - my) * free; return out;
+    },
+  };
+}
+
 // Tiles of a wall drag: straight run along the dominant axis, then the remaining leg (L-shape). No duplicates.
 // A drag at 27-63 degrees runs at 45 degrees instead (the tiles join corner to corner), then straight for the rest.
 export function wallLineTiles(x0, y0, x1, y1, orthogonal = false) {
@@ -125,7 +143,7 @@ export const barText = (def, reason) => !reason ? '' : def.monument ? 'One per l
 export function requirementText(def) {
   const out = [];
   if (def.needs === 'fertile') out.push('Must be built on green oasis soil');
-  if (def.needs === 'canal') out.push('Drag it out from an oasis or river; slaves from the mercenary post dig it. Once dug, nobody walks across it');
+  if (def.needs === 'canal') out.push('Drag it out from an oasis or river; slaves from the mercenary post dig it. Once dug, nobody walks across it and only slaves can fill it in');
   if (def.needs === 'onCanal') out.push('Lay it over one of your canals so your people can cross');
   if (def.needs === 'onRock') out.push('Must be built on a stone outcrop');
   if (def.needs === 'onOre') out.push('Must be built on an iron ore deposit (the dark, rust-red rocks that stand apart from the pale stone)');

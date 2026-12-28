@@ -76,6 +76,11 @@ The High preset uses **Resolution → Smooth**: up to the screen's own density,
 fewer pixels while frames come late, and more again once they are on time
 (`src/steady.js`). Choose **Native** to hold the full density at any cost.
 
+**Options → Graphics → Find my best settings** draws a town of its own
+(`src/test-town.js`) with one look after another, as fast as the computer can,
+and names the highest that keeps 60 frames a second. A second click sets it.
+The rules are in `src/best-settings.js`.
+
 Building meshes above 8,000 triangles get two simplified index buffers from
 a background worker using the same free meshoptimizer package as unit LODs.
 If workers or the CDN are unavailable, buildings retain their full geometry.

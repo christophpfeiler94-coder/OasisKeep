@@ -7,6 +7,8 @@ import * as yards from './yards.js';
 import { layMarble, openFacing } from './marble.js';
 import { openBeasts, bestDigger } from './beasts.js';
 import { openCries } from './cries.js';
+import { openMoats } from './moats.js';
+import { razeBuilding } from './irrigation.js';
 import { openKeeps } from './keep-plot.js';
 // Orders: everything a player can do to the battle. The UI calls these instead of the simulation.
 // Against the computer an order takes effect at once. In an online battle (link is set by net.js) it is sent as a short list
@@ -35,7 +37,7 @@ const RUN = {
     let n = 0, why = ''; for (let i = 0; i + 1 < tiles.length && i < 800; i += 2) { const x = tiles[i] | 0, y = tiles[i + 1] | 0, c = core.canPlace(s, type, x, y, PLAYER); if (c.ok && core.placeBuilding(s, type, x, y, PLAYER, { rot: rot | 0 })) n++; else why = c.reason || why; }
     return n ? null : { ok: false, reason: why || 'Cannot build there' };
   },
-  raze(s, id) { const b = house(s, id); if (b && b.type !== 'keep') core.removeBuilding(s, id); },
+  raze(s, id) { const b = house(s, id); if (b && b.type !== 'keep') razeBuilding(s, id); },
   unbridge(s, id) { const b = house(s, id); if (b) core.removeBridge(s, b); },
   move(s, l, x, y, o) { const p = o && typeof o === 'object' ? o : {}, q = {}; if (has(mil.FORMATIONS, p.formation)) q.formation = p.formation; if (Number.isFinite(p.face)) q.face = p.face; if (Number.isFinite(p.width)) q.width = Math.min(180, p.width); if(p.single)q.single=true; mil.orderMove(s, mine(s, l), num(x), num(y), q); },
   amove(s, l, x, y) { mil.orderAttackMove(s, mine(s, l), num(x), num(y)); },
@@ -49,6 +51,7 @@ const RUN = {
   follow(s, l, id) { return mil.orderFollow(s, mine(s, l), id); },
   cry(s, l, k) { return mil.battleCry(s, mine(s, l), k); },
   cries(s) { openCries(s); }, // the same for one from before the battle commands
+  moats(s) { openMoats(s); }, // the same for one from before only slaves could fill in a canal; a mission begins with it (main.js)
   horn(s, l) { return mil.soundHorn(s, mine(s, l)); },
   stop(s, l) { mil.stopUnits(s, mine(s, l)); },
   stance(s, l, k) { if (has(mil.STANCES, k)) mil.setStance(s, mine(s, l), k); },
@@ -123,7 +126,7 @@ export function placeBuilding(s, type, x, y, owner, opts = {}) {
   if (!batch) { batch = { type, tiles: [], rot: opts.rot | 0 }; queueMicrotask(flush); }
   batch.tiles.push(x, y); return OK;
 }
-export const removeBuilding = (s, id) => go(s,['raze', id], OK, () => core.removeBuilding(s, id));
+export const removeBuilding = (s, id) => go(s,['raze', id], OK, () => razeBuilding(s, id));
 export const removeBridge = (s, b) => go(s,['unbridge', b.id], OK, () => core.removeBridge(s, b));
 export const orderMove = (s, ids, x, y, o) => go(s,['move', pack(ids), r2(x), r2(y), ...(o ? [{ ...o, face: o.face == null ? undefined : r2(o.face), width: o.width == null ? undefined : r2(o.width) }] : [])], undefined, () => mil.orderMove(s, ids, x, y, o));
 export const orderAttackMove = (s, ids, x, y) => go(s,['amove', pack(ids), r2(x), r2(y)], undefined, () => mil.orderAttackMove(s, ids, x, y));
