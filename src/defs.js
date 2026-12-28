@@ -131,10 +131,10 @@ export const UNITS = {
   engineer:  { label: 'Engineer',  hp: 30,  speed: 2.2, dmg: 3,  range: 1.2, cd: 1.4, bdmg: 2,  cost: {}, engineer: true, armor: 'light' },
   // the Dune Excavator's men (prospect: true, marble.js): they look for marble under the dunes round their post and dig it free. Unarmed
   prospector: { label: 'Dune Prospector', hp: 30, speed: 2.2, dmg: 0, range: 0, cd: 1, bdmg: 0, cost: { gold: 25 }, prospect: true, armor: 'light' },
-  archer:    { label: 'Archer',    hp: 40,  speed: 2.2, dmg: 10, range: 7,   cd: 1.4, bdmg: 1,  cost: { gold: 12, bows: 1 }, ranged: true, armor: 'light' },
+  archer:    { label: 'Archer',    hp: 40,  speed: 2.2, dmg: 10, range: 7,   cd: 1.4, bdmg: 1,  cost: { gold: 8, bows: 1 }, ranged: true, armor: 'light' },
   // the crossbowman (built in code, tools/crossbowman/): a fletcher's crossbow and a tanner's goat-leather coat. One bolt in the time an
-  // archer looses two, but it goes through plate (DAMAGE_VS); a little shorter in reach, and slow on his feet
-  crossbowman: { label: 'Crossbowman', hp: 75, speed: 1.9, dmg: 30, range: 6.5, cd: 3.2, bdmg: 1, cost: { gold: 18, crossbows: 1, armour: 1 }, ranged: true, armor: 'light' },
+  // archer looses two, but it goes through plate (warfare.js); his coat takes a blow or two, and he is slow on his feet
+  crossbowman: { label: 'Crossbowman', hp: 110, speed: 1.9, dmg: 30, range: 7, cd: 2.6, bdmg: 1, cost: { gold: 10, crossbows: 1, armour: 1 }, ranged: true, armor: 'light' },
   spearman:  { label: 'Spearman',  hp: 70,  speed: 2.4, dmg: 11, range: 1.3, cd: 1.0, bdmg: 6,  cost: { gold: 8, spears: 1 }, armor: 'light', brace: true },
   swordsman: { label: 'Swordsman', hp: 160, speed: 1.4, dmg: 24, range: 1.3, cd: 1.2, bdmg: 12, cost: { gold: 25, swords: 1 }, armor: 'heavy', shield: true },
   // heavy pike infantry (Mamluk-style halberd, lamellar armour): slow and dear, the hard counter to riders (DAMAGE_VS); a spear
@@ -144,7 +144,7 @@ export const UNITS = {
   // around him a little and steadies them: for a few seconds they take less damage (DERVISH)
   dervish:   { label: 'Dervish',   hp: 60,  speed: 1.9, dmg: 0,  range: 0,   cd: 2.4, bdmg: 0,  cost: { gold: 50 }, healer: true, whirl: true, cathedral: true, armor: 'light' },
   hakim:     { label: 'Hakim',     hp: 45,  speed: 2.1, dmg: 0,  range: 0,   cd: 1.6, bdmg: 0,  cost: { gold: 35 }, healer: true, cathedral: true, armor: 'light' }, // trained at the cathedral (with the dervish)
-  halberdier: { label: 'Halberdier', hp: 150, speed: 1.7, dmg: 21, range: 1.8, cd: 1.4, bdmg: 8, cost: { gold: 22, spears: 1, iron: 1 }, armor: 'heavy', brace: true },
+  halberdier: { label: 'Halberdier', hp: 140, speed: 1.7, dmg: 21, range: 1.8, cd: 1.4, bdmg: 8, cost: { gold: 22, spears: 1, iron: 1 }, armor: 'heavy', brace: true },
   // the royal guard (built in code, tools/immortal/): trained at the barracks once the keep is the Ark Citadel (ark: true). A tall
   // wicker shield and a long spear: he locks shields like a swordsman and breaks charges like a spearman. Dear, and not quick.
   // renewed: true = "the ten thousand", a fallen man's place is filled again (RENEW, military.js stepRenewals)
@@ -159,16 +159,16 @@ export const UNITS = {
   // every blow also strikes the foot soldiers round its target and it tramples infantry it walks through (TRAMPLE), it
   // shoulders men aside (big: heavy in the crowd), heads for enemy gates and batters them (GATE_DMG). Arrows barely
   // scratch its hide; pikes and spears are what bring it down (DAMAGE_VS).
-  warelephant: { label: 'War Elephant', hp: 1400, speed: 1.5, dmg: 45, range: 1.7, cd: 1.6, bdmg: 30, cost: { gold: 220, iron: 10 }, armor: 'heavy', stables: true, mounted: true, ark: true, trample: true, gateRam: true, big: true },
+  warelephant: { label: 'War Elephant', hp: 1150, speed: 1.5, dmg: 45, range: 1.7, cd: 1.6, bdmg: 30, cost: { gold: 220, iron: 10 }, armor: 'heavy', stables: true, mounted: true, ark: true, trample: true, gateRam: true, big: true },
   // the Ramlak, the burrower of the Animal Trainer (worm: true, beasts.js): it digs spice near its post and bores tunnels. It does not fight
   sandworm: { label: 'Ramlak', hp: 320, speed: 2.1, dmg: 0, range: 0, cd: 1, bdmg: 0, cost: { gold: 90 }, armor: 'heavy', worm: true, mounted: true, big: true },
-  ram:       { label: 'Battering Ram', hp: 450, speed: 1.0, dmg: 0, range: 1.5, cd: 2.0, bdmg: 90, cost: {}, siege: true, armor: 'siege' },
+  ram:       { label: 'Battering Ram', hp: 560, speed: 1.0, dmg: 0, range: 1.5, cd: 2.0, bdmg: 90, cost: {}, siege: true, armor: 'siege' },
   catapult:  { label: 'Catapult', hp: 220, speed: 1.0, dmg: 0, range: 10.5, cd: 4.5, bdmg: 110, cost: {}, siege: true, ranged: true, armor: 'siege' },
   // rolls up to an enemy wall and docks (dock: true): while it stands there its owner's troops climb over that wall section
   siegetower: { label: 'Siege Tower', hp: 480, speed: 0.75, dmg: 0, range: 1.4, cd: 1, bdmg: 0, cost: {}, siege: true, dock: true, dockT: 6, armor: 'siege' },
   // counterweight trebuchet: out-ranges tower archers and catapults, slow to reload and to move, smashes stone
   // packs onto a wagon to travel and must be set up to throw (Age of Empires): pack = seconds to switch either way
-  trebuchet: { label: 'Trebuchet', hp: 220, speed: 0.6, dmg: 0, range: 15, cd: 8.5, bdmg: 140, cost: {}, siege: true, ranged: true, armor: 'siege', pack: 4 },
+  trebuchet: { label: 'Trebuchet', hp: 220, speed: 0.6, dmg: 0, range: 15, cd: 8.5, bdmg: 175, cost: {}, siege: true, ranged: true, armor: 'siege', pack: 4 },
 };
 // Since state.roster 4 warfare.js decides what a blow does; dmg above and this table remain for battles begun before it.
 // Counters (Stronghold-style triangle): damage multiplier by attacker kind and target kind (missing = 1).
@@ -194,14 +194,14 @@ export const FORT_DMG = { archer: 0, crossbowman: 0, horsearcher: 0, spearman: 0
 export const GATE_DMG = { warelephant: 1.6 };
 // the war elephant: each blow also hits enemy foot soldiers within radius of its target (splash x its damage); walking,
 // it tramples every enemy foot soldier it passes over (walk damage every walkCd seconds within walkR)
-export const TRAMPLE = { radius: 1.1, splash: 0.6, walk: 14, walkR: 1.0, walkCd: 0.8 };
+export const TRAMPLE = { radius: .9, splash: 0.4, walk: 14, walkR: 1.0, walkCd: 0.8 };
 // the keep is the objective: soldiers can hack at it, but its stone takes a while (multiplier on bdmg vs a keep)
 export const KEEP_DMG = { archer: 0, crossbowman: 0, horsearcher: 0, spearman: 0.35, swordsman: 0.5, halberdier: 0.45, immortal: 0.45, camelknight: 0.4, warelephant: 0.8, ram: 0.45, catapult: 0.6, siegetower: 0, trebuchet: 0.7 };
 // mercenary post: same troops, paid in gold only (dearer, but no weapon chain needed)
 // siege workshop: engineers are trained there for gold (and an idle peasant); engines are built for wood + gold and crewed
 // by SIEGE_CREW engineers, who climb aboard and stay with the engine (disbanding it gives them back)
-export const SIEGE_COST = { engineer: { gold: 20 }, ram: { wood: 40, gold: 60 }, catapult: { wood: 50, stone: 20, gold: 80 }, siegetower: { wood: 90, gold: 110 }, trebuchet: { wood: 90, stone: 30, gold: 120 } };
-export const MERC_COST = { archer: { gold: 40 }, spearman: { gold: 30 }, swordsman: { gold: 90 }, slave: { gold: 6 } };
+export const SIEGE_COST = { engineer: { gold: 20 }, ram: { wood: 40, gold: 60 }, catapult: { wood: 50, stone: 20, gold: 80 }, siegetower: { wood: 70, gold: 90 }, trebuchet: { wood: 90, stone: 30, gold: 120 } };
+export const MERC_COST = { archer: { gold: 50 }, spearman: { gold: 38 }, swordsman: { gold: 90 }, slave: { gold: 6 } };
 // "The ten thousand" (UNITS[k].renewed): delay seconds after an Immortal falls a recruit takes his place at the lord's barracks,
 // for this price and an idle peasant. While any of these is missing the place stays open, for at most wait seconds more
 export const RENEW = { delay: 40, wait: 120, cost: { gold: 30 } };

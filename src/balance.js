@@ -3,12 +3,33 @@
 // right for the battle that is about to be stepped, so a recording from before a change plays on with the numbers it was fought with.
 // To change a number: change it in its table, and write the old one down here under the coming roster.
 
+import { UNITS, TRAMPLE, SIEGE_COST, MERC_COST } from './defs.js';
+import { WAR, EFFECT, SKILLS } from './warfare.js';
+
 export const LATEST = 16;
 // roster: [[table, { key: old value }], ...]. The old value replaces the whole entry, so write a cost out in full;
 // undefined takes the key away again.
 const BEFORE = {
   16: [
     // ---- units: stats, prices, armour and damage ----
+    [UNITS, {
+      archer: { ...UNITS.archer, cost: { gold: 12, bows: 1 } },
+      crossbowman: { ...UNITS.crossbowman, hp: 75, range: 6.5, cd: 3.2, cost: { gold: 18, crossbows: 1, armour: 1 } },
+      halberdier: { ...UNITS.halberdier, hp: 150 },
+      warelephant: { ...UNITS.warelephant, hp: 1400 },
+      ram: { ...UNITS.ram, hp: 450 },
+      trebuchet: { ...UNITS.trebuchet, bdmg: 140 },
+    }],
+    [WAR, {
+      crossbowman: { ...WAR.crossbowman, base: 30, points: 1 },
+      halberdier: { ...WAR.halberdier, base: 14 },
+      warelephant: { ...WAR.warelephant, base: 40 },
+    }],
+    [EFFECT, { bolt: { ...EFFECT.bolt, heavy: 2 } }],
+    [SKILLS, { spearman: SKILLS.spearman.map((s) => ({ ...s, k: s.vs === 'riders' ? 2.5 : 3 })) }],
+    [TRAMPLE, { radius: 1.1, splash: 0.6 }],
+    [SIEGE_COST, { siegetower: { wood: 90, gold: 110 } }],
+    [MERC_COST, { archer: { gold: 40 }, spearman: { gold: 30 } }],
 
     // ---- buildings, goods and work ----
 
