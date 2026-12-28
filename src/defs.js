@@ -286,6 +286,9 @@ export const RESEARCH = {
     desc: 'The roads are measured and a hand wagon is built for every workplace that a paved road links to its store. Peasants push three loads (weapon makers two) in one trip.' },
   starcharts: { label: 'Star Charts', site: 'observatory', since: 7, levels: 2, per: .2, cost: [{ gold: 110 }, { gold: 210 }], time: [40, 55],
     desc: 'Your caravans travel by night, guided by the stars: per level they are back 20% sooner and lose 35% fewer loads to robbers.' },
+  // the Dune Excavator (the prospectors: relics.js)
+  lore:      { label: 'Artifact Lore', site: 'excavator', since: 20, levels: 1, per: 1, cost: [{ gold: 150 }], time: [45],
+    desc: 'Your Dune Prospectors learn the old maps and look for the artifacts of forgotten kings too, also in sand they have searched before. Each artifact helps your whole realm. You can hold only one.' },
   // the university (scholars: crafts, trade and buildings)
   masonry:   { label: 'Fortification', site: 'university', levels: 2, per: 0.15, cost: [{ stone: 60, gold: 100 }, { stone: 120, gold: 200 }], time: [40, 60],
     desc: 'All your buildings, walls and towers take 15% less damage per level.' },

@@ -1356,6 +1356,12 @@ export function wantModel(type,distance=0){
 export function modelStats(){
   return {...stream.stats(),ready:Object.keys(models),units:Object.keys(units)};
 }
+// An artifact out of the sand (render-relics.js): the whole scene of its file, once per kind.
+let lateLoader=null;
+export const loadRelic=kind=>new Promise((res,rej)=>{
+  if(!lateLoader)return rej(Error('No loader yet'));
+  parseModule(lateLoader.loader,lateLoader.baseUrl+'relic-'+kind+'.js',g=>res(g.scene),'relic-'+kind).then(ok=>ok||rej(Error('No model')));
+});
 let secondWave=Promise.resolve();
 // Units few battles see are not part of the start-up download. The renderer asks for them when a keep becomes the Ark Citadel,
 // (a barracks for the drummer), or when it first meets one on the map: kind -> the unit drawn if the file fails
@@ -1410,7 +1416,7 @@ export async function loadCompressed(url){
   const loader=await transcoder;return loadAgain(loader,url);
 }
 export async function loadModels(baseUrl = '../assets/models/', onMore = null, renderer = null, onUnits = null) {
-  const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder); // models ship meshopt-compressed (EXT_meshopt_compression)
+  const loader = new GLTFLoader(); lateLoader={loader,baseUrl}; loader.setMeshoptDecoder(MeshoptDecoder); // models ship meshopt-compressed (EXT_meshopt_compression)
   if (renderer) { try { const ktx2 = await (transcoder = ktx2Loader(renderer, baseUrl)); loader.setKTX2Loader(ktx2); setCivicTranscoder(ktx2); setFortTranscoder(ktx2); setScanTranscoder(ktx2); setMarbleTranscoder(ktx2); } catch (e) { console.warn('KTX2 transcoder unavailable', e); } }
   let engineAssets;
   const equipment=loadForge();

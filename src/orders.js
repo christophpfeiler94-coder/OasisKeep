@@ -7,6 +7,7 @@ import * as yards from './yards.js';
 import { layMarble, openFacing, digPlan } from './marble.js';
 import { openBeasts, bestDigger } from './beasts.js';
 import { openCries } from './cries.js';
+import { layRelics, exchange, exchangeInfo } from './relics.js';
 import { openMoats } from './moats.js';
 import { razeBuilding } from './irrigation.js';
 import { openKeeps } from './keep-plot.js';
@@ -52,6 +53,8 @@ const RUN = {
   cry(s, l, k) { return mil.battleCry(s, mine(s, l), k); },
   cries(s) { openCries(s); }, // the same for one from before the battle commands
   moats(s) { openMoats(s); }, // the same for one from before only slaves could fill in a canal; a mission begins with it (main.js)
+  relics(s) { if (!s.relics) layRelics(s); }, // the same for one from before the artifacts; a mission begins with it (main.js)
+  exchange(s, i) { return exchange(s, i, PLAYER); },
   horn(s, l) { return mil.soundHorn(s, mine(s, l)); },
   stop(s, l) { mil.stopUnits(s, mine(s, l)); },
   stance(s, l, k) { if (has(mil.STANCES, k)) mil.setStance(s, mine(s, l), k); },
@@ -178,6 +181,7 @@ export function developAll(s, ids) {
 export const joinStores = (s, ids) => { const i = yards.joinInfo(s, ids); return i.ok ? go(s,['join', i.list.map(b => b.id)], OK, () => RUN.join(s, ids)) : i; };
 export const splitStore = (s, id) => go(s,['split', id], OK, () => RUN.split(s, id));
 export const acceptMerchant = (s, turn) => go(s,['merchant', turn], OK, () => town.merchantDeal(s, turn));
+export const exchangeRelic = (s, i) => { if (link) { const r = exchangeInfo(s, i); if (!r.ok) return r; } return go(s,['exchange', i], OK, () => exchange(s, i, PLAYER)); };
 export const setTax = (s, n) => go(s,['tax', n], undefined, () => eco.setTax(s, n));
 export const setRations = (s, n) => go(s,['rations', n], undefined, () => eco.setRations(s, n));
 export const trade = (s, r, n) => go(s,['trade', r, n], OK, () => eco.trade(s, r, n));
