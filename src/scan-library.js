@@ -1,11 +1,12 @@
 import * as T from 'three';
-import { Fn, If, struct, texture, uniformArray, int, float, vec2, vec3, vec4, mix, smoothstep, dFdx, dFdy, dot, cross, normalize, max, atan,
+import { Fn, If, struct, texture, int, float, vec2, vec3, vec4, mix, smoothstep, dFdx, dFdy, dot, cross, normalize, max, atan,
   positionGeometry, normalGeometry, positionWorld, positionView, normalWorldGeometry, materialNormal } from 'three/tsl';
 import { materialSheet } from './material-sheets.js';
 import { readPack, joinLayers } from './civic-materials.js';
 import { cloudField } from './light-field.js';
 import { SCANS } from './scan-table.js';
 import { fetchAgain } from './fetch-again.js';
+import { fixedTable } from './fixed-table.js';
 
 // The town's scanned materials: real stone, clay, wood, cloth and metal (tools/scans/library.json, all CC0), one layer each of two
 // texture arrays. Colour is the bare photograph; the surface sheet holds the tangent normal, the roughness and the height with its
@@ -14,9 +15,9 @@ export const scanNames=Object.keys(SCANS),scanLayers=scanNames.length;
 export const scanId=Object.freeze(Object.fromEntries(scanNames.map((n,i)=>[n,i])));
 const METRES=2.8;                                                            // of a tile, by the height of the people in it
 const rows=Object.values(SCANS);
-const facts=uniformArray(rows.map(s=>new T.Vector4(METRES/s.metres,s.relief,s.metal,0)),'vec4');
-const tints=uniformArray(rows.map(s=>new T.Vector3(...s.tint)),'vec3');
-const tones=uniformArray(rows.map(s=>new T.Vector3(...s.tone)),'vec3');
+const facts=fixedTable(rows.map(s=>new T.Vector4(METRES/s.metres,s.relief,s.metal,0)),'vec4');
+const tints=fixedTable(rows.map(s=>new T.Vector3(...s.tint)),'vec3');
+const tones=fixedTable(rows.map(s=>new T.Vector3(...s.tone)),'vec3');
 export const scanTone=id=>tones.element(int(id));
 export const scanMetal=id=>facts.element(int(id)).z;
 

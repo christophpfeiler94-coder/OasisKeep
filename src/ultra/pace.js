@@ -54,7 +54,9 @@ export function createPacer(renderer,scene,eye=null){
   // Draws it if that can be done without waiting. Something that has been drawn before and changed is brought up to date at once,
   // or it would blink; only under a held picture can that wait too.
   function attempt(object,material,camera,lights,group,clip,pass,urgent=false){
-    const r=peek(object,material,lights,pass),begun=r&&pipelines.get(r).pipeline!==undefined,old=begun&&stale(r,material);
+    const r=peek(object,material,lights,pass),begun=r&&pipelines.get(r).pipeline!==undefined;
+    // Asking what changed takes longer than the rest, so only where the answer matters.
+    const old=begun&&(covered||!pipelines.isReady(r))&&stale(r,material);
     const ready=begun&&!(covered&&old)?old||pipelines.isReady(r):(!begun||old)&&build(object,material,camera,lights,group,clip,pass,urgent);
     if(ready)direct.call(renderer,object,material,scene,camera,lights,group,clip,pass);
     return ready;

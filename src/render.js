@@ -52,8 +52,8 @@ import { crown, headMatrix } from './sockets.js';
 import { createPosePool, incline } from './render-poses.js';
 import { rankOf } from './tactics.js';
 import { ultraBlocked, ultraOptions, ultraQuality, ultraCascades, ultraStart, ultraFloor, cardTime, savedUltra, saveUltra, saveFidelity } from './fidelity.js';
-import { buildingLevel, plantLevel, sharpRatio, AO_MODES, AA_METHODS, LIGHT_PASSES, PROFILES, RESOLUTIONS, fixedRatio, reflectionSize, profileMatch, cascadePixels } from './render-quality.js';
-import { createSteady, steadyRange } from './steady.js';
+import { buildingLevel, afarLevel, lighter, plantLevel, sharpRatio, AO_MODES, AA_METHODS, LIGHT_PASSES, PROFILES, RESOLUTIONS, fixedRatio, reflectionSize, profileMatch, cascadePixels } from './render-quality.js';
+import { createSteady, createRelief, steadyRange, STRICT } from './steady.js';
 import { declined } from './config.js';
 // Three.js view of the sim state. Render agent. Sim (x,y) -> three (x, 0, y).
 import * as THREE from 'three';
@@ -81,6 +81,7 @@ import { NearLight, SunFirst } from './near-light.js';
 import { aside } from './image-decode.js';
 import { again } from './fetch-again.js';
 import { createPacer, holdPicture } from './ultra/pace.js';
+import { SightPipeline, wholeBlocks } from './sight.js';
 import { SunCascades } from './cascades.js';
 import { createShore } from './render-shore.js';
 import { plantings } from './planting.js';
@@ -121,15 +122,15 @@ class Inst {
       if(attr&&attr.count<cap){
         const next=new THREE.InstancedBufferAttribute(new Float32Array(cap*attr.itemSize),attr.itemSize);
         next.array.set(attr.array);
-        this.geom.setAttribute(key,next.setUsage(THREE.DynamicDrawUsage));
+        this.geom.setAttribute(key,next);next.needsUpdate=true;
       }
     }
     const m = new THREE.InstancedMesh(this.geom, this.mat, cap);
     // culled against the camera (and the sun's shadow camera) by a bounding sphere of its instances, refreshed in end()
     m.frustumCulled = this.opts.cull !== false; m.castShadow = !!this.opts.cast; m.receiveShadow = !!this.opts.receive;
     if (this.opts.order) m.renderOrder = this.opts.order;
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    if (this.opts.color) { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); }
+    // Not marked as dynamic: the engine would send those again in every pass, whether they changed or not. end() says when they did.
+    if (this.opts.color) { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); }
     if (old) {
       m.instanceMatrix.array.set(old.instanceMatrix.array); if (this.opts.color) m.instanceColor.array.set(old.instanceColor.array);
       m.visible = old.visible; this.scene.remove(old); old.dispose();
@@ -141,7 +142,7 @@ class Inst {
   // reserve one slot, returns its index (grows when full)
   next() { if (this.n >= this.cap) this._make(this.cap * 2); return this.n++; }
   end() {
-    const m = this.mesh; if (!this.n && !m.count) return; m.count = this.n; m.instanceMatrix.needsUpdate = true; if (this.Cl) m.instanceColor.needsUpdate = true;
+    const m = this.mesh; if (!this.n && !m.count) return; m.count = this.n; fresh(m.instanceMatrix, this.n); if (this.Cl) fresh(m.instanceColor, this.n);
     if (m.frustumCulled) instSphere(m, this.M, this.n);
   }
   // yaw-only transform with uniform-ish scale
@@ -153,6 +154,14 @@ class Inst {
     M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1;
   }
   color(i, r, g, b) { const o = i * 3; this.Cl[o] = r; this.Cl[o + 1] = g; this.Cl[o + 2] = b; }
+}
+
+// Sends the first n rows to the graphics card if one of them differs from what was sent last. Most of what stands in a city stands still.
+function fresh(attr, n) {
+  const a = attr.array, e = n * attr.itemSize, old = attr.sent;
+  if (old && attr.sentTo >= e) { let i = 0; while (i < e && a[i] === old[i]) i++; if (i === e) return; }
+  const was = old || (attr.sent = new Float32Array(a.length)); for (let i = 0; i < e; i++) was[i] = a[i];
+  attr.sentTo = e; attr.clearUpdateRanges(); attr.addUpdateRange(0, e); attr.needsUpdate = true;
 }
 
 // bounding sphere of an instanced mesh from its instances' positions and largest scale (cheaper than three's
@@ -247,8 +256,9 @@ const _dc = new Map();
 function discCol(state, o) { const hex = state.colors && state.colors[o]; if (!hex) return DISC[o] || DISC[1]; let c = _dc.get(hex); if (!c) { const n = parseInt(hex.slice(1), 16); c = [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; _dc.set(hex, c); } return c; }
 export function createRenderer(canvas,forceWebGL=false) {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance', forceWebGL });
+  const sight=new SightPipeline(),shine=new THREE.Vector3();renderer.drawingPipeline=sight;
   renderer.lighting.createNode=(lights=[])=>new SunFirst().setLights(lights);
-  let gpuReady = false; const gpuInit = renderer.init().then(() => { gpuReady = true; aside.on = !!renderer.backend.isWebGPUBackend; });
+  let gpuReady = false; const gpuInit = renderer.init().then(() => { gpuReady = true; wholeBlocks(renderer.backend); aside.on = !!renderer.backend.isWebGPUBackend; });
   const deviceLost=new Promise(resolve=>{
     renderer.onDeviceLost=info=>{gpuReady=false;resolve(info);};
   });
@@ -271,7 +281,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   // 'auto' starts a step above the screen's density (1.5x on a 1x monitor) and climbs from there if the GPU has room
   const steady = createSteady(), range = () => {
     const w=canvas.clientWidth || window.innerWidth,h=canvas.clientHeight || window.innerHeight,r=steadyRange(w,h,DPR());
-    if(kept){r.start=Math.min(r.start,ultraStart(w,h,r.lo));r.lo=Math.min(r.lo,ultraFloor(DPR()));} // Ultra begins with fewer pixels, climbs where there is room and may fall further
+    if(kept){r.start=Math.min(r.start,ultraStart(w,h,r.lo));r.lo=Math.min(r.lo,ultraFloor(DPR()));r.strict=STRICT;} // Ultra begins with fewer pixels, climbs where there is room and may fall further
     return r;
   };
   const fullRatio = () => resMode==='smooth' ? range().start : resMode==='auto' ? Math.min(resHi(),Math.max(DPR(),1.5)) :
@@ -937,10 +947,12 @@ export function createRenderer(canvas,forceWebGL=false) {
     g.boundingBox = geo.boundingBox; g.computeBoundingSphere();
     splitCache.set(geo, g); return g;
   }
-  const crowns = crownView(scene, { model: getCrown, want: (name, far) => wantModel(crownFile(name), far), side: MI, record: b => bRecs.get(b.id), ghost: m => ghostOf(m), lod(md, pos, level) {
+  const crowns = crownView(scene, { model: getCrown, want: (name, far) => wantModel(crownFile(name), far), side: MI, record: b => bRecs.get(b.id), ghost: m => ghostOf(m), lod(md, pos, was) {
     const view = camera.matrixWorldInverse.elements, focal = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
     const depth = -(view[2] * pos.x + view[6] * md.height * 0.5 + view[10] * pos.z + view[14]);
-    return buildingLevel(md.extent * focal * quality.lod / Math.max(0.1, depth), level < 0 ? undefined : level);
+    const wide = md.extent * focal / Math.max(0.1, depth);
+    was.level = buildingLevel(wide * quality.lod, was.level < 0 ? undefined : was.level); was.afar = ultra && md.afar ? afarLevel(wide, was.afar) : 0;
+    return lighter(md, was.level, was.afar);
   } });
   function updateBuildingLods() {
     const focal = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
@@ -952,12 +964,14 @@ export function createRenderer(canvas,forceWebGL=false) {
       if (!md?.lods&&!md?.parts?.some(sp=>sp.refine)) continue;
       const pos = rec.mesh.position;
       const depth = -(view[2] * pos.x + view[6] * md.height * 0.5 + view[10] * pos.z + view[14]);
-      const level = detailMode === 'max' ? 0 : buildingLevel(md.extent * focal * quality.lod / Math.max(0.1, depth), rec.level);
-      if (level === rec.level && rec.lodDamage === rec.damage && rec.lodSource===md.lods) continue;
+      const wide = md.extent * focal / Math.max(0.1, depth);
+      const level = detailMode === 'max' ? 0 : buildingLevel(wide * quality.lod, rec.level);
+      const afar = ultra && detailMode !== 'max' && md.afar ? afarLevel(wide, rec.afar) : 0;
+      if (level === rec.level && afar === (rec.afar || 0) && rec.lodDamage === rec.damage && rec.lodSource===md.lods) continue;
       rec.lodSource=md.lods;
       rec.lodDamage = rec.damage;
-      rec.level = level;
-      const geo = md.lods?.[level]||md.geo;
+      rec.level = level; rec.afar = afar;
+      const geo = lighter(md, level, afar);
       if(md.farMat)rec.mesh.material=(level===2?md.farMat:md.mat)[MI(rec.b.owner)];
       for(const {sp,m} of rec.parts){
         if(sp.lods)m.geometry=sp.lods[level]||sp.geo;
@@ -1328,7 +1342,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const q of [o, o + 8]) { const a = M[q] * cx + M[q + 2] * cz, b = M[q + 2] * cx - M[q] * cz; M[q + 1] = a * up + b * side; }
     return i;
   }
-  let selUnits = new Set(), selBuilding = 0, frameNo = 0, clock = 0;
+  let selUnits = new Set(), selBuilding = 0, frameNo = 0, clock = 0, spare = false, spareOnly = null;const relief = createRelief();
   // formation drag preview: gold slot rings + a facing arrow
   const prevRings = new Inst(scene, (() => { const g = new THREE.RingGeometry(0.22, 0.32, 16); g.rotateX(-Math.PI / 2); return g; })(),
     new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.85, depthWrite: false, fog: false }), 256, { order: 21 });
@@ -2320,18 +2334,20 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     for (const a of all) {
       const [b, rec] = a, share = shareOf(b.type, b.goods);
-      const d = camera.position.distanceTo(rec.mesh.position), level = detailMode === 'max' || d < 15 * lodScale ? 0 : d < 40 * lodScale ? 1 : 2;
-      a.push(share, level); seen += b.id + '@' + b.x + ',' + b.y + ',' + (b.rot || 0) + ',' + (b.cells || 1) + ',' + level + JSON.stringify(share);
+      const d = camera.position.distanceTo(rec.mesh.position), level = detailMode === 'max' || d < 15 * lodScale ? 0 : d < 40 * lodScale ? 1 : 2, plain = ultra && level > 0 && d > 22 * lodScale;
+      a.push(share, level, plain); seen += plain + b.id + '@' + b.x + ',' + b.y + ',' + (b.rot || 0) + ',' + (b.cells || 1) + ',' + level + JSON.stringify(share);
     }
     if (all.length) seen += !!getStored('wood');
     if (seen === storedSeen) return;
     storedSeen = seen;
     for (const k in stored) stored[k].begin();
-    for (const [b, rec, share, level] of all) {
+    for (const [b, rec, share, yard, plain] of all) {
       const bed = b.cells > 1 ? yardBeds(yardKey(b), YARDS[b.type]) : YARDS[b.type], { floor, pads } = bed, turn = (b.rot || 0) * Math.PI / 2, c = Math.cos(turn), s = Math.sin(turn), { x, y, z } = rec.mesh.position;
       for (const [good, bay, layer] of layOut(b.type, share, bed)) {
         const own = getStored(good), item = own || getCarry(good); if (!item) continue;
-        const k = own ? 1 : 1.4, I = stored[good + level + (own ? '' : '~')] ||= new Inst(scene, [item.geo, item.mid, item.lo][level] || item.geo, item.mat, 32, { cast: true, receive: true });
+        // under twenty pixels the last one does; the middle one of a tray of dates still has thousands of triangles (Ultra)
+        const level = plain && item.lo ? item.tiny ? 3 : 2 : yard;
+        const k = own ? 1 : 1.4, I = stored[good + level + (own ? '' : '~')] ||= new Inst(scene, [item.geo, item.mid, item.lo, item.tiny][level] || item.geo, item.mat, 32, { cast: true, receive: true });
         const [px, pz] = pads[bay], odd = Math.sin(bay * 7.3 + layer * 2.9 + b.id);
         I.put(I.next(), x + px * c + pz * s, y + floor + layer * RISE[good] * k, z - px * s + pz * c, turn + (layer % 2) * Math.PI / 2 + odd * .035, k, k, k);
       }
@@ -2530,7 +2546,8 @@ export function createRenderer(canvas,forceWebGL=false) {
     civic.greenery?.frame(camera,treePixels,compact,allowance,scene.fog.far,fadeTime);
     for (const n in flora) {
       if(flora[n] instanceof GroveBatch)flora[n].frame(camera,treePixels,compact,allowance,scene.fog.far,fadeTime);
-      else flora[n].lodPick?.(camera.position,maximum?Infinity:PROP_LOD_FAR*lodScale,projectedHeight*quality.lod);
+      // A bare rock's light version strays by less than a pixel at a third of that distance, so Ultra takes it sooner; leaves keep the full one longer.
+      else flora[n].lodPick?.(camera.position,maximum?Infinity:PROP_LOD_FAR*lodScale*(ultra&&!flora[n].geom?.attributes.uv?.3:1),projectedHeight*quality.lod);
     }
     smokeT += dt;
     if (smokeT > 0.25) { smokeT = 0;
@@ -2613,7 +2630,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     // shadow map: redrawn every other frame (units' shadows trail by at most one frame), every frame
     // when it is being measured. Redrawing it more often while the game is slow would only slow it further. Between redraws the old map and its matrix stay consistent with each other.
     sun.shadow.needsUpdate = renderer.shadowMap.enabled && (takingPhoto || !!bench || (frameNo & 1) === 0);
-    if(cascades && sun.castShadow)cascades.frame(cam.dist,sun.shadow.needsUpdate,ultra&&!takingPhoto&&!bench&&renderer.shadowMap.enabled?frameNo:-1);
+    if(cascades && sun.castShadow)cascades.frame(cam.dist,sun.shadow.needsUpdate,ultra&&!takingPhoto&&!bench&&renderer.shadowMap.enabled?frameNo:-1,spare);
     stats.syncMs = performance.now() - t0;
     const r0 = performance.now(); gpuBegin(!takingPhoto && (resMode === 'auto' || resMode === 'smooth') && (frameNo & 3) === 0);
     // Poses and LODs can change which meshes are live on every frame.
@@ -2624,14 +2641,21 @@ export function createRenderer(canvas,forceWebGL=false) {
     paceFrame(takingPhoto);
     try {
       if (pitchI) pitchPool.lay(pitchTiles, (x, y) => pitchAt(state, x, y), state.time);
+      // Lake, shadows and view are drawn from the same standing scene: place everything once, not again for each of them.
+      scene.updateMatrixWorld();scene.matrixWorldAutoUpdate=false;
+      sight.mirror=terrain.water.eye;sight.mask=terrain.water.sight;
+      sight.follow(cascades&&sun.castShadow?cascades:null,camera,shine.subVectors(sun.target.position,sun.position));
       terrain.water.paint(renderer,camera,terrain,clock,
-        reflectionSize(quality,cam.dist,lowQ || !terrain.ground.visible,detailMode==='max'),state.navVersion);
+        reflectionSize(quality,cam.dist,lowQ || !terrain.ground.visible,detailMode==='max'),state.navVersion,
+        ultra&&!takingPhoto&&!bench&&(frameNo&3)!==3); // in Ultra the shadow maps have the other three of four frames (cascades.js)
       drawScene();paceShot();
     } finally {
+      scene.matrixWorldAutoUpdate=true;
       if(hidden)for(const o of hidden)o.visible=true;
       gpuEnd();
     }
     stats.renderMs = performance.now() - r0;
+    if(!takingPhoto)spare=spareOnly??relief(stats.syncMs+stats.renderMs);
     stats.calls = renderer.info.render.drawCalls; stats.tris = renderer.info.render.triangles;
     if(takingPhoto)return;
     if (bench) benchFrame(perfDt);
@@ -2658,7 +2682,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   function applyPendingRatio() { if (dyn.pending == null) return; const r = dyn.pending; dyn.pending = null; renderer.setPixelRatio(pixelRatio = r); resize(); }
   function dynRes(perfDt) {
     dyn.time += perfDt;dyn.last = perfDt * 1000;
-    if (resMode === 'smooth' && !bench && !document.hidden) { const r = steady.frame(perfDt, pixelRatio, range()); if (r !== null) setRatio(r); return; }
+    if (resMode === 'smooth' && !bench && !document.hidden) { const r = steady.frame(perfDt, pixelRatio, range(), pacer?.on && pacer.waiting > 2); if (r !== null) setRatio(r); return; }
     if (resMode !== 'auto' || bench || perfDt > 0.25 || document.hidden) return;
     dyn.t += perfDt; dyn.n++; dyn.sum += perfDt;
     if (dyn.t < 1) return;
@@ -2764,7 +2788,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   resize(); applyCamera();
 
   return {
-    _dbg: { scene, renderer, post, get sun(){return sun;}, get cascades(){return cascades;}, get pacer(){return pacer;}, terrain, vfx, plumes, poses, fallen, siegeView, civic, life, herds, atmosphere, regalia,banners,camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
+    _dbg: { scene, renderer, post, sight, get sun(){return sun;}, get cascades(){return cascades;}, get spare(){return spare;}, set spare(on){spareOnly=on;}, get pacer(){return pacer;}, terrain, vfx, plumes, poses, fallen, siegeView, civic, life, herds, atmosphere, regalia,banners,camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
     deviceLost, ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
     setOverlay:createOverlay(scene),
     setSound(value){audio=value;},

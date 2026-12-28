@@ -2,9 +2,10 @@
 // They bring no colour of their own: each layer holds relief, tone and roughness as departures from a mean, laid over the game's artwork.
 // One texture array, one binding. Until the files are there, and where they are smaller than a pixel, every channel rests at "no change".
 import * as T from 'three/webgpu';
-import { texture, uniformArray, attribute, int, float, select, dFdx, dFdy, cross, dot, max, normalView, positionView } from 'three/tsl';
+import { texture, attribute, int, float, select, dFdx, dFdy, cross, dot, max, normalView, positionView } from 'three/tsl';
 import { civicNames } from '../civic-names.js';
 import { joinLayers } from '../civic-materials.js';
+import { fixedTable } from '../fixed-table.js';
 
 export const LAYERS=['sand','earth','scree','cracked','stone','plaster','wood'];
 export const layerId=Object.freeze(Object.fromEntries(LAYERS.map((n,i)=>[n,i])));
@@ -52,7 +53,7 @@ export function madeOf(base,has){
   const u=base.userData;
   if(u.fort||has._stone)return {id:float(layerId.stone),rate:float(CLASS.stone[0]),strength:float(1),wood:float(0)};
   if(has._tile&&(u.scans||u.tiled||u.marble)){
-    table||=uniformArray(civicNames.map(n=>{const c=civicClass(n);return c?row(c.kind,c.strength):none;}),'vec4');
+    table||=fixedTable(civicNames.map(n=>{const c=civicClass(n);return c?row(c.kind,c.strength):none;}),'vec4');
     const z=attribute('_tile','vec4').z.add(.5).floor(),r=table.element(int(z.min(civicNames.length-1)));
     // The citadel's and the monuments' own sheets start at 200: the first two are plain dressed stone or brick, the rest is ornament.
     const own=z.greaterThan(199.5),plain=z.lessThan(201.5);

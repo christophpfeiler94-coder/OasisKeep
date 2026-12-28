@@ -1,6 +1,7 @@
 // Small gravity waves in world space with dispersive phase speeds. The CPU
 // height field adds impacts and rain. Finer capillaries are filtered in screen
 // space to avoid distant glitter. Both backends use the same wave spectrum.
+import { waterMask } from './sight.js';
 import * as THREE from 'three';
 import { Fn, glslFn, wgslFn, uniform, positionWorld, positionGeometry, cameraPosition, cameraViewMatrix,
   screenUV, texture, texture3D, attribute, vec2, vec3, vec4, float, mix, clamp, smoothstep, length, normalize,
@@ -105,7 +106,14 @@ function gravityWaves() {
   return texture3D(tex);
 }
 
-function createSurface(time,banks,bed,sand,reflection,target,patch,impulses,contacts,normals) {
+// Where a point of the water lies in the picture on the mirror, less where it would lie in one from here. Nothing, except while the
+// mirror rests for a frame.
+export const mirrorDrift=(looks,at)=>{
+  const seen=look=>{const p=look.mul(vec4(at,1));return p.xy.div(p.w).mul(vec2(.5,-.5));};
+  return seen(looks.drawn).sub(seen(looks.here));
+};
+
+function createSurface(time,banks,bed,sand,reflection,looks,target,patch,impulses,contacts,normals) {
   const mat=liquid();
   mat.transparent=true;mat.depthWrite=false;mat.alphaTest=.002;
   const normalMap=normals;
@@ -189,7 +197,7 @@ function createSurface(time,banks,bed,sand,reflection,target,patch,impulses,cont
   // A mirrored camera supplies real scene radiance. Rotate the distortion
   // into camera space, and blend to a sky probe at the screen boundary.
   const offset=cameraViewMatrix.mul(vec4(slope.x,0,slope.y,0)).xy.mul(vec2(-.089,-.138));
-  const uv=screenUV.flipX().add(offset);
+  const uv=screenUV.flipX().add(offset).add(mirrorDrift(looks,positionWorld));
   const room=min(min(uv.x,uv.y),min(uv.x.oneMinus(),uv.y.oneMinus()));
   const mirror=texture(target.texture,clamp(uv,.001,.999)).rgb;
   const sky=mix(vec3(.81,.75,.60),waterTone.zenith,smoothstep(.06,.78,R.y))
@@ -220,7 +228,7 @@ export function createWater(scene,time,banks,bed,sand) {
   const view = new THREE.PerspectiveCamera();
   const target = new THREE.RenderTarget(4,4,{depthBuffer:true,samples:0,minFilter:THREE.LinearFilter,type:THREE.HalfFloatType});
   target.texture.name='Oasis reflection';
-  const reflection=uniform(0);
+  const reflection=uniform(0), looks={drawn:uniform(new THREE.Matrix4()),here:uniform(new THREE.Matrix4())};
   const ripples=createRipples(), impulses=data(ripples.pixels,ripples.size);
   const patch=uniform(new THREE.Vector3(0,0,1/ripples.side));
   const sampleRate=8,width=MAP_W*sampleRate,rows=MAP_H*sampleRate;
@@ -239,12 +247,13 @@ export function createWater(scene,time,banks,bed,sand) {
       }
   }
   const normals=waterField();
-  const {mat,lean}=createSurface(time,banks,bed,sand,reflection,target,patch,impulses,contacts,normals);
+  const {mat,lean}=createSurface(time,banks,bed,sand,reflection,looks,target,patch,impulses,contacts,normals);
   const mesh=new THREE.Mesh(new THREE.BufferGeometry(),mat);
   function setDetail(on){mesh.material=on?mat:lean;}
   mesh.name='Oasis and canals';mesh.receiveShadow=true;mesh.visible=false;
   mesh.userData.noMirror=true;mesh.renderOrder=1;scene.add(mesh);
   const point=new THREE.Vector3(), tiles=[];
+  const sight=waterMask(); let shore=[];                        // where water shows, for what can be mirrored in it
   let pits=[]; // trenches of pitch (pitch-pool.js) lie almost at the same level and look into the same mirror
   const pools=list=>{pits=list;};
   let wet, distances, previousTime, revisionNo=0;
@@ -262,6 +271,9 @@ export function createWater(scene,time,banks,bed,sand) {
         for(let j=0;j<4 && !found;j++)for(let i=0;i<4;i++)if(wet[(y+j)*MAP_W+x+i]){found=true;break;}
         if(found) tiles.push(new THREE.Sphere(new THREE.Vector3(x+2,0,y+2),3.1));
       }
+      shore=[];
+      for(let y=0;y<MAP_H;y+=2)for(let x=0;x<MAP_W;x+=2)
+        if(wet[y*MAP_W+x]||wet[y*MAP_W+x+1]||wet[(y+1)*MAP_W+x]||wet[(y+1)*MAP_W+x+1])shore.push(new THREE.Sphere(new THREE.Vector3(x+1,level,y+1),2.9));   // with the strip the swash runs up
     }
     const raster=banks.raster;
     for(let i=0;i<active.length;i++)raster[4*i+3]=Math.round(255*(.5+distances[i]/8));
@@ -294,7 +306,16 @@ export function createWater(scene,time,banks,bed,sand) {
   }
   const clipped = new THREE.Frustum(), vp = new THREE.Matrix4();
   let stamp = -1, prev = '', seen, init = false, failed = false, captures = 0;
-  function paint(renderer, camera, terrain, now, pixels, revision) {
+  // The camera under the water that sees what the lake mirrors.
+  function aim(camera){
+    view.copy(camera,false);view.position.y=2*level-camera.position.y;
+    camera.getWorldDirection(point);point.y*=-1;
+    view.up.set(0,-1,0);view.lookAt(point.add(view.position));view.updateMatrixWorld();
+    looks.here.value.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse);
+  }
+  // rest: this frame has other work, so a mirror drawn a moment ago from nearly the same place may do up to three times more.
+  const from=new THREE.Vector3(),facing=new THREE.Quaternion();let size='',rests=3;
+  function paint(renderer, camera, terrain, now, pixels, revision, rest=false) {
     reflection.value=0;
     if (!init) {renderer.initRenderTarget(target);init=true;}
     if(!tiles.length && !pits.length || !terrain.ground.visible) return;
@@ -307,12 +328,16 @@ export function createWater(scene,time,banks,bed,sand) {
     // At rest update reflected poses at 10 Hz. Movement and building
     // placement invalidate immediately, so reflections remain registered.
     const k=[width,height,revisionNo,...camera.position,...camera.quaternion].join(',');
-    if(prev===k && seen===revision && now>=stamp && now-stamp<.1){reflection.value=1;return;}
-    prev=k;seen=revision;stamp=now;
+    if(prev===k && seen===revision && now>=stamp && now-stamp<.1){looks.here.value.copy(looks.drawn.value);reflection.value=1;return;}
+    if(rest && rests<3 && seen===revision && size===width+'x'+height && now>=stamp && now-stamp<.07
+      && from.distanceToSquared(camera.position)<.36 && Math.abs(facing.dot(camera.quaternion))>.9999){
+      rests++;aim(camera);reflection.value=1;return;
+    }
+    prev=k;seen=revision;stamp=now;rests=0;size=width+'x'+height;from.copy(camera.position);facing.copy(camera.quaternion);
     target.setSize(width,height);
-    view.copy(camera,false);view.position.y=2*level-camera.position.y;
-    camera.getWorldDirection(point);point.y*=-1;
-    view.up.set(0,-1,0);view.lookAt(point.add(view.position));view.updateMatrixWorld();
+    aim(camera);looks.drawn.value.copy(looks.here.value);
+    sight.begin(view.matrixWorldInverse.elements,view.projectionMatrix.elements);
+    for(const list of [mesh.visible?shore:[],pits])for(const s of list)if(clipped.intersectsSphere(s)){const c=s.center,r=list===pits?1.5:2;sight.add(c.x-r,c.z-r,c.x+r,c.z+r,level);}
     clipToSurface(renderer);
     const hidden=[],old=renderer.getRenderTarget();
     for(const obj of scene.children) if(obj.visible && (obj===terrain.ground || obj===terrain.skirt ||
@@ -328,9 +353,9 @@ export function createWater(scene,time,banks,bed,sand) {
     }
   }
   function reset(){
-    previousTime=undefined;stamp=-1;prev='';ripples.clear();
+    previousTime=undefined;stamp=-1;prev='';rests=3;ripples.clear();
     ripples.advance(0);impulses.needsUpdate=true;
   }
   reset();
-  return {mesh,pools,optics:{target,reflection,normals},paint,track,target,reset,ripples,setDetail,beginContacts,contact,endContacts,splash:ripples.splash,get captures(){return captures;}};
+  return {mesh,pools,optics:{target,reflection,normals,looks},eye:view,sight,paint,track,target,reset,ripples,setDetail,beginContacts,contact,endContacts,splash:ripples.splash,get captures(){return captures;}};
 }

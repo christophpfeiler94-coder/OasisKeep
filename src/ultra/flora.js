@@ -4,7 +4,7 @@
 import * as T from 'three';
 import { attribute, texture, uv, vec2, vec3, vec4, float, mix, smoothstep, sin, cos, dot, fract, floor, mod, normalize, varying, normalMap, select, Fn,
   positionLocal, positionGeometry, positionWorld, cameraPosition, normalView, normalWorldGeometry, faceDirection, cameraViewMatrix, screenCoordinate, interleavedGradientNoise } from 'three/tsl';
-import { sealEdges, pushBlades, sap } from '../foliage.js';
+import { pushBlades, sap } from '../foliage.js';
 import { localLight, lamplight, windForce, windWay, daylight } from '../light-field.js';
 import { rainAmount } from '../building-detail.js';
 import { lightDirection } from '../render-water.js';
@@ -25,7 +25,9 @@ const v3=a=>vec3(...a);
 
 export function floraMaterial({kind,sheet,paint,relief,tick,noise,far=false,crop=false}){
   const small=kind==='scrub',opts={side:T.DoubleSide,alphaToCoverage:true,metalness:0};
-  const mat=sealEdges(new T.MeshStandardNodeMaterial(opts)),pal=LEAVES[kind]||LEAVES.palm;
+  // No sealEdges() as in High: blending makes a graphics chip that draws in tiles shade every leaf behind another in full, 2 to 3 ms a
+  // frame in an oasis. The finished picture is made opaque in render-post.js instead.
+  const mat=new T.MeshStandardNodeMaterial(opts),pal=LEAVES[kind]||LEAVES.palm;
   const rig=attribute('_rig','vec4'),hue=attribute('_tint','vec4').mul(2),crown=attribute('_crown','vec4'),grove=attribute('_grove','vec4');
   const part=rig.x.mul(255),is=k=>smoothstep(.45,.4,part.sub(k).abs());
   // The second number of an instance carries the harvest and, above it, what sets this plant apart from its neighbours.

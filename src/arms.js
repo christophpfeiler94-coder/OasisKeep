@@ -50,7 +50,7 @@ async function pieces(file,names){
   const items=await readArms(await r.arrayBuffer()),mat=armsMaterial(),pale=names.some(isMarble)&&armsMaterial(white);
   await civicPreview();civicDetail();
   for(const name of names)if(!items[name])throw Error('Missing '+name);
-  return Object.fromEntries(names.map(name=>{const [geo,mid,lo]=items[name];return [name,{geo,mid,lo,mat:isMarble(name)?pale:mat,key:file+name}];}));
+  return Object.fromEntries(names.map(name=>{const [geo,mid,lo,tiny]=items[name];return [name,{geo,mid,lo,tiny,mat:isMarble(name)?pale:mat,key:file+name}];}));
 }
 // What lies in the stockpile and the granary (tools/civic/stores.py), ten units to a piece: src/stores.js says where.
 export const storeGoods=['wood','stone','iron','wheat','flour','tea','leather','bread','dates','cheese','fish','marble','spice'];

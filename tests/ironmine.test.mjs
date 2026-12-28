@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { AFAR } from '../src/render-quality.js';
 import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import { NodeIO } from '@gltf-transform/core';
@@ -97,9 +98,10 @@ test('from afar it is a light hill whose materials do not run into each other',a
   try{
     await import('data:text/javascript,'+encodeURIComponent(source));
     const position=H.at.map(v=>v/10),normal=new Float32Array(H.at.length);for(let i=1;i<normal.length;i+=3)normal[i]=1;
-    await self.onmessage({data:{type:'ironmine',index:H.index,position,normal,uv:new Float32Array(2*H.n),tile:H.tile}});
+    await self.onmessage({data:{type:'ironmine',index:H.index,position,normal,uv:new Float32Array(2*H.n),tile:H.tile,sizes:AFAR}});
   }finally{delete globalThis.self;}
   const [mid,far]=answer.levels.map(l=>l.length/3);
   assert.ok(mid<=20000&&mid>8000,`${mid} triangles`);assert.ok(far<=10500&&far>2500,`${far} triangles`);
-  for(const l of answer.levels)for(let i=0;i<l.length;i+=3)assert.ok(H.tile[4*l[i]+2]===H.tile[4*l[i+1]+2]&&H.tile[4*l[i]+2]===H.tile[4*l[i+2]+2]);
+  assert.equal(answer.afar.length,AFAR.length);let n=Infinity;for(const l of answer.afar){assert.ok(l.length<=n&&l.length>0);n=l.length;}
+  for(const l of [...answer.levels,...answer.afar])for(let i=0;i<l.length;i+=3)assert.ok(H.tile[4*l[i]+2]===H.tile[4*l[i+1]+2]&&H.tile[4*l[i]+2]===H.tile[4*l[i+2]+2]);
 });

@@ -14,7 +14,7 @@ Nothing here writes to the game state. `stop()` in `src/ultra/index.js` puts eve
 | `src/ultra/materials.js` | seven scanned materials in one texture array; which wall is stone, plaster or wood |
 | `src/ultra/buildings.js` | weather on every building and wall, `seasoned` for siege engines |
 | `src/ultra/flora*.js` | palms, acacias, scrub, reeds; relief and settled sand on rocks and ruins |
-| `src/ultra/ground-cover.js` | instanced grass blades, dry tufts and stones, placed on the graphics card |
+| `src/ultra/ground-cover.js` | instanced grass blades, dry tufts and stones |
 | `src/ultra/effects*.js` | torn flames, embers, lit smoke, dust, sand streams |
 | `src/ultra/look.js` | film curve, contact shadows, glow |
 | `richGround`, `richDune` in `src/render-terrain.js` | wind marks, scanned grit, sand banked at walls |
@@ -72,7 +72,28 @@ MacBook Air M3 without a fan, 2560×1440 at native resolution. Median frame in m
 - Longest frame before and after shaders were compiled beside the game (`src/ultra/pace.js`): pan 1467 to 233 ms, zoom 1233 to 83, new units
   217 to 50, battle 1250 to 183, the switch 783 to 167. At the switch the last picture stays up for .8 to 1.4 s in the staged
   city and 2.5 to 4.5 s in a running skirmish on a dense screen, 6 s at most.
-- The same skirmish in an everyday Chrome (1470×836, dense): 58 to 59 frames a second at the own keep, 38 to 50 over the rival's walled castle.
+- The same skirmish in an everyday Chrome (1470×836, dense): 58 to 59 frames a second at the own keep, 38 to 50 over the rival's walled castle
+  (before the work described below).
+
+## Keeping up with the screen
+
+What brought the walled castle from 33 to about 59 frames a second and the lake from 50 to 60 (same Mac and window, cool to warm):
+
+- **Leaves do not blend** (`flora.js`). `sealEdges()` kept the canvas opaque by blending. A chip that draws in tiles then shades every leaf behind
+  another one in full. The finished picture is made opaque in `render-post.js` instead. High still blends.
+- **Far levels** (`afar` in `building-worker.js`, `AFAR` in `render-quality.js`): with four samples a pixel each of several triangles in it is shaded.
+  Not for buildings with one painted sheet, such as the keep: pieces joined across its seams show the wrong part of the sheet.
+  Goods in store have a fourth level; run `tools/tiny-goods.mjs` after `pack-goods.mjs`.
+- **Ground cover** is one draw for each kind and density and holds only what can grow in the cells in view. From 15 tiles on a blade is straight.
+- **Left out unseen** (`src/sight.js`): what no water mirrors, what throws its shadow outside a map's stretch, and values the card already has.
+- **Turns**: the lake's mirror is drawn on the one frame in four without a shadow map, and may be up to three frames old while the camera moves.
+- **Relief** (`createRelief` in `src/steady.js`): while the game's own work takes longer than 13.5 ms a frame, each shadow map is redrawn half as often.
+- **Sharpness** gives way sooner than in High (`STRICT` in `src/steady.js`).
+
+After two minutes without a break over the walled castle the fanless Mac slows both chips and the rate settles at 50 to 52 (six minutes measured).
+
+When measuring: let the machine cool for a minute, alternate the versions, and look at pictures as well. Ground cover is instanced and missing from
+three.js's triangle count. When the graphics card is more than a frame behind (`onSubmittedWorkDone`), the frame rate is its true speed.
 
 ## Limits
 
