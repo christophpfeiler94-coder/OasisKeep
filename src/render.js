@@ -664,7 +664,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   };
   const pail=pails(scene,Inst); // in the hands of those who fight a fire
   const spades=spadework(scene,Inst,{ground:(x,z)=>duneH(x,z),fx:()=>FX,sound:(name,x,z,y)=>audio?.tool(name,x,z,y)}); // the sand the diggers move
-  const relics=relicView(scene,{load:loadRelic,ground:(x,z)=>duneH(x,z)}); // artifacts coming out of the sand
+  const relics=relicView(scene,{camera,load:loadRelic,ground:(x,z)=>duneH(x,z)}); // artifacts coming out of the sand
   const yards=engineYards(scene,{model:getUnitModel,want:wantUnit,side:MI});
   const setupUnits = () => { // Tripo characters: one instanced mesh per pose frame and owner, for every kind that has arrived
     for (const kind of [...Object.keys(UNITS), ...LIVING]) {

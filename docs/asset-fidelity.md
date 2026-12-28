@@ -991,3 +991,10 @@ was before the repair (commit `d325f52`), so do not run one on its own result.
 The trench and the killing pit reach below the ground (`sunk` in `render-assets.js`). `render-ground.js` keeps the shape of the
 opening in the blue channel of the footprint atlas, and the ground and the dune sand are left out there. Whoever walks in a
 trench stands .12 below the ground.
+
+## The artifacts of the dunes
+
+The eight artifacts (`src/render-relics.js`, rules in `src/relics.js`) are Tripo H3.5 models from text with "extreme" texture, one take each, two
+for the sword. `tools/relics/pack.mjs` thins the exports from 0.5 to 2 million triangles to 14,000. It counts the normals while thinning,
+or smooth metal looks shattered. `tools/relics/pictures.mjs` takes the pictures in the panel from the packed models. In the game the metal is
+drawn at 60 percent with a sky to mirror, because pure metal goes black over sand. Each file is loaded when its artifact first shows.
