@@ -142,6 +142,46 @@ export function giveUp(state, u) {
   if (u.ps) { state.marble.sites[u.ps - 1].seen &= ~(1 << u.owner); u.ps = 0; } else if (u.pc) seenBy(state, u.owner)[u.pc - 1] = 1;
   u.pc = 0; u.pw = 1;
 }
+// What there is to dig where a player points: { ok, site | cell, x, y, tiles } or { ok: false, reason, tiles }. x, y: the post his men
+// take there. The UI asks it while the player aims; it says nothing of a deposit his men have not come upon.
+export function digPlan(state, owner, x, y) {
+  const NO = (reason, tiles = []) => ({ ok: false, reason, tiles });
+  if (!marbled(state)) return NO('There is no marble in this land');
+  x = Math.floor(x); y = Math.floor(y); if (!(x >= 0 && y >= 0 && x < W && y < H)) return NO('Choose a dune');
+  const block = (x0, y0, n, keep) => { const out = []; for (let b = y0; b < Math.min(H, y0 + n); b++) for (let a = x0; a < Math.min(W, x0 + n); a++) if (!keep || keep(idx(a, b))) out.push([a, b]); return out; };
+  const { sites } = state.marble, at = sites.findIndex((s) => (s.open || s.seen & 1 << owner) && x >= s.x && x < s.x + S && y >= s.y && y < s.y + S), s = sites[at];
+  if (s) return s.open ? NO('This marble lies bare already: build a Marble Quarry on it') : { ok: true, site: at + 1, x: s.x + 1.5, y: s.y + S + .5, tiles: block(s.x, s.y, S) };
+  const cell = Math.floor(y / C) * CW + Math.floor(x / C), spot = cellSpot(state.map, cell);
+  if (!spot) return NO('There is no dune here to dig in');
+  const tiles = block(cell % CW * C, Math.floor(cell / CW) * C, C, (i) => duneBody(state.map, i) && !state.map.occ[i]);
+  return seenBy(state, owner)[cell] ? NO('Your men have searched this sand already', tiles) : { ok: true, cell: cell + 1, x: spot[0], y: spot[1], tiles };
+}
+// the middle of every patch round (x, y) that his men have searched
+export function searched(state, owner, x, y, r = 5) {
+  const out = []; if (!marbled(state)) return out;
+  const seen = seenBy(state, owner), cx = Math.floor(x / C), cy = Math.floor(y / C);
+  for (let b = Math.max(0, cy - r); b <= Math.min(CH - 1, cy + r); b++) for (let a = Math.max(0, cx - r); a <= Math.min(CW - 1, cx + r); a++) if (seen[b * CW + a] && cellSpot(state.map, b * CW + a)) out.push([(a + .5) * C, (b + .5) * C]);
+  return out;
+}
+// Men sent to dig at a plan (military.js orderDig), the nearest first: he takes the very spot, up to DIG.crew of them a deposit, the
+// others the nearest sand round it that nobody has searched. After that each goes on by himself round his new post.
+export function sendDiggers(state, men, plan) {
+  const owner = men[0].owner, seen = seenBy(state, owner), going = new Set(men), taken = new Set(); let crew = 0;
+  for (const o of state.units.values()) if (!going.has(o) && o.owner === owner && UNITS[o.kind].prospect) { if (plan.site && o.ps === plan.site) crew++; if (o.pc) taken.add(o.pc); }
+  const next = () => {
+    let best = 0, bd = DIG.reach;
+    for (let c = 0; c < CW * CH; c++) {
+      if (seen[c] || taken.has(c + 1)) continue;
+      const d = away((c % CW + .5) * C, (Math.floor(c / CW) + .5) * C, plan.x, plan.y); if (d < bd && cellSpot(state.map, c)) { bd = d; best = c + 1; }
+    }
+    return best;
+  };
+  men.map((u) => [away(u.x, u.y, plan.x, plan.y), u]).sort((a, b) => a[0] - b[0] || a[1].id - b[1].id).forEach(([, u], i) => {
+    dropWork(u); u.hx = plan.x; u.hy = plan.y;
+    if (plan.site && crew < DIG.crew) { crew++; u.ps = plan.site; return; }
+    u.pc = plan.cell && !i ? plan.cell : next(); if (u.pc) taken.add(u.pc);
+  });
+}
 // new orders: what he had in hand is left where it is
 export function dropWork(u) { u.pc = 0; u.ps = 0; u.pt = 0; u.pn = 0; u.pw = 0; }
 

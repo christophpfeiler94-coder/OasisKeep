@@ -5,6 +5,7 @@ import { FRAME } from './vfx-atlas.js';
 
 export const BUCKET_FLIGHT=.32;
 export const SAND=[1.02,.76,.51], STONE=[.8,.7,.56], MORTAR=[1,.77,.55], WOOD=[.42,.27,.15], SOOT=[.085,.078,.075], PALE=[.8,.66,.49], WATER=[.62,.76,.8];
+const DUG=[.80,.51,.27];                                // sand from below, not yet bleached
 const GOLD=[2.3,1.62,.5], HEAL=[.75,2.0,.85], STEEL=[3.4,2.6,1.5], FLAME=[2.7,.66,.08], OIL=[.05,.035,.025];
 const SILVER=[3.7,3.95,4.2], BRASS=[3.3,1.6,.37], CLAY=[.65,.24,.085], FOAM=[.88,1.08,1.12], JADE=[.26,1.84,1.4];
 // dust of the ground a foot, a hoof or a stone comes down on; how much of it there is
@@ -478,6 +479,26 @@ export function createRecipes(P){
       const r=eye.dist*.8+3,[wx,wz]=P.wind,v=5.5;
       for(let i=0;i<11*rate;i++){const x=eye.x+sway(2*r)-wx*3,z=eye.y+sway(2*r)-wz*3,y=P.ground(x,z)+pick(.08,.5);if(eye.open&&!(eye.open(x,z)&&eye.open(x+wx*v,z+wz*v)))continue;put(K.drift,x,y,z,wx*v,0,wz*v,pick(1,1.8),pick(.26,.5),pick(.6,1.1),.75,SAND);}
       for(let i=0;i<3*rate;i++){const x=eye.x+sway(2*r)-wx*3,z=eye.y+sway(2*r)-wz*3;if(eye.open&&!eye.open(x,z))continue;put(K.haze,x,P.ground(x,z)+pick(.4,1.6),z,wx*4,0,wz*4,pick(2,3.2),2,4.4,.34,SAND);}
+    },
+    // a spade in the sand (spadework.js). bite: the blade goes in · lift: it breaks out, full · trickle: what runs off it on the way up ·
+    // toss: the load flies on along (dx, dz), reach far, and comes down on the heap at height low
+    spade(what,x,y,z,dx,dz,reach=0,low=0){
+      if(!P.cap||!near(x,z,.9))return;
+      if(what==='trickle'){put(K.grains,x+sway(.08),y-.02,z+sway(.08),sway(.1),-.1,sway(.1),.4,.035,.06,.8,DUG);return;}
+      if(what==='bite'){
+        put(K.dust,x,y,z,dx*.2,.12,dz*.2,pick(.6,1),.08,.3,.34,DUG);
+        for(let i=0;i<4;i++)put(K.grains,x,y,z,sway(.9),pick(.5,1),sway(.9),.35,.05,.09,.85,DUG);
+        return;
+      }
+      if(what==='lift'){
+        for(let i=0;i<7;i++)put(K.grains,x+sway(.14),y,z+sway(.14),sway(.5),pick(.1,.7),sway(.5),.45,.05,.1,.9,DUG);
+        lit(K.chip,x,y,z,3,.35,.7,DUG,.024,.5);put(K.dust,x,y,z,sway(.2),.1,sway(.2),pick(.8,1.2),.1,.38,.3,DUG);
+        return;
+      }
+      const t=.4,up=(low-y)/t+4*t;
+      for(let i=0;i<22;i++){const v=reach/t*pick(.55,1.25),side=sway(.34);put(K.grains,x+sway(.09),y+sway(.05),z+sway(.09),dx*v-dz*side,up*pick(.8,1.15),dz*v+dx*side,.62,pick(.07,.12),pick(.14,.24),1,DUG,i*.008);}
+      for(let i=0;i<8;i++){const v=reach/t*pick(.8,1.1),side=sway(.2);put(K.chip,x+sway(.06),y,z+sway(.06),dx*v-dz*side,up*pick(1,1.2),dz*v+dx*side,pick(.6,.9),pick(.03,.05),.02,1,DUG);}
+      for(let i=0;i<3;i++)put(K.dust,x+dx*reach+sway(.15),low,z+dz*reach+sway(.15),dx*.25+sway(.25),.14,dz*.25+sway(.25),pick(.8,1.4),.1,.42,.36,DUG,t+i*.05);
     },
     shavings(x,y,z){
       if(eye.calm||!P.cap||!near(x,z,.75)||eye.dist>21)return;
