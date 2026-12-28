@@ -14,6 +14,7 @@ import { fortColour, dressFort } from './fort-stone.js';
 import { SETS } from './ark-marble.js';
 import { guided, livery, landmarkSurface, civicSurface } from './scan-buildings.js';
 import { lightDirection } from './render-water.js';
+import { buildingLight } from './bounce-light.js';
 
 export const surfaceQuality = uniform(1);
 export const dustAmount = uniform(.14);
@@ -111,8 +112,8 @@ export function dressBuilding(mat) {
   const cap=roofSnow(detail.r,shelter);
   mat.roughnessNode = mix(clamp(detail.a.mul(.55).add(.36).sub(glaze.mul(.39)).sub(rainAmount.mul(.22)), .25,.98),.82,cap);
   mat.metalnessNode = glaze.mul(.105).mul(cap.oneMinus());
-  const {sky,bounce}=localLight();
-  mat.emissiveNode = lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(rgb).mul(shelter));
+  const {sky,bounce,near}=buildingLight();
+  mat.emissiveNode = lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(shelter).add(near).mul(rgb));
   mat.aoNode = sky.mul(shelter).mul(surfaceCavity(detail)).mul(foot.mul(.16).oneMinus());
 }
 function dressScanned(mat) {
@@ -123,8 +124,8 @@ function dressScanned(mat) {
   const rough=mix(clamp(detail.a.mul(.55).add(.36).sub(kept.mul(.39)).sub(rainAmount.mul(.22)),.25,.98),s.rough,s.on);
   mat.roughnessNode=mix(rough,.82,cap);
   mat.metalnessNode=mix(kept.mul(.105),s.metal,s.on).mul(cap.oneMinus());
-  const rgb=mix(s.paint,s.rgb,s.on),{sky,bounce}=localLight();
-  mat.emissiveNode=lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(rgb).mul(shelter));
+  const rgb=mix(s.paint,s.rgb,s.on),{sky,bounce,near}=buildingLight();
+  mat.emissiveNode=lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(shelter).add(near).mul(rgb));
   mat.aoNode=sky.mul(shelter).mul(mix(surfaceCavity(detail),s.hollow,s.on)).mul(foot.mul(.16).oneMinus());
   mat.envNode=glossySky();
 }
@@ -147,8 +148,8 @@ function dressCivic(mat) {
   const cap=roofSnow(detail.r,shelter);
   mat.roughnessNode=mix(clamp(mix(float(.82),civicRoughness,own).add(detail.a.sub(.7).mul(.3)).sub(rainAmount.mul(.22)),.2,.98),.82,cap);
   mat.metalnessNode=civicMetal.mul(.85).mul(own).mul(cap.oneMinus());
-  const {sky,bounce}=localLight();
-  const glow=lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(rgb).mul(shelter));
+  const {sky,bounce,near}=buildingLight();
+  const glow=lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(shelter).add(near).mul(rgb));
   mat.emissiveNode=fire?glow.add(fire.emissive):glow;
   mat.aoNode=sky.mul(shelter).mul(foot.mul(.16).oneMinus());
   mat.envNode=glossySky(); // metal needs something to mirror
@@ -169,8 +170,8 @@ function dressSwapped(mat){
   mat.normalNode=civicNormal(own.mul(cap.oneMinus()),s);
   mat.roughnessNode=mix(mix(float(.82),s.rough,own),.82,cap);
   mat.metalnessNode=s.metal.mul(own).mul(cap.oneMinus());
-  const {sky,bounce}=localLight();
-  const glow=lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(rgb).mul(shelter));
+  const {sky,bounce,near}=buildingLight();
+  const glow=lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(shelter).add(near).mul(rgb));
   mat.emissiveNode=fire?glow.add(fire.emissive):glow;
   mat.aoNode=sky.mul(shelter).mul(mix(float(1),s.hollow,own)).mul(foot.mul(.16).oneMinus());
   mat.envNode=glossySky();
