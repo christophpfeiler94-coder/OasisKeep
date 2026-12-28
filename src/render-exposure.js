@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { Fn, If, Loop, uniform, screenUV, vec2, vec4, float, smoothstep, sin, cos, clamp,
-  getViewPosition, perspectiveDepthToViewZ, length, normalize } from 'three/tsl';
+  getViewPosition, reference, perspectiveDepthToViewZ, length, normalize } from 'three/tsl';
 
 // The sky pass sets both values from simulated weather. No temporal history
 // is needed to reconstruct a heat shimmer after seeking through a replay.
@@ -10,7 +10,7 @@ export function exposurePass(camera,source,depth,vectors,{heat,blur}){
   const size=uniform(new THREE.Vector2(1,1));
   const projection=uniform(camera.projectionMatrixInverse);
   const world=uniform(camera.matrixWorld);
-  const z=uv=>perspectiveDepthToViewZ(depth.sample(uv).r,camera.near,camera.far).negate();
+  const z=uv=>perspectiveDepthToViewZ(depth.sample(uv).r,reference('near','float',camera),camera.far).negate();
   // Refraction is strongest when looking a long way through the thin,
   // hot layer touching the ground. It disappears in an overhead view.
   const refract=Fn(([coord])=>{

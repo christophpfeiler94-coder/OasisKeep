@@ -300,6 +300,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const impacts=impactRig();
   let eye=null;
   function applyCamera(kick) {
+    const near=eye?.near||.12;if(camera.near!==near){camera.near=near;camera.updateProjectionMatrix();}
     if(eye) {
       Object.assign(cam,focusOf(eye));
       camera.position.set(eye.x,eye.h,eye.y);
@@ -513,6 +514,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       });
     }
     for (const [i] of state.palms || []) { // felled palms: the stump where the trunk stood, often the log beside it
+      if (ownStumps.has(i)) continue; // felled by the player's own hand, who still stands before it
       const x = i % MAP_W, y = (i / MAP_W) | 0; if (at(x, y) !== TERRAIN.SAND || occ[i]) continue;
       const h1=hash(x,y),h2=hash(y+91,x+17),[px,pz]=trunkAt(x,y),k=.85+h1*.3;
       put('palmstump', px, -0.02, pz, h2 * 6.283, k, k * 1.7, k);
@@ -527,6 +529,17 @@ export function createRenderer(canvas,forceWebGL=false) {
     const all = wantMarble(); if (!all) return false;
     for (const n of ['marble0', 'marble1', 'marble2']) { const pr = all[n], I = flora[n] = new ChunkInst(scene, pr.geo, pr.mat, 32, { cast: true, receive: true }); I.mid = pr.mid; I.setLod(pr.lo); }
     return true;
+  }
+  // The palm on a tile as it is drawn, for the woodcutter's own eyes (woodcutter-view.js). While he is at one it keeps its size:
+  // the game draws a palm smaller the less wood is left in it, and this one would shrink under his axe.
+  const wholePalms=new Map(),ownStumps=new Set();
+  const palmGrowth=(i,left)=>.6+.4*Math.min(1,(wholePalms.get(i)??left)/24);
+  function palmAt(state,i){
+    const x=i%MAP_W,y=i/MAP_W|0,t=state.map.terrain;if(!flora||t[i]!==TERRAIN.PALM)return null;
+    let green=false;if(x>1&&y>1&&x<MAP_W-2&&y<MAP_H-2)for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){const q=t[(y+a)*MAP_W+x+b];if(q===TERRAIN.FERTILE||q===TERRAIN.WATER)green=true;}
+    const site=treeSite(x,y,MAP_W,MAP_H,state.map.occ,green,hash(x*3+7,y*5+1)),kind=palmKind(site.kind),batch=kind&&flora[kind];if(!batch?.groups)return null;
+    const s=(.66+hash(x,y)*.6)*palmGrowth(i,state.map.trees[i]),r=site.width*s,h2=hash(y+91,x+17),[px,pz]=trunkAt(x,y),near=batch.groups[0],own=batch.sites.find(q=>q.x===px&&q.z===pz);
+    return {kind,tint:own?[own.red,own.green,own.blue]:[1,1,1],x:px,y:0,z:pz,yaw:h2*6.283,sx:r,sy:s*(.92+h2*.16),sz:r,leanX:site.leanX,leanZ:site.leanZ,geometry:near.geom,material:near.mat};
   }
   function rebuildFlora(state) {
     if (flora && state.map.marble && !flora.marble0) bareMarble();
@@ -545,7 +558,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const sand = t[i] === TERRAIN.SAND ? duneH(x + .5, y + .5) : 0; if (sand > .3) continue; // nothing grows on a dune's body; scrub roots in its foot
       if (cf && t[i] !== TERRAIN.PALM && Math.abs(x - cf.x) < 3 && Math.hypot(x - cf.x, y - cf.y) < 2.2) continue; // no shrub in the fire or among the people round it
       if (t[i] === TERRAIN.PALM) {
-        const grow = 0.6 + 0.4 * Math.min(1, tr[i] / 24);
+        const grow = palmGrowth(i, tr[i]);
         if (flora) {
           const oasis = x > 1 && y > 1 && x < MAP_W - 2 && y < MAP_H - 2 && fert(x, y);
           const site=treeSite(x,y,MAP_W,MAP_H,occ,oasis,h3);
@@ -1767,6 +1780,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     return _postOf;
   }
+  let unseen=0,cutterView=null; // the man the player looks out of is not drawn
   function syncUnits(state, dt, fraction, animationTime) {
     vegetation.begin(cam,animationTime,lowQ||profile==='Low');
     for (const k in uInst) { uInst[k][0].begin(); uInst[k][1].begin(); }
@@ -1780,6 +1794,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const u of state.units.values()) {
       let r = uRecs.get(u.id);
       if (!r) { r = { x: u.x, y: u.y, h: unitH(state, u), phase: (u.id * 0.618) % 1 * 6.283, stamp: 0 }; uRecs.set(u.id, r); if (UNITS[u.kind].siege) yards.launch(state, u, r); }
+      if (u.id === unseen) { r.x = u.x; r.y = u.y; r.h = unitH(state, u); r.stamp = frameNo; continue; }
       // at his bench he stands where the model has it, not only where the path ended; and he walks round the campfire
       const settled = u.kind === 'peasant' && u.anim === 'work' && u.job && stance(state.buildings.get(u.job), workplace, u);
       const round = !settled && u.kind === 'peasant' && state.campfire && skirt(u, state.campfire, workplace), def = UNITS[u.kind];
@@ -2868,6 +2883,14 @@ export function createRenderer(canvas,forceWebGL=false) {
       resize();applyCamera();
     },
     capture:photo.capture,
+    /** Golden light around some men: they have learned something. */
+    praise(units){for(const u of units)FX.promoted(u.x,duneH(u.x,u.y),u.y);},
+    aimEye(){if(eye)applyCamera();}, // before the arms are laid to it
+    hideUnit(id){unseen=id||0;}, palmAt, footing:(state,x,y)=>standH(state,x,y)||duneH(x,y),
+    ownStump(i){if(i!=null)ownStumps.add(i);else if(ownStumps.size){ownStumps.clear();floraBuildings=-1;}},
+    keepPalm(state,i){if(i==null){if(wholePalms.size)floraBuildings=-1;wholePalms.clear();}else if(!wholePalms.has(i))wholePalms.set(i,state.map.trees[i]);},
+    /** The arms, the axe and the cut of the first-person woodcutter, fetched when somebody first steps into one. */
+    cutter(){return cutterView||=again(()=>import('./woodcutter-view.js')).then(m=>m.createCutterView({scene,camera,fx:FX,ground:duneH})).catch(e=>{cutterView=null;throw e;});},
     cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, buildingsInRect, viewCorners, setGhost, offsetGhost, marker,
     wantModel, setSelection(units, buildingId, group = null) { selUnits = units; selBuilding = buildingId || 0; selGroup = group; },
     setHoverStore(id) { hoverStore = id || 0; },

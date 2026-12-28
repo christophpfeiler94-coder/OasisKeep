@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { Fn, If, Loop, uniform, screenUV, vec2, vec3, vec4, float, texture3D, mix, min, max, dot,
-  smoothstep, sin, cos, clamp, perspectiveDepthToViewZ, acesFilmicToneMapping, agxToneMapping } from 'three/tsl';
+  smoothstep, sin, cos, clamp, reference, perspectiveDepthToViewZ, acesFilmicToneMapping, agxToneMapping } from 'three/tsl';
 import { CUBE, CURVES, apertureScale, exposure, balance, stockLut } from './optics.js';
 import { LightMeter } from './meter.js';
 
@@ -17,7 +17,7 @@ export function photoLens(camera,source,depth,contact,grade,glow) {
   const stock=texture3D(cube);
   let name='Neutral';
   const at=q=>source.sample(clamp(q,.001,.999)).rgb;
-  const z=q=>perspectiveDepthToViewZ(depth.sample(q).r,camera.near,camera.far).negate();
+  const z=q=>perspectiveDepthToViewZ(depth.sample(q).r,reference('near','float',camera),camera.far).negate();
   // Thin-lens circle of confusion in output pixels. Gather on a golden
   // spiral. Reject the back layer at foreground silhouettes.
   const blur=Fn(([q,colour])=>{

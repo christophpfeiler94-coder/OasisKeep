@@ -30,7 +30,7 @@ export async function graphicsRecovery(app) {
     }catch(e){console.warn('Could not restore a saved battle after the renderer stopped.',e);}
   }
   app.R.deviceLost.then(async info=>{
-    app.photo.close();
+    app.photo.close();app.woodcutter?.close();
     if(!app.net.playing)app.setSpeed(0);
     const dialog=document.createElement('dialog');
     dialog.className='pnl graphicsRecovery';
