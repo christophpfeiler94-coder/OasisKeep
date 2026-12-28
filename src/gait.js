@@ -59,7 +59,7 @@ export function heldGear(list,idle,H){
       lo=Math.min(lo,p.getY(i));hi=Math.max(hi,p.getY(i));near=Math.min(near,Math.abs(p.getZ(i)));
       const d=Math.hypot(p.getX(i)-p.getX(a),p.getY(i)-p.getY(a),p.getZ(i)-p.getZ(a));if(d>best){best=d;far=i;}
     }
-    if(hi-lo<.25*H&&near<.115*H||lo>.5*H)continue;
+    if(hi-lo<.25*H&&near<.115*H||lo>.5*H||hi<.3*H)continue; // below the knee it is a sandal or a leg wrap, however wide he stands
     const step=Math.max(1,Math.floor(ids.length/40));let rigid=true;
     for(const g of list)for(let k=0;k<ids.length&&rigid;k+=step)for(const c of [a,far]){
       const q=g.attributes.position,i=ids[k];

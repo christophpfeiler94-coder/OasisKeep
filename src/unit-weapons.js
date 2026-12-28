@@ -41,10 +41,11 @@ export const weaponMesh = (name) => tripoMesh(name, [0.5, 0.5]);
 
 // texel UVs picked from each unit texture (uniform patches): steel, dark iron, wood, leather
 const TEX = {
-  archer:    { steel: [0.3447, 0.7021], dark: [0.2471, 0.5361], wood: [0.7471, 0.2646], leather: [0.5674, 0.2471] },
-  spearman:  { steel: [0.7412, 0.2725], dark: [0.1768, 0.1748], wood: [0.9658, 0.8369], leather: [0.4268, 0.5752] },
+  archer:    { steel: [0.4072, 0.2822], dark: [0.0771, 0.3076], wood: [0.6162, 0.9814], leather: [0.6787, 0.8271] },
+  spearman:  { steel: [0.3662, 0.8252], dark: [0.8467, 0.0303], wood: [0.4287, 0.9287], leather: [0.9111, 0.8799] },
   swordsman: { steel: [0.5732, 0.8701], dark: [0.3623, 0.7178], wood: [0.8115, 0.3389], leather: [0.6572, 0.3799] },
   peasant:   { steel: [0.9102, 0.9436], dark: [0.9102, 0.9436], wood: [0.9268, 0.9436], leather: [0.9434, 0.9436], straw: [0.9600, 0.9436], bread: [0.9766, 0.9436] }, // painted on by tools/peasant/paint.py
+  slave: {}, 'slave@torch': {}, prospector: {}, // what they hold has colours of its own
 };
 
 const V = (a, i) => new THREE.Vector3(a[i], a[i + 1], a[i + 2]);
@@ -146,8 +147,17 @@ export function bowstring(nock,tip,side,scale=1){
   return place(line,nock,segment,side);
 }
 const tmp = new THREE.Vector3();
-function frameWeapons(kind, name, R, L, c, wpn) {
+// What a slave or a prospector carries is named by his pose outright: the middle of the grip, the way it points and its side.
+const shaft = (r, from, to, colour, tip = r) => chasedMetal(new THREE.CylinderGeometry(tip, r, to - from, 7, 1).translate(0, (from + to) / 2, 0), colour);
+const HELD = {
+  slave: () => [toolMesh('shovel')],
+  prospector: () => [toolMesh('shovel').scale(1, 1.055, 1)],
+  'slave@torch': () => [shaft(.0095, -.075, .125, 0x6b4a2c), shaft(.017, .095, .15, 0x4a3524, .021), shaft(.021, .15, .168, 0x2a1d14, .012)], // the wrapped, charred head; the flame stands on it (TORCH)
+};
+export const TORCH = .165; // from the grip to where the flame sits
+function frameWeapons(kind, name, R, L, c, wpn, h) {
   const out = [];
+  if (HELD[kind]) return HELD[kind]().map((p) => place(p, V(h.T, 0), V(h.T, 3), V(h.T, 6)));
   if (kind === 'swordsman') {
     const g = R.p.clone().lerp(R.f, 0.85).addScaledVector(R.z, 0.018);
     let up = R.x.clone(); // blade leaves the fist on the thumb side
@@ -165,6 +175,7 @@ function frameWeapons(kind, name, R, L, c, wpn) {
     } else up = new THREE.Vector3(0, 1, 0.12).normalize(); // carried upright, slightly forward
     const tm = wpn && tripoMesh(wpn, c.wood);
     for (const p of tm ? [tm] : spear(c)) out.push(place(p, g, up, tmp.set(1, 0, 0).clone()));
+    if (h.B) for (const p of shield(c)) out.push(place(p, V(h.B, 0), V(h.B, 3), V(h.B, 6))); // slung on his back
   } else if (kind === 'archer') {
     const g = L.p.clone().lerp(L.f, 0.8).addScaledVector(L.z, 0.015);
     let limbs = L.x.clone().negate(), belly = L.y.clone(); // left thumb axis is mirrored; limbs leave the fist on the thumb side
@@ -335,7 +346,7 @@ export function addWeapons(kind, raw, hands) {
     const h = H[name === 'nocked' ? 'attack5' : name]; if (!h) continue;
     const body = raw[name];
     variants.forEach((wpn, vi) => {
-      const parts = frameWeapons(kind, name, hand(h.R), hand(h.L), c, wpn); if (!parts.length) return;
+      const parts = frameWeapons(kind, name, h.R && hand(h.R), h.L && hand(h.L), c, wpn, h); if (!parts.length) return;
       const g = merge(vi ? body.clone() : body, parts); if (g) raw[vi ? name + '~' + vi : name] = g;
     });
   }

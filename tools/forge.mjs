@@ -381,28 +381,6 @@ Object.assign(weapons,{halberd,staff,arrow,axe,knife,sickle,rod,
   hammer:smithHammer,
   sledge:g=>g.at(origin,pi/2,()=>hammer(g,.46,.122,.059,.059))});
 
-function shovel(g){
-  lathe(g,[[.012,-.082],[.014,-.062],[.011,.437,iron],[.018,.454],[.021,.535]],8,ash);
-  const stations=[[.465,.024,.002],[.492,.06,.016],[.571,.059,.022],[.619,.038,.014],[.638,.012,.002]];
-  const n=7;
-  const strip=([y,w,h],j,back)=>{
-    const u=j/n*2-1;
-    return [w*u,y,h*u*u+(back?-.005:0)];
-  };
-  for(let i=1;i<stations.length;i++){
-    const a=stations[i-1],b=stations[i];
-    for(let j=0;j<n;j++)for(const back of [false,true]){
-      const mat=i===stations.length-1?steel:!j||j===n-1?iron:darkSteel;
-      g.patch(strip(a,j,back),strip(a,j+1,back),strip(b,j+1,back),strip(b,j,back),mat,null,back);
-    }
-    for(const j of [0,n])g.patch(strip(a,j,false),strip(a,j,true),strip(b,j,true),strip(b,j,false),steel,null,!j);
-  }
-  for(const [i,r] of [[0,true],[stations.length-1,false]]){
-    const row=stations[i];
-    for(let j=0;j<n;j++)g.patch(strip(row,j,false),strip(row,j,true),strip(row,j+1,true),strip(row,j+1,false),keen,null,r);
-  }
-  g.post([0,.49,-.007],[0,.58,-.008],.014,iron,7,.003);
-}
 function bucket(g){
   const n=12;
   for(let i=0;i<n;i++){
@@ -436,7 +414,7 @@ function rope(g){
     g.tube(path,.0035,hemp,4);
   }
 }
-Object.assign(weapons,{shovel,bucket,basket,tray:serving,rope});
+Object.assign(weapons,{bucket,basket,tray:serving,rope});
 
 // Laced lames over a padded blue backing. In the shop the outer surface
 // faces +Z. At the fitting it faces away from the swordsman's shoulders.

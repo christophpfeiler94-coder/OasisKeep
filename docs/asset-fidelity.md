@@ -239,7 +239,7 @@ exact. `source/` holds both models reduced to 13,500 and 2,600 triangles.
 The Dune Prospector (`tools/prospector/make.sh`) is a Tripo H3.5 model too,
 made from a Nano Banana 3 picture and textured at 4K; the game holds his
 picture at 2K. His arms are longer than the skeleton's, so `build.py` first
-draws them onto it joint by joint. Fists and shovel are code. `source/`
+draws them onto it joint by joint. His fists are code. `source/`
 holds him reduced to 14,000 triangles.
 `node tools/render-portrait.mjs immortal` redraws his portrait alone and
 `tools/shot-units.mjs` photographs units in the real renderer.
@@ -339,9 +339,10 @@ engineer triangles and 9,084 healer triangles, excluding attached gear.
 
 ## Dervish and mounted troops
 
-The same bake accepts `dervish horse camel` as additional names in both
-the extraction loop and the final command above. These refer to the
-whirling healer, horse archer and camel knight. The free camels and the
+The same bake accepts `dervish` as an additional name in both the
+extraction loop and the final command above: the whirling healer. The
+horse archer, camel knight and war elephant have new models, described
+under "Mounts with 8K artwork" below. The free camels and the
 pack camels come from `tools/living/camels.py`. Start with the pinned files on every run. Do
 not use fresh output as input. The new charts share the original face
 artwork and cloth, with fabric colour repairs on the cloak and legs.
@@ -354,8 +355,6 @@ and the distance mesh. Changes to paint alone cannot lower these values.
 | Figure | Idle before | Idle after | Peak before | Peak after |
 | --- | ---: | ---: | ---: | ---: |
 | Dervish | 1.631 | 0.015 | 12.866 | 0.942 |
-| Horse archer | 0.620 | 0.005 | 0.874 | 0.069 |
-| Camel knight | 0.728 | 0.019 | 0.954 | 0.352 |
 
 The dervish’s source clip reverses near the half turn. The renderer
 takes rotation out of the stored poses and rotates the instance once
@@ -372,6 +371,64 @@ remain available. The fingers curl as a group around the staff.
   actual instance heading between whirl keys.
 - `npm run audit:models -- artifacts/riders --only=dervish,horsearcher,camelknight --views=front,back,rear,front-attack0,front-attack7,front-walk3,far`
   renders the poses using the same rotations as the game.
+
+## Mounts with 8K artwork
+
+At the closest zoom a figure shows its artwork sharp while it has at least one texel for every pixel of the screen. Measured on all
+figures, only the big ones fell short with 2K colour: war elephant .66, horse archer .82, camel knight .90 (and the Ramlak .51, switched
+off for now). People on foot have 1.5 to 2.5 texels per pixel, so finer artwork would not show on them.
+
+The three were made anew: Nano Banana 3 pictures from four sides, then Tripo H3.5 multiview with "extreme" 8K colour. Their movements are
+worked out by the game from a plain skeleton, so H3.5's finer surface was worth more than the tidier mesh of Smart Mesh.
+
+| Figure | Triangles | Colour, normal game | Colour, Ultra | Model file |
+| --- | ---: | ---: | ---: | ---: |
+| War elephant | 89,238 | 4096 | 8192 | 4.73 MB (was 2.07) |
+| Horse archer | 28,974 | 4096 | 8192 | 4.29 MB (was 2.47) |
+| Camel knight | 34,987 | 4096 | 8192 | 4.20 MB (was 2.96) |
+
+1. `tools/mounts/unpack.mjs` unpacks Tripo's export.
+2. `python3 tools/mounts/rig.py <unpacked> <out> [units]` (numpy, scipy, Pillow) places the joints and weighs the skin. Tripo gives one closed skin
+   in which the arms are grown to the body; the tool parts them, closes the openings and rounds the inner arm.
+3. `node tools/mounts/pack.mjs <in.glb> <out.js>` writes the game file with 4K colour.
+4. The 8K colour of Ultra lies apart in `assets/ultra/units/colour/` (about 9 MB each) and is fetched when Ultra first shows the figure. A graphics
+   card that cannot hold 8192 keeps the 4K colour. The wasm encoder of `pack.mjs` breaks at this size; use Khronos KTX-Software:
+   `ktx create --format R8G8B8_SRGB --assign-tf srgb --generate-mipmap --encode basis-lz --clevel 1 --qlevel 160 in.png out.ktx2`
+
+Tripo's metal and roughness maps for these three are unusable, so `tools/ultra/unit-surfaces.py` works the surface out from the paint and
+takes only the relief from Tripo.
+
+`node tools/shot-units.mjs warelephant archer` with `VIEWS=howdah` photographs the archers in their seats.
+
+## Archer, spearman and slave
+
+The next weakest figures up close: the slave had colours by the corner and no artwork, the archer and the spearman mitten hands and washed-out
+paint. They were made anew from Nano Banana 3 pictures of four sides with Tripo Smart Mesh P2.0 and "extreme" 8K colour. Smart Mesh was the
+choice here because hands, elbows and knees have to bend: its even mesh has every finger apart. 2048 px of the 8K are used; at the closest zoom
+that is still more than one texel per pixel.
+
+| Figure | Triangles without weapons | Model file |
+| --- | ---: | ---: |
+| Archer | 13,655 | 2.48 MB (was 1.99) |
+| Spearman | 14,847 | 2.41 MB (was 1.78) |
+| Slave, with and without torch | 13,241 | 3.52 MB (was 1.51) |
+
+- `sh tools/foot/make.sh <originals>` rebuilds models, hands and Ultra maps. The movements are those of the former models (`tracks.json`);
+  the grips are posed anew in `poses.py`, and the fingers close round spear, bow, shovel and torch.
+- The slave is an ordinary unit now (`UNIT_SPECS`). His second set of frames, `torch_<frame>` in the same file, is the unit `slave@torch`.
+- Shovel, torch and the shield on the spearman's back are parts of their own (`src/unit-weapons.js`). `hands.js` says where they go:
+  `T` = grip, direction and side of what the slave holds, `B` = place, front and side of the shield.
+- `VIEWS=dig,torch node tools/shot-units.mjs slave` photographs him at work.
+- **Cloth.** Tripo paints cloth flat, so its material comes from scans: dyed cloth (blue in the paint, red for a rival) is the wool twill Poly
+  Haven `poly_wool_herringbone`, undyed cloth is `rough_linen` (both CC0), made into `assets/materials/cloth-surface.webp` by
+  `tools/foot/cloth.py`. `src/cloth.js` holds the threads, `src/figure-surface.js` the whole surface of a figure. The three wear it in High
+  too (`DRESSED`), with maps of 1024 px in `assets/units/`; in Ultra every clothed figure has it. A repeat covers .62 m instead of the
+  true .27, since true threads are finer than a pixel at the closest zoom. `ULTRA=1 node tools/shot-units.mjs …` shows the surfaces of
+  Ultra where the mode itself cannot run.
+- The shovel of the slave, the miner and the prospector is one mesh, `src/shovel.js`. `tools/shovel/source.jpg` is a Nano Banana 3 picture of its
+  front and back; the mesh follows the measured outline, so rust, rivets and seam lie where they belong. `tools/shovel/paint.py` takes the
+  lamp light off the picture, unrolls the shaft and derives relief, roughness and metal, `tools/shovel/pack.mjs` writes both sheets
+  (`assets/units/shovel*.ktx2`, 800 by 512). In `_wcol` it carries finish 30, which `src/armour.js` draws from these sheets.
 
 ## Goats and children
 
@@ -915,11 +972,6 @@ the picture come from those numbers. `tools/bake-insignia.mjs` presses two photo
 this game with ElevenLabs) into colour, normal, roughness and occlusion, in `assets/materials/insignia*.webp`. Dyes are set in
 `src/turban.js`; run the tool again after changing them. `VIEWS=ranks,houses,housesnear node tools/shot-units.mjs swordsman archer
 horsearcher` photographs the result.
-
-## The archer's back
-
-The archer's model carried a second bow welded to his back. `tools/archer-back.mjs` takes it out of every pose and closes the
-three holes with the cloth around them.
 
 ## Repairs to finished models
 

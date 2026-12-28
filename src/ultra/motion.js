@@ -24,14 +24,6 @@ export function weightSheet(bytes,corners){
   t.minFilter=t.magFilter=T.NearestFilter;t.generateMipmaps=false;t.colorSpace=T.NoColorSpace;t.needsUpdate=true;
   return t;
 }
-// The resting figure, corner by corner: ground for a pattern that must not swim while he moves.
-export function restSheet(geometry){
-  const p=geometry.attributes.position,data=new Float32Array(WIDE*Math.ceil(p.count/WIDE)*4);
-  for(let i=0;i<p.count;i++)data.set([p.getX(i),p.getY(i),p.getZ(i),1],i*4);
-  const t=new T.DataTexture(data,WIDE,data.length/WIDE/4,T.RGBAFormat,T.FloatType);
-  t.minFilter=t.magFilter=T.NearestFilter;t.generateMipmaps=false;t.needsUpdate=true;
-  return t;
-}
 export const cornerOf=sheet=>{const i=int(vertexIndex);return textureLoad(sheet,ivec2(i.mod(WIDE),i.div(WIDE)));};
 
 // The pose between two keys as render-poses.js draws it, in the figure's own space. The shadow pass knows only the first key.
