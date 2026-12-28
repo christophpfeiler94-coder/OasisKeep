@@ -709,6 +709,14 @@ body.woodcutting #toasts{top:14px}
 #cutterWood{font:700 34px/1 var(--serif);color:var(--gold2);font-variant-numeric:tabular-nums}
 #cutterBench header .tx{font-weight:600}
 #cutterBench i{display:block;font-style:normal;font-size:12px;font-weight:400;color:var(--dim)}
+#cutterRun{position:absolute;left:50%;top:14%;transform:translateX(-50%);text-align:center;font:600 15px var(--sans);color:#e8ffd0;text-shadow:0 1px 3px #000c,0 0 10px #0008}
+#cutterRun[hidden]{display:none}
+#cutterRun b{font:700 30px/1 var(--serif);color:#d6ff9c}
+#cutterRun i{display:block;font-style:normal;font-size:13px;color:#ffe3a3}
+#cutterTask{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px;padding:6px 8px;border:1px solid var(--gold);border-radius:4px;background:#0003;font-size:12px;color:var(--dim)}
+#cutterTask b{display:block;font:600 14px/1.2 var(--serif);color:var(--ink)}
+#cutterTask em{font:600 12px var(--sans);white-space:nowrap;color:var(--gold2)}
+#cutterBench #cutterTask i{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--gold2);transform-origin:0 0}
 #cutterShop{display:flex;flex-direction:column;gap:5px}
 #cutterShop .skill{position:relative;overflow:hidden;display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;text-align:left;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--ink);cursor:pointer}
 #cutterShop .skill>*{position:relative;z-index:1}

@@ -3,7 +3,7 @@
 // the axe and the palm in front of him woodcutter-view.js. The battle goes on meanwhile.
 import { MAP_W, PLAYER, TERRAIN } from './defs.js';
 import { trunkAt } from './core.js';
-import { CRAFT, SKILLS, TOP, craftLevel, craftOf, ledSpeed, markSize, nextCost, pace, readyCutter, swingTime } from './woodcraft.js';
+import { CRAFT, SKILLS, TOP, craftLevel, craftOf, ledSpeed, markSize, mastered, MASTER, nextCost, pace, readyCutter, streakBonus, swingTime, taskOf, TASKS } from './woodcraft.js';
 import { hewPalm, honeSkill, leadCutter, strideTo } from './orders.js';
 import { isKey, keyName, norm } from './keys.js';
 
@@ -14,7 +14,7 @@ const percent=v=>Math.round(v*100)+'%';
 const listed=a=>a.length>1?a.slice(0,-1).join(', ')+' and '+a.at(-1):a[0]||'';
 /** What all woodcutters of the house have by now, in words. '' while they have learned nothing. */
 export function crewGains(state){
-  const n=k=>craftLevel(state,PLAYER,k),out=[],pace=SKILLS.axe.crew*n('axe')+SKILLS.arms.crew*n('arms');
+  const n=k=>craftLevel(state,PLAYER,k),out=[],pace=SKILLS.axe.crew*n('axe')+SKILLS.arms.crew*n('arms')+(mastered(state)?MASTER:0);
   if(pace)out.push(`fell ${percent(pace)} faster`);
   if(n('back'))out.push(`carry ${SKILLS.back.crew*n('back')} more wood a trip`);
   if(n('feet'))out.push(`walk ${percent(SKILLS.feet.crew*n('feet'))} faster`);
@@ -23,7 +23,7 @@ export function crewGains(state){
 }
 
 export function woodcutterMode(app,canvas){
-  const R=app.R,hud=$('cutter'),shop=$('cutterShop'),count=$('cutterWood'),goal=$('cutterGoal'),prompt=$('cutterPrompt'),floats=$('cutterFloats'),cross=$('cutterCross'),bearing=$('cutterWay'),keys=new Set();
+  const R=app.R,hud=$('cutter'),shop=$('cutterShop'),count=$('cutterWood'),goal=$('cutterGoal'),prompt=$('cutterPrompt'),floats=$('cutterFloats'),cross=$('cutterCross'),bearing=$('cutterWay'),chain=$('cutterRun'),task=$('cutterTask'),keys=new Set();
   let man=null,view=null,busy=0;       // man: everything of this visit
   const S=()=>app.state,palmAt=i=>S().map.terrain[i]===TERRAIN.PALM&&S().map.trees[i]>0;
   const reduced=matchMedia('(prefers-reduced-motion:reduce)');
@@ -48,7 +48,7 @@ export function woodcutterMode(app,canvas){
       for(let i=0;i<40&&!state.units.get(u.id)?.led;i++)await new Promise(done=>setTimeout(done,50)); // online, the order comes back with the next turn
       if(turn!==busy||S()!==state||!state.units.get(u.id)?.led)return;
       const c=craftOf(state),near=nearest(u.x,u.y),yaw=near?Math.atan2(-(near.x-u.x),-(near.y-u.y)):-(u.dir||0)-Math.PI/2;
-      man={id:u.id,state,x:u.x,y:u.y,yaw,pitch:.12,eye:{x:u.x,y:u.y,h:EYE,yaw,pitch:.12,fov:64,near:.035},cam:{...R.cam},map:app.ui.atlas.expanded,speed:app.speed,lv:{...c.lv},
+      man={id:u.id,state,x:u.x,y:u.y,yaw,pitch:.12,eye:{x:u.x,y:u.y,h:EYE,yaw,pitch:.12,fov:64,near:.035},cam:{...R.cam},map:app.ui.atlas.expanded,speed:app.speed,lv:{...c.lv},task:c.task||0,first:c.task||0,until:0,
         cut:c.cut,wood:c.wood,shown:c.wood,held:false,walk:0,stride:0,sent:0,beat:0,target:null,palms:new Map(),cuts:new Map(),mark:null,time:0,foot:0,full:0,way:0,lost:0,jolt:0};
       if(!app.net.playing)app.setSpeed(1);
       app.setMode({kind:'select'});app.select(null,0,true);app.ui.atlas.toggle(false);R.setOverlay(null);R.hideUnit(u.id);R.setEye(man.eye);
@@ -70,8 +70,9 @@ export function woodcutterMode(app,canvas){
     if(!app.net.playing)app.setSpeed(m.speed);
     app.ui.atlas.toggle(m.map);app.ui.atlas.draw(true);app.input.release();canvas.focus();
     if(m.state.over)return;
-    const c=craftOf(m.state),new_=NAMES.some(k=>(c?.lv[k]||0)>(m.lv[k]||0));
+    const c=craftOf(m.state),new_=NAMES.some(k=>(c?.lv[k]||0)>(m.lv[k]||0))||mastered(m.state)&&m.first<TASKS.length;
     if(why)app.ui.toast(why,'bad',5000);
+    if(new_)R.praise([...m.state.units.values()].filter(u=>u.owner===PLAYER&&u.hp>0&&!u.inside&&m.state.buildings.get(u.job)?.type==='woodcutter'));
     if(new_)app.ui.toast(`All your woodcutters now ${crewGains(m.state)}.`,'info',7000);
   }
 
@@ -137,17 +138,21 @@ export function woodcutterMode(app,canvas){
   function harvest(){                                                      // seen in the state itself, so it is the same online
     const m=man,c=craftOf(S());if(!c)return;
     if(c.cut>m.cut){float(`+${c.cut-m.cut}`,m.clean?'Clean cut':'');m.cut=c.cut;m.clean=false;}
+    while(m.task<(c.task||0)){
+      const t=TASKS[m.task++];app.audio.ui('chime',1);
+      say(m.task>=TASKS.length?`Master woodcutter! All your woodcutters now fell ${percent(MASTER)} faster`:`Goal reached: ${t.gift} wood to spend`,2.6);
+    }
     for(const [i,p] of m.palms)if(!palmAt(i)){
       const cut=m.cuts.get(i),away=cut?cut.dir+Math.PI+(Math.random()-.5)*.5:0;m.palms.delete(i);m.cuts.delete(i);
       if(!cut||Math.hypot(p.x-m.x,p.z-m.y)>4)continue;
-      view.showCut(null);view.showMark(null);view.fell(p,away);R.ownStump(i);app.audio.ui('tear',.55);say('Timber!');m.target=null;
+      view.showCut(null);view.showMark(null);view.fell(p,away);R.ownStump(i);app.audio.ui('tear',.55);if(m.time>m.until)say('Timber!');m.target=null;
     }
   }
   function float(text,note){
     const f=document.createElement('span');f.className=note?'good':'';f.innerHTML=`<b>${text}</b>${note?`<i>${note}</i>`:''}`;f.style.left=50+(Math.random()-.5)*7+'%';
     f.addEventListener('animationend',()=>f.remove());floats.append(f);while(floats.childElementCount>5)floats.firstChild.remove();
   }
-  function say(text){const m=man;m.said=text;m.until=m.time+1.6;}
+  function say(text,s=1.6){const m=man;m.said=text;m.until=m.time+s;}
 
   // ---------- the bench: tools and skills ----------
   const rows=NAMES.map((k,n)=>{
@@ -166,8 +171,10 @@ export function woodcutterMode(app,canvas){
   let painted='';
   function paint(force){
     const m=man,s=S(),c=craftOf(s);if(!m||!c)return;
-    const key=c.wood+'/'+NAMES.map(k=>c.lv[k]||0).join();if(!force&&key===painted)return;painted=key;
+    const key=[c.wood,c.run,c.task,c.got].join()+'/'+NAMES.map(k=>c.lv[k]||0).join();if(!force&&key===painted)return;painted=key;
     count.textContent=c.wood;let next=null;
+    const row=c.run||0,more=streakBonus(row),t=taskOf(s);chain.hidden=row<2;chain.innerHTML=`<b>${row}</b> clean in a row${more?`<i>+${more} wood a blow</i>`:''}`;
+    task.innerHTML=t?`<span>Goal ${(c.task||0)+1} of ${TASKS.length}<b>${t.text}</b></span><em>${t.got} / ${t.n}</em><i style="transform:scaleX(${t.got/t.n})"></i>`:'<span>All goals reached<b>Master woodcutter</b></span>';
     for(const r of rows){
       const n=craftLevel(s,PLAYER,r.k),cost=nextCost(s,r.k),can=cost!==null&&c.wood>=cost;
       r.name.textContent=r.k==='axe'?(cost===null?SKILLS.axe.names[n]:SKILLS.axe.names[n+1]):SKILLS[r.k].label;

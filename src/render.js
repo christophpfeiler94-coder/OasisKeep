@@ -2883,6 +2883,8 @@ export function createRenderer(canvas,forceWebGL=false) {
       resize();applyCamera();
     },
     capture:photo.capture,
+    /** Golden light around some men: they have learned something. */
+    praise(units){for(const u of units)FX.promoted(u.x,duneH(u.x,u.y),u.y);},
     aimEye(){if(eye)applyCamera();}, // before the arms are laid to it
     hideUnit(id){unseen=id||0;}, palmAt, footing:(state,x,y)=>standH(state,x,y)||duneH(x,y),
     ownStump(i){if(i!=null)ownStumps.add(i);else if(ownStumps.size){ownStumps.clear();floraBuildings=-1;}},
