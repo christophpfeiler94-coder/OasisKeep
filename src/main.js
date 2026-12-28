@@ -7,7 +7,8 @@ import { PLAYER, MAP_W, MAP_H } from './defs.js';
 import { canPlace } from './core.js';
 import { placeBuilding, recruit, orderMove, orderAttack } from './orders.js';
 import { newGame } from './game.js';
-import { recordBattle, STEP } from './journal.js';
+import { recordBattle, logOrder, STEP } from './journal.js';
+import { openMoats } from './moats.js';
 import { tick } from './battle.js';
 import { createPlanner } from './planner.js';
 import { replayControls } from './ui-replay.js';
@@ -104,7 +105,7 @@ async function boot() {
     startMission(id) {
       const m = missionById(id); if (!m) return;
       app.mission = { id }; app.ended = false; acc = 0; app.audio.reset(); app.lord.reset();
-      app.state = recordBattle(createMissionGame(m),{mode:'campaign',id,all:unlockAll()}); resetView(); app.started = false; app.start(); app.setSpeed(1);
+      app.state = recordBattle(createMissionGame(m),{mode:'campaign',id,all:unlockAll()}); logOrder(app.state,0,['moats']); openMoats(app.state); resetView(); app.started = false; app.start(); app.setSpeed(1);
       app.ui.banner(battleName(id));
     },
     retry() { if (app.mission) app.startMission(app.mission.id); else app.restart(app.seed); },

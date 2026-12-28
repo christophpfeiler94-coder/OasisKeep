@@ -5,7 +5,8 @@
 // reaches an oasis or river tile: b.wet. Every month the sand within GREEN_R tiles of a watered canal may turn into
 // fertile soil (you can then plant date groves and wheat there), and farms that touch a watered canal grow faster.
 import { MAP_W, MAP_H, TERRAIN, BUILDINGS } from './defs.js';
-import { idx, inBounds, emit, pushMsg, rand } from './core.js';
+import { idx, inBounds, emit, pushMsg, rand, removeBuilding, removeBridge } from './core.js';
+import { isMoat, moated } from './moats.js';
 import { duneBody } from './dunes.js';
 
 export const IRR = {
@@ -70,6 +71,18 @@ export function greenDesert(state) {
 
 // for the canal's info panel: digging progress and whether water reaches it
 export function canalStatus(b) {
+  if (b.fill > 0 || b.refill) return `Being filled in: ${Math.floor((b.fill || 0) * 100)}%. Only slaves can do it`;
   if (b.dug < 1) return `Being dug: ${Math.floor(b.dug * 100)}% — slaves dig it out`;
   return b.wet ? 'Water flows — the sand around it turns green' : 'Dry — connect it to an oasis or river with more canal';
 }
+
+// its lord wants a building gone. A canal that has been dug out does not vanish: it is marked, and his slaves fill it in
+// (military.js refillWork). Asked again, he leaves it open. A bridge on it comes off first.
+export function razeBuilding(state, id) {
+  const b = state.buildings.get(id);
+  if (b?.type !== 'canal' || !(b.dug >= 1) || !moated(state)) { removeBuilding(state, id); return; }
+  if (b.bridge) { removeBridge(state, b); return; }
+  b.refill = b.refill ? 0 : 1; state.irrVersion = (state.irrVersion || 0) + 1;
+}
+export const FILL_HINT = 'Marked. Slaves posted nearby will fill it in';
+export const fillsIn = (state, b) => isMoat(state, b); // demolishing it is work for slaves (UI)
