@@ -111,7 +111,7 @@ test('class taxes count filled jobs only, and general rates clear overrides', ()
   assert.ok(setLevy(s, 'artisans', 3).ok);
   assert.ok(setLevy(s, 'growers', -2).ok);
   assert.deepEqual(taxes(s, ECO).counts, { growers: 1, labourers: 1, artisans: 1 });
-  assert.equal(taxIncome(s), 3);
+  assert.equal(taxIncome(s), Math.round(ECO.taxGold[3] + ECO.taxGold[-2])); // the labourer pays nothing
   setTax(s, 2);
   assert.equal(s.pop.levies, undefined);
   assert.equal(taxIncome(s), 8);

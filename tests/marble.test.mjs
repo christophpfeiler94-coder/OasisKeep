@@ -62,6 +62,7 @@ test('a prospector is trained only at the Dune Excavator, for gold and an idle h
 
 test('he surveys the dunes by himself, finds the marble, lays it bare, and a quarry brings it to the stockpile', () => {
   const s = start(), L = s.lords[0], b = put(s, 'excavator', L.x + 10, L.y + 2);
+  s.res.bread = 300; // nobody farms here, and the dig takes a quarter of an hour
   const q = s.marble.sites[0], men = [0, 0, 0].map(() => s.units.get(recruit(s, 'prospector', 'excavator', b.id).id));
   orderMove(s, men.map(u => u.id), q.x + 1.5, q.y - 5);
   const closed = tiles(q).map(i => s.map.dune.h[i]);
