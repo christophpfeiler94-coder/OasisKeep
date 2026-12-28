@@ -18,6 +18,11 @@ test('the open war begins twelve minutes in, and only in skirmishes under the ne
   const old = ffa(5, { balance: false }); old.time = later; assert.equal(openWar(old, old.ais[1]), false, 'older battles too');
 });
 
+test('against a player an army is as large as it always was', () => {
+  const set = { map: 'frontier', policies: [1, 2, 4], teams: [0, 1, 2, 3] }, at = (o) => { const s = newGame(5, ['normal', 'normal', 'normal'], { ...set, ...o }); s.time = later + 900; return attackTarget(s, s.ais[1], 0); };
+  assert.equal(at({}), at({ balance: false }));
+});
+
 test('a computer lord takes the chance to strike back, but not against a player', () => {
   const run = (humans) => {
     const s = humans ? newGame(5, ['normal', 'normal', 'normal'], { map: 'frontier', policies: [1, 2, 4], teams: [0, 1, 2, 3] }) : ffa();

@@ -476,10 +476,15 @@ function checkRetreat(state, ai, D) {
 }
 
 // ---------- attacking ----------
-export function attackTarget(state, ai = state.ai) { const D = getDifficulty(state, ai); return Math.min(D.cap-2, D.first + (ai && openWar(state, ai, D) ? Math.max(D.step, DIFFICULTIES[D.id]?.step || 0) : D.step) * escalation(state, ai, D)); } // in the open war the Raider's small bands are not enough either
+// o: whom he means to march on. Against a player an army is as large as it always was, whatever the lords do among themselves
+export function attackTarget(state, ai = state.ai, o = -1) {
+  const D = getDifficulty(state, ai), war = ai && rivals(state, ai, D) && !(o >= 0 && isHuman(state, o));
+  return Math.min(D.cap - 2, D.first + (war ? Math.max(D.step, DIFFICULTIES[D.id]?.step || 0) : D.step) * (war ? escalation(state, ai, D) : ai ? ai.attacks : 0)); // in the open war the Raider's small bands are not enough either
+}
+const rivals = (state, ai, D) => openWar(state, ai, D) && foesOf(state, ai.owner).some((o) => !isHuman(state, o)); // open war, and another computer lord to wage it on
 // how far the war has escalated: a step with every attack, and in the open war also with time, so that a lord who waits for his
 // chance does not fall behind the one who throws his men away
-function escalation(state, ai, D) { return ai ? openWar(state, ai, D) ? Math.max(ai.attacks, Math.floor((state.time - D.grace) / WAR.step)) : ai.attacks : 0; }
+function escalation(state, ai, D) { return ai ? rivals(state, ai, D) ? Math.max(ai.attacks, Math.floor((state.time - D.grace) / WAR.step)) : ai.attacks : 0; }
 const follower = (u) => UNITS[u.kind].siege || UNITS[u.kind].torch || UNITS[u.kind].drum; // engines, torch-bearers and drummers go along but don't count as soldiers
 function soldierCount(state, ids) { let n = 0; for (const id of ids) { const u = state.units.get(id); if (u && !follower(u)) n++; } return n; }
 // from his siegeFrom-th attack on, a lord with a mercenary post buys a few slaves with torches for the march
@@ -570,7 +575,7 @@ function ready(state, ai, D, soldiers, need, waited) { // whom he marches on now
     might(state, armyIds(state, ai)) * (1 - WAR.guard) > strengthOf(state, ai, hit.o, 0) + WAR.keep) { ai.strike = null; ai.counter = true; return hit.o; }
   if (soldiers < Math.min(WAR.muster / weariness(state, ai, D), Math.ceil(need * 0.6))) return -1;
   const own = might(state, armyIds(state, ai)), o = choosePrey(state, ai, own); if (o < 0) return -1;
-  if (isHuman(state, o)) return soldiers >= need || waited > D.patience && soldiers >= Math.ceil(need * 0.6) ? o : -1;
+  if (isHuman(state, o)) { need = attackTarget(state, ai, o); return soldiers >= need || waited > D.patience && soldiers >= Math.ceil(need * 0.6) ? o : -1; }
   const v = state.ais[o]; if ((v.campaign || v.status === 'massing') && v.target === ai.owner) return -1; // that lord is on his way here: meet him before the own walls, then strike back
   const odds = own * (1 - WAR.guard) / (strengthOf(state, ai, o, own) + WAR.keep);
   return odds >= Math.max(WAR.least, WAR.odds - WAR.haste * Math.max(0, waited) / Math.max(D.patience, DIFFICULTIES[D.id]?.patience || 0)) ? o : -1; // the Raider's haste is for his raids
@@ -582,7 +587,7 @@ function decideAttack(state, ai, D) {
     const home = armyIds(state, ai), soldiers = soldierCount(state, home);
     // march: about one and a half times the planned attack, the rest (at least a small guard) stays home
     const all = openWar(state, ai, D) && !isHuman(state, ai.target);
-    const sendN = all ? soldiers - Math.floor(soldiers * WAR.guard) : Math.min(soldiers - Math.floor(soldiers * 0.15), Math.ceil(attackTarget(state, ai) * 1.5)), go = [], stay = [];
+    const sendN = all ? soldiers - Math.floor(soldiers * WAR.guard) : Math.min(soldiers - Math.floor(soldiers * 0.15), Math.ceil(attackTarget(state, ai, ai.target) * 1.5)), go = [], stay = [];
     let sent = 0;
     for (const id of home) { const u = state.units.get(id); if (follower(u) || sent < sendN && !(u.kind === 'spearman' && soldiers - sent <= soldiers * 0.15)) { go.push(id); if (!follower(u)) sent++; } else stay.push(id); }
     if (!sent) { ai.status='building'; return; }
