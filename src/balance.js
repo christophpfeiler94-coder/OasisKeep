@@ -45,7 +45,7 @@ const BEFORE = () => ({ // read at the first battle: by then every table is ther
     [START_RES, { wood: 120, stone: 60, bread: 30, dates: 30, gold: 150 }],
     [DIFFICULTIES.easy, { start: { wood: 60, stone: 30, gold: 80, food: 60, spears: 2, bows: 0 }, player: { wood: 80, stone: 40, gold: 100, bread: 20 } }],
     [DIFFICULTIES.normal, { start: { wood: 90, stone: 50, gold: 140, food: 90, spears: 4, bows: 2 } }],
-    [DIFFICULTIES.hard, { first: 12, step: 7, grace: 300, start: { wood: 140, stone: 80, gold: 220, food: 120, spears: 8, bows: 6 } }],
+    [DIFFICULTIES.hard, { prod: 1.5, first: 12, step: 7, grace: 300, start: { wood: 140, stone: 80, gold: 220, food: 120, spears: 8, bows: 6 } }],
     // what a worker brings home from a trip
     [ECO.woodcutter, { amount: 8 }], [ECO.quarry, { amount: 6 }], [ECO.ironmine, { time: 8, amount: 4 }], [ECO.marblequarry, { amount: 4 }],
     [ECO.datefarm, { amount: 14 }], [ECO.teafarm, { amount: 10 }], [ECO.wheatfarm, { amount: 12 }], [ECO.goatfarm, { amount: 10 }], [ECO.goatfarm.hides, { amount: 6 }], [ECO.fishinghut, { amount: 8 }],
