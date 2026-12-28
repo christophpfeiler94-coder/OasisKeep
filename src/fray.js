@@ -30,6 +30,14 @@ export function createFray() {
       f.sx += u.x; f.sy += u.y; f.n++; f.seen = s.time;
     }
     for (const f of fights) if (f.n) { f.x = f.sx / f.n; f.y = f.sy / f.n; }
+    // two fights that have run together are one, with everything that happened in both
+    for (let i = 0; i < fights.length; i++) for (let j = fights.length - 1; j > i; j--) {
+      const a = fights[i], b = fights[j]; if (d2(a, b) > REACH * REACH) continue;
+      const n = a.n + b.n; if (n) { a.x = (a.sx + b.sx) / n; a.y = (a.sy + b.sy) / n; }
+      a.sx += b.sx; a.sy += b.sy; a.n = n; a.lost += b.lost; a.slain += b.slain; a.seen = Math.max(a.seen, b.seen); a.met ||= b.met;
+      for (const [id, k] of b.kills) if (!a.kills.has(id) || a.kills.get(id).from > k.from) a.kills.set(id, k);
+      fights.splice(j, 1);
+    }
     for (const u of men) {
       const f = near(u); if (!f) continue;
       if (s.team[u.owner] === s.team[PLAYER]) {
@@ -52,7 +60,7 @@ export function createFray() {
   // the fight that matters to someone looking at (x, y): the nearest within sight, else the biggest
   function look(at, sight = 22) {
     let best = null, score = -1;
-    for (const f of fights) { if (!f.met || !f.mine && !f.foes) continue; const d = Math.sqrt(d2(f, at)), k = d < sight ? 1e4 - d : f.mine + f.foes; if (k > score) { score = k; best = f; } }
+    for (const f of fights) { if (!f.met || !f.mine || !f.foes) continue; const d = Math.sqrt(d2(f, at)), k = d < sight ? 1e4 - d : f.mine + f.foes; if (k > score) { score = k; best = f; } }
     return best;
   }
   return { event, step, look, get fights() { return fights; }, clear() { fights = []; last = -1; } };

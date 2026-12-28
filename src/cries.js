@@ -12,7 +12,7 @@ import { atan2 } from './dmath.js';
 
 export const CRIES = {
   charge: { label: 'Charge', cd: 45, last: 6, seek: 10, pace: 1.3, blow: 1.5, run: 1, stagger: .5, push: .32, morale: 10, shock: 8, tire: 12 },
-  volley: { label: 'Volley', cd: 22, draw: .8, blow: 2, shock: 7 },
+  volley: { label: 'Volley', cd: 22, draw: .8, blow: 2, shock: 12 },
   hold:   { label: 'Hold the line', cd: 45, last: 8, guard: .6, morale: 10, step: 1.3, daze: .9, shock: 12 },
 };
 const READY = { charge: 'chargeReady', volley: 'volleyReady', hold: 'holdReady' };

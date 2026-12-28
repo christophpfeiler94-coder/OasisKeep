@@ -22,6 +22,23 @@ Spearmen do 2.5 times the damage to riders and 3 times to war elephants, halberd
 
 Damage to buildings keeps its own fixed values. Battles saved or recorded before these rules are played on with the old ones (`state.roster` below 4). Dice come from the battle's own seeded generator, so replays and online matches agree on every roll.
 
+## Battle commands
+
+Four commands last a few seconds and change no orders. Without a selection they go to the men in the fight on screen. Each soldier needs time before he answers the same one again.
+
+| Command | Key | Who | What it does | Again after |
+| --- | --- | --- | --- | --- |
+| Charge | R | Men on foot with a melee weapon, riders | They run 30% faster at an enemy within 10 tiles, for up to 6 seconds. The first blow on foot lands 1.5 times as hard, staggers and shakes the enemy | 45 s |
+| Volley | N | Bowmen | They wait for each other and loose together: double damage, and each arrow costs the target 12 morale | 22 s |
+| Hold the line | B | Men on foot with a melee weapon | For 8 seconds they stand fast, do not run away and take 40% less from the front. A charge that meets them breaks: the runner is struck, thrown back and shaken | 45 s |
+| Rally | U | Everyone but engine crews | The war horn restores morale and stops a rout | 60 s |
+
+A yellow ring that beats marks a man who charges, a white ring one who holds. Rival lords on normal and hard use Charge and Volley too, hard ones also Hold the line. Easy lords and campaign lords do not. The rules are in `src/cries.js`. Older recordings play without them (`state.roster` below 17); an older save learns them when it is opened.
+
+## The bar over a fight
+
+While your men fight, a bar at the top compares both sides: men, courage and health left. It warns you when the enemy charges, and a short report follows when the fight is over. Click the bar to go to the fight. `src/fray.js` watches the battle and changes nothing in it, so replays and online matches are not affected; `src/ui-fray.js` draws the bar.
+
 ## Following
 
 **Follow** (C), then a right-click on one of your units or an ally's, sends the selected soldiers after it. They march in ranks

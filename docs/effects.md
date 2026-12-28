@@ -52,6 +52,7 @@ milliseconds, with quiet space between cuts.
 | Bank | Contents |
 | --- | --- |
 | `arsenal.mp3` | Weapon and projectile contacts, engines, pottery, oil, water and the dervish whirl |
+| `battle.mp3` | War cries, shields set down, a volley, cheers and the roar of a melee (a loop), made with ElevenLabs sound effects |
 | `town.mp3` | Boots, hooves, camel steps, wheels and axles, construction, workshops, mines, wells, firefighting, orders, promotions and birds |
 | `oasis.mp3` | Running water, palm leaves and rain loops |
 

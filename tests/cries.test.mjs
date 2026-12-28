@@ -117,3 +117,13 @@ test('the tracker counts both sides, weighs them and reports the end once', () =
   assert.equal(ended[0].slain, 5); assert.ok(ended[0].won && !ended[0].beaten);
   assert.equal(fray.fights.length, 0);
 });
+
+test('fights that run together are told as one', () => {
+  const s = arena(), fray = createFray(); s.ais = [];
+  const a = file(s, 'swordsman', 0, 50, 4), b = file(s, 'swordsman', 1, 51, 4), c = file(s, 'swordsman', 0, 68, 4), d = file(s, 'swordsman', 1, 69, 4);
+  for (const u of [...a, ...b, ...c, ...d]) u.lastHit = s.time;
+  fray.step(s); assert.equal(fray.fights.length, 2); fray.fights[1].slain = 2;
+  for (const u of [...c, ...d]) u.x -= 8;
+  fray.step(s); assert.equal(fray.fights.length, 1);
+  assert.deepEqual([fray.fights[0].mine, fray.fights[0].foes, fray.fights[0].slain], [8, 8, 2]);
+});
