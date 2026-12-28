@@ -6,8 +6,8 @@ import { settledSnow } from './render-snow.js';
 import { QUARTERS, FULL } from './bounce.js';
 
 // The sunlight that sand and walls throw into the shade of a building (src/bounce.js), for the sun as it stands now. A model
-// keeps eight bytes a point. All is worked out in the vertex stage, from numbers the graphics card has anyway: an own uniform
-// for each building cost the processor about 2 ms a frame in a town.
+// keeps eight bytes a point. All is worked out in the vertex stage, from numbers the graphics card has anyway: a uniform of its own
+// for each building would be work for the processor in every pass.
 export const reserveBounce=geo=>{if(!geo.attributes._bounce8)geo.setAttribute('_bounce8',new THREE.BufferAttribute(new Uint32Array(geo.attributes.position.count*2),2));};
 export function fillBounce(geo,light){
   const a=geo.attributes._bounce8;if(!a||a.array.length!==light.length)return;
