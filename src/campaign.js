@@ -14,6 +14,7 @@ import { population } from './economy.js';
 import { grantSoldiers, enemySpawn, marchArmy, lordMil } from './military.js';
 import { DIFFICULTIES, lordName, prebuild } from './enemy-ai.js';
 import { newGame } from './game.js';
+import { useRules } from './balance.js';
 import { PERSIA } from './campaign-persia.js';
 import { archive, better, career, combine, possibleStars, scores } from './honours.js';
 
@@ -418,6 +419,7 @@ function siteNear(s, type) {
   return null;
 }
 export function createMissionGame(m,{replay=false,all=unlockAll(),dunes,veins,beasts,balance}={}) {
+  useRules(balance===false?15:17); // the lords below copy today's difficulties. Missions hand out goods and set times of their own, so they keep the richer economy from before roster 18
   if(!replay)selectCampaign(campaignOf(m).id);
   applyNames(m);
   const diffs = m.lords.map((_, i) => registerAI(m, i));
