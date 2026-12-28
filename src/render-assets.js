@@ -1,3 +1,4 @@
+import { reserveBounce, fillBounce } from './bounce-light.js';
 import { homeModel } from './homes.js';
 import { loadJoinery } from './render-joinery.js';
 import { fitDervish,whirlAngle } from './dervish.js';
@@ -570,6 +571,7 @@ async function prepare(type, gltf) {
   // Reserve it before preparing any draw, then the worker fills it in place.
   for (const g of [geo, ...parts.map(p => p.geo)]) {
     if (!g.attributes._shelter) g.setAttribute('_shelter', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1));
+    if (!fort) reserveBounce(g);
   }
   const kit = fort ? splitPieces(geo) : spec.slots ? splitSlots(geo) : null;
   const base = new THREE.MeshStandardNodeMaterial({ map: src.map || null, color: 0xffffff });
@@ -613,6 +615,31 @@ async function prepare(type, gltf) {
     posts: spec.posts || spec.walk ? (spec.posts || wallPosts(spec.walk, spec.gate || 0, spec.step)).map(([x, z, d]) => [(x - ctr.x) * sx, (z - ctr.z) * sz, d]) : null,
     parts, smoke, extent: Math.max(extent.x, extent.y, extent.z), floor: spec.floor, kerb: spec.kerb, kit };
   if (geo.index && geo.index.count > 24000 && geo.attributes.uv) queueBuildingLods(type, model);
+  if (geo.index && !fort) queueBounce(type, model);
+}
+
+// The light that sand and walls throw into its shade (src/bounce.js), on a worker of its own so that no far level waits for it.
+let bouncer, bouncerIdle, gathering = 0, noBounce = false;
+function queueBounce(type, model) {
+  if (noBounce) return;
+  const failed = err => { console.warn('Bounced light unavailable, keeping the light of the city', err); noBounce = true; bouncer?.terminate(); };
+  // Moving parts are lit where they hang at rest. What a part brings along ready-made (water, instruments) has a light of its own.
+  const parts = model.parts.filter(p => p.pivot && p.geo?.attributes._bounce8);
+  const placed = p => { const a = p.geo.attributes.position, out = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { out[3 * i] = a.getX(i) + p.pivot.x; out[3 * i + 1] = a.getY(i) + p.pivot.y; out[3 * i + 2] = a.getZ(i) + p.pivot.z; } return out; };
+  try {
+    clearTimeout(bouncerIdle);
+    if (!bouncer) {
+      bouncer = new Worker(new URL('./bounce-worker.js', import.meta.url), { type: 'module' });
+      bouncer.onerror = failed;
+      bouncer.onmessage = ({ data: { type, light } }) => {
+        const md = models[type]; if (md) [md.geo, ...(md.lit || [])].forEach((g, i) => fillBounce(g, light[i]));
+        if (--gathering === 0) bouncerIdle = setTimeout(() => { if (!gathering) { bouncer?.terminate(); bouncer = null; } }, 20000);
+      };
+    }
+    model.lit = parts.map(p => p.geo); gathering++;
+    const { position, normal } = model.geo.attributes;
+    bouncer.postMessage({ type, position: position.array, normal: normal.array, index: model.geo.index.array, extra: parts.map(p => ({ position: placed(p), normal: p.geo.attributes.normal.array })) });
+  } catch (err) { failed(err); }
 }
 
 let worker, workerIdle, pending = 0, unavailable = false;
@@ -1313,6 +1340,9 @@ function prepareUnit(kind, gltf, like = null) { // like = the measure of the sam
   if (base.map) { base.map.colorSpace = THREE.SRGBColorSpace; base.map.anisotropy = ANISO; }
   // units stay without normal maps: on the small, decimated bodies they read as faceting, not detail
   const enemy = base.clone(); if (spec.coat) enemy.color.multiply(new THREE.Color(...spec.coat)); else if (base.map) teamSwap(enemy); if (spec.enemyTint) enemy.color.multiply(new THREE.Color(...spec.enemyTint)); // no blue cloth to swap: tint the whole engine
+  if (kind === 'immortal' || kind === 'crossbowman') { // they may come to carry forged gear (outfits.js)
+    const bare = new THREE.BufferAttribute(new Float32Array(idle.attributes.position.count * 4), 4); for (const f in frames) if (!frames[f].attributes._wcol) frames[f].setAttribute('_wcol', bare);
+  }
   if (frames.idle && frames.idle.getAttribute('_wcol')) { weaponShader(base); weaponShader(enemy); }
   // every other <name><n> run is a job animation set (chop, mine, pick, harvest, craft, lift, carry ...)
   const sets = {};
@@ -1548,22 +1578,27 @@ function loGeometry(g, idx) { // shares every vertex attribute with g; only the 
   if (g.userData.flush) lg.userData.flush = g.userData.flush;
   return lg;
 }
+function lighten(S, kind, u) {
+  const byIndex = new Map(), byGeo = new Map(), lo = {}; let from = 0, to = 0;
+  for (const f in u.frames) {
+    const g = u.frames[f]; if (!g.index) continue;
+    let lg = byGeo.get(g);
+    if (lg === undefined) {
+      let idx = byIndex.get(g.index);
+      if (idx === undefined) { idx = kind === 'peasant' && g.attributes.uv ? simplifyFigure(S, g, 0.22, 0.0125, 1400, (i) => i < u.frames.idle.attributes.position.count && g.attributes.uv.getY(i) > HAND_CHART) : simplifyIndex(S, g, 0.22, 0.0125, 1400); byIndex.set(g.index, idx); if (idx) { from += g.index.count / 3; to += idx.length / 3; } }
+      lg = idx ? loGeometry(g, idx) : null; byGeo.set(g, lg);
+    }
+    if (lg) lo[f] = lg;
+  }
+  u.lo = lo; if (from) LOD_STATS[kind] = [from, to];
+}
+// The same for a set of poses with other weapons in hand (outfits.js).
+export async function lightBodies(kind, u) { lighten(await simplifier(), kind, u); }
 export async function buildUnitLods() {
   const S = await simplifier(); workT = performance.now();
   for (const kind in units) {
     const u = units[kind]; if (u.lo) continue;
-    const byIndex = new Map(), byGeo = new Map(), lo = {}; let from = 0, to = 0;
-    for (const f in u.frames) {
-      const g = u.frames[f]; if (!g.index) continue;
-      let lg = byGeo.get(g);
-      if (lg === undefined) {
-        let idx = byIndex.get(g.index);
-        if (idx === undefined) { idx = kind === 'peasant' && g.attributes.uv ? simplifyFigure(S, g, 0.22, 0.0125, 1400, (i) => i < u.frames.idle.attributes.position.count && g.attributes.uv.getY(i) > HAND_CHART) : simplifyIndex(S, g, 0.22, 0.0125, 1400); byIndex.set(g.index, idx); if (idx) { from += g.index.count / 3; to += idx.length / 3; } }
-        lg = idx ? loGeometry(g, idx) : null; byGeo.set(g, lg);
-      }
-      if (lg) lo[f] = lg;
-    }
-    u.lo = lo; if (from) LOD_STATS[kind] = [from, to];
+    lighten(S, kind, u);
     await breathe(); // the game keeps running while this works
   }
   return LOD_STATS;

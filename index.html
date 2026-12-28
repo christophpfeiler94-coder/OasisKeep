@@ -627,13 +627,25 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
   <div id="cutterCross" aria-hidden="true"></div>
   <div id="cutterFloats" aria-hidden="true"></div>
   <div id="cutterRun" hidden></div>
+  <div id="cutterLoad" hidden></div>
   <div id="cutterSay"><span id="cutterWay" hidden aria-hidden="true">▲</span><span id="cutterPrompt" role="status"></span></div>
+  <div id="cutterCards" role="dialog" aria-labelledby="cardsTitle" hidden>
+    <span id="cardsKind"></span><h2 id="cardsTitle"></h2><p>Choose one. The rarer a card, the stronger it is.</p>
+    <div id="cardsRow"></div>
+    <div id="cardsOwn" hidden></div>
+    <div class="acts"><button id="cardsRoll" class="btn" type="button"></button><button id="cardsSkip" class="btn" type="button"></button></div>
+  </div>
   <aside id="cutterBench" class="pnl">
-    <header><span class="ic" aria-hidden="true">🪵</span><b id="cutterWood">0</b><span class="tx">wood cut by hand<i id="cutterGoal"></i></span></header>
+    <header><b id="cutterWood">1</b><span class="tx"><span id="cutterWhat">Your level</span><i id="cutterGoal"></i></span><span class="xp"><i id="cutterXp"></i></span></header>
     <div id="cutterTask"></div>
     <div id="cutterWays" hidden></div>
+    <p id="cutterStore"></p>
+    <div id="cutterHelp"></div>
+    <div id="cutterAxes"></div>
     <div id="cutterShop"></div>
-    <p>Upgrades work for you and all your woodcutters until this battle ends.</p>
+    <p id="cutterTech"></p>
+    <p id="cutterFinds"></p>
+    <p>All your woodcutters gain from what you learn, until this battle ends.</p>
     <button id="cutterBack" class="btn" type="button">Back to the castle <kbd>Esc</kbd></button>
   </aside>
 </section>
@@ -692,7 +704,7 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
           <div><kbd data-key="turn">E</kbd></div><span>While placing a building: turn it 90°</span>
           <div>Mouse wheel</div><span>Zoom</span>
           <div><kbd data-key="map">V</kbd> · <kbd data-key="layer">O</kbd></div><span>Expand the map · cycle water, irrigation, roads, housing and military influence. Hold Shift to go back one layer.</span>
-          <div>Woodcutter's hut</div><span><b>Play as this woodcutter</b>: walk with the camera keys, hold the mouse button to chop, 1 to 5 for upgrades that all your woodcutters keep, Esc to free the mouse and Esc again to go back. The battle goes on.</span>
+          <div>Woodcutter's hut</div><span><b>Play as this woodcutter</b>: walk with the camera keys, hold the mouse button to chop, carry the logs to your stockpile, choose a card at every new level and from glowing treasure palms, 1 to 3 for help and axes, Esc to free the mouse and Esc again to go back. The battle goes on.</span>
           <div><kbd data-key="photo">P</kbd></div><span>Photo mode. Drag to turn, use R and C to rise and descend, H to hide controls, Enter to save a PNG, Esc to return. Online matches continue.</span>
           <div>Left-click</div><span>Select a building or unit · place a building</span>
           <div>Left-drag</div><span>Box-select soldiers or buildings · draw walls (drag at a slant for a 45° wall)</span>

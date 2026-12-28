@@ -54,11 +54,20 @@ Select a woodcutter's hut with a worker and choose **Play as this woodcutter**. 
 - Hold the mouse button or **Space** to chop. A blow on the golden ring is a clean cut and goes half as deep again. The ring moves after every blow.
 - Clean cuts in a row add up: every third one gives one more wood a blow, up to four. A poor blow ends the row.
 - Now and then a clean cut leaves a turquoise lucky mark. A clean cut on it within eight seconds gives four times the wood.
-- Six small goals wait one after the other, most with wood to spend. After the last one you choose what your crew masters: felling 40% faster, or carrying 4 more wood a trip.
-- The wood goes to your stockpile and also counts as wood cut by hand. Spend that on five upgrades with **1** to **5**: a better axe, strong arms, a broad back, swift feet and a keen eye, each with five levels. Three of them open once you have cut enough wood.
-- **Esc** frees the mouse so that you can click an upgrade. **Esc** again, or **Backspace** at any time, takes you back to the castle.
+- Every piece of wood you cut is experience. At each new level three cards come up, drawn from eleven upgrades such as strong arms, a broad back, swift feet and a keen eye. The battle waits while you choose, except online.
+- From time to time a treasure palm glows gold near you, and a golden arrow points to it. Fell it for three other cards: a better axe or grip, a lucky charm, a two-handed axe, twin axes or a new technique.
+- Each card spins and stops at a rarity: common, uncommon, rare, epic or legendary. The rarer it is, the stronger. Treasure palms and a lucky charm give better odds.
+- Choose with **1** to **3** or a click. **R** draws new cards: you have three rerolls and get another one every five levels. **X** skips the choice for some wood.
+- Six small goals wait one after the other, most with extra experience. After the last one you choose what your crew masters: felling 40% faster, or carrying 4 more wood a trip.
+- A felled palm leaves a heap of logs. Click it to take up to 30 wood on your shoulder and carry it to your stockpile; click again to put it down.
+- **1** brings help, paid with the wood that has reached your stockpile. First two crew members, who fell palms beside you and carry; then two pack camels, which bring in all the wood.
+- **2** takes up the two-handed axe, slow but more than twice as deep. **3** takes up the twin axes, twice as fast but less deep. The same key lays them aside again.
+- Wedge cut: every third clean cut in a row goes twice as deep. Felling cut: a clean cut brings down a palm that is nearly through. Second wind: you swing 40% faster for six seconds after a palm falls.
+- Three palms hide heartwood. With a keen eye you see them glint when you are near. While you have played as a woodcutter in this battle, your iron mines also strike star iron now and then, up to three lumps.
+- Your **Blacksmith** makes a rare tool from one heartwood and one star iron: the Star axe, the Carrying frame or the Golden spade.
+- **Esc** frees the mouse. **Esc** again, or **Backspace** at any time, takes you back to the castle. An open choice waits for you until you return.
 
-All your woodcutters keep every upgrade until the battle ends. On a touchscreen, slide on the left to walk, slide on the right to look and tap or hold on the right to chop.
+All your woodcutters gain from what you learn until the battle ends. On a touchscreen, slide on the left to walk, slide on the right to look and tap or hold on the right to chop.
 
 ## Photographing a settlement
 

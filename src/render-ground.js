@@ -1,6 +1,8 @@
 import * as THREE from 'three';
-import { texture, vec3, mix, smoothstep } from 'three/tsl';
+import { texture, vec2, vec3, mix, smoothstep } from 'three/tsl';
 import { MAP_W, MAP_H } from './defs.js';
+import { daylight } from './light-field.js';
+import { lightDirection } from './render-water.js';
 import { YARDS } from './stores.js';
 import { tileHash } from './core.js';
 
@@ -52,8 +54,11 @@ export function createFootprint() {
   atlas.generateMipmaps=true; atlas.needsUpdate=true;
   const shade = (color, uv, grain, land) => {
     const mask = texture(atlas,uv);
-    const dirt = mask.g.mul(smoothstep(.15,.83,grain).mul(.56).add(.24)).mul(land);
-    const occlusion = mask.r.mul(.43).add(mask.g.mul(.12));
+    // A sunlit wall throws light on the sand before it: on that side the foot is dark only close to the stones.
+    const ahead = texture(atlas,uv.add(lightDirection.xz.normalize().mul(vec2(.55/MAP_W,.55/MAP_H)))).g;
+    const sunny = mask.g.sub(ahead).max(0).div(mask.g.max(.05)).mul(daylight);
+    const dirt = mask.g.mul(smoothstep(.15,.83,grain).mul(.56).add(.24)).mul(land).mul(sunny.mul(.4).oneMinus());
+    const occlusion = mask.r.mul(.43).add(mask.g.mul(.12)).mul(sunny.mul(.7).oneMinus());
     return mix(color,vec3(.39,.227,.113).mul(grain.mul(.48).add(.73)),dirt).mul(occlusion.oneMinus());
   };
   // Leaving part of the ground out costs the graphics card its early depth test, so it only starts with the first pit.
