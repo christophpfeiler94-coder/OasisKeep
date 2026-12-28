@@ -1,11 +1,12 @@
 # The Great Gate: Babylon's Ishtar Gate met with the Itchan Kala of Khiva. Two huge round towers with belts of glazed tile hold a tall portal screen, the
-# same on both faces; over the arch a gallery looks out. The passage, the portcullis and the wall's ends on either side are left as they are.
+# same on both faces; over the arch a gallery looks out. The passage and the portcullis are left as they are.
 eased = lambda p, e=.09: p; merlon.__defaults__ = merlon.__defaults__[:-1] + (5,); cupola_ = cupola      # seen from afar: plain edges, coarser merlons, arches and small domes
 def voussoirs(mb, M, a, spring, w=.32, d=.14, mat='ark_ashlar', n=6, k=1.3, legs=0.0): archivolt(mb, M, a, spring, [(0, 0, mat), (0, d, mat), (w, d, mat), (w, 0, None)], min(n, 5 if a < 2 else 8), k, legs)
 def cupola(mb, x, y, z, r, ribs=16, seg=4, mat='ark_dome', *a, neck=None, **k): neck and turnp(mb, T(x, y, 0), neck, 0, 360, 14 if r < 2.4 else 24); return cupola_(mb, x, y, z, r, min(ribs, 10) if r < 1.5 else ribs, 2 if r < 3.6 else 3, mat, *a, **k)
 def merlon(mb, N, w=1.3, h=2.3, t=.75, slit_=False, n=5):
     q = [(-w / 2, 0), (w / 2, 0), (w / 2, h * .55), (w * .40, h * .80), (w * .17, h * .96), (-w * .17, h * .96), (-w * .40, h * .80), (-w / 2, h * .55)]; slab(mb, q, t, N @ T(0, t / 2, 0), 'limestone')
 strike(-13.6, 13.6, -6, 6, 13.5, 24); strike(-13, 13, -7, -3.9, 1, 11.2); [strike(*sorted((s * 3.95, s * 12.7)), *sorted((q * 2.05, q * 5)), 2.5, 14) for s in (-1, 1) for q in (-1, 1)]
+[strike(*sorted((s * 10.2, s * 16)), -2.8, 2.8, 0, 13.5) for s in (-1, 1)]     # its ends of wall: the game lays those anew, in the stone of the walls beside it
 top = S_(21.6, 25.5); X, r = 9.3, 4.55
 blue = S_([(8.4, 'inlay', 1.2), (15.6, 'stars', 1.6)], [(4.8, 'lapis', 1.1), (8.4, 'stars', 1.6), (18.7, 'lapis', 1.1), (21.2, 'stars', 1.6)])
 def crown_(x, y, z, r, n):

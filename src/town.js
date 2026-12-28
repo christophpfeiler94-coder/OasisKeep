@@ -48,7 +48,7 @@ export function developmentInfo(state, b, owner = PLAYER) {
   const info = { level: n + 1, cost, seconds: 6 + size * .9 * Math.sqrt(cells), benefit, ok: false };
   if (b.development) info.reason = 'Work in progress';
   else if (b.fire || b.hp < b.maxHp * .75 || b.mend) info.reason = 'Repair damage first.';
-  else if (n === 2 && !b.road && !rlvl(state, owner, 'masonry')) info.reason = 'Connect a paved road or study Masonry I.';
+  else if (n === 2 && !b.road && !rlvl(state, owner, 'masonry')) info.reason = 'Connect a paved road or study Fortification I.';
   else if (isHuman(state, owner) && !canAfford(state, cost)) { info.reason = lacksMarble(state.res, cost) ? NO_MARBLE : 'Not enough resources.'; info.short = true; }
   else if (b.type === 'keep' && roomy(state)) { const plot = secondPlot(state, b); if (plot.blockers) info.reason = plotReason(plot); else info.ok = true; }
   else info.ok = true;

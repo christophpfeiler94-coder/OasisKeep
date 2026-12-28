@@ -119,12 +119,12 @@ def rework(src, *pairs):
     """The script with places changed, each of which must be there."""
     for a, c in pairs: assert src.count(a) >= 1, a; src = src.replace(a, c)
     return src
-exec(compile(open(os.path.join(MASON, NAME + '.py')).read(), NAME + '.py', 'exec'), globals())        # before(src) -> src or build(), and after()
+SCRIPT = dict(gatehouse='gate', greatgate='gate').get(NAME, NAME) + '.py'; exec(compile(open(os.path.join(MASON, SCRIPT)).read(), SCRIPT, 'exec'), globals())        # before(src) -> src or build(), and after()
 if 'build' in globals(): build()
 else:
-    path = os.path.join(CIVIC, NAME + '.py'); src = before(open(path).read()); tree_ = ast.parse(src)
+    path = os.path.join(CIVIC, NAME + (str(TIER) if NAME == 'hovel' else '') + '.py'); src = before(open(path).read()); tree_ = ast.parse(src)
     tree_.body = [n for n in tree_.body if not isinstance(n, (ast.Import, ast.ImportFrom)) and not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Call) and getattr(n.value.func, 'id', '') == 'finish')]
     exec(compile(tree_, path, 'exec'), globals())
 after()
 for n_, mb_ in parts.items(): lay(n_, mb_)
-os.makedirs(MASON + '/out', exist_ok=True); finish(NAME.capitalize() + str(TIER), os.path.join(MASON, 'out', f'{NAME}{TIER}.blend'))
+os.makedirs(MASON + '/out', exist_ok=True); SIZE = '-' + os.environ['SIZE'] if os.environ.get('SIZE') else ''; finish(NAME.capitalize() + str(TIER) + SIZE, os.path.join(MASON, 'out', f'{NAME}{TIER}{SIZE}.blend'))
