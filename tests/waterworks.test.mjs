@@ -6,8 +6,11 @@ import { TERRAIN } from '../src/defs.js';
 import { updateIrrigation } from '../src/irrigation.js';
 import { updateWater } from '../src/water.js';
 import { layWater, course } from '../src/waterworks.js';
-import { along } from '../src/render-waterworks.js';
+import { along, stoneClad } from '../src/render-waterworks.js';
 import * as kit from '../src/aqueduct-kit.js';
+import { cistern, fount } from '../src/cistern-kit.js';
+import { MARBLE, SETS } from '../src/ark-marble.js';
+import { civicNames } from '../src/civic-names.js';
 
 const build = (s, kind, x, y = 55, owner = 0) => { const b = placeBuilding(s, kind, x, y, owner, { free: true, dug: 1 }); assert.ok(b, `${kind} at ${x}, ${y}`); return b; };
 const line = (s, x0, x1, y = 55) => Array.from({ length: x1 - x0 + 1 }, (_, i) => build(s, 'aqueduct', x0 + i, y));
@@ -56,4 +59,25 @@ test('the pots hang in a closed chain and the kit keeps its budget', () => {
   assert.ok(faces(kit.pier(true)) + faces(kit.span(true)) + 2 * faces(kit.stopEnd(true)) < 320);
   for (const key of ['pier', 'richPier', 'span', 'stopEnd', 'gate', 'inlet', 'wellLift', 'tankLift', 'intake', 'tap', 'wheel', 'drum', 'jar'])
     for (const lo of [false, true]) for (const p of kit[key](lo)) assert.ok(kit.STUFF[p.c], `${key} names no material for ${p.c.toString(16)}`);
+});
+
+const laid = { pier: kit.pier, richPier: kit.richPier, span: kit.span, stopEnd: kit.stopEnd, gate: kit.gate, inlet: kit.inlet, wellLift: kit.wellLift, tankLift: kit.tankLift, intake: kit.intake, tap: kit.tap, cistern };
+test('aqueducts and cisterns come in travertine and in marble, every corner on a sheet of that stone', () => {
+  for (const [key, make] of Object.entries(laid)) for (const level of [2, 3]) for (const lo of [false, true]) {
+    const sheets = SETS[level > 2 ? 'ark' : 'honey'].layers, g = stoneClad(make(lo, level), level), t = g.attributes._tile; let stone = 0;
+    assert.equal(t.count, g.attributes.position.count);
+    for (let i = 0; i < t.count; i++) {
+      const m = t.getZ(i), name = `${key} at level ${level}`; assert.ok(Number.isFinite(t.getX(i)) && Number.isFinite(t.getY(i)), name);
+      assert.ok(m >= MARBLE ? m < MARBLE + sheets.length : m >= 0 && m < civicNames.length, `${name}: sheet ${m}`); if (m >= MARBLE) stone++;
+    }
+    assert.ok(stone > t.count * .3, `${key} is of stone`);
+  }
+});
+
+test('the cistern stays inside its crown, leaves room for the water and keeps its budget', () => {
+  const faces = parts => parts.reduce((n, p) => n + (p.g.index || p.g.attributes.position).count / 3, 0);
+  assert.ok(faces(cistern()) + faces(fount()) < 9000); assert.ok(faces(cistern(true)) + faces(fount(true)) < 1500);
+  for (const part of [...cistern(), ...fount()]) assert.ok(kit.STUFF[part.c]);
+  const p = stoneClad(cistern(false, 2), 2).attributes.position;
+  for (let i = 0; i < p.count; i++) assert.ok(Math.max(Math.abs(p.getX(i)), Math.abs(p.getZ(i))) < 1, 'on its plot');
 });

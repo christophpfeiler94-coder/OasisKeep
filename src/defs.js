@@ -300,7 +300,7 @@ export const RESEARCH = {
   medicine:  { label: 'Canon of Medicine', site: 'university', levels: 2, per: 0.3, cost: [{ wood: 30, gold: 140 }, { wood: 60, gold: 260 }], time: [45, 65],
     desc: 'Ibn Sina\'s Canon is taught to your healers: hakims and dervishes heal 30% more per level.' },
   roads:     { label: 'Masonry', site: 'university', since: 7, levels: 2, per: 0.1, march: 0.05, wealth: 5, cost: [{ stone: 80, gold: 130 }, { stone: 160, iron: 10, gold: 260 }], time: [45, 65],
-    desc: 'Your masons rebuild your walls, gates, stairs and bridges in travertine, then in marble. Your roads are laid in fine brick, then in polished marble, between low walls. Per level people and hand wagons go 10% faster on them, soldiers 5%, and homes on a road gain 5 wealth.' },
+    desc: 'Your masons rebuild your walls, gates, stairs, bridges and aqueducts in travertine, then in marble. Your roads are laid in fine brick, then in polished marble, between low walls. Per level people and hand wagons go 10% faster on them, soldiers 5%, and homes on a road gain 5 wealth.' },
 };
 // burning arrows (RESEARCH.firearrows): seconds a man burns and the damage a second; more against timber engines; how often an
 // arrow sets a wooden building alight; how much further off a bowman may stand to light a pitch trench

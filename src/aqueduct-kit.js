@@ -12,26 +12,35 @@ export const STUFF = {
   [BED]: ['limewash', .42, 0], [WOOD]: ['timber', 1, 0], [OLD]: ['timber_dark', 1.5, 0], [CLAY]: ['terracotta', 1.1, 0], [CORD]: ['rope', 1, 0],
   [LAPIS]: ['limewash', 1, 1], [TURQUOISE]: ['limewash', 1, 1],
 };
+// The upper levels are laid in the keep's stone (stoneClad in render-waterworks.js). Some parts belong to brick alone, some to stone: `band`
+// is the carved or inlaid band of that stone, one for travertine and one for marble, that covers a part; `skin` a sheet that fills it.
+const plain = p => Object.assign(p, { only: 1 }), fine = (p, more) => Object.assign(p, { from: 2 }, more);
+export const levelled = make => (lo = false, level = 1) => make(lo).filter(p => (!p.only || level === 1) && (!p.from || level >= p.from) && (!p.upto || level <= p.upto));
+const BELT = ['vine', 'stars'];
 export const WATERLINE = .913;
 export const WHEEL = { x: .77, y: .5, r: .47 };                  // the axle of the water wheel, and the rim that carries its pots
 export const LIFT = { r: .115, y: .915, well: { x: .4, foot: .1 }, tank: { x: .9, foot: .47 } }; // the drum of the pot chain, its place and its lowest pot
 export const INLET = .85, TAP = { lip: .265, x: .355, y: .118 };
 
 // A box whose top is of another size than its foot.
-function taper(c, x, y, z, w, h, d, tw = w, td = d) {
+export function taper(c, x, y, z, w, h, d, tw = w, td = d) {
   const g = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const up = p.getY(i) > 0; p.setXYZ(i, p.getX(i) * (up ? tw : w), p.getY(i) * h, p.getZ(i) * (up ? td : d)); }
   g.computeVertexNormals();
   return { g, c, p: [x, y + h / 2, z] };
 }
 // A moulding: its section [z, y] drawn out from x0 to x1.
-function drawn(c, section, x0, x1) {
+export function drawn(c, section, x0, x1) {
   const s = new THREE.Shape(section.map(([z, y]) => new THREE.Vector2(-z, y)));
   return { c, g: new THREE.ExtrudeGeometry(s, { depth: x1 - x0, bevelEnabled: false, steps: 1 }).rotateY(pi / 2), p: [x0, 0, 0] };
 }
-const star = (x, y, z, r, d, way = 1) => [
-  block(LAPIS, x, y - r, z, 2 * r, 2 * r, d), block(LAPIS, x, y - r, z, 2 * r, 2 * r, d, [0, 0, pi / 4]),
-  block(TURQUOISE, x, y - r * .55, z + way * d * .4, 1.1 * r, 1.1 * r, d, [0, 0, pi / 4])];
+export const medal = (x, y, z, r, d) => fine({ g: new THREE.CylinderGeometry(r, r, d, 20).rotateX(pi / 2), c: COPE, p: [x, y, z] }, { skin: 'medal' });
+export const star = (x, y, z, r, d, way = 1) => [
+  ...[block(LAPIS, x, y - r, z, 2 * r, 2 * r, d), block(LAPIS, x, y - r, z, 2 * r, 2 * r, d, [0, 0, pi / 4]),
+    block(TURQUOISE, x, y - r * .55, z + way * d * .4, 1.1 * r, 1.1 * r, d, [0, 0, pi / 4])].map(plain), medal(x, y, z, r * 1.5, d)];
+// What crowns a post: a pointed stone, in marble a small glazed dome.
+const knob = (x, y, z, r) => [Object.assign(taper(COPE, x, y, z, 2 * r, .022, 2 * r, r, r), { upto: 2 }),
+  { g: new THREE.LatheGeometry([[1, 0], [1.02, .3], [.86, .72], [.5, 1.12], [.16, 1.4], [0, 1.62]].map(([u, v]) => new THREE.Vector2(u * r * .92, v * r * .92)), 12), c: TURQUOISE, p: [x, y, z], from: 3, skin: 'dome' }];
 // Both walls of the channel with their coping, and the bed between them.
 function channel(x0, x1, lo = false, corbel = true) {
   const p = [block(BED, (x0 + x1) / 2, .85, 0, x1 - x0, .012, .24)], w = x1 - x0, m = (x0 + x1) / 2;
@@ -45,31 +54,32 @@ function channel(x0, x1, lo = false, corbel = true) {
 }
 
 // rich: with glazed stars, for ends, corners and every fourth pier.
-export function pier(lo = false, rich = false) {
+function pierParts(lo = false, rich = false) {
   const p = [taper(FOOT, 0, -.02, 0, .43, .07, .43, .42, .42), taper(BRICK, 0, .05, 0, .345, .6, .345, .305, .305),
-    taper(BRICK, 0, .65, 0, .305, .09, .305, .385, .385), block(BAKED, 0, .74, 0, .4, .035, .4), block(BRICK, 0, .775, 0, .385, .076, .385), block(BED, 0, .85, 0, .23, .012, .23)];
+    taper(BRICK, 0, .65, 0, .305, .09, .305, .385, .385), Object.assign(block(BAKED, 0, .74, 0, .4, .035, .4), { band: ['cable', 'cable'] }), block(BRICK, 0, .775, 0, .385, .076, .385), block(BED, 0, .85, 0, .23, .012, .23)];
   if (lo) return p;
   p.push(taper(FOOT, 0, .05, 0, .39, .035, .39, .36, .36), block(COPE, 0, .306, 0, .352, .028, .352));
   for (const x of [-.153, .153]) for (const z of [-.153, .153])
-    p.push(block(BRICK, x, .85, z, .087, .094, .087), taper(COPE, x, .944, z, .106, .022, .106), taper(COPE, x, .966, z, .106, .022, .106, .05, .05));
+    p.push(block(BRICK, x, .85, z, .087, .094, .087), taper(COPE, x, .944, z, .106, .022, .106), ...knob(x, .966, z, .053));
   if (rich) for (let k = 0; k < 4; k++) p.push(...turn(star(0, .535, .158, .046, .014), 0, 0, k * pi / 2));
   return p;
 }
-export const richPier = lo => pier(lo, true);
+export const pier = levelled(pierParts), richPier = levelled(lo => pierParts(lo, true));
 
 // Half the four-centred arch, from its springing (0) to the crown (1): a quarter bend, then almost straight to the point.
 const HALF = .345, RISE = .365, SPRING = .33;
-function arch(t, out = 0) {
+export function arch(t, out = 0) {
   const r = .255, c = HALF - r, d = Math.hypot(c, RISE), turnTo = pi - Math.atan2(RISE, c) - Math.acos(r / d);
   const bend = r * turnTo, tail = Math.sqrt(d * d - r * r), s = t * (bend + tail);
   const a = Math.min(s / r, turnTo), over = Math.max(0, s - bend), swell = .012 * Math.sin(pi * over / tail);
   return [-c - (r + out + swell) * Math.cos(a) + over * Math.sin(a), SPRING + (r + out + swell) * Math.sin(a) + over * Math.cos(a)];
 }
-export function span(lo = false) {
+function spanParts(lo = false) {
   const n = lo ? 5 : 12, left = Array.from({ length: n + 1 }, (_, i) => arch(i / n)), p = [];
   const open = [...left, ...left.slice(0, -1).reverse().map(([x, y]) => [-x, y])];
   p.push(face(BRICK, [[-.36, .78], [-.36, SPRING], ...open, [.36, SPRING], [.36, .78]].map(([x, y]) => [x + .5, y]), 0, .27));
   p.push(...channel(.19, .81, lo));
+  for (const s of [-1, 1]) p.push(fine(block(COPE, .5, .853, s * .183, .62, .08, .014), { band: BELT }));
   if (lo) return p;
   const bricks = 11;
   for (const way of [-1, 1]) for (let i = 0; i < bricks; i++) { // a ring of thin bricks, on edge
@@ -78,27 +88,28 @@ export function span(lo = false) {
   }
   for (const s of [-1, 1]) {
     p.push(block(BAKED, .5, .775, s * .189, .62, .018, .014));
-    for (let i = 0; i < 9; i++) p.push(block(BAKED, .5 + (i - 4) * .067, .872, s * .184, .032, .032, .02, [0, pi / 4, 0])); // a course of bricks laid cornerwise
-    p.push(block(TURQUOISE, .5, .917, s * .186, .62, .011, .006));
-    for (const x of [.215, .785]) p.push(block(LAPIS, x, .665, s * .136, .042, .042, .01, [0, 0, pi / 4]), block(TURQUOISE, x, .674, s * .1385, .024, .024, .01, [0, 0, pi / 4]));
+    for (let i = 0; i < 9; i++) p.push(plain(block(BAKED, .5 + (i - 4) * .067, .872, s * .184, .032, .032, .02, [0, pi / 4, 0]))); // a course of bricks laid cornerwise
+    p.push(plain(block(TURQUOISE, .5, .917, s * .186, .62, .011, .006)));
+    for (const x of [.215, .785]) p.push(plain(block(LAPIS, x, .665, s * .136, .042, .042, .01, [0, 0, pi / 4])), plain(block(TURQUOISE, x, .674, s * .1385, .024, .024, .01, [0, 0, pi / 4])), medal(x, .69, s * .136, .036, .012));
   }
   return p;
 }
 // The wall across a side where nothing joins.
-export function stopEnd(lo = false) {
+function stopEndParts(lo = false) {
   const p = [block(BRICK, .153, .85, 0, .066, .088, .24), block(LIME, .116, .85, 0, .012, .1, .22), block(COPE, .151, .938, 0, .092, .036, .24)];
-  if (!lo) { p.push(block(LAPIS, .186, .866, 0, .008, .062, .19)); for (let i = -1; i < 2; i++) p.push(block(i ? TURQUOISE : COPE, .19, .878, i * .058, .008, .037, .037, [pi / 4, 0, 0])); }
+  p.push(fine(block(COPE, .184, .853, 0, .012, .08, .23), { band: BELT }));
+  if (!lo) { p.push(plain(block(LAPIS, .186, .866, 0, .008, .062, .19))); for (let i = -1; i < 2; i++) p.push(plain(block(i ? TURQUOISE : COPE, .19, .878, i * .058, .008, .037, .037, [pi / 4, 0, 0]))); }
   return p;
 }
 // Brackets under a channel that leaves the wall.
 const bracket = x => [-.1, .1].flatMap(z => [taper(COPE, x, .69, z, .05, .085, .06, .15, .06)]);
-export const gate = (lo = false) => channel(.19, .62, lo);
+export const gate = levelled(lo => channel(.19, .62, lo));
 
 // Over the rim of the cistern (.79 high, .54 to .75 from the pier) and out through a stone spout.
-export function inlet(lo = false) {
+function inletParts(lo = false) {
   const p = [...channel(.19, .765, lo), block(COPE, .8, .815, 0, .13, .04, .25), block(BED, .81, .855, 0, .13, .008, .19)];
   for (const s of [-1, 1]) p.push(taper(COPE, .81, .855, s * .112, .115, .075, .036, .115, .026));
-  if (!lo) p.push(...bracket(.49), taper(COPE, .745, .73, 0, .02, .085, .16, .15, .2), block(LAPIS, .866, .822, 0, .006, .024, .2), block(BAKED, .648, .782, 0, .24, .02, .43));
+  if (!lo) p.push(...bracket(.49), taper(COPE, .745, .73, 0, .02, .085, .16, .15, .2), plain(block(LAPIS, .866, .822, 0, .006, .024, .2)), block(BAKED, .648, .782, 0, .24, .02, .43));
   return p;
 }
 
@@ -109,7 +120,7 @@ function gear(x, foot, lo) {
   for (const s of [-1, 1]) if (!lo) p.push(block(CORD, x, foot, s * r, .012, y - foot, .009), block(CORD, x - .022, foot, s * r, .007, y - foot, .007), block(CORD, x + .022, foot, s * r, .007, y - foot, .007));
   return p;
 }
-export function wellLift(lo = false) {
+function wellLiftParts(lo = false) {
   const { x, foot } = LIFT.well, p = [...channel(.19, .318, lo), ...gear(x, foot, lo)];
   // the sump beside the well, and the culvert that fills it
   for (const s of [-1, 1]) p.push(block(COPE, .4, 0, s * .205, .36, .13, .062), block(FOOT, x + (s > 0 ? .145 : -.145), 0, 0, .06, .118, .36));
@@ -118,7 +129,7 @@ export function wellLift(lo = false) {
   if (!lo) p.push(block(OLD, .478, .45, 0, .026, .026, .12), block(BAKED, .63, .095, 0, .16, .012, .11));
   return p;
 }
-export function tankLift(lo = false) {
+function tankLiftParts(lo = false) {
   const { x, foot } = LIFT.tank, p = [...channel(.19, .79, lo), ...gear(x, foot, lo)];
   for (const s of [-1, 1]) p.push(post(.982, s * .06, .44, .945));
   p.push(block(OLD, .982, .885, 0, .04, .034, .22));
@@ -126,7 +137,7 @@ export function tankLift(lo = false) {
   return p;
 }
 // The water wheel stands in the stream between a pier at the bank and one in the water. Its pots empty into the end of the channel.
-export function intake(lo = false) {
+function intakeParts(lo = false) {
   const { x, y } = WHEEL, p = [...channel(.19, .655, lo)];
   p.push(taper(FOOT, .52, -.1, 0, .2, .16, .4, .18, .36), taper(BRICK, .52, .06, 0, .165, .72, .33, .15, .29));       // carries the end of the channel and the axle
   p.push(taper(FOOT, .985, -.16, 0, .2, .2, .42, .17, .34), taper(BRICK, .985, .04, 0, .13, y - .1, .28, .11, .14), taper(COPE, .985, y - .06, 0, .15, .035, .2), taper(COPE, .985, y - .025, 0, .15, .06, .2, .09, .1));
@@ -134,13 +145,15 @@ export function intake(lo = false) {
   return p;
 }
 // The end of a line in the open: a spout, and under it a basin where the neighbourhood fills its jars.
-export function tap(lo = false) {
-  const p = [...stopEnd(lo).filter(q => q.c !== LAPIS && q.p[0] < .186), block(COPE, .222, .835, 0, .11, .026, .1), block(FOOT, TAP.x, 0, 0, .3, .03, .4)];
+function tapParts(lo = false) {
+  const p = [...stopEndParts(lo).filter(q => q.c !== LAPIS && q.p[0] < .186), block(COPE, .222, .835, 0, .11, .026, .1), block(FOOT, TAP.x, 0, 0, .3, .03, .4)];
   for (const s of [-1, 1]) p.push(block(COPE, .225, .861, s * .04, .1, .032, .018), taper(COPE, TAP.x, .03, s * .148, .27, .115, .044, .25, .036));
   p.push(taper(COPE, TAP.x + .112, .03, 0, .04, .115, .26, .034, .27), block(BED, TAP.x, .03, 0, .22, .02, .27), block(COPE, TAP.x - .115, .03, 0, .03, .2, .27));
-  if (!lo) p.push(taper(COPE, .2, .775, 0, .02, .06, .06, .09, .08), block(LAPIS, TAP.x - .1, .15, 0, .008, .06, .2), block(TURQUOISE, TAP.x - .096, .162, 0, .008, .036, .036, [pi / 4, 0, 0]));
+  if (!lo) p.push(taper(COPE, .2, .775, 0, .02, .06, .06, .09, .08), plain(block(LAPIS, TAP.x - .1, .15, 0, .008, .06, .2)), plain(block(TURQUOISE, TAP.x - .096, .162, 0, .008, .036, .036, [pi / 4, 0, 0])), fine(block(COPE, TAP.x - .1, .15, 0, .01, .06, .22), { band: BELT }));
   return p;
 }
+export const span = levelled(spanParts), stopEnd = levelled(stopEndParts), inlet = levelled(inletParts), wellLift = levelled(wellLiftParts),
+  tankLift = levelled(tankLiftParts), intake = levelled(intakeParts), tap = levelled(tapParts);
 
 // ---------- what turns, about the x axis ----------
 export function wheel(lo = false) {

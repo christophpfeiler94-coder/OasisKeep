@@ -2,16 +2,16 @@ import { isHome } from './homes.js';
 import { dynasticPier } from './regalia.js';
 import { houseId } from './civilizations.js';
 import { createRoads } from './render-road.js';
-import { float, positionWorld } from 'three/tsl';
-import { fountainGeometry } from './render-fountain.js';
 import { civicPreview, civicDetail } from './civic-materials.js';
 import { basinSheet, basinWater, fallingWater, channelSheet, spoutFall, splashSheet, splashWater, FLOORS } from './render-basin.js';
 import { createHomePools } from './home-pools.js';
 import { construction } from './street-life.js';
 import { RAMPART } from './siege.js';
-import { masonryMaterial, waterworksMaterial } from './building-detail.js';
+import { masonryMaterial, waterworksMaterial, waterworksStone } from './building-detail.js';
 import { scanPreview, scanDetail } from './scan-library.js';
-import { createLifts, clad } from './render-waterworks.js';
+import { createLifts, clad, stoneClad } from './render-waterworks.js';
+import { SETS } from './ark-marble.js';
+import { cistern, fount, TANK, FOUNT } from './cistern-kit.js';
 import { layWater, course, SIDES } from './waterworks.js';
 import { pier, richPier, span, stopEnd, gate, inlet, wellLift, tankLift, intake, tap, WATERLINE, WHEEL, LIFT, INLET, TAP } from './aqueduct-kit.js';
 import { shelterBake } from './occlusion.js';
@@ -22,13 +22,13 @@ import { DEPOTS, tankCapacity } from './water.js';
 import { stageOf } from './town.js';
 import { tileHash, rlvl } from './core.js';
 import { STONEWORK, crownModel, keepModel } from './dimensions.js';
-import { reservoir, frontage, gardenPot, shadeCanopy, finial } from './architecture.js';
+import { frontage, gardenPot, shadeCanopy, finial } from './architecture.js';
 
 const TURN = Math.PI / 2;
 const DIRECTIONS = [[1,0,0], [0,-1,TURN], [-1,0,2*TURN], [0,1,-TURN]];
 const at = (s, x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? s.buildings.get(s.map.occ[y * MAP_W + x]) : null;
-const works = { pier, richPier, span, stopEnd, gate, inlet, wellLift, tankLift, intake, tap }; // of the aqueducts
-const make = { ...works, reservoir, frontage, gardenPot, shadeCanopy,
+const works = { pier, richPier, span, stopEnd, gate, inlet, wellLift, tankLift, intake, tap, cistern, fount }; // of the aqueducts and cisterns
+const make = { ...works, frontage, gardenPot, shadeCanopy,
   plantedPot:lo=>gardenPot(lo,false),
   samanid:lo=>dynasticPier('samanid',lo),seljuk:lo=>dynasticPier('seljuk',lo),
   balustrade: lo => frontage(lo,true), pavilion: lo => shadeCanopy(lo,true), turret: lo => finial(lo,true) };
@@ -36,14 +36,21 @@ export function createCivicView(scene, ChunkInst, clock) {
   const pools = new Map(), roads = createRoads(scene, ChunkInst, pools), surfaces = masonryMaterial();
   let greenery;
   const homePools = createHomePools(scene, ChunkInst, clock, pools);
-  // The jets reach further the lower the water stands: x = v·t, as in render-fountain.js.
-  const foot = float(.862).sub(positionWorld.y).max(.01).div(.23).sqrt().mul(.23).add(.158);
   const channel = basinWater(clock,{floor:FLOORS.lime,depth:.06,shore:false,flow:true}), fall = fallingWater(clock);
-  const sheets = { still:() => channelSheet([0,0]), spout:spoutFall, splash:splashSheet, jet:fountainGeometry, basin:() => basinSheet({w:1.49,d:1.49}) };
+  const sheets = { still:() => channelSheet([0,0]), spout:spoutFall, splash:splashSheet, basin:() => basinSheet({w:TANK.w,d:TANK.w}) };
   SIDES.forEach((way,i) => { sheets['run'+i] = () => channelSheet(way); });
-  const waters = { still:channel, run0:channel, run1:channel, run2:channel, run3:channel, spout:fall, splash:splashWater(clock), basin:basinWater(clock,{floor:FLOORS.glazed,depth:.2,jets:{r:foot,n:4}}), jet:fall };
+  const waters = { still:channel, run0:channel, run1:channel, run2:channel, run3:channel, spout:fall, splash:splashWater(clock), basin:basinWater(clock,{floor:FLOORS.lime,depth:.1}) };
   let bricks, lifts;
   const masonry = () => { if (!bricks) { scanPreview(); scanDetail(); bricks = waterworksMaterial(); lifts = createLifts(scene,clock,bricks); } return bricks; };
+  // Aqueducts and cisterns also come in the stone of the keep's upper levels, a rival's with red for blue: 'pier@2', 'pier@3!'.
+  const stones = {}, stone = tag => stones[tag] ||= waterworksStone(+tag[0], tag[1] === '!');
+  const levelSet = level => SETS[level > 2 ? 'ark' : 'honey'];
+  // The level a lord's waterworks show: that of his study, as soon as the sheets for it are here.
+  function standing(level) {
+    for (; level > 1; level--) { const set = levelSet(level); if (set.resolution() > 1) { set.detail(); return level; } civicPreview(); civicDetail(); set.preview(); }
+    return 1;
+  }
+  const dressed = (key,level,owner) => level > 1 ? `${key}@${level}${owner ? '!' : ''}` : key;
   function surface(parts) {
     const geo = merge(parts), a = geo.attributes;
     const mask = shelterBake(a.position.array, a.normal.array, Uint32Array.from({ length:a.position.count }, (_,i)=>i));
@@ -54,9 +61,10 @@ export function createCivicView(scene, ChunkInst, clock) {
     if (pools.has(key)) return pools.get(key);
     const wet = !!waters[key];
     if (wet) { civicPreview(); civicDetail(); }   // the floors under it
-    const own = Object.hasOwn(works,key), shape = lo => own ? clad(make[key](lo)) : surface(make[key](lo));
+    const [name,tag] = key.split('@'), level = tag ? +tag[0] : 1;
+    const own = Object.hasOwn(works,name), shape = lo => tag ? stoneClad(make[name](lo,level),level) : own ? clad(make[name](lo)) : surface(make[name](lo));
     const geo = wet ? sheets[key]() : shape(false);
-    const set = new ChunkInst(scene, geo, wet ? waters[key] : own ? masonry() : surfaces, 32, {
+    const set = new ChunkInst(scene, geo, wet ? waters[key] : tag ? stone(tag) : own ? masonry() : surfaces, 32, {
       cast: !wet, receive: true,
     });
     if (!wet) set.setLod(shape(true));
@@ -114,16 +122,16 @@ export function createCivicView(scene, ChunkInst, clock) {
     put('spout',x+u*dx,y,z+u*dz,yaw,run,y-floor,wide);
     if (foam) put('splash',x+(u+run)*dx,floor+.004,z+(u+run)*dz,yaw,foam,1,foam);
   }
-  const tankLevel = b => .49+.237*Math.min(1,(b.stored||0)/tankCapacity(b));
+  const tankLevel = b => TANK.low+(TANK.full-TANK.low)*Math.min(1,(b.stored||0)/tankCapacity(b));
   function aqueduct(s,plan) {
-    const { b, links, flowing } = plan, x = b.x+.5, z = b.y+.5, joined = links.filter(l => l.kind !== 'tap');
+    const { b, links, flowing } = plan, level = waterLevel(s,b.owner), own = key => dressed(key,level,b.owner), x = b.x+.5, z = b.y+.5, joined = links.filter(l => l.kind !== 'tap');
     const straight = joined.length === 2 && (joined[0].side+joined[1].side)%2 === 0;
-    put(straight && (b.x+b.y)%4 ? 'pier' : 'richPier',x,0,z);
+    put(own(straight && (b.x+b.y)%4 ? 'pier' : 'richPier'),x,0,z);
     if (flowing) { const way = course(plan); put(way<0 ? 'still' : 'run'+way,x,WATERLINE,z,0,.222,1,.222); }
     DIRECTIONS.forEach(([dx,dz,yaw],side) => {
       const l = links.find(l => l.side === side);
-      if (!l) return put('stopEnd',x,0,z,yaw);
-      const way = !l.flow ? -1 : l.flow > 0 ? side : (side+2)%4, place = (key,u=0) => put(key,x+u*dx,0,z+u*dz,yaw);
+      if (!l) return put(own('stopEnd'),x,0,z,yaw);
+      const way = !l.flow ? -1 : l.flow > 0 ? side : (side+2)%4, place = (key,u=0) => put(own(key),x+u*dx,0,z+u*dz,yaw);
       if (l.kind === 'span') {
         if (dx+dz < 0) return;
         place('span');
@@ -205,6 +213,7 @@ export function createCivicView(scene, ChunkInst, clock) {
   }
   // How finely each lord's roads are drawn. A finished study shows at the next frame, as soon as its first sheets have arrived.
   const fine = (s,owner) => { const n = rlvl(s,owner,'roads'); return n ? roads.standing(n) : 0; };
+  const waterLevel = (s,owner) => standing(1 + Math.min(2,rlvl(s,owner,'roads')));
   let previous, nav = -1, laid = 0, ditches;
   function rebuild(s) {
     greenery?.begin();
@@ -218,14 +227,14 @@ export function createCivicView(scene, ChunkInst, clock) {
       else if (GATES[b.type]) passage(s,b);
       else if (b.type === 'aqueduct') aqueduct(s,plan.get(b.id));
       else if (b.type === 'reservoir') {
-        const x = b.x + 1, z = b.y + 1;
-        put('reservoir',x,0,z);
+        const x = b.x + 1, z = b.y + 1, stage = stageOf(b), level = standing(stage), side = ((b.rot||0)+3)%4, [dx,dz] = DIRECTIONS[side], yaw = (b.rot||0)*TURN;
+        put(dressed('cistern',level,b.owner),x,0,z,yaw);
+        if (stage < 2) put('fount',x,0,z,yaw);                                                   // the crowns have one of their own
         if (b.stored > 0 || fed.has(b.id)) {
-          const y=tankLevel(b), h=.862-y;
-          const horizontal=Math.sqrt(h/.23);
-          put('basin',x,y,z);
-          for(const [dx,dz,yaw] of DIRECTIONS)
-            put('jet',x+dx*.158,y,z+dz*.158,yaw,horizontal,h,1);
+          put('basin',x,tankLevel(b),z);
+          const f = FOUNT[stage < 2 ? 1 : 2];
+          put('still',x+f.z*dx,f.y,z+f.z*dz,0,dx ? f.d : f.w,1,dx ? f.w : f.d);
+          pour(x,z,side,f.lip,f.up,f.y,.02,.03,.05);
         }
       }
       const progress=construction(b,s.time);
@@ -241,14 +250,14 @@ export function createCivicView(scene, ChunkInst, clock) {
   }
   function frame(s, records, eye, range) {
     let dirty = previous !== s || nav !== s.navVersion || ditches !== s.irrVersion, finish = 0;
-    for (const owner in s.research) finish = finish * 3 + fine(s,owner);
+    for (const owner in s.research) finish = finish * 9 + fine(s,owner) * 3 + waterLevel(s,owner) - 1;
     if (finish !== laid) { laid = finish; dirty = true; }
     for (const rec of records.values()) {
       const b = rec.b;
       if (b.w === 1 && b.type !== 'aqueduct') continue;
       const signature = (construction(b,s.time)>=1 ? 32768 : 0) + (b.type === 'aqueduct' && b.pressure > 0 ? 1 : 0) + (b.wealth >= 56 ? 2 : 0)
         + 4*stageOf(b)
-        + (b.type === 'reservoir' ? Math.ceil((b.stored||0)*2) * 128 : 0);
+        + (b.type === 'reservoir' ? Math.ceil((b.stored||0)*2) * 128 + standing(stageOf(b)) * 1048576 : 0);
       if (rec.civic !== signature) { rec.civic = signature; dirty = true; }
     }
     if (homePools.arrived()) dirty = true;

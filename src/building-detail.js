@@ -209,6 +209,13 @@ export function waterworksMaterial(){
   mat.envNode=glossySky();
   return mat;
 }
+// The same in the stone of the keep's upper levels. Nothing is baked for them: the shade is the shelter's.
+export function waterworksStone(level,rival){
+  const set=SETS[level>2?'ark':'honey'],mat=new THREE.MeshStandardNodeMaterial({shadowSide:THREE.DoubleSide});
+  const bare=new THREE.DataTexture(new Uint8Array([225,225,225,0]),1,1);bare.colorSpace=THREE.SRGBColorSpace;bare.needsUpdate=true;
+  mat.map=bare;set.dress(mat,outside);mat.colorNode=set.colour(bare,outside,rival);
+  return mat;
+}
 // The dynasty landmarks in scanned brick, wood and metal (src/scan-buildings.js).
 export function landmarkMaterial(plan){
   const mat=new THREE.MeshStandardNodeMaterial({shadowSide:THREE.DoubleSide}),s=landmarkSurface(plan,{outside,open:shelter}),cap=roofSnow(s.height,shelter);

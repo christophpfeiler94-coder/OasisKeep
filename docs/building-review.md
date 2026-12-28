@@ -752,20 +752,20 @@ Triangles close / mid / far: 5,472 / 930 / 930 → 5,472 / 1,800 / 600. Textures
 
 Keep: Four badgirs round a square of blue are recognised from any height; Water level follows the store and jets change their arc; Entire model is 5,472 triangles with a lighter far version and no download; Eight-point star on the tank floor is a good local motif.
 
-- **P1 · geometry · effort L · gain 4.** It looks unfinished next to generated or hand-dressed neighbours: every element is an unbevelled box, the seven arches are flat boards with a second box in front, and the merlons on the towers are loose cubes.  
+- **Done · P1 · geometry · effort L · gain 4.** It looks unfinished next to generated or hand-dressed neighbours: every element is an unbevelled box, the seven arches are flat boards with a second box in front, and the merlons on the towers are loose cubes.  
   *Fix:* Rebuild with real recessed four-centred arches 0.04 deep, bevels of 0.01, brick courses on the towers, and vents as open slots with a dark core. Target 9,000 close and 2,000 far.
-- **P1 · authenticity · effort L · gain 4.** It mixes two buildings. Wind-catchers cool a covered chamber, but here they stand on the solid corners of an open pool and serve nothing. An open pool alone is authentic: Bukhara's hauz, such as Lyab-i Hauz.  
+- **Done · P1 · authenticity · effort L · gain 4.** It mixes two buildings. Wind-catchers cool a covered chamber, but here they stand on the solid corners of an open pool and serve nothing. An open pool alone is authentic: Bukhara's hauz, such as Lyab-i Hauz.  
   *Fix:* Choose one. Cheap: a hauz, with the four towers removed and the rim turned into three stone steps 0.08 high, so the water level stays visible. Large: a domed ab-anbar with wind-catchers, after the six-badgir one in Yazd.
-- **P2 · materials · effort S · gain 5.** Pits and cracks of limestone run across glazed bands, tank floor and star. The tile looks like dirty paint and has no joints.  
+- **Done · P2 · materials · effort S · gain 5.** Pits and cracks of limestone run across glazed bands, tank floor and star. The tile looks like dirty paint and has no joints.  
   *Fix:* Same shader edit as for the aqueduct: no limestone layer where the colour is glazed, use the faience finish with joints. Draw band and star with the shared inlay sheet.  
   *Code:* src/building-detail.js
-- **P2 · consistency · effort S · gain 4.** White-cream, brick orange, navy, turquoise and gold all meet in hard-edged stripes, with no dust or transition. In the street view it is the only object that looks clean and vector-drawn.  
+- **Done · P2 · consistency · effort S · gain 4.** White-cream, brick orange, navy, turquoise and gold all meet in hard-edged stripes, with no dust or transition. In the street view it is the only object that looks clean and vector-drawn.  
   *Fix:* Limit to two stone tones within 10% value, one tile colour in the bands, gold only on the spout. Add foot dust and drip stains below the rim through the shelter mask.
-- **P2 · readability · effort S · gain 3.** The nearest tower stands in front of the tank at the default camera angle and hides the fountain and part of the water level.  
+- **Done · P2 · readability · effort S · gain 3.** The nearest tower stands in front of the tank at the default camera angle and hides the fountain and part of the water level.  
   *Fix:* Lower the towers on the front side to 0.5 tile above the rim or use two tall towers at the back only (1.6 tiles) and two low piers in front.
-- **P2 · authenticity · effort M · gain 3.** Nobody can reach the water: the rim is about 0.79 tile high, nearly twice a person, and there is no stair, tap or trough on any side.  
+- **Done · P2 · authenticity · effort M · gain 3.** Nobody can reach the water: the rim is about 0.79 tile high, nearly twice a person, and there is no stair, tap or trough on any side.  
   *Fix:* Add a tap niche 0.3 wide with a stone trough on the front, and a stair 0.3 wide up to the rim along one side (12 steps of 0.065).
-- **P2 · geometry · effort S · gain 2.** At each inner corner a stub of the tower base sticks out below the rim into the basin, with a gap beside it.  
+- **Done · P2 · geometry · effort S · gain 2.** At each inner corner a stub of the tower base sticks out below the rim into the basin, with a gap beside it.  
   *Fix:* Lengthen the side walls to 1.55 and set the tower base back by 0.03, or add a clean diagonal corner piece 0.12 wide.
 - **P2 · performance · effort S · gain 2.** The jump from 5,472 to about 930 triangles removes the whole blind arcade on the walls.  
   *Fix:* Add a mid with the arches as flat dark quads: 1,800.  

@@ -120,6 +120,7 @@ s.map.trees.fill(0);delete s.map.rise;delete s.map.dune;
       else{
         const b=put(model);
         if(level>1)b.stage=level;
+        if(model==='reservoir')b.stored=80;
         if(w!==d.w){b.w=b.h=w;}
         if(type==='arkkeep')b.ark=true;
         if(d.fields)for(const f of farmFields(b))f.g=.95;

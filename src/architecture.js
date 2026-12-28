@@ -30,67 +30,6 @@ const stone = i => tints[(i * 13 + 19) % tints.length];
 
 // Stands in for a road tile while it is being placed. The laid road is render-road.js.
 export const paving = () => [block(0xa58a6b, 0, .002, 0, 1, .012, 1)];
-function catcher(lo) {
-  const p = [block(0xc89160, 0, .042, 0, .255, 1.11, .255),
-    block(limestone, 0, .6, 0, .298, .055, .298), block(lapis, 0, .655, 0, .275, .08, .275),
-    block(0x573822, 0, 1.135, 0, .211, .294, .211), block(plaster, 0, 1.424, 0, .27, .066, .27),
-    block(tile, 0, 1.49, 0, .29, .037, .29), block(limestone, 0, 1.53, 0, .314, .046, .314)];
-  for (const x of [-.108, .108]) for (const z of [-.108, .108]) {
-    p.push(block(limestone, x, 1.106, z, .052, .33, .052));
-    if (!lo) p.push(block(plaster, x, .123, z, .052, .443, .052),
-      block(limestone, x, 1.57, z, .052, .056, .052));
-  }
-  if (!lo) {
-    p.push(block(limestone, 0, 1.057, 0, .29, .078, .29), block(lapis, 0, 1.026, 0, .275, .031, .275));
-    for (const a of [0, pi/2, pi, -pi/2]) {
-      const faceParts = [];
-      for (let i = -1; i <= 1; i++) {
-        faceParts.push(block(plaster, i*.052, 1.125, .117, .022, .318, .033),
-          diamond(i ? tile : gold, i*.077, .698, .143, .044, .012));
-      }
-      faceParts.push(block(0x6d432c, 0, .165, .132, .126, .37, .013), block(0xa4643d, 0, .175, .141, .088, .342, .005));
-      p.push(...turn(faceParts, 0, 0, a));
-    }
-  }
-  return p;
-}
-export function reservoir(lo = false) {
-  const p = [block(shade, 0, -.01, 0, 1.985, .114, 1.985), block(limestone, 0, .104, 0, 1.94, .08, 1.94),
-    block(0xab6840, 0, .184, 0, 1.819, .268, 1.819), block(0x275161, 0, .452, 0, 1.815, .026, 1.815)];
-  for (const x of [-.833,.833]) for (const z of [-.833,.833]) p.push(...turn(catcher(lo), x, z));
-  for (const a of [0, pi/2, pi, -pi/2]) {
-    const side = [block(plaster, 0, .17, .84, 1.478, .49, .186),
-      block(limestone, 0, .61, .84, 1.475, .045, .232), block(lapis, 0, .655, .84, 1.45, .082, .214),
-      block(limestone, 0, .737, .84, 1.475, .052, .231), block(blue, 0, .479, .755, 1.5, .259, .022)];
-    if (!lo) {
-      for (let i = -3; i <= 3; i++) {
-        const x = i * .193;
-        side.push(face(0x71412c, [[x-.075,.216],[x-.075,.488],[x-.045,.545],[x,.58],[x+.045,.545],[x+.075,.488],[x+.075,.216]], .941, .022),
-          block(0xad7047, x, .23, .957, .124, .252, .012), diamond(tile, x, .493, .959, .062, .016));
-        for (const u of [-.047,.047]) side.push(diamond(u < 0 ? tile : white, x+u, .697, .951, .047, .013));
-      }
-      side.push(block(white, 0, .587, .94, 1.43, .021, .034),block(0x2da4a5,0,.785,.84,1.43,.006,.034));
-    }
-    p.push(...turn(side, 0, 0, a));
-  }
-  // The float and stepped central gauge stay visible as the water draws down.
-  p.push(round(limestone, 0, .462, 0, .215, .065), round(blue, 0, .528, 0, .08, .245),
-    round(white, 0, .77, 0, .073, .064, 8, .164), round(tile, 0, .834, 0, .17, .021),
-    round(gold, 0, .855, 0, .054, .052, 8, .022));
-  if (!lo) {
-    for (let n = 0; n < 4; n++) {
-      p.push(round(white, 0, .539 + n * .062, 0, .083, .013));
-      p.push(...turn([block(gold,.116,.844,0,.097,.012,.044),
-        block(gold,.116,.854,.021,.097,.019,.008),block(gold,.116,.854,-.021,.097,.019,.008)],0,0,n*pi/2));
-    }
-    for (let i = 0; i < 8; i++) {
-      const a = i * pi / 4;
-      p.push(block(blue, .45 * Math.cos(a), .478, .45 * Math.sin(a), .31, .004, .31, [0, -a + pi / 4, 0]));
-    }
-  }
-  return p;
-}
-
 // Development fittings sit along the outer edges of a plot. Avoid covering
 // the authored models, their doorways, working parts or garrison decks.
 export function frontage(lo = false, fort = false) {

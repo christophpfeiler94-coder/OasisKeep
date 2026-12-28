@@ -4,14 +4,58 @@ import * as THREE from 'three';
 import { merge } from './render-models.js';
 import { shelterBake } from './occlusion.js';
 import { scanId } from './scan-library.js';
-import { wheel, drum, jar, STUFF, WHEEL, LIFT } from './aqueduct-kit.js';
+import { SETS, MARBLE } from './ark-marble.js';
+import { civicNames } from './civic-names.js';
+import { wheel, drum, jar, STUFF, WHEEL, LIFT, BRICK, LIME, BED, WOOD, OLD, CLAY, CORD, LAPIS, TURQUOISE } from './aqueduct-kit.js';
 
 // The parts as one shape, with the scan of every part and the shade it stands in.
 export function clad(parts) {
   const kinds = parts.map(p => STUFF[p.c]), counts = parts.map(p => (p.g.index || p.g.attributes.position).count), geo = merge(parts), a = geo.attributes, n = a.position.count;
   const scan = new Float32Array(4 * n), mask = shelterBake(a.position.array, a.normal.array, Uint32Array.from({ length: n }, (_, i) => i));
-  let at = 0; counts.forEach((count, k) => { const [name, tone, glazed] = kinds[k]; for (const end = at + count; at < end; at++) scan.set([scanId[name], tone, 0, glazed], 4 * at); });
+  let at = 0; counts.forEach((count, k) => { const [name, tone, glazed] = kinds[k]; for (const end = at + count; at < end; at++) scan.set([scanId[name], tone * (parts[k].tone || 1), 0, glazed], 4 * at); });
   geo.setAttribute('_scan', new THREE.BufferAttribute(scan, 4)); geo.setAttribute('_shelter', new THREE.BufferAttribute(Float32Array.from(mask, x => x / 255), 1));
+  return geo;
+}
+
+// The same parts in the stone of the keep's second level (2, travertine) or third (3, marble): _tile holds the place on the sheets of
+// ark-marble.js, or of civic-materials.js for what is not stone. One tile is 10 of the masons' units (tools/ark/ark.py).
+const ROWS = { inlay: [162, 290], cope: [302, 414], vine: [426, 626], stars: [638, 798], cable: [810, 874] };
+const SLABS = [[.122, .470, .008, .184], [.486, .826, .008, .184], [.168, .448, .672, .854], [.462, .734, .672, .854]]; // clear of the joints
+const OTHER = { [LIME]: ['lime_coat', 1.6], [BED]: ['lime_coat', 1.6], [WOOD]: ['new_timber', 2], [OLD]: ['oldwood', 2], [CLAY]: ['terracotta', 3], [CORD]: ['burlap', 6] };
+const BOND = 10 * Math.SQRT2, ASHLAR = 10 / 11;
+export function stoneClad(parts, level) {
+  const sheets = SETS[level > 2 ? 'ark' : 'honey'].layers, layer = name => MARBLE + sheets.indexOf(name), counts = parts.map(p => (p.g.index || p.g.attributes.position).count);
+  const geo = merge(parts), P = geo.attributes.position.array, n = P.length / 3, tile = new Float32Array(4 * n), mask = shelterBake(P, geo.attributes.normal.array, Uint32Array.from({ length: n }, (_, i) => i));
+  let from = 0;
+  parts.forEach((p, k) => {
+    const to = from + counts[k], lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    for (let i = from; i < to; i++) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], P[3 * i + a]); hi[a] = Math.max(hi[a], P[3 * i + a]); }
+    const size = hi.map((v, a) => v - lo[a]), [big, mid, small] = [...size].sort((a, b) => b - a), long = size.indexOf(big), other = OTHER[p.c], glazed = p.c === LAPIS || p.c === TURQUOISE;
+    const band = p.band?.[level - 2] || (!other && !glazed && p.c !== BRICK && big > .36 && mid < .2 && 'cope'), slab = SLABS[k % SLABS.length];
+    for (let i = from; i < to; i += 3) {
+      const v = a => [0, 1, 2].map(j => P[3 * i + 3 * j + a]), e = [0, 1, 2].map(a => v(a)[1] - v(a)[0]), f = [0, 1, 2].map(a => v(a)[2] - v(a)[0]);
+      const N = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]].map(Math.abs), out = N.indexOf(Math.max(...N));
+      const [A, B] = out === 0 ? [2, 1] : out === 1 ? [0, 2] : [0, 1];                                   // along and up the face
+      for (let j = i; j < i + 3; j++) {
+        const at = a => P[3 * j + a], put = (u, w, m, rough = .4) => tile.set([u, w, m, rough], 4 * j);
+        if (p.skin === 'medal') put(.5 + (at(A) - (lo[A] + hi[A]) / 2) / size[A] * (out === 2 ? .92 : .1), .5 - (at(B) - (lo[B] + hi[B]) / 2) / size[B] * (out === 2 ? .92 : .1), layer('medal'), .25);
+        else if (p.skin === 'dome') {
+          const cx = (lo[0] + hi[0]) / 2, cz = (lo[2] + hi[2]) / 2, mean = Math.atan2(v(2).reduce((a, b) => a + b) / 3 - cz, v(0).reduce((a, b) => a + b) / 3 - cx); let a = Math.atan2(at(2) - cz, at(0) - cx);
+          if (Math.hypot(at(2) - cz, at(0) - cx) < 1e-4) a = mean; a = mean + Math.atan2(Math.sin(a - mean), Math.cos(a - mean));
+          put(a * 2 / Math.PI, .99 - .97 * (at(1) - lo[1]) / size[1], layer('dome'), .2);
+        } else if (other) put(at(A) * other[1], -at(B) * other[1], civicNames.indexOf(other[0]), .85);
+        else if (glazed) put(.5 + (at(A) - lo[A]) * .2, .2 + (at(B) - lo[B]) * .2, layer('dome'), .2);
+        else if (band && out !== long) {
+          const [top, foot] = ROWS[band], q = A === long ? B : A, high = p.band ? size[q] : Math.max(size[q], .062), turn = Math.max(1, Math.round(4 * (foot - top) / 1024 / high)) / 4;
+          put(at(long) * turn, (foot - 2 - (foot - top - 4) * (at(q) - lo[q]) / Math.max(size[q], 1e-6)) / 1024, layer('trims'), .35);
+        } else if (p.c === BRICK && mid > .1) put(at(A) * BOND, -at(B) * BOND, layer('bond'), .35);
+        else if (mid > .19 && small > .05) put(at(A) * ASHLAR + k * .137, -at(B) * ASHLAR + k * .291, layer('ashlar'), .35);
+        else { const fit = Math.min(ASHLAR, (slab[1] - slab[0]) / size[A], (slab[3] - slab[2]) / size[B]); put(slab[0] + (at(A) - lo[A]) * fit, slab[3] - (at(B) - lo[B]) * fit, layer('ashlar'), .35); }
+      }
+    }
+    from = to;
+  });
+  geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(2 * n), 2)); geo.setAttribute('_tile', new THREE.BufferAttribute(tile, 4)); geo.setAttribute('_shelter', new THREE.BufferAttribute(Float32Array.from(mask, x => x / 255), 1));
   return geo;
 }
 
