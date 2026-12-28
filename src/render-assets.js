@@ -37,7 +37,7 @@ import { setMarbleTranscoder, SETS, shared } from './ark-marble.js';
 import { basinParts } from './render-basin.js';
 import { setScanTranscoder, scanPreview, scanDetail } from './scan-library.js';
 import { loadGuide, landmarkScans, civicScans } from './scan-buildings.js';
-import { loadArms, loadStores, loadMarble } from './arms.js';
+import { loadArms, loadStores, loadMarble, loadPanniers } from './arms.js';
 import { buildingColor, masonryOf, dressBuilding, masonryMaterial, landmarkMaterial } from './building-detail.js';
 import { windForce } from './light-field.js';
 import { CLOTH, swayRegions } from './cloth-regions.js';
@@ -557,7 +557,7 @@ async function prepare(type, gltf) {
   else { sx = spec.length / size.x; sy = sx * spec.ym; sz = sx * spec.zm; }
   const fort = !!geo.attributes._stone; // masonry: brings its own normals and shade
   geo.scale(sx, sy, sz); geo.computeBoundingBox(); if (!fort && !spec.normals) geo.computeVertexNormals(); // normals: true keeps the rounded ones of the model (SMOOTH in tools/bake-building.py)
-  const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); if (['armoury', 'tannery', 'barracks'].includes(type.replace(/\d$/, ''))) loadArms(goods => { arms = goods; }); if (type === 'stockpile' || type === 'granary') loadStores(goods => { stores = goods; }); if (type === 'marblequarry') wantMarble(); }
+  const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); if (['armoury', 'tannery', 'barracks'].includes(type.replace(/\d$/, ''))) loadArms(goods => { arms = goods; }); if (type === 'stockpile' || type === 'granary') loadStores(goods => { stores = goods; }); if (type === 'marblequarry') wantMarble(); if (type === 'camelyard' || type === 'datefarm') wantLoads(); }
   if (spec.marble) { await SETS[spec.marble].preview(); SETS[spec.marble].detail(); }
   if (fort) { await fortPreview(); fortDetail(); }
   else repairAtlas(type, geo, sx * mesh.matrixWorld.getMaxScaleOnAxis());
@@ -1593,8 +1593,10 @@ let arms = null; // photographic arms and leather (arms.js), once a building tha
 let stores = null;
 let marbles = null; // the bare rock and the carried block (arms.js), once a deposit lies open or somebody has marble in hand
 export const wantMarble = () => { if (!marbles) loadMarble(all => { marbles = all; }); return marbles; };
+let loads = null; // what lies in the panniers of a pack camel, and the carried basket of dates (arms.js)
+export const wantLoads = () => { if (!loads) loadPanniers(all => { loads = all; }); return loads; };
 export const getStored = (res) => stores?.[res] || null;
-export const getCarry = (res) => res === 'marble' ? wantMarble()?.block || carry.marble || carry.crate || null : arms?.[res] || carry[res] || carry.crate || null;
+export const getCarry = (res) => res === 'marble' ? wantMarble()?.block || carry.marble || carry.crate || null : res === 'dates' && loads ? loads.basket : arms?.[res] || carry[res] || carry.crate || null;
 function sizeProp(g, size) { // centre on x/z, sit on y = 0, longest side = size
   g.computeBoundingBox(); const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
   g.translate(-c.x, -bb.min.y, -c.z); const k = size / Math.max(sz.x, sz.y, sz.z); g.scale(k, k, k); g.computeVertexNormals(); return g;
