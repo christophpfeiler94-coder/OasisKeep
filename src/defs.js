@@ -25,7 +25,7 @@ export const FOODS = ['bread', 'dates', 'cheese', 'fish'];
 export const STORES = { stockpile: { cap: 400, goods: ['wood', 'stone', 'iron', 'wheat', 'flour', 'tea', 'leather', 'marble'] }, granary: { cap: 400, goods: [...FOODS, 'spice'] },
   armoury: { cap: 200, goods: ['bows', 'crossbows', 'spears', 'swords', 'armour'] } }; // weapons and armour are kept in armouries only (Stronghold): no armoury, nowhere to put them
 export const WEAPONS = ['bows', 'crossbows', 'spears', 'swords', 'armour']; // what the armoury keeps; armour = the tanner's leather coats
-export const START_RES = { wood: 120, stone: 60, iron: 0, wheat: 0, flour: 0, tea: 0, bread: 30, dates: 30, cheese: 0, fish: 0, gold: 150, bows: 0, spears: 0, swords: 0, leather: 0, crossbows: 0, armour: 0 }; // marble and spice are not counted until the first load comes in: their absence keeps older recordings true
+export const START_RES = { wood: 75, stone: 35, iron: 0, wheat: 0, flour: 0, tea: 0, bread: 20, dates: 20, cheese: 0, fish: 0, gold: 90, bows: 0, spears: 0, swords: 0, leather: 0, crossbows: 0, armour: 0 }; // marble and spice are not counted until the first load comes in: their absence keeps older recordings true
 // market prices per 5 units: [buy, sell]
 export const BAZAAR_TRADE = { buy: 0.8, sell: 1.25, caravan: 0.35, caravanEvery: 3 }; // price factors while you own the Trading Domes; caravan: share of your surplus (beyond 60 of each good) a caravan buys, one every caravanEvery months
 // the four monuments (one per lord), each its own road to victory:

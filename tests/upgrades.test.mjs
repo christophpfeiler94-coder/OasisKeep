@@ -1,3 +1,4 @@
+import { LATEST } from '../src/balance.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { arena, march } from './arena.mjs';
@@ -136,7 +137,7 @@ test('spears are made better at the spearmaker, in a battle from before once its
   const ancient = field({}, 6); openSpears(ancient); assert.deepEqual(at(ancient), []);
 
   const sk = setupOf({ map: 'four-wells', rivals: ['easy'] }), live = newGame(5, sk.rivals, gameOptions(sk));
-  assert.equal(live.roster, 16); live.roster = 12; recordBattle(live, { mode: 'skirmish', seed: 5, setup: sk });
+  assert.equal(live.roster, LATEST); live.roster = 12; recordBattle(live, { mode: 'skirmish', seed: 5, setup: sk });
   for (let i = 0; i < 20; i++) tick(live);
   const again = (await importSave(await saveFile(live))).state; for (let i = 0; i < 40; i++) tick(again);
   assert.equal(at(again).length, 3);
