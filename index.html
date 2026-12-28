@@ -452,7 +452,7 @@ body:has(#panel:not(.hidden)) #lord.at-game{right:296px}
 .bench th,.bench td{padding:3px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}.bench th:first-child,.bench td:first-child{text-align:left}
 .bench th{font:600 10.5px var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--gold)}.bench small{color:var(--dim)}
 body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,body.benching #objs,body.benching #feed{display:none!important}
-#benchPill{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:95;padding:8px 18px;border-radius:20px;background:rgba(12,18,40,.88);color:#f1dfae;font:600 14px var(--sans);box-shadow:0 3px 10px rgba(0,0,0,.5)}
+#benchPill,#bestPill{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:95;padding:8px 18px;border-radius:20px;background:rgba(12,18,40,.88);color:#f1dfae;font:600 14px var(--sans);box-shadow:0 3px 10px rgba(0,0,0,.5)}
 .menubtn{padding:10px 16px;border-radius:8px;border:1px solid var(--line);background:linear-gradient(rgba(80,58,30,.6),rgba(40,28,14,.6));color:var(--ink);font:600 17px var(--serif);letter-spacing:.02em}
 .menubtn:hover,.menubtn:focus-visible{border-color:var(--gold2);color:var(--gold2);outline:none}
 .menubtn.primary{background:linear-gradient(#e2b85c,#b98a34);color:#2a1b08;border-color:var(--gold2)}
@@ -620,6 +620,7 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
   <p id="photoInfo" aria-live="polite"></p>
 </section>
 <div id="benchPill" class="hidden" aria-live="polite"></div>
+<div id="bestPill" class="hidden"><span id="bestNow" role="status"></span><button id="bestStop" type="button">Cancel</button></div>
 <div id="gate" role="button" aria-label="Click to begin"><div class="t"><h1>OASIS KEEP</h1><p>A Desert Stronghold</p><span>Click anywhere to begin</span><br><button id="gateQuiet" type="button">Begin without sound</button></div></div>
 
 
@@ -861,6 +862,12 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
       <div id="opt-gfx" class="pbtns hidden" role="tabpanel">
         <label id="scaleRow" for="hudScale">Interface size <select id="hudScale"></select><output id="hudMeasure" for="hudScale"></output></label>
         <label id="styleRow" for="hudStyle" title="Shah's court is painted: carved sandstone, brass and glazed tile. Persian tilework frames the panels in lapis and gold girih tiles. Enamel keeps the dark green panels.">Interface style <select id="hudStyle"></select></label>
+        <fieldset id="bestBox">
+          <legend>Best for this computer</legend>
+          <p id="bestText" role="status"></p>
+          <div id="bestRows" class="bench hidden"></div>
+          <div class="bestBtns"><button id="oBest" type="button"></button><button id="oBestAgain" type="button" class="hidden">Measure again</button></div>
+        </fieldset>
         <fieldset id="fidelityBox">
           <legend>Graphics mode</legend>
           <div id="fidelityModes" role="group" aria-label="Graphics mode">
@@ -889,7 +896,7 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
         <button class="menubtn" id="oWeather" title="Rain, snow, dust and wind. Gameplay rules stay the same.">Weather effects: on</button>
         <button class="menubtn" id="oRes" title="Auto: as sharp as your graphics card keeps up with · Sharp: supersampling up to 4K · Smooth: as sharp as your screen, less while the game would stutter · Native: always your screen's pixel density">Resolution: auto</button>
         <button class="menubtn" id="oDetail" title="Auto: full models up close, light versions far away · Max: full models everywhere and sharper shadows">Detail: auto</button>
-        <button class="menubtn" id="oBenchBtn">Measure graphics</button>
+        <button class="menubtn" id="oBenchBtn" title="How long the ground, buildings, people and effects take to draw with the current settings">Cost of each part of the picture</button>
         <div id="oBench" class="bench hidden"></div>
       </div>
       <div id="opt-game" class="pbtns hidden" role="tabpanel">

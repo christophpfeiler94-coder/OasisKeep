@@ -286,7 +286,8 @@ export function createRenderer(canvas,forceWebGL=false) {
     if(kept){r.start=Math.min(r.start,ultraStart(w,h,r.lo));r.lo=Math.min(r.lo,ultraFloor(DPR()));r.strict=STRICT;} // Ultra begins with fewer pixels, climbs where there is room and may fall further
     return r;
   };
-  const fullRatio = () => resMode==='smooth' ? range().start : resMode==='auto' ? Math.min(resHi(),Math.max(DPR(),1.5)) :
+  let trial=null;                                                         // the settings finder at work: {ratio, was} (best-settings.js)
+  const fullRatio = () => trial ? trial.ratio : resMode==='smooth' ? range().start : resMode==='auto' ? Math.min(resHi(),Math.max(DPR(),1.5)) :
     fixedRatio(canvas.clientWidth||window.innerWidth,canvas.clientHeight||window.innerHeight,DPR(),resMode);
   let pixelRatio = fullRatio();
   renderer.setPixelRatio(pixelRatio);
@@ -1625,6 +1626,55 @@ export function createRenderer(canvas,forceWebGL=false) {
     post.setLook(null);ultra?.stop();ultra=null;
     adoptQuality(q);
   }
+  // Lends the picture to src/best-settings.js: any look at a fixed sharpness, nothing stored, and afterwards all as it was.
+  const trials={
+    async begin(){
+      await ultraWork.catch(()=>{});await gpuInit;await initialModels;
+      const was={ultra:tuned};
+      if(kept)leaveUltra();
+      trial={ratio:pixelRatio,was:Object.assign(was,{profile,quality,resMode,shadowMode,aoMode,gradeOn,detailMode,aa,lightPass})};
+    },
+    async set(look,ratio){
+      trial.ratio=ratio;trial.least=Infinity;
+      if(look.options){await enterUltra({...look.options,scale:'native'});return;}
+      if(kept){await drawCurtain();leaveUltra();}
+      const q=PROFILES[look.profile];
+      adoptQuality({profile:look.profile,quality:q,resMode:'native',shadowMode:q.shadows,aoMode:q.ao,gradeOn:q.grade,detailMode:'auto',aa:'Auto',lightPass:'Auto'});
+    },
+    draw(state){
+      renderer._nodes.nodeFrame.update();                                  // or the passes of a second frame between two refreshes are skipped
+      state.events.length=0;frame(state,1/60,1/60);
+    },
+    // When the graphics card is through with what it was given
+    done(){
+      const b=renderer.backend;
+      if(b.isWebGPUBackend)return b.device.queue.onSubmittedWorkDone();
+      const gl=b.gl,mark=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();
+      return new Promise(go=>{
+        const bell=new MessageChannel();
+        bell.port1.onmessage=()=>{
+          if(mark&&!gl.isContextLost()&&gl.clientWaitSync(mark,0,0)===gl.TIMEOUT_EXPIRED)return bell.port2.postMessage(0);
+          gl.deleteSync(mark);bell.port1.close();go();
+        };
+        bell.port2.postMessage(0);
+      });
+    },
+    get settled(){
+      if(curtain)return false;
+      for(const r of bRecs.values())if(!r.real&&!LINEAR[r.b.type])return false;
+      // Something may wait for ever, where a surface cannot be made on this card: enough that no more of them arrive.
+      const wait=pacer?.on?pacer.waiting:0,now=performance.now();
+      if(!(wait>=trial.least)){trial.least=wait;trial.since=now;}
+      return wait<=2||now-trial.since>2500;
+    },
+    async end(){
+      if(!trial)return;
+      const {was}=trial;
+      if(kept)leaveUltra();
+      trial=null;adoptQuality(was);
+      if(was.ultra)try{await enterUltra(was.ultra);}catch(e){console.warn('[Oasis Keep] Ultra Fidelity did not come back.',e);leaveUltra();}
+    },
+  };
   const _uBegin = (I) => I.begin(), _uEnd = (I) => { I.end(); I.mesh.visible = I.n > 0; };
   const poses = createPosePool(scene, Inst), key = {}, motion = {}, life1 = {}, workplace = {}, riderKey = {}, crewKey = {};
   const fallen = [], fall = {}, fallenKey = {}, knocked = new Map(); // knocked: whom a charge hit, how hard and from where
@@ -2658,7 +2708,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     sun.shadow.needsUpdate = renderer.shadowMap.enabled && (takingPhoto || !!bench || (frameNo & 1) === 0);
     if(cascades && sun.castShadow)cascades.frame(cam.dist,sun.shadow.needsUpdate,ultra&&!takingPhoto&&!bench&&renderer.shadowMap.enabled?frameNo:-1,spare);
     stats.syncMs = performance.now() - t0;
-    const r0 = performance.now(); gpuBegin(!takingPhoto && (resMode === 'auto' || resMode === 'smooth') && (frameNo & 3) === 0);
+    const r0 = performance.now(); gpuBegin(!takingPhoto && !trial && (resMode === 'auto' || resMode === 'smooth') && (frameNo & 3) === 0);
     // Poses and LODs can change which meshes are live on every frame.
     // Hide them after synchronization, then restore exactly those meshes.
     const hide=bench && STEPS[bench.i].hide;
@@ -2685,6 +2735,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     stats.calls = renderer.info.render.drawCalls; stats.tris = renderer.info.render.triangles;
     if(takingPhoto)return;
     if (bench) benchFrame(perfDt);
+    if (trial) return;
     dynRes(perfDt);
     // last resort: shadows off if the game still crawls (under 25 fps for 4 s) with the resolution already at its floor.
     // Single hitches (loading a model, rebuilding the map) and the first seconds after start don't count.
@@ -2828,7 +2879,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     wantModel, setSelection(units, buildingId, group = null) { selUnits = units; selBuilding = buildingId || 0; selGroup = group; },
     setHoverStore(id) { hoverStore = id || 0; },
     setPreview(slots, face) { preview = slots && slots.length ? slots : null; previewFace = face || 0; },
-    lightOverride: atmosphere.setOverride,
+    lightOverride: atmosphere.setOverride, trial: trials,
     get scenery() { const d=dunes.data;
       return { ruinSites, cliffSites, duneSites: d ? d.sites.map((q) => { let i = 0; q.h.forEach((h, k) => { if (h > q.h[i]) i = k; }); const [x, y] = world(d.wind, q.s[i] / 256, q.t0 + i * .5); return { x, y, w: q.h[i] / 256 * q.s.length / 14 }; }) : [] }; },
     pan(right, fwd) { cam.x += Math.cos(cam.yaw) * right - Math.sin(cam.yaw) * fwd; cam.y += -Math.sin(cam.yaw) * right - Math.cos(cam.yaw) * fwd; },
