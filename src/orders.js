@@ -70,6 +70,7 @@ const RUN = {
   buckets(s) { realm.openBuckets(s); }, // the same for one from before the people fought fires with buckets
   marble(s) { layMarble(s); }, // the same for one from before there was marble: newGame has hidden some at the start, but that battle knew none until now
   beasts(s) { openBeasts(s); }, // the same for one from before the Animal Trainer
+  retire(s) { mil.retireBeasts(s); }, // the Ramlak and its spice are switched off, and this battle had some
   facing(s) { openFacing(s); }, // the same for one from before the third level asked for marble
   burrow(s, l, x, y) { return mil.burrow(s, mine(s, l), num(x), num(y)); },
   crawl(s, l, id, end) { return mil.crawl(s, mine(s, l), id | 0, end | 0); },

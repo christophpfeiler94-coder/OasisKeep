@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './with-beasts.mjs'; // first: the game may have them switched off (config.js)
 import { arena, march } from './arena.mjs';
 import { newGame } from '../src/game.js';
 import { spawnUnit, placeBuilding, canPlace } from '../src/core.js';

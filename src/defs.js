@@ -1,4 +1,5 @@
 import { LANDMARKS } from './civilizations.js';
+import { DECLINED, declined } from './config.js';
 // Shared data definitions.
 // The maps are drawn on a 64 x 64 core (maps.js); MAP_MARGIN tiles of open desert with groves, oases, scrub and
 // outcrops ring it on every side, so the land you can see at the edge of the core is land you can use and expand into.
@@ -62,9 +63,9 @@ export const BUILDINGS = {
   // marble (marble.js): the excavator's prospectors find it under the dunes and dig it free, the marble quarry is built on what they find
   excavator:  { label: 'Dune Excavator', cat: 'industry', w: 3, h: 3, hp: 350, cost: { wood: 30, stone: 10, gold: 40 }, desc: 'Digs and exposes buried mineral deposits. Recruit Dune Prospectors here: they survey the dunes, and where they find marble under the sand they dig until the rock lies bare. Build a Marble Quarry on it.' },
   marblequarry: { label: 'Marble Quarry', cat: 'industry', w: 2, h: 2, hp: 300, cost: { wood: 25, gold: 20 }, workers: 1, needs: 'onMarble', desc: 'Cuts white marble, which every building needs to rise from level 2 to level 3, and the keep to become the Ark Citadel. Must be built on a marble deposit, which Dune Prospectors first have to find and dig out of the dunes.' },
-  camelyard:  { label: 'Animal Trainer', cat: 'industry', w: 3, h: 3, hp: 300, cost: { wood: 20, gold: 40 }, workers: 1, desc: 'Raises the beasts of the oasis. Train Ramlaks here to dig spice out of the dunes and to tunnel under walls, and War Elephants once your keep is the Ark Citadel. The trainer also raises up to three pack camels, one after another: workplaces that no road joins to their store heap their goods beside the wall and carry on working, and the camels bring the goods in. Where you have paved a road, the goods wagon does the work.' },
+  camelyard:  { label: 'Animal Trainer', cat: 'industry', w: 3, h: 3, hp: 300, cost: { wood: 20, gold: 40 }, workers: 1, desc: `Raises the beasts of the oasis. ${declined('units', 'sandworm') ? 'Train War Elephants here once your keep is the Ark Citadel.' : 'Train Ramlaks here to dig spice out of the dunes and to tunnel under walls, and War Elephants once your keep is the Ark Citadel.'} The trainer also raises up to three pack camels, one after another: workplaces that no road joins to their store heap their goods beside the wall and carry on working, and the camels bring the goods in. Where you have paved a road, the goods wagon does the work.` },
   // saltpan (salt trade good) temporarily removed — restore from git history / wiki notes when wanted
-  granary:    { label: 'Granary',     cat: 'food',     w: 2, h: 2, hp: 400,  cost: { wood: 10 }, desc: 'Stores food and spice, and feeds your people.' },
+  granary:    { label: 'Granary',     cat: 'food',     w: 2, h: 2, hp: 400,  cost: { wood: 10 }, desc: declined('goods', 'spice') ? 'Stores food and feeds your people.' : 'Stores food and spice, and feeds your people.' },
   datefarm:   { label: 'Date Grove',  cat: 'food',     w: 4, h: 4, hp: 150,  cost: { wood: 10 }, workers: 1, needs: 'fertile', passable: 'all', fields: true, desc: 'A date farmer\'s shed in the middle of twelve date palms, on oasis soil. The dates swell from green to amber; the farmer climbs the ripe palms, picks them and the palms bear again.' },
   teafarm:    { label: 'Tea Garden',  cat: 'food',     w: 4, h: 4, hp: 150,  cost: { wood: 15, gold: 20 }, workers: 1, needs: 'fertile', passable: 'all', fields: true, desc: 'A tea grower\'s hut with rows of tea bushes all around it, on oasis soil. The grower plucks the young leaves and carries the tea to the stockpile; the bushes flush again.' },
   wheatfarm:  { label: 'Wheat Farm',  cat: 'food',     w: 4, h: 4, hp: 150,  cost: { wood: 15 }, workers: 1, needs: 'fertile', passable: 'all', fields: true, desc: 'A small farmhouse with wheat fields all around it, on oasis soil. The farmer cuts the ripe wheat and the fields grow back.' },
@@ -306,3 +307,9 @@ export const RESEARCH = {
 export const FIRE_ARROW = { burn: 3, dps: 3, engine: 1.6, torch: .12, pitch: 1.35 };
 export const RESEARCH_FOOD = { datefarm: 1, wheatfarm: 1, teafarm: 1, goatfarm: 1, fishinghut: 1, mill: 1, bakery: 1 };
 export const RESEARCH_TOOLS = { woodcutter: 1, quarry: 1, marblequarry: 1, ironmine: 1, fletcher: 1, spearmaker: 1, blacksmith: 1, tannery: 1 };
+
+// goods that are switched off (config.js) are kept in no store, not traded and not shown
+for (const good of DECLINED.goods) {
+  for (const list of [RESOURCES, LATE_RESOURCES, ...Object.values(STORES).map((s) => s.goods)]) if (list.includes(good)) list.splice(list.indexOf(good), 1);
+  delete PRICES[good];
+}

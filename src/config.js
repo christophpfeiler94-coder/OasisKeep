@@ -4,8 +4,9 @@
 // in raids, animation sets fall back to idle/walk, props aren't drawn (or fall back to a plain palm).
 export const DECLINED = {
   buildings: ['palisade'],
-  units: [],
+  units: ['sandworm'], // the Ramlak and its tunnels: off for now (28 December 2026). Take it and 'spice' out again to bring both back
   anims: [],   // "unit.set", e.g. "peasant.chop"
   props: [],
+  goods: ['spice'],
 };
 export const declined = (kind, id) => DECLINED[kind].includes(id);

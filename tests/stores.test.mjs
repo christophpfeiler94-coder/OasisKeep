@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './with-beasts.mjs';
 import { readFile } from 'node:fs/promises';
 import { YARDS,RISE,LAYERS,shareOf,layOut,heldIn,keepStores } from '../src/stores.js';
 import { placeBuilding,removeBuilding,pay,storeCap } from '../src/core.js';

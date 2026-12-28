@@ -15,8 +15,8 @@ import { IRR } from './irrigation.js';
 import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, dmgVs, FORT_DMG, KEEP_DMG, GATE_DMG, TRAMPLE, TREBUCHET, TOWER_RANGE_BONUS, TOWER_DAMAGE_TAKEN, WATCHTOWER_RANGE_BONUS, TOWERS, GARRISON, HEAL, DERVISH, DRUM, COMBAT, RENEW, SIEGE_SHOT, TREB_MOUNTS, GATES, WALL_RANGE_BONUS, WALL_DAMAGE_TAKEN, MERC_COST, SIEGE_COST, SIEGE_CREW, TREB_CREW, RESEARCH, MONUMENTS, FIRE_ARROW } from './defs.js';
 import { modern, strike, fortArrow, through, stoneThrough, scorch, winged, reloadOf, batter } from './warfare.js';
 import { prospect, giveUp, dropWork, prospectorsOf, DIG } from './marble.js';
-import { harvest, giveUpCell, dropCell, wormsOf, elephantHome, trained, orderBurrow, orderCrawl, stepTunnels, SPICE } from './beasts.js';
-import { rand, idx, inBounds, buildingsOf, pushMsg, emit, evictUnits, canAfford, pay, placeBuilding, damageBuilding, removeBuilding, buildingAt, spawnUnit, removeUnit, damageUnit, tileCost, tileLevel, canClimb, foe, ally, rlvl, isHuman, joyOf, asHuman } from './core.js';
+import { harvest, giveUpCell, dropCell, wormsOf, elephantHome, trained, orderBurrow, orderCrawl, stepTunnels, closeTunnels, SPICE } from './beasts.js';
+import { rand, idx, inBounds, buildingsOf, pushMsg, emit, evictUnits, canAfford, pay, placeBuilding, damageBuilding, removeBuilding, buildingAt, spawnUnit, removeUnit, damageUnit, tileCost, tileLevel, canClimb, foe, ally, rlvl, isHuman, joyOf, asHuman, humansOf } from './core.js';
 import { lordName } from './enemy-ai.js';
 import { ignite, naphthaHit, FIRE, FLAMMABLE, TORCH, canBurn, FEAR, DESERT, storming, singe } from './realm.js';
 
@@ -595,6 +595,18 @@ function wormWork(state, mil, u, def, dt) {
   u.anim = 'work';
   if (job.found) emit(state, { type: 'spice', x: job.x, y: job.y, owner: u.owner, n: job.found });
   return true;
+}
+// Where the Ramlak is switched off (config.js), a save that has some lets them go: their keepers come home, and what they and
+// the spice in store were worth is paid back. Men in a tunnel climb out where they were going.
+export function retireBeasts(state) {
+  ensureMil(state);
+  for (const owner of humansOf(state)) asHuman(state, owner, () => {
+    let gold = Math.round((state.res.spice || 0) / 5 * SPICE.worth), n = 0; state.res.spice = 0;
+    n += closeTunnels(state, owner, holdHere);
+    for (const u of [...state.units.values()]) if (u.owner === owner && u.kind === 'sandworm') { removeUnit(state, u.id); n++; }
+    state.pop.idle += n; gold += n * UNITS.sandworm.cost.gold; state.res.gold += gold;
+    if (gold) pushMsg(state, `Ramlaks and spice are out of the game for now. You got ${gold} gold back for yours.`, 'info');
+  });
 }
 export const burrow = (state, ids, x, y) => { ensureMil(state); dropOrders(state, ids); return orderBurrow(state, ids, x, y, holdHere); };
 export const crawl = (state, ids, id, end) => { ensureMil(state); return orderCrawl(state, ids, id, end, (s, l, x, y) => orderMove(s, l, x, y)); };

@@ -993,7 +993,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         wantModel(requested,1+x*x+y*y);
         if(requested==='arkkeep')wantUnit('immortal');
         if(requested==='excavator')wantUnit('prospector');
-        if(requested==='camelyard'&&state.beasts)wantUnit('sandworm');
+        if(requested==='camelyard'&&state.beasts&&!declined('units','sandworm'))wantUnit('sandworm');
         if(b.type==='barracks'&&b.owner===PLAYER){wantUnit('drummer');wantUnit('crossbowman');}
       }
       const mk = getModel(requested)?requested:b.type==='keep'?'keep':isHome(b)?standIn(b,requested):getModel(b.type)?b.type:requested;

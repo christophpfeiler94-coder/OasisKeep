@@ -31,6 +31,7 @@ export const SPICE = {
   prefer: 12,     // tiles it goes further for a dune
   home: .25,      // what a merchant's house uses in a month
   serves: 40,     // people a rival's Animal Trainer brings spice for
+  worth: 60,      // gold for five loads, paid back where it is switched off
   each: 2,        // Ramlaks an Animal Trainer has room for
 };
 export const TUNNEL = {
@@ -285,6 +286,18 @@ export function stepTunnels(state, dt, hold) {
   }
   state.tunnels = list.filter((t) => !t.gone);
 }
+// All tunnels of a lord are shut at once, unhurt. Returns how many beasts were still below.
+export function closeTunnels(state, owner, hold) {
+  let n = 0;
+  for (const t of state.tunnels || []) if (t.owner === owner) {
+    if (t.worm) n++;
+    t.men.forEach((m, k) => { const [x, y] = landing(state, t, m.to, m.u, k); surface(state, m.u, x, y, hold); });
+  }
+  if (state.tunnels) state.tunnels = state.tunnels.filter((t) => t.owner !== owner);
+  for (const u of state.units.values()) if (u.owner === owner && u.tn) u.tn = 0;
+  return n;
+}
+export const leftBeasts = (state) => declined('units', 'sandworm') && !!(state.tunnels?.length || [...state.units.values()].some((u) => u.kind === 'sandworm') || humansOf(state).some((o) => asHuman(state, o, () => state.res.spice > 0)));
 // where a computer lord should send his guards: tunnels he has heard, and the mouths that stand open
 export const threats = (state, owner) => (state.tunnels || []).filter((t) => t.alarm >> owner & 1 && foe(state, owner, t.owner)).map((t) => (t.open ? { x: t.tx, y: t.ty } : headOf(t)));
 
