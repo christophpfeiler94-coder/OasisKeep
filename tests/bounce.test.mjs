@@ -34,7 +34,7 @@ test('open sand lights the foot of a wall and nothing falls on an open roof',()=
   for(let q=0;q<QUARTERS;q++)assert.ok(mean(m,b,q,(p,n)=>n[1]>.5)<2);
   const south=quarter(0,1),front=(p,n)=>n[2]>.5&&p[1]>.1;
   assert.ok(mean(m,b,south,front)>mean(m,b,quarter(0,-1),front)*1.5,'the sand before the sunny side is lit, that behind lies in the shadow');
-  assert.ok(b.every(v=>v<200),'never near the full sun');
+  assert.ok(b.every(v=>v>0&&v<200),'never near the full sun');
 });
 test('moving parts are lit where they hang, and a mesh without triangles stays dark',()=>{
   const m=box(mesh(),[-.5,0,-.5],[.5,1,.5]),part={position:Float32Array.from([0,.2,.6]),normal:Float32Array.from([0,0,1])};

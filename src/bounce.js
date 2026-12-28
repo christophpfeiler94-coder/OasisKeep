@@ -109,6 +109,7 @@ export function bounceBake(position,normal,index,extra=[]){
       gather(X,Y,Z,u,v,w,rays,twice,1);
       for(let q=0;q<Q;q++)out[i*Q+q]=Math.min(255,Math.round(sum[q]/FULL*255));
     }
+    for(let i=0;i<out.length;i++)if(!out[i])out[i]=1;                   // a zero means: not worked out yet
     return new Uint32Array(out.buffer);
   });
 }
