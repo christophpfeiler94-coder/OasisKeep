@@ -55,9 +55,9 @@ export function digging(state, u) {
     if (s) return { what: 'marble', done: Math.min(1, s.dug) };
     return u.pc ? { what: 'search', done: Math.min(1, (u.pt || 0) / DIG.survey) } : null;
   }
-  const f = def.dig && !u.dg ? state.buildings.get(u.rf || u.ob) : null; // earth back into a dug canal: his lord's, or a rival's he was sent against
+  const f = def.dig && (u.ob || !u.dg) ? state.buildings.get(u.ob || u.rf) : null; // earth back into a dug canal: his lord's, or a rival's he was sent against
   if (f?.type === 'canal' && f.dug >= 1) return { what: 'fill', done: Math.max(0, Math.min(1, f.fill || 0)) };
-  const b = def.dig && u.dg ? state.buildings.get(u.dg) : null;
+  const b = def.dig && u.dg && !u.ob ? state.buildings.get(u.dg) : null;
   return b?.type === 'canal' ? { what: 'canal', done: Math.max(0, Math.min(1, b.dug || 0)) } : null;
 }
 export const DIG_LABEL = { marble: 'Digging out marble', search: 'Searching the sand', canal: 'Digging a canal', fill: 'Filling in a canal' };

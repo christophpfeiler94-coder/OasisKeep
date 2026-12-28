@@ -1996,7 +1996,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const ghostBoxes = new Inst(scene, new THREE.BoxGeometry(0.66, 1.2, 0.66), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, depthWrite: false, fog: false }), 256, { color: true, order: 6 });
   const ghostMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false, color: 0x66ff88, fog: false });
   const ghostMesh = new THREE.Mesh(buildingGeometry('hovel', 0), ghostMat); ghostMesh.visible = false; ghostMesh.renderOrder = 6; scene.add(ghostMesh);
-  // g: null | {type, x, y, ok, drag, tiles:[{x,y,ok}]}
+  // g: null | {type, x, y, ok, drag, tiles:[{x,y,ok}]}, or without a type just { tiles, marks: [[x,y]] } on the ground
   const drape = (inst, i, x, y, k = 1) => { inst.M[i * 16 + 1] = k * (duneH(x + .5, y) - duneH(x - .5, y)); inst.M[i * 16 + 9] = k * (duneH(x, y + .5) - duneH(x, y - .5)); }; // tilt a flat tile onto the sand
   let ghostWaits = null; // a preview whose model is still loading
   function setGhost(g) {
@@ -2007,7 +2007,8 @@ export function createRenderer(canvas,forceWebGL=false) {
         if (t.ok) ghostTiles.color(i, 0.25, 1, 0.4); else ghostTiles.color(i, 1, 0.22, 0.16);
         if (g.drag) { const j = ghostBoxes.next(); ghostBoxes.put(j, t.x + 0.5, 0.6 + duneH(t.x + 0.5, t.y + 0.5), t.y + 0.5, 0, 1, 1, 1); if (t.ok) ghostBoxes.color(j, 0.4, 1, 0.5); else ghostBoxes.color(j, 1, 0.3, 0.2); }
       }
-      if (!g.drag) {
+      for (const [x, y] of g.marks || []) { const i = ghostTiles.next(); ghostTiles.put(i, x, 0.06 + duneH(x, y), y, Math.PI / 4, 1, 1, 1); ghostTiles.color(i, .75, .3, .2); } // sand searched before
+      if (!g.drag && g.type) {
         const d = BUILDINGS[g.type], tp = d.needs === 'onTower' ? getProp('trebuchet') : d.needs === 'onCanal' ? getProp('bridge') : null;
         const own = !tp && !hasShape(g.type), md = own && getModel(g.type);
         if (own && !md) { wantModel(g.type); ghostWaits = g; }

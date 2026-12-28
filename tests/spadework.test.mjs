@@ -74,4 +74,7 @@ test('a slave who throws earth back into a canal shows it too, and keeps facing 
   Object.assign(canal, { dug: 1, fill: .25 }); Object.assign(u, { dg: 0, rf: 900 });
   assert.equal(diggingText(s, [u]), 'Filling in a canal · 25%'); assert.equal(digFacing(s, u), null);
   Object.assign(u, { rf: 0, ob: 900 }); assert.equal(digging(s, u).what, 'fill');
+  // sent against a rival's canal, he shows that one, whatever he had in hand before
+  s.buildings.set(901, { id: 901, type: 'canal', dug: .7 }); s.buildings.set(902, { id: 902, type: 'canal', dug: 1, fill: .9 });
+  Object.assign(u, { dg: 901, rf: 902 }); assert.deepEqual(digging(s, u), { what: 'fill', done: .25 });
 });

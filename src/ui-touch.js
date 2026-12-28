@@ -18,6 +18,7 @@ const glyphs={
   follow:'M5 12a7 7 0 1 1 14 0 7 7 0 1 1-14 0zM12 2v6m0 8v6M2 12h6m8 0h6',
   heel:'M8 4a2 2 0 1 0 .1 0zM5 11h6v5H5zm1 5v4m4-4v4M14 13h7m-3-3 3 3-3 3',
   flag:'M5 21V4q4-3 8 0t7 0v9q-4 3-7 0t-8 0',
+  dig:'M20 4l-9 9m-3-2 5 5q-2 5-9 4-1-7 4-9',
   bore:'M2 9h4m12 0h4M6 9q0 9 6 9t6-9m-9 1 3-6 3 6',
   signal:'M12 20l5-8a6 6 0 1 0-10 0zM10 9a2 2 0 1 0 4 0 2 2 0 1 0-4 0z',
   hide:'M5 9l7 7 7-7',show:'M5 15l7-7 7 7'
@@ -63,6 +64,7 @@ export function touchOrders(app,canvas,controls){
     else if(action==='queue')queuedSelection=queueing()?null:app.sel.units;
     else if(action==='follow')controls.aimFollow();
     else if(action==='bore')controls.aimBore();
+    else if(action==='dig')controls.aimDig();
     else if(action==='camera'){controls.follow();if(mode==='follow')app.setMode({kind:'select'});}
     else if(action==='rotate'&&mode==='build')controls.rotate();
     else if(action==='place'&&mode==='build')controls.place();
@@ -86,7 +88,7 @@ export function touchOrders(app,canvas,controls){
   function redraw(){
     if(!on)return;
     const s=app.state,mode=app.mode.kind;
-    const command=app.sel.units.size&&owned(),building=focused(),worms=!!command&&controls.soldiers().some(id=>s.units.get(id)?.kind==='sandworm');
+    const command=app.sel.units.size&&owned(),building=focused(),worms=!!command&&controls.soldiers().some(id=>s.units.get(id)?.kind==='sandworm'),spades=!!command&&!!s.marble&&controls.soldiers().some(id=>s.units.get(id)?.kind==='prospector');
     if(!command||!queueing())queuedSelection=null;
     const selected=!!(app.sel.units.size||building),coop=!!app.net.battle?.coop;
     const canRally=!app.sel.group&&building?.owner===PLAYER&&RALLY_BUILDINGS[building.type];
@@ -96,7 +98,7 @@ export function touchOrders(app,canvas,controls){
     }
     if(demo&&s.buildings.get(demo.id)!==demo)previewRemoval(null);
     const plan=controls.plan(),count=plan?.drag?plan.count:+!!plan?.ok;
-    const id=[mode,app.mode.type,command,worms,selected,!!canRally,!!canAim,coop,tool,hidden,queueing(),controls.following(),count,!!demo,
+    const id=[mode,app.mode.type,command,worms,spades,selected,!!canRally,!!canAim,coop,tool,hidden,queueing(),controls.following(),count,!!demo,
       app.replay?.active,app.ui.atlas.expanded].join('|');
     if(key===id)return;
     key=id;
@@ -120,7 +122,7 @@ export function touchOrders(app,canvas,controls){
       button('remove','Remove','remove',null,!demo);
       cancel('Done');
     }else if(mode==='amove')cancel('Cancel attack');
-    else if(mode==='bore')cancel();
+    else if(mode==='bore'||mode==='dig')cancel();
     else if(mode==='follow'){button('camera','Camera','follow',controls.following());cancel();}
     else if(tool==='signals'){
       for(const type of signals)button(type,type[0].toUpperCase()+type.slice(1),'signal');
@@ -133,6 +135,7 @@ export function touchOrders(app,canvas,controls){
         button('queue','Queue','queue',queueing());
         button('follow','Follow','heel');
         if(worms)button('bore','Tunnel');
+        if(spades)button('dig','Dig');
         if(controls.following())button('camera','Camera','follow',true);
       }else if(!selected)button('army','Army');
       if(canAim)button('aim','Aim','follow');
@@ -170,6 +173,7 @@ export function touchOrders(app,canvas,controls){
     else if(mode==='amove')controls.attack(p.x,p.y);
     else if(mode==='follow')controls.followAt(p.x,p.y);
     else if(mode==='bore')controls.boreAt(p.x,p.y);
+    else if(mode==='dig')controls.digAt(p.x,p.y);
     else if(mode==='aim'||mode==='rally'){
       controls.order(e);choose('');
     }else if(signals.includes(mode)){

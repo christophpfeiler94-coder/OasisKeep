@@ -4,7 +4,7 @@ import { logOrder, readOnly } from './journal.js';
 import * as diplomacy from './diplomacy.js';
 import * as town from './town.js';
 import * as yards from './yards.js';
-import { layMarble, openFacing } from './marble.js';
+import { layMarble, openFacing, digPlan } from './marble.js';
 import { openBeasts, bestDigger } from './beasts.js';
 import { openCries } from './cries.js';
 import { openMoats } from './moats.js';
@@ -80,6 +80,7 @@ const RUN = {
   retire(s) { mil.retireBeasts(s); }, // the Ramlak and its spice are switched off, and this battle had some
   facing(s) { openFacing(s); }, // the same for one from before the third level asked for marble
   burrow(s, l, x, y) { return mil.burrow(s, mine(s, l), num(x), num(y)); },
+  dig(s, l, x, y) { return mil.orderDig(s, mine(s, l), num(x), num(y)); },
   crawl(s, l, id, end) { return mil.crawl(s, mine(s, l), id | 0, end | 0); },
   dunes(s) { core.settleDunes(s); }, // only in a journal: a save from before the dunes was opened here (save.js)
   tax(s, n) { eco.setTax(s, n); }, rations(s, n) { eco.setRations(s, n); },
@@ -136,6 +137,7 @@ export const cancelQueue = (s, ids) => go(s,['unqueue',pack(ids)],undefined,()=>
 export const orderAttack = (s, ids, t) => go(s,['attack', pack(ids), t], { sent: ids.length, cannot: [] }, () => mil.orderAttack(s, ids, t));
 export const orderBoard = (s, ids, t) => go(s,['board', pack(ids), t], OK, () => mil.orderBoard(s, ids, t));
 export const orderBurrow = (s, ids, x, y) => { if (link) { const i = bestDigger(s, ids, x, y); if (!i.worm) return i; } return go(s,['burrow', pack(ids), r2(x), r2(y)], OK, () => mil.burrow(s, ids, x, y)); };
+export const orderDig = (s, ids, x, y) => { if (link) { const p = digPlan(s, PLAYER, x, y); if (!p.ok) return p; } return go(s,['dig', pack(ids), r2(x), r2(y)], OK, () => mil.orderDig(s, ids, x, y)); };
 export const orderCrawl = (s, ids, id, end) => go(s,['crawl', pack(ids), id, end], OK, () => mil.crawl(s, ids, id, end));
 export const orderFollow = (s, ids, t) => go(s,['follow', pack(ids), t], OK, () => mil.orderFollow(s, ids, t));
 export const setSapper = (s, ids, mode) => go(s,['sap', pack(ids), mode], OK, () => siege.setSapper(s, ids, mode));
