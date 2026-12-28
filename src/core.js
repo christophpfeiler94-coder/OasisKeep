@@ -4,7 +4,7 @@ import { atan2, hypot, sq } from './dmath.js';
 import { declined } from './config.js';
 // Foundation: state creation, map generation, placement, pathfinding, shared helpers.
 import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, RENEW, START_RES, STORES, LORD_COLORS, WEAPONS, GATES, setPlayer, TREB_MOUNTS, RESEARCH, ARK_KEEP, DERVISH, TORCH_DUCK } from './defs.js';
-import { genMapInto, battleMap, mapDef } from './maps.js';
+import { genMapInto, battleMap, mapDef, evenSeats } from './maps.js';
 import { raiseDunes, duneBody, duneCost } from './dunes.js';
 import { installChart } from './cartography.js';
 
@@ -84,6 +84,7 @@ export function createGame(seed = 1234, opts = {}) {
   };
   if(M.d)installChart(M.d,state.map);
   else genMapInto(state, state.mapId, n, opts.veins !== false);
+  if (opts.even && M.id !== 'workshop') { evenSeats(state.map, M.slots.slice(0, n), mapDef(M.id).roads); for (let i = 0; i < state.map.terrain.length; i++) if (state.map.terrain[i] !== TERRAIN.PALM) state.map.trees[i] = 0; } // battles from state.roster 16 on
   if (opts.dunes !== false) settleDunes(state); // off only for recordings from before the dunes had rules (replay.js)
   for (const L of state.lords) state.keepId[L.owner] = placeBuilding(state, 'keep', L.x, L.y, L.owner, { free: true }).id;
   if (opts.humans) { state.humans = opts.humans.slice(); state.me = opts.me; state.quiet = false; state.fires = []; state.purse = {}; for (const o of state.humans) if (o !== PLAYER) state.purse[o] = { res: { ...state.res }, pop: { ...state.pop }, eco: {}, joy: 0, month: 0 }; }
