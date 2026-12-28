@@ -318,7 +318,9 @@ function recruitOne(state, ai, D) {
   // muster what the next attack needs, but match a threat: raiders at the gate, or a rival army that outgrows his own
   const sight=state.mission?null:report(ai,ai.target);
   let foeArmy = 0; for (const u of sight?.troops || state.units.values()) if (u.owner === ai.target && u.kind !== 'peasant' && !UNITS[u.kind].siege && !UNITS[u.kind].dig && !UNITS[u.kind].prospect && !UNITS[u.kind].worm) foeArmy++;
-  const target = Math.max(attackTarget(state, ai), ai.raid ? Math.ceil((ai.raid.n || 0) * 1.3) : 0, state.time > D.grace ? Math.round(foeArmy * D.match) : Math.round(foeArmy * D.match * 0.6));
+  // a lord who raids with small bands still keeps as many men as the others: his raids used to leave his own town open
+  const B = DIFFICULTIES[D.id], guard = balanced(state) && !state.mission && B ? Math.min(D.cap - 2, B.first + B.step * ai.attacks) : 0;
+  const target = Math.max(attackTarget(state, ai), guard, ai.raid ? Math.ceil((ai.raid.n || 0) * 1.3) : 0, state.time > D.grace ? Math.round(foeArmy * D.match) : Math.round(foeArmy * D.match * 0.6));
   if (soldiersHome >= target + 2) return;
   // ...and once half an army stands ready, leave the gold for a building that is waiting on it
   if (!ai.raid && ai.saveFor && soldiersHome >= Math.ceil(target / 2) && (BUILDINGS[ai.saveFor].cost.gold || 0) > ai.res.gold) return;
@@ -430,7 +432,7 @@ function defend(state, ai) {
     return;
   }
   if (ai.raid) { // all clear: walk back to the muster field
-    if (balanced(state) && !state.mission && ai.raid.n >= 6) { const r = ai.raid.from !== undefined && ai.intel?.[ai.raid.from]; if (r) { r.might *= 0.5; ai.prey = null; } } // who has just lost an army before his walls is weak at home: strike back
+    if (balanced(state) && !state.mission && ai.raid.n >= 6) { const r = ai.raid.from !== undefined && ai.intel?.[ai.raid.from]; if (r) { r.might *= 0.5; ai.prey = null; if (openWar(state, ai) && foe(state, ai.owner, ai.raid.from)) ai.strike = { o: ai.raid.from, until: state.time + WAR.strike }; } } // who has just lost an army before his walls is weak at home: strike back before he has filled the ranks
     ai.raid = null; const lm = lordMil(state, ai.owner), far = home.filter((u) => lm && hypot(u.x - lm.spawn.x, u.y - lm.spawn.y) > 7);
     if (far.length && lm) orderMove(state, far.map((u) => u.id), lm.spawn.x, lm.spawn.y);
   }
@@ -475,7 +477,7 @@ function checkRetreat(state, ai, D) {
 }
 
 // ---------- attacking ----------
-export function attackTarget(state, ai = state.ai) { const D = getDifficulty(state, ai); return Math.min(D.cap-2, D.first + D.step * escalation(state, ai, D)); }
+export function attackTarget(state, ai = state.ai) { const D = getDifficulty(state, ai); return Math.min(D.cap-2, D.first + (ai && openWar(state, ai, D) ? Math.max(D.step, DIFFICULTIES[D.id]?.step || 0) : D.step) * escalation(state, ai, D)); } // in the open war the Raider's small bands are not enough either
 // how far the war has escalated: a step with every attack, and in the open war also with time, so that a lord who waits for his
 // chance does not fall behind the one who throws his men away
 function escalation(state, ai, D) { return ai ? openWar(state, ai, D) ? Math.max(ai.attacks, Math.floor((state.time - D.grace) / WAR.step)) : ai.attacks : 0; }
@@ -509,11 +511,12 @@ function pickTarget(state, ai) {
 // battle and does not turn back from a town that nobody defends any more.
 // Against a player the size of an army and the moment it marches stay what they were (attackTarget, D.patience), and no
 // two lords march on one player at the same time while they have other enemies.
-export const WAR = { after: 300, step: 180, odds: 1.3, haste: 0.5, least: 0.7, keep: 90, prey: 70, fresh: 120, guard: 0.12, press: 1.15, reserve: 6 };
+export const WAR = { after: 300, step: 180, odds: 1.3, haste: 0.5, least: 0.7, keep: 90, prey: 70, fresh: 120, guard: 0.12, press: 1.15, reserve: 6, strike: 40, band: 12, draft: 0.9, muster: 24 };
 export const openWar = (state, ai, D = getDifficulty(state, ai)) => balanced(state) && !state.mission && state.time > D.grace + WAR.after;
 function might(state, ids) { let n = 0; for (const id of ids) { const u = state.units.get(id); if (u) n += worth(u.kind) * (0.4 + 0.6 * u.hp / u.maxHp); } return n; }
 // what he believes stands at a rival's town (scouting.js garrison); without fresh news he takes care: hardly weaker than himself
 function strengthOf(state, ai, o, own) {
+  if (!isHuman(state, o)) { let m = 0; for (const u of state.units.values()) if (u.owner === o && !u.wave && u.kind !== 'peasant') m += worth(u.kind) * (0.4 + 0.6 * u.hp / u.maxHp); return m; } // the lords' courts are full of each other's spies; a player's town they have to scout
   const r = report(ai, o); if (r.might === undefined) return own;
   return state.time - r.seen < WAR.fresh ? r.might : Math.max(r.might, own * 0.8);
 }
@@ -559,11 +562,15 @@ function reinforce(state, ai, D) {
   c.ids.push(...go); c.n0 += go.length;
 }
 function ready(state, ai, D, soldiers, need, waited) { // whom he marches on now, or -1
-  if (soldiers < Math.ceil(need * 0.6)) return -1;
+  // the counterstroke: at once, with whoever is still on his feet; a player gets the warning and the pause he always had
+  const hit = ai.strike; ai.counter = false;
+  if (hit && hit.until > state.time && soldiers >= WAR.band && !isHuman(state, hit.o) && foesOf(state, ai.owner).includes(hit.o) &&
+    might(state, armyIds(state, ai)) * (1 - WAR.guard) > strengthOf(state, ai, hit.o, 0) + WAR.keep) { ai.strike = null; ai.counter = true; return hit.o; }
+  if (soldiers < Math.min(WAR.muster, Math.ceil(need * 0.6))) return -1;
   const own = might(state, armyIds(state, ai)), o = choosePrey(state, ai, own); if (o < 0) return -1;
-  if (isHuman(state, o)) return soldiers >= need || waited > D.patience ? o : -1;
+  if (isHuman(state, o)) return soldiers >= need || waited > D.patience && soldiers >= Math.ceil(need * 0.6) ? o : -1;
   const odds = own * (1 - WAR.guard) / (strengthOf(state, ai, o, own) + WAR.keep);
-  return odds >= Math.max(WAR.least, WAR.odds - WAR.haste * Math.max(0, waited) / D.patience) ? o : -1;
+  return odds >= Math.max(WAR.least, WAR.odds - WAR.haste * Math.max(0, waited) / Math.max(D.patience, DIFFICULTIES[D.id]?.patience || 0)) ? o : -1; // the Raider's haste is for his raids
 }
 function decideAttack(state, ai, D) {
   if (ai.status === 'massing') {
@@ -583,7 +590,7 @@ function decideAttack(state, ai, D) {
     return;
   }
   if (ai.raid || ai.campaign || ai.hold) return;      // busy defending, an army is still out, or told to wait (campaign)
-  if (state.time < D.grace || ai.retreats && state.time-ai.lastAttackT<35) return;
+  if (state.time < D.grace || ai.retreats && state.time-ai.lastAttackT<35 && !(ai.strike?.until > state.time)) return;
   const home = armyIds(state, ai), soldiers = soldierCount(state, home), need = attackTarget(state, ai);
   const waited = state.time - Math.max(ai.lastAttackT, D.grace);
   if (ai.truce > state.time && !foesOf(state, ai.owner).some((o) => o !== PLAYER)) return; // paid to leave you alone, and nobody else to fight
@@ -591,7 +598,7 @@ function decideAttack(state, ai, D) {
   if (war ? chosen >= 0 : soldiers >= need || (waited > D.patience && soldiers >= Math.ceil(need * 0.6))) {
     const t = war ? chosen : pickTarget(state, ai); if (t < 0) return;
     if (isHuman(state, t)) say(state, ai, 'attack', t);
-    ai.target = t; ai.status = 'massing'; ai.massingAt = state.time + 15; torchBearers(state, ai, D);
+    ai.target = t; ai.status = 'massing'; ai.massingAt = state.time + (war && ai.counter ? 4 : 15); torchBearers(state, ai, D);
     const who = lordName(state, ai.owner);
     if (t === PLAYER) {
       pushMsg(state, `Scouts report ${who} gathering ${soldiers} soldiers at his gate — an attack is coming!`, 'warn');
@@ -623,7 +630,7 @@ export function stepAI(state, dt) {
       decideAttack(state,ai,D);
     }
     const K = state.buildings.get(state.keepId[ai.owner]); if (K.lastHit > state.time - 1 && K.hp < K.maxHp * 0.9 && !ai.hurtSaid) { ai.hurtSaid = true; say(state, ai, 'hurt'); }
-    ai.recruitT -= dt; if (ai.recruitT <= 0) { ai.recruitT = D.recruitCd * (ai.raid ? 0.35 : ai.res.gold > 1500 ? 0.5 : 1); recruitOne(state, ai, D); } // under attack he drafts three times as fast
+    ai.recruitT -= dt; if (ai.recruitT <= 0) { ai.recruitT = D.recruitCd * (ai.raid ? openWar(state, ai, D) ? WAR.draft : 0.35 : ai.res.gold > 1500 ? 0.5 : 1); recruitOne(state, ai, D); } // under attack he drafts three times as fast
   }
 }
 
