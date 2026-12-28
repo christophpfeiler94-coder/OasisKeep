@@ -203,7 +203,6 @@ async function unpack(data, meta) {
   if (!o || !o.s) throw new Error('Not an Oasis Keep save');
   if (o.v > SAVE_VERSION) throw new Error('This save comes from a newer version of the game');
   const state=decode(o.s);
-  if(state)useRules(state.roster); // an older battle keeps its numbers
   if(!state||!Number.isFinite(state.time)||state.time<0||!state.res||!state.pop||
     !Array.isArray(state.lords)||state.lords.length<2||state.lords.length>4||
     !(state.units instanceof Map)||!(state.buildings instanceof Map)||
@@ -219,6 +218,7 @@ async function unpack(data, meta) {
     }
   }
   if(!validQueue(state)||!validDunes(state.map)||!validMarble(state)||!validBeasts(state))invalid();
+  useRules(state.roster); // an older battle keeps its numbers
   if(state.mod)state.mod=readRules(state.mod);
   state.events = [];
   // A battle from before the dunes: the wind raises them now, round every building that stands. The journal notes when.

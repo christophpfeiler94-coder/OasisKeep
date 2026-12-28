@@ -11,6 +11,7 @@ import { openKeeps } from './keep-plot.js';
 // Against the computer an order takes effect at once. In an online battle (link is set by net.js) it is sent as a short list
 // [name, ...values] to everyone, and all computers carry it out at the same moment through runOrder().
 import * as core from './core.js';
+import { useRules } from './balance.js';
 import * as siege from './siege.js';
 import * as mil from './military.js';
 import * as eco from './economy.js';
@@ -90,7 +91,7 @@ const RUN = {
 export function runOrder(state, who, o) {
   if (!validOrder(o) || !has(RUN,o[0]) || !core.isHuman(state,who)) return {ok:false,reason:'Invalid order.'};
   if(!core.alive(state,who))return null;
-  logOrder(state,who,o);
+  useRules(state.roster); logOrder(state,who,o); // a recording watched in between may have left its own numbers
   try { return core.asHuman(state, who, () => RUN[o[0]](state, ...o.slice(1))) || null; } catch (e) { console.error('order', o, e); return null; }
 }
 
@@ -100,7 +101,7 @@ const pack = (ids) => { const a = [...ids]; let p = 0; return a.map((id) => { co
 const OK = { ok: true };
 const go = (s,order,guess,direct) => {
   if(readOnly(s))return {ok:false,reason:'Watching a replay.',sent:0,cannot:[],ids:[]};
-  if(!link){logOrder(s,PLAYER,order);return direct();}
+  if(!link){useRules(s.roster);logOrder(s,PLAYER,order);return direct();}
   flush();link(order);return guess;
 };
 let batch = null; // walls come tile by tile: one order for the whole drag

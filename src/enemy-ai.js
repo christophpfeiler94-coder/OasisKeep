@@ -573,9 +573,11 @@ function ready(state, ai, D, soldiers, need, waited) { // whom he marches on now
   const hit = ai.strike; ai.counter = false;
   if (hit && hit.until > state.time && soldiers >= WAR.band && !isHuman(state, hit.o) && foesOf(state, ai.owner).includes(hit.o) &&
     might(state, armyIds(state, ai)) * (1 - WAR.guard) > strengthOf(state, ai, hit.o, 0) + WAR.keep) { ai.strike = null; ai.counter = true; return hit.o; }
-  if (soldiers < Math.min(WAR.muster / weariness(state, ai, D), Math.ceil(need * 0.6))) return -1;
+  const few = soldiers < Math.min(WAR.muster / weariness(state, ai, D), Math.ceil(need * 0.6)); // too few to march on a lord
+  if (few && !foesOf(state, ai.owner).some((o) => isHuman(state, o))) return -1;
   const own = might(state, armyIds(state, ai)), o = choosePrey(state, ai, own); if (o < 0) return -1;
   if (isHuman(state, o)) { need = attackTarget(state, ai, o); return soldiers >= need || waited > D.patience && soldiers >= Math.ceil(need * 0.6) ? o : -1; }
+  if (few) return -1;
   const v = state.ais[o]; if ((v.campaign || v.status === 'massing') && v.target === ai.owner) return -1; // that lord is on his way here: meet him before the own walls, then strike back
   const odds = own * (1 - WAR.guard) / (strengthOf(state, ai, o, own) + WAR.keep);
   return odds >= Math.max(WAR.least, WAR.odds - WAR.haste * Math.max(0, waited) / Math.max(D.patience, DIFFICULTIES[D.id]?.patience || 0)) ? o : -1; // the Raider's haste is for his raids

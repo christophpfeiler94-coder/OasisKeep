@@ -23,6 +23,14 @@ test('against a player an army is as large as it always was', () => {
   assert.equal(at({}), at({ balance: false }));
 });
 
+test('a small band still marches on a player, however far the war among the lords has come', () => {
+  const s = newGame(5, ['normal', 'normal', 'normal'], { map: 'frontier', policies: [1, 2, 4], teams: [0, 1, 2, 3] }), ai = s.ais[1];
+  tick(s); for (const u of [...s.units.values()]) if (u.owner === 1 && u.kind !== 'peasant') s.units.delete(u.id);
+  ai.home = []; army(s, 1, attackTarget(s, ai, 0)); s.time = 1300; ai.lastAttackT = 1300; ai.focus = 0; ai.recruitT = 1e9;
+  for (let i = 0; i < 40 && ai.status !== 'massing'; i++) { s.time += .05; stepAI(s, .05); }
+  assert.equal(ai.status, 'massing'); assert.equal(ai.target, 0);
+});
+
 test('a computer lord takes the chance to strike back, but not against a player', () => {
   const run = (humans) => {
     const s = humans ? newGame(5, ['normal', 'normal', 'normal'], { map: 'frontier', policies: [1, 2, 4], teams: [0, 1, 2, 3] }) : ffa();
