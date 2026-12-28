@@ -4,7 +4,8 @@ The man is a Tripo H3.5 model (source/man.glb) made from one Nano Banana 3 pictu
 what it hangs on (bones, the hull of cloth round the legs, or the leather case on his back) and follows the poses below, as in
 tools/crossbowman/tripo.py. His proportions are not quite the skeleton's: his arms are drawn onto it joint by joint. His fists
 are code, because a grip has to be exact. The shovel is src/shovel.js; <out>-hands.json says where it goes (tools/foot/hands.mjs).
-work0-7 is one spadeful: 0-1 the blade goes in, 2 the shaft is levered down, 3-4 up with the sand, 5 thrown aside, 6-7 back.
+work0-7 is one spadeful: 0 the blade is set down, 1 his foot is on it, 2 driven in, 3 the shaft is levered down, 4-5 up with the
+sand, 6 thrown aside, 7 back. src/spadework.js has the pace of it and the place of the blade.
 """
 import sys, os
 HERE = os.path.dirname(os.path.abspath(__file__)); import importlib.util
@@ -16,7 +17,7 @@ TALL, HEM = .97, .150
 # his joints as Tripo made them (left side): shoulder, elbow, wrist; the leather case from its mouth to its foot
 ARM = np.array([[.125, .775, .0], [.187, .660, .022], [.262, .550, .085]])*TALL
 CASE = np.array([[.127, .853, -.066], [-.127, .538, -.114]])*TALL
-LONG = .76                                                       # the shovel from its end to its tip
+LONG, BLADE = .76, .178                                          # the shovel from its end to its tip, and its blade
 
 class Man(XM.Man):
     def __init__(s, r):
@@ -98,17 +99,21 @@ def frames(r):
     for i in range(8):
         r.play('Walking', T*i/8); lean(.05); q = r.at('RightArm'); G = q+np.array([-.012, -.070+.004*np.sin(TAU*i/4), .205]); on = q+np.array([.018, .052, -.010]); d = norm(on-G); P = G-d*.10*LONG
         done(f'walk{i}', P, P+d, (0, 1, .4), .10, None, rk=(.1, .55, .8), rp=(-1, -1, -.2))
-    # digging: the end of the shaft, the tip, how far he bends, turns and sinks, how far down his left hand is
-    D = [((-.095, .640, .150), (.050, -.010, .470), .46, -.10, -.045, .40),
-         ((-.085, .560, .180), (.050, -.120, .455), .74, -.12, -.080, .40),
-         ((-.110, .440, .060), (.045, -.040, .560), .82, -.06, -.095, .42),
-         ((-.120, .480, .060), (.080, .210, .720), .58, .10, -.060, .42),
-         ((-.090, .560, .120), (.420, .480, .700), .30, .48, -.026, .42),
-         ((-.030, .610, .150), (.640, .600, .460), .16, .80, -.016, .42),
-         ((-.080, .650, .150), (.420, .330, .640), .22, .40, -.020, .42),
-         ((-.095, .660, .150), (.150, .110, .620), .32, .04, -.028, .42)]
-    for i, (P, tip, a, tw, hy, l) in enumerate(D):
-        r.rest(); legs(r, [-.006, hy, -.012-.05*a], [a0[0]+.004, a0[1], .085], [b0[0]-.004, b0[1]+.004, -.090], .10, -.55, tw*.3); lean(a, tw*.7, .05); done(f'work{i}', P, tip, (0, 1, -.2) if i in (2, 3, 4) else (-.4, .4, .3) if i == 5 else (0, .8, -.5), .055, l)
+    # digging: the end of the shaft, the tip (LONG apart), how far he bends, turns, sinks and leans back, how far down his left hand
+    # is, his left ankle, the hollow side of the blade
+    a1, on = a0[1], [.030, a0[1]+.012, .232]                                 # his foot on the ground, and on the shoulder of the blade
+    D = [((-.060, .715, .135), (.030, -.010, .345), .24, -.04, -.022, .000, .36, [a0[0]+.004, a1, .100], (0, .8, -.5)),
+         ((-.055, .665, .140), (.030, -.068, .340), .34, -.06, -.034, .012, .36, on, (0, .8, -.5)),
+         ((-.055, .585, .150), (.030, -.148, .335), .58, -.08, -.062, .020, .36, [on[0], on[1]-.074, on[2]], (0, .8, -.5)),
+         ((-.095, .480, .075), (.040, -.045, .612), .88, -.12, -.100, -.045, .42, [a0[0]+.004, a1, .105], (0, 1, -.2)),
+         ((-.095, .530, .085), (.085, .250, .762), .62, .04, -.060, -.030, .42, [a0[0]+.004, a1, .100], (0, 1, -.2)),
+         ((-.085, .570, .120), (.455, .500, .650), .26, .50, -.026, -.012, .42, [a0[0]+.004, a1, .090], (0, 1, -.2)),
+         ((-.030, .620, .150), (.660, .680, .420), .12, .84, -.014, .000, .42, [a0[0]+.004, a1, .090], (.75, .35, .2)),
+         ((-.080, .670, .150), (.360, .290, .610), .20, .36, -.018, .000, .42, [a0[0]+.004, a1, .092], (.2, .8, -.2))]
+    print('blade of work0-7 (left, up, ahead), for src/spadework.js:')
+    for i, (P, tip, a, tw, hy, hz, l, foot, face) in enumerate(D):
+        r.rest(); legs(r, [-.006, hy, hz-.05*a], foot, [b0[0]-.004, b0[1]+.004, -.090], .10, -.55, tw*.3); lean(a, tw*.7, .05); done(f'work{i}', P, tip, face, .055, l)
+        q = out[f'work{i}'][1]; m = q[0]+q[1]*(LONG-BLADE*.5); print('  ', [round(float(x), 3) for x in m], [round(float(x), 3) for x in q[1]])
     return out, gaps
 
 def main(src, out):

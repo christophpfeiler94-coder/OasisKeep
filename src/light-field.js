@@ -57,6 +57,8 @@ export const breeze=t=>1+.17*Math.sin(t*.41)+.1*Math.sin(t*1.07+1.3)+.05*Math.si
 export const approach=(from,to,step)=>from<to?Math.min(to,from+step):Math.max(to,from-step);
 export const daylight=uniform(1);
 export const irradiancePower=uniform(0);
+// The sun or moon as the lamps of the scene have it, colour times strength.
+export const sunlight=uniform(new THREE.Color(0,0,0));
 const bounceTint=uniform(new THREE.Color(1,1,1));
 const res=vec2(w,ht);
 const cell=vec2(MAP_W,MAP_H);
@@ -119,6 +121,7 @@ export function cityProbes(){
     console.warn('[Oasis Keep] Local light probes unavailable. Using the sky probe and baked occlusion.');
   }
   function frame(s,heights,sun,low,quality){
+    sunlight.value.copy(sun.color).multiplyScalar(sun.intensity);
     const high=quality==='Cinematic'||quality==='Ultra';
     if(low||failed||quality==='Low'||quality==='Medium'){
       irradiancePower.value=0;return;

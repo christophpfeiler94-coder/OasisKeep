@@ -16,7 +16,7 @@ import { declined } from './config.js';
 import { IRR } from './irrigation.js';
 import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, dmgVs, FORT_DMG, KEEP_DMG, GATE_DMG, TRAMPLE, TREBUCHET, TOWER_RANGE_BONUS, TOWER_DAMAGE_TAKEN, WATCHTOWER_RANGE_BONUS, TOWERS, GARRISON, HEAL, DERVISH, DRUM, COMBAT, RENEW, SIEGE_SHOT, TREB_MOUNTS, GATES, WALL_RANGE_BONUS, WALL_DAMAGE_TAKEN, MERC_COST, SIEGE_COST, SIEGE_CREW, TREB_CREW, RESEARCH, MONUMENTS, FIRE_ARROW } from './defs.js';
 import { modern, strike, fortArrow, through, stoneThrough, scorch, winged, reloadOf, batter } from './warfare.js';
-import { prospect, giveUp, dropWork, prospectorsOf, DIG } from './marble.js';
+import { prospect, giveUp, dropWork, prospectorsOf, digPlan, sendDiggers, DIG } from './marble.js';
 import { harvest, giveUpCell, dropCell, wormsOf, elephantHome, trained, orderBurrow, orderCrawl, stepTunnels, closeTunnels, SPICE } from './beasts.js';
 import { rand, idx, inBounds, buildingsOf, pushMsg, emit, evictUnits, canAfford, pay, placeBuilding, damageBuilding, removeBuilding, buildingAt, spawnUnit, removeUnit, damageUnit, tileCost, tileLevel, canClimb, foe, ally, rlvl, isHuman, joyOf, asHuman, humansOf } from './core.js';
 import { lordName } from './enemy-ai.js';
@@ -695,6 +695,19 @@ function prospectorWork(state, mil, u, def, dt) {
   if (job.found) { if (mine) pushMsg(state, 'Marble! A Dune Prospector has come upon a deposit under the sand and starts to dig.', 'good'); emit(state, { type: 'marble', x: job.x, y: job.y, owner: u.owner }); }
   if (job.open) { if (mine) pushMsg(state, 'A marble deposit lies bare. Build a Marble Quarry on it.', 'good'); emit(state, { type: 'marble', x: job.x, y: job.y, owner: u.owner, open: true }); }
   return true;
+}
+
+// The player has pointed at a dune: those of his prospectors who can walk there dig in that very place. One who stood his ground takes
+// up the default stance, or he would not go.
+export function orderDig(state, ids, x, y) {
+  ensureMil(state);
+  const all = militaryUnits(state, ids).filter((u) => UNITS[u.kind].prospect && u.hp > 0); if (!all.length) return { ok: false, reason: 'Only Dune Prospectors dig for marble' };
+  const plan = digPlan(state, all[0].owner, x, y); if (!plan.ok) return { ok: false, reason: plan.reason };
+  const men = all.filter((u) => canReachTile(state, u.owner, u.x, u.y, plan.x, plan.y, false, climbs(u))); if (!men.length) return { ok: false, reason: 'They cannot get there' };
+  dropOrders(state, men.map((u) => u.id));
+  for (const u of men) { holdHere(u); if (u.stance === 'hold') u.stance = 'def'; }
+  sendDiggers(state, men, plan);
+  return { ok: true, n: men.length, x: plan.x, y: plan.y };
 }
 
 // ---------- the Ramlak: spice and tunnels (beasts.js) ----------

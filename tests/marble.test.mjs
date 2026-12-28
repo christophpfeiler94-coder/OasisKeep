@@ -2,11 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BUILDINGS, MAP_W, TERRAIN, UNITS, STORES, PRICES } from '../src/defs.js';
-import { newGame, step } from '../src/game.js';
-import { canPlace, placeBuilding, removeBuilding, findPath, idx, buildingsOf } from '../src/core.js';
+import { newGame, step, fingerprint } from '../src/game.js';
+import { canPlace, placeBuilding, removeBuilding, findPath, idx, buildingsOf, spawnUnit } from '../src/core.js';
 import { recruit, orderMove, setStance, disband } from '../src/military.js';
 import { trade } from '../src/economy.js';
-import { DIG, NO_MARBLE, arkCost, asksMarble, expose, layMarble } from '../src/marble.js';
+import { DIG, NO_MARBLE, arkCost, asksMarble, digPlan, searched, expose, layMarble } from '../src/marble.js';
 import { canDevelop, develop, developmentInfo, developmentPlan, stepDevelopment } from '../src/town.js';
 import { arkInfo, upgradeKeep } from '../src/research.js';
 import { steward } from '../src/steward.js';
@@ -167,4 +167,27 @@ test('a rival buys his marble at his market and pays it like everyone', () => {
   turn(); assert.equal(ai.res.marble, undefined); assert.ok(!smithy.development, 'no market, no marble');
   at('market'); turn(); assert.equal(ai.res.marble, 1); assert.equal(smithy.development.next, 3);
   ai.saveFor = 'ark'; for (let i = 0; i < 12; i++) turn(); assert.ok(ai.res.marble >= 40 && ai.res.marble < 45);
+});
+
+test('the player chooses where his prospectors dig', () => {
+  const s = start(), q = s.marble.sites[0], x = q.x + 1.5, y = q.y + 1.5; s.ais[1].hold = true;
+  const men = Array.from({ length: 4 }, (_, i) => spawnUnit(s, 'prospector', 0, s.lords[0].x + 4 + i * .4, s.lords[0].y + 4)), ids = men.map((u) => u.id);
+  // what he sees before they have been there gives nothing away, and rock or plain ground is no place to dig
+  const plan = digPlan(s, 0, x, y); assert.ok(plan.ok && plan.cell && !plan.site);
+  assert.equal(digPlan(s, 0, s.lords[0].x, s.lords[0].y).ok, false); assert.equal(orders.orderDig(s, ids, s.lords[0].x, s.lords[0].y).ok, false);
+  setStance(s, ids, 'hold'); assert.equal(orders.orderDig(s, ids, x, y).n, 4);
+  assert.equal(men.filter((u) => u.pc === plan.cell).length, 1); assert.equal(new Set(men.map((u) => u.pc)).size, 4, 'each has sand of his own');
+  assert.ok(run(s, 200, () => q.seen & 1) >= 0, 'they come upon it');
+  // now it is known: up to three dig there
+  assert.equal(digPlan(s, 0, x, y).site, 1); assert.equal(digPlan(s, 1, x, y).site, undefined, 'his rival knows nothing of it');
+  orders.orderDig(s, ids, x, y); assert.equal(men.filter((u) => u.ps === 1).length, DIG.crew);
+  assert.ok(run(s, 120, () => q.open) >= 0); assert.match(digPlan(s, 0, x, y).reason, /Marble Quarry/);
+  const [a, b] = searched(s, 0, x, y, 9)[0]; assert.match(digPlan(s, 0, a, b).reason || 'searched already', /searched|Quarry|no dune/);
+  assert.equal(orders.orderDig(s, [spawnUnit(s, 'archer', 0, men[0].x, men[0].y).id], x + 12, y).ok, false);
+});
+
+test('an order to dig is written down and plays again the same', () => {
+  const s = start(), u = spawnUnit(s, 'prospector', 0, s.lords[0].x + 4, s.lords[0].y + 4), q = s.marble.sites[0];
+  const t = structuredClone(s); orders.orderDig(s, [u.id], q.x + 1, q.y + 1); orders.runOrder(t, 0, ['dig', [u.id], q.x + 1, q.y + 1]);
+  run(s, 60); run(t, 60); assert.equal(fingerprint(s), fingerprint(t)); assert.ok(u.pc || u.ps || searched(s, 0, q.x, q.y).length);
 });
