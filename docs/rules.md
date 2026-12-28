@@ -36,7 +36,7 @@ Omitting `weather` leaves random events enabled. An empty array keeps the weathe
 
 `drummer` is the war drummer, trained at any barracks for 45 gold. He is unarmed. While he stands and drums, friendly soldiers within 6 tiles deal 20% more damage and recover their courage as they do beside a healer. This covers foot soldiers, riders, and men on walls and towers, and the soldiers of allied lords. Siege engines, archers in a howdah and the keep's own bowmen gain nothing. Several drummers do not add up. He starts by himself when a comrade in earshot fights or at least three march past, and stops when he walks, routs or dies. Told to attack, he follows the nearest comrade a few paces behind.
 
-`crossbowman` is trained at any barracks for 18 gold, a crossbow and a leather armour. His bolt does 30 damage, more to swordsmen, halberdiers, Immortals and camel knights, less to archers, spearmen and war elephants, and he shoots every 3.2 seconds. Crossbows (`crossbows`) come from the fletcher, whose panel chooses between bows and crossbows. A new order takes effect after the batch on the bench. Leather armour (`armour`) comes from the tannery, two hides (`leather`) each. While a lord has a tannery, every third load his goatherds bring is hides for the stockpile instead of cheese. If the stockpile has no room it stays cheese. Computer lords field crossbowmen in battles begun since he was added, not in campaign missions or older saves and recordings.
+`crossbowman` is trained at any barracks for 10 gold, a crossbow and a leather armour. His bolt does 46 to 57 damage, three times as much to the plate of swordsmen, halberdiers, Immortals and camel knights, less to archers, spearmen and war elephants, and he shoots every 2.6 seconds. Crossbows (`crossbows`) come from the fletcher, whose panel chooses between bows and crossbows. A new order takes effect after the batch on the bench. Leather armour (`armour`) comes from the tannery, two hides (`leather`) each. While a lord has a tannery, every third load his goatherds bring is hides for the stockpile instead of cheese. If the stockpile has no room it stays cheese. Computer lords field crossbowmen in battles begun since he was added, not in campaign missions or older saves and recordings.
 
 `camelyard` is the Animal Trainer. He raises up to three pack camels, 30 seconds each. A workplace within 48 tiles that no road joins to its store heaps its goods beside the wall and goes on working; the camels fetch them, up to three loads at a time. Where a road leads to the store there is no heap: its own worker carries the goods, or a goods wagon does.
 
@@ -136,3 +136,17 @@ A burning building loses its health within about 37 seconds unless somebody puts
 With a well four tiles away and people at hand a fire is out in about ten seconds and costs a quarter of the building's health. With a well 22 tiles away it takes twice as long and costs half. The numbers are in `FIRE` in `src/realm.js`.
 
 Battles recorded before this rule (`state.roster` below 12) replay with wells that put out fires within ten tiles by themselves. A save from then follows the new rule once it is opened.
+
+## How computer lords make war
+
+In a skirmish the first months are the same as ever: after his first quiet time (nine minutes on easy, seven on normal, five on hard, give or take his character) a lord sends small bands. Five minutes later the open war begins (`openWar` and `WAR` in `src/enemy-ai.js`), and he fights to win:
+
+- Armies grow every three minutes, not only with every attack, so a lord who waits does not fall behind.
+- He compares his army with the other lord's and marches when the odds are good. The longer he has waited, the less he asks for. He prefers a lord who is weak, whose army is away, or whom somebody else already marches on.
+- Against another lord he leads almost everyone, and more men follow while he is winning. When the keep falls the army goes home.
+- If the other lord's army is already on its way to him, he stays, fights it before his own walls and then strikes back at once.
+- From minute 35 on recruits come more and more slowly in a war between computer lords, so that a won battle counts.
+
+Against a player much stays as it was: the size of an army, the warning before it marches and the pause between attacks. Nobody strikes back at a player without that pause, nobody waits for better odds, and two lords do not march on one player at the same time while they have other enemies.
+
+Campaign missions, older saves and older recordings play as they did. `node tools/balance/war.mjs` plays such a war, `tools/balance/town.mjs` plays an average player against one or more lords, and `tools/balance/duel.mjs` lets two groups of soldiers fight.

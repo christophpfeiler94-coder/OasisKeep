@@ -1,4 +1,5 @@
 // Saved games: the whole game state, written to the browser (IndexedDB, or localStorage where that is all there is).
+import { useRules } from './balance.js';
 import { readZip } from './zip.js';
 import { MAP_W, MAP_H, BUILDINGS, UNITS } from './defs.js';
 import { readRules } from './mods.js';
@@ -217,6 +218,7 @@ async function unpack(data, meta) {
     }
   }
   if(!validQueue(state)||!validDunes(state.map)||!validMarble(state)||!validBeasts(state))invalid();
+  useRules(state.roster); // an older battle keeps its numbers
   if(state.mod)state.mod=readRules(state.mod);
   state.events = [];
   // A battle from before the dunes: the wind raises them now, round every building that stands. The journal notes when.

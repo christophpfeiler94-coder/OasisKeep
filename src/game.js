@@ -11,13 +11,15 @@ import { stepResearch } from './research.js';
 import { layMarble } from './marble.js';
 import { layBeasts } from './beasts.js';
 import { stepRealm, scheduledWeather } from './realm.js';
+import { useRules, LATEST } from './balance.js';
 // difficulty: 'easy' | 'normal' | 'hard' (see DIFFICULTIES in enemy-ai.js), or one per rival as an array.
 // online (net.js): opts.humans = the owners played by people, 0..n-1; difficulty then lists the computer lords after them (may be empty)
 // opts: { map, teams } — map id from maps.js; teams per owner (default: every rival allied against you)
 export function newGame(seed, difficulty = DEFAULT_DIFFICULTY, opts = {}) {
   const diffs = Array.isArray(difficulty) ? difficulty : [difficulty];
-  const s = createGame(seed, { map: opts.map, chart: opts.chart, houses:opts.houses, lords: opts.humans ? opts.humans.length + diffs.length : diffs.length + 1, teams: opts.teams, humans: opts.humans, me: opts.me, dunes: opts.dunes, veins: opts.veins });
-  s.roster = opts.veins === false ? 10 : opts.beasts === false ? 13 : 15; // rival lords train Immortals and war drummers too (1), crossbowmen (2), and study goods wagons (3); attack and armour types (4, warfare.js), pack camels and rally flags on buildings (5), workers who mind what lies in which store (6), and soldiers' upgrades at the blacksmith, engines' at the siege workshop, and stockpiles that can be joined (7), a second keep on 5x5 tiles (8), siege engines that roll out of the workshop's lane (9), upgrades for bowmen at the fletcher (10), iron in outcrops of its own, where no quarry can stand (11, veins.js), people who run to the well for buckets when a building burns (12, bucket-chain.js), upgrades for spears at the spearmaker (13), the Animal Trainer with its Ramlaks, their spice and their tunnels (14, beasts.js), a third level that asks for marble (15, marble.js): absent or lower (from the start: a campaign places its first buildings under these rules) in battles saved or recorded before these existed, which play on as they were
+  const roster = opts.veins === false ? 10 : opts.beasts === false ? 13 : opts.balance === false ? 15 : LATEST; useRules(roster); // the numbers are in place before the first castle stands
+  const s = createGame(seed, { map: opts.map, chart: opts.chart, houses:opts.houses, lords: opts.humans ? opts.humans.length + diffs.length : diffs.length + 1, teams: opts.teams, humans: opts.humans, me: opts.me, dunes: opts.dunes, veins: opts.veins, even: roster >= 16 && !opts.mission });
+  s.roster = roster; // rival lords train Immortals and war drummers too (1), crossbowmen (2), and study goods wagons (3); attack and armour types (4, warfare.js), pack camels and rally flags on buildings (5), workers who mind what lies in which store (6), and soldiers' upgrades at the blacksmith, engines' at the siege workshop, and stockpiles that can be joined (7), a second keep on 5x5 tiles (8), siege engines that roll out of the workshop's lane (9), upgrades for bowmen at the fletcher (10), iron in outcrops of its own, where no quarry can stand (11, veins.js), people who run to the well for buckets when a building burns (12, bucket-chain.js), upgrades for spears at the spearmaker (13), the Animal Trainer with its Ramlaks, their spice and their tunnels (14, beasts.js), a third level that asks for marble (15, marble.js), and rival lords who bring a war to its end with the numbers of balance.js (16): absent or lower (from the start: a campaign places its first buildings under these rules) in battles saved or recorded before these existed, which play on as they were
   s.diff = diffs[0]; s.lordNames = opts.names || null;
   s.opts = opts.rules ? { ...opts.rules } : null; // skirmish rules: { wonder: monument victory, desert: storms, locusts, rain }
   if(opts.mod&&!s.humans)s.mod=readRules(opts.mod);
@@ -38,6 +40,7 @@ export function newGame(seed, difficulty = DEFAULT_DIFFICULTY, opts = {}) {
 // Advance simulation by dt seconds (callers use fixed dt <= 0.1; call several times per frame for speed-up).
 export function step(state, dt) {
   if (state.over) return;
+  useRules(state.roster);
   run(state, 'diplomacy', stepDiplomacy, dt);
   run(state, 'economy', stepEconomy, dt); run(state, 'rivals', stepAI, dt); run(state, 'military', stepMilitary, dt); run(state, 'research', stepResearch, dt); run(state, 'realm', stepRealm, dt); run(state, 'stores', keepStores, dt); state.time += dt;
   if (state.over) return; // the monument victory (realm.js)

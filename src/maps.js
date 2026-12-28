@@ -223,6 +223,50 @@ function homeGarden(state, [kx, ky]) {
   }
 }
 
+// No seat may be much poorer than the others (state.roster 16; game.js opts.balance, never a map somebody painted). Within SEAT.reach tiles
+// of his keep every lord finds at least SEAT.farms places for a farm and SEAT.mines for an iron mine, and no less than SEAT.share of
+// what the best seat has. Where the land gives less, a plot of soil or a small vein is laid on the nearest open sand. No dice:
+// everything else on the map, and all that is drawn later, stays as it was.
+export const SEAT = { reach: 24, farms: 5, mines: 2, share: 0.6 };
+export function evenSeats({ terrain, ore }, slots, roads = []) {
+  const at = (x, y) => inBounds(x, y) ? terrain[idx(x, y)] : -1, mid = (x, y, n, [kx, ky]) => hypot(x + n / 2 - kx - 1.5, y + n / 2 - ky - 1.5);
+  // how many squares of n x n tiles fit side by side within reach of a keep; good(i): the tile will do
+  const places = ([kx, ky], n, good) => {
+    const used = new Set(), R = SEAT.reach; let sum = 0;
+    for (let y = ky - R; y <= ky + R; y++) for (let x = kx - R; x <= kx + R; x++) {
+      if (mid(x, y, n, [kx, ky]) > R) continue;
+      const own = []; for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) if (inBounds(x + a, y + b)) own.push(idx(x + a, y + b));
+      if (own.length < n * n || own.some((i) => used.has(i) || !good(i))) continue;
+      for (const i of own) used.add(i); sum++;
+    }
+    return sum;
+  };
+  const lay = (slot, n, rim, ok, put) => { // on the nearest n x n tiles of open ground with nothing in the way for rim tiles around
+    const R = SEAT.reach, [kx, ky] = slot; let best = null, bd = 1e9;
+    for (let y = ky - R; y <= ky + R; y++) for (let x = kx - R; x <= kx + R; x++) {
+      const d = mid(x, y, n, slot); if (d > R - 1 || d >= bd) continue;
+      if (slots.some(([a, b]) => x + n > a - 9 && x < a + 12 && y + n > b - 8 && y < b + 12)) continue; // the castles' own ground
+      if (slots.some((o) => o !== slot && mid(x, y, n, o) < d + 3)) continue;                               // nearer to him than to anybody else
+      let free = true;
+      for (let b = y - rim; b < y + n + rim && free; b++) for (let a = x - rim; a < x + n + rim; a++) if (!ok(at(a, b), a >= x && b >= y && a < x + n && b < y + n)) { free = false; break; }
+      if (!free || roads.some((r) => r.some(([ax, ay], i) => i && nearLine(x + n / 2, y + n / 2, r[i - 1], [ax, ay]) < n / 2 + 1.5))) continue;
+      bd = d; best = [x, y];
+    }
+    if (best) for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) put(idx(best[0] + a, best[1] + b));
+    return !!best;
+  };
+  const level = (n, least, good, add) => {
+    const have = slots.map((s) => places(s, n, good)), want = Math.max(least, Math.ceil(Math.max(...have) * SEAT.share));
+    slots.forEach((s, i) => { for (let k = have[i]; k < want && k < have[i] + 4; k++) if (!add(s)) break; });
+  };
+  level(2, SEAT.mines, (i) => ore[i], (s) => lay(s, 2, 2, (t) => t === SAND || t === PALM || t === FERTILE, (i) => { terrain[i] = ROCK; ore[i] = 1; })); // two free tiles round it: it never closes a way
+  level(4, SEAT.farms, (i) => terrain[i] === FERTILE, (s) => lay(s, 4, 0, (t) => t === SAND, (i) => { terrain[i] = FERTILE; }));
+}
+function nearLine(x, y, [ax, ay], [bx, by]) {
+  const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L)) : 0;
+  return hypot(x - ax - dx * t, y - ay - dy * t);
+}
+
 // The desert ring around the core: land to expand into. A jittered grid over the whole ring (one spot per ~11 x 11 tiles)
 // gets palm groves on patches of green, stone outcrops (each has an iron vein near it, see placeOre) and now and then a small
 // spring-fed oasis; the rest stays open sand with loose palms and scrub. The grid covers all four sides alike, so no

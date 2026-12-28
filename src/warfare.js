@@ -17,7 +17,7 @@ export const ARMOURS = {
 export const EFFECT = {
   blade: { none: 1,   light: 1,    medium: 1.5, heavy: 1, fort: .7,  engine: 2 },
   arrow: { none: 1.5, light: 2,    medium: .75, heavy: 1, fort: .35, engine: .35 },
-  bolt:  { none: 1,   light: 1.25, medium: .75, heavy: 2, fort: .35, engine: .35 },
+  bolt:  { none: 1,   light: 1.25, medium: .75, heavy: 3, fort: .35, engine: .35 },
   siege: { none: 1.5, light: 1,    medium: .5,  heavy: 1, fort: 1.5, engine: 1.5 },
   crush: { none: 1,   light: 1,    medium: 1,   heavy: 1, fort: 1,   engine: 2 },
 };
@@ -29,17 +29,17 @@ export const WAR = {
   engineer:    unit('blade', 1, 1, 3, 'light', 1),
   prospector:  unit('', 0, 0, 0, 'light'),
   archer:      unit('arrow', 13, 1, 6, 'medium'),
-  crossbowman: unit('bolt', 30, 1, 12, 'medium', 1),
+  crossbowman: unit('bolt', 45, 1, 12, 'medium', 3),
   spearman:    unit('blade', 5, 1, 4, 'medium'),
   swordsman:   unit('blade', 16, 1, 7, 'heavy', 3),
-  halberdier:  unit('blade', 14, 1, 7, 'heavy', 1),
+  halberdier:  unit('blade', 12, 1, 7, 'heavy', 1),
   immortal:    unit('blade', 19, 1, 9, 'heavy', 4),
   dervish:     unit('', 0, 0, 0, 'none'),
   hakim:       unit('', 0, 0, 0, 'none'),
   drummer:     unit('', 0, 0, 0, 'medium', 1),
   horsearcher: unit('arrow', 15, 1, 5, 'light', 3),
   camelknight: unit('blade', 19, 1, 9, 'heavy', 4),
-  warelephant: unit('crush', 40, 2, 9, 'fort', 1),
+  warelephant: unit('crush', 32, 2, 9, 'fort', 1),
   sandworm:    unit('', 0, 0, 0, 'heavy', 4),
   ram:         unit('siege', 0, 0, 0, 'engine', 2),
   siegetower:  unit('', 0, 0, 0, 'engine', 2),
@@ -49,7 +49,7 @@ export const WAR = {
 const mounted = k => !!UNITS[k].mounted && k !== 'warelephant' && k !== 'sandworm';
 // What a soldier is trained for: a passive skill on his card, and a multiplier on the blow.
 export const SKILLS = {
-  spearman:   [{ name: 'Pike', vs: 'riders', on: mounted, k: 2.5 }, { name: 'Pike', vs: 'elephants', on: k => k === 'warelephant', k: 3 }],
+  spearman:   [{ name: 'Pike', vs: 'riders', on: mounted, k: 4 }, { name: 'Pike', vs: 'elephants', on: k => k === 'warelephant', k: 8 }],
   halberdier: [{ name: 'Halberd', vs: 'riders', on: mounted, k: 2.5 }, { name: 'Halberd', vs: 'elephants', on: k => k === 'warelephant', k: 5 }],
   immortal:   [{ name: 'Royal spear', vs: 'riders', on: mounted, k: 2 }, { name: 'Royal spear', vs: 'elephants', on: k => k === 'warelephant', k: 2.5 }],
 };
