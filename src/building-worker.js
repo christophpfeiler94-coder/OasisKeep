@@ -39,11 +39,12 @@ self.onmessage = async ({ data: { type, index, position, normal, uv, sway, tile,
   });
   // For Ultra, levels of its own: nothing may stray by more than about a pixel at the size where they take over, however many triangles
   // that saves. Four samples a pixel would shade each of several triangles in it.
+  // Not for a building with one painted sheet: pieces joined across its seams would show the wrong part of the sheet.
   let from = index;
-  const afar = AFAR.map(pixels => {
+  const afar = !loose && !shade ? null : AFAR.map(pixels => {
     const [out] = S.simplifyWithAttributes(from, position, 3, look, weights.length, weights.map(w => w * .5), lock, 0, .8 / pixels, ['Permissive', 'Prune']);
     return from = out.length < from.length * .9 ? out : from;
   }).map(a => a.slice());
   const shelter = shelterBake(position, normal, index);
-  self.postMessage({ type, levels, afar, shelter }, [shelter.buffer, ...afar.map(a => a.buffer), ...levels.filter(Boolean).map(a => a.buffer)]);
+  self.postMessage({ type, levels, afar, shelter }, [shelter.buffer, ...(afar || []).map(a => a.buffer), ...levels.filter(Boolean).map(a => a.buffer)]);
 };

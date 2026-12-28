@@ -643,7 +643,7 @@ function queueBuildingLods(type, model) {
         const mid = levels[0] ? loGeometry(md.geo, levels[0]) : md.geo;
         const far = levels[1] && levels[1].length < mid.index.count ? loGeometry(md.geo, levels[1]) : mid;
         md.lods = [md.geo, mid, far];
-        md.afar = afar.map(index => index.length < md.geo.index.count ? loGeometry(md.geo, index) : md.geo);
+        md.afar = afar?.map(index => index.length < md.geo.index.count ? loGeometry(md.geo, index) : md.geo);
         // Reuse the compiled simplifier during a burst of construction.
         if (--pending === 0) workerIdle=setTimeout(()=>{
           if(!pending){worker?.terminate();worker=null;}

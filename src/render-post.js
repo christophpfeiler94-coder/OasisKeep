@@ -99,6 +99,8 @@ export function createPost(renderer,scene,camera) {
       pipeline.outputNode=graded?(look?.grade||grade)(output):output;
     }
     pipeline.outputNode=screen.finish(pipeline.outputNode);
+    // The page must not shine through soft leaf edges. Closed here, once, Ultra's leaves need no blending of their own (flora.js).
+    if(look)pipeline.outputNode=vec4(pipeline.outputNode.rgb,1);
     current=id;
   }
   function draw(mode,graded,low,distance,profile='Auto',picture=null,aa='Auto',light='Auto') {
