@@ -280,5 +280,6 @@ export function woodcutterMode(app,canvas){
   },true);
   window.addEventListener('keyup',e=>keys.delete(norm(e)));
   $('cutterBack').onclick=()=>close();
+  $('cutterBench').querySelector('header').onclick=()=>$('cutterBench').classList.toggle('open'); // folded on small screens, where it would lie over the walking thumb
   return {open,close,frame,refusal,get active(){return !!man;},get cam(){return man?.cam;},get man(){return man;},get view(){return view;}};
 }

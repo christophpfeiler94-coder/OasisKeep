@@ -681,7 +681,7 @@ canvas#view{touch-action:none;-webkit-touch-callout:none;user-select:none}
 .statCard .hp.gold i{background:#dcb04e}
 
 /* In the woodcutter's boots (ui-woodcutter.js) */
-body.woodcutting :is(#top,#objs,#panel,#ask,#hint,#minimapWrap,#build,#combat,#recruit,#lord,#tip,#selbox,#orderRoute){display:none!important}
+body.woodcutting :is(#top,#objs,#panel,#ask,#hint,#minimapWrap,#build,#combat,#recruit,#lord,#tip,#selbox,#orderRoute,#touchBar){display:none!important}
 body.woodcutting #view{touch-action:none;cursor:crosshair!important}
 body.woodcutting #feed{top:14px}
 body.woodcutting #toasts{top:14px}
@@ -743,5 +743,5 @@ body.woodcutting #toasts{top:14px}
 #cutterBench kbd{font:600 11px var(--sans);padding:1px 5px;border:1px solid var(--line);border-radius:4px;background:#0004;color:var(--ink)}
 #cutterBack{width:100%}
 #panel .stepIn{width:100%;margin-top:4px}
-@media(max-height:560px),(max-width:700px){#cutterBench{width:216px;left:8px;top:8px;bottom:auto;padding:8px;max-height:calc(100vh - 16px)}#cutterShop .tx i,#cutterBench p,#cutterShop kbd{display:none}#cutterShop .skill{padding:4px 7px}#cutterWood{font-size:26px}#cutterSay{left:62%;font-size:14px}}
+@media(max-height:560px),(max-width:700px){#cutterBench{width:216px;left:8px;top:8px;bottom:auto;padding:8px;max-height:calc(100vh - 16px)}#cutterShop .tx i,#cutterBench p,#cutterShop kbd{display:none}#cutterBench header{cursor:pointer;margin:0}#cutterBench header:after{content:"▾";margin-left:auto;color:var(--gold2)}#cutterBench.open header{margin-bottom:8px}#cutterBench.open header:after{content:"▴"}#cutterBench:not(.open) :is(#cutterShop,#cutterWays){display:none!important}#cutterTask{margin-top:7px}#cutterShop .skill{padding:4px 7px}#cutterWood{font-size:26px}#cutterSay{font-size:14px}}
 @media(prefers-reduced-motion:reduce){#cutterFloats span{animation-timing-function:steps(1)}#cutterVeil{transition:none}#cutterCross:after{animation:none!important}}
