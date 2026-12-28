@@ -41,6 +41,14 @@ test('the walls under a crown turn to its stone at the pace of the work, and bac
   b.stage = 1; look(); assert.equal(view.meshes.length, 0); assert.equal(rec.mesh.userData.facing, 1);
 });
 
+test('a crown that arrives or is finished while somebody looks inside is see-through at once', () => {
+  const b = { id: 1, type: 'tower', x: 4, y: 4, w: 2, h: 2, owner: 0, stage: 2 }, state = { time: 1e4, buildings: new Map([[1, b]]) }, solid = new THREE.MeshStandardMaterial(), glass = new THREE.MeshStandardMaterial();
+  const md = { geo: new THREE.BoxGeometry(), mat: [solid, solid], height: 2 }; let there = false;
+  const view = crownView(new THREE.Scene(), { model: () => there ? md : null, want() {}, side: () => 0, lod: () => 0, record: () => null, ghost: () => glass }), look = () => { view.frame(state, { x: 0, y: 0 }); return view.meshes.at(-1)?.material; };
+  look(); view.clear(b, true); there = true; assert.equal(look(), glass); view.clear(b, false); assert.equal(look(), solid);
+  b.development = { next: 3, work: 50, seconds: 100 }; look(); view.clear(b, true); b.stage = 3; b.development = null; assert.equal(look(), glass); view.clear(b, false); assert.equal(look(), solid);
+});
+
 test('the boxes in the game are those the crowns were modelled with', async () => {
   const files = (await readdir(at('tools/crowns/cuts/'))).filter(f => f.endsWith('.json')); assert.equal(files.length, Object.keys(CUTS).length);
   for (const f of files) assert.deepEqual(CUTS['crown-' + f.slice(0, -5)], await json('tools/crowns/cuts/' + f), f);
