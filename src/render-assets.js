@@ -24,6 +24,8 @@ import { bodyMotion, fitWalk, GAITS, groundTravel, hoofPath, solveLeg, strideFor
 import { bridgeKeys } from './inbetween.js';
 import { UNITS } from './defs.js';
 import { faced } from './crown-stone.js';
+import { SPANS, LANES, bridgeModel } from './crossing.js';
+import { WALLED, GATED, wallModel, splitSlots } from './wall-kit.js';
 import { STONEWORK, CROWNED, crownModel, crownNext, keepModel } from './dimensions.js';
 import { LANDMARKS } from './civilizations.js';
 import { stoneLayers } from './landmarks.js';
@@ -124,8 +126,8 @@ const SPECS = {
   // economy (Anno-style concepts, 2x2 footprints; the model's own ground base fills the plot)
   // tools/civic/hovel.py, hovel2.py, hovel3.py: the same family's home on its three levels (src/homes.js)
   hovel:      { file: 'hovel', unit: .1, origin: true, normals: true, cloth: CLOTH.hovel, smoke: [[5.9, 2.6, 4.9, 'smoke']] },
-  hovel2:     { file: 'hovel2', unit: .1, origin: true, normals: true, cloth: CLOTH.hovel2 },
-  hovel3:     { file: 'hovel3', unit: .1, origin: true, normals: true, cloth: CLOTH.hovel3 },
+  hovel2:     { file: 'hovel2', unit: .1, origin: true, normals: true, marble: 'honey', cloth: CLOTH.hovel2 },
+  hovel3:     { file: 'hovel3', unit: .1, origin: true, normals: true, marble: 'ark', cloth: CLOTH.hovel3 },
   woodcutter: { file: 'woodcutter', unit: .1, origin: true, normals: true, cloth: CLOTH.woodcutter, parts: [ // tools/civic/woodcutter.py; its two sawyers: workmates.js
     { node: 'saw', pivot: [0, 0, 0], axis: [-.535, .84, .095], motion: 'stroke', staffed: true, amp: .7, speed: 4.4 }] },
   quarry:     { file: 'quarry', unit: .1, origin: true, sunk: true, flush: .054, normals: true, cloth: CLOTH.quarry, parts: [ // tools/civic/quarry.py, its hill rooted in the ground; the crane: hoist.js
@@ -210,6 +212,14 @@ for (const type of STONEWORK) [[2, 'honey'], [3, 'ark']].forEach(([stage, marble
 for (const type of [...CROWNED, 'yard']) [[2, 'honey'], [3, 'ark']].forEach(([stage, marble]) => {
   const name = 'crown-' + type + stage; SPECS[name] = { file: name, unit: .1, marble, normals: true, origin: true, aloft: true, cloth: CLOTH[name] };
 });
+// The bridges of the royal roads, by level, tiles of water and lanes: tools/stonemason/bridge.py, drawn by src/render-bridges.js. Their feet stand in the canal.
+for (const [level, marble] of [[2, 'honey'], [3, 'ark']]) for (const long of SPANS) for (const wide of LANES) {
+  const name = bridgeModel(level, long, wide); SPECS[name] = { file: name, unit: .1, marble, normals: true, origin: true, aloft: true };
+}
+// The town wall, its stairs and its gates of the same two levels (src/wall-kit.js).
+for (const [level, marble] of [[2, 'honey'], [3, 'ark']]) for (const type of [...WALLED, ...GATED]) {
+  const name = wallModel(type, level); SPECS[name] = { file: name, unit: .1, marble, normals: true, origin: true, slots: type === 'wall', aloft: GATED.has(type) };
+}
 SPECS.observatory2.instruments = SPECS.observatory3.instruments = 3.296; // how high those stand that src/observatory.js puts on its roof
 
 // Units: Tripo characters baked into pose frames (tools/pose-units.mjs). Height in tiles before the renderer's unit scale.
@@ -561,7 +571,7 @@ async function prepare(type, gltf) {
   for (const g of [geo, ...parts.map(p => p.geo)]) {
     if (!g.attributes._shelter) g.setAttribute('_shelter', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1));
   }
-  const kit = fort ? splitPieces(geo) : null;
+  const kit = fort ? splitPieces(geo) : spec.slots ? splitSlots(geo) : null;
   const base = new THREE.MeshStandardNodeMaterial({ map: src.map || null, color: 0xffffff });
   const guide = !tiled && !fort && !spec.marble && await loadGuide(type), scans = tiled && civicScans(type);
   if (scans) { await scanPreview(); scanDetail(); }
@@ -1358,8 +1368,8 @@ export function wantUnit(kind) {
   return lateJobs.get(kind);
 }
 // A still capture must not freeze a placeholder into a 4K photograph.
-export async function finishBuildings(records,includeEngines=true){
-  const kinds=new Set();
+export async function finishBuildings(records,includeEngines=true,more=[]){
+  const kinds=new Set(more);
   for(const {b} of records.values()){kinds.add(b.type==='keep'?keepModel(b):homeModel(b));for(const k of [crownModel(b),crownNext(b)])if(k)kinds.add(k);}
   const sites=[];
   for(const type of kinds)sites.push(wantModel(type));

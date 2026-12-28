@@ -33,7 +33,7 @@ const paintOf=map=>once(softer,map,()=>texture(map).bias(float(-.44)));
 const shown=new Map();
 const wood=new Set(['stockpile']);
 const stone=new Set(['market','dungeon','granary','stables','teafarm','chaikhana','chapel','quarry','well']);
-const adobe=new Set(['bazaar','wheatfarm','hovel','hovel2','hovel3']);
+const adobe=new Set(['bazaar','wheatfarm','hovel']);
 // covered: 1 where another surface lies over this one; there it is not read at all. It belongs to one sheet, map.
 const under=new WeakMap();
 function surface(f,map,covered){

@@ -876,7 +876,7 @@ two pictures against each other, sews them together along the joints and tints s
 comes near; the small ones (120 KB together) come with the first models and are all that Low quality uses. `tests/road.test.mjs`
 holds the road map, the tiling and the download size to account.
 
-Royal Roads (university) replace the slabs with fine brick, then with marble: `src/render-royal.js` has the floors and the low walls,
+Masonry (university, `RESEARCH.roads`) replaces the slabs with fine brick, then with marble: `src/render-royal.js` has the floors and the low walls,
 `roadShape` in `src/road-map.js` decides where walls, posts and openings stand. `tools/road/gen_royal.py` makes the sheets
 `assets/materials/royal1*.webp` and `royal2*.webp`. Nothing of them loads until a lord has the study.
 
@@ -905,13 +905,32 @@ materials have numbers from 200 up, and everything that is not marble comes from
 
 ## The keep's second level
 
-A travertine keep in the stone of the roads' second level, Royal Roads I, on 5 x 5 tiles (`src/keep-plot.js`). `tools/kurgan/keep2.py` is
+A travertine keep in the stone of the roads' second level, Masonry I, on 5 x 5 tiles (`src/keep-plot.js`). `tools/kurgan/keep2.py` is
 the model and borrows its pieces from the citadel's script; `tools/kurgan/gen_honey.py` lays the eight sheets with the road's own
 bricks; `tools/kurgan/README.md` tells the rest. `src/ark-marble.js` draws both stones (`SETS`): here the herringbone lies upright, as on the
 road, there on the slant. A town downloads the travertine (2.4 MB) and the model (3 MB) only when a keep reaches the second level;
 until they are there the first keep stays. The model writes its own normals, which round off bevels and curves.
 
+## The bridges of the royal roads
+
+A canal's bridge is drawn from the workshop kit until its lord has studied Masonry (`RESEARCH.roads`). Then `src/render-bridges.js` sets one of twelve models
+over it (`assets/models/bridge2-1x1.js` and so on: level, tiles of water, lanes), built by `tools/stonemason/bridge.py` in the stone of the roads. The new bridge
+rises course by course over the old one in five seconds. Its models are fetched when the first bridge of that level and size is needed; until then the old one stands.
+
+## The walls of the upper levels
+
+With Masonry the town wall and its stairs change stone as well: `wall2`, `wall3`, `stairs2`, `stairs3` (`tools/stonemason/wall.py`, `stairs.py`). A
+wall model holds six pieces and their simpler twins for far off, side by side; `src/wall-kit.js` takes it apart, and `src/render.js` cuts and joins
+the pieces like those of the plain wall, with the same measures. A tile holds whole repeats of every band, so no joint shows. One's own walls rise in
+five seconds when the study is done, a rival's change at once.
+
+The gates go with them: `gatehouse2`, `gatehouse3`, `greatgate2`, `greatgate3` (`tools/stonemason/gate.py`). Each is a whole model which `src/crowns.js`
+puts in the place of the plain gate, by `gateLook` in `src/wall-kit.js`. A great gate that has been developed wears the crown of its own level instead.
+Its last half tile of wall on either side is laid by `src/render.js` from the kit of the walls beside it.
+
 ## The Stone Mason's buildings
+
+The homes of the second and third level (`hovel2`, `hovel3`) are his work too: `tools/stonemason/hovel.py`.
 
 The Armoury, the Barracks, the University and the Observatory have a model of their own for each level. The first keeps the town's stone,
 the second is laid in the travertine of the keep's second level, the third in the marble of the Ark Citadel (`SETS` in

@@ -287,7 +287,7 @@ export const RESEARCH = {
   starcharts: { label: 'Star Charts', site: 'observatory', since: 7, levels: 2, per: .2, cost: [{ gold: 110 }, { gold: 210 }], time: [40, 55],
     desc: 'Your caravans travel by night, guided by the stars: per level they are back 20% sooner and lose 35% fewer loads to robbers.' },
   // the university (scholars: crafts, trade and buildings)
-  masonry:   { label: 'Masonry', site: 'university', levels: 2, per: 0.15, cost: [{ stone: 60, gold: 100 }, { stone: 120, gold: 200 }], time: [40, 60],
+  masonry:   { label: 'Fortification', site: 'university', levels: 2, per: 0.15, cost: [{ stone: 60, gold: 100 }, { stone: 120, gold: 200 }], time: [40, 60],
     desc: 'All your buildings, walls and towers take 15% less damage per level.' },
   stores:    { label: 'Warehousing', site: 'university', store: 'stockpile', levels: 2, per: 0.25, cost: [{ wood: 60, gold: 90 }, { wood: 120, gold: 180 }], time: [35, 50],
     desc: 'Racks, lofts and better stacking: each stockpile holds 25% more wood, stone, iron, wheat, flour and tea per level.' },
@@ -299,8 +299,8 @@ export const RESEARCH = {
     desc: 'Scholars keep the ledgers: at the market you buy 5% cheaper and sell for 5% more per level.' },
   medicine:  { label: 'Canon of Medicine', site: 'university', levels: 2, per: 0.3, cost: [{ wood: 30, gold: 140 }, { wood: 60, gold: 260 }], time: [45, 65],
     desc: 'Ibn Sina\'s Canon is taught to your healers: hakims and dervishes heal 30% more per level.' },
-  roads:     { label: 'Royal Roads', site: 'university', since: 7, levels: 2, per: 0.1, march: 0.05, wealth: 5, cost: [{ stone: 80, gold: 130 }, { stone: 160, iron: 10, gold: 260 }], time: [45, 65],
-    desc: 'Your roads are laid in fine brick, then in polished marble, between low walls. Per level people and hand wagons go 10% faster on them, soldiers 5%, and homes on a road gain 5 wealth.' },
+  roads:     { label: 'Masonry', site: 'university', since: 7, levels: 2, per: 0.1, march: 0.05, wealth: 5, cost: [{ stone: 80, gold: 130 }, { stone: 160, iron: 10, gold: 260 }], time: [45, 65],
+    desc: 'Your masons rebuild your walls, gates, stairs and bridges in travertine, then in marble. Your roads are laid in fine brick, then in polished marble, between low walls. Per level people and hand wagons go 10% faster on them, soldiers 5%, and homes on a road gain 5 wealth.' },
 };
 // burning arrows (RESEARCH.firearrows): seconds a man burns and the damage a second; more against timber engines; how often an
 // arrow sets a wooden building alight; how much further off a bowman may stand to light a pitch trench
