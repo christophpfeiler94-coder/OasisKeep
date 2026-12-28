@@ -17,6 +17,12 @@ export const axle=[.062,.812],tip=-.824,weight=.376,cord=.264;
 export const landing=[.514,.824],plank=.722;
 export const hoist=[.387,1.399];
 
+// Geared winches by level: the wheel on the drum with its teeth, and at which angle from it the pinion sits (a third of its size).
+export const gears=[null,{r:.096,teeth:24},{r:.114,teeth:30}];
+gears.at={catapult:.88,trebuchet:-Math.PI/2};
+// The angle at which the pinion's teeth stand in the gaps of the wheel's.
+export const pinionTurn=(at,turn,teeth)=>4*at-3*turn+Math.PI-Math.PI*3/teeth;
+
 const clamp=x=>Math.min(1,Math.max(0,x));
 const phase=(t,a,b)=>clamp((t-a)/(b-a));
 const ease=t=>t*t*(3-2*t);
