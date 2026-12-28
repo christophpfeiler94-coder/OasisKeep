@@ -12,10 +12,13 @@ buildings already have.
   lanterns, minarets and trees in relief on the third.
 - The Observatory has no Blender script. `survey.mjs` writes down every face of `../observatory-shell.mjs` with the name of its material and
   `observatory.py` builds from that, with a new floor for the roof. Its instruments and its banner stay the game's (`src/observatory.js`).
-- `bridge.py` is the bridge over a canal at the two levels of the Royal Roads, as wide as the road it carries. `SIZE=2x1` in the environment is the
+- `bridge.py` is the bridge over a canal at the two levels of Masonry (`RESEARCH.roads`), as wide as the road it carries. `SIZE=2x1` in the environment is the
   size: tiles of water, with an arch over each, and lanes. There are six sizes to a level (`SPANS`, `LANES` in `src/crossing.js`); `src/render-bridges.js` puts
   them together for wider and longer ones. The curve of its road, `level`, is `stoneLevel` there: people walk by it, so a change has to be made in both places.
   `node tools/shot-bridge.mjs 1 2 3` photographs them, `tests/bridges.test.mjs` checks them.
+- `hovel.py` dresses the two finer homes (`../civic/hovel2.py`, `hovel3.py`); `hovel_wash.py` weathers their stone like the rest, wood and cloth like the homes'.
+- `wall.py` and `stairs.py` are the town wall and the stairs onto it. Their measures are those of `../stone/build.py` and of `wallKit` in `src/render.js`.
+  `node tools/shot-wall.mjs 1 2 3` photographs them, `tests/walls.test.mjs` checks them.
 - `wash.py` is the weather: dust at the foot and on the ledges, faint rain; half as much on the marble.
 - `build-game.sh [armoury2 ...]` runs the whole chain, some three minutes a building; `QUICK=1` bakes a smaller sheet. It needs the sheets of both
   stones in `../kurgan/textures` and `../ark/textures` (`gen_honey.py`, `gen_marble.py`).

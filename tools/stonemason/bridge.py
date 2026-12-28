@@ -1,4 +1,4 @@
-# The bridge over a canal, once Royal Roads have been studied: as wide as the road it carries, so that the road's own low walls run into
+# The bridge over a canal, once Masonry has been studied: as wide as the road it carries, so that the road's own low walls run into
 # its parapets. SIZE=LxW: how many tiles of water it crosses, one arch to a tile, and how many lanes it is wide.
 # The road climbs over it in one soft curve. That is `stoneLevel` in src/crossing.js, by which people walk: a change has to be made in both places.
 LONG, WIDE = (int(k) for k in os.environ.get('SIZE', '1x1').split('x'))

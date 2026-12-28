@@ -183,7 +183,7 @@ try{
       });
     });
     const final=await stats();
-    assert.equal(final.buildings,158); // 84 of them crowns, 12 bridges
+    assert.equal(final.buildings,162); // 84 of them crowns, 12 bridges, 4 for the finer walls and their stairs
     console.log('Complete set and one dynastic landmark',final);
     const farm=await page.evaluate(()=>{
       const m=A.getModel('goatfarm');

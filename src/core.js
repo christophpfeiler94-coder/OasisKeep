@@ -361,7 +361,7 @@ export function removeBuilding(state, id, destroyed = false) {
 }
 // observatory research level of a lord (research.js; 0 = not researched)
 export const rlvl = (state, owner, key) => (state.research && state.research[owner] && state.research[owner][key]) || 0;
-// How much faster people and hand wagons go on this lord's linked paving than on sand (university: Royal Roads). The route
+// How much faster people and hand wagons go on this lord's linked paving than on sand (university: Masonry). The route
 // search below and the walk itself (economy.js) both ask here, so nobody plans with one speed and walks with another.
 export const roadPace = (state, owner) => 1.35 * (1 + RESEARCH.roads.per * rlvl(state, owner, 'roads'));
 export function damageBuilding(state, id, amount) {
