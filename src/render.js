@@ -24,7 +24,7 @@ import { opening } from './render-ground.js';
 import { loadInlay } from './render-workshop.js';
 import { bridgeLevel,span,approach } from './crossing.js';
 import { whirlAngle } from './dervish.js';
-import { armour } from './armour.js';
+import { dress } from './figure-surface.js';
 import { groundFrame, footCode, wheelAngles, seatAt } from './grounding.js';
 import { crests, standards } from './regalia.js';
 import { goodsWagons } from './render-wagon.js';
@@ -643,7 +643,8 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const kind of [...Object.keys(UNITS), ...LIVING]) {
       const um = getUnitModel(kind); if (!um || uModel[kind]) continue;
       if(um.gear){uModel[kind]={gear:um.gear,n:[]};continue;}
-      const fr = { kind, palms: um.palms, height: um.height, sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, howdah: um.howdah || null, gaits: um.gaits || null, muzzle: um.muzzle || null, bulk: um.bulk, between: um.between || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], armour(um.mat[o]), 64, { cast: true, receive: true }));
+      const worn=dress(kind,um,loadCompressed);
+      const fr = { kind, palms: um.palms, height: um.height, sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, howdah: um.howdah || null, gaits: um.gaits || null, muzzle: um.muzzle || null, bulk: um.bulk, between: um.between || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], worn[o], 64, { cast: true, receive: true }));
       uModel[kind] = fr; if (kind === 'peasant') pail.fit(toolMesh('bucket'), um.mat[0]);
       const rm = um.mount && getUnitModel(kind + '@rider'); // mounted kinds: the soldier riding it, drawn on the saddle
       if (rm) { const rr = { kind: kind + '@rider', attack: rm.attack, n: Object.keys(rm.frames) }; for (const f in rm.frames) rr[f] = [0, 1].map((o) => new Inst(scene, rm.frames[f], rm.mat[o], 64, { cast: true })); fr.mount = um.mount; uModel[kind + '@rider'] = rr; fr.rider = rr; }
@@ -656,7 +657,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       if(pm?.gear)uModel['trebuchet@packed']={gear:pm.gear,n:[]};
       else if (pm && !uModel['trebuchet@packed']) { const fr = { sync: null, nv: 1, walk: pm.walk, attack: pm.attack, work: pm.work, sets: pm.sets || {}, mount: null, snap: null, n: Object.keys(pm.frames) }; for (const f in pm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, pm.frames[f], pm.mat[o], 32, { cast: true })); uModel['trebuchet@packed'] = fr; }
       const tm = getUnitModel('slave@torch'); // a slave running with a torch
-      if (tm && !uModel['slave@torch']) { const fr = { kind: 'slave@torch', sync: null, nv: 1, walk: tm.walk, attack: tm.attack, work: tm.work, sets: {}, mount: null, snap: tm.snap || null, gaits: tm.gaits || null, n: Object.keys(tm.frames) }; for (const f in tm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, tm.frames[f], tm.mat[o], 32, { cast: true })); uModel['slave@torch'] = fr; }
+      if (tm && !uModel['slave@torch']) { const worn=dress('slave@torch',tm,loadCompressed),fr = { kind: 'slave@torch', sync: null, nv: 1, walk: tm.walk, attack: tm.attack, work: tm.work, sets: {}, mount: null, snap: tm.snap || null, gaits: tm.gaits || null, n: Object.keys(tm.frames) }; for (const f in tm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, tm.frames[f], worn[o], 32, { cast: true })); uModel['slave@torch'] = fr; }
     }
     const gear=getUnitModel('catapult')?.gear||getUnitModel('trebuchet')?.gear;
     if(gear){

@@ -10,7 +10,7 @@ Nothing here writes to the game state. `stop()` in `src/ultra/index.js` puts eve
 | File | Does |
 |---|---|
 | `src/fidelity.js` | modes, storage, hardware check, tuning choices |
-| `src/ultra/units.js`, `motion.js` | figures: surface maps, breath, clothes in the wind, heads and tails |
+| `src/ultra/units.js`, `motion.js` | figures: surface maps (`src/figure-surface.js`), breath, clothes in the wind, heads and tails |
 | `src/ultra/materials.js` | seven scanned materials in one texture array; which wall is stone, plaster or wood |
 | `src/ultra/buildings.js` | weather on every building and wall, `seasoned` for siege engines |
 | `src/ultra/flora*.js` | palms, acacias, scrub, reeds; relief and settled sand on rocks and ruins |

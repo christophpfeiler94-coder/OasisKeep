@@ -21,6 +21,15 @@ try{
     window.shot=(x,z,d,yaw,pitch)=>{Object.assign(R.cam,{x,y:z,dist:d,yaw,pitch});R.frame(s,.0001,0);R.frame(s,.0001,0);};
   },!!process.env.PACKED);
   await page.evaluate(async()=>{await (await import('./src/insignia.js')).loadInsignia();});
+  // ULTRA=1: the surfaces of Ultra Fidelity on the figures, where no graphics card can run the mode itself
+  if(process.env.ULTRA)await page.evaluate(async kinds=>{
+    const {unitSurface,clothSpan,dress}=await import('./src/figure-surface.js'),T=await import('three'),at=n=>new URL('./assets/ultra/units/'+n+'.ktx2',location.href).href;
+    for(const k of kinds){
+      const um=assets.getUnitModel(k),maps=await Promise.all([k,k+'-mask'].map(n=>assets.loadCompressed(at(n))));for(const t of maps){t.colorSpace=T.NoColorSpace;t.anisotropy=8;t.needsUpdate=true;}
+      const high=dress(k,um),own=um.mat.map(m=>unitSurface(m,...maps,false,clothSpan(um.frames.idle))),geo=new Set(Object.values(um.frames));
+      app.R._dbg.scene.traverse(o=>{if(geo.has(o.geometry)&&o.material){o.material=own[o.material===high[1]?1:0];}})
+    }
+  },kinds);
   const canvas=()=>page.evaluate(()=>{const c=app.R._dbg.renderer.domElement;window.stage||=[...document.body.children];document.body.replaceChildren(c);Object.assign(c.style,{position:'fixed',inset:'0'});});
   const scenes={ // [setup, camera x y dist yaw pitch]; the sim is not running, poses are set by hand
     close:[(k,o)=>{put(k,0,59.5,60,1.35);put(k,1,60.5,60,1.75);},[60,59.55,2.7,0,.3]],
