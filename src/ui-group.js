@@ -46,6 +46,7 @@ export function groupPanels({ app, el, toast, updateTop, costHTML, thumb, yards 
       cache(button, `<span class="emblem" aria-hidden="true"></span><span class="g"><i class="over">One level each</i><b>${title}</b><small>${small}</small>`
         + (ready ? `<span class="price">${costHTML(plan.go.length ? plan.cost : plan.waitCost, s.res)}</span>` : '') + '</span>');
       const rest = [];
+      if ((plan.waitCost.marble || 0) > (s.res.marble || 0) - (plan.cost.marble || 0)) rest.push('Level 3 needs marble. Find it with a Dune Excavator or buy it at a market.');
       if (plan.busy) rest.push(`${plan.busy} being built up`);
       if (plan.done) rest.push(`${plan.done} fully developed`);
       for (const [reason, n] of Object.entries(plan.held)) rest.push(`${n} waiting: ${reason}`);

@@ -17,7 +17,7 @@ const keepOf = (s, o = PLAYER) => s.buildings.get(s.keepId[o]);
 const ready = roster => {
   const s = newGame(7, ['normal'], { map: 'four-wells' }); if (roster) s.roster = roster;
   if (s.allow) s.allow.add('ark');
-  Object.assign(s.res, { stone: 999, wood: 999, gold: 9999 });
+  Object.assign(s.res, { stone: 999, wood: 999, marble: 99, gold: 9999 });
   return s;
 };
 const finish = s => { for (let i = 0; i < 1200; i++) stepDevelopment(s, .1); };

@@ -8,8 +8,9 @@
 //   sites  [{ x, y, dug, seen, open }], the 3x3 tiles from (x, y) on. dug: 0..1 · seen: a bit for each lord who knows of it
 //   seen   per lord a Uint8Array: which cells of CELL x CELL tiles his men have surveyed
 // state.map.marble marks the tiles of the deposits that lie open (absent until the first one does).
-import { MAP_W as W, MAP_H as H, TERRAIN, UNITS } from './defs.js';
-import { idx, evictUnits } from './core.js';
+import { MAP_W as W, MAP_H as H, TERRAIN, UNITS, BUILDINGS, PLAYER } from './defs.js';
+import { idx, evictUnits, isHuman } from './core.js';
+import { declined } from './config.js';
 import { duneBody, duneTables } from './dunes.js';
 
 export const DIG = {
@@ -26,6 +27,21 @@ export const DIG = {
 };
 const S = DIG.size, C = DIG.cell, CW = Math.ceil(W / C), CH = Math.ceil(H / C);
 export const marbled = (state) => !!state.marble;
+
+// ---------- what it is for: the third level ----------
+// Since state.roster 15 nothing rises from the second level to the third without marble, and no keep becomes the Ark Citadel. Recordings
+// from before play on without; a save from before learns it when it is opened (openFacing, save.js). Missions without a Dune Excavator
+// don't ask for it, nor do the rival lords of a campaign, whose towns are measured on the old prices. Other rivals buy theirs (steward.js).
+export const NO_MARBLE = 'Not enough marble. Find it with a Dune Excavator or buy it at a market.';
+export const faced = (state) => state.roster >= 15 || !!state.facing;
+export const openFacing = (state) => { state.facing = true; };
+export const asksMarble = (state, owner = PLAYER) => faced(state) && !declined('buildings', 'excavator') && !declined('buildings', 'marblequarry')
+  && (isHuman(state, owner) ? !state.allow || state.allow.has('excavator') && state.allow.has('marblequarry') : !state.mission);
+export const lacksMarble = (res, cost) => (cost.marble || 0) > (res.marble || 0);
+export function arkCost(state, owner = PLAYER) {
+  const cost = { ...BUILDINGS.ark.cost }; if (!asksMarble(state, owner)) delete cost.marble;
+  return cost;
+}
 
 export function layMarble(state) {
   const { map } = state, sites = [];

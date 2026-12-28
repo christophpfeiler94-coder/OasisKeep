@@ -5,6 +5,7 @@ import { canAfford, emit, isHuman, pay, purseOf, pushMsg, rlvl } from './core.js
 import { housing, WATER_NEED } from './water.js';
 import { seasons } from './mods.js';
 import { isHome, rents } from './homes.js';
+import { asksMarble, lacksMarble, NO_MARBLE } from './marble.js';
 import { roomy, secondPlot, plotReason, claimSecondPlot } from './keep-plot.js';
 
 export const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
@@ -40,7 +41,7 @@ export function developmentInfo(state, b, owner = PLAYER) {
   const n = stageOf(b);
   if (n === 3 || b.type === 'keep' && n === 2) return { ok: false, complete: true, reason: b.type === 'keep' ? 'The next step is the Ark Citadel.' : 'Fully developed.' };
   const def = BUILDINGS[b.type], cells = b.cells || 1, size = n * (b.w + b.h) / (cells > 1 ? (b.w + b.h) / 4 : 1); // a joined yard: the price of all its stockpiles
-  const cost = { wood: Math.ceil(size * 1.5) * cells, stone: size * cells, gold: 6 * size * cells };
+  const cost = { wood: Math.ceil(size * 1.5) * cells, stone: size * cells, ...n === 2 && asksMarble(state, owner) && { marble: size / 2 * cells }, gold: 6 * size * cells };
   const benefit = b.type === 'keep' && roomy(state) ? `A larger keep on ${KEEP2.size}x${KEEP2.size} tiles` : def.workers ? '18% faster work' : STORES[b.type]
     ? '25% more storage' : TOWERS[b.type] ? 'Improved archer cover' : b.type === 'reservoir' ? '25% more water storage' :
     b.type === 'observatory' || b.type === 'university' ? '10% faster studies' : 'Improved neighbourhood wealth';
@@ -48,7 +49,7 @@ export function developmentInfo(state, b, owner = PLAYER) {
   if (b.development) info.reason = 'Work in progress';
   else if (b.fire || b.hp < b.maxHp * .75 || b.mend) info.reason = 'Repair damage first.';
   else if (n === 2 && !b.road && !rlvl(state, owner, 'masonry')) info.reason = 'Connect a paved road or study Masonry I.';
-  else if (isHuman(state, owner) && !canAfford(state, cost)) { info.reason = 'Not enough resources.'; info.short = true; }
+  else if (isHuman(state, owner) && !canAfford(state, cost)) { info.reason = lacksMarble(state.res, cost) ? NO_MARBLE : 'Not enough resources.'; info.short = true; }
   else if (b.type === 'keep' && roomy(state)) { const plot = secondPlot(state, b); if (plot.blockers) info.reason = plotReason(plot); else info.ok = true; }
   else info.ok = true;
   return info;

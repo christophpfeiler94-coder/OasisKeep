@@ -8,7 +8,7 @@ const keepOf = (s, o) => s.buildings.get(s.keepId[o]);
 const ready = () => {
   const s = newGame(7, ['normal'], { map: 'four-wells' });
   if (s.allow) s.allow.add('ark');
-  Object.assign(s.res, { stone: 999, wood: 999, gold: 9999 });
+  Object.assign(s.res, { stone: 999, wood: 999, marble: 99, gold: 9999 });
   return s;
 };
 

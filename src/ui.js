@@ -469,7 +469,7 @@ export function createUI(app) {
     return () => {
       const s = S(), i = arkInfo(s, PLAYER);
       btn.classList.toggle('hidden', !!i.done); done.classList.toggle('hidden', !i.done);
-      const html = costHTML(d.cost, s.res); if (html !== key) { key = html; btn.querySelector('.cs').innerHTML = html; }
+      const html = costHTML(i.cost || d.cost, s.res); if (html !== key) { key = html; btn.querySelector('.cs').innerHTML = html; }
       btn.classList.toggle('off', !i.ok);
     };
   }

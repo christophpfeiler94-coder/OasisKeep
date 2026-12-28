@@ -17,7 +17,7 @@ const build = (s, type, x, y = 55, owner = PLAYER) => {
   assert.ok(b, type);
   return b;
 };
-const wealthy = s => Object.assign(s.res, { gold: 5000, wood: 200, stone: 170, iron: 60, wheat: 20 });
+const wealthy = s => Object.assign(s.res, { gold: 5000, wood: 200, stone: 170, marble: 20, iron: 60, wheat: 20 });
 const snapshot = s => Object.assign(decode(JSON.parse(JSON.stringify(encode(s)))), { events: [] });
 
 test('building work charges once, persists, pauses under fire and respects supply requirements', () => {
