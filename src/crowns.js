@@ -6,13 +6,14 @@ import { crownModel, crownNext } from './dimensions.js';
 import { rising, sinking, courseHeight } from './render-build.js';
 import { construction } from './street-life.js';
 import { CUTS } from './crown-cuts.js';
+import { yardCuts } from './yard-model.js';
 
 const TURN = Math.PI / 2;
 // Where a crown takes the place of a piece of the old building (a roof, an awning, a parapet), that piece goes: every triangle whose middle lies in
 // one of the crown's boxes [x0,x1, z0,z1, y0,y1] in tiles from the middle of the plot. The rest of the shape is shared with the untouched one.
 const cut = new WeakMap(); // geometry -> { name: the same without those pieces }
 export function struck(geo, name) {
-  const boxes = CUTS[name]; if (!boxes || !geo.index) return geo;
+  const boxes = name.includes('@') ? yardCuts(name) : CUTS[name]; if (!boxes || !geo.index) return geo;
   let by = cut.get(geo); if (!by) cut.set(geo, by = {}); if (by[name]) return by[name];
   const pos = geo.attributes.position, ix = geo.index.array, keep = [], g = new THREE.BufferGeometry();
   const mid = (get, t) => (pos[get](ix[t]) + pos[get](ix[t + 1]) + pos[get](ix[t + 2])) / 3;

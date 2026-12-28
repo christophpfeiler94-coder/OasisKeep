@@ -45,7 +45,7 @@ import { CLOTH, swayRegions } from './cloth-regions.js';
 // Every model is normalised (centred, base on y=0) and scaled to its footprint in tiles.
 // The enemy variant swaps the blue banner cloth to red in a copy of the texture.
 import * as THREE from 'three';
-import { yardGeometry } from './yard-model.js';
+import { yardGeometry, yardCrown } from './yard-model.js';
 import { Fn, If, uniform, texture, attribute, positionLocal, modelWorldMatrix, vec3, vec4, sin, floor, pow, clamp, min, select } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -225,7 +225,7 @@ for (const type of STONEWORK) [[2, 'honey'], [3, 'ark']].forEach(([stage, marble
   SPECS[type + stage] = { ...SPECS[type], file: type + stage, fit: 0, unit: .1, marble, normals: true, origin: true };
 });
 // The crowns of all the others stand in the stone of the same two levels; they hang over a building, so they keep the height they are modelled at.
-for (const type of CROWNED) [[2, 'honey'], [3, 'ark']].forEach(([stage, marble]) => {
+for (const type of [...CROWNED, 'yard']) [[2, 'honey'], [3, 'ark']].forEach(([stage, marble]) => {
   const name = 'crown-' + type + stage; SPECS[name] = { file: name, unit: .1, marble, normals: true, origin: true, aloft: true, cloth: CLOTH[name] };
 });
 SPECS.observatory2.instruments = SPECS.observatory3.instruments = 3.296; // how high those stand that src/observatory.js puts on its roof
@@ -464,6 +464,18 @@ export function getYard(key){
     queueBuildingLods(key,model);
   }
   return models[key];
+}
+
+// A crown by its name (dimensions.js); that of a joined yard is laid out from its level's kit.
+export const crownFile=name=>name.replace(/stockpile(\d)@.*/,'yard$1');
+export function getCrown(name){
+  const kit=getModel(crownFile(name));if(!kit||!name.includes('@'))return kit;
+  if(!models[name]){
+    const geo=yardCrown(kit.geo,name),size=geo.boundingBox.getSize(new THREE.Vector3());
+    const model=models[name]={...kit,geo,lods:undefined,extent:Math.max(size.x,size.y,size.z)};
+    queueBuildingLods(name,model);
+  }
+  return models[name];
 }
 
 // Shader hooks, as TSL nodes (WebGPU / WebGL 2): a material's flags (userData.team / weapon / cloth) are turned into its

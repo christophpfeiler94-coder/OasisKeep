@@ -28,7 +28,7 @@ export function joinInfo(state, ids, owner = PLAYER) {
   if (list.some(b => b.type !== list[0].type)) out.reason = 'Only stockpiles can be joined.';
   else if (list.some(b => b.fire)) out.reason = 'Put out the fire first.';
   else if (list.some(b => b.development)) out.reason = 'Wait until the building work is done.';
-  else if (list.some(b => stage(b) !== stage(list[0]))) out.reason = 'They must be equally developed.';
+  else if (list.some(b => stage(b) !== stage(list[0]))) out.reason = 'They must be equally developed: bring them to the same level first.';
   else if (!at) out.reason = 'They must stand side by side and fill a rectangle.';
   else if (cells > JOIN.most) out.reason = `A yard has room for ${JOIN.most} stockpiles at most.`;
   else out.ok = true;
@@ -83,9 +83,10 @@ function claim(state, b) {
 }
 
 // The largest rectangle this stockpile can form with its neighbours: the ids, or null. It grows side by side, trying every order.
-export function neighbours(state, b, owner = PLAYER) {
+// all: also with those that can't join yet (another level, a fire, building work), to say what is in the way (joinInfo).
+export function neighbours(state, b, owner = PLAYER, all = false) {
   if (!b || b.owner !== owner || !JOIN.types[b.type]) return null;
-  const mine = [...state.buildings.values()].filter(c => c.owner === owner && c.type === b.type && stage(c) === stage(b) && !c.fire && !c.development);
+  const mine = [...state.buildings.values()].filter(c => c.owner === owner && c.type === b.type && (all || stage(c) === stage(b) && !c.fire && !c.development));
   if (mine.length < 2) return null;
   let best = null, most = 0;
   const xs = [...new Set(mine.flatMap(c => [c.x, c.x + c.w]))].sort((p, q) => p - q), ys = [...new Set(mine.flatMap(c => [c.y, c.y + c.h]))].sort((p, q) => p - q);

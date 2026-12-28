@@ -73,7 +73,7 @@ import { crownView } from './crowns.js';
 import { yardKey, yardBeds } from './yard-model.js';
 import { createPitch } from './pitch-pool.js';
 import { reloadOf } from './warfare.js';
-import { loadModels, loadCompressed, finishBuildings, getModel, getYard, getUnitModel, wantUnit, LIVING, getProp, getCarry, wantMarble, getStored, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { loadModels, loadCompressed, finishBuildings, getModel, getYard, getCrown, crownFile, getUnitModel, wantUnit, LIVING, getProp, getCarry, wantMarble, getStored, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
 import { NearLight, SunFirst } from './near-light.js';
@@ -936,7 +936,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     g.boundingBox = geo.boundingBox; g.computeBoundingSphere();
     splitCache.set(geo, g); return g;
   }
-  const crowns = crownView(scene, { model: getModel, want: wantModel, side: MI, record: b => bRecs.get(b.id), ghost: m => ghostOf(m), lod(md, pos, level) {
+  const crowns = crownView(scene, { model: getCrown, want: (name, far) => wantModel(crownFile(name), far), side: MI, record: b => bRecs.get(b.id), ghost: m => ghostOf(m), lod(md, pos, level) {
     const view = camera.matrixWorldInverse.elements, focal = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
     const depth = -(view[2] * pos.x + view[6] * md.height * 0.5 + view[10] * pos.z + view[14]);
     return buildingLevel(md.extent * focal * quality.lod / Math.max(0.1, depth), level < 0 ? undefined : level);
