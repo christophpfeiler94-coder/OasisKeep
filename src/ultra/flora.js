@@ -4,7 +4,7 @@
 import * as T from 'three';
 import { attribute, texture, uv, vec2, vec3, vec4, float, mix, smoothstep, sin, cos, dot, fract, floor, mod, normalize, varying, normalMap, select, Fn,
   positionLocal, positionGeometry, positionWorld, cameraPosition, normalView, normalWorldGeometry, faceDirection, cameraViewMatrix, screenCoordinate, interleavedGradientNoise } from 'three/tsl';
-import { pushBlades, sap } from '../foliage.js';
+import { pushBlades, sap, sealEdges } from '../foliage.js';
 import { localLight, lamplight, windForce, windWay, daylight } from '../light-field.js';
 import { rainAmount } from '../building-detail.js';
 import { lightDirection } from '../render-water.js';
@@ -23,11 +23,12 @@ const LEAVES={
 const RISE={palm:1.7,acacia:1.1,cypress:2.3,scrub:.3};
 const v3=a=>vec3(...a);
 
-export function floraMaterial({kind,sheet,paint,relief,tick,noise,far=false,crop=false}){
+export function floraMaterial({kind,sheet,paint,relief,tick,noise,far=false,crop=false,seal=false}){
   const small=kind==='scrub',opts={side:T.DoubleSide,alphaToCoverage:true,metalness:0};
-  // No sealEdges() as in High: blending makes a graphics chip that draws in tiles shade every leaf behind another in full, 2 to 3 ms a
+  // In Ultra no sealEdges() as in High: blending makes a graphics chip that draws in tiles shade every leaf behind another in full, 2 to 3 ms a
   // frame in an oasis. The finished picture is made opaque in render-post.js instead.
   const mat=new T.MeshStandardNodeMaterial(opts),pal=LEAVES[kind]||LEAVES.palm;
+  if(seal)sealEdges(mat);
   const rig=attribute('_rig','vec4'),hue=attribute('_tint','vec4').mul(2),crown=attribute('_crown','vec4'),grove=attribute('_grove','vec4');
   const part=rig.x.mul(255),is=k=>smoothstep(.45,.4,part.sub(k).abs());
   // The second number of an instance carries the harvest and, above it, what sets this plant apart from its neighbours.
@@ -103,7 +104,8 @@ export function floraMaterial({kind,sheet,paint,relief,tick,noise,far=false,crop
 }
 const diffuse=c=>c.max(0);
 
-export function ultraFlora({groves,terrain},level='high'){
+// seal: for High, whose finished picture is not made opaque afterwards.
+export function ultraFlora({groves,terrain,seal=false},level='high'){
   const reach={medium:1,high:1.2,ultra:1.45}[level]||1.2;
   const made=[],worn=new Set(),skins={};let ready=null,gone=false,parts=null,sheet=null,mats={};
   loadParts().then(p=>{if(gone)return;parts=p;
@@ -117,7 +119,7 @@ export function ultraFlora({groves,terrain},level='high'){
     let s=skins[name];
     if(!s){
       const geo=[0,1,2].map(i=>plantGeometry(plantMesh(name,i,parts[name+i]))),kind=kindOf(name);made.push(...geo);
-      const of=(key,o)=>{if(!mats[key]){mats[key]=floraMaterial({kind,sheet,paint:sheets.paint,relief:sheets.relief,tick:terrain.time,noise:terrain.noise,...o});made.push(mats[key]);}return mats[key];};
+      const of=(key,o)=>{if(!mats[key]){mats[key]=floraMaterial({kind,sheet,paint:sheets.paint,relief:sheets.relief,tick:terrain.time,noise:terrain.noise,seal,...o});made.push(mats[key]);}return mats[key];};
       s=skins[name]={geo,near:name==='datepalm'?of('crop',{crop:true}):of(kind,{}),far:of(kind+'far',{far:true}),finer:reach*(isBush(name)?1.08:1)};
     }
     return s;

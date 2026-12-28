@@ -24,7 +24,30 @@ Reuse the prompt, replacing the description and scale with one row below. For gr
 The renderer supplies the lighting, ripples, water depth and reflections. A painted water surface would move with the bed and create double reflections. Keep all textures free of baked lighting.
 
 
-## Shipping sources and build
+## The ground: photographed surfaces
+
+Since 2026-12-28 all eight layers are photographs of real ground, CC0, with measured slope, roughness and occlusion. `tools/scans/ground.json` says
+which scan each layer uses and which mean colour it is brought to (tones are scaled as light would do it, and broad blotches evened out, so that
+the repeat does not show). Addresses and SHA-256: `tools/scans/ground-sources.json`. Rebuild with `node tools/scans/pack-ground.mjs [cache] [layer ...]`.
+
+| Layer | Source | By |
+| --- | --- | --- |
+| sand | [Ground 080](https://ambientcg.com/view?id=Ground080) | ambientCG, Lennart Demes |
+| grass | [Ground 037](https://ambientcg.com/view?id=Ground037) | ambientCG, Lennart Demes |
+| rock (scree) | [Dry Ground Rocks](https://polyhaven.com/a/dry_ground_rocks) | Poly Haven, Rob Tuytel |
+| mud | [Brown Mud Dry](https://polyhaven.com/a/brown_mud_dry) | Poly Haven, Rob Tuytel |
+| water (bed) | [Ganges River Pebbles](https://polyhaven.com/a/ganges_river_pebbles) | Poly Haven, Amal Kumar |
+| road | [Gravelly Sand](https://polyhaven.com/a/gravelly_sand) | Poly Haven, Dario Barresi |
+| wadi | [Mud Cracked Dry 03](https://polyhaven.com/a/mud_cracked_dry_03) | Poly Haven, Dario Barresi, Dimitrios Savva |
+| farm | [Farm Soil](https://polyhaven.com/a/farm_soil) | Poly Haven, Amal Kumar |
+
+A repeat covers about two tiles (`uvScale` in `src/render-terrain.js`), some two to three times life size, so that grain still reads from the height
+the game is played at.
+
+`src/growth.js` lends the presets High, Ultra and Cinematic the blades, dry tufts, pebbles, palms, acacias and scrub of Ultra Fidelity
+(`src/ultra/ground-cover.js`, `flora.js`); how dense: `GROWTH`. Low and Medium keep the plants of `src/render-grove.js`.
+
+## The pictures before that
 
 Seven color sources come from the supplied `OasisKeep-NanoBanana3.zip`, archive SHA-256 `9bffba8bda24d40c00279b41f4766fb3cc38b6b4c9f4889e16b53711b84eb69d`. These originals are 1024 × 1024 JPEGs. Keep that archive for future rebuilds. The individual `assets/materials/*.json` records identify the source and SHA-256 for each surface.
 

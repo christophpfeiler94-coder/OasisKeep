@@ -1,0 +1,82 @@
+{
+ "Ground037/2k.zip": {
+  "url": "https://ambientcg.com/get?file=Ground037_2K-JPG.zip",
+  "sha256": "defa9f880ec692eb3ef5435fd7bc7b8721c0d577f7824ea18ac68537f01ab65b"
+ },
+ "Ground080/2k.zip": {
+  "url": "https://ambientcg.com/get?file=Ground080_2K-JPG.zip",
+  "sha256": "7b8593f653a782eaa31e3cd504594b3eb7f940a742b11d91681ae28c7914f67f"
+ },
+ "brown_mud_dry/arm-1k.jpg": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_mud_dry/brown_mud_dry_arm_1k.jpg",
+  "sha256": "4521708cf2976046be3c8f968c5e64e32aa269f5fb9d04b2360269f9f49b9861"
+ },
+ "brown_mud_dry/diff-2k.jpg": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_dry/brown_mud_dry_diff_2k.jpg",
+  "sha256": "5f567f61a7e139101441a1209e9c174a4f92dce489b28bb168f6bfd0ca07e411"
+ },
+ "brown_mud_dry/nor_gl-1k.jpg": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_mud_dry/brown_mud_dry_nor_gl_1k.jpg",
+  "sha256": "4dd82ecb3e810d4de49d34c7d6cc30152129434a58b3bd786bc9952bc8874877"
+ },
+ "dry_ground_rocks/arm-1k.jpg": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dry_ground_rocks/dry_ground_rocks_arm_1k.jpg",
+  "sha256": "84f9311dad3a6d0778c738298121c049be7e62e3ec7f15aa14c8cad7ff56e3f3"
+ },
+ "dry_ground_rocks/diff-2k.jpg": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/dry_ground_rocks/dry_ground_rocks_diff_2k.jpg",
+  "sha256": "ebfb8b98b48a4fcafac354d1e206944824c549e93ea6d977f69664f0dc3dbb6a"
+ },
+ "dry_ground_rocks/nor_gl-1k.jpg": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dry_ground_rocks/dry_ground_rocks_nor_gl_1k.jpg",
+  "sha256": "0bba49a710d0d1f7497ac7c72db2f0ed622ed07397539ce2d5ba756bf5fb3051"
+ },
+ "farm_soil/arm-1k.jpg": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/farm_soil/farm_soil_arm_1k.jpg",
+  "sha256": "77612d6d3ebd9229843d1e277c87a5f63583d5cbfa9e92a79f39730b8ac468a5"
+ },
+ "farm_soil/diff-2k.jpg": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/farm_soil/farm_soil_diff_2k.jpg",
+  "sha256": "c86b4e3e86218fb06efb69691a7fe25a61dab82fb0967542b33fbd5cacc5ddc0"
+ },
+ "farm_soil/nor_gl-1k.jpg": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/farm_soil/farm_soil_nor_gl_1k.jpg",
+  "sha256": "d67b68bf19c1176af28b19cbc55e13365ef4653faa7a00650fe9ffed5e03b35a"
+ },
+ "ganges_river_pebbles/arm-1k.jpg": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/ganges_river_pebbles/ganges_river_pebbles_arm_1k.jpg",
+  "sha256": "37b8f017bac62b3e792d88747803d7772490ebc5b06feb2e8faa1545d81f15f8"
+ },
+ "ganges_river_pebbles/diff-2k.jpg": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/ganges_river_pebbles/ganges_river_pebbles_diff_2k.jpg",
+  "sha256": "4284c19b6a546c8536a2d5383e5dcdbbae83ab6c2c337c7a0fb25284b0bea419"
+ },
+ "ganges_river_pebbles/nor_gl-1k.jpg": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/ganges_river_pebbles/ganges_river_pebbles_nor_gl_1k.jpg",
+  "sha256": "80ea9d0cf01402632e1161def4d4f4efc99df21c5382de90c8c16ee827ea7735"
+ },
+ "gravelly_sand/arm-1k.jpg": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravelly_sand/gravelly_sand_arm_1k.jpg",
+  "sha256": "24ae423af3a5ca6ba78fc02fc5257d0270888fb1e60996c761ee110994c6ed6b"
+ },
+ "gravelly_sand/diff-2k.jpg": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/gravelly_sand/gravelly_sand_diff_2k.jpg",
+  "sha256": "cdab7130a67bc70f8c241b9ab2cd41b731d2baf1ec533939a333573b80070dd6"
+ },
+ "gravelly_sand/nor_gl-1k.jpg": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravelly_sand/gravelly_sand_nor_gl_1k.jpg",
+  "sha256": "7ccb08525d46520a6d00262f4f73483b3569cc6cbc2908da069f033290d1c2f8"
+ },
+ "mud_cracked_dry_03/arm-1k.jpg": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mud_cracked_dry_03/mud_cracked_dry_03_arm_1k.jpg",
+  "sha256": "83acc902bcf35670c9e6aed46c9d5d5f291553ea3cdd7c4c2edfefcc428bbc86"
+ },
+ "mud_cracked_dry_03/diff-2k.jpg": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/mud_cracked_dry_03/mud_cracked_dry_03_diff_2k.jpg",
+  "sha256": "5f711035ea182d94791259b22576eb4f54912e3f1d56786dcc391982f6f764b4"
+ },
+ "mud_cracked_dry_03/nor_gl-1k.jpg": {
+  "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mud_cracked_dry_03/mud_cracked_dry_03_nor_gl_1k.jpg",
+  "sha256": "f9fc5aa9b9e9c5d67cc77f9f6e95bdddcc6abe97400300603721f1dff4171e69"
+ }
+}

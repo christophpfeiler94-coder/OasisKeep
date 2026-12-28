@@ -429,8 +429,8 @@ that is still more than one texel per pixel.
 - `VIEWS=dig,torch node tools/shot-units.mjs slave` photographs him at work.
 - **Cloth.** Tripo paints cloth flat, so its material comes from scans: dyed cloth (blue in the paint, red for a rival) is the wool twill Poly
   Haven `poly_wool_herringbone`, undyed cloth is `rough_linen` (both CC0), made into `assets/materials/cloth-surface.webp` by
-  `tools/foot/cloth.py`. `src/cloth.js` holds the threads, `src/figure-surface.js` the whole surface of a figure. The three wear it in High
-  too (`DRESSED`), with maps of 1024 px in `assets/units/`; in Ultra every clothed figure has it. A repeat covers .62 m instead of the
+  `tools/foot/cloth.py`. `src/cloth.js` holds the threads, `src/figure-surface.js` the whole surface of a figure. Every clothed figure
+  wears it, in High with maps of half the size in `assets/units/` (`tools/ultra/halve-units.mjs` takes them out of Ultra's). A repeat covers .62 m instead of the
   true .27, since true threads are finer than a pixel at the closest zoom. `ULTRA=1 node tools/shot-units.mjs …` shows the surfaces of
   Ultra where the mode itself cannot run.
 - The shovel of the slave, the miner and the prospector is one mesh, `src/shovel.js`. `tools/shovel/source.jpg` is a Nano Banana 3 picture of its

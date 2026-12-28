@@ -16,7 +16,7 @@ address shows the old paint, for comparing; only the walls and towers have no su
 **Left as they are, and why.** The level 2 and 3 keeps wear the marble and travertine of the royal roads, as asked for. Shah-i-Zinda and the
 Kalyan Minaret are being rebuilt with scans of their own. Siege engines and the goods wagon already use CC0 scans
 (`tools/joinery-sources.json`). Killing pit, pitch, canal and reservoir are ground and water. Lanterns, the observatory's instruments and
-its painted deck are ornament; glazed tile, carving, leaves and food keep their own pictures everywhere. Terrain, plants and units were not touched.
+its painted deck are ornament; glazed tile, carving, leaves and food keep their own pictures everywhere. The ground has scans of its own ([terrain and foliage](terrain-art.md)); figures wear scanned cloth (`src/figure-surface.js`).
 
 **The iron veins** of the map (`assets/models/ironvein.js`, `src/iron-vein.js`) are whole photographed rocks from Poly Haven, CC0, thinned and
 laid together as three groups of a tile each: `namaqualand_boulder_04` (Jenelle van Heerden), `namaqualand_boulder_02` (Greg Zaal, Rico
