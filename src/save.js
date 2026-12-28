@@ -12,6 +12,7 @@ import { settleDunes } from './core.js';
 import { keepStores } from './stores.js';
 import { roomy, openKeeps } from './keep-plot.js';
 import { drilled, openCries } from './cries.js';
+import { moated, openMoats } from './moats.js';
 import { forged, fletched, openFletchers, speared, openSpears } from './research.js';
 import { bucketed, openBuckets } from './realm.js';
 import { logOrder } from './journal.js';
@@ -233,6 +234,7 @@ async function unpack(data, meta) {
   if(!state.over&&leftBeasts(state)){logOrder(state,0,['retire']);retireBeasts(state);} // the Ramlak and its spice are switched off (config.js)
   if(!faced(state)&&!state.over){logOrder(state,0,['facing']);openFacing(state);} // from before the third level asked for marble
   if(!drilled(state)&&!state.over){logOrder(state,0,['cries']);openCries(state);} // from before the battle commands
+  if(!moated(state)&&!state.over){logOrder(state,0,['moats']);openMoats(state);} // from before only slaves could fill in a canal
   keepStores(state); // a battle from before every store had its own goods: they are laid out now
   // Preserve navVersion. A synthetic change here makes troops retry blocked
   // routes, changing outcomes after a load. Renderer.reset invalidates caches.

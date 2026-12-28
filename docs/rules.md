@@ -83,6 +83,28 @@ Battles saved or recorded before this change keep the old houses and rules. When
 
 The editor names each resource, unit and workplace. Export a file after changing a value to see its key. See [the full list](../src/mods.js) for spelling. Unspecified multipliers default to one.
 
+# Canals nobody crosses
+
+Slaves dig a canal out tile by tile. Until a tile is dug out everybody walks over it. From then on nobody does: not your people, not your soldiers, not an ally, not an enemy (`src/moats.js`). They go round it or over a bridge.
+
+- **Only slaves close a canal.** Swords, rams and stones do nothing to it. Select slaves and right-click a rival's canal: they throw earth in from the bank and go on straight across until they are over it. One slave takes 15 seconds for a tile, three together 5 (more than three do not help on one tile, they start on the next). What is thrown in stays in when they fall. A slave at this work takes half damage, like one with a torch.
+- **Your own canal** does not vanish when you demolish it. It is marked with stakes, and slaves posted within 22 tiles fill it in. Demolish it again to leave it open.
+- **Bridges** serve everybody, the enemy too. He can break one down (300 hit points); the water stays.
+- **Arrows and stones** fly across. Archers behind the water are what makes it strong.
+- **Rival lords** bring four to seven slaves when a canal lies between them and the keep they march on, and send for more while the army waits, up to five times. They pay 6 gold for each, as you do. Without a mercenary post they send peasants.
+
+What a canal all round a keep did in test battles, from the moment the army stood before it:
+
+| Canal | Archers behind it | Result |
+| --- | ---: | --- |
+| 1 wide | 0 | crossed after 8 seconds |
+| 1 wide | 10 to 30 | crossed after 10 to 17 seconds, by one narrow gap |
+| 2 wide | 10 to 20 | the first attack failed, a later one crossed |
+| 3 wide | 20 | the first attack failed, the second crossed |
+| 3 wide | 40 | three attacks failed, the fourth crossed after thirteen minutes |
+
+Older recordings keep the old rule, where any soldier could hack a canal shut. Older saves learn the new one when they are opened.
+
 # Dunes
 
 Every battlefield has one prevailing wind and dunes laid across it: crescents on the open flats, and winding ridges where more sand has gathered. Their gentle side faces the wind, their steep slip face looks away from it. The layout follows from the map and the seed, so every player in a battle has the same dunes.
