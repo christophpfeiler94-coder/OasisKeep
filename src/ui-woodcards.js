@@ -1,11 +1,12 @@
 // The cards of the woodcutter in the player's hands (rules: woodluck.js): a new level or a treasure palm lays up to three before him.
 // Their rarity spins like a raffle and stops, one card after the other; then he takes one, asks for others or leaves them for wood.
-import { RARITY, cardText, skipGift } from './woodluck.js';
+import { pic } from './wood-icons.js';
+import { POWERS, RARITY, cardText, skipGift, units } from './woodluck.js';
 
 const $=id=>document.getElementById(id);
 /** act(token): sends card0, card1, card2, reroll or skip; answers whether it was accepted. sound(name, volume) */
 export function woodCards({act,sound}){
-  const box=$('cutterCards'),kind=$('cardsKind'),title=$('cardsTitle'),row=$('cardsRow'),again=$('cardsRoll'),leave=$('cardsSkip'),still=matchMedia('(prefers-reduced-motion:reduce)');
+  const box=$('cutterCards'),kind=$('cardsKind'),title=$('cardsTitle'),row=$('cardsRow'),again=$('cardsRoll'),leave=$('cardsSkip'),own=$('cardsOwn'),bold=text=>text.replace(/\d+%?/g,'<s>$&</s>'),still=matchMedia('(prefers-reduced-motion:reduce)');
   let hand=null,id=0,cards=[],spin=0,sent=false; // spin: seconds since they were laid down; sent: his answer is on its way
   const stopAt=i=>.65+i*.4;
   function face(card,r,landed){const f=card.el;f.dataset.rarity=RARITY[r].key;card.tag.textContent=RARITY[r].label;f.classList.toggle('spin',!landed);}
@@ -14,10 +15,11 @@ export function woodCards({act,sound}){
     hand=h;id=h.id;spin=0;sent=false;box.hidden=false;box.dataset.from=h.from;kind.textContent=h.from==='palm'?'Treasure palm':`Level ${h.level}`;title.textContent=h.from==='palm'?'Treasure!':'Level up!';
     cards=h.cards.map((q,i)=>{
       const t=cardText(c,q),b=document.createElement('button');b.type='button';b.className='wcard';
-      b.innerHTML=`<kbd>${i+1}</kbd><em></em><span class="ic">${t.icon}</span><b>${t.label}</b><i>${t.kind}</i><p>${t.hand}</p>${t.all?`<p class="all">${t.all}</p>`:''}`;
+      b.innerHTML=`<span class="gleam"></span><span class="edge"><u></u><u></u><u></u><u></u></span><span class="face">${pic(t.icon)}</span><em></em><b>${t.label}</b><i${t.was?'':' class="new"'}>${t.was?`Rank ${t.was} to ${t.to} of ${t.most}`:t.kind==='New'?'New skill':t.kind}</i><hr><p>${bold(t.hand)}</p><span class="foot"><span>${t.all?bold(t.all):'For you alone'}</span></span><kbd>${i+1}</kbd>`;
       b.onclick=()=>pick(i);const card={el:b,tag:b.querySelector('em'),r:q.r,done:false,turn:0,at:(q.r+i+2)%RARITY.length};face(card,card.at,false);return card;
     });
-    row.replaceChildren(...cards.map(q=>q.el));again.textContent='';again.innerHTML=`Reroll (${c.rolls||0}) <kbd>R</kbd>`;again.disabled=!(c.rolls>0);leave.innerHTML=`Skip for ${skipGift(c)} wood <kbd>X</kbd>`;
+    row.replaceChildren(...cards.map(q=>q.el));again.innerHTML=`${pic('dice')} Reroll (${c.rolls||0}) <kbd>R</kbd>`;again.disabled=!(c.rolls>0);leave.innerHTML=`${pic('logs')} Skip for ${skipGift(c)} wood <kbd>X</kbd>`;
+    const have=Object.keys(POWERS).filter(k=>units(c,k)>0);own.hidden=!have.length;own.innerHTML='Your skills '+have.map(k=>`<span class="own" title="${POWERS[k].label}">${pic(POWERS[k].icon)}<b>${units(c,k)}</b></span>`).join('');
     sound('whoosh',.35);if(still.matches)settle();
   }
   function settle(){for(const q of cards)if(!q.done)land(q);}

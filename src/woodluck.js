@@ -19,20 +19,20 @@ export const GOLD = { first: 25, least: 45, spread: 35, near: 5, far: 17 };     
 export const skipGift = (c) => 10 + 2 * (c?.level || 1);
 // from: where the card comes from. most: units it can grow to. The other numbers: what one unit does, to him and (crew) to all his woodcutters
 export const POWERS = {
-  arms:  { from: 'level', label: 'Strong arms', icon: '💪', most: 20, per: 0.05, crew: 0.04, hand: (n) => `You swing ${n * 5}% faster`, all: (n) => `Woodcutters fell ${n * 4}% faster` },
-  back:  { from: 'level', label: 'Broad back', icon: '🎒', most: 20, per: 0.06, carry: 2, crew: 0.5, hand: (n) => `${n * 6}% more wood from every blow, and carry ${n * 2} more`, all: (n, was) => { const m = Math.floor((was + n) / 2) - Math.floor(was / 2); return m ? `Woodcutters carry ${m} more wood a trip` : ''; } },
-  feet:  { from: 'level', label: 'Swift feet', icon: '🥾', most: 20, per: 0.03, crew: 0.03, hand: (n) => `You walk ${n * 3}% faster`, all: (n) => `Woodcutters walk ${n * 3}% faster` },
-  eye:   { from: 'level', label: 'Keen eye', icon: '🎯', most: 20, per: 0.06, crew: 0.06, hand: (n, was) => `A ${n * 6}% larger mark to aim at${was ? '' : ', and heartwood glints'}`, all: (n) => `Palms grow back ${n * 6}% sooner` },
-  wits:  { from: 'level', label: 'Quick learner', icon: '📖', most: 12, per: 0.08, hand: (n) => `${n * 8}% more experience from everything you cut`, all: () => '' },
-  beat:  { from: 'level', label: 'Steady rhythm', icon: '🥁', most: 12, per: 0.01, top: 10, hand: (n) => `Each clean cut in a row adds ${n}% wood, up to ten in a row`, all: () => '' },
-  crown: { from: 'level', label: 'Full crowns', icon: '🌴', most: 12, per: 2, hand: (n) => `${n * 2} more wood from every palm that comes down`, all: () => '' },
-  steps: { from: 'level', label: 'Sure steps', icon: '🐾', most: 12, per: 1 / 12, hand: (n) => `Wood on your shoulder slows you ${Math.round(n / 0.12)}% less`, all: () => '' },
-  shout: { from: 'level', label: 'Foreman', icon: '📣', most: 12, crew: 0.07, hand: () => 'Your people work harder when you lead them', all: (n) => `Woodcutters fell ${n * 7}% faster` },
-  sense: { from: 'level', label: 'Treasure sense', icon: '🧭', most: 12, per: 0.1, hand: (n) => `Treasure palms appear ${n * 10}% sooner`, all: () => '' },
-  touch: { from: 'level', label: 'Golden touch', icon: '✨', most: 12, per: 0.5, hand: (n) => `Lucky marks give ${n * 50}% of a blow more wood`, all: () => '' },
-  axe:   { from: 'palm', label: 'Better axe', icon: '🪓', most: 20, per: 0.15, crew: 0.04, hand: (n) => `Your axe bites ${n * 15}% deeper`, all: (n) => `Woodcutters fell ${n * 4}% faster` },
-  grip:  { from: 'palm', label: 'Better grip', icon: '✊', most: 12, per: 0.08, hand: (n) => `Clean cuts go another ${n * 8}% deeper`, all: () => '' },
-  charm: { from: 'palm', label: 'Lucky charm', icon: '🍀', most: 12, per: 0.01, luck: 0.05, hand: (n) => `Lucky marks come ${Math.round(n / 0.12)}% more often, and cards are more often rare`, all: () => '' },
+  arms:  { from: 'level', label: 'Strong arms', icon: 'arms', most: 20, per: 0.05, crew: 0.04, hand: (n) => `You swing ${n * 5}% faster`, all: (n) => `Woodcutters fell ${n * 4}% faster` },
+  back:  { from: 'level', label: 'Broad back', icon: 'back', most: 20, per: 0.06, carry: 2, crew: 0.5, hand: (n) => `${n * 6}% more wood from every blow, and carry ${n * 2} more`, all: (n, was) => { const m = Math.floor((was + n) / 2) - Math.floor(was / 2); return m ? `Woodcutters carry ${m} more wood a trip` : ''; } },
+  feet:  { from: 'level', label: 'Swift feet', icon: 'feet', most: 20, per: 0.03, crew: 0.03, hand: (n) => `You walk ${n * 3}% faster`, all: (n) => `Woodcutters walk ${n * 3}% faster` },
+  eye:   { from: 'level', label: 'Keen eye', icon: 'eye', most: 20, per: 0.06, crew: 0.06, hand: (n, was) => `A ${n * 6}% larger mark to aim at${was ? '' : ', and heartwood glints'}`, all: (n) => `Palms grow back ${n * 6}% sooner` },
+  wits:  { from: 'level', label: 'Quick learner', icon: 'wits', most: 12, per: 0.08, hand: (n) => `${n * 8}% more experience from everything you cut`, all: () => '' },
+  beat:  { from: 'level', label: 'Steady rhythm', icon: 'beat', most: 12, per: 0.01, top: 10, hand: (n) => `Each clean cut in a row adds ${n}% wood, up to ten in a row`, all: () => '' },
+  crown: { from: 'level', label: 'Full crowns', icon: 'crown', most: 12, per: 2, hand: (n) => `${n * 2} more wood from every palm that comes down`, all: () => '' },
+  steps: { from: 'level', label: 'Sure steps', icon: 'steps', most: 12, per: 1 / 12, hand: (n) => `Wood on your shoulder slows you ${Math.round(n / 0.12)}% less`, all: () => '' },
+  shout: { from: 'level', label: 'Foreman', icon: 'shout', most: 12, crew: 0.07, hand: () => 'Your people work harder when you lead them', all: (n) => `Woodcutters fell ${n * 7}% faster` },
+  sense: { from: 'level', label: 'Treasure sense', icon: 'sense', most: 12, per: 0.1, hand: (n) => `Treasure palms appear ${n * 10}% sooner`, all: () => '' },
+  touch: { from: 'level', label: 'Golden touch', icon: 'touch', most: 12, per: 0.5, hand: (n) => `Lucky marks give ${n * 50}% of a blow more wood`, all: () => '' },
+  axe:   { from: 'palm', label: 'Better axe', icon: 'axe', most: 20, per: 0.15, crew: 0.04, hand: (n) => `Your axe bites ${n * 15}% deeper`, all: (n) => `Woodcutters fell ${n * 4}% faster` },
+  grip:  { from: 'palm', label: 'Better grip', icon: 'grip', most: 12, per: 0.08, hand: (n) => `Clean cuts go another ${n * 8}% deeper`, all: () => '' },
+  charm: { from: 'palm', label: 'Lucky charm', icon: 'charm', most: 12, per: 0.01, luck: 0.05, hand: (n) => `Lucky marks come ${Math.round(n / 0.12)}% more often, and cards are more often rare`, all: () => '' },
 };
 // Cards there is only one of, each of a rarity of its own.
 const SINGLE = { two: 2, dual: 3 }, STUDY = [1, 2, 3];
@@ -43,7 +43,7 @@ export const cardUnits = (c, card) => POWERS[card.k] ? Math.min(RARITY[card.r].u
 /** What stands on a card. */
 export function cardText(c, card) {
   const { k } = card, p = POWERS[k];
-  if (p) { const n = cardUnits(c, card), was = units(c, k); return { label: p.label, icon: p.icon, kind: was ? `${was} of ${p.most}, then ${was + n}` : 'New', hand: p.hand(n, was), all: p.all(n, was) }; }
+  if (p) { const n = cardUnits(c, card), was = units(c, k); return { label: p.label, icon: p.icon, was, to: was + n, most: p.most, kind: was ? `${was} of ${p.most}, then ${was + n}` : 'New', hand: p.hand(n, was), all: p.all(n, was) }; }
   if (k === 'tech') { const t = TECHNIQUES[c.tech || 0] || TECHNIQUES.at(-1); return { label: t.label, icon: t.icon, kind: 'New technique', hand: t.hand, all: 'Woodcutters fell 8% faster' }; }
   return { label: AXES[k].label, icon: AXES[k].icon, kind: 'New axe', hand: AXES[k].hand, all: 'Woodcutters fell 10% faster' };
 }

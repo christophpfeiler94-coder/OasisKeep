@@ -1,7 +1,8 @@
 // What the player sees while he is the woodcutter: his arms, the axe in both fists, the cut in the trunk, the mark to aim at and
 // the palm coming down. The hands are never placed by themselves: the axe moves, each fist is fixed to its place on the haft, and
 // the arm behind it is bent to reach it (reachArm). So they cannot come apart, however he swings.
-// Made by tools/woodcutter: assets/models/woodcutter-hands.bin and woodcutter-rig.js. Steering, orders and panel: ui-woodcutter.js.
+// Made by tools/woodcutter: assets/models/woodcutter-hands.bin and woodcutter-rig.js, and the axes axe-*.bin and woodcutter-axes.js;
+// until an axe has been fetched he swings the plain one of woodcutter-hands.bin. Steering, orders and panel: ui-woodcutter.js.
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -12,6 +13,7 @@ import { glossySky } from './render-reflections.js';
 import { rainAmount } from './building-detail.js';
 import { fetchAgain } from './fetch-again.js';
 import { RIG } from './woodcutter-rig.js';
+import { AXE_MODELS } from './woodcutter-axes.js';
 import { woodLights } from './woodcutter-fx.js';
 
 const V=(x,y,z)=>new T.Vector3(x,y,z),SIZE=.6; // a peasant is .6 tiles tall; all of RIG is in his own height
@@ -136,6 +138,16 @@ function steelMaterial(root){
   mat.normalNode=normalMap(texture(picture(root,'steel-n'),at.mul(1.25)),vec2(mix(float(.75),float(.12),ground)));
   mat.roughnessNode=mix(mix(mix(u.rough.add(s.r.sub(.5).mul(.25)),float(.17),ground.mul(.75)),float(.86),rust),float(.24),gold);mat.metalnessNode=mix(float(.94),float(.1),rust);mat.envNode=glossySky();
   return {mat,u};
+}
+// an axe of tools/woodcutter/tripo-axes.mjs, with its own pictures
+function forged(m,star){
+  const from=m.material,mat=new T.MeshStandardNodeMaterial(),at=uv(),orm=texture(from.roughnessMap,at),metal=orm.b;
+  for(const t of [from.map,from.normalMap,from.roughnessMap])t.anisotropy=8;
+  // Tripo's steel is nearly black: a brighter one keeps its shape in the shade of a palm
+  const own=texture(from.map,at).rgb,paint=own.mul(metal.mul(1.15).add(1)).min(vec3(.9));lit(mat,paint);
+  if(star){const lines=smoothstep(.16,.5,max(own.r,max(own.g,own.b))).mul(smoothstep(.45,.8,metal));mat.emissiveNode=mat.emissiveNode.add(vec3(.10,.34,.85).mul(lines).mul(.55));} // its scratches and its edge hold a cold light
+  mat.normalNode=normalMap(texture(from.normalMap,at),vec2(from.normalScale.x,from.normalScale.y));
+  mat.roughnessNode=max(orm.g.sub(rainAmount.mul(.15)),float(.12));mat.metalnessNode=metal.mul(.88);mat.envNode=glossySky();return mat;
 }
 const plain=(colour,rough,metal)=>{const m=new T.MeshStandardNodeMaterial();lit(m,vec3(...colour));m.roughnessNode=float(rough);m.metalnessNode=float(metal);if(metal)m.envNode=glossySky();return m;};
 // palm wood has no rings: it is pale and soft, full of dark fibres that run up the trunk, so a level cut is dotted with them and a
@@ -264,28 +276,43 @@ export async function createCutterView({scene,camera,fx,ground}){
   }
   const pale=freshWood(),falling=[];let jar=0,tier=-1,reach=.06,swing=0,span=1,struck=true,site=null,kick=0,stuck=V();
   const lights=woodLights(scene,camera,pale,ground);
-  function setTier(k,arm='one'){
-    if(k===tier&&arm===held)return;const anew=arm!==held;tier=k;held=arm;const h=hold=HOLDS[arm],t=TIERS[k];reach=(RIG.axe.reach[k]-.004)*h.head;
+  // The forged axes, each fetched when it is first wanted. key: two, dual, star or one0 to one5
+  const forge=new Map(),sort=(k,arm,star)=>arm!=='one'?arm:star?'star':'one'+k;let axeKey='';
+  function fetchAxe(key){
+    let f=forge.get(key);if(f)return f.done;f={pair:null};forge.set(key,f);
+    return f.done=(async()=>{
+      const r=await fetchAgain(new URL(`../assets/models/axe-${key}.bin`,import.meta.url));if(!r.ok)throw Error('Missing axe '+key);
+      const {scene:one}=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await r.arrayBuffer(),'');let m=null;one.updateMatrixWorld(true);one.traverse(o=>{if(o.isMesh)m=o;});
+      const mat=forged(m,key==='star');f.pair=(key==='dual'?[axe,axe2]:[axe]).map(g=>{const o=new T.Mesh(m.geometry,mat);m.matrixWorld.decompose(o.position,o.quaternion,o.scale);o.name='forged-'+key;o.frustumCulled=false;o.receiveShadow=true;o.visible=false;g.add(o);return o;});
+      if(axeKey===key)setTier(...asked,true);
+    })().catch(e=>{forge.delete(key);console.warn('[Oasis Keep] axe',e);}); // he keeps the plain one
+  }
+  let asked=[0,'one',false];
+  /** k: how far the ordinary axe has come, arm: one, two or dual, star: he owns the star axe */
+  function setTier(k,arm='one',star=false,again=false){
+    const key=sort(k,arm,star);if(k===tier&&key===axeKey&&!again)return;const anew=arm!==held,t=TIERS[k];tier=k;held=arm;axeKey=key;asked=[k,arm,star];if(!again)fetchAxe(key);
+    const mine=forge.get(key)?.pair,size=AXE_MODELS[key],h=hold=mine?{...HOLDS[arm],top:size.top}:HOLDS[arm];reach=mine?size.reach-.004:(RIG.axe.reach[k]-.004)*h.head;
+    for(const [n,f] of forge)for(const o of f.pair||[])o.visible=n===key;
     for(const p of sides){
-      for(let i=0;i<6;i++){p['head'+i].visible=i===k;p['back'+i].visible=i===k&&arm==='two';}p.wrap.visible=k>0;p.ring.visible=k>2;
+      for(let i=0;i<6;i++){p['head'+i].visible=i===k&&!mine;p['back'+i].visible=i===k&&arm==='two'&&!mine;}p.haft.visible=!mine;p.wrap.visible=k>0&&!mine;p.ring.visible=k>2&&!mine;
       for(const [n,m] of Object.entries(p)){const top=/^(head|back|ring)/.test(n);const {p:at,s:size}=m.userData.own,w=top?h.head:h.thick,l=top?h.head:n==='haft'?(h.top+.03*h.head)/(EDGE_Y+.03):1;m.scale.set(size[0]*w,size[1]*l,size[2]*w);m.position.set(at[0]*w,at[1]*l+(top?h.top-EDGE_Y*h.head:0),at[2]*w);}
     }
-    axe2.visible=arm==='dual';if(anew){swing=0;hand='r';settle();lay();}
+    axe2.visible=arm==='dual';if(anew){swing=0;hand='r';}if(anew||again){settle();lay();}
     steel.u.rust.value=t.rust;steel.u.rough.value=t.rough;steel.u.dam.value=t.dam;steel.u.gold.value=t.gold;steel.u.tip.value=RIG.axe.reach[k];wood.tone.value.set(t.wood);
   }
   function lay(){ // the axe where the swing has it, and the arms to it
-    if(hold!==HOLDS.dual){put('r',swing,jar);axe.quaternion.copy(pose.q);axe.position.copy(foot);arms.r.reach(pose.q,foot,hold.grip);arms.l.reach(pose.q,foot,hold.left);return;}
+    if(held!=='dual'){put('r',swing,jar);axe.quaternion.copy(pose.q);axe.position.copy(foot);arms.r.reach(pose.q,foot,hold.grip);arms.l.reach(pose.q,foot,hold.left);return;}
     for(const s of ['r','l']){const mine=s===hand,g=s==='r'?axe:axe2;put(s,mine?swing:0,mine?jar:0);g.quaternion.copy(pose.q);g.position.copy(foot);arms[s].reach(pose.q,foot,hold.grip);}
   }
   function put(s,t,ring=0){ // pose and foot of the axe in this hand
-    const left=hold===HOLDS.dual&&s==='l';other.copy(target);if(left)other.x*=-1;axePose(t,other,reach,pose,hold);if(left)mirror(pose);
+    const left=held==='dual'&&s==='l';other.copy(target);if(left)other.x*=-1;axePose(t,other,reach,pose,hold);if(left)mirror(pose);
     if(ring)pose.q.multiply(_q.setFromAxisAngle(_a.set(0,0,1),ring));foot.set(0,-hold.grip,0).applyQuaternion(pose.q).add(pose.p);
   }
   // each fist keeps one place on the haft for good: the turn about it that asks the least of his wrists over a whole swing
   function settle(){
     for(const a of Object.values(arms)){
       let best=0,least=1e9;
-      for(let k=0;k<72;k++){a.roll=k/72*Math.PI*2;let most=0,sum=0;for(let i=0;i<=14;i++){put(a.s,i/14);a.reach(pose.q,foot,a.s==='l'&&hold!==HOLDS.dual?hold.left:hold.grip);most=Math.max(most,a.strain);sum+=a.strain/15;}if(most*.5+sum<least){least=most*.5+sum;best=a.roll;}}
+      for(let k=0;k<72;k++){a.roll=k/72*Math.PI*2;let most=0,sum=0;for(let i=0;i<=14;i++){put(a.s,i/14);a.reach(pose.q,foot,a.s==='l'&&held!=='dual'?hold.left:hold.grip);most=Math.max(most,a.strain);sum+=a.strain/15;}if(most*.5+sum<least){least=most*.5+sum;best=a.roll;}}
       a.roll=best;
     }
   }
@@ -364,12 +391,14 @@ export async function createCutterView({scene,camera,fx,ground}){
   function drop(i){discard(falling[i].fall);falling.splice(i,1);}
   const look={x:0,y:0},was={yaw:0,pitch:0};
   return {
-    rig,part,arms,point:V,setTier,palm,aim,shoulder,showCut,showMark,prepare,fell,stumps,clearStump,get swing(){return swing;},get busy(){return swing>0;},get falling(){return falling.length;},
+    rig,part,arms,point:V,setTier,
+    /** Fetches an axe ahead of time; settles when it is there, or cannot be had. */
+    axe:(k,arm='one',star=false)=>fetchAxe(sort(k,arm,star)),palm,aim,shoulder,showCut,showMark,prepare,fell,stumps,clearStump,get swing(){return swing;},get busy(){return swing>0;},get falling(){return falling.length;},
     open(){rig.visible=true;swing=0;},
     lights,
     close(){rig.visible=false;lights.clear();unready();showCut(null);mark.visible=false;while(falling.length)drop(0);for(const k of [...stumps.keys()])clearStump(k);},
     /** Begins a blow that takes so many seconds. */
-    strike(seconds,light=null){if(swing>0)return false;charge=light;if(light)lights.colour(light);if(hold===HOLDS.dual)hand=hand==='r'?'l':'r';swing=1e-4;span=seconds;struck=false;return true;},
+    strike(seconds,light=null){if(swing>0)return false;charge=light;if(light)lights.colour(light);if(held==='dual')hand=hand==='r'?'l':'r';swing=1e-4;span=seconds;struck=false;return true;},
     chips(at,dir,n,big){for(let i=0;i<n;i++)fx.work('wood',at.x-Math.cos(dir)*.3,at.y-.04,at.z-Math.sin(dir)*.3,dir);if(big)fx.dust(at.x,at.y,at.z,3,.3,.3);},
     /** where: the point on the bark the crosshair is on, or null. Answers true at the moment the edge meets it. */
     frame(dt,{where,walk=0,stride=0,time=0,onDown}){

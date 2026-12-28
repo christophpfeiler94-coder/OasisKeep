@@ -31,6 +31,7 @@ import { tradePrice, getPopularityBreakdown } from './economy.js';
 import { getWaveInfo, FORMATIONS, STANCES, RALLY_BUILDINGS, engineersOf, siegeBuilds, openPlaces, HOWDAH } from './military.js';
 import { TUNNEL, SPICE, elephantHome, trained, wormsOf } from './beasts.js';
 import { rareTools } from './ui-woodtools.js';
+import { pic } from './wood-icons.js';
 import { researchInfo, arkInfo, hasArk, roman, studySpeed, RESEARCH_SITES, seatOf, studiesAt, studyOf, forged } from './research.js';
 import { getAIInfo, DIFFICULTIES, lordName } from './enemy-ai.js';
 import { skirmishMaps } from './maps.js';
@@ -637,7 +638,7 @@ export function createUI(app) {
       const hp = hpRow(); p.appendChild(hp.node);
       let wl = null; if (own && d.workers) { wl = el('p'); p.appendChild(wl); }
       if (own && b.type === 'woodcutter') { // step into him (ui-woodcutter.js)
-        const go = el('button', 'btn stepIn', '🪓 Play as this woodcutter'), all = el('p'); go.onclick = () => { const cur = S().buildings.get(b.id); if (cur) app.woodcutter.open(cur); };
+        const go = el('button', 'btn stepIn', `${pic('axe')} Play as this woodcutter`), all = el('p'); go.onclick = () => { const cur = S().buildings.get(b.id); if (cur) app.woodcutter.open(cur); };
         if (!app.replay?.active) p.appendChild(go); p.appendChild(all);
         refreshers.push(() => { const cur = S().buildings.get(b.id); if (!cur) return; const why = app.woodcutter.refusal(cur), got = crewGains(S()); go.disabled = !!why; go.title = why || 'Fell palms with your own hands and earn better tools for all your woodcutters';
           all.textContent = got.length ? `What you learned by hand: all your woodcutters ${got}.` : 'Chop by hand to earn better axes and skills for all your woodcutters.'; });

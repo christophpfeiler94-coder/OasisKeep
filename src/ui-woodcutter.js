@@ -5,6 +5,7 @@ import { MAP_W, PLAYER, TERRAIN } from './defs.js';
 import { trunkAt } from './core.js';
 import { blowOf, carryMost, crewLoad, crewPace, growGain, heapNear, ladenPace, storeNear, walkGain, CRAFT, craftLevel, craftOf, ledSpeed, lucky, LUCK, markSize, mastered, MASTERY, pace, readyCutter, streakBonus, swingTime, taskOf, TASKS } from './woodcraft.js';
 import { HELP } from './woodcrew.js';
+import { pic } from './wood-icons.js';
 import { AXES, FINDS, TECHNIQUES, TOOLS, charged, has, rushing, spare } from './woodtools.js';
 import { needFor, POWERS } from './woodluck.js';
 import { woodCards } from './ui-woodcards.js';
@@ -41,6 +42,11 @@ export function woodcutterMode(app,canvas){
     if(readyCutter(S(),b))return '';
     return b.worker?'He is still on his way or in danger.':'This hut has no worker yet.';
   }
+  /** Puts his axe in his hands, and has the next one brought. */
+  function takeAxe(c){
+    const k=tierOf(c),arm=c.arm||'one',star=has(c,'star');view.setTier(k,arm,star);const mine=view.axe(k,arm,star);
+    mine.then(()=>{if(arm!=='one')view.axe(k,'one',star);else if(k<5&&!star)view.axe(k+1);});return mine;
+  }
   async function open(b){
     if(man||busy||app.overlayOpen()||app.replay?.active)return;
     const why=refusal(b);if(why){app.ui.toast(why);return;}
@@ -58,7 +64,8 @@ export function woodcutterMode(app,canvas){
         cut:c.cut,home:c.home||0,own:c.own||0,spill:c.lost||0,help:c.help||0,wood:c.wood,shown:c.wood,held:false,walk:0,stride:0,sent:0,beat:0,target:null,palms:new Map(),cuts:new Map(),mark:null,time:0,foot:0,full:0,way:0,lost:0,jolt:0};
       if(!app.net.playing)app.setSpeed(1);
       app.setMode({kind:'select'});app.select(null,0,true);app.ui.atlas.toggle(false);R.setOverlay(null);R.hideUnit(u.id);R.setEye(man.eye);
-      view.setTier(tierOf(c),c.arm);view.open();
+      await Promise.race([takeAxe(c),new Promise(done=>setTimeout(done,2500))]);if(turn!==busy||S()!==state)return; // the plain axe, if his own takes longer
+      view.open();
       document.body.classList.add('woodcutting');hud.classList.remove('hidden');paint(true);canvas.focus();lock();
       app.audio.ui('equip',.5);
     }catch(e){console.error('[Oasis Keep] woodcutter',e);app.ui.toast('The woodcutter\'s view could not be loaded. Try again.');}
@@ -172,7 +179,7 @@ export function woodcutterMode(app,canvas){
   function say(text,s=1.6){const m=man;m.said=text;m.until=m.time+s;}
 
   // ---------- the bench: what he has become ----------
-  const chips=NAMES.map(k=>{const d=POWERS[k],e=document.createElement('span');e.className='power';e.innerHTML=`<span class="ic">${d.icon}</span><b></b><i></i>`;e.title=d.label;shop.append(e);return {k,d,e,n:e.querySelector('b'),bar:e.querySelector('i')};});
+  const chips=NAMES.map(k=>{const d=POWERS[k],e=document.createElement('span');e.className='power';e.innerHTML=`${pic(d.icon)}<b></b><i></i>`;e.title=d.label;shop.append(e);return {k,d,e,n:e.querySelector('b'),bar:e.querySelector('i')};});
   const deck=woodCards({sound:(n,v)=>app.audio.ui(n,v),act(token,hand){
     const s=S(),c=craftOf(s),q=token.startsWith('card')?hand.cards[+token.slice(4)]:null,name=q&&(q.k==='tech'?TECHNIQUES[c.tech||0]?.label:(POWERS[q.k]||AXES[q.k]).label),r=honeSkill(s,token);if(!r.ok){say(r.reason);return false;}
     if(q){app.audio.ui('chime',.7);say(POWERS[q.k]&&!POWERS[q.k].crew?name:`${name}, for you and all your woodcutters`,2.4);}return true;
@@ -188,7 +195,7 @@ export function woodcutterMode(app,canvas){
   }
   const ways=$('cutterWays'),WAYS=Object.keys(MASTERY);
   WAYS.forEach((k,n)=>{
-    const d=MASTERY[k],b=document.createElement('button');b.type='button';b.className='skill can';b.innerHTML=`<kbd>${'NM'[n]}</kbd><span class="ic">${d.icon}</span><span class="tx"><b>${d.label}</b><i class="all">${d.all}</i></span>`;
+    const d=MASTERY[k],b=document.createElement('button');b.type='button';b.className='skill can';b.innerHTML=`<kbd>${'NM'[n]}</kbd>${pic(d.icon)}<span class="tx"><b>${d.label}</b><i class="all">${d.all}</i></span>`;
     b.onclick=()=>{choose(k);canvas.focus({preventScroll:true});};ways.append(b);
   });
   function choose(k){if(!man||!mastered(S()))return;const r=honeSkill(S(),k);if(!r.ok){say(r.reason);return;}app.audio.ui('chime',1);say(`${MASTERY[k].label}: ${MASTERY[k].all.toLowerCase()}`,2.6);paint(true);}
@@ -201,7 +208,7 @@ export function woodcutterMode(app,canvas){
   }
   function paintHelp(c){
     const at=c.help||0,h=HELP[at+1],show=h||HELP[at],open=!h||c.cut>=h.opens,can=!!h&&open&&c.wood>=h.cost,q=s=>help.querySelector(s);
-    help.classList.toggle('can',can);help.classList.toggle('shut',!open);help.disabled=!h;q('.ic').textContent=show.icon;q('b').textContent=show.label;q('.all').textContent=show.hand;
+    help.classList.toggle('can',can);help.classList.toggle('shut',!open);help.disabled=!h;q('.ic').innerHTML=pic(show.icon);q('b').textContent=show.label;q('.all').textContent=show.hand;
     q('em').textContent=!h?'With you':open?h.cost+' wood':`after ${h.opens} cut`;q('.fill').style.transform=`scaleX(${h?Math.min(1,c.wood/h.cost):1})`;[...help.querySelectorAll('.pips i')].forEach((p,i)=>p.classList.toggle('on',i<=at));
   }
   // the axes he has found: taken up and laid aside
@@ -214,20 +221,20 @@ export function woodcutterMode(app,canvas){
   const finds=$('cutterFinds');
   function paintFinds(c){
     const f=c.found||{},made=Object.keys(TOOLS).filter(k=>has(c,k)),ready=spare(c,'wood')>0&&spare(c,'iron')>0;
-    finds.innerHTML=`🟤 Heartwood <b>${f.wood||0}/${FINDS.most}</b> &nbsp; ✨ Star iron <b>${f.iron||0}/${FINDS.most}</b><br>${made.map(k=>TOOLS[k].icon+' '+TOOLS[k].label).join(' &nbsp; ')}${made.length?'<br>':''}${ready?'<b>Your Blacksmith can forge a rare tool.</b>':made.length===Object.keys(TOOLS).length?'':'Three palms hide heartwood, iron mines strike star iron.'}`;
+    finds.innerHTML=`${pic("heartwood")} Heartwood <b>${f.wood||0}/${FINDS.most}</b> &nbsp; ${pic("iron")} Star iron <b>${f.iron||0}/${FINDS.most}</b><br>${made.map(k=>pic(TOOLS[k].icon)+' '+TOOLS[k].label).join(' &nbsp; ')}${made.length?'<br>':''}${ready?'<b>Your Blacksmith can forge a rare tool.</b>':made.length===Object.keys(TOOLS).length?'':'Three palms hide heartwood, iron mines strike star iron.'}`;
   }
   let painted='';const tierOf=c=>Math.min(5,Math.ceil((c.lv.axe||0)/4));
   function paint(force){
     const m=man,s=S(),c=craftOf(s);if(!m||!c)return;
     const key=[c.wood,c.cut,c.run,c.task,c.got,c.way,c.help,c.tech,c.arm,c.level,c.xp,c.dealt,Object.keys(c.axes||{}).length,c.found?.wood,c.found?.iron,Object.keys(c.tools||{}).length].join()+'/'+NAMES.map(k=>c.lv[k]||0).join();if(!force&&key===painted)return;painted=key;
     const need=needFor(c.level||1);count.textContent=c.level||1;goal.textContent=`${Math.floor(c.xp||0)} of ${need} experience`;$('cutterXp').style.transform=`scaleX(${Math.min(1,(c.xp||0)/need)})`;
-    $('cutterStore').innerHTML=HELP[(c.help||0)+1]?`🪵 <b>${Math.floor(c.wood)}</b> wood brought in, for more help`:'';paintHelp(c);paintAxes(c);paintFinds(c);
+    $('cutterStore').innerHTML=HELP[(c.help||0)+1]?`${pic("logs")} <b>${Math.floor(c.wood)}</b> wood brought in, for more help`:'';paintHelp(c);paintAxes(c);paintFinds(c);
     const row=c.run||0,more=streakBonus(row),t=taskOf(s);chain.hidden=row<2;chain.classList.toggle('charged',charged(c));chain.innerHTML=`<b>${row}</b> clean in a row${more?`<i>+${more} wood a blow</i>`:''}`;
-    task.innerHTML=t?`<span>Goal ${(c.task||0)+1} of ${TASKS.length}<b>${t.text}</b></span><em>${t.got} / ${t.n}</em><i style="transform:scaleX(${t.got/t.n})"></i>`:c.way?`<span>Master woodcutter<b>${MASTERY[c.way].icon} ${MASTERY[c.way].label}</b></span>`:'<span>Master woodcutter<b>Choose one for your crew</b></span>';
+    task.innerHTML=t?`<span>Goal ${(c.task||0)+1} of ${TASKS.length}<b>${t.text}</b></span><em>${t.got} / ${t.n}</em><i style="transform:scaleX(${t.got/t.n})"></i>`:c.way?`<span>Master woodcutter<b>${pic(MASTERY[c.way].icon)} ${MASTERY[c.way].label}</b></span>`:'<span>Master woodcutter<b>Choose one for your crew</b></span>';
     ways.hidden=!mastered(s)||!!c.way;
     for(const p of chips){const n=c.lv[p.k]||0;p.e.classList.toggle('on',n>0);p.n.textContent=n||'';p.bar.style.transform=`scaleX(${n/p.d.most})`;p.e.title=n?`${p.d.label}: ${p.d.hand(n,1)}${p.d.all(n,0)?'. '+p.d.all(n,0):''}`:p.d.from==='palm'?`${p.d.label}: from treasure palms`:`${p.d.label}: from new levels`;}
-    $('cutterTech').textContent=(c.tech||0)?TECHNIQUES.slice(0,c.tech).map(t=>t.icon+' '+t.label).join('   '):'';
-    view.setTier(tierOf(c),c.arm);
+    $('cutterTech').innerHTML=(c.tech||0)?TECHNIQUES.slice(0,c.tech).map(t=>pic(t.icon)+' '+t.label).join('   '):'';
+    takeAxe(c);
   }
 
   // ---------- every frame ----------
@@ -279,7 +286,7 @@ export function woodcutterMode(app,canvas){
     const s=S(),c=craftOf(s),keen=craftLevel(s,PLAYER,'eye')>0;
     view.lights.glint(!keen?[]:(c.hide||[]).filter(i=>palmAt(i)).map(i=>{const [x,y]=trunkAt(i%MAP_W,i/MAP_W|0);return {x,y:R.footing(s,x,y)+.62,z:y,d:Math.hypot(x-m.x,y-m.y)};}).filter(p=>p.d<11).sort((a,b)=>a.d-b.d));
     const gold=c.gold&&palmAt(c.gold-1)?(([x,y])=>({x,y,i:c.gold-1,h:R.footing(s,x,y)}))(trunkAt((c.gold-1)%MAP_W,(c.gold-1)/MAP_W|0)):null;view.lights.beacon(gold&&{x:gold.x,y:gold.h,z:gold.y});
-    const load=$('cutterLoad'),store=m.load?storeNear(s,m.x,m.y):null;load.hidden=!m.load;if(m.load)load.innerHTML=`🪵 <b>${Math.round(m.load)}</b> of ${carryMost(s)} on your shoulder`;
+    const load=$('cutterLoad'),store=m.load?storeNear(s,m.x,m.y):null;load.hidden=!m.load;if(m.load)load.innerHTML=`${pic("logs")} <b>${Math.round(m.load)}</b> of ${carryMost(s)} on your shoulder`;
     const pick=touch()?'Tap':'Click';
     const free=!touch()&&document.pointerLockElement!==canvas;
     if(m.until>m.time)text=m.said;

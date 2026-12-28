@@ -11,9 +11,9 @@ import { crewHaul, crewPace, dropPart, heapNear, layDown, learnFrom, regrowth, s
 
 // What he has for help, one after the other. cost: wood he brought in. opens: how much he must have cut in all.
 export const HELP = [
-  { label: 'On your own', icon: '🪵', hand: 'You carry every log yourself' },
-  { label: 'Crew members', icon: '👥', cost: 60, opens: 60, hand: 'Two of your people fell palms beside you and carry' },
-  { label: 'Pack camels', icon: '🐪', cost: 200, opens: 300, hand: 'Two camels bring in all the wood' },
+  { label: 'On your own', icon: 'alone', hand: 'You carry every log yourself' },
+  { label: 'Crew members', icon: 'crew', cost: 60, opens: 60, hand: 'Two of your people fell palms beside you and carry' },
+  { label: 'Pack camels', icon: 'camel', cost: 200, opens: 300, hand: 'Two camels bring in all the wood' },
 ];
 export const CREW = { men: 2, near: 14, load: 12, work: 16, camels: 2, pack: 40, danger: 7 };
 

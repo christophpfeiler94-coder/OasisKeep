@@ -34,12 +34,12 @@ export const CRAFT = {
 };
 // cost: in wood cut by hand. hand: what a level does in the player's hands, crew: what it does for all his woodcutters
 export const SKILLS = {
-  axe:  { label: 'Better axe', icon: '🪓', cost: [20, 45, 90, 170, 300], names: ['Worn axe', 'Iron axe', 'Steel axe', 'Broad axe', 'Damascus axe', "Master's axe"],
+  axe:  { label: 'Better axe', icon: 'axe', cost: [20, 45, 90, 170, 300], names: ['Worn axe', 'Iron axe', 'Steel axe', 'Broad axe', 'Damascus axe', "Master's axe"],
     bite: [3, 4, 5, 6, 8, 12], crew: 0.2, hand: 'Bites deeper', all: 'Woodcutters fell 20% faster', both: 'Bites deeper. Crew fells 20% faster' },
-  arms: { label: 'Strong arms', icon: '💪', cost: [25, 50, 95, 165, 280], per: 0.14, crew: 0.1, hand: 'Swing 14% faster', all: 'Woodcutters fell 10% faster', both: 'Swing 14% faster. Crew fells 10% faster' },
-  back: { label: 'Broad back', icon: '🎒', cost: [25, 55, 110, 200, 340], per: 0.2, crew: 2, hand: '20% more wood from every blow, and carry 6 more', all: 'Woodcutters carry 2 more wood a trip', both: '20% more wood, carry 6 more. Crew carries 2 more' },
-  feet: { label: 'Swift feet', icon: '🥾', cost: [15, 35, 70, 125, 210], per: 0.08, crew: 0.08, hand: 'Walk 8% faster', all: 'Woodcutters walk 8% faster', both: 'You and your crew walk 8% faster' },
-  eye:  { label: 'Keen eye', icon: '🎯', cost: [20, 40, 80, 140, 230], per: 0.22, crew: 0.15, hand: 'A larger mark to aim at', all: 'Palms your men fell grow back 15% sooner', both: 'Larger mark, rare palms glint. Palms regrow 15% sooner' },
+  arms: { label: 'Strong arms', icon: 'arms', cost: [25, 50, 95, 165, 280], per: 0.14, crew: 0.1, hand: 'Swing 14% faster', all: 'Woodcutters fell 10% faster', both: 'Swing 14% faster. Crew fells 10% faster' },
+  back: { label: 'Broad back', icon: 'back', cost: [25, 55, 110, 200, 340], per: 0.2, crew: 2, hand: '20% more wood from every blow, and carry 6 more', all: 'Woodcutters carry 2 more wood a trip', both: '20% more wood, carry 6 more. Crew carries 2 more' },
+  feet: { label: 'Swift feet', icon: 'feet', cost: [15, 35, 70, 125, 210], per: 0.08, crew: 0.08, hand: 'Walk 8% faster', all: 'Woodcutters walk 8% faster', both: 'You and your crew walk 8% faster' },
+  eye:  { label: 'Keen eye', icon: 'eye', cost: [20, 40, 80, 140, 230], per: 0.22, crew: 0.15, hand: 'A larger mark to aim at', all: 'Palms your men fell grow back 15% sooner', both: 'Larger mark, rare palms glint. Palms regrow 15% sooner' },
 };
 export const TOP = 5;
 // Clean cuts in a row: every third one adds a piece of wood to each further blow, up to four. A poor blow ends the row.
@@ -56,8 +56,8 @@ export const TASKS = [
 ];
 // One of these for good, once every goal is reached.
 export const MASTERY = {
-  swift:  { label: 'Swift crew', icon: '⚡', pace: 0.4, load: 0, all: 'Woodcutters fell 40% faster' },
-  strong: { label: 'Strong crew', icon: '🐂', pace: 0, load: 4, all: 'Woodcutters carry 4 more wood a trip' },
+  swift:  { label: 'Swift crew', icon: 'swift', pace: 0.4, load: 0, all: 'Woodcutters fell 40% faster' },
+  strong: { label: 'Strong crew', icon: 'strong', pace: 0, load: 4, all: 'Woodcutters carry 4 more wood a trip' },
 };
 export const masteryOf = (state, owner = PLAYER) => MASTERY[state.craft?.[owner]?.way] || null;
 // Now and then a clean cut leaves a lucky mark: a clean cut on it in time gives that many times the wood of the blow.

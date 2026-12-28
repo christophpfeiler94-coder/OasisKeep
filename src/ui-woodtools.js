@@ -1,4 +1,5 @@
 // The rare tools at the Blacksmith: made from heartwood, which some palms hide, and star iron from the iron mine (woodtools.js).
+import { pic } from './wood-icons.js';
 import { FINDS, TOOLS, forgeBar, has, spare } from './woodtools.js';
 import { craftOf } from './woodcraft.js';
 import { honeSkill } from './orders.js';
@@ -6,7 +7,7 @@ import { honeSkill } from './orders.js';
 export function rareTools(app, el, p) {
   const S = () => app.state; p.appendChild(el('h4', '', 'Rare tools')); const note = el('p'); p.appendChild(note);
   const rows = Object.entries(TOOLS).map(([k, d]) => {
-    const b = el('button', 'btn wide', `<span class="g"><b>${d.icon} ${d.label}</b><small>${d.hand}</small><small class="why"></small></span>`);
+    const b = el('button', 'btn wide', `<span class="g"><b>${pic(d.icon)} ${d.label}</b><small>${d.hand}</small><small class="why"></small></span>`);
     b.onclick = () => { const r = honeSkill(S(), k); if (!r.ok) app.ui.toast(r.reason); refresh(); };
     p.appendChild(b); return { k, b, why: b.querySelector('.why') };
   });

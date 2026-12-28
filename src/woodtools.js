@@ -10,21 +10,21 @@ import { openGold } from './woodluck.js';
 
 // time: how long a swing takes, depth: how far it goes in, both times his first axe. crew: how much faster all woodcutters fell with one
 export const AXES = {
-  two:  { label: 'Two-handed axe', icon: '🪓', time: 1.7, depth: 2.2, crew: 0.1, hand: 'Slow, but cuts more than twice as deep' },
-  dual: { label: 'Twin axes', icon: '⚔️', time: 0.5, depth: 0.62, crew: 0.1, hand: 'One in each hand, twice as fast' },
+  two:  { label: 'Two-handed axe', icon: 'two', time: 1.7, depth: 2.2, crew: 0.1, hand: 'Slow, but cuts more than twice as deep' },
+  dual: { label: 'Twin axes', icon: 'dual', time: 0.5, depth: 0.62, crew: 0.1, hand: 'One in each hand, twice as fast' },
 };
 // One after the other. crew: how much faster all woodcutters fell with each
 export const TECHNIQUES = [
-  { label: 'Wedge cut', icon: '💥', hand: 'Every third clean cut in a row goes twice as deep' },
-  { label: 'Felling cut', icon: '🌴', hand: 'A clean cut brings down a palm that is nearly through' },
-  { label: 'Second wind', icon: '🔥', hand: 'Swing 40% faster for 6 seconds after a palm falls' },
+  { label: 'Wedge cut', icon: 'wedge', hand: 'Every third clean cut in a row goes twice as deep' },
+  { label: 'Felling cut', icon: 'fell', hand: 'A clean cut brings down a palm that is nearly through' },
+  { label: 'Second wind', icon: 'rush', hand: 'Swing 40% faster for 6 seconds after a palm falls' },
 ];
 export const TECH = { every: 3, deep: 2, last: 6, rush: 6, quick: 1.4, crew: 0.08 };
 export const FINDS = { most: 3, far: 34, iron: 0.15 }; // so many of each in a battle; how far from him they hide; how likely a load of iron holds some
 export const TOOLS = {
-  star:  { label: 'Star axe', icon: '🌟', pace: 0.5, hand: 'Every third clean cut in a row fells the palm at once. All woodcutters fell 50% faster.' },
-  frame: { label: 'Carrying frame', icon: '🧺', times: 2, hand: 'You, your crew and the camels carry twice as much.' },
-  spade: { label: 'Golden spade', icon: '🌱', times: 2, hand: 'Felled palms grow back twice as fast.' },
+  star:  { label: 'Star axe', icon: 'star', pace: 0.5, hand: 'Every third clean cut in a row fells the palm at once. All woodcutters fell 50% faster.' },
+  frame: { label: 'Carrying frame', icon: 'frame', times: 2, hand: 'You, your crew and the camels carry twice as much.' },
+  spade: { label: 'Golden spade', icon: 'spade', times: 2, hand: 'Felled palms grow back twice as fast.' },
 };
 
 export const has = (c, tool) => !!c?.tools?.[tool];
