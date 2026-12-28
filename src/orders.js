@@ -4,7 +4,7 @@ import { logOrder, readOnly } from './journal.js';
 import * as diplomacy from './diplomacy.js';
 import * as town from './town.js';
 import * as yards from './yards.js';
-import { layMarble } from './marble.js';
+import { layMarble, openFacing } from './marble.js';
 import { openBeasts, bestDigger } from './beasts.js';
 import { openKeeps } from './keep-plot.js';
 // Orders: everything a player can do to the battle. The UI calls these instead of the simulation.
@@ -70,6 +70,7 @@ const RUN = {
   buckets(s) { realm.openBuckets(s); }, // the same for one from before the people fought fires with buckets
   marble(s) { layMarble(s); }, // the same for one from before there was marble: newGame has hidden some at the start, but that battle knew none until now
   beasts(s) { openBeasts(s); }, // the same for one from before the Animal Trainer
+  facing(s) { openFacing(s); }, // the same for one from before the third level asked for marble
   burrow(s, l, x, y) { return mil.burrow(s, mine(s, l), num(x), num(y)); },
   crawl(s, l, id, end) { return mil.crawl(s, mine(s, l), id | 0, end | 0); },
   dunes(s) { core.settleDunes(s); }, // only in a journal: a save from before the dunes was opened here (save.js)

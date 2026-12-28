@@ -1,5 +1,6 @@
 import { readySite } from './civilizations.js';
 import { societyOf, stageOf } from './town.js';
+import { arkCost, lacksMarble, NO_MARBLE } from './marble.js';
 import { keepPlot, takePlot } from './keep-plot.js';
 // Research (Warcraft 3 style) and the Ark Citadel keep upgrade.
 // state.research[owner][key] = level reached; a building that studies carries b.res = { k, t, T, cost }.
@@ -81,14 +82,14 @@ export function stepResearch(state, dt) {
 
 // ---------- the Ark Citadel: an upgrade of the lord's keep ----------
 export function arkInfo(state, owner = PLAYER) {
-  const k = keepOf(state, owner), cost = BUILDINGS.ark.cost;
+  const k = keepOf(state, owner), cost = arkCost(state, owner);
   if (!k) return { ok: false, reason: 'No keep' };
   if (k.development && !k.development.widen) return { ok: false, reason: 'Wait for the keep upgrade to finish.', cost };
   if (k.ark) return { ok: false, done: true, reason: 'Already the Ark Citadel' };
   if (owner === PLAYER && state.allow && !state.allow.has('ark')) return { ok: false, reason: 'Not yet available in this battle', cost };
   const plot = keepPlot(state, k, ARK_KEEP.size);
   if (plot.blockers) return { ok: false, cost, reason: plot.blockers.length ? `The Ark needs a clear ${ARK_KEEP.size}x${ARK_KEEP.size} plot around the keep. In the way: ${plot.blockers.slice(0, 3).join(', ')}` : `No room for a ${ARK_KEEP.size}x${ARK_KEEP.size} citadel around this keep` };
-  if (owner === PLAYER && !has(state.res, cost)) return { ok: false, reason: 'Not enough resources', cost };
+  if (owner === PLAYER && !has(state.res, cost)) return { ok: false, reason: lacksMarble(state.res, cost) ? NO_MARBLE : 'Not enough resources', cost };
   return { ok: true, cost, plot };
 }
 export function upgradeKeep(state, owner = PLAYER) {

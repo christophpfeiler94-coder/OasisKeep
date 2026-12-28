@@ -3,7 +3,8 @@
 import { BUILDINGS, PRICES, MAP_W } from './defs.js';
 import { canPlace, placeBuilding, idx, rlvl, inBounds } from './core.js';
 import { declined } from './config.js';
-import { develop, stageOf } from './town.js';
+import { develop, developmentInfo, stageOf } from './town.js';
+import { arkCost, asksMarble } from './marble.js';
 import { DEPOTS } from './water.js';
 
 function around(b,visit) {
@@ -52,13 +53,14 @@ export function steward(s,ai) {
   if (s.time<(ai.stewardT||42)) return;
   ai.stewardT=s.time+(ai.policy===2?10:17);
   let market=false;
-  const res=ai.res, wants=BUILDINGS[ai.saveFor]?.cost;
+  const res=ai.res, wants=ai.saveFor==='ark'?arkCost(s,ai.owner):BUILDINGS[ai.saveFor]?.cost;
   const fav=FAVOUR[ai.policy]||FAVOUR[1], candidates=[];
   for (const b of s.buildings.values()) {
     if (b.owner!==ai.owner) continue;
     if (b.type==='market') market=true;
     if (fav.includes(b.type) && !b.development && stageOf(b)<3) candidates.push(b);
   }
+  candidates.sort((a,b)=>stageOf(a)-stageOf(b) || fav.indexOf(a.type)-fav.indexOf(b.type));
   if (market) {
     const discount=1-.05*rlvl(s,ai.owner,'trade');
     for (const k of ['wood','stone','iron','food']) {
@@ -68,6 +70,13 @@ export function steward(s,ai) {
         res[k]+=5; res.gold-=price; ai.purchases=(ai.purchases||0)+1; break;
       }
     }
+    // He sends out no prospectors: the marble for his citadel, and for the next workshop on its way to the third level, comes from the
+    // market. For the citadel it is bought before he saves up the gold.
+    if (asksMarble(s,ai.owner)) {
+      const ark=wants?.marble||0, next=!ark && !wants && s.time>=225 && candidates.find(b=>developmentInfo(s,b,ai.owner).ok);
+      const price=Math.round(PRICES.marble[0]*discount), need=ark || next && developmentInfo(s,next,ai.owner).cost.marble || 0;
+      if ((res.marble||0)<need && res.gold>=price+(ark?25:120)) { res.marble=(res.marble||0)+5; res.gold-=price; ai.purchases=(ai.purchases||0)+1; }
+    }
     if (ai.policy===2 && res.gold<260) {
       const k=['iron','stone','wood'].find(k=>res[k]>(wants?.[k]||0)+70);
       if (k) { res[k]-=5; res.gold+=PRICES[k][1]; }
@@ -76,6 +85,5 @@ export function steward(s,ai) {
   if (ai.raid) return;
   if (ai.built>=6 && res.gold>(wants?.gold||0)+40 && (ai.paved||0)<18 && linkRoad(s,ai)) ai.paved=(ai.paved||0)+1;
   if (s.time<(ai.policy===4?120:225) || res.gold<(wants?.gold||0)+120 || res.stone<(wants?.stone||0)+25 || res.wood<(wants?.wood||0)+25) return;
-  candidates.sort((a,b)=>stageOf(a)-stageOf(b) || fav.indexOf(a.type)-fav.indexOf(b.type));
   for (const b of candidates) if (develop(s,b,ai.owner).ok) break;
 }

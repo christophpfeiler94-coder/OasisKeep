@@ -4,7 +4,7 @@ import { MAP_W, MAP_H, BUILDINGS, UNITS } from './defs.js';
 import { readRules } from './mods.js';
 import { validQueue } from './waypoints.js';
 import { validDunes } from './dunes.js';
-import { marbled, layMarble, validMarble } from './marble.js';
+import { marbled, layMarble, validMarble, faced, openFacing } from './marble.js';
 import { openBeasts, validBeasts } from './beasts.js';
 import { settleDunes } from './core.js';
 import { keepStores } from './stores.js';
@@ -226,6 +226,7 @@ async function unpack(data, meta) {
   if(!bucketed(state)&&!state.over){logOrder(state,0,['buckets']);openBuckets(state);} // from before the people fought fires with buckets
   if(!marbled(state)&&!state.over){logOrder(state,0,['marble']);layMarble(state);} // from before there was marble under the dunes
   if(!state.beasts&&!state.over){logOrder(state,0,['beasts']);openBeasts(state);} // from before the Animal Trainer, its Ramlaks and their spice
+  if(!faced(state)&&!state.over){logOrder(state,0,['facing']);openFacing(state);} // from before the third level asked for marble
   keepStores(state); // a battle from before every store had its own goods: they are laid out now
   // Preserve navVersion. A synthetic change here makes troops retry blocked
   // routes, changing outcomes after a load. Renderer.reset invalidates caches.

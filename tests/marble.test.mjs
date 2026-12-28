@@ -6,7 +6,11 @@ import { newGame, step } from '../src/game.js';
 import { canPlace, placeBuilding, removeBuilding, findPath, idx, buildingsOf } from '../src/core.js';
 import { recruit, orderMove, setStance, disband } from '../src/military.js';
 import { trade } from '../src/economy.js';
-import { DIG, expose, layMarble } from '../src/marble.js';
+import { DIG, NO_MARBLE, arkCost, asksMarble, expose, layMarble } from '../src/marble.js';
+import { canDevelop, develop, developmentInfo, developmentPlan, stepDevelopment } from '../src/town.js';
+import { arkInfo, upgradeKeep } from '../src/research.js';
+import { steward } from '../src/steward.js';
+import { arena } from './arena.mjs';
 import { duneBody, validDunes } from '../src/dunes.js';
 import { MAPS } from '../src/maps.js';
 import { saveFile, importSave } from '../src/save.js';
@@ -84,10 +88,10 @@ test('orders come first: he goes where he is sent, stands when told to, and says
   assert.equal(s.messages.filter(m => /searched every dune/.test(m.text)).length, 1);
 });
 
-test('marble has a price at the market and room in the stockpile; no building asks for it yet', () => {
+test('marble has a price at the market and room in the stockpile; of what one builds only the Ark Citadel asks for it', () => {
   const s = start(), L = s.lords[0]; put(s, 'market', L.x + 10, L.y + 2);
   assert.ok(STORES.stockpile.goods.includes('marble') && PRICES.marble[0] > PRICES.iron[0]);
-  for (const k in BUILDINGS) assert.equal(BUILDINGS[k].cost.marble, undefined, k);
+  for (const k in BUILDINGS) assert.equal(BUILDINGS[k].cost.marble, k === 'ark' ? 40 : undefined, k);
   assert.ok(trade(s, 'marble', 5).ok); assert.equal(s.res.marble, 5); assert.ok(trade(s, 'marble', -5).ok); assert.equal(s.res.marble, 0);
 });
 
@@ -109,4 +113,57 @@ test('saves keep the dig, older saves are given marble when they are opened, and
   expose(state, state.marble.sites[0]);
   const again = (await importSave(await saveFile(state))).state; assert.deepEqual(again.map.marble, state.map.marble);
   state.marble.seen[0] = [1]; await assert.rejects(async () => importSave(await saveFile(state)));
+});
+
+const rich = s => { Object.assign(s.res, { wood: 9000, stone: 9000, gold: 9000 }); return s; };
+const raised = (s, type, stage, x = 55, owner = 0) => { const b = placeBuilding(s, type, x, 60, owner, { free: true }); assert.ok(b, type); Object.assign(b, { stage, road: true, raisedAt: null }); if (b.works !== undefined) b.works = 1; return b; };
+
+test('every building needs marble from the second level to the third, and none before', () => {
+  for (const type of Object.keys(BUILDINGS)) {
+    const def = BUILDINGS[type]; if (type === 'keep' || !canDevelop({ ...def, type })) continue;
+    const s = rich(arena()), b = { ...def, type, id: 9999, x: 50, y: 60, owner: 0, stage: 1, road: true, hp: 9, maxHp: 9 };
+    const first = developmentInfo(s, b); assert.ok(first.ok && !('marble' in first.cost), type);
+    b.stage = 2; const next = developmentInfo(s, b);
+    assert.equal(next.ok, false, type); assert.equal(next.reason, NO_MARBLE); assert.equal(next.cost.marble, def.w + def.h, type);
+    s.res.marble = next.cost.marble - 1; assert.equal(developmentInfo(s, b).ok, false, type);
+    s.res.marble++; assert.ok(developmentInfo(s, b).ok, type);
+  }
+});
+
+test('the marble is spent when the work starts, alone and in a group', () => {
+  const s = rich(arena()), a = raised(s, 'market', 2, 45), b = raised(s, 'granary', 2, 50), c = raised(s, 'bakery', 1, 55), ids = [a.id, b.id, c.id];
+  assert.equal(develop(s, a).ok, false); assert.equal(a.development, undefined); assert.equal(s.res.wood, 9000);
+  s.res.marble = 5; const plan = developmentPlan(s, ids);
+  assert.deepEqual([plan.go.length, plan.go[0], plan.wait.length, plan.cost.marble, plan.waitCost.marble], [2, c.id, 1, 4, 4]);
+  assert.equal(orders.developAll(s, ids).n, 2); assert.equal(s.res.marble, 1);
+  stepDevelopment(s, 500); assert.deepEqual([c.stage, a.stage + b.stage], [2, 5]);
+});
+
+test('the keep needs marble to become the Ark Citadel', () => {
+  const s = rich(newGame(7, ['normal'], { map: 'four-wells' })), i = arkInfo(s);
+  assert.equal(i.cost.marble, 40); assert.equal(i.reason, NO_MARBLE); assert.equal(upgradeKeep(s).ok, false);
+  s.res.marble = 41; assert.ok(upgradeKeep(s).ok); assert.equal(s.res.marble, 1);
+});
+
+test('older battles and missions without a Dune Excavator ask for none, and a save learns it when it is opened', async () => {
+  const setup = setupOf({ map: 'four-wells', rivals: ['easy'] }), s = newGame(9, setup.rivals, gameOptions(setup)); s.roster = 14;
+  recordBattle(s, { mode: 'skirmish', seed: 9, setup }); assert.equal(asksMarble(s), false); assert.equal(arkCost(s).marble, undefined);
+  for (let i = 0; i < 20; i++) tick(s);
+  const { state } = await importSave(await saveFile(s)); assert.ok(asksMarble(state) && asksMarble(state, 1));
+  assert.deepEqual(state.journal.orders.at(-1)[2], ['facing']); for (let i = 0; i < 20; i++) tick(state);
+  const film = playback(recording(state)); assert.ok(film.seek(film.duration) && film.verified); assert.ok(asksMarble(film.state));
+  const m = newGame(9, ['easy'], { map: 'four-wells' }); assert.ok(asksMarble(m));
+  m.allow = new Set(['market', 'ark']); assert.equal(asksMarble(m), false); assert.ok(asksMarble(m, 1));
+  m.mission = {}; assert.equal(asksMarble(m, 1), false);
+});
+
+test('a rival buys his marble at his market and pays it like everyone', () => {
+  const s = newGame(9, ['hard'], { map: 'four-wells' }), ai = s.ais[1], L = s.lords[1]; s.time = 300; ai.policy = 1;
+  const at = type => { for (let r = 4; r < 30; r++) for (let y = L.y - r; y <= L.y + r; y++) for (let x = L.x - r; x <= L.x + r; x++) if (canPlace(s, type, x, y, 1).ok) return placeBuilding(s, type, x, y, 1, { free: true }); };
+  const smithy = at('blacksmith'); Object.assign(smithy, { stage: 2, road: true, raisedAt: null });
+  Object.assign(ai.res, { wood: 500, stone: 500, iron: 50, food: 100, gold: 2000 }); ai.saveFor = null;
+  const turn = () => { ai.stewardT = 0; steward(s, ai); };
+  turn(); assert.equal(ai.res.marble, undefined); assert.ok(!smithy.development, 'no market, no marble');
+  at('market'); turn(); assert.equal(ai.res.marble, 1); assert.equal(smithy.development.next, 3);
+  ai.saveFor = 'ark'; for (let i = 0; i < 12; i++) turn(); assert.ok(ai.res.marble >= 40 && ai.res.marble < 45);
 });
