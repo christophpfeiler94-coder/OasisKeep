@@ -2,7 +2,7 @@ import { homeLevel, homeModel, isHome } from './homes.js';
 import { pushBars,drums,workStation,pushStation,crankTurn } from './siege-crew.js';
 import { wheelRadius,releasePoint,launchDelay } from './engines.js';
 import { wheelEffects } from './wheels.js';
-import { enginePool,mountScale } from './render-engines.js';
+import { enginePool, engineLines, hewnStone,mountScale } from './render-engines.js';
 import { engineYards,inHand,laneTaken,underWay } from './engine-yard.js';
 import { GroveBatch } from './grove-batches.js';
 import { treeSite, courtTrees, COURT_TREES } from './grove.js';
@@ -653,7 +653,11 @@ export function createRenderer(canvas,forceWebGL=false) {
   const deckOf = b => b.ark ? arkTop : raised(b)?.platform ?? keepTop;
   const postsOf = b => b.ark ? arkPosts : raised(b)?.posts;
   // second-wave building models: syncBuildings swaps each gray box for its model on the next frame (rec.real)
-  const machines=enginePool(scene,Inst);
+  const machines=enginePool(scene,Inst),workshops=new Map();
+  // what an owner's siegeworks have taught, as levels in the order of engineLines, or null
+  const engineLook=(state,owner)=>{
+    let l=workshops.get(owner);if(!l)workshops.set(owner,l=[]);let any=0;engineLines.forEach((k,i)=>{any|=l[i]=rlvl(state,owner,k)|0;});return any?l:null;
+  };
   const pail=pails(scene,Inst); // in the hands of those who fight a fire
   const yards=engineYards(scene,{model:getUnitModel,want:wantUnit,side:MI});
   const setupUnits = () => { // Tripo characters: one instanced mesh per pose frame and owner, for every kind that has arrived
@@ -1345,7 +1349,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         const dir=b.treb.aim??(b.owner===PLAYER?0:Math.PI);
         const top=(b.type==='bastion'?bastionTop:towerTop)+.01;
         const own=state.team&&state.team[b.owner]===state.team[PLAYER]?0:1;
-        machines.put(p.gear,b,own,b.x+b.w/2,top,b.y+b.h/2,dir,.95*mountScale,0,0,since,reloadOf(state,b.owner,TREBUCHET.cd),0,0,loadedRound(state,b,since));
+        machines.put(p.gear,b,own,b.x+b.w/2,top,b.y+b.h/2,dir,.95*mountScale,0,0,since,reloadOf(state,b.owner,TREBUCHET.cd),0,0,loadedRound(state,b,since),engineLook(state,b.owner));
       }
       return;
     }
@@ -1961,7 +1965,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         if(def.ranged&&u.lastLaunch!=null)since=state.time+fraction-u.lastLaunch;
         if(declined('anims',u.kind+'.attack'))since=-1;
         machines.put(um.gear,r,own,px,py,pz,r.dir,US,pitch,roll,since,cycle,r.spin,dock,
-          def.ranged?loadedRound(state,u,since):null);
+          def.ranged?loadedRound(state,u,since):null,engineLook(state,u.owner));
         drawOperators(kind,u.crew??SIEGE_CREW[u.kind],own,px,py,pz,r.dir,US,pitch,roll,since,cycle,
           r.stride,an==='walk',near&&graded,canPrint?distance:0,gait);
       }else if (um) {
@@ -2243,10 +2247,17 @@ export function createRenderer(canvas,forceWebGL=false) {
   const arrowMat = missileMaterial(), arrowNear = new Inst(scene, arrowShape(), arrowMat, 64, { cast: true }), arrowFar = new Inst(scene, arrowShape(true), arrowMat, NA + NS, {});
   let arrows = arrowFar; // the plain shape from high up
   let stones = new Inst(scene, new THREE.IcosahedronGeometry(0.13, 0), new THREE.MeshLambertMaterial({ color: 0x8d867b, flatShading: true }), 32, { cast: true });
+  const hewn=[],aHewn=new Uint8Array(NA); // cut round, by level of 'boulders'
+  function roundStones(level){
+    if(hewn[level])return hewn[level];
+    const gear=getUnitModel('catapult')?.gear||getUnitModel('trebuchet')?.gear,g=gear?.joinery&&hewnStone(gear,level);
+    if(g){hewn[level]=new Inst(scene,g[0],g[1],32,{cast:true,receive:true});hewn[level].begin();}
+    return hewn[level];
+  }
   let pots = null; // naphtha pots (research): the Tripo jar, tumbling and on fire
   let trailT = 0;
   function stepArrows(state, dt, fraction) {
-    arrowNear.begin(); arrowFar.begin(); arrows = cam.dist < 13 && !lowQ ? arrowNear : arrowFar; stones.begin(); if (pots) pots.begin(); trailT += dt; const trail = trailT > 0.05; if (trail) trailT = 0;
+    arrowNear.begin(); arrowFar.begin(); arrows = cam.dist < 13 && !lowQ ? arrowNear : arrowFar; stones.begin(); for (const S of hewn) S?.begin(); if (pots) pots.begin(); trailT += dt; const trail = trailT > 0.05; if (trail) trailT = 0;
     for (let i = 0; i < aN;) {
       if (aDue[i]) {
         const target = state.units.get(aTarget[i]);
@@ -2293,7 +2304,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           }
           aT[i] = aT[l]; aDur[i] = aDur[l]; aHeft[i] = aHeft[l]; aBurn[i] = aBurn[l];
           aLoosed[i] = aLoosed[l]; aPassed[i] = aPassed[l]; aWhole[i] = aWhole[l];
-          aKind[i] = aKind[l]; aWall[i] = aWall[l]; aTarget[i] = aTarget[l]; aDue[i] = aDue[l]; aScale[i] = aScale[l];
+          aKind[i] = aKind[l]; aHewn[i] = aHewn[l]; aWall[i] = aWall[l]; aTarget[i] = aTarget[l]; aDue[i] = aDue[l]; aScale[i] = aScale[l];
         }
         continue;
       }
@@ -2323,7 +2334,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         i++;continue;
       }
       if (aKind[i]) {
-        const j=stones.next();stones.put(j,x,y,z,t*9,size,size,size);
+        const S=aHewn[i]&&roundStones(aHewn[i])||stones,j=S.next();S.put(j,x,y,z,t*9,size,size,size);
         // Keep burning shots recognisable while the jar mesh is loading.
         if(aKind[i]===2)FX.fuse(x,y+.13,z,tx,ty,tz,t*11,trail,aHeft[i]);
         else if(trail)FX.boulderTrail(x,y,z,aHeft[i]);
@@ -2339,7 +2350,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       putArrow(a.x + a.tx * gone, a.y + a.ty * gone, a.z + a.tz * gone, a.tx, a.ty, a.tz);
       if (trail && a.burn && age < BURNS) FX.arrowBurns(a.x - a.tx * .16, a.y - a.ty * .16, a.z - a.tz * .16, 1 - age / BURNS);
     }
-    arrowNear.end(); arrowFar.end(); stones.end(); if (pots) pots.end();
+    arrowNear.end(); arrowFar.end(); stones.end(); for (const S of hewn) S?.end(); if (pots) pots.end();
   }
   // order markers (shrinking rings)
   const NM = 24, mk = new Float32Array(NM * 5); let mN = 0; // x,y,t,r,g/b packed: x,y,t,kind
@@ -2382,7 +2393,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         case 'death': case 'surrender': rememberFall(e); break;
         case 'arrow': case 'boulder': {
           if (aN >= NA || !e.from || !e.to) break;
-          const i = aN++, d = Math.hypot(e.to[0] - e.from[0], e.to[1] - e.from[1]); aKind[i] = e.type !== 'boulder' ? 0 : rlvl(state, e.owner, 'naphtha') ? 2 : 1;
+          const i = aN++, d = Math.hypot(e.to[0] - e.from[0], e.to[1] - e.from[1]); aKind[i] = e.type !== 'boulder' ? 0 : rlvl(state, e.owner, 'naphtha') ? 2 : 1; aHewn[i] = aKind[i] ? rlvl(state, e.owner, 'boulders') : 0;
           aFrom[i * 3] = e.from[0]; aFrom[i * 3 + 1] = standH(state, e.from[0], e.from[1]) + 0.45; aFrom[i * 3 + 2] = e.from[1];
           aTo[i * 3] = e.to[0]; aTo[i * 3 + 1] = standH(state, e.to[0], e.to[1]) + 0.3; aTo[i * 3 + 2] = e.to[1];
           aTarget[i] = e.target || 0; aDue[i] = e.due || 0; aScale[i]=1; aLoosed[i] = aPassed[i] = 0; aHeft[i] = boulderWeight(state, e);
@@ -2930,7 +2941,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       for(const I of poses.active)units.push(I.mesh);
       return units.concat(life.meshes,regalia.meshes,ranks.meshes,wagons.meshes,machines.meshes);
     }
-    return [...scene.children.filter(c=>c.userData.vfx),fire,...instOf(arrows,stones,pots),...siegeView.meshes];
+    return [...scene.children.filter(c=>c.userData.vfx),fire,...instOf(arrows,stones,pots,...hewn),...siegeView.meshes];
   }
   const STEPS = [
     { name: 'Everything, shadows on', shadows: true },
