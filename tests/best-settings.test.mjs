@@ -41,7 +41,12 @@ test('the slower view decides, and a busy processor counts as well',()=>{
   const b=(ms,cpu=1)=>({ms,cpu});
   assert.equal(judge([[b(5),b(5)],[b(20),b(20)]]).ok,false);
   assert.equal(judge([[b(14.5,14.4),b(14.5,14.4)]]).ok,false);
+  assert.equal(judge([[b(14),b(14),b(14),b(22),b(22),b(22)]]).uneven,true);assert.equal(judge([[b(14),b(14.5),b(15),b(14)]]).uneven,false);
   assert.equal(judge([[b(12),b(12),b(12),b(12),b(12),b(12),b(12),b(12),b(12),b(12),b(12),b(60)]]).ok,true);     // a single hitch
+});
+test('a lighter look that takes longer gives away that something else was going on',async()=>{
+  const run=ms=>findBest({...screen,measure:async look=>judge([[{ms:ms[look.name],cpu:1}]])});
+  assert.equal((await run({High:28,Medium:28,Low:31})).disturbed,true);assert.equal((await run({High:28,Medium:22,Low:12})).disturbed,false);
 });
 test('sharpness that counts lies within the screen',()=>{
   assert.equal(goodRatio(1470,840,2),1.25);assert.equal(goodRatio(1920,1080,1),1);

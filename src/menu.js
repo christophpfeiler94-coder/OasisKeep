@@ -366,13 +366,14 @@ export function createMenu(app) {
     $('bestRows').classList.toggle('hidden',!found);
     if(!found){
       $('bestText').textContent=online?'Measuring is not possible during an online battle, as that does not wait.':
-        'Draws a large town with a battle at several settings for up to a minute, and finds the highest one that keeps 60 frames a second. Your battle waits and nothing is changed yet.';
+        'Draws a large town with a battle at several settings for one to two minutes, and finds the highest one that keeps 60 frames a second. Your battle waits and nothing is changed yet.';
       return;
     }
-    const {best,fps,enough}=found;
+    const {best,fps,enough,disturbed}=found;
     $('bestText').textContent=(enough?`Your best: ${best.name}, at about ${Math.round(fps)} frames a second in a large town with a battle.`:
       `${best.name} suits this computer best. A large town with a battle runs at about ${Math.round(fps)} frames a second, so big battles may stutter.`)+
-      (best.resolution==='smooth'?' The sharpness keeps adapting while you play.':'');
+      (best.resolution==='smooth'?' The sharpness keeps adapting while you play.':'')+
+      (disturbed?' The speed went up and down while measuring. If other programs are busy, close them and measure again.':'');
     $('bestRows').innerHTML='<table><tr><th>Setting</th><th>Frames a second</th><th>Smooth</th></tr>'+found.rows.map(r=>
       `<tr><td>${esc(r.name)}</td><td>${r.failed?'–':Math.round(r.fps)}</td><td class="${r.ok?'yes':'no'}">${r.failed?'Not loaded':r.ok?'Yes':'No'}</td></tr>`).join('')+'</table>';
   }

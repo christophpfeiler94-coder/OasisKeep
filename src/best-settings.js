@@ -25,12 +25,16 @@ export function goodRatio(width,height,density){
   return Math.min(density>1?Math.min(density,1.25):density,Math.sqrt(2560*1440/Math.max(1,width*height)));
 }
 const middle=(list,p=.5)=>{const s=[...list].sort((a,b)=>a-b);return s[Math.min(s.length-1,Math.floor(s.length*p))];};
-// views: for each camera, the time and the processor's share per frame of every batch. The slower view decides.
+// views: for each camera, the time and the processor's share per frame of every batch. The slower view decides. Another program
+// at work only ever adds time, so the quicker third of the batches tells what the machine can do; uneven says that they differed a lot.
 export function judge(views){
-  let ms=0,cpu=0,late=0;
-  for(const v of views){ms=Math.max(ms,middle(v.map(b=>b.ms)));cpu=Math.max(cpu,middle(v.map(b=>b.cpu)));late=Math.max(late,middle(v.map(b=>b.ms),.9));}
+  let ms=0,cpu=0,uneven=false;
+  for(const v of views){
+    const t=v.map(b=>b.ms);
+    ms=Math.max(ms,middle(t,.3));cpu=Math.max(cpu,middle(v.map(b=>b.cpu),.3));uneven||=middle(t,.75)>middle(t,.25)*1.3;
+  }
   ms=Math.max(ms,cpu+GAME);
-  return {ms,fps:1000/ms,ok:ms<=LIMIT&&late<=TARGET*1.15};
+  return {ms,fps:1000/ms,ok:ms<=LIMIT,uneven};
 }
 
 // Begins in the middle and goes only one way from there, so that few looks have to be made ready. measure(look,ratio) gives judge()'s
@@ -53,7 +57,8 @@ export async function findBest({width,height,density,ultra=true,measure}){
     const fine=sharpRatio(width,height,density);
     if(best.key!=='high'&&best.ms<LIMIT*.7&&fine>good*1.1){const r=await test(best.key,fine,true);if(r.ok)best=r;}
   }else for(const key of ['medium','low']){const r=await test(key);if(r.ok){best=r;break;}}
-  return {best:setting(best?.key||'low',!!best?.sharp,{width,height,density}),fps:best?.fps??rows.at(-1).fps,enough:!!best,rows};
+  return {best:setting(best?.key||'low',!!best?.sharp,{width,height,density}),fps:best?.fps??rows.at(-1).fps,enough:!!best,rows,
+    disturbed:rows.some(r=>r.uneven)||!first.ok&&rows.at(-1).ms>first.ms};                      // a lighter look cannot take longer
 }
 // What the second click sets. "Smooth" keeps to the pixels the machine manages while one plays; it is left only for a look with room
 // for more, and for the lightest on a screen so large that even its least would be too many.

@@ -1633,7 +1633,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       trial={ratio:pixelRatio,was:Object.assign(was,{profile,quality,resMode,shadowMode,aoMode,gradeOn,detailMode,aa,lightPass})};
     },
     async set(look,ratio){
-      trial.ratio=ratio;
+      trial.ratio=ratio;trial.least=Infinity;
       if(look.options){await enterUltra({...look.options,scale:'native'});return;}
       if(kept){await drawCurtain();leaveUltra();}
       const q=PROFILES[look.profile];
@@ -1658,9 +1658,12 @@ export function createRenderer(canvas,forceWebGL=false) {
       });
     },
     get settled(){
-      if(curtain||pacer?.on&&pacer.waiting>2)return false;
+      if(curtain)return false;
       for(const r of bRecs.values())if(!r.real&&!LINEAR[r.b.type])return false;
-      return true;
+      // Something may wait for ever, where a surface cannot be made on this card: enough that no more of them arrive.
+      const wait=pacer?.on?pacer.waiting:0,now=performance.now();
+      if(!(wait>=trial.least)){trial.least=wait;trial.since=now;}
+      return wait<=2||now-trial.since>2500;
     },
     async end(){
       if(!trial)return;
