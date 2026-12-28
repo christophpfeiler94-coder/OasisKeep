@@ -851,6 +851,18 @@ place of the plain ones, and `tools/stonemason/README.md` tells the rest. `stone
 building's level; until it is there the building keeps the look of its first level. A town downloads a model (1.2 to 2.3 MB) only when a
 building reaches that level.
 
+## The crowns: levels two and three of all other buildings
+
+Every other building keeps its model and gets a second one round and over it, in the same two stones: windcatchers over the Reservoir, a
+pigeon tower on the Goat Farm, a trading dome over the Market. `tools/crowns/README.md` tells how they are made, `src/crowns.js` shows them. One
+mesh more for a building, no new stone; a town downloads a crown (0.2 to 1.2 MB) only when a building starts on that level, and until it is
+there the building keeps its old look.
+
+The old walls under a crown take on its stone (`src/crown-stone.js`): earth, brick and sandstone turn to honey travertine on the second
+level and to marble on the third, at the pace of the work. Colour alone cannot tell ochre stone from wood or grain, so each kind of
+building names its masonry: by layer (`layeredWall`), by the scan it is made of (`WALLS` in `src/scan-buildings.js`) or by workshop finish
+(`crowned` in `src/render-workshop.js`). It is a number on the mesh (`userData.facing`), so all levels share one material.
+
 ## The Kalyan Minaret and Shah-i-Zinda
 
 Built in code (`tools/timurid/`) in place of the generated models: 51,000 and 64,000 triangles close up with their own normals, one shared set

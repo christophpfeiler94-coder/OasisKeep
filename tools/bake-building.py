@@ -164,7 +164,7 @@ if TILED:
             sc.world.use_nodes = True; sc.world.node_tree.nodes['Background'].inputs[1].default_value = 0; sc.cycles.max_bounces = 3
             GR = int(os.environ.get('GLOWRES', RES)); img = bpy.data.images.new('DIFFUSE', GR, GR, alpha=False, float_buffer=True); img.colorspace_settings.name = 'Non-Color'; sc.cycles.samples = int(os.environ['GLOW'])
             for m in me.materials: m.node_tree.nodes['BAKE'].image = img; m.node_tree.nodes.active = m.node_tree.nodes['BAKE']
-            sc.render.bake.margin = 4; bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}); g = np.empty(GR ** 2 * 4, np.float32); img.pixels.foreach_get(g); g = cv2.resize(g.reshape(GR, GR, 4)[::-1, :, 0].copy(), (RES, RES), interpolation=cv2.INTER_LINEAR); log('glow', np.percentile(g[g > 0], (50, 90, 99, 99.9)))
+            sc.render.bake.margin = 4; bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}); g = np.empty(GR ** 2 * 4, np.float32); img.pixels.foreach_get(g); g = cv2.resize(g.reshape(GR, GR, 4)[::-1, :, 0].copy(), (RES, RES), interpolation=cv2.INTER_LINEAR); log('glow', np.percentile(g[g > 0], (50, 90, 99, 99.9)) if (g > 0).any() else 0)
             g = np.minimum(cv2.medianBlur(g.astype(np.float32), 3) * 3 + .02, g); nrm = np.where(void[..., None] == 0, tn[np.maximum(own, 0)], 0); s_, w_ = np.zeros_like(g), np.full_like(g, 1e-6)
             for dy in range(-3, 4):                                   # smoothed over the surface: only texels close by in space and facing the same way count, so nothing leaks between charts
                 for dx in range(-3, 4):

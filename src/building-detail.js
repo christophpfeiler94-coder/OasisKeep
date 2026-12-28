@@ -1,3 +1,4 @@
+import { faced, layeredWall } from './crown-stone.js';
 import { lamplight, localLight, daylight } from './light-field.js';
 import * as THREE from 'three';
 import { roofSnow, snowTint } from './render-snow.js';
@@ -75,6 +76,8 @@ function tint(col, layer, fade) {
 }
 // The painted buildings whose surfaces are laid with scans (src/scan-buildings.js).
 const laid=(map,flags)=>guided(map,flags.building,{outside,open:shelter,close},!!flags.team);
+// How much of a spot is masonry, for a building that gets a new face (crown-stone.js).
+export const masonryOf=(map,flags)=>flags.guide?laid(map,flags).wall:flags.tiled?layeredWall():float(1);
 export function buildingColor(map,flags) {
   if(flags.fort)return fortColour(map,outside);
   if(flags.marble)return SETS[flags.marble].colour(map,outside,flags.team);
@@ -179,7 +182,8 @@ export function masonryMaterial(baked=false) {
   const paint = mix(color.mul(vec3(.82,.77,.71)), color.mul(vec3(.45,.55,.72)), glaze);
   const swatch=projectedFinish(baked?finishes.sandstone:finishes.limestone,baked?.91:1.6);
   const ashlar=swatch.sample;
-  mat.colorNode = tint(paint,ashlar,close.mul(.76).add(.45)).mul(surfaceCavity(ashlar));
+  const colour = tint(paint,ashlar,close.mul(.76).add(.45)).mul(surfaceCavity(ashlar));
+  mat.colorNode = baked ? faced(colour) : colour;
   const cap=roofSnow(ashlar.r,shelter);
   mat.roughnessNode = mix(clamp(ashlar.a.sub(glaze.mul(.48)).sub(rainAmount.mul(.21)).sub(metal.mul(.35)), .26,.98),.82,cap);
   mat.metalnessNode = metal.mul(.59).add(glaze.mul(.13)).mul(cap.oneMinus());
@@ -197,7 +201,7 @@ export function masonryMaterial(baked=false) {
 export function landmarkMaterial(plan){
   const mat=new THREE.MeshStandardNodeMaterial({shadowSide:THREE.DoubleSide}),s=landmarkSurface(plan,{outside,open:shelter}),cap=roofSnow(s.height,shelter);
   const {sky,bounce}=localLight(),indirect=attribute('_bounce','vec3').mul(daylight.mul(.85).add(.15)).mul(sky);
-  mat.colorNode=snowTint(s.rgb.mul(shelter.oneMinus().mul(.16).oneMinus()),cap,s.height);
+  mat.colorNode=snowTint(faced(s.rgb).mul(shelter.oneMinus().mul(.16).oneMinus()),cap,s.height);
   mat.roughnessNode=mix(s.rough,.82,cap);
   mat.metalnessNode=s.metal.mul(cap.oneMinus());
   mat.normalNode=s.normal(close.mul(.85).add(.1).mul(cap.oneMinus()));

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { texture, attribute, uniformArray, int, float, vec2, vec3, mix, smoothstep, dot, positionGeometry } from 'three/tsl';
-import { scanned, scannedBy, scannedRound, either, scanTone, scanId, weathered, cavity, scanPreview, scanDetail } from './scan-library.js';
+import { scanNames, scanned, scannedBy, scannedRound, either, scanTone, scanId, weathered, cavity, scanPreview, scanDetail } from './scan-library.js';
 import { civicNames } from './civic-names.js';
 import { finishes } from './surface-library.js';
 import { loadAgain } from './fetch-again.js';
@@ -38,6 +38,7 @@ export function livery(rgb,faded=float(0)){
   const s=rgb.clamp(0,1).pow(1/2.2),blue=s.b.greaterThan(s.r.add(mix(float(.07),float(.016),faded))).and(s.b.greaterThan(s.g.add(mix(float(.031),float(.012),faded))));
   return blue.select(vec3(s.b.mul(1.15).min(1),s.g.mul(.55),s.r.mul(.6)).pow(2.2),rgb);
 }
+const WALLS=uniformArray(scanNames.map(n=>+/^(ashlar|masonry|limestone|sandstone|sandrock|mudbrick|adobe|adobe_worn|limewash|brick|paving)$/.test(n)),'float');
 // { on: 1 where a scan covers the paint, paint, rgb, rough, metal, open, normal } of one building's sheet
 export function guided(map,type,{outside,open,close},team=false){
   const known=made.get(map)||{};if(known[team])return known[team];
@@ -50,7 +51,8 @@ export function guided(map,type,{outside,open,close},team=false){
   // Dyed cloth, painted doors and emblems keep their colour, a little quieter, on the grain of the scan.
   const dye=mix(vec3(light),paint,.84).mul(s.rgb.div(scanTone(id)).clamp(.3,2).pow(.8));
   const metal=s.metal.mul(dyed.mul(.6).oneMinus()),w=weathered({...s,metal,rgb:mix(mix(s.rgb,paint.mul(dot(s.rgb,vec3(.3,.59,.11)).div(light.max(.02))),float(own.lend??.35)).mul(carve),dye,dyed),height},{...outside,open,wood,swept:dyed.mul(.6),soot:near(own.soot),damp:near(own.damp),metal});
-  const out={on,paint,line,...w,height,normal:(k,base)=>s.normal(k,base),hollow:cavity({height})};
+  const wall=on.mul(WALLS.element(id)).mul(dyed.oneMinus());                     // stone, brick and plaster, for a building that is faced anew (crown-stone.js)
+  const out={on,wall,paint,line,...w,height,normal:(k,base)=>s.normal(k,base),hollow:cavity({height})};
   known[team]=out;made.set(map,known);return out;
 }
 

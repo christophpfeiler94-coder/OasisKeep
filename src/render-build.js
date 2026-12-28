@@ -44,6 +44,14 @@ function siteMaterial(base){
   twins.set(base,m);finished.set(m,base);
   return m;
 }
+// The other half of the same cut: what the masons have not taken down yet.
+const falls=new WeakMap();
+function fallingMaterial(base){
+  let m=falls.get(base);
+  if(!m){m=base.clone();const over=positionWorld.y.greaterThan(reach);m.maskNode=base.maskNode?base.maskNode.and(over):over;falls.set(base,m);}
+  return m;
+}
+export const rising=siteMaterial, sinking=fallingMaterial;
 const wrap=m=>Array.isArray(m)?m.map(siteMaterial):siteMaterial(m);
 const unwrap=m=>Array.isArray(m)?m.map(x=>finished.get(x)||x):finished.get(m)||m;
 export const finishedMaterial=m=>finished.get(m)||m;

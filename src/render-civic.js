@@ -17,7 +17,7 @@ import { BUILDINGS, GATES, MAP_W, MAP_H } from './defs.js';
 import { CONDUITS, DEPOTS, tankCapacity } from './water.js';
 import { stageOf } from './town.js';
 import { tileHash, rlvl } from './core.js';
-import { STONEWORK, keepModel } from './dimensions.js';
+import { STONEWORK, crownModel, keepModel } from './dimensions.js';
 import { pier, span, chute, stopEnd, reservoir, frontage, gardenPot, shadeCanopy, finial } from './architecture.js';
 
 const TURN = Math.PI / 2;
@@ -113,7 +113,7 @@ export function createCivicView(scene, ChunkInst, clock) {
   }
   function fittings(b, stage, work,house) {
     if (b.type === 'keep' && keepModel(b) !== 'keep') return; // the upper levels have models of their own, complete as they are
-    if (stage > 1 && STONEWORK.has(b.type)) return; // the Stone Mason's too
+    if (stage > 1 && (STONEWORK.has(b.type) || crownModel(b))) return; // the Stone Mason's too, and those that wear a crown (crowns.js)
     if (isHome(b)) return; // homes show their level and their wealth themselves
     const x = b.x + b.w / 2, z = b.y + b.h / 2, def = BUILDINGS[b.type];
     const fort = def.cat === 'castle', commerce = def.workers || def.cat === 'industry' || b.type === 'market';
