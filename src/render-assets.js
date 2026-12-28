@@ -1313,6 +1313,9 @@ function prepareUnit(kind, gltf, like = null) { // like = the measure of the sam
   if (base.map) { base.map.colorSpace = THREE.SRGBColorSpace; base.map.anisotropy = ANISO; }
   // units stay without normal maps: on the small, decimated bodies they read as faceting, not detail
   const enemy = base.clone(); if (spec.coat) enemy.color.multiply(new THREE.Color(...spec.coat)); else if (base.map) teamSwap(enemy); if (spec.enemyTint) enemy.color.multiply(new THREE.Color(...spec.enemyTint)); // no blue cloth to swap: tint the whole engine
+  if (kind === 'immortal' || kind === 'crossbowman') { // they may come to carry forged gear (outfits.js)
+    const bare = new THREE.BufferAttribute(new Float32Array(idle.attributes.position.count * 4), 4); for (const f in frames) if (!frames[f].attributes._wcol) frames[f].setAttribute('_wcol', bare);
+  }
   if (frames.idle && frames.idle.getAttribute('_wcol')) { weaponShader(base); weaponShader(enemy); }
   // every other <name><n> run is a job animation set (chop, mine, pick, harvest, craft, lift, carry ...)
   const sets = {};

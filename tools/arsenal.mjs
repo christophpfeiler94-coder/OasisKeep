@@ -113,6 +113,41 @@ function bow2(g){
     }});
 }
 
+// The limbs of a crossbow, sized by the man (his height is 1): they come out of the binding on the tiller, which stays.
+const stout=(w,d,knee,tip)=>y=>{const b=step(knee*.55,knee,y),c=step(knee,tip,y);return [mix(mix(w,w*.88,y/knee),mix(.0078,.0058,c),b),mix(mix(d,d*.8,y/knee),mix(.0078,.0054,c),b)];};
+function prod1(g){
+  bow(g,{rows:46,line:[[.012,0],[.045,0],[.08,-.005],[.115,-.017],[.15,-.036],[.178,-.05],[.202,-.051],[.226,-.037]],
+    size:stout(.0152,.0088,.178,.226),tip:bone,
+    paint:(y,side,i)=>y>.176?(side==='belly'?bonedark:bone):side==='belly'?horn:side==='side'?maple:(i*7%11)<2?bark:birch,
+    wraps:[[.026,.046,sinew,6,1.09],[.158,.186,sinew,9,1.09]]});
+}
+function prod2(g){
+  bow(g,{rows:50,line:[[.012,0],[.045,.002],[.082,0],[.12,-.013],[.156,-.034],[.186,-.053],[.212,-.056],[.236,-.044],[.254,-.022]],
+    size:stout(.0168,.0094,.188,.254),tip:bone,
+    paint:(y,side)=>y>.186?(side==='belly'?bonedark:bone):side==='belly'?horn:side==='side'?gold:teal,
+    wraps:[[.026,.034,gold,2,1.14],[.034,.044,silk,4,1.1],[.17,.196,silk,8,1.1],[.226,.236,gold,2,1.14]],
+    more(g,s,on){
+      const vine=[],y0=.05,y1=.162;for(let k=0;k<=40;k++){const t=k/40;vine.push(on(mix(y0,y1,t),sin(t*pi*5)*.56,.0004));}
+      g.tube(vine,.00115,pale,4);
+      for(let k=0;k<5;k++){const t=(k+.5)/5,x=sin(t*pi*5),y=mix(y0,y1,t);
+        for(const d of both)g.tube([on(y,x*.5,.0004),on(y+d*.005,x*.12,.0007),on(y+d*.006,-x*.3,.0004)],[.0011,.0019,.0005],gold,4);}
+    }});
+}
+// Gold on the sides of the old tiller: nut at the origin, x to the side, y up, z ahead.
+const TILLER=[[-.2,.0147],[-.1,.0132],[-.05,.0142],[-.03,.0148],[.03,.0148],[.06,.0118],[.1,.0097],[.14,.0107]];
+const broad=z=>{let i=1;while(i<TILLER.length-1&&TILLER[i][0]<z)i++;const [a,b]=[TILLER[i-1],TILLER[i]];return mix(a[1],b[1],min(1,max(0,(z-a[0])/(b[0]-a[0]))));};
+function tiller2(g){
+  for(const s of both){
+    for(const [a,b,k] of [[-.19,-.055,5],[.05,.135,4]]){
+      const at=(t,y)=>{const z=mix(a,b,t);return [s*(broad(z)+.0006),y,z];},P=[];
+      for(let i=0;i<=k*8;i++)P.push(at(i/(k*8),sin(i/8*pi)*.0062));
+      g.tube(P,.0011,pale,4);
+      for(let i=0;i<k;i++){const t=(i+.5)/k,c=at(t,-sin((i+.5)*pi)*.0042);g.ball(c,[.0009,.0026,.0038],i%2?gold:bone,8,4);}
+      for(const t of [-.03,1.03])g.ball(at(t,0),[.0012,.0042,.0042],gold,8,4);
+    }
+  }
+}
+
 // ---------- blades ----------
 // A flat blade with a ridge, ground edges and its own outline: rows of [y, half width, half thickness, centre x].
 function flat(g,rows,mats=[keen,plate,spine]){
@@ -167,6 +202,13 @@ function spear3(g){
     }
   }
 }
+// The golden counterweight of an Immortal: a pomegranate over the foot of the shaft, its middle at y = 0.
+function apple(g){
+  lathe(g,[[.0118,-.034],[.0145,-.029],[.0118,-.024],[.014,-.021],[.0225,-.013],[.0262,0],[.0225,.014],[.0135,.023],[.0118,.026],[.0152,.032],[.0118,.038]],16,gold);
+  for(let i=0;i<8;i++){const a=tau*i/8;g.tube([[cos(a)*.0145,-.021,sin(a)*.0145],[cos(a)*.0228,-.0125,sin(a)*.0228],[cos(a)*.0264,.001,sin(a)*.0264],[cos(a)*.0222,.0145,sin(a)*.0222],[cos(a)*.014,.0225,sin(a)*.014]],.0012,pale,4);}
+  lathe(g,[[.0002,-.044],[.0072,-.042],[.0112,-.036],[.0112,-.03]],12,gold);
+}
+function hoop(g){lathe(g,[[.0112,-.0125],[.0132,-.01],[.0128,-.004],[.0142,0],[.0128,.004],[.0132,.01],[.0112,.0125]],14,gold);}
 // The shaft of cornel wood, made to measure in the game: it reaches from y = 0 to y = 1 and only its length is stretched.
 function shaft(g){lathe(g,[[.0106,0],[.0114,.12],[.0114,.6],[.0102,1]],12,{...cornel,tile:[.3,.3]});}
 function bands(g){for(const [y,m] of [[-.012,gold],[0,court],[.012,gold]])g.turn([0,y,0],[[.0112,-.0055],[.0131,-.004],[.0131,.004],[.0112,.0055]],12,m,{smooth:true});}
@@ -231,13 +273,17 @@ const axe1=g=>axe(g,{trim:bright,reach:.134,height:.084}),axe2=g=>axe(g,{trim:go
 
 // ---------- arrows: the nock at the origin, the head ahead of y = .5 ----------
 function arrow(g,o){
-  lathe(g,[[.0064,0],[.0066,.004],[.0062,.013]],8,horn);
-  lathe(g,[[.0054,.012],[.0056,.2],[.0052,.505]],8,{...o.wood,tile:[.2,.3]});
-  for(const [a,b] of [[.015,.026],[.119,.128],[.484,.503]])g.turn(O,[[.0055,a],[.0066,a+.001],[.0066,b-.001],[.0055,b]],8,o.tie,{smooth:true});
-  for(let i=0;i<3;i++)g.at(O,tau*i/3,()=>{ // vanes, barred across
+  const bolt=o.bolt,up=bolt?-.33:0,fat=bolt?1.22:1; // a bolt: short and stout, two vanes, the same heads
+  lathe(g,[[.0064*fat,0],[.0066*fat,.004],[.0062*fat,.013]],8,horn);
+  lathe(g,[[.0054*fat,.012],[.0056*fat,.2+up*.4],[.0052*fat,.505+up]],8,{...o.wood,tile:[.2,.3]});
+  for(const [a,b] of [[.015,.026],bolt?[.082,.09]:[.119,.128],[.484+up,.503+up]])g.turn(O,[[.0055*fat,a],[.0066*fat,a+.001],[.0066*fat,b-.001],[.0055*fat,b]],8,o.tie,{smooth:true});
+  for(let i=0;i<(bolt?2:3);i++)g.at(O,bolt?pi*i:tau*i/3,()=>{ // vanes, barred across
     const n=7,top=t=>.005+.0205*Math.sqrt(max(0,1-((t-.16)/.86)**2));
-    for(const s of both)skin(g,n,2,(k,j)=>{const t=k/n;return [mix(.0052,top(t),j/2),.026+t*.095-(j/2)*.012,s*.0003];},k=>o.vanes[k%o.vanes.length],s<0);
+    for(const s of both)skin(g,n,2,(k,j)=>{const t=k/n;return [mix(.0052,top(t),j/2),.026+t*(bolt?.058:.095)-(j/2)*.012,s*.0003];},k=>o.vanes[k%o.vanes.length],s<0);
   });
+  g.at([0,up,0],0,()=>head(g,o));
+}
+function head(g,o){
   if(o.head==='bodkin'){
     lathe(g,[[.0066,.5],[.0062,.518],[.0046,.527]],8,iron);
     const B=[[.522,.0042],[.536,.0078],[.553,.0064],[.603,.0002]];
@@ -257,8 +303,10 @@ const barred=[finish(0xb9a684,'cotton',.05,.82),finish(0x57412e,'cotton',.05,.82
 const arrow1=g=>arrow(g,{head:'bodkin',wood:ash,tie:sinew,vanes:barred});
 const arrow2=g=>arrow(g,{head:'barbed',wood:cornel,tie:sinew,vanes:swan});
 const arrow3=g=>arrow(g,{head:'three',wood:finish(0x2f2620,'timber',.3,.36),tie:silk,vanes:royal});
+const bolt1=g=>arrow(g,{bolt:true,head:'bodkin',wood:ash,tie:sinew,vanes:barred}),bolt2=g=>arrow(g,{bolt:true,head:'barbed',wood:cornel,tie:sinew,vanes:swan});
+const bolt3=g=>arrow(g,{bolt:true,head:'three',wood:finish(0x2f2620,'timber',.3,.36),tie:silk,vanes:royal});
 const EMBERS=[finish(0xff8a2a,EMBER,.05,.8),finish(0xd8380c,EMBER,.05,.8)];
 function tow(g){ // pitch-soaked tow behind the head
   const n=24;skin(g,n,9,(i,j)=>{const t=i/n,a=tau*(j%9)/9+t*2,r=.006+.0125*sin(pi*min(1,t*1.02))**.7*(1+.14*sin(i*2.1+j*2.3));return [cos(a)*r,.432+t*.066,sin(a)*r];},(i,j)=>i<5||i>18?sinew:(i*5+j*3)%7<3?(i*3+j)%4?EMBERS[1]:EMBERS[0]:finish(0x17100c,'rope',.05,.8),true);
 }
-export const arsenal={bow1,bow2,spear0,cap,spear1,spear2,spear3,shaft,bands,buttspike,sabre1,sabre2,sabre3,axe1,axe2,axe3,arrow1,arrow2,arrow3,tow};
+export const arsenal={bow1,bow2,prod1,prod2,tiller2,bolt1,bolt2,bolt3,apple,hoop,spear0,cap,spear1,spear2,spear3,shaft,bands,buttspike,sabre1,sabre2,sabre3,axe1,axe2,axe3,arrow1,arrow2,arrow3,tow};

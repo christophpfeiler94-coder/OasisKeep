@@ -10,7 +10,7 @@ import { bowstring } from './unit-weapons.js';
 
 const {min,max,abs,hypot}=Math;
 export const BOWMEN=new Set(['archer','horsearcher']),SPEARMEN=new Set(['spearman','halberdier','immortal']),SWORDSMEN=new Set(['swordsman','camelknight']);
-const LINES={archer:['astronomy','arrows','firearrows'],horsearcher:['astronomy','arrows'],
+const LINES={archer:['astronomy','arrows','firearrows'],horsearcher:['astronomy','arrows'],crossbowman:['astronomy','arrows'],
   spearman:['spearheads','shafts','buttspikes','blades'],halberdier:['spearheads','shafts','buttspikes','blades'],immortal:['spearheads','shafts','buttspikes','blades'],
   swordsman:['blades'],camelknight:['blades']};
 export const dressed=kind=>LINES[kind]||null;
@@ -67,12 +67,13 @@ export function blockOf(uv,mesh,from=0){
   return -1;
 }
 // The turn, size and place that carry a mesh to its corners in the figure (least squares, then made rigid).
+// at: the first of them, or the list of corners that stand for those of the mesh.
 export function placeOf(p,at,mesh){
-  const q=mesh.attributes.position,n=q.count,a=new Float64Array(3),b=new Float64Array(3);
-  for(let i=0;i<n;i++)for(let k=0;k<3;k++){a[k]+=q.array[i*3+k]/n;b[k]+=p.array[(at+i)*3+k]/n;}
+  const q=mesh.attributes.position,n=q.count,nth=at.length?i=>at[i]:i=>at+i,a=new Float64Array(3),b=new Float64Array(3);
+  for(let i=0;i<n;i++)for(let k=0;k<3;k++){a[k]+=q.array[i*3+k]/n;b[k]+=p.array[nth(i)*3+k]/n;}
   const S=new T.Matrix3().set(0,0,0,0,0,0,0,0,0),C=S.clone(),s=S.elements,c=C.elements;
   for(let i=0;i<n;i++)for(let r=0;r<3;r++)for(let k=0;k<3;k++){
-    const x=q.array[i*3+k]-a[k];s[k*3+r]+=(q.array[i*3+r]-a[r])*x;c[k*3+r]+=(p.array[(at+i)*3+r]-b[r])*x;
+    const x=q.array[i*3+k]-a[k];s[k*3+r]+=(q.array[i*3+r]-a[r])*x;c[k*3+r]+=(p.array[nth(i)*3+r]-b[r])*x;
   }
   const A=C.multiply(S.invert()),e=A.elements;
   const y=new T.Vector3(e[3],e[4],e[5]),x=new T.Vector3(e[0],e[1],e[2]),size=y.length();
@@ -154,6 +155,56 @@ function bowPlan(kind,L){
   }};
 }
 
+// ---------- the crossbow (tools/crossbowman) ----------
+// Tiller, trigger and stirrup stay in his hands. The limbs come off it, corner by corner, and new ones go into the binding.
+const known=pts=>new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(pts.flat(),3));
+const rings=(prof,n)=>prof.flatMap(([r,y])=>Array.from({length:n+1},(_,i)=>{const a=i/n*Math.PI*2;return [r*Math.sin(a),y,r*Math.cos(a)];}));
+const XBOW={corners:14592,from:12237,cord:14473,bolt:14523};
+// corners of the tiller and where they are: to the side, up and ahead of the nut
+const TILLER=[[0,.00714,.01367,-.2139],[6,.00778,.01302,-.14752],[14,-.00489,-.02014,-.21305],[22,-.00771,-.01578,-.15267],[28,-.01489,-.00125,-.21176],[38,.01498,-.00965,-.21246],
+  [55,-.01418,.00593,-.15112],[73,-.01092,-.01021,-.09174],[80,.01313,-.00633,-.12654],[128,-.00192,-.0406,-.12324],[137,-.01026,.01171,-.06239],[227,.01366,.01293,-.03086],
+  [283,-.01391,-.0154,-.01018],[364,.00261,-.03641,-.01123],[399,.01429,-.00819,-.00308],[564,-.01653,.01109,.02212],[705,.01162,.01882,.03818],[716,-.00972,-.01547,.07611]];
+const tillerAt=TILLER.map(t=>XBOW.from+t[0]),tiller=known(TILLER.map(t=>t.slice(1))),oldBolt=known(rings([[.0001,0],[.0036,.001],[.0036,.128]],6));
+const PROD=.19,NOCK=.0205,BOLT=.6;
+const PRODS=[null,{tip:[.214,-.0455],knee:[.186,-.0565],rest:-.0605,flex:.05,cord:[.62,.47,.27],serving:[.1,.06,.03]},
+  {tip:[.246,-.034],knee:[.2,-.0625],rest:-.0665,flex:.056,cord:[.66,.56,.4],serving:[.27,.008,.028]}];
+function crossbowPlan(L){
+  const spec=PRODS[L.astronomy],prod=spec&&piece('prod'+L.astronomy),line=spec&&cordMesh(spec),gilt=L.astronomy===2?piece('tiller2'):null,bolt=L.arrows?piece('bolt'+L.arrows):null;
+  const add=[prod,line,gilt,bolt].filter(Boolean);let limbs=null;
+  return {add,find(uv,p){
+    if(p.count!==XBOW.corners)return null;
+    if(spec&&!limbs){
+      const f=placeOf(p,tillerAt,tiller),v=new T.Vector3();limbs=[];
+      for(let i=XBOW.from;i<XBOW.cord;i++){
+        v.fromBufferAttribute(p,i).sub(f.o);const z=v.dot(f.z)/f.size;
+        if(abs(v.dot(f.x))/f.size<.0318||z<.09||z>.2055)continue;
+        const run=limbs.at(-1);if(run&&run[0]+run[1]===i)run[1]++;else limbs.push([i,1]);
+      }
+    }
+    return {cut:[...(spec?[...limbs,[XBOW.cord,XBOW.bolt-XBOW.cord]]:[]),...(bolt?[[XBOW.bolt,XBOW.corners-XBOW.bolt]]:[])]};
+  },dress(p,spot,out,from){
+    const f=placeOf(p,tillerAt,tiller),size=f.size;
+    let cord=0;for(let i=XBOW.bolt-14;i<XBOW.bolt;i++)cord+=((p.getX(i)-f.o.x)*f.z.x+(p.getY(i)-f.o.y)*f.z.y+(p.getZ(i)-f.o.z)*f.z.z)/14/size;
+    const drawn=min(1,max(0,(.136-cord)/.134));
+    if(spec){
+      const far=spec.tip[0];
+      const bend=v=>{const e=min(1.15,abs(v[1])/far)**1.8*drawn;v[2]-=spec.flex*e;v[1]*=1-.075*e;};
+      const g={x:f.y.clone().negate(),y:f.x,z:f.z,o:at(f,0,0,PROD*size),size};
+      lay(out,from,prod,g,size,drawn?bend:null);from+=prod.attributes.position.count;
+      const point=([y,z],s)=>{const v=[0,y*s,z];bend(v);return at(g,0,v[1]*size,v[2]*size);},nock=at(f,0,NOCK*size,mix(PROD+spec.rest,.002,drawn)*size);
+      layCord(out,from,[-1,1].map(s=>{const knee=point(spec.knee,s);knee.on=clear=>clear.clone().sub(knee).dot(f.z)>0;return [point(spec.tip,s),knee,nock];}),f.y,size*1.15);
+      from+=line.attributes.position.count;
+      if(gilt){lay(out,from,gilt,f);from+=gilt.attributes.position.count;}
+    }
+    if(bolt){
+      const g=placeOf(p,XBOW.bolt,oldBolt),away=abs(g.o.clone().sub(f.o).dot(f.x))>.09*size;
+      // While it is in the quiver nobody sees it. Loosed, it is gone from the groove and does not wander back over his arm.
+      if(away&&drawn<.5){g.o=at(f,0,.024*size,.1*size);g.x=f.x;g.y=f.z;g.z=f.y.clone().negate();}
+      lay(out,from,bolt,g,size*(away?1e-4:BOLT));
+    }
+  }};
+}
+
 // ---------- blades ----------
 function bladePlan(kind,L){
   const add=[temper(piece('sabre'+L.blades),L.blades)],olds=(kind==='swordsman'?['gilded','hammered','damascus']:['gilded']).map(toolMesh);
@@ -163,16 +214,20 @@ function bladePlan(kind,L){
 
 // ---------- spears and halberds, in heads of the man who carries them ----------
 const HEAD=[.166,.182,.22,.274];
-function poleMesh(L,foot,tip,thick,halberd){
-  const list=[],heads=L.spearheads||(halberd||L.blades?1:0),edge=L.blades,head=HEAD[heads];
+function poleMesh(L,foot,tip,thick,halberd,guard=false){ // guard: an Immortal, with his golden pomegranate
+  const list=[],heads=L.spearheads||(halberd||L.blades&&!guard?1:0),edge=L.blades,head=HEAD[heads],slim=guard?.85:thick;
   tip+=.095*L.shafts+(heads>1?(heads-1)*.018:0);
   const base=tip-head*thick,start=foot+(L.buttspikes?.105*thick:0),wood=[[1.3,1.42,1.5],[1,1,1],[.66,.6,.58]][L.shafts];
-  const shaft=sized(tinted(piece('shaft'),...wood),thick,base-start+.012,thick),uv=shaft.attributes.uv=shaft.attributes.uv.clone();
+  const shaft=sized(tinted(piece('shaft'),...wood),slim,base-start+.012,slim),uv=shaft.attributes.uv=shaft.attributes.uv.clone();
   for(let i=0;i<uv.count;i++)uv.setY(i,uv.getY(i)*(base-start));
   list.push(move(shaft,0,start,0));
   const put=(g,y)=>list.push(move(thick===1?g:sized(g,thick),0,y,0));
   put(temper(piece('spear'+heads),edge),base);
-  put(L.buttspikes?piece('buttspike'):piece('cap'),start);
+  if(!guard||L.buttspikes)put(L.buttspikes?piece('buttspike'):piece('cap'),start);
+  if(guard){
+    list.push(move(sized(piece('apple'),.82),0,L.buttspikes?start+.075:foot+.036,0));
+    for(const t of [.1,.62,.96])list.push(move(sized(piece('hoop'),slim),0,mix(start,base,t),0));
+  }
   if(halberd)put(temper(piece('axe'+(edge||1)),edge),base-(.115+[.03,.034,.05,.072][heads])*thick);
   // whipping in the colours of the lord where the hands go, one more band for every better shaft
   for(let i=0;i<L.shafts;i++)put(piece('bands'),halberd?mix(start,base,.62-.36*i):mix(start,base,.74-.52*i));
@@ -194,7 +249,17 @@ function polePlan(kind,L,um){
   },dress(p,spot,out,from){const f=placeOf(p,spot.b,mesh);lay(out,from,add,f,own?f.size:H);}};
 }
 
-const plan=(kind,L,um)=>BOWMEN.has(kind)?bowPlan(kind,L):SWORDSMEN.has(kind)?bladePlan(kind,L):polePlan(kind,L,um);
+// The Immortal's spear is part of his figure (tools/immortal/build.py): ball and shaft tell how he holds it.
+const GUARD={corners:10723,spear:10364,length:1.28};
+const guardSpear=known([...rings([[.0001,-.021],[.013,-.017],[.0195,-.004],[.0195,.006],[.013,.017],[.0085,.021],[.0105,.027],[.0085,.033]],12),
+  ...rings([[.0082,.03],[.0082,GUARD.length*.3],[.008,GUARD.length*.6],[.0072,GUARD.length*.86]],8)]);
+function guardPlan(L){
+  const spear=poleMesh(L,-.021,GUARD.length*.885+.13,1.1,false,true);
+  return {add:[spear],find:(uv,p)=>p.count===GUARD.corners?{cut:[[GUARD.spear,GUARD.corners-GUARD.spear]]}:null,
+    dress(p,spot,out,from){lay(out,from,spear,placeOf(p,GUARD.spear,guardSpear));}};
+}
+
+const plan=(kind,L,um)=>kind==='crossbowman'?crossbowPlan(L):kind==='immortal'?guardPlan(L):BOWMEN.has(kind)?bowPlan(kind,L):SWORDSMEN.has(kind)?bladePlan(kind,L):polePlan(kind,L,um);
 let breath=0;
 const breathe=async()=>{if(performance.now()-breath>7){await new Promise(r=>setTimeout(r,0));breath=performance.now();}};
 
