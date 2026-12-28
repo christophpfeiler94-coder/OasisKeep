@@ -525,9 +525,9 @@ export function createTerrain(scene) {
     const put = (x, y, ch, v) => { if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return; const i = (y * MAP_W + x) * 4 + ch; a[i] = Math.max(a[i], v); };
     for (const b of state.buildings.values()) {
       if (b.type !== 'canal') continue;
-      const dug = Math.min(1, b.dug || 0);
+      const dug = Math.min(1, b.dug || 0) * (1 - .7 * Math.min(1, b.fill || 0)), wet = b.wet && !(b.fill > .5); // earth thrown in closes it again
       if (dug > 0) put(b.x, b.y, 2, 90 + 165 * dug);
-      if (b.wet) { put(b.x, b.y, 3, 255); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) put(b.x + dx, b.y + dy, 2, 115); }
+      if (wet) { put(b.x, b.y, 3, 255); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) put(b.x + dx, b.y + dy, 2, 115); }
     }
     splats.needsUpdate=true; water.track(a);
   }

@@ -1204,11 +1204,11 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const b of state.buildings.values()) {
       if (b.type !== 'canal') continue;
       const cx = b.x + 0.5, cy = b.y + 0.5;
-      if (!(b.dug > 0)) { // staked out, not yet dug
+      if (!(b.dug > 0) || b.refill) { // staked out: not yet dug, or to be filled in
         for (const [sx, sy] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]) canalI.stake.put(canalI.stake.next(), cx + sx, 0, cy + sy, 0, 1, 1, 1);
-        continue;
+        if (!(b.dug > 0)) continue;
       }
-      if (!b.wet) continue; // dry or still being dug: just the trench
+      if (!b.wet || b.fill > .5) continue; // dry or still being dug: just the trench
       const d0 = dist.get(b.id) ?? 0; let mask = 0, fx = 0, fy = 0;
       ORTH.forEach(([dx, dy]) => {
         const bit = dx > 0 ? 1 : dx < 0 ? 2 : dy > 0 ? 4 : 8;
