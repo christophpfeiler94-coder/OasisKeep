@@ -28,8 +28,16 @@
   .expanded #mapLegend{justify-content:start;padding:4px}
 }
 
-#profileBox{min-width:0;margin:0 0 6px;padding:8px 10px 10px;border:1px solid var(--line);border-radius:8px;background:#1021239c}
-#profileBox legend{padding:0 8px;font:600 16px var(--serif);color:var(--gold2);text-align:left}
+#profileBox,#bestBox{min-width:0;margin:0 0 6px;padding:8px 10px 10px;border:1px solid var(--line);border-radius:8px;background:#1021239c}
+#profileBox legend,#bestBox legend{padding:0 8px;font:600 16px var(--serif);color:var(--gold2);text-align:left}
+#bestPill button{margin-left:14px;padding:3px 12px;border:1px solid var(--line);border-radius:12px;background:#1a3030;color:var(--ink);font:600 13px var(--sans);cursor:pointer}
+#bestPill button:hover,#bestPill button:focus-visible{border-color:var(--gold2)}
+#bestText{margin:0 0 8px;font:13px/1.4 var(--sans);color:var(--ink);text-align:left}
+#bestRows td.yes{color:#9fe6c8}#bestRows td.no{color:#e8a48f}
+.bestBtns{display:flex;gap:6px}
+.bestBtns button{padding:9px 12px;border:1px solid var(--line);border-radius:5px;background:#172b2b;color:#eddfbd;font:600 14px var(--sans);cursor:pointer}
+.bestBtns #oBest{flex:1;color:#ccffec;border-color:var(--enamel);background:#235451}
+.bestBtns button:hover:not(:disabled){border-color:var(--gold2)}.bestBtns button:disabled{opacity:.6;cursor:default}
 #graphicsPresets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 #graphicsPresets button{font:600 13px var(--sans);padding:7px 4px;color:#eddfbd;background:#172b2b;border:1px solid #d5c29359;border-radius:4px}
 #graphicsPresets button:hover{border-color:var(--gold2)}
