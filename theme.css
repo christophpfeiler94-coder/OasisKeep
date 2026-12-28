@@ -719,28 +719,28 @@ body.woodcutting #toasts{top:14px}
 #cutterTask b{display:block;font:600 14px/1.2 var(--serif);color:var(--ink)}
 #cutterTask em{font:600 12px var(--sans);white-space:nowrap;color:var(--gold2)}
 #cutterBench #cutterTask i{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--gold2);transform-origin:0 0}
-#cutterShop,#cutterWays{display:flex;flex-direction:column;gap:5px}
+#cutterWays{display:flex;flex-direction:column;gap:5px}
 #cutterWays{margin-bottom:7px}
 #cutterWays[hidden]{display:none}
-#cutterShop .shut,#cutterHelp .shut,#cutterAxes .shut{opacity:.5}
-#cutterShop .shut .tx i,#cutterHelp .shut .tx i,#cutterAxes .shut .tx i{display:none}
-#cutterShop .skill,#cutterHelp .skill,#cutterAxes .skill,#cutterWays .skill{position:relative;overflow:hidden;display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;text-align:left;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--ink);cursor:pointer}
-#cutterShop .skill>*,#cutterHelp .skill>*,#cutterAxes .skill>*,#cutterWays .skill>*{position:relative;z-index:1}
-#cutterShop .fill,#cutterHelp .fill,#cutterAxes .fill{position:absolute!important;z-index:0!important;inset:0;background:#dcac5c26;transform-origin:0 0;transition:transform .25s}
-#cutterShop .skill.can,#cutterHelp .skill.can,#cutterAxes .skill.can,#cutterWays .skill.can{border-color:#c9ff8a;box-shadow:0 0 0 1px #c9ff8a80,0 0 14px #c9ff8a30}
-#cutterShop .skill.can .fill,#cutterHelp .skill.can .fill,#cutterAxes .skill.can .fill{background:#a8d86a33}
-#cutterShop .skill:hover,#cutterHelp .skill:hover,#cutterAxes .skill:hover{border-color:var(--gold2)}
-#cutterShop .skill:disabled,#cutterHelp .skill:disabled,#cutterAxes .skill:disabled{cursor:default}
-#cutterShop .ic,#cutterHelp .ic,#cutterAxes .ic,#cutterWays .ic{font-size:19px}
-#cutterShop .tx,#cutterHelp .tx,#cutterAxes .tx,#cutterWays .tx{flex:1;min-width:0}
-#cutterShop b,#cutterHelp b,#cutterAxes b,#cutterWays b{font:600 15px/1.15 var(--serif)}
-#cutterShop .all,#cutterHelp .all,#cutterAxes .all,#cutterWays .all{color:var(--enamel)}
-#cutterShop .to,#cutterHelp .to,#cutterAxes .to{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
-#cutterShop em,#cutterHelp em,#cutterAxes em{font:600 12px var(--sans);white-space:nowrap;color:var(--gold2)}
-#cutterShop .can em,#cutterHelp .can em,#cutterAxes .can em{color:#d6ff9c}
-#cutterShop .pips,#cutterHelp .pips,#cutterAxes .pips{display:flex;gap:3px}
-#cutterShop .pips i,#cutterHelp .pips i,#cutterAxes .pips i{width:7px;height:7px;border-radius:50%;border:1px solid var(--gold);background:transparent}
-#cutterShop .pips i.on,#cutterHelp .pips i.on,#cutterAxes .pips i.on{background:var(--gold2)}
+#cutterHelp .shut,#cutterAxes .shut{opacity:.5}
+#cutterHelp .shut .tx i,#cutterAxes .shut .tx i{display:none}
+#cutterHelp .skill,#cutterAxes .skill,#cutterWays .skill{position:relative;overflow:hidden;display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;text-align:left;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--ink);cursor:pointer}
+#cutterHelp .skill>*,#cutterAxes .skill>*,#cutterWays .skill>*{position:relative;z-index:1}
+#cutterHelp .fill,#cutterAxes .fill{position:absolute!important;z-index:0!important;inset:0;background:#dcac5c26;transform-origin:0 0;transition:transform .25s}
+#cutterHelp .skill.can,#cutterAxes .skill.can,#cutterWays .skill.can{border-color:#c9ff8a;box-shadow:0 0 0 1px #c9ff8a80,0 0 14px #c9ff8a30}
+#cutterHelp .skill.can .fill,#cutterAxes .skill.can .fill{background:#a8d86a33}
+#cutterHelp .skill:hover,#cutterAxes .skill:hover{border-color:var(--gold2)}
+#cutterHelp .skill:disabled,#cutterAxes .skill:disabled{cursor:default}
+#cutterHelp .ic,#cutterAxes .ic,#cutterWays .ic{font-size:19px}
+#cutterHelp .tx,#cutterAxes .tx,#cutterWays .tx{flex:1;min-width:0}
+#cutterHelp b,#cutterAxes b,#cutterWays b{font:600 15px/1.15 var(--serif)}
+#cutterHelp .all,#cutterAxes .all,#cutterWays .all{color:var(--enamel)}
+#cutterHelp .to,#cutterAxes .to{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+#cutterHelp em,#cutterAxes em{font:600 12px var(--sans);white-space:nowrap;color:var(--gold2)}
+#cutterHelp .can em,#cutterAxes .can em{color:#d6ff9c}
+#cutterHelp .pips,#cutterAxes .pips{display:flex;gap:3px}
+#cutterHelp .pips i,#cutterAxes .pips i{width:7px;height:7px;border-radius:50%;border:1px solid var(--gold);background:transparent}
+#cutterHelp .pips i.on,#cutterAxes .pips i.on{background:var(--gold2)}
 #cutterBench p{margin:8px 0;font-size:12px;color:var(--dim)}
 #cutterBench kbd{font:600 11px var(--sans);padding:1px 5px;border:1px solid var(--line);border-radius:4px;background:#0004;color:var(--ink)}
 #cutterHelp{display:flex;flex-direction:column;gap:5px;margin-bottom:5px}
@@ -754,6 +754,47 @@ body.woodcutting #toasts{top:14px}
 #cutterLoad[hidden]{display:none}
 #cutterLoad b{color:var(--gold2)}
 #cutterBack{width:100%}
+#cutterBench header{flex-wrap:wrap}
+#cutterBench .xp{flex:1 0 100%;height:7px;border-radius:4px;background:#0006;overflow:hidden;border:1px solid var(--line)}
+#cutterBench .xp i{height:100%;background:linear-gradient(90deg,#6fbf4a,#d6ff9c);transform-origin:0 0;transition:transform .25s}
+#cutterBench p:empty,#cutterAxes[hidden],#cutterAxes [hidden]{display:none}
+#cutterStore b{color:var(--gold2)}
+#cutterShop{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+#cutterShop .power{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;padding:4px 0 6px;border:1px solid var(--line);border-radius:5px;background:var(--panel2);opacity:.4}
+#cutterShop .power.on{opacity:1;border-color:var(--gold)}
+#cutterShop .power b{font:600 13px/1.1 var(--sans);min-height:14px;color:var(--gold2)}
+#cutterShop .power i{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--gold2);transform-origin:0 0}
+#cutterWay.gold{color:#ffd24a;text-shadow:0 0 12px #ffb000}
+#cutterCards{position:absolute;inset:0;z-index:5;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:radial-gradient(circle,#0a101cb8,#05080ef0);text-align:center;animation:cardsIn .2s ease-out}
+#cutterCards[hidden]{display:none}
+#cutterCards:before{content:"";position:absolute;inset:0;z-index:-1;background:repeating-conic-gradient(from 0deg at 50% 38%,#ffd98a14 0 6deg,transparent 6deg 18deg);-webkit-mask:radial-gradient(circle at 50% 38%,#000,transparent 65%);mask:radial-gradient(circle at 50% 38%,#000,transparent 65%)}
+#cutterCards[data-from=palm]:before{background:repeating-conic-gradient(from 0deg at 50% 38%,#ffc62e2e 0 6deg,transparent 6deg 18deg)}
+@keyframes cardsIn{from{opacity:0}}
+#cardsKind{padding:2px 12px;border-radius:3px;background:var(--gold2);color:#241604;font:700 13px var(--sans)}
+#cutterCards h2{margin:2px 0 0;font:700 44px/1.1 var(--serif);color:var(--gold2);text-shadow:0 2px 12px #000}
+#cutterCards>p{margin:0 0 14px;color:var(--dim)}
+#cardsRow{display:flex;justify-content:center;gap:18px}
+#cutterCards .wcard{--r:#b9bec6;box-shadow:0 6px 20px #0009;position:relative;width:216px;min-height:292px;padding:14px 14px 16px;display:flex;flex-direction:column;align-items:center;gap:7px;border:3px solid var(--r);border-radius:9px;background:linear-gradient(#0000,#000a),color-mix(in srgb,var(--r) 24%,#111722);color:var(--ink);font:14px/1.35 var(--sans);cursor:pointer;transition:transform .12s,box-shadow .12s}
+#cutterCards .wcard[data-rarity=uncommon]{--r:#4fce5a}
+#cutterCards .wcard[data-rarity=rare]{--r:#4c9bff}
+#cutterCards .wcard[data-rarity=epic]{--r:#b768ff}
+#cutterCards .wcard[data-rarity=legendary]{--r:#ff9b2e}
+#cutterCards .wcard kbd{position:absolute;left:9px;top:9px;font:600 12px var(--sans);padding:1px 6px;border:1px solid var(--line);border-radius:4px;background:#0006}
+#cutterCards .wcard em{font:700 14px var(--sans);color:var(--r);filter:brightness(1.25)}
+#cutterCards .wcard .ic{font-size:50px;line-height:1.2}
+#cutterCards .wcard b{font:700 21px/1.15 var(--serif)}
+#cutterCards .wcard i{font:12px var(--sans);color:var(--dim)}
+#cutterCards .wcard p{margin:0}
+#cutterCards .wcard .all{margin-top:auto;color:var(--enamel);font-size:13px}
+#cutterCards .wcard.land{animation:cardLand .32s ease-out;box-shadow:0 0 22px color-mix(in srgb,var(--r) 45%,transparent)}
+#cutterCards .wcard[data-rarity=epic].land{box-shadow:0 0 38px color-mix(in srgb,var(--r) 70%,transparent)}
+#cutterCards .wcard[data-rarity=legendary].land{box-shadow:0 0 58px color-mix(in srgb,var(--r) 85%,transparent)}
+#cutterCards .wcard.spin p{visibility:hidden}
+@keyframes cardLand{0%{transform:scale(1.09);filter:brightness(1.9)}100%{transform:none;filter:none}}
+#cutterCards .wcard.land:hover,#cutterCards .wcard.land:focus-visible{transform:translateY(-7px);outline:2px solid var(--gold2);outline-offset:2px}
+#cutterCards .acts{display:flex;gap:12px;margin-top:20px}
+#cutterCards .acts kbd{margin-left:6px;font:600 11px var(--sans);padding:1px 5px;border:1px solid var(--line);border-radius:4px;background:#0004}
+#cutterCards .btn:disabled{opacity:.45;cursor:default}
 #panel .stepIn{width:100%;margin-top:4px}
-@media(max-height:560px),(max-width:700px){#cutterBench{width:216px;left:8px;top:8px;bottom:auto;padding:8px;max-height:calc(100vh - 16px)}#cutterShop .tx i,#cutterBench p,#cutterShop kbd{display:none}#cutterBench header{cursor:pointer;margin:0}#cutterBench header:after{content:"▾";margin-left:auto;color:var(--gold2)}#cutterBench.open header{margin-bottom:8px}#cutterBench.open header:after{content:"▴"}#cutterBench:not(.open) :is(#cutterShop,#cutterWays){display:none!important}#cutterTask{margin-top:7px}#cutterShop .skill{padding:4px 7px}#cutterWood{font-size:26px}#cutterSay{font-size:14px}}
-@media(prefers-reduced-motion:reduce){#cutterFloats span{animation-timing-function:steps(1)}#cutterVeil{transition:none}#cutterCross:after{animation:none!important}}
+@media(max-height:560px),(max-width:700px){#cutterBench{width:216px;left:8px;top:8px;bottom:auto;padding:8px;max-height:calc(100vh - 16px)}#cutterBench p,#cutterShop kbd{display:none}#cutterBench header{cursor:pointer;margin:0}#cutterBench header:after{content:"▾";margin-left:auto;color:var(--gold2)}#cutterBench.open header{margin-bottom:8px}#cutterBench.open header:after{content:"▴"}#cutterBench:not(.open) :is(#cutterShop,#cutterWays){display:none!important}#cutterTask{margin-top:7px}#cutterShop .skill{padding:4px 7px}#cutterWood{font-size:26px}#cutterSay{font-size:14px}}
+@media(prefers-reduced-motion:reduce){#cutterFloats span{animation-timing-function:steps(1)}#cutterVeil{transition:none}#cutterCross:after{animation:none!important}#cutterCards,#cutterCards .wcard.land{animation:none}}

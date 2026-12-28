@@ -69,7 +69,7 @@ function pickPalm(state, c, u, lead) { // near the player, but neither the palm 
   const { terrain, trees } = state.map, taken = new Set(helpers(state).filter((o) => o !== u).map((o) => o.tree)); if (c.part) taken.add(c.part.i);
   let best = -1, bd = 1e9;
   for (let y = Math.max(0, Math.floor(lead.y - CREW.work)); y <= lead.y + CREW.work; y++) for (let x = Math.max(0, Math.floor(lead.x - CREW.work)); x <= lead.x + CREW.work && x < MAP_W; x++) {
-    const i = y * MAP_W + x; if (terrain[i] !== TERRAIN.PALM || !(trees[i] > 0) || taken.has(i) || u.bad?.includes(i)) continue;
+    const i = y * MAP_W + x; if (terrain[i] !== TERRAIN.PALM || !(trees[i] > 0) || taken.has(i) || c.gold === i + 1 || u.bad?.includes(i)) continue;
     const [px, py] = trunkAt(x, y), away = hypot(px - lead.x, py - lead.y); if (away < 1.1 || away > CREW.work) continue; // the player needs room to swing
     const d = away + hypot(px - u.x, py - u.y) * 0.3; if (d < bd) { bd = d; best = i; }
   }

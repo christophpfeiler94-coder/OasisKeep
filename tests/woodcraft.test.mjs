@@ -7,9 +7,10 @@ import { runOrder } from '../src/orders.js';
 import { validOrder } from '../src/commands.js';
 import { checksum } from '../src/battle.js';
 import { encode, decode } from '../src/save.js';
+import { RARITY, ODDS, LEVEL, GOLD, POWERS, needFor, cardText, cardUnits, skipGift } from '../src/woodluck.js';
 import { AXES, TECHNIQUES, TECH, FINDS, spare, charged, siftOre } from '../src/woodtools.js';
 import { workSpeed, ECO } from '../src/economy.js';
-import { CRAFT, SKILLS, TASKS, MASTERY, LUCK, OPENS, lucky, taskOf, streakBonus, craftOf, readyCutter, pace, crewLoad, crewStride, regrowth, swingTime, nextCost, blowOf, bite, crewPace, crewHaul, carryMost } from '../src/woodcraft.js';
+import { ladenPace, CRAFT, SKILLS, TASKS, MASTERY, LUCK, OPENS, lucky, taskOf, streakBonus, craftOf, readyCutter, pace, crewLoad, crewStride, regrowth, swingTime, nextCost, blowOf, bite, crewPace, crewHaul, carryMost } from '../src/woodcraft.js';
 
 const run=(s,t)=>{for(let i=0;i<t*20;i++)step(s,.05);};
 // a town with a hut whose woodcutter has set out
@@ -138,18 +139,69 @@ test('at a full stockpile nobody waits with his load: it counts, but is not stor
   live(200);assert.ok(c.home>30,'counted '+c.home);assert.ok(c.lost>30);assert.ok(storeUsed(s,'stockpile')<=storeCap(s,'stockpile')+1e-6);
 });
 test('a two-handed axe cuts deeper and slower, twin axes the other way round, and he may change',()=>{
-  const {s,u,c}=carrier(),t0=swingTime(s),b0=bite(s),p0=crewPace(s,PLAYER),buy=k=>runOrder(s,PLAYER,['hone',k]);
-  c.wood=500;assert.equal(buy('two').ok,false,'not open yet');c.cut=100;assert.ok(buy('two').ok);assert.equal(c.wood,500-AXES.two.cost);assert.ok(swingTime(s)>t0*1.6&&bite(s)>b0*2);
-  assert.ok(buy('dual').ok);assert.ok(swingTime(s)<t0*.55&&bite(s)<b0);const w=c.wood;assert.ok(buy('two').ok);assert.equal(c.arm,'two');buy('two');assert.equal(c.arm,undefined);assert.equal(c.wood,w,'changing costs nothing');
-  assert.ok(Math.abs(crewPace(s,PLAYER)-p0-2*AXES.two.crew)<1e-9);assert.ok(bite(s)/t0<=b0/t0+1e-9);assert.ok(u.led);
+  const {s,u,c}=carrier(),t0=swingTime(s),b0=bite(s),p0=crewPace(s,PLAYER),hold=k=>runOrder(s,PLAYER,['hone',k]);
+  assert.equal(hold('two').ok,false,'not found yet');assert.equal(pick(s,c,{k:'two',r:2}).ok,true);assert.ok(swingTime(s)>t0*1.6&&bite(s)>b0*2);
+  pick(s,c,{k:'dual',r:3});assert.ok(swingTime(s)<t0*.55&&bite(s)<b0);assert.ok(hold('two').ok);assert.equal(c.arm,'two');hold('two');assert.equal(c.arm,undefined);
+  assert.ok(Math.abs(crewPace(s,PLAYER)-p0-2*AXES.two.crew)<1e-9);assert.ok(u.led);
 });
 test('techniques: the third clean cut goes deeper, a palm nearly through comes down, and then he swings faster',()=>{
-  const t=carrier(),{s,u,c}=t;c.wood=999;c.cut=999;const i=beside(s,u),hit=clean=>{u.led.blow=0;return runOrder(s,PLAYER,['hew',u.id,i,clean]);};
-  s.map.trees[i]=24;c.run=2;assert.equal(blowOf(s,i,true).art,'');const plain=blowOf(s,i,true).deep;assert.ok(runOrder(s,PLAYER,['hone','tech']).ok);assert.ok(charged(c));
-  let r=hit(1);assert.equal(r.art,'wedge');assert.equal(24-s.map.trees[i],plain*TECH.deep);assert.ok(!charged(c));assert.equal(hit(0).art,'');
-  runOrder(s,PLAYER,['hone','tech']);s.map.trees[i]=plain+TECH.last+1;c.run=0;assert.equal(blowOf(s,i,true).art,'');s.map.trees[i]=plain+TECH.last;assert.equal(blowOf(s,i,false).art,'');
-  runOrder(s,PLAYER,['hone','tech']);assert.equal(c.tech,TECHNIQUES.length);assert.equal(runOrder(s,PLAYER,['hone','tech']).ok,false);const slow=swingTime(s);
+  const t=carrier(),{s,u,c}=t;const i=beside(s,u),hit=clean=>{u.led.blow=0;c.rest=0;return runOrder(s,PLAYER,['hew',u.id,i,clean]);},learn=()=>pick(s,c,{k:'tech',r:1});
+  s.map.trees[i]=24;c.run=2;assert.equal(blowOf(s,i,true).art,'');const plain=blowOf(s,i,true).deep;learn();assert.ok(charged(c));
+  let r=hit(1);assert.equal(r.art,'wedge');assert.equal(24-s.map.trees[i],plain*TECH.deep);assert.ok(!charged(c));assert.equal(hit(0).art,'');c.rest=0;
+  learn();s.map.trees[i]=plain+TECH.last+1;c.run=0;assert.equal(blowOf(s,i,true).art,'');s.map.trees[i]=plain+TECH.last;assert.equal(blowOf(s,i,false).art,'');
+  learn();assert.equal(c.tech,TECHNIQUES.length);const slow=swingTime(s);
   r=hit(1);assert.equal(r.art,'fell');assert.ok(r.felled);assert.ok(swingTime(s)<slow/1.3);for(let k=0;k<20*TECH.rush+2;k++){t.keep();step(s,.05);}assert.equal(swingTime(s),slow);
+});
+// lays one card of his wish before him and takes it
+const pick=(s,c,card)=>{c.hand={id:c.dealt=(c.dealt||0)+1,from:POWERS[card.k]?.from||'palm',level:c.level,cards:[card]};return runOrder(s,PLAYER,['hone','card0']);};
+test('what he cuts himself is experience, and a new level lays three cards before him',()=>{
+  const t=carrier(),{s,u,c}=t;assert.equal(c.level,1);assert.equal(runOrder(s,PLAYER,['hone','card0']).ok,false,'nothing to choose yet');
+  for(const k of ['arms','tech','two'])assert.equal(runOrder(s,PLAYER,['hone',k]).ok,false,'nothing is for sale: '+k);
+  const i=beside(s,u);let got=0;while(!c.hand){s.map.trees[i]=24;u.led.blow=0;got+=runOrder(s,PLAYER,['hew',u.id,i,0]).wood;assert.ok(got<60);}
+  assert.equal(c.level,2);assert.equal(c.xp,got-needFor(1));assert.equal(c.hand.from,'level');assert.equal(c.hand.cards.length,3);assert.equal(new Set(c.hand.cards.map(q=>q.k)).size,3);
+  for(const q of c.hand.cards){assert.equal(POWERS[q.k].from,'level');const x=cardText(c,q);assert.ok(x.label&&x.hand&&x.kind==='New');}
+  for(const o of ['card0','reroll','skip'])assert.ok(validOrder(['hone',o]));
+  const back=decode(JSON.parse(JSON.stringify(encode(s))));assert.equal(checksum(back),checksum(s));back.craft[0].hand.cards[0].r=(back.craft[0].hand.cards[0].r+1)%5;assert.notEqual(checksum(back),checksum(s));
+  const q=c.hand.cards[1],pace=crewPace(s,PLAYER);assert.ok(runOrder(s,PLAYER,['hone','card1']).ok);assert.equal(c.lv[q.k],RARITY[q.r].units);assert.equal(c.hand,null);assert.ok(crewPace(s,PLAYER)>=pace);
+  assert.ok(needFor(10)>needFor(9)&&needFor(20)<800);
+});
+test('each power does what its card says',()=>{
+  const {s,c}=carrier(),before={swing:swingTime(s),bite:bite(s),carry:carryMost(s),load:crewLoad(s,PLAYER),grow:regrowth(s,PLAYER),pace:crewPace(s,PLAYER)},i=0;
+  for(const k in POWERS)assert.ok(pick(s,c,{k,r:4}).ok);assert.ok(Object.keys(POWERS).every(k=>c.lv[k]===8));
+  assert.ok(Math.abs(before.swing/swingTime(s)-1.4)<1e-9);assert.ok(Math.abs(bite(s)/before.bite-2.2)<1e-9);assert.equal(carryMost(s),before.carry+16);assert.equal(crewLoad(s,PLAYER),4);assert.ok(Math.abs(regrowth(s,PLAYER)-1.48)<1e-9);assert.ok(Math.abs(crewPace(s,PLAYER)-before.pace-1.2)<1e-9);
+  s.map.trees[i]=200;c.rest=0;c.tech=0;const plain=blowOf(s,i,false).deep,clean=blowOf(s,i,true).deep;assert.equal(plain,6);assert.equal(clean,Math.floor(6.6*2.14));
+  let sum=0;for(let n=0;n<10;n++){const o=blowOf(s,i,false);sum+=o.deep;c.rest=o.rest;}assert.equal(sum,66,'what is rounded off is not lost');
+  pick(s,c,{k:'grip',r:4});assert.equal(c.lv.grip,POWERS.grip.most);assert.equal(cardUnits(c,{k:'grip',r:4}),0);
+});
+test('the further powers: learning, rhythm, crowns, sure steps, treasure sense and golden touch',()=>{
+  assert.ok(Object.keys(POWERS).filter(k=>POWERS[k].from==='level').length>=9);
+  const chop=(lv,run,left=200,luck=0)=>{const {s,u,c}=carrier();Object.assign(c.lv,lv);const i=beside(s,u);s.map.trees[i]=left;c.run=run;c.level=30;c.xp=0;c.task=TASKS.length;if(luck)c.luck=s.time+5;const r=runOrder(s,PLAYER,['hew',u.id,i,1]);return {wood:r.wood+(c.crumb||0),xp:c.xp,n:r.wood};};
+  const a=chop({},9),b=chop({wits:5},9);assert.ok(Math.abs(b.xp-b.n*1.4)<1e-9);assert.equal(a.xp,a.n);
+  assert.ok(Math.abs(chop({beat:12},9).wood-a.wood-4*1.2)<1e-9);
+  assert.equal(chop({crown:3},0,1).wood-chop({},0,1).wood,6);
+  assert.equal(chop({touch:4},0,200,1).n-chop({},0,200,1).n,8);
+  const {s,c}=carrier();assert.ok(Math.abs(ladenPace(s)-CRAFT.laden)<1e-9);c.lv.steps=12;assert.ok(Math.abs(ladenPace(s)-1)<1e-9);
+  const wait=n=>{const t=carrier();t.c.lv.sense=n;let k=0;for(;!t.c.gold&&k<2000;k++){t.keep();step(t.s,.05);}return k*.05;};assert.ok(wait(12)<wait(0)*.65);
+});
+test('rarer cards come less often, a charm helps, and treasure palms are more generous',()=>{
+  const {s,c}=carrier(),draw=(from,n=1500)=>{const o=[0,0,0,0,0];for(let k=0;k<n;k++){c.hand=null;c.wait=[from];c.rolls=1;c.wood=0;c.hand={id:1,from,level:1,cards:[]};c.dealt=1;runOrder(s,PLAYER,['hone','reroll']);for(const q of c.hand.cards)o[q.r]++;}const all=o.reduce((a,b)=>a+b);return o.map(x=>x/all*100);};
+  const level=draw('level');level.forEach((p,i)=>assert.ok(Math.abs(p-ODDS.level[i])<3,`${RARITY[i].label} ${p.toFixed(1)}`));
+  c.axes={two:1,dual:1};c.tech=3;const palm=draw('palm');assert.ok(palm[4]>level[4]&&palm[3]>level[3]*1.4);
+  c.lv.charm=12;const lucky_=draw('level');assert.ok(lucky_[3]+lucky_[4]>(level[3]+level[4])*1.4);
+});
+test('he may reroll three times, skip for wood at his feet, and when all is learned there is wood instead of cards',()=>{
+  const {s,u,c}=carrier();c.wait=['level','palm'];run(s,.1);c.hunt=0;run(s,.1);assert.equal(c.hand.from,'level');
+  for(let k=0;k<LEVEL.rolls;k++){const id=c.hand.id;assert.ok(runOrder(s,PLAYER,['hone','reroll']).ok);assert.notEqual(c.hand.id,id);}assert.equal(runOrder(s,PLAYER,['hone','reroll']).ok,false);
+  const n=skipGift(c);assert.ok(runOrder(s,PLAYER,['hone','skip']).ok);assert.equal(c.heaps.reduce((a,h)=>a+h.n,0),n);assert.equal(c.hand.from,'palm','the next one follows at once');
+  c.hand=null;for(const k in POWERS)c.lv[k]=POWERS[k].most;c.axes={two:1,dual:1};c.tech=3;c.wait=['level','palm'];c.hunt=0;run(s,.1);assert.equal(c.hand,null);assert.equal(c.wait.length,0);assert.equal(c.heaps.reduce((a,h)=>a+h.n,0),n*3);assert.ok(u.led);
+  c.lv.arms=19;c.wait=['level'];c.hunt=0;run(s,.1);assert.equal(c.hand.cards.length,1);assert.equal(cardUnits(c,c.hand.cards[0]),1);
+});
+test('a treasure palm grows near him, his men leave it to him, and it gives other cards',()=>{
+  const t=carrier(),{s,u,c}=t;for(let k=0;k<20*(GOLD.first+3);k++){t.keep();step(s,.05);}
+  assert.ok(c.gold);const i=c.gold-1,[x,y]=trunkAt(i%MAP_W,i/MAP_W|0);assert.equal(s.map.terrain[i],TERRAIN.PALM);assert.ok(Math.hypot(x-u.x,y-u.y)<GOLD.far+2);
+  c.help=1;const w=c.gold;for(let k=0;k<20*60;k++){t.keep();s.res.wood=50;step(s,.05);}assert.equal(c.gold,w);assert.ok(![...s.units.values()].some(v=>v.tree===i));
+  [u.x,u.y]=[x+.4,y];Object.assign(u.led,{x:u.x,y:u.y,blow:0,t:0});c.hand=null;c.wait=[];s.map.trees[i]=1;assert.ok(runOrder(s,PLAYER,['hew',u.id,i,1]).felled);assert.equal(c.gold,0);
+  assert.equal(c.hand.from,'palm');assert.ok(c.hand.cards.every(q=>POWERS[q.k]?.from==='palm'||q.k==='tech'||AXES[q.k]));for(let k=0;k<20*(GOLD.least+GOLD.spread+3);k++){t.keep();step(s,.05);}assert.ok(c.gold,'later there is another');
 });
 test('three palms hide heartwood, the iron mine star iron, and the smith makes a tool of one of each',()=>{
   const t=carrier(),{s,u,c}=t;for(let k=0;k<50;k++){t.keep();step(s,.05);}

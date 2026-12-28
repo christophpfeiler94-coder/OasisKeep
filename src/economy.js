@@ -563,8 +563,9 @@ export function haul(state, u, dt, destType, next, b) {
 function pickTree(state, u, b) {
   const { terrain, trees } = state.map, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
   let best = -1, bd = 1e9;
+  const gold = (state.craft?.[OWN]?.gold || 0) - 1; // the treasure palm is the player's
   for (let i = 0; i < terrain.length; i++) {
-    if (terrain[i] !== TERRAIN.PALM || trees[i] <= 0) continue;
+    if (terrain[i] !== TERRAIN.PALM || trees[i] <= 0 || i === gold) continue;
     if (u.bad && u.bad.includes(i)) continue;
     const dx = (i % MAP_W) + 0.5 - cx, dy = ((i / MAP_W) | 0) + 0.5 - cy, d = dx * dx + dy * dy;
     if (d < bd) { bd = d; best = i; }

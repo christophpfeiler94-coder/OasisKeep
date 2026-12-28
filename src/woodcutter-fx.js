@@ -27,7 +27,14 @@ export function woodLights(scene,camera,pale,ground){
   const gm=glow(),clock=uniform(0),g=uv().sub(.5).mul(2),star=smoothstep(.05,0,abs(g.x).mul(abs(g.y)).mul(9).add(g.length().mul(.05))).mul(smoothstep(1,.05,g.length()));
   gm.colorNode=vec3(...LIGHT.find);gm.opacityNode=star.mul(sin(clock.mul(2.3)).mul(.5).add(.5).pow(4)).mul(float(.9)).clamp(0,1);
   const glints=Array.from({length:GLINTS},()=>{const o=new T.Mesh(new T.PlaneGeometry(.34,.34),gm);o.visible=false;o.frustumCulled=false;o.renderOrder=5;scene.add(o);return o;});
-  const all=[ribbon,flash,chips,...glints];
+  // ---------- the treasure palm ----------
+  const gold=new T.Group(),bm=glow(),away=uniform(1),b=uv(),side=smoothstep(1,0,abs(b.x.sub(.5)).mul(2)),wave=sin(b.y.mul(16).sub(clock.mul(1.6)).add(b.x.mul(5))).mul(.5).add(.5);
+  bm.blending=T.NormalBlending;bm.colorNode=vec3(1.25,.74,.10);bm.opacityNode=side.mul(side).mul(smoothstep(1,.12,b.y)).mul(smoothstep(0,.05,b.y)).mul(wave.mul(.25).add(.55)).mul(away);
+  const beam=new T.Mesh(new T.PlaneGeometry(1.5,6).translate(0,3,0),bm);
+  const pm=glow(),d=uv().sub(.5).mul(2).length();pm.colorNode=vec3(1.5,1.02,.34);pm.opacityNode=smoothstep(1,.1,d).mul(.34).add(smoothstep(.06,0,abs(d.sub(clock.mul(.45).fract()))).mul(clock.mul(.45).fract().oneMinus()).mul(.5)).clamp(0,1);
+  const pool=new T.Mesh(new T.PlaneGeometry(1.7,1.7).rotateX(-Math.PI/2).translate(0,.03,0),pm);for(const o of [beam,pool]){o.frustumCulled=false;o.renderOrder=3;gold.add(o);}
+  gold.visible=false;scene.add(gold);
+  const all=[ribbon,flash,chips,gold,...glints];
   return {
     trail,colour(c){tint.value.set(...c);},
     /** where: on the bark. size in tiles, n splinters, art: which light */
@@ -38,7 +45,11 @@ export function woodLights(scene,camera,pale,ground){
     },
     /** at: places of palms worth a look, nearest first */
     glint(at){glints.forEach((o,i)=>{o.visible=i<at.length;if(o.visible)o.position.set(at[i].x,at[i].y,at[i].z).lerp(camera.position,.12);});},
+    /** at: the foot of the treasure palm, or null */
+    beacon(at){gold.visible=!!at;if(at)gold.position.set(at.x,at.y,at.z);},
     frame(dt,time){
+      if(gold.visible)away.value=.12+.88*Math.min(1,Math.max(0,Math.hypot(camera.position.x-gold.position.x,camera.position.z-gold.position.z)-.6)/2);
+      if(gold.visible)beam.rotation.y=Math.atan2(camera.position.x-gold.position.x,camera.position.z-gold.position.z);
       clock.value=time;for(const o of glints)if(o.visible)o.quaternion.copy(camera.quaternion);
       for(const p of path)p.age+=dt;path=path.filter(p=>p.age<.2);ribbon.visible=path.length>1;
       if(ribbon.visible){for(let i=0;i<TRACK;i++){const p=path[Math.min(i,path.length-1)],f=i<path.length?p.k*(1-p.age/.2)*(1-i/TRACK):0;P.set([p.e.x,p.e.y,p.e.z,p.b.x,p.b.y,p.b.z],i*6);A[i*2]=f;A[i*2+1]=0;}track.attributes.position.needsUpdate=track.attributes.fade.needsUpdate=true;}

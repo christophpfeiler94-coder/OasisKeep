@@ -1,22 +1,23 @@
-// What a woodcutter in the player's hands can earn besides the skills of woodcraft.js: other axes, techniques with the axe, and the rare
-// finds from which the smith makes the best tools there are. Rules only; seen in woodcutter-view.js, bought in ui-woodcutter.js, forged
+// What a woodcutter in the player's hands can find besides the powers of woodluck.js: other axes, techniques with the axe, and the rare
+// finds from which the smith makes the best tools there are. Rules only; seen in woodcutter-view.js, drawn as cards from treasure palms (woodluck.js), forged
 // at the Blacksmith (ui-woodtools.js). All of it hangs on state.craft[owner]:
 // axes: { two, dual } what he owns, arm: which he holds (absent: his first axe), tech: how many techniques he knows, rush: until when a
 // felled palm drives him on, hide: the palms with heartwood in them, found: { wood, iron } in all, tools: { star, frame, spade } forged.
 import { hypot } from './dmath.js';
 import { PLAYER, TERRAIN, MAP_W } from './defs.js';
 import { pushMsg, rand, emit } from './core.js';
+import { openGold } from './woodluck.js';
 
 // time: how long a swing takes, depth: how far it goes in, both times his first axe. crew: how much faster all woodcutters fell with one
 export const AXES = {
-  two:  { label: 'Two-handed axe', icon: '🪓', cost: 80, opens: 100, time: 1.7, depth: 2.2, crew: 0.1, hand: 'Slow, but cuts more than twice as deep' },
-  dual: { label: 'Twin axes', icon: '⚔️', cost: 80, opens: 100, time: 0.5, depth: 0.62, crew: 0.1, hand: 'One in each hand, twice as fast' },
+  two:  { label: 'Two-handed axe', icon: '🪓', time: 1.7, depth: 2.2, crew: 0.1, hand: 'Slow, but cuts more than twice as deep' },
+  dual: { label: 'Twin axes', icon: '⚔️', time: 0.5, depth: 0.62, crew: 0.1, hand: 'One in each hand, twice as fast' },
 };
 // One after the other. crew: how much faster all woodcutters fell with each
 export const TECHNIQUES = [
-  { label: 'Wedge cut', icon: '💥', cost: 40, opens: 40, hand: 'Every third clean cut in a row goes twice as deep' },
-  { label: 'Felling cut', icon: '🌴', cost: 90, opens: 150, hand: 'A clean cut brings down a palm that is nearly through' },
-  { label: 'Second wind', icon: '🔥', cost: 180, opens: 300, hand: 'Swing 40% faster for 6 seconds after a palm falls' },
+  { label: 'Wedge cut', icon: '💥', hand: 'Every third clean cut in a row goes twice as deep' },
+  { label: 'Felling cut', icon: '🌴', hand: 'A clean cut brings down a palm that is nearly through' },
+  { label: 'Second wind', icon: '🔥', hand: 'Swing 40% faster for 6 seconds after a palm falls' },
 ];
 export const TECH = { every: 3, deep: 2, last: 6, rush: 6, quick: 1.4, crew: 0.08 };
 export const FINDS = { most: 3, far: 34, iron: 0.15 }; // so many of each in a battle; how far from him they hide; how likely a load of iron holds some
@@ -61,6 +62,7 @@ function find(state, owner, c, what, x, y, text) {
 }
 /** The palm on tile i has come down, by whichever of his men. */
 export function openPalm(state, owner, i) {
+  openGold(state, owner, i);
   const c = state.craft?.[owner], n = c?.hide ? c.hide.indexOf(i) : -1; if (n < 0) return false;
   c.hide.splice(n, 1); find(state, owner, c, 'wood', i % MAP_W, (i / MAP_W) | 0, 'Heartwood! A palm hid a piece of rare wood.'); return true;
 }
@@ -70,8 +72,7 @@ export function siftOre(state, owner, b) {
   find(state, owner, c, 'iron', b.x, b.y, 'Star iron! Your miners struck a rare metal.');
 }
 
-// ---------- to earn and to hold them (order 'hone', woodcraft.js) ----------
-const dear = (c, o) => c.cut < o.opens ? { ok: false, reason: `Cut ${o.opens - c.cut} more wood first.` } : c.wood < o.cost ? { ok: false, reason: `Bring in ${Math.ceil(o.cost - c.wood)} more wood first.` } : null;
+// ---------- to forge and to hold them (order 'hone', woodcraft.js) ----------
 export function smithReady(state) { for (const b of state.buildings.values()) if (b.owner === PLAYER && b.type === 'blacksmith' && b.worker) return true; return false; }
 /** Why this tool cannot be forged now, or ''. */
 export function forgeBar(state, c, k) {
@@ -81,12 +82,8 @@ export function forgeBar(state, c, k) {
   return smithReady(state) ? '' : 'Needs a smith at work in a Blacksmith';
 }
 export function earn(state, c, k) { // null: not one of these
-  if (k === 'tech') {
-    const t = TECHNIQUES[c.tech || 0]; if (!t) return { ok: false, reason: 'You know every technique.' };
-    const no = dear(c, t); if (no) return no; c.wood -= t.cost; c.tech = (c.tech || 0) + 1; return { ok: true, level: c.tech };
-  }
-  if (Object.hasOwn(AXES, k)) { // bought once, then taken up and laid aside at will
-    if (!c.axes?.[k]) { const no = dear(c, AXES[k]); if (no) return no; c.wood -= AXES[k].cost; (c.axes ||= {})[k] = 1; c.arm = k; return { ok: true, level: 1 }; }
+  if (Object.hasOwn(AXES, k)) { // found once, then taken up and laid aside at will
+    if (!c.axes?.[k]) return { ok: false, reason: 'A treasure palm may hold this axe.' };
     if (c.arm === k) delete c.arm; else c.arm = k; return { ok: true };
   }
   if (Object.hasOwn(TOOLS, k)) {
