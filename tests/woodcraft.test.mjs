@@ -7,8 +7,9 @@ import { runOrder } from '../src/orders.js';
 import { validOrder } from '../src/commands.js';
 import { checksum } from '../src/battle.js';
 import { encode, decode } from '../src/save.js';
+import { AXES, TECHNIQUES, TECH, FINDS, spare, charged, siftOre } from '../src/woodtools.js';
 import { workSpeed, ECO } from '../src/economy.js';
-import { CRAFT, SKILLS, TASKS, MASTERY, LUCK, OPENS, lucky, taskOf, streakBonus, craftOf, readyCutter, pace, crewLoad, crewStride, regrowth, swingTime, nextCost } from '../src/woodcraft.js';
+import { CRAFT, SKILLS, TASKS, MASTERY, LUCK, OPENS, lucky, taskOf, streakBonus, craftOf, readyCutter, pace, crewLoad, crewStride, regrowth, swingTime, nextCost, blowOf, bite, crewPace, crewHaul, carryMost } from '../src/woodcraft.js';
 
 const run=(s,t)=>{for(let i=0;i<t*20;i++)step(s,.05);};
 // a town with a hut whose woodcutter has set out
@@ -27,7 +28,7 @@ function beside(s,u){ // puts him next to the nearest palm he can stand at
 
 test('the four orders are checked before anyone carries them out',()=>{
   for(const o of [['lead',4,1],['stride',4,10.5,11.25,-1.5],['hew',4,300,0],['hone','axe']])assert.ok(validOrder(o),o[0]);
-  for(const o of [['lead',4],['lead',4,2],['stride',4,NaN,1,0],['stride',4,1,1],['hew',4,99999,0],['hew',4,3,true],['hone','__proto__'],['hone',3]])assert.ok(!validOrder(o),JSON.stringify(o));
+  for(const o of [['lead',4],['lead',4,3],['stride',4,NaN,1,0],['stride',4,1,1],['hew',4,99999,0],['hew',4,3,true],['hone','__proto__'],['hone',3]])assert.ok(!validOrder(o),JSON.stringify(o));
   const {s,hut}=town(),other=[...s.units.values()].find(u=>u.owner!==PLAYER);
   assert.equal(runOrder(s,PLAYER,['lead',other.id,1]).ok,false,'not a rival\'s man');
   assert.equal(runOrder(s,PLAYER,['hone','axe']).ok,false,'nothing to spend');assert.equal(s.craft,undefined);
@@ -101,5 +102,71 @@ test('when he dies or his hut is lost, nothing is left hanging, and a save keeps
   const back=decode(JSON.parse(JSON.stringify(encode(s))));assert.deepEqual(back.craft,s.craft);assert.deepEqual(back.units.get(u.id).led,u.led);
   assert.equal(checksum(back),checksum(s));const m=checksum(s);craftOf(s).wood++;assert.notEqual(checksum(s),m);
   runOrder(s,PLAYER,['raze',hut.id]);run(s,.5);assert.ok(!s.units.get(u.id)?.led);assert.equal(s.units.get(u.id)?.job||0,0);
+});
+// ---------- carrying, the crew and the camels ----------
+function carrier(){const t=town();runOrder(t.s,PLAYER,['lead',t.u.id,2]);t.c=craftOf(t.s);t.u.load=0;t.u.carrying=null;delete t.u.mine;t.keep=()=>{t.u.led.t=0;};return t;}
+const brought=t=>{const {s,u}=t,b=[...s.buildings.values()].find(b=>b.type==='stockpile'&&b.owner===PLAYER);[u.x,u.y]=[b.x-.3,b.y+.5];Object.assign(u.led,{x:u.x,y:u.y,t:0});step(s,.05);};
+const fellOne=t=>{const {s,u}=t,i=beside(s,u);s.map.trees[i]=1;u.led.blow=0;return runOrder(s,PLAYER,['hew',u.id,i,1]);};
+test('he carries what he felled to the stockpile himself, and only then may spend it',()=>{
+  for(const o of [['lead',4,2],['lift',4,1],['lift',4,0]])assert.ok(validOrder(o));for(const o of [['lift',4],['lift',4,2],['lead',4,3]])assert.ok(!validOrder(o));
+  const t=carrier(),{s,u,c}=t;s.res.wood=50;const i=beside(s,u);s.map.trees[i]=24;let got=0,r;const before=s.res.wood;
+  do{u.led.blow=0;r=runOrder(s,PLAYER,['hew',u.id,i,0]);assert.ok(r.ok,r.reason);got+=r.wood;assert.equal(c.wood,0);assert.equal(c.heaps.length,r.felled?1:0);}while(!r.felled);
+  assert.equal(c.heaps[0].n,got);assert.equal(s.res.wood,before);
+  r=runOrder(s,PLAYER,['lift',u.id,1]);assert.ok(r.ok);assert.equal(u.load,Math.min(got,CRAFT.carry));
+  const j=beside(s,u);u.led.blow=0;assert.equal(runOrder(s,PLAYER,['hew',u.id,j,1]).reason,'laden');
+  const left=c.heaps.reduce((n,h)=>n+h.n,0),n=u.load;assert.equal(left+n,got);brought(t);assert.equal(u.load,0);assert.equal(c.wood,n);assert.equal(s.res.wood,before+n);
+  fellOne(t);runOrder(s,PLAYER,['lift',u.id,1]);const m=u.load;assert.ok(m>0);runOrder(s,PLAYER,['lift',u.id,0]);assert.equal(u.load,0);assert.ok(c.heaps.some(h=>h.n>=m));
+  const back=decode(JSON.parse(JSON.stringify(encode(s))));assert.equal(checksum(back),checksum(s));
+});
+test('when he goes back up, his man brings in what still lies there and returns to his hut',()=>{
+  const t=carrier(),{s,u,c}=t;s.res.wood=50;fellOne(t);const n=c.heaps[0].n;runOrder(s,PLAYER,['lead',u.id,0]);assert.ok(u.aid);
+  for(let k=0;k<20*120&&u.aid;k++)step(s,.05);assert.ok(!u.aid);assert.equal(c.heaps.length,0);assert.equal(c.home,n);assert.ok(!u.mine);
+  run(s,30);assert.equal(c.home,n,'his own work no longer counts');
+});
+test('a crew fells and carries beside him, then camels take over the carrying',()=>{
+  const t=carrier(),{s,u,c}=t;s.res.wood=50;assert.equal(runOrder(s,PLAYER,['hone','help']).ok,false);
+  c.wood=60;assert.equal(runOrder(s,PLAYER,['hone','help']).ok,false,'not open yet');c.cut=60;assert.ok(runOrder(s,PLAYER,['hone','help']).ok);assert.equal(c.wood,0);
+  beside(s,u);const live=k=>{for(let i=0;i<20*k;i++){t.keep();s.res.wood=Math.min(s.res.wood,100);step(s,.05);}},crew=()=>[...s.units.values()].filter(v=>v.aid);
+  live(3);assert.equal(crew().length,2);assert.ok(s.pop.idle>=s.eco.homing.size);live(150);assert.ok(c.home>30,'they brought in '+c.home);
+  c.wood=200;c.cut=300;assert.ok(runOrder(s,PLAYER,['hone','help']).ok);live(3);assert.equal(c.train.length,2);assert.equal(runOrder(s,PLAYER,['hone','help']).ok,false);
+  const was=c.home;live(150);assert.ok(c.home>was+30,'camels brought in '+(c.home-was));assert.ok(crew().every(v=>!v.load),'the crew no longer carries');
+  const back=decode(JSON.parse(JSON.stringify(encode(s))));assert.equal(checksum(back),checksum(s));back.events=[];for(const q of [s,back])for(let i=0;i<200;i++)step(q,.05);assert.equal(checksum(back),checksum(s));
+  runOrder(s,PLAYER,['lead',u.id,0]);run(s,120);assert.equal(crew().length,0);assert.equal(c.heaps.length,0);assert.ok(c.train.every(m=>!m.load));
+});
+test('at a full stockpile nobody waits with his load: it counts, but is not stored',()=>{
+  const t=carrier(),{s,u,c}=t,full=()=>{s.res.wood+=storeCap(s,'stockpile')-storeUsed(s,'stockpile');};c.help=2;c.cut=300;beside(s,u);const live=k=>{for(let i=0;i<20*k;i++){t.keep();full();step(s,.05);}};
+  live(200);assert.ok(c.home>30,'counted '+c.home);assert.ok(c.lost>30);assert.ok(storeUsed(s,'stockpile')<=storeCap(s,'stockpile')+1e-6);
+});
+test('a two-handed axe cuts deeper and slower, twin axes the other way round, and he may change',()=>{
+  const {s,u,c}=carrier(),t0=swingTime(s),b0=bite(s),p0=crewPace(s,PLAYER),buy=k=>runOrder(s,PLAYER,['hone',k]);
+  c.wood=500;assert.equal(buy('two').ok,false,'not open yet');c.cut=100;assert.ok(buy('two').ok);assert.equal(c.wood,500-AXES.two.cost);assert.ok(swingTime(s)>t0*1.6&&bite(s)>b0*2);
+  assert.ok(buy('dual').ok);assert.ok(swingTime(s)<t0*.55&&bite(s)<b0);const w=c.wood;assert.ok(buy('two').ok);assert.equal(c.arm,'two');buy('two');assert.equal(c.arm,undefined);assert.equal(c.wood,w,'changing costs nothing');
+  assert.ok(Math.abs(crewPace(s,PLAYER)-p0-2*AXES.two.crew)<1e-9);assert.ok(bite(s)/t0<=b0/t0+1e-9);assert.ok(u.led);
+});
+test('techniques: the third clean cut goes deeper, a palm nearly through comes down, and then he swings faster',()=>{
+  const t=carrier(),{s,u,c}=t;c.wood=999;c.cut=999;const i=beside(s,u),hit=clean=>{u.led.blow=0;return runOrder(s,PLAYER,['hew',u.id,i,clean]);};
+  s.map.trees[i]=24;c.run=2;assert.equal(blowOf(s,i,true).art,'');const plain=blowOf(s,i,true).deep;assert.ok(runOrder(s,PLAYER,['hone','tech']).ok);assert.ok(charged(c));
+  let r=hit(1);assert.equal(r.art,'wedge');assert.equal(24-s.map.trees[i],plain*TECH.deep);assert.ok(!charged(c));assert.equal(hit(0).art,'');
+  runOrder(s,PLAYER,['hone','tech']);s.map.trees[i]=plain+TECH.last+1;c.run=0;assert.equal(blowOf(s,i,true).art,'');s.map.trees[i]=plain+TECH.last;assert.equal(blowOf(s,i,false).art,'');
+  runOrder(s,PLAYER,['hone','tech']);assert.equal(c.tech,TECHNIQUES.length);assert.equal(runOrder(s,PLAYER,['hone','tech']).ok,false);const slow=swingTime(s);
+  r=hit(1);assert.equal(r.art,'fell');assert.ok(r.felled);assert.ok(swingTime(s)<slow/1.3);for(let k=0;k<20*TECH.rush+2;k++){t.keep();step(s,.05);}assert.equal(swingTime(s),slow);
+});
+test('three palms hide heartwood, the iron mine star iron, and the smith makes a tool of one of each',()=>{
+  const t=carrier(),{s,u,c}=t;for(let k=0;k<50;k++){t.keep();step(s,.05);}
+  assert.equal(c.hide.length,FINDS.most);assert.ok(c.hide.every(i=>s.map.terrain[i]===TERRAIN.PALM));const back=decode(JSON.parse(JSON.stringify(encode(s))));assert.equal(checksum(back),checksum(s));
+  let n=0;while(c.hide.length){assert.ok(n++<9);const i=c.hide[0],[x,y]=trunkAt(i%MAP_W,i/MAP_W|0);[u.x,u.y]=[x+.4,y];Object.assign(u.led,{x:u.x,y:u.y,blow:0,t:0});s.map.trees[i]=1;assert.ok(runOrder(s,PLAYER,['hew',u.id,i,1]).felled);}
+  assert.equal(c.found.wood,FINDS.most);for(let k=0;k<100;k++){t.keep();step(s,.05);}assert.equal(c.hide.length,0,'no more than three');
+  const forge=k=>runOrder(s,PLAYER,['hone',k]);assert.match(forge('frame').reason,/star iron/);
+  c.found.iron=2;assert.match(forge('frame').reason,/smith/);s.buildings.set(9999,{id:9999,type:'blacksmith',owner:PLAYER,worker:1,x:1,y:1,w:2,h:2,hp:9,maxHp:9});
+  const most=carryMost(s),load=crewHaul(s,PLAYER,6),grow=regrowth(s,PLAYER);assert.ok(forge('frame').ok);assert.equal(carryMost(s),most*2);assert.equal(crewHaul(s,PLAYER,6),load*2);assert.equal(spare(c,'wood'),2);assert.equal(forge('frame').ok,false);
+  assert.ok(forge('star').ok);assert.equal(forge('spade').ok,false,'the star iron is used up');c.found.iron=3;assert.ok(forge('spade').ok);assert.equal(regrowth(s,PLAYER),grow*2);
+  s.buildings.delete(9999);const i=beside(s,u);s.map.trees[i]=24;c.run=2;u.led.blow=0;const r=runOrder(s,PLAYER,['hew',u.id,i,1]);assert.equal(r.art,'star');assert.ok(r.felled);
+});
+test('the iron mine gives star iron only to who has been a woodcutter, and three at most',()=>{
+  const {s}=town(),mine={x:5,y:5};siftOre(s,PLAYER,mine);assert.equal(s.craft,undefined);
+  const t=carrier();for(let k=0;k<400;k++)siftOre(t.s,PLAYER,mine);assert.equal(t.c.found.iron,FINDS.most);
+});
+test('recordings from before the carrying play as they did',()=>{
+  const {s,u}=town();runOrder(s,PLAYER,['lead',u.id,1]);const c=craftOf(s),r=fellOne({s,u});assert.equal(c.haul,undefined);assert.equal(c.wood,r.wood);assert.equal(c.heaps,undefined);
 });
 test('a battle in which nobody does this has no trace of it',()=>{const {s}=town();run(s,20);assert.equal(s.craft,undefined);for(const u of s.units.values())assert.equal(u.led,undefined);});

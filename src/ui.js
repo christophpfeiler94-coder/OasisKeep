@@ -30,6 +30,7 @@ import * as eco from './economy.js';
 import { tradePrice, getPopularityBreakdown } from './economy.js';
 import { getWaveInfo, FORMATIONS, STANCES, RALLY_BUILDINGS, engineersOf, siegeBuilds, openPlaces, HOWDAH } from './military.js';
 import { TUNNEL, SPICE, elephantHome, trained, wormsOf } from './beasts.js';
+import { rareTools } from './ui-woodtools.js';
 import { researchInfo, arkInfo, hasArk, roman, studySpeed, RESEARCH_SITES, seatOf, studiesAt, studyOf, forged } from './research.js';
 import { getAIInfo, DIFFICULTIES, lordName } from './enemy-ai.js';
 import { skirmishMaps } from './maps.js';
@@ -653,6 +654,7 @@ export function createUI(app) {
       if (own && (b.type === 'keep' || b.type === 'granary')) refreshers.push(realmSection(p));
       if (own && b.type === 'keep' && !declined('buildings', 'ark')) refreshers.push(arkSection(p));
       if (own && eco.PRODUCTS[b.type]) refreshers.push(productSection(p, b));
+      if (own && b.type === 'blacksmith') refreshers.push(rareTools(app, el, p));
       if (own && studiesAt(S(), b).length) refreshers.push(researchSection(p, b));
       if (own && (b.type === 'market' || b.type === 'bazaar')) { refreshers.push(marketSection(p)); refreshers.push(caravanSection(p)); }
       if (own && (b.type === 'barracks' || b.type === 'mercpost' || b.type === 'siegeworks' || b.type === 'stables' || b.type === 'cathedral' || b.type === 'excavator' || b.type === 'camelyard')) refreshers.push(rallyNote(p)); // recruiting itself happens in the bar at the bottom

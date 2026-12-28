@@ -12,6 +12,7 @@ import { glossySky } from './render-reflections.js';
 import { rainAmount } from './building-detail.js';
 import { fetchAgain } from './fetch-again.js';
 import { RIG } from './woodcutter-rig.js';
+import { woodLights } from './woodcutter-fx.js';
 
 const V=(x,y,z)=>new T.Vector3(x,y,z),SIZE=.6; // a peasant is .6 tiles tall; all of RIG is in his own height
 export const EYE=.535;                         // how high he looks from
@@ -32,9 +33,19 @@ const about=(axis,a)=>new T.Quaternion().setFromAxisAngle(axis,a);
 const REST=basis(V(-.62,-.16,-.75),V(-.46,.74,-.46)),RESTAT=V(.135,-.170,-.330);
 const HIGH=about(ACROSS,-1.75).multiply(STRIKE),HIGHAT=V(.185,-.045,-.255);
 const DRAWN=about(ACROSS,-.42).multiply(STRIKE);
-function axePose(t,target,reach,out){
+// How he holds what he has in hand. top: how high the edge sits, grip: where his right fist is, thick/head: next to the first axe.
+// two: a long haft and a head with an edge on either side. dual: a short axe in each fist; the left one is the mirror of the right.
+const REST2=basis(V(-.42,-.20,-.86),V(-.10,.90,-.42)),RESTAT2=V(.205,-.215,-.375);
+const HOLDS={
+  one:{top:EDGE_Y,grip:GRIP.r,left:GRIP.l,thick:1,head:1,rest:REST,at:RESTAT},
+  two:{top:EDGE_Y*1.2,grip:.205,left:.07,thick:1.12,head:1.34,rest:REST,at:V(.135,-.165,-.35)},
+  dual:{top:EDGE_Y*.74,grip:.075,left:.075,thick:.94,head:.84,rest:REST2,at:RESTAT2},
+};
+const FLIP=new T.Quaternion(0,1,0,0),mirror=o=>{const q=o.q;q.set(q.x,-q.y,-q.z,q.w).multiply(FLIP);o.p.x*=-1;};
+function axePose(t,target,reach,out,h){
+  const REST=h.rest,RESTAT=h.at;
   // where his right fist is when the edge touches the wood
-  const q=out.q,p=out.p,hit=_a.set(reach,EDGE_Y-GRIP.r,0).applyQuaternion(STRIKE).negate().add(target);
+  const q=out.q,p=out.p,hit=_a.set(reach,h.top-h.grip,0).applyQuaternion(STRIKE).negate().add(target);
   if(t<=0||t>=1){q.copy(REST);p.copy(RESTAT);}
   else if(t<BLOW*.72){const k=ease(t/(BLOW*.72));q.copy(REST).slerp(HIGH,k);p.copy(RESTAT).lerp(HIGHAT,k);p.y+=.045*Math.sin(k*Math.PI);p.x+=.03*Math.sin(k*Math.PI);}
   else if(t<BLOW){const k=((t-BLOW*.72)/(BLOW*.28))**1.9;q.copy(HIGH).slerp(STRIKE,k);p.copy(HIGHAT).lerp(hit,k);p.y+=.05*Math.sin(k*Math.PI);p.z-=.03*Math.sin(k*Math.PI);}
@@ -62,12 +73,12 @@ class Arm {
     this.roll=0;this.at=V();this.elbow=V();this.wrist=V();this.turn=new T.Quaternion();this.strain=0;
   }
   // axe: its place and turn. The thumb's side of the fist points up the haft; roll turns the fist about it.
-  reach(q,foot){
+  reach(q,foot,grip){
     const {s,turn,wrist,elbow}=this,up=_a.set(0,1,0).applyQuaternion(q);
     const across=_b.set(Math.cos(this.roll),0,Math.sin(this.roll)).applyQuaternion(q); // to where the fingers point from the wrist
     if(s==='l')up.negate();
     turn.setFromRotationMatrix(_m.makeBasis(up,across,_c.crossVectors(up,across))).multiply(this.unframe);
-    up.set(0,GRIP[s],0).applyQuaternion(q).add(foot);                                  // the middle of the haft in his palm
+    up.set(0,grip,0).applyQuaternion(q).add(foot);                                  // the middle of the haft in his palm
     wrist.copy(this.hold).applyQuaternion(turn).negate().add(up);
     const S=this.at.copy(SHOULDER[s]),line=_d.copy(wrist).sub(S);let d=line.length();const most=(this.upper+this.lower)*.985;
     if(d>most){S.addScaledVector(line,(d-most)/d);d=most;line.copy(wrist).sub(S);}       // he leans into it
@@ -237,31 +248,48 @@ export async function createCutterView({scene,camera,fx,ground}){
   part.arms.material=skin;part.haft.material=wood.mat;part.wrap.material=leather;part.ring.material=brass;
   for(const b of Object.values(bones))rig.add(b);
   for(const [n,m] of Object.entries(part)){m.frustumCulled=false;m.receiveShadow=true;m.castShadow=false;if(n.startsWith('head'))m.material=steel.mat;(n==='arms'?rig:axe).add(m);}
-  rig.add(axe);scene.add(rig);
-  const arms={r:new Arm('r',bones),l:new Arm('l',bones)},pose={q:new T.Quaternion(),p:V()},foot=V(),target=V(.02,-.02,-.56);
+  // the second edge of a two-handed axe, and the axe for his left hand
+  for(let i=0;i<6;i++){const m=part['head'+i].clone();m.quaternion.premultiply(FLIP);m.position.set(-m.position.x,m.position.y,-m.position.z);m.name='back'+i;axe.add(m);}
+  for(const m of axe.children)m.userData.own={p:m.position.toArray(),s:m.scale.toArray()}; // the file's own place and size of each part (its points are packed)
+  const axe2=axe.clone();rig.add(axe,axe2);scene.add(rig);const sides=[axe,axe2].map(g=>Object.fromEntries(g.children.map(m=>[m.name,m])));let hold=HOLDS.one,held='',hand='r',charge=null;
+  const arms={r:new Arm('r',bones),l:new Arm('l',bones)},pose={q:new T.Quaternion(),p:V()},foot=V(),other=V(),target=V(.02,-.02,-.56);
   const cut=notchMaterial(),notch=new T.Mesh(new T.BufferGeometry(),cut.mat),spot=markMaterial(),mark=new T.Mesh(new T.CircleGeometry(1,28),spot.mat);
   for(const m of [notch,mark]){m.visible=false;m.frustumCulled=false;m.renderOrder=3;scene.add(m);}notch.receiveShadow=true;
+  // the wood on his shoulder: at the left edge of what he sees, rocking with his steps
+  const load=new T.Group();let laden=0,weight=0;rig.add(load);load.visible=false;
+  function shoulder(item,n){ // item: render.js bundle(). n: how full, 0 to 1
+    laden=n>0?1:0;if(!item||!laden)return;
+    if(load.userData.item!==item){load.clear();load.userData.item=item;item.geo.computeBoundingBox();const b=item.geo.boundingBox,c=b.getCenter(V()),s=b.getSize(V()),k=.5/Math.max(s.x,s.y,s.z);const m=new T.InstancedMesh(item.geo,item.mat,1);m.setMatrixAt(0,new T.Matrix4().makeScale(k,k,k).multiply(new T.Matrix4().makeTranslation(-c.x,-c.y,-c.z)));m.setColorAt(0,new T.Color(1,1,1));m.frustumCulled=false;m.receiveShadow=true;m.rotation.y=s.x>s.z?Math.PI/2:0;load.add(m);}
+    load.userData.full=.8+.3*n;
+  }
   const pale=freshWood(),falling=[];let jar=0,tier=-1,reach=.06,swing=0,span=1,struck=true,site=null,kick=0,stuck=V();
-  function setTier(k){
-    if(k===tier)return;tier=k;const t=TIERS[k];reach=RIG.axe.reach[k]-.004;
-    for(let i=0;i<6;i++)part['head'+i].visible=i===k;part.wrap.visible=k>0;part.ring.visible=k>2;
+  const lights=woodLights(scene,camera,pale,ground);
+  function setTier(k,arm='one'){
+    if(k===tier&&arm===held)return;const anew=arm!==held;tier=k;held=arm;const h=hold=HOLDS[arm],t=TIERS[k];reach=(RIG.axe.reach[k]-.004)*h.head;
+    for(const p of sides){
+      for(let i=0;i<6;i++){p['head'+i].visible=i===k;p['back'+i].visible=i===k&&arm==='two';}p.wrap.visible=k>0;p.ring.visible=k>2;
+      for(const [n,m] of Object.entries(p)){const top=/^(head|back|ring)/.test(n);const {p:at,s:size}=m.userData.own,w=top?h.head:h.thick,l=top?h.head:n==='haft'?(h.top+.03*h.head)/(EDGE_Y+.03):1;m.scale.set(size[0]*w,size[1]*l,size[2]*w);m.position.set(at[0]*w,at[1]*l+(top?h.top-EDGE_Y*h.head:0),at[2]*w);}
+    }
+    axe2.visible=arm==='dual';if(anew){swing=0;hand='r';settle();lay();}
     steel.u.rust.value=t.rust;steel.u.rough.value=t.rough;steel.u.dam.value=t.dam;steel.u.gold.value=t.gold;steel.u.tip.value=RIG.axe.reach[k];wood.tone.value.set(t.wood);
   }
-  setTier(0);
   function lay(){ // the axe where the swing has it, and the arms to it
-    axePose(swing,target,reach,pose);if(jar)pose.q.multiply(_q.setFromAxisAngle(_a.set(0,0,1),jar));foot.set(0,-GRIP.r,0).applyQuaternion(pose.q).add(pose.p);
-    axe.quaternion.copy(pose.q);axe.position.copy(foot);arms.r.reach(pose.q,foot);arms.l.reach(pose.q,foot);
+    if(hold!==HOLDS.dual){put('r',swing,jar);axe.quaternion.copy(pose.q);axe.position.copy(foot);arms.r.reach(pose.q,foot,hold.grip);arms.l.reach(pose.q,foot,hold.left);return;}
+    for(const s of ['r','l']){const mine=s===hand,g=s==='r'?axe:axe2;put(s,mine?swing:0,mine?jar:0);g.quaternion.copy(pose.q);g.position.copy(foot);arms[s].reach(pose.q,foot,hold.grip);}
+  }
+  function put(s,t,ring=0){ // pose and foot of the axe in this hand
+    const left=hold===HOLDS.dual&&s==='l';other.copy(target);if(left)other.x*=-1;axePose(t,other,reach,pose,hold);if(left)mirror(pose);
+    if(ring)pose.q.multiply(_q.setFromAxisAngle(_a.set(0,0,1),ring));foot.set(0,-hold.grip,0).applyQuaternion(pose.q).add(pose.p);
   }
   // each fist keeps one place on the haft for good: the turn about it that asks the least of his wrists over a whole swing
   function settle(){
     for(const a of Object.values(arms)){
       let best=0,least=1e9;
-      for(let k=0;k<72;k++){a.roll=k/72*Math.PI*2;let most=0,sum=0;for(let i=0;i<=14;i++){swing=i/14;axePose(swing,target,reach,pose);foot.set(0,-GRIP.r,0).applyQuaternion(pose.q).add(pose.p);a.reach(pose.q,foot);most=Math.max(most,a.strain);sum+=a.strain/15;}if(most*.5+sum<least){least=most*.5+sum;best=a.roll;}}
+      for(let k=0;k<72;k++){a.roll=k/72*Math.PI*2;let most=0,sum=0;for(let i=0;i<=14;i++){put(a.s,i/14);a.reach(pose.q,foot,a.s==='l'&&hold!==HOLDS.dual?hold.left:hold.grip);most=Math.max(most,a.strain);sum+=a.strain/15;}if(most*.5+sum<least){least=most*.5+sum;best=a.roll;}}
       a.roll=best;
     }
-    swing=0;
   }
-  settle();lay();
+  setTier(0);
   /** The bark in front of him, for the crosshair: how far along the ray, and where on the trunk. */
   function aim(s,from,dir){
     const cx=s.x+s.girth.x,cz=s.z+s.girth.z,r=s.girth.r,ox=from.x-cx,oz=from.z-cz,a=dir.x*dir.x+dir.z*dir.z,b=ox*dir.x+oz*dir.z,c=ox*ox+oz*oz-r*r,k=b*b-a*c;
@@ -336,11 +364,12 @@ export async function createCutterView({scene,camera,fx,ground}){
   function drop(i){discard(falling[i].fall);falling.splice(i,1);}
   const look={x:0,y:0},was={yaw:0,pitch:0};
   return {
-    rig,part,arms,point:V,setTier,palm,aim,showCut,showMark,prepare,fell,stumps,clearStump,get swing(){return swing;},get busy(){return swing>0;},get falling(){return falling.length;},
+    rig,part,arms,point:V,setTier,palm,aim,shoulder,showCut,showMark,prepare,fell,stumps,clearStump,get swing(){return swing;},get busy(){return swing>0;},get falling(){return falling.length;},
     open(){rig.visible=true;swing=0;},
-    close(){rig.visible=false;unready();showCut(null);mark.visible=false;while(falling.length)drop(0);for(const k of [...stumps.keys()])clearStump(k);},
+    lights,
+    close(){rig.visible=false;lights.clear();unready();showCut(null);mark.visible=false;while(falling.length)drop(0);for(const k of [...stumps.keys()])clearStump(k);},
     /** Begins a blow that takes so many seconds. */
-    strike(seconds){if(swing>0)return false;swing=1e-4;span=seconds;struck=false;return true;},
+    strike(seconds,light=null){if(swing>0)return false;charge=light;if(light)lights.colour(light);if(hold===HOLDS.dual)hand=hand==='r'?'l':'r';swing=1e-4;span=seconds;struck=false;return true;},
     chips(at,dir,n,big){for(let i=0;i<n;i++)fx.work('wood',at.x-Math.cos(dir)*.3,at.y-.04,at.z-Math.sin(dir)*.3,dir);if(big)fx.dust(at.x,at.y,at.z,3,.3,.3);},
     /** where: the point on the bark the crosshair is on, or null. Answers true at the moment the edge meets it. */
     frame(dt,{where,walk=0,stride=0,time=0,onDown}){
@@ -360,7 +389,14 @@ export async function createCutterView({scene,camera,fx,ground}){
       rig.position.set((look.x*.5+s*.006*bob)*SIZE,(look.y*.5-Math.abs(c)*.006*bob+Math.sin(time*1.7)*.0022*free)*SIZE,0).applyQuaternion(camera.quaternion).add(camera.position);
       rig.quaternion.copy(camera.quaternion);rig.scale.setScalar(SIZE);
       jar=kick>0&&swing>=BLOW?Math.sin(kick*26)*kick*.014:0; // it rings in his hands
+      // under a load the axe hangs low in his hands
+      weight+=(laden-weight)*Math.min(1,dt*7);if(weight>.002)rig.translateY(-.13*weight*SIZE);
+      load.visible=weight>.03;if(load.visible){load.scale.setScalar(load.userData.full||1);load.position.set(-.335-.12*(1-weight),.185+.13*weight-.22*(1-weight)+Math.sin(stride*Math.PI*4)*.005*walk,-.34);load.rotation.set(.06+Math.sin(stride*Math.PI*2)*.012*walk,-.10,.05);}
       lay();
+      if(charge&&swing>BLOW*.66&&swing<BLOW+.03){ // the edge leaves its light in the air
+        const g=hand==='l'?axe2:axe;rig.updateMatrixWorld(true);lights.trail(g.localToWorld(_a.set(reach,hold.top,0)),g.localToWorld(_b.set(reach*.55,hold.top-.035,0)),.32);
+      }
+      lights.frame(dt,time);
       spot.u.time.value=time;fallOn(dt,onDown);return met;
     },
     debug:{pose(t){swing=t;struck=true;lay();},settle,target,hold(){return Object.values(arms).map(a=>[a.s,a.roll,a.strain,a.twist]);}},

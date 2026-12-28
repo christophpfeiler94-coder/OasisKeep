@@ -23,7 +23,7 @@ function halter() {
   const m = new THREE.Mesh(new THREE.TubeGeometry(path, 10, .011, 5), new THREE.MeshStandardNodeMaterial({ color: 0x8b7146, roughness: 1 }));
   m.visible = false; m.frustumCulled = false; return m;
 }
-export function camels({ scene, drawKey, uModel, ground, goods, load, size }) {
+export function camels({ scene, drawKey, uModel, ground, goods, load, logs, size }) {
   const wild = wildCamels(), key = {}, records = new Map(), ropes = []; let tied = 0; let frame = 0, clock = 0, shown = 0;
   const volume = new THREE.Frustum(), vp = new THREE.Matrix4(), ball = new THREE.Sphere();
   const visible = (x, y, z, r) => { ball.center.set(x, y, z); ball.radius = r; return volume.intersectsSphere(ball); };
@@ -38,22 +38,33 @@ export function camels({ scene, drawKey, uModel, ground, goods, load, size }) {
   function draw(kind, coat, x, z, dir, scale, h = ground(x, z), slope = pitchOf(x, z, dir)) {
     drawKey(uModel[kind], key, coat, x, h, z, dir, scale, 0, 0, -slope, 0, 0, .003 * sin(clock * 1.1 + x)); shown++;
   }
+  function walk(s, b, dt, now, fraction) { // the camels of one yard, or of one woodcutter
+    const own = s.team && s.team[b.owner] === s.team[0] ? 0 : 1, a = 1 - exp(-dt * 5);
+    for (const c of b.camels) {
+      const id = b.id * 8 + c.n; let r = records.get(id); if (!r) records.set(id, r = { dir: c.dir, stride: 0, gait: 0 });
+      r.seen = frame; const d = follow(r, c.x, c.y, now, fraction, dt); r.stride += d; r.gait += ((d > dt * .12 ? 1 : 0) - r.gait) * min(1, dt * 6);
+      r.dir += atan2(sin(c.dir - r.dir), cos(c.dir - r.dir)) * a;
+      const model = uModel.packcamel; if (!visible(r.x, .5, r.y, 2.4)) continue; if (!model) { wantUnit('packcamel'); continue; }
+      const h = ground(r.x, r.y) + (r.lift = (r.lift || 0) + ((c.floorH || 0) - (r.lift || 0)) * min(1, dt * 6)), slope = c.inside ? 0 : pitchOf(r.x, r.y, r.dir);
+      pose('packcamel', r.stride, size, r.gait, id); draw('packcamel', own, r.x, r.y, r.dir, size, h, slope);
+      if (c.carrying) {
+        const w = r.stride / size / camelStride.packcamel * 2 * PI, lean = r.gait * swing(w), up = .5 + r.gait * heave(w), [wide, high] = FILL[min(3, c.full || 1) - 1];
+        PANNIERS.forEach(([ahead, aside], i) => load(c.carrying, r.x, h, r.y, r.dir, size, -slope, ahead, up, aside - lean * .3, -lean, id + i * 2.6, wide, high));
+      }
+    }
+  }
+  // the wood somebody felled by hand, where it lies (woodcraft.js), and the camels that fetch it (woodcrew.js)
+  function felled(s, dt, now, fraction) {
+    for (const o in s.craft) {
+      const c = s.craft[o]; if (c.train) walk(s, { id: -1 - o, owner: +o, camels: c.train }, dt, now, fraction);
+      for (const h of c.heaps || []) if (visible(h.x, .1, h.y, .6)) logs(h.x, h.y, h.n, h.id * 2.4);
+    }
+  }
   function packs(s, dt, now, fraction) {
+    felled(s, dt, now, fraction);
     for (const b of s.buildings.values()) {
       if (b.type === 'camelyard' && b.camels) {
-        const own = s.team && s.team[b.owner] === s.team[0] ? 0 : 1, a = 1 - exp(-dt * 5);
-        for (const c of b.camels) {
-          const id = b.id * 8 + c.n; let r = records.get(id); if (!r) records.set(id, r = { dir: c.dir, stride: 0, gait: 0 });
-          r.seen = frame; const d = follow(r, c.x, c.y, now, fraction, dt); r.stride += d; r.gait += ((d > dt * .12 ? 1 : 0) - r.gait) * min(1, dt * 6);
-          r.dir += atan2(sin(c.dir - r.dir), cos(c.dir - r.dir)) * a;
-          const model = uModel.packcamel; if (!visible(r.x, .5, r.y, 2.4)) continue; if (!model) { wantUnit('packcamel'); continue; }
-          const h = ground(r.x, r.y) + (r.lift = (r.lift || 0) + ((c.floorH || 0) - (r.lift || 0)) * min(1, dt * 6)), slope = c.inside ? 0 : pitchOf(r.x, r.y, r.dir);
-          pose('packcamel', r.stride, size, r.gait, id); draw('packcamel', own, r.x, r.y, r.dir, size, h, slope);
-          if (c.carrying) {
-            const w = r.stride / size / camelStride.packcamel * 2 * PI, lean = r.gait * swing(w), up = .5 + r.gait * heave(w), [wide, high] = FILL[min(3, c.full || 1) - 1];
-            PANNIERS.forEach(([ahead, aside], i) => load(c.carrying, r.x, h, r.y, r.dir, size, -slope, ahead, up, aside - lean * .3, -lean, id + i * 2.6, wide, high));
-          }
-        }
+        walk(s, b, dt, now, fraction);
         // the trainer has one more in hand: it goes round him on the rope
         if (b.train > 0 && b.camels.length < CAMELS.most && s.units.get(b.worker)?.inside === b.id) {
           const p = workSpot(b, WORK_SPOTS.camelyard), v = .42 * now, t = v / camelRing, x = p.x + cos(t) * camelRing, z = p.y + sin(t) * camelRing;

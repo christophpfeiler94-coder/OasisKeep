@@ -698,12 +698,14 @@ body.woodcutting #toasts{top:14px}
 #cutterFloats span{position:absolute;top:36%;transform:translate(-50%,0);text-align:center;text-shadow:0 1px 3px #000c,0 0 10px #0008;animation:cutterRise 1.15s ease-out forwards}
 #cutterFloats b{display:block;font:700 27px/1 var(--serif);color:#ffe3a3}
 #cutterFloats .good b{font-size:34px;color:#d6ff9c}
+#cutterFloats .far{top:24%;opacity:.9}
+#cutterFloats .far b{font-size:22px;color:#bfe6ff}
 #cutterFloats i{font:600 13px var(--sans);color:#e8ffd0}
 @keyframes cutterRise{0%{opacity:0;transform:translate(-50%,12px) scale(.8)}15%{opacity:1;transform:translate(-50%,0) scale(1.08)}30%{transform:translate(-50%,-8px) scale(1)}70%{opacity:1}100%{opacity:0;transform:translate(-50%,-62px)}}
 #cutterSay{position:absolute;left:50%;top:64%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;max-width:min(520px,80vw);text-align:center;font:600 16px/1.3 var(--sans);text-shadow:0 1px 3px #000d,0 0 12px #000a}
 #cutterWay{font-size:22px;line-height:1;color:var(--gold2)}
 #cutterWay.ahead{color:#d6ff9c}
-#cutterBench{position:absolute;left:14px;bottom:14px;width:318px;padding:11px 12px;pointer-events:auto;max-height:calc(100vh - 28px);overflow-y:auto}
+#cutterBench{position:absolute;left:14px;bottom:14px;width:336px;padding:11px 12px;pointer-events:auto;max-height:calc(100vh - 28px);overflow-y:auto}
 #cutterBench header{display:flex;align-items:center;gap:9px;margin-bottom:8px}
 #cutterBench header .ic{font-size:24px}
 #cutterWood{font:700 34px/1 var(--serif);color:var(--gold2);font-variant-numeric:tabular-nums}
@@ -720,27 +722,37 @@ body.woodcutting #toasts{top:14px}
 #cutterShop,#cutterWays{display:flex;flex-direction:column;gap:5px}
 #cutterWays{margin-bottom:7px}
 #cutterWays[hidden]{display:none}
-#cutterShop .shut{opacity:.5}
-#cutterShop .shut .tx i{display:none}
-#cutterShop .skill,#cutterWays .skill{position:relative;overflow:hidden;display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;text-align:left;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--ink);cursor:pointer}
-#cutterShop .skill>*,#cutterWays .skill>*{position:relative;z-index:1}
-#cutterShop .fill{position:absolute!important;z-index:0!important;inset:0;background:#dcac5c26;transform-origin:0 0;transition:transform .25s}
-#cutterShop .skill.can,#cutterWays .skill.can{border-color:#c9ff8a;box-shadow:0 0 0 1px #c9ff8a80,0 0 14px #c9ff8a30}
-#cutterShop .skill.can .fill{background:#a8d86a33}
-#cutterShop .skill:hover{border-color:var(--gold2)}
-#cutterShop .skill:disabled{cursor:default}
-#cutterShop .ic,#cutterWays .ic{font-size:19px}
-#cutterShop .tx,#cutterWays .tx{flex:1;min-width:0}
-#cutterShop b,#cutterWays b{font:600 15px/1.15 var(--serif)}
-#cutterShop .all,#cutterWays .all{color:var(--enamel)}
-#cutterShop .to{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
-#cutterShop em{font:600 12px var(--sans);white-space:nowrap;color:var(--gold2)}
-#cutterShop .can em{color:#d6ff9c}
-#cutterShop .pips{display:flex;gap:3px}
-#cutterShop .pips i{width:7px;height:7px;border-radius:50%;border:1px solid var(--gold);background:transparent}
-#cutterShop .pips i.on{background:var(--gold2)}
+#cutterShop .shut,#cutterHelp .shut,#cutterAxes .shut{opacity:.5}
+#cutterShop .shut .tx i,#cutterHelp .shut .tx i,#cutterAxes .shut .tx i{display:none}
+#cutterShop .skill,#cutterHelp .skill,#cutterAxes .skill,#cutterWays .skill{position:relative;overflow:hidden;display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;text-align:left;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--ink);cursor:pointer}
+#cutterShop .skill>*,#cutterHelp .skill>*,#cutterAxes .skill>*,#cutterWays .skill>*{position:relative;z-index:1}
+#cutterShop .fill,#cutterHelp .fill,#cutterAxes .fill{position:absolute!important;z-index:0!important;inset:0;background:#dcac5c26;transform-origin:0 0;transition:transform .25s}
+#cutterShop .skill.can,#cutterHelp .skill.can,#cutterAxes .skill.can,#cutterWays .skill.can{border-color:#c9ff8a;box-shadow:0 0 0 1px #c9ff8a80,0 0 14px #c9ff8a30}
+#cutterShop .skill.can .fill,#cutterHelp .skill.can .fill,#cutterAxes .skill.can .fill{background:#a8d86a33}
+#cutterShop .skill:hover,#cutterHelp .skill:hover,#cutterAxes .skill:hover{border-color:var(--gold2)}
+#cutterShop .skill:disabled,#cutterHelp .skill:disabled,#cutterAxes .skill:disabled{cursor:default}
+#cutterShop .ic,#cutterHelp .ic,#cutterAxes .ic,#cutterWays .ic{font-size:19px}
+#cutterShop .tx,#cutterHelp .tx,#cutterAxes .tx,#cutterWays .tx{flex:1;min-width:0}
+#cutterShop b,#cutterHelp b,#cutterAxes b,#cutterWays b{font:600 15px/1.15 var(--serif)}
+#cutterShop .all,#cutterHelp .all,#cutterAxes .all,#cutterWays .all{color:var(--enamel)}
+#cutterShop .to,#cutterHelp .to,#cutterAxes .to{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+#cutterShop em,#cutterHelp em,#cutterAxes em{font:600 12px var(--sans);white-space:nowrap;color:var(--gold2)}
+#cutterShop .can em,#cutterHelp .can em,#cutterAxes .can em{color:#d6ff9c}
+#cutterShop .pips,#cutterHelp .pips,#cutterAxes .pips{display:flex;gap:3px}
+#cutterShop .pips i,#cutterHelp .pips i,#cutterAxes .pips i{width:7px;height:7px;border-radius:50%;border:1px solid var(--gold);background:transparent}
+#cutterShop .pips i.on,#cutterHelp .pips i.on,#cutterAxes .pips i.on{background:var(--gold2)}
 #cutterBench p{margin:8px 0;font-size:12px;color:var(--dim)}
 #cutterBench kbd{font:600 11px var(--sans);padding:1px 5px;border:1px solid var(--line);border-radius:4px;background:#0004;color:var(--ink)}
+#cutterHelp{display:flex;flex-direction:column;gap:5px;margin-bottom:5px}
+#cutterAxes{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:5px}
+#cutterAxes .skill{padding:5px 7px;gap:6px}
+#cutterAxes b{font-size:13px}
+#cutterAxes .skill.held{border-color:var(--gold2);box-shadow:inset 0 0 0 1px var(--gold2)}
+#cutterFinds b{color:var(--gold2)}
+#cutterRun.charged b{color:#ffd277;text-shadow:0 0 12px #ffb347}
+#cutterLoad{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);padding:5px 14px;border:1px solid var(--gold);border-radius:4px;background:#0d1524c9;font:600 15px var(--sans);color:var(--ink);white-space:nowrap}
+#cutterLoad[hidden]{display:none}
+#cutterLoad b{color:var(--gold2)}
 #cutterBack{width:100%}
 #panel .stepIn{width:100%;margin-top:4px}
 @media(max-height:560px),(max-width:700px){#cutterBench{width:216px;left:8px;top:8px;bottom:auto;padding:8px;max-height:calc(100vh - 16px)}#cutterShop .tx i,#cutterBench p,#cutterShop kbd{display:none}#cutterBench header{cursor:pointer;margin:0}#cutterBench header:after{content:"▾";margin-left:auto;color:var(--gold2)}#cutterBench.open header{margin-bottom:8px}#cutterBench.open header:after{content:"▴"}#cutterBench:not(.open) :is(#cutterShop,#cutterWays){display:none!important}#cutterTask{margin-top:7px}#cutterShop .skill{padding:4px 7px}#cutterWood{font-size:26px}#cutterSay{font-size:14px}}

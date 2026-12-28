@@ -55,7 +55,13 @@ Select a woodcutter's hut with a worker and choose **Play as this woodcutter**. 
 - Clean cuts in a row add up: every third one gives one more wood a blow, up to four. A poor blow ends the row.
 - Now and then a clean cut leaves a turquoise lucky mark. A clean cut on it within eight seconds gives four times the wood.
 - Six small goals wait one after the other, most with wood to spend. After the last one you choose what your crew masters: felling 40% faster, or carrying 4 more wood a trip.
-- The wood goes to your stockpile and also counts as wood cut by hand. Spend that on five upgrades with **1** to **5**: a better axe, strong arms, a broad back, swift feet and a keen eye, each with five levels. Three of them open once you have cut enough wood.
+- A felled palm leaves a heap of logs. Click it to take up to 30 wood on your shoulder and carry it to your stockpile; click again to put it down. Only wood that has reached the stockpile can be spent on upgrades.
+- **1** to **5** buy the five upgrades: a better axe, strong arms, a broad back, swift feet and a keen eye, each with five levels. Three of them open once you have cut enough wood.
+- **6** brings help. First two crew members, who fell palms beside you and carry; then two pack camels, which bring in all the wood.
+- **7** teaches three techniques, one after the other. Wedge cut: every third clean cut in a row goes twice as deep. Felling cut: a clean cut brings down a palm that is nearly through. Second wind: you swing 40% faster for six seconds after a palm falls.
+- **8** is a two-handed axe, slow but more than twice as deep. **9** is a pair of axes, twice as fast but less deep. Once you own one, the same key takes it up or lays it aside.
+- Three palms hide heartwood. With a keen eye you see them glint when you are near. While you have played as a woodcutter in this battle, your iron mines also strike star iron now and then, up to three lumps.
+- Your **Blacksmith** makes a rare tool from one heartwood and one star iron: the Star axe, the Carrying frame or the Golden spade.
 - **Esc** frees the mouse so that you can click an upgrade. **Esc** again, or **Backspace** at any time, takes you back to the castle.
 
 All your woodcutters keep every upgrade until the battle ends. On a touchscreen, slide on the left to walk, slide on the right to look and tap or hold on the right to chop.
