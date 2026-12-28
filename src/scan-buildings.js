@@ -1,9 +1,10 @@
 import * as T from 'three';
-import { texture, attribute, uniformArray, int, float, vec2, vec3, mix, smoothstep, dot, positionGeometry } from 'three/tsl';
+import { texture, attribute, int, float, vec2, vec3, mix, smoothstep, dot, positionGeometry } from 'three/tsl';
 import { scanNames, scanned, scannedBy, scannedRound, either, scanTone, scanId, weathered, cavity, scanPreview, scanDetail } from './scan-library.js';
 import { civicNames } from './civic-names.js';
 import { finishes } from './surface-library.js';
 import { loadAgain } from './fetch-again.js';
+import { fixedTable } from './fixed-table.js';
 
 // Buildings that came with one painted sheet each. A guide sheet (tools/scans/guide.py) says which scanned material every spot is made
 // of; the paint stays where it is ornament, and elsewhere lends the scan its joints, edges and carved lines, not its colour.
@@ -38,7 +39,7 @@ export function livery(rgb,faded=float(0)){
   const s=rgb.clamp(0,1).pow(1/2.2),blue=s.b.greaterThan(s.r.add(mix(float(.07),float(.016),faded))).and(s.b.greaterThan(s.g.add(mix(float(.031),float(.012),faded))));
   return blue.select(vec3(s.b.mul(1.15).min(1),s.g.mul(.55),s.r.mul(.6)).pow(2.2),rgb);
 }
-const WALLS=uniformArray(scanNames.map(n=>+/^(ashlar|masonry|limestone|sandstone|sandrock|mudbrick|adobe|adobe_worn|limewash|brick|paving)$/.test(n)),'float');
+const WALLS=fixedTable(scanNames.map(n=>+/^(ashlar|masonry|limestone|sandstone|sandrock|mudbrick|adobe|adobe_worn|limewash|brick|paving)$/.test(n)),'float');
 // { on: 1 where a scan covers the paint, paint, rgb, rough, metal, open, normal } of one building's sheet
 export function guided(map,type,{outside,open,close},team=false){
   const known=made.get(map)||{};if(known[team])return known[team];
@@ -123,7 +124,7 @@ export function arcadeSurface(paint,at,air){
 // scan's repeats to one of the finish, and how far the colour given to the piece holds against the scan's own.
 const FINISH={limestone:['sandstone',.75,.5],sandstone:['sandstone',.55,.4],ashlar:['ashlar',.9,.4],adobe:['adobe',.14,.9],timber:['timber',1.2,.35],oak:['timber',1.2,.35],
   reed:['thatch',.8,.4],linen:['linen',.8,.75],leather:['leather',.75,.6],cotton:['linen',.6,.85],steel:['iron',.1,.45]};
-const props=uniformArray(Object.keys(finishes).map(k=>{const f=FINISH[k];return f?new T.Vector4(scanId[f[0]],f[1],f[2],1):new T.Vector4(0,1,1,0);}),'vec4');
+const props=fixedTable(Object.keys(finishes).map(k=>{const f=FINISH[k];return f?new T.Vector4(scanId[f[0]],f[1],f[2],1):new T.Vector4(0,1,1,0);}),'vec4');
 export function propSurface(slice,q,paint){
   const row=props.element(int(slice)),id=int(row.x.add(.5)),s=scannedBy(id,q.mul(row.y).mul(vec2(1,-1))),light=vec3(.3,.59,.11),tone=scanTone(id);
   const grain=s.rgb.div(tone).clamp(.25,2.2),dull=mix(vec3(dot(paint,light)),paint,.86),rgb=mix(tone.mul(dot(paint,light).div(dot(tone,light)).clamp(.55,1.5)),dull,row.z).mul(grain);
@@ -143,7 +144,7 @@ const CIVIC={clay:['sandrock',1.0,.12],limewash:['limewash',1.1,0],lime_coat:['l
 let swaps;
 export function civicSurface(layer,uv,own,{outside,open,type,team}){
   if(team)own={...own,rgb:livery(own.rgb)};
-  swaps||=uniformArray(civicNames.map(n=>{const f=CIVIC[n];return f?new T.Vector4(scanId[f[0]]+1,f[1],f[2],f[3]||0):new T.Vector4(0,1,1,0);}),'vec4');
+  swaps||=fixedTable(civicNames.map(n=>{const f=CIVIC[n];return f?new T.Vector4(scanId[f[0]]+1,f[1],f[2],f[3]||0):new T.Vector4(0,1,1,0);}),'vec4');
   const row=swaps.element(int(layer)),on=row.x.greaterThan(.5).select(1,0),id=int(row.x.sub(.5).max(0)),s=scannedBy(id,uv.mul(row.y),row.w),tone=scanTone(id),place=SCANNED[type]||{};
   const rgb=mix(s.rgb,own.rgb.mul(mix(vec3(1),s.rgb.div(tone).clamp(.3,2),row.z.mul(.45).oneMinus())),row.z),wood=row.x.sub(1+scanId.timber).abs().lessThan(.5).select(1,0);
   return {on,...weathered({...s,rgb:mix(own.rgb,rgb,on),rough:mix(own.rough,s.rough,on),height:mix(float(.7),s.height,on),metal:mix(own.metal,s.metal,on)},

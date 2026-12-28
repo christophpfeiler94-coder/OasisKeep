@@ -75,7 +75,7 @@ export function pairedGeometry(a, b, capacity) {
   geo.setAttribute('_nextPosition', b.attributes.position);
   geo.setAttribute('_nextNormal', b.attributes.normal);
   const values = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
-  geo.setAttribute('_pose', values.setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('_pose', values);
   if (!a.boundingSphere) a.computeBoundingSphere();
   if (!b.boundingSphere) b.computeBoundingSphere();
   geo.boundingSphere = a.boundingSphere.clone().union(b.boundingSphere);

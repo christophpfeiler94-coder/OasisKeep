@@ -23,12 +23,12 @@ export class GroveBatch {
         // batches of one kind share the plant but not the list of where it stands
         geom=skin.geo[i].clone();mat=i===2?skin.far:skin.near;
         const a=geom.attributes._grove,cap=g.cap;
-        geom.setAttribute('_grove',new a.constructor(new Float32Array(cap*4),4).setUsage(35048));
+        geom.setAttribute('_grove',new a.constructor(new Float32Array(cap*4),4));
       }else{
         g.geom.dispose();
         // it may have grown meanwhile
         const a=geom.attributes._grove;
-        if(a.count<g.cap)geom.setAttribute('_grove',new a.constructor(new Float32Array(g.cap*4),4).setUsage(35048));
+        if(a.count<g.cap)geom.setAttribute('_grove',new a.constructor(new Float32Array(g.cap*4),4));
       }
       g.geom=g.mesh.geometry=geom;g.mat=g.mesh.material=mat;
     });

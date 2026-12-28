@@ -80,6 +80,7 @@ import { NearLight, SunFirst } from './near-light.js';
 import { aside } from './image-decode.js';
 import { again } from './fetch-again.js';
 import { createPacer, holdPicture } from './ultra/pace.js';
+import { SightPipeline, wholeBlocks } from './sight.js';
 import { SunCascades } from './cascades.js';
 import { createShore } from './render-shore.js';
 import { plantings } from './planting.js';
@@ -120,15 +121,15 @@ class Inst {
       if(attr&&attr.count<cap){
         const next=new THREE.InstancedBufferAttribute(new Float32Array(cap*attr.itemSize),attr.itemSize);
         next.array.set(attr.array);
-        this.geom.setAttribute(key,next.setUsage(THREE.DynamicDrawUsage));
+        this.geom.setAttribute(key,next);next.needsUpdate=true;
       }
     }
     const m = new THREE.InstancedMesh(this.geom, this.mat, cap);
     // culled against the camera (and the sun's shadow camera) by a bounding sphere of its instances, refreshed in end()
     m.frustumCulled = this.opts.cull !== false; m.castShadow = !!this.opts.cast; m.receiveShadow = !!this.opts.receive;
     if (this.opts.order) m.renderOrder = this.opts.order;
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    if (this.opts.color) { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); }
+    // Not marked as dynamic: the engine would send those again in every pass, whether they changed or not. end() says when they did.
+    if (this.opts.color) { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); }
     if (old) {
       m.instanceMatrix.array.set(old.instanceMatrix.array); if (this.opts.color) m.instanceColor.array.set(old.instanceColor.array);
       m.visible = old.visible; this.scene.remove(old); old.dispose();
@@ -140,7 +141,7 @@ class Inst {
   // reserve one slot, returns its index (grows when full)
   next() { if (this.n >= this.cap) this._make(this.cap * 2); return this.n++; }
   end() {
-    const m = this.mesh; if (!this.n && !m.count) return; m.count = this.n; m.instanceMatrix.needsUpdate = true; if (this.Cl) m.instanceColor.needsUpdate = true;
+    const m = this.mesh; if (!this.n && !m.count) return; m.count = this.n; fresh(m.instanceMatrix, this.n); if (this.Cl) fresh(m.instanceColor, this.n);
     if (m.frustumCulled) instSphere(m, this.M, this.n);
   }
   // yaw-only transform with uniform-ish scale
@@ -152,6 +153,14 @@ class Inst {
     M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1;
   }
   color(i, r, g, b) { const o = i * 3; this.Cl[o] = r; this.Cl[o + 1] = g; this.Cl[o + 2] = b; }
+}
+
+// Sends the first n rows to the graphics card if one of them differs from what was sent last. Most of what stands in a city stands still.
+function fresh(attr, n) {
+  const a = attr.array, e = n * attr.itemSize, old = attr.sent;
+  if (old && attr.sentTo >= e) { let i = 0; while (i < e && a[i] === old[i]) i++; if (i === e) return; }
+  const was = old || (attr.sent = new Float32Array(a.length)); for (let i = 0; i < e; i++) was[i] = a[i];
+  attr.sentTo = e; attr.clearUpdateRanges(); attr.addUpdateRange(0, e); attr.needsUpdate = true;
 }
 
 // bounding sphere of an instanced mesh from its instances' positions and largest scale (cheaper than three's
@@ -246,8 +255,9 @@ const _dc = new Map();
 function discCol(state, o) { const hex = state.colors && state.colors[o]; if (!hex) return DISC[o] || DISC[1]; let c = _dc.get(hex); if (!c) { const n = parseInt(hex.slice(1), 16); c = [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; _dc.set(hex, c); } return c; }
 export function createRenderer(canvas,forceWebGL=false) {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance', forceWebGL });
+  const sight=new SightPipeline(),shine=new THREE.Vector3();renderer.drawingPipeline=sight;
   renderer.lighting.createNode=(lights=[])=>new SunFirst().setLights(lights);
-  let gpuReady = false; const gpuInit = renderer.init().then(() => { gpuReady = true; aside.on = !!renderer.backend.isWebGPUBackend; });
+  let gpuReady = false; const gpuInit = renderer.init().then(() => { gpuReady = true; wholeBlocks(renderer.backend); aside.on = !!renderer.backend.isWebGPUBackend; });
   const deviceLost=new Promise(resolve=>{
     renderer.onDeviceLost=info=>{gpuReady=false;resolve(info);};
   });
@@ -2614,10 +2624,16 @@ export function createRenderer(canvas,forceWebGL=false) {
     paceFrame(takingPhoto);
     try {
       if (pitchI) pitchPool.lay(pitchTiles, (x, y) => pitchAt(state, x, y), state.time);
+      // Lake, shadows and view are drawn from the same standing scene: place everything once, not again for each of them.
+      scene.updateMatrixWorld();scene.matrixWorldAutoUpdate=false;
+      sight.mirror=terrain.water.eye;sight.mask=terrain.water.sight;
+      sight.follow(cascades&&sun.castShadow?cascades:null,camera,shine.subVectors(sun.target.position,sun.position));
       terrain.water.paint(renderer,camera,terrain,clock,
-        reflectionSize(quality,cam.dist,lowQ || !terrain.ground.visible,detailMode==='max'),state.navVersion);
+        reflectionSize(quality,cam.dist,lowQ || !terrain.ground.visible,detailMode==='max'),state.navVersion,
+        ultra&&!takingPhoto&&!bench&&(frameNo&1)===0); // Ultra draws the near shadow map in these frames
       drawScene();paceShot();
     } finally {
+      scene.matrixWorldAutoUpdate=true;
       if(hidden)for(const o of hidden)o.visible=true;
       gpuEnd();
     }
@@ -2648,7 +2664,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   function applyPendingRatio() { if (dyn.pending == null) return; const r = dyn.pending; dyn.pending = null; renderer.setPixelRatio(pixelRatio = r); resize(); }
   function dynRes(perfDt) {
     dyn.time += perfDt;dyn.last = perfDt * 1000;
-    if (resMode === 'smooth' && !bench && !document.hidden) { const r = steady.frame(perfDt, pixelRatio, range()); if (r !== null) setRatio(r); return; }
+    if (resMode === 'smooth' && !bench && !document.hidden) { const r = steady.frame(perfDt, pixelRatio, range(), pacer?.on && pacer.waiting > 2); if (r !== null) setRatio(r); return; }
     if (resMode !== 'auto' || bench || perfDt > 0.25 || document.hidden) return;
     dyn.t += perfDt; dyn.n++; dyn.sum += perfDt;
     if (dyn.t < 1) return;
@@ -2754,7 +2770,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   resize(); applyCamera();
 
   return {
-    _dbg: { scene, renderer, post, get sun(){return sun;}, get cascades(){return cascades;}, get pacer(){return pacer;}, terrain, vfx, plumes, poses, fallen, siegeView, civic, life, herds, atmosphere, regalia,banners,camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
+    _dbg: { scene, renderer, post, sight, get sun(){return sun;}, get cascades(){return cascades;}, get pacer(){return pacer;}, terrain, vfx, plumes, poses, fallen, siegeView, civic, life, herds, atmosphere, regalia,banners,camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
     deviceLost, ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
     setOverlay:createOverlay(scene),
     setSound(value){audio=value;},

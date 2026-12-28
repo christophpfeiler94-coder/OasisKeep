@@ -22,7 +22,7 @@ export function createSteady(){
   return {
     reset,
     timed(ms){gpu.push(ms);},                                  // a measured time on the graphics card, where the browser tells it
-    frame(dt,ratio,{lo,hi}){
+    frame(dt,ratio,{lo,hi},busy=false){                       // busy: new surfaces are still being made ready, which holds frames up by itself
       time+=dt;
       if(ratio>hi+1e-3)return hi;                              // moved to another screen
       if(dt>.25||time<3)return null;                           // shaders and models of the first seconds
@@ -34,6 +34,7 @@ export function createSteady(){
         const p=probe;probe=null;
         // A screen may show 20 ms and 32 ms alike, as every second refresh. So before giving up, look what the fewest pixels do.
         if(p.down&&f>p.f*.96&&ratio>lo+1e-3){probe=p;return lo;}
+        if(p.down&&late&&busy&&(p.waits=(p.waits||0)+1)<30){probe=p;return null;}                     // no verdict on the pixels before that is over
         if(p.down&&f>p.f*.96){hold=time+holdFor;holdFor=Math.min(240,holdFor*2);return p.ratio;}       // fewer pixels did not help
         if(!p.down&&late){ceil=p.ratio;ceilUntil=time+ceilFor;ceilFor=Math.min(300,ceilFor*2);settled=true;return p.ratio;}
         if(p.down)holdFor=20;
