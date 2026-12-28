@@ -2351,10 +2351,11 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const k in stored) stored[k].begin();
     for (const [b, rec, share, yard, plain] of all) {
       const bed = b.cells > 1 ? yardBeds(yardKey(b), YARDS[b.type]) : YARDS[b.type], { floor, pads } = bed, turn = (b.rot || 0) * Math.PI / 2, c = Math.cos(turn), s = Math.sin(turn), { x, y, z } = rec.mesh.position;
-      for (const [good, bay, layer] of layOut(b.type, share, bed)) {
+      const laid = layOut(b.type, share, bed);
+      for (const [n, [good, bay, layer]] of laid.entries()) {
         const own = getStored(good), item = own || getCarry(good); if (!item) continue;
         // under twenty pixels the last one does; the middle one of a tray of dates still has thousands of triangles (Ultra)
-        const level = plain && item.lo ? item.tiny ? 3 : 2 : yard;
+        const level = plain && item.lo ? item.tiny ? 3 : 2 : !yard && own?.mid && good === 'dates' && laid[n + 1]?.[1] === bay ? 1 : yard; // of a basket under another one hardly a date is seen
         const k = own ? 1 : 1.4, I = stored[good + level + (own ? '' : '~')] ||= new Inst(scene, [item.geo, item.mid, item.lo, item.tiny][level] || item.geo, item.mat, 32, { cast: true, receive: true });
         const [px, pz] = pads[bay], odd = Math.sin(bay * 7.3 + layer * 2.9 + b.id);
         I.put(I.next(), x + px * c + pz * s, y + floor + layer * RISE[good] * k, z - px * s + pz * c, turn + (layer % 2) * Math.PI / 2 + odd * .035, k, k, k);
