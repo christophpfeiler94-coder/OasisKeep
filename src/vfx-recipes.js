@@ -268,14 +268,28 @@ export function createRecipes(P){
     // tick: also leave something behind in the air, a few times a second.
     fireArrow(x,y,z,tx,ty,tz,tick){
       const f=.85+R()*.3,tongue=FRAME.flame+(R()*4|0);
-      P.trail(x-tx*.06,y-ty*.06,z-tz*.06,tx*.45,ty*.45,tz*.45,.44,FIRELIGHT,.6*f,FRAME.glow);          // the light round the tow
-      P.trail(x-tx*.22,y-ty*.22+.03,z-tz*.22,-tx*.56*f,-ty*.56*f+.07,-tz*.56*f,.19,TOW,.9,tongue);       // the flame, laid back by the wind of its flight
+      P.trail(x-tx*.12,y-ty*.12,z-tz*.12,tx*.22,ty*.22,tz*.22,.34,FIRELIGHT,.42*f,FRAME.glow);          // the light round the tow
+      P.trail(x-tx*.36,y-ty*.36+.03,z-tz*.36,-tx*.44*f,-ty*.44*f+.06,-tz*.44*f,.13,TOW,.9,tongue);       // the flame, laid back by the wind of its flight
       P.trail(x-tx*.12,y-ty*.12,z-tz*.12,tx*.17,ty*.17,tz*.17,.12,WHITE_HOT,.8,FRAME.glow);
       P.trail(x-tx*.85,y-ty*.85,z-tz*.85,tx*1.1,ty*1.1,tz*1.1,.08,FLAME,.34);
       if(!tick||!near(x,z))return;
       if(R()<.7)put(K.ember,x-tx*.3,y-ty*.3,z-tz*.3,tx*1.2+sway(.5),.2,tz*1.2+sway(.5),pick(.3,.8),.034,.01,1,FLAME);
       if(R()<.4)put(K.soot,x-tx*.7,y,z-tz*.7,sway(.1),.2,sway(.1),pick(.7,1.2),.07,.28,.26,SOOT);
     },
+    // Burning tow on an arrow that is still on the string (nock-fire.js): a tongue that stands up and licks about, a hot heart, and the
+    // light round it. Drawn for this frame only, by the clock and not by chance, so that it flickers the same at any speed.
+    nockFire(x,y,z,big,t,seed,dark,calm){
+      const a=calm?0:t,flick=.84+.18*sin(a*17+seed*3)+.1*sin(a*29+seed*7),[wx,wz]=P.wind,m=big*(1+(eye.mag-1)*.6);
+      const tongue=k=>FRAME.flame+(((a*11+seed*2.7+k)|0)&3),lick=.035*sin(a*5.3+seed*5)*m,w=.062*m,h=.085*m*flick;
+      const dx=wx*.05*m+lick*sin(seed*9),dz=wz*.05*m+lick*cos(seed*9),up=(w+h)*.5-.022*m;                    // its foot sits in the tow
+      P.trail(x,y+.01*m,z,.004,.004,.004,(.2+.24*dark)*m*(.92+.08*flick),FIRELIGHT,(.09+.08*dark)*flick,FRAME.glow);
+      P.trail(x+dx*.5,y+up,z+dz*.5,dx,h,dz,w,TOW,.9,tongue(0));
+      P.trail(x-dx*.2,y+up*.62,z-dz*.2,-dx*.6,h*.42,-dz*.6,w*.72,TOW,.7,tongue(1.6));
+      P.trail(x,y+.008*m,z,.004,.012*m,.004,.05*m,WHITE_HOT,.5*flick,FRAME.glow);
+      if(dark>.3)fx.glow(x,z,1.3*m,.07*dark*flick);
+    },
+    // now and then a spark climbs from it
+    nockSpark(x,y,z){if(near(x,z))put(K.ember,x,y+.06,z,sway(.12),.35,sway(.12),pick(.35,.7),.02,.006,1,FLAME);},
     fireArrowLand(x,y,z,dx=0,dz=0){
       if(!near(x,z))return;
       put(K.flash,x,y+.05,z,0,0,0,.16,.2,.62,.55,FLAME);

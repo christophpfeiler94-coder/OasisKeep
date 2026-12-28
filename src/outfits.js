@@ -7,12 +7,14 @@ import { toolMesh,asGear,gearTag,WATERED,EMBER } from './forge.js';
 import { finishes,finishId } from './surface-library.js';
 import { loadWorkshop } from './workshop.js';
 import { bowstring } from './unit-weapons.js';
+import { armourPlan } from './lamellar.js';
 
 const {min,max,abs,hypot}=Math;
 export const BOWMEN=new Set(['archer','horsearcher']),SPEARMEN=new Set(['spearman','halberdier','immortal']),SWORDSMEN=new Set(['swordsman','camelknight']);
-const LINES={archer:['astronomy','arrows','firearrows'],horsearcher:['astronomy','arrows'],crossbowman:['astronomy','arrows'],
-  spearman:['spearheads','shafts','buttspikes','blades'],halberdier:['spearheads','shafts','buttspikes','blades'],immortal:['spearheads','shafts','buttspikes','blades'],
-  swordsman:['blades'],camelknight:['blades']};
+// Armour comes last, so that the others keep their place in the key.
+const LINES={archer:['astronomy','arrows','firearrows','armour'],horsearcher:['astronomy','arrows','armour'],crossbowman:['astronomy','arrows','armour'],
+  spearman:['spearheads','shafts','buttspikes','blades','armour'],halberdier:['spearheads','shafts','buttspikes','blades','armour'],immortal:['spearheads','shafts','buttspikes','blades','armour'],
+  swordsman:['blades','armour'],camelknight:['blades','armour']};
 export const dressed=kind=>LINES[kind]||null;
 // '' for a soldier as he is recruited, else the levels of the lines that show on him, one digit each.
 export function lookKey(kind,level){
@@ -27,6 +29,7 @@ let set=null,job=null;
 export const loadArsenal=()=>job||=loadWorkshop('arsenal').then(s=>{set=Object.fromEntries(Object.entries(s).map(([k,g])=>[k,asGear(g)]));}).catch(e=>{job=null;throw e;});
 export function installArsenal(s){set=Object.fromEntries(Object.entries(s).map(([k,g])=>[k,asGear(g)]));}
 const piece=name=>set[name].clone();
+export const arsenalPiece=name=>set?.[name]||null; // missiles.js: the bolts in flight
 const STEEL=finishId(finishes.steel);
 const finishOf=a=>a>=gearTag?Math.floor(a-gearTag)%32:-1;
 // The smith's steel by level: as forged, polished, blued with a faint grain, dark watered steel.
@@ -259,7 +262,16 @@ function guardPlan(L){
     dress(p,spot,out,from){lay(out,from,spear,placeOf(p,GUARD.spear,guardSpear));}};
 }
 
-const plan=(kind,L,um)=>kind==='crossbowman'?crossbowPlan(L):kind==='immortal'?guardPlan(L):BOWMEN.has(kind)?bowPlan(kind,L):SWORDSMEN.has(kind)?bladePlan(kind,L):polePlan(kind,L,um);
+const weapon=(kind,L,um)=>kind==='crossbowman'?crossbowPlan(L):kind==='immortal'?guardPlan(L):BOWMEN.has(kind)?bowPlan(kind,L):SWORDSMEN.has(kind)?bladePlan(kind,L):polePlan(kind,L,um);
+const bare={add:[],find:()=>({cut:[]}),dress(){}};
+// What is in his hands, and after it what he wears (lamellar.js).
+function plan(kind,L,um){
+  const arms=LINES[kind].some(k=>k!=='armour'&&L[k])?weapon(kind,L,um):bare,coat=L.armour?armourPlan(kind,L.armour,um):null;
+  if(!coat)return arms;
+  return {get add(){return [...arms.add,...coat.add];},find:(uv,p)=>arms.find(uv,p),dress(p,spot,out,from){
+    arms.dress(p,spot,out,from);coat.dress(p,null,out,arms.add.reduce((n,g)=>n+g.attributes.position.count,from));
+  }};
+}
 let breath=0;
 const breathe=async()=>{if(performance.now()-breath>7){await new Promise(r=>setTimeout(r,0));breath=performance.now();}};
 

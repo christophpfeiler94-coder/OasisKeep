@@ -1,0 +1,47 @@
+diff a/src/render.js b/src/render.js	(rejected hunks)
+@@ -2240,13 +2237,12 @@
+     while (s < Math.min(l - .3, 5) && at(tx - dx * s, tz - dz * s) === id) s += .06;
+     facing.x = tx - dx * s; facing.z = tz - dz * s; facing.b = b; return facing;
+   }
+-  const arrowMat = missileMaterial(), arrowNear = new Inst(scene, arrowShape(), arrowMat, 64, { cast: true }), arrowFar = new Inst(scene, arrowShape(true), arrowMat, NA + NS, {});
+-  let arrows = arrowFar; // the plain shape from high up
++  const missiles = createMissiles((geo, mat, far) => new Inst(scene, geo, mat, 64, far ? {} : { cast: true }), arsenalPiece); // near: whole; from high up: a few plates
+   let stones = new Inst(scene, new THREE.IcosahedronGeometry(0.13, 0), new THREE.MeshLambertMaterial({ color: 0x8d867b, flatShading: true }), 32, { cast: true });
+   let pots = null; // naphtha pots (research): the Tripo jar, tumbling and on fire
+   let trailT = 0;
+   function stepArrows(state, dt, fraction) {
+-    arrowNear.begin(); arrowFar.begin(); arrows = cam.dist < 13 && !lowQ ? arrowNear : arrowFar; stones.begin(); if (pots) pots.begin(); trailT += dt; const trail = trailT > 0.05; if (trail) trailT = 0;
++    missiles.begin(cam.dist < 13 && !lowQ); stones.begin(); if (pots) pots.begin(); trailT += dt; const trail = trailT > 0.05; if (trail) trailT = 0;
+     for (let i = 0; i < aN;) {
+       if (aDue[i]) {
+         const target = state.units.get(aTarget[i]);
+@@ -2291,7 +2287,7 @@
+             aTo[i * 3 + k] = aTo[l * 3 + k];
+             aBase[i * 3 + k] = aBase[l * 3 + k];
+           }
+-          aT[i] = aT[l]; aDur[i] = aDur[l]; aHeft[i] = aHeft[l]; aBurn[i] = aBurn[l];
++          aT[i] = aT[l]; aDur[i] = aDur[l]; aHeft[i] = aHeft[l]; aBurn[i] = aBurn[l]; aLook[i] = aLook[l];
+           aLoosed[i] = aLoosed[l]; aPassed[i] = aPassed[l]; aWhole[i] = aWhole[l];
+           aKind[i] = aKind[l]; aWall[i] = aWall[l]; aTarget[i] = aTarget[l]; aDue[i] = aDue[l]; aScale[i] = aScale[l];
+         }
+@@ -2329,17 +2325,17 @@
+         else if(trail)FX.boulderTrail(x,y,z,aHeft[i]);
+         i++;continue;
+       }
+-      putArrow(x, y, z, tx, ty, tz);
++      missiles.put(aLook[i], x, y, z, tx, ty, tz);
+       if (aBurn[i]) FX.fireArrow(x, y, z, tx, ty, tz, trail); else FX.streak(x - tx * 0.62, y - ty * 0.62, z - tz * 0.62, tx, ty, tz);
+       i++;
+     }
+     for (const a of stuck) {
+       const age = clock - a.at; if (age >= STAY || a.wall && !state.buildings.has(a.wall)) continue;
+       const gone = Math.max(0, age - STAY + 1.5) * .3; // at last the sand has them
+-      putArrow(a.x + a.tx * gone, a.y + a.ty * gone, a.z + a.tz * gone, a.tx, a.ty, a.tz);
++      missiles.put(a.look, a.x + a.tx * gone, a.y + a.ty * gone, a.z + a.tz * gone, a.tx, a.ty, a.tz);
+       if (trail && a.burn && age < BURNS) FX.arrowBurns(a.x - a.tx * .16, a.y - a.ty * .16, a.z - a.tz * .16, 1 - age / BURNS);
+     }
+-    arrowNear.end(); arrowFar.end(); stones.end(); if (pots) pots.end();
++    missiles.end(); stones.end(); if (pots) pots.end();
+   }
+   // order markers (shrinking rings)
+   const NM = 24, mk = new Float32Array(NM * 5); let mN = 0; // x,y,t,r,g/b packed: x,y,t,kind

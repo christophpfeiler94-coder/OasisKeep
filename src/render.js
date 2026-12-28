@@ -9,7 +9,8 @@ import { treeSite, courtTrees, COURT_TREES } from './grove.js';
 import { hearth } from './hearth.js';
 import { trackField, windWay, daylight, lanternPower } from './light-field.js';
 import { stoke, hearthOf, forging } from './hearth-place.js';
-import { arrowShape, missileMaterial } from './missiles.js';
+import { createMissiles, missileLook } from './missiles.js';
+import { createNockFire } from './nock-fire.js';
 import { showEvent, boulderWeight, bucketLandings, wallOf } from './effects.js';
 import { surface } from './acoustics.js';
 import { construction } from './street-life.js';
@@ -76,7 +77,7 @@ import { yardKey, yardBeds } from './yard-model.js';
 import { createPitch } from './pitch-pool.js';
 import { reloadOf } from './warfare.js';
 import { loadModels, loadCompressed, repaint, finishBuildings, getModel, getYard, getCrown, crownFile, getUnitModel, wantUnit, LIVING, getProp, getCarry, wantMarble, getStored, wantLoads, structure, WIND, wantModel, buildUnitLods, lightBodies, buildPropLods } from './render-assets.js';
-import { dress as equip, dressed, lookKey } from './outfits.js';
+import { arsenalPiece, dress as equip, dressed, lookKey } from './outfits.js';
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
 import { NearLight, SunFirst } from './near-light.js';
@@ -2026,6 +2027,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         r.regiment=u.regiment;
         if (u.pail && u.st === 'douse' && u.step !== 'fill') pail.put(um.palms, key, px, py, pz, poseDir, US, um.height, u.pail === 2, an === 'throw' ? heaveAt(u.t + fraction) : -1);
         if (def.siege) drawCrew(u, r, px, py, pz, own, an,near && graded);
+        if (u.kind === 'archer') nockFire.held(um, key, unitModel, px, py, pz, poseDir, US, motion.lean + pitch, roll, motion.twist + life1.twist, life1.sway + motion.sway / US, u.id);
         r.f = f; r.poseDir=poseDir;
         if (um.rider) { // the rider sits on the saddle and shoots / swings from it
           const rd = um.rider, sx = um.mount.seatX * US;
@@ -2054,6 +2056,7 @@ export function createRenderer(canvas,forceWebGL=false) {
             // tilt each archer with the floor: the elephant's pitch and roll, turned into the archer's own facing
             const turn = aim - poseDir, c = Math.cos(turn), sn = Math.sin(turn);
             drawKey(am,riderKey,own,seat.x,seat.y,seat.z,aim,k,0,0,lean*c-roll*sn,lean*sn+roll*c);
+            nockFire.held(am, riderKey, unitModel, seat.x, seat.y, seat.z, aim, k, lean*c-roll*sn, lean*sn+roll*c, 0, 0, u.id*5+j);
           }
         }
       } else {
@@ -2198,7 +2201,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   }
 
   // ---------- effects (sprite particles, see render-vfx.js) ----------
-  const vfx = createVFX(scene, camera), FX = vfx.fx;
+  const vfx = createVFX(scene, camera), FX = vfx.fx, nockFire = createNockFire();
   const wheels = wheelEffects(cam,US,tracks,FX);
   vfx.setGround((x, z) => duneH(x, z));
   vfx.particles.setSplash(terrain.water.splash);
@@ -2221,19 +2224,13 @@ export function createRenderer(canvas,forceWebGL=false) {
   const aPassed = new Uint8Array(NA); // one audible pass per projectile, even at slow game speeds
   let aN = 0;
   const aWall = new Uint8Array(NA), aWhole = new Uint32Array(NA), aLoosed = new Uint8Array(NA); // what it strikes: 0 the ground or a man, 1 masonry, 2 timber; whose wall; the engine has let go
-  const aBurn = new Uint8Array(NA), aHeft = new Float32Array(NA), aBase = new Float32Array(NA * 3);                        // weight of a stone; where its engine stands
+  const aBurn = new Uint8Array(NA), aLook = new Uint8Array(NA), aHeft = new Float32Array(NA), aBase = new Float32Array(NA * 3);                        // weight of a stone; where its engine stands
   // Arrows left standing in the sand and the walls for a few seconds after a volley.
-  const NS = 96, stuck = Array.from({ length: NS }, () => ({ at: -99, x: 0, y: 0, z: 0, tx: 1, ty: 0, tz: 0, wall: 0, burn: 0 })); let stuckNext = 0;
+  const NS = 96, stuck = Array.from({ length: NS }, () => ({ at: -99, x: 0, y: 0, z: 0, tx: 1, ty: 0, tz: 0, wall: 0, burn: 0, look: 0 })); let stuckNext = 0;
   const STAY = 11, BURNS = 4.5; // seconds a stray arrow stays, and how long the tow of a burning one lasts
-  function stickArrow(x, y, z, tx, ty, tz, wall, burn = 0) {
-    const a = stuck[stuckNext++ % (lowQ ? NS >> 2 : NS)]; const w = () => (Math.random() - .5) * .22, deep = .03 + Math.random() * .06; tx += w(); ty += w(); tz += w(); const l = Math.hypot(tx, ty, tz) || 1; tx /= l; ty /= l; tz /= l; // no two stand alike
-    a.at = clock; a.x = x + tx * deep; a.y = y + ty * deep; a.z = z + tz * deep; a.tx = tx; a.ty = ty; a.tz = tz; a.wall = wall; a.burn = burn;
-  }
-  function putArrow(x, y, z, tx, ty, tz) {
-    let sx = -tz, sz = tx; const sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl; // side = tangent x up (normalised), up' = side x tangent
-    const ux = -sz * ty, uy = sz * tx - sx * tz, uz = sx * ty, j = arrows.next(), M = arrows.M, o = j * 16;
-    M[o] = tx; M[o + 1] = ty; M[o + 2] = tz; M[o + 3] = 0; M[o + 4] = ux; M[o + 5] = uy; M[o + 6] = uz; M[o + 7] = 0;
-    M[o + 8] = sx; M[o + 9] = 0; M[o + 10] = sz; M[o + 11] = 0; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1;
+  function stickArrow(x, y, z, tx, ty, tz, wall, burn = 0, look = 0) {
+    const a = stuck[stuckNext++ % (lowQ ? NS >> 2 : NS)]; const w = () => (Math.random() - .5) * .22, deep = (.03 + Math.random() * .06) * (look & 4 ? .4 : 1); tx += w(); ty += w(); tz += w(); const l = Math.hypot(tx, ty, tz) || 1; tx /= l; ty /= l; tz /= l; // no two stand alike
+    a.at = clock; a.x = x + tx * deep; a.y = y + ty * deep; a.z = z + tz * deep; a.tx = tx; a.ty = ty; a.tz = tz; a.wall = wall; a.burn = burn; a.look = look;
   }
   // Shots at a building are aimed at its middle: where do they meet the wall? {x, z, b} or null for open ground.
   const facing = { x: 0, z: 0, b: null };
@@ -2244,8 +2241,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     while (s < Math.min(l - .3, 5) && at(tx - dx * s, tz - dz * s) === id) s += .06;
     facing.x = tx - dx * s; facing.z = tz - dz * s; facing.b = b; return facing;
   }
-  const arrowMat = missileMaterial(), arrowNear = new Inst(scene, arrowShape(), arrowMat, 64, { cast: true }), arrowFar = new Inst(scene, arrowShape(true), arrowMat, NA + NS, {});
-  let arrows = arrowFar; // the plain shape from high up
+  const missiles = createMissiles((geo, mat, far) => new Inst(scene, geo, mat, 64, far ? {} : { cast: true }), arsenalPiece); // near: whole; from high up: a few plates
   let stones = new Inst(scene, new THREE.IcosahedronGeometry(0.13, 0), new THREE.MeshLambertMaterial({ color: 0x8d867b, flatShading: true }), 32, { cast: true });
   const hewn=[],aHewn=new Uint8Array(NA); // cut round, by level of 'boulders'
   function roundStones(level){
@@ -2257,7 +2253,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   let pots = null; // naphtha pots (research): the Tripo jar, tumbling and on fire
   let trailT = 0;
   function stepArrows(state, dt, fraction) {
-    arrowNear.begin(); arrowFar.begin(); arrows = cam.dist < 13 && !lowQ ? arrowNear : arrowFar; stones.begin(); for (const S of hewn) S?.begin(); if (pots) pots.begin(); trailT += dt; const trail = trailT > 0.05; if (trail) trailT = 0;
+    missiles.begin(cam.dist < 13 && !lowQ); stones.begin(); for (const S of hewn) S?.begin(); if (pots) pots.begin(); trailT += dt; const trail = trailT > 0.05; if (trail) trailT = 0;
     for (let i = 0; i < aN;) {
       if (aDue[i]) {
         const target = state.units.get(aTarget[i]);
@@ -2289,10 +2285,10 @@ export function createRenderer(canvas,forceWebGL=false) {
           if(!aTarget[i])audio?.arrowLand(ax,az,ay,on);
           FX.arrowLand(ax, wall ? ay : dy, az, aTarget[i] ? 'body' : on, ux, uz);
           if (aBurn[i] && (aTarget[i] || on!=='water')) FX.fireArrowLand(ax, wall || aTarget[i] ? ay : dy, az, ux, uz);
-          if (wall) stickArrow(ax, ay, az, ux / len, -pitch / len, uz / len, aWhole[i], aBurn[i]);
+          if (wall) stickArrow(ax, ay, az, ux / len, -pitch / len, uz / len, aWhole[i], aBurn[i], aLook[i]);
           else if (on !== 'water' && on !== 'stone' && (!aTarget[i] || Math.random() < .3)) { // some pass the man by and stand in the sand behind him
             const past = aTarget[i] ? .25 + Math.random() * .5 : 0, off = aTarget[i] ? (Math.random() - .5) * .7 : 0, x = ax + ux * past - uz * off, z = az + uz * past + ux * off, steep = .75 + Math.random() * .5, m = Math.hypot(1, steep);
-            if (!state.map.occ[(z | 0) * MAP_W + (x | 0)]) stickArrow(x, duneH(x, z), z, ux / m, -steep / m, uz / m, 0, aBurn[i]);
+            if (!state.map.occ[(z | 0) * MAP_W + (x | 0)]) stickArrow(x, duneH(x, z), z, ux / m, -steep / m, uz / m, 0, aBurn[i], aLook[i]);
           }
         }
         const l = --aN;
@@ -2302,7 +2298,7 @@ export function createRenderer(canvas,forceWebGL=false) {
             aTo[i * 3 + k] = aTo[l * 3 + k];
             aBase[i * 3 + k] = aBase[l * 3 + k];
           }
-          aT[i] = aT[l]; aDur[i] = aDur[l]; aHeft[i] = aHeft[l]; aBurn[i] = aBurn[l];
+          aT[i] = aT[l]; aDur[i] = aDur[l]; aHeft[i] = aHeft[l]; aBurn[i] = aBurn[l]; aLook[i] = aLook[l];
           aLoosed[i] = aLoosed[l]; aPassed[i] = aPassed[l]; aWhole[i] = aWhole[l];
           aKind[i] = aKind[l]; aHewn[i] = aHewn[l]; aWall[i] = aWall[l]; aTarget[i] = aTarget[l]; aDue[i] = aDue[l]; aScale[i] = aScale[l];
         }
@@ -2340,17 +2336,17 @@ export function createRenderer(canvas,forceWebGL=false) {
         else if(trail)FX.boulderTrail(x,y,z,aHeft[i]);
         i++;continue;
       }
-      putArrow(x, y, z, tx, ty, tz);
+      missiles.put(aLook[i], x, y, z, tx, ty, tz);
       if (aBurn[i]) FX.fireArrow(x, y, z, tx, ty, tz, trail); else FX.streak(x - tx * 0.62, y - ty * 0.62, z - tz * 0.62, tx, ty, tz);
       i++;
     }
     for (const a of stuck) {
       const age = clock - a.at; if (age >= STAY || a.wall && !state.buildings.has(a.wall)) continue;
       const gone = Math.max(0, age - STAY + 1.5) * .3; // at last the sand has them
-      putArrow(a.x + a.tx * gone, a.y + a.ty * gone, a.z + a.tz * gone, a.tx, a.ty, a.tz);
+      missiles.put(a.look, a.x + a.tx * gone, a.y + a.ty * gone, a.z + a.tz * gone, a.tx, a.ty, a.tz);
       if (trail && a.burn && age < BURNS) FX.arrowBurns(a.x - a.tx * .16, a.y - a.ty * .16, a.z - a.tz * .16, 1 - age / BURNS);
     }
-    arrowNear.end(); arrowFar.end(); stones.end(); for (const S of hewn) S?.end(); if (pots) pots.end();
+    missiles.end(); stones.end(); for (const S of hewn) S?.end(); if (pots) pots.end();
   }
   // order markers (shrinking rings)
   const NM = 24, mk = new Float32Array(NM * 5); let mN = 0; // x,y,t,r,g/b packed: x,y,t,kind
@@ -2400,6 +2396,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           aT[i] = 0; aDur[i] = e.flight || (aKind[i] ? Math.max(0.6, d / 7) : Math.max(0.18, d / 16));
           const shooter = state.units.get(e.source);
           aBurn[i] = !aKind[i] && shooter?.kind === 'archer' && rlvl(state, shooter.owner, 'firearrows') ? 1 : 0;
+          aLook[i] = missileLook(rlvl(state, e.owner ?? shooter?.owner, 'arrows'), shooter?.kind === 'crossbowman', aBurn[i]);
           if (!aKind[i] && shooter) {
             const seat = HOWDAH_SEATS[e.seat];
             const h = seat ? HOWDAH_Y + 0.31 : shooter.kind === 'horsearcher' ? 0.78 : 0.48;
@@ -2794,6 +2791,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       } }
     holes.frame(state, dt, clock);
     stepArrows(state, dt, Math.min(.0499,fraction));
+    nockFire.draw(FX, cam, clock, Math.max(.12, 1 - daylight.value), reducedMotion());
     if (!lowQ && profile !== 'Low') { const dark = Math.max(.07, 1 - daylight.value); for (const p of burning) FX.glow(p.x, p.z, p.width * 4.2, p.amount * dark * .3 * (1 + .1 * Math.sin(clock * 11 + p.seed) + .07 * Math.sin(clock * 23))); }
     shown.buckets.step(dt,audio,cam);
     vfx.step(dt, scene.fog, sun, skyLight); stepMarkers(perfDt);
