@@ -2,7 +2,7 @@
 itself (rise in src/stores.js). python3 stores.py, then node ../pack-goods.mjs stores.raw stores.bin. 'python3 stores.py show' puts
 one pile of each in out/OasisKeep_Stores.blend."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from yards import *
+from datework import *
 import pieces
 random.seed(9); out = {}; RISE = {}
 def item(name, rise):
@@ -78,13 +78,9 @@ def _(b):
             for k in range(len(pr) - 1):
                 for s in range(seg): f = lambda a, c: (lambda v: (M @ V((pr[a][0] * v[0], pr[a][0] * v[1], pr[a][1])), (.5 + .5 * v[0] * (1 - pr[a][1] / .48 * .0) * [1, .97, .9, .72, .4, 0][a], .5 + .5 * v[1] * [1, .97, .9, .72, .4, 0][a])))(cs(TAU * c / seg)); q = [f(k, s), f(k, s + 1), f(k + 1, s + 1), f(k + 1, s)]; q = q if pr[k + 1][0] else q[:3]; o = cs(TAU * (s + .5) / seg); b.face_o([v for v, _ in q], 'crust', dirv(M, (o[0], o[1], .2 + k * .5)), [u for _, u in q])
 @item('dates', 1.24)
-def _(b):
-    basket(b, 0, 0, 0, 1.42, 1.12, None, 22, 1.2); R = 1.6; n = 12; top = lambda r: 1.0 + .34 * (1 - (r / R) ** 2)
-    for i in range(3):
-        r0, r1 = R * i / 3, R * (i + 1) / 3; [b.face_o([V((r * cs(TAU * k / n)[0], r * cs(TAU * k / n)[1], top(r) - .1)) for r, k in (((r0, j), (r1, j), (r1, j + 1), (r0, j + 1)) if i else ((r1, j), (r1, j + 1), (0, j)))], 'dates', (0, 0, 1)) for j in range(n)]
-    for i in range(150):
-        r = R * .96 * math.sqrt((i + .5) / 150); a = i * 2.39996; p = V((r * math.cos(a), r * math.sin(a), top(r) - .03 + .04 * math.sin(i * 2.7))); t = RNG.random() * TAU; d = V((math.cos(t), math.sin(t), RNG.uniform(-.25, .25))).normalized(); tube(b, [p - d * .19, p - d * .13, p + d * .12, p + d * .19], [.03, .088, .088, .03], 'dates', 6, .9, up=(0, 0, 1))
-    for i in range(5): a = i * 1.3; tube(b, [(.9 * math.cos(a), .9 * math.sin(a), 1.25), (.3 * math.cos(a + .5), .3 * math.sin(a + .5), 1.42), (-.4 * math.cos(a), -.4 * math.sin(a), 1.36)], .022, 'straw', 5)
+def _(b):                                                            # a coiled basket with some 250 dates let fall into it (datework.py)
+    palmbasket(b, I, 1.36, 1.70, 1.10); dates(b, I, 1.57, 1.03, 1.33, 260, seg=7)
+    leaflet(b, I, .7, -.35, 1.32, 2.2)
 @item('cheese', .80)
 def _(b):
     rug(b, T(0, 0, 0), 3.7, 3.7, 'straw', (0, 0, 2, 2), n=(4, 4), tassel=False, t=.02)

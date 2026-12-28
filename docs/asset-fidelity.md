@@ -491,6 +491,10 @@ materials. The stores are modelled empty. Their goods are eleven loose pieces in
 `src/stores.js` from what each store holds (`b.goods`), so nothing is shown that is not there. `tests/stores.test.mjs` holds the bays, the
 counts and the piece sizes to account.
 
+The date baskets there hold some 260 single dates each (19,500 triangles near, 2,700 far). The panniers of the pack camels are filled from
+`assets/models/loads.bin` (`tools/civic/loads.py`), one load for each kind of goods, which goes with the body of the camel as it walks. The
+roaming camel (`dromedary`) is Chris's own Tripo model, cut from 1.94 million to 14,000 triangles and posed by `tools/living/camels.py`.
+
 | Source of `tools/civic/photos/` | Origin | Licence |
 | --- | --- | --- |
 | `clay_plaster` | Poly Haven `patterned_clay_plaster`, Amal Kumar | CC0 |
