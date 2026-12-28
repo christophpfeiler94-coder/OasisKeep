@@ -50,7 +50,8 @@
 [data-ui~=court] .sym-industry{background-position:25% 0}
 [data-ui~=court] :is(.sym-food,.sym-farms){background-position:50% 0}
 [data-ui~=court] .sym-town{background-position:75% 0}
-[data-ui~=court] .sym-weapons{background-position:100% 0}
+[data-ui~=court] .sym-army{background-position:100% 0}
+[data-ui~=court] .sym-culture{background:url('culture.webp') 50%/contain no-repeat}
 [data-ui~=court] .sym-monuments{background-position:0 25%}
 [data-ui~=court] .sym-demolish{background-position:25% 25%}
 [data-ui~=court] .si-aggr{background-position:50% 25%}
@@ -139,8 +140,7 @@
 [data-ui~=court] #top :is(#photoBtn,#helpBtn,#muteBtn,#menuBtn){position:relative;font-size:0}
 [data-ui~=court] #photoBtn svg{visibility:hidden}
 [data-ui~=court] :is(#photoBtn,#helpBtn,#muteBtn,#menuBtn)::before{content:'';position:absolute;inset:0;margin:auto;width:23px;height:23px}
-[data-ui~=court] :is(#photoBtn,#helpBtn,#muteBtn,#menuBtn,.mm-sound i)::before,[data-ui~=court] .item.locked::after{background:url('signs.webp') 0 0/400% 300% no-repeat}
-[data-ui~=court] #muteBtn::before,[data-ui~=court] #start .mm-sound i::before,[data-ui~=court] #menu .mm-sound i::before{background-position:33.333% 0}
+[data-ui~=court] :is(#photoBtn,#helpBtn,#muteBtn,#menuBtn,.mm-sound i)::before,[data-ui~=court] #muteBtn::before,[data-ui~=court] #start .mm-sound i::before,[data-ui~=court] #menu .mm-sound i::before{background-position:33.333% 0}
 [data-ui~=court] #muteBtn[data-ktitle^="Sound off"]::before,[data-ui~=court] .mm-sound.off i::before{background-position:66.667% 0}
 [data-ui~=court] #helpBtn::before{background-position:100% 0}
 [data-ui~=court] #menuBtn::before{background-position:0 50%}
@@ -162,14 +162,8 @@
 [data-ui~=court] #parch .item:hover img{transform:translateY(-2px);filter:drop-shadow(0 2px 3px #000c)}
 [data-ui~=court] #parch .item.on span{color:var(--gold2);text-decoration:none}
 [data-ui~=court] .item .hk{top:3px;left:8px;color:var(--gold2);opacity:.95;text-shadow:0 0 3px #000,0 1px 2px #000}
-[data-ui~=court] .item.locked::after{content:'';top:4px;right:12px;width:20px;height:20px;background-position:0 100%}
 [data-ui~=court] :is(.item .cost.no,#binfo .cost.no,#recruit .niche .cs span.no){color:#ff9b82}
 [data-ui~=court] #parch #binfo{color:#eccf93}
-[data-ui~=court] #subs{border-right-color:#a47a3b7a}
-[data-ui~=court] #subs .sub{border-color:transparent;border-radius:0;box-shadow:none;background:url('medal.webp') 0 0/100% 100% border-box}
-[data-ui~=court] #subs .sub img{width:17px;height:17px}
-[data-ui~=court] #subs .sub:hover{filter:brightness(1.25)}
-[data-ui~=court] #subs .sub.on{background-image:url('medal-on.webp')}
 [data-ui~=court] #parch .turn{background:var(--lapis);border-color:#a67c3e;border-radius:3px;color:var(--gold2);box-shadow:var(--bevel)}
 [data-ui~=court] #tabs .shield,[data-ui~=court] #tabs .shield.on:not(.demo),[data-ui~=court] #tabs .shield.demo{border-color:transparent;border-radius:0;box-shadow:none;background:url('medal.webp') 0 0/100% 100% border-box;filter:drop-shadow(0 2px 2px #000a)}
 [data-ui~=court] #tabs .shield.on:not(.demo){background-image:url('medal-on.webp');filter:drop-shadow(0 0 5px #4be0cfa6)}
@@ -177,7 +171,6 @@
 [data-ui~=court] #tabs .shield.demo.on{filter:drop-shadow(0 0 6px #ff7a5a)}
 [data-ui~=court] #tabs .shield:hover{filter:brightness(1.2) drop-shadow(0 2px 2px #000a)}
 [data-ui~=court] #tabs .shield .sym{filter:drop-shadow(0 1px 1px #000b)}
-[data-ui~=court] #tabs .shield .tk{background:#080e1ceb;border-color:#a47a3b;border-radius:2px}
 
 /* ---------- army orders ---------- */
 [data-ui~=court] :is(#combat .ob,#combat .ub,#recruit .slot){border-color:transparent;border-radius:0;background:none;box-shadow:none;border-image:url('slot.webp') 38 fill/8px/2px stretch;text-shadow:0 1px 2px #000}

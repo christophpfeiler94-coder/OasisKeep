@@ -8,52 +8,28 @@ export const TAX_LABELS = { '-2': 'Generous bribe', '-1': 'Small bribe', 0: 'No 
 export const RATION_LABELS = ['No rations', 'Half rations', 'Full rations', 'Double rations'];
 export const SPEEDS = [0, 1, 2, 4];
 
-// Build menu model, Stronghold Crusader style: round category shields along the bottom of the panel (Castle, Industry, Food,
-// Town, Weapons, Monuments); Castle, Food and Town open sub-groups: walls, towers, gatehouses, traps and military; farms,
-// granary and bakers, water; homes and trade, faith and leisure, order and learning.
-// [{id, label, icon, items:[type,...], groups?:[{id, label, icon, items}]}]; for a castle category `items` holds every group's
-// buildings. Buildings not listed here fall into a category by their `cat`, so a new building always shows up somewhere.
+// Build menu model: named category shields along the bottom of the panel, every building of a category side by side above them.
+// No sub-groups, and never more than nine to a category, so each building is two clicks or two keys away (Shift + digit, digit).
+// [{id, label, items:[type,...]}]. Buildings not listed here fall into a category by their `cat`, so a new building always
+// shows up somewhere.
 export const SH_MENU = [
-  { id: 'castle', label: 'Castle', icon: 'bastion', groups: [
-    { id: 'walls', label: 'Walls', icon: 'wall', items: ['wall', 'palisade', 'stairs'] },
-    { id: 'towers', label: 'Towers', icon: 'tower', items: ['tower', 'watchtower', 'bastion'] }, // the trebuchet is a bastion upgrade (its panel)
-    { id: 'gates', label: 'Gatehouses', icon: 'greatgate', items: ['gatehouse', 'greatgate'] },
-    { id: 'traps', label: 'Traps', icon: 'pitch', items: ['pitch', 'killingpit'] },
-    { id: 'army', label: 'Military', icon: 'barracks', items: ['barracks', 'mercpost', 'stables', 'siegeworks'] },
-  ] },
-  { id: 'industry', label: 'Industry', icon: 'woodcutter', items: ['stockpile', 'woodcutter', 'quarry', 'ironmine', 'excavator', 'marblequarry', 'camelyard'] },
-  { id: 'food', label: 'Food', icon: 'wheatfarm', groups: [
-    { id: 'farms', label: 'Farms', icon: 'wheatfarm', items: ['datefarm', 'wheatfarm', 'teafarm', 'goatfarm', 'fishinghut'] },
-    { id: 'foodproc', label: 'Granary and Bakers', icon: 'mill', items: ['granary', 'mill', 'bakery'] },
-    { id: 'water', label: 'Waterworks', icon: 'canal', items: ['well', 'canal', 'bridge', 'aqueduct', 'reservoir'] }, // wells, irrigation for the farms, bridges over it
-  ] },
-  { id: 'town', label: 'Town', icon: 'hovel', groups: [
-    { id: 'homes', label: 'Homes and Trade', icon: 'hovel', items: ['hovel', 'road', 'market'] },
-    { id: 'faith', label: 'Faith and Leisure', icon: 'chapel', items: ['chapel', 'cathedral', 'chaikhana', 'bathhouse', 'garden'] },
-    { id: 'order', label: 'Order and Learning', icon: 'university', items: ['dungeon', 'university', 'observatory'] },
-  ] },
-  { id: 'weapons', label: 'Weapons', icon: 'armoury', items: ['armoury', 'fletcher', 'spearmaker', 'blacksmith', 'tannery'] },
-  { id: 'monuments', label: 'Monuments', icon: 'kalyan', items: ['shahizinda', 'bazaar', 'kalyan', 'madrasa'] },
+  { id: 'castle', label: 'Castle', items: ['wall', 'palisade', 'stairs', 'gatehouse', 'greatgate', 'tower', 'watchtower', 'bastion', 'pitch', 'killingpit'] }, // the trebuchet is a bastion upgrade (its panel)
+  { id: 'industry', label: 'Industry', items: ['stockpile', 'woodcutter', 'quarry', 'ironmine', 'excavator', 'marblequarry', 'camelyard'] },
+  { id: 'food', label: 'Food', items: ['granary', 'datefarm', 'goatfarm', 'fishinghut', 'wheatfarm', 'mill', 'bakery', 'teafarm'] },
+  { id: 'town', label: 'Town', items: ['hovel', 'market', 'road', 'well', 'canal', 'bridge', 'aqueduct', 'reservoir', 'dungeon'] },
+  { id: 'army', label: 'Army', items: ['barracks', 'armoury', 'fletcher', 'spearmaker', 'blacksmith', 'tannery', 'mercpost', 'stables', 'siegeworks'] },
+  { id: 'culture', label: 'Culture', items: ['chapel', 'garden', 'bathhouse', 'chaikhana', 'observatory', 'university', 'cathedral'] },
+  { id: 'monuments', label: 'Monuments', items: ['shahizinda', 'bazaar', 'kalyan', 'madrasa'] },
 ];
-const CAT_HOME = { castle: ['castle', 'walls'], industry: ['industry'], food: ['food', 'farms'], town: ['town', 'homes'], military: ['castle', 'army'], monument: ['monuments'] };
+const CAT_HOME = { castle: 'castle', industry: 'industry', food: 'food', town: 'town', military: 'army', monument: 'monuments' };
 export function buildMenu(defs = BUILDINGS) {
   const ok = (t) => defs[t] && defs[t].buildable !== false && !declined('buildings', t), seen = new Set();
-  const menu = SH_MENU.map((c) => c.groups
-    ? { ...c, groups: c.groups.map((g) => ({ ...g, items: g.items.filter((t) => ok(t) && !seen.has(t) && seen.add(t)) })) }
-    : { ...c, items: c.items.filter((t) => ok(t) && !seen.has(t) && seen.add(t)) });
-  for (const t in defs) { // anything the table above does not list yet
-    if (seen.has(t) || !ok(t)) continue;
-    const [cid, gid] = CAT_HOME[defs[t].cat] || ['town'], c = menu.find((x) => x.id === cid);
-    (gid && c.groups ? c.groups.find((g) => g.id === gid) : c).items.push(t); seen.add(t);
-  }
-  for (const c of menu) if (c.groups) { c.groups = c.groups.filter((g) => g.items.length); c.items = c.groups.flatMap((g) => g.items); }
+  const menu = SH_MENU.map((c) => ({ ...c, items: c.items.filter((t) => ok(t) && !seen.has(t) && seen.add(t)) }));
+  for (const t in defs) if (!seen.has(t) && ok(t)) menu.find((c) => c.id === (CAT_HOME[defs[t].cat] || 'town')).items.push(t); // anything the table above does not list yet
   return menu.filter((c) => c.items.length);
 }
-// which category (and castle group) holds a building type
-export function menuPlace(menu, type) {
-  for (const c of menu) { if (!c.items.includes(type)) continue; const g = c.groups && c.groups.find((x) => x.items.includes(type)); return [c.id, g ? g.id : null]; }
-  return null;
-}
+// which category holds a building type
+export const menuPlace = (menu, type) => menu.find((c) => c.items.includes(type))?.id || null;
 
 export const costEntries = (cost) => Object.keys(cost || {}).map((k) => [k, cost[k]]);
 export function affordable(res, cost) { for (const k in cost) if ((res[k] || 0) < cost[k]) return false; return true; }
@@ -139,6 +115,13 @@ export function unitSummary(units) { // [{kind,label,count,hp,maxHp}]
   for (const u of units) { let e = m.get(u.kind); if (!e) m.set(u.kind, e = { kind: u.kind, label: HOUSES[u.regiment]?.troop || (UNITS[u.kind] || {}).label || u.kind, count: 0, hp: 0, maxHp: 0 }); e.count++; e.hp += Math.max(0, u.hp); e.maxHp += u.maxHp; }
   return [...m.values()];
 }
+// where a building goes, in a few words for the menu's caption line ('' = anywhere)
+const SITES = { fertile: 'On green oasis soil', canal: 'Drag it from an oasis or river', onCanal: 'Over one of your canals', onRock: 'On a stone outcrop',
+  onOre: 'On dark red iron rock', onMarble: 'On uncovered marble', nearRock: 'Next to rock', nearWater: 'Next to water', shore: 'On the shore, over the water',
+  nearPalm: 'Close to palms', stockpileChain: 'Against your stockpile', wallSide: 'Against a wall or tower' };
+export const siteText = (def) => SITES[def.needs] || (def.drag ? 'Drag to draw a line' : '');
+// what the menu shows in place of the price while core.js bars a building (`reason`: its answer)
+export const barText = (def, reason) => !reason ? '' : def.monument ? 'One per lord' : reason.startsWith('Only one') ? 'Already built' : `Needs ${BUILDINGS[def.needsBuilding].label}`;
 export function requirementText(def) {
   const out = [];
   if (def.needs === 'fertile') out.push('Must be built on green oasis soil');
