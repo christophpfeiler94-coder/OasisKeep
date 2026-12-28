@@ -31,17 +31,17 @@ export const DIFFICULTIES = {
   easy: {
     id: 'easy', label: 'Easy', blurb: 'A cautious lord. Slow economy, small armies, the first attack comes late.',
     prod: 0.6, match: 0.5, first: 5, step: 3, cap: 30, grace: 540, patience: 330, recruitCd: 11, siegeFrom: 4, garrison: 0.5, tech: 1, studyMax: 1,
-    start: { wood: 60, stone: 30, gold: 80, food: 60, spears: 2, bows: 0 }, peasants: 4, player: { wood: 80, stone: 40, gold: 100, bread: 20 },
+    start: { wood: 40, stone: 20, gold: 50, food: 40, spears: 2, bows: 0 }, peasants: 4, player: { wood: 35, stone: 15, gold: 50, bread: 10 },
   },
   normal: {
     id: 'normal', label: 'Normal', blurb: 'A rival who builds as you do and attacks when ready.',
     prod: 1.0, match: 0.8, first: 8, step: 5, cap: 60, grace: 420, patience: 260, recruitCd: 6.5, siegeFrom: 3, garrison: 1, tech: 2, studyMax: 2,
-    start: { wood: 90, stone: 50, gold: 140, food: 90, spears: 4, bows: 2 }, peasants: 6, player: {},
+    start: { wood: 60, stone: 30, gold: 85, food: 60, spears: 4, bows: 2 }, peasants: 6, player: {},
   },
   hard: {
     id: 'hard', label: 'Hard', blurb: 'A warlord. Fast economy, big armies with siege engines, little time to prepare.',
-    prod: 1.5, match: 1.1, first: 12, step: 7, cap: 100, grace: 300, patience: 200, recruitCd: 3.8, siegeFrom: 2, garrison: 1.5, tech: 3, studyMax: 3,
-    start: { wood: 140, stone: 80, gold: 220, food: 120, spears: 8, bows: 6 }, peasants: 9, player: {},
+    prod: 1.2, match: 1.1, first: 12, step: 7, cap: 100, grace: 420, patience: 200, recruitCd: 3.8, siegeFrom: 2, garrison: 1.5, tech: 3, studyMax: 3,
+    start: { wood: 90, stone: 50, gold: 135, food: 80, spears: 8, bows: 6 }, peasants: 9, player: {},
   },
 };
 export const DEFAULT_DIFFICULTY = 'normal';

@@ -139,7 +139,7 @@ Battles recorded before this rule (`state.roster` below 12) replay with wells th
 
 ## How computer lords make war
 
-In a skirmish the first months are the same as ever: after his first quiet time (nine minutes on easy, seven on normal, five on hard, give or take his character) a lord sends small bands. Five minutes later the open war begins (`openWar` and `WAR` in `src/enemy-ai.js`), and he fights to win:
+In a skirmish the first months are the same as ever: after his first quiet time (nine minutes on easy, seven on normal and hard, give or take his character) a lord sends small bands. Five minutes later the open war begins (`openWar` and `WAR` in `src/enemy-ai.js`), and he fights to win:
 
 - Armies grow every three minutes, not only with every attack, so a lord who waits does not fall behind.
 - He compares his army with the other lord's and marches when the odds are good. The longer he has waited, the less he asks for. He prefers a lord who is weak, whose army is away, or whom somebody else already marches on.
@@ -150,3 +150,22 @@ In a skirmish the first months are the same as ever: after his first quiet time 
 Against a player much stays as it was: the size of an army, the warning before it marches and the pause between attacks. Nobody strikes back at a player without that pause, nobody waits for better odds, and two lords do not march on one player at the same time while they have other enemies.
 
 Campaign missions, older saves and older recordings play as they did. `node tools/balance/war.mjs` plays such a war, `tools/balance/town.mjs` plays an average player against one or more lords, and `tools/balance/duel.mjs` lets two groups of soldiers fight.
+
+## Scarcity
+
+In a skirmish a town lives from hand to mouth at first (`BEFORE[18]` in `src/balance.js` lists what the numbers were). A lord begins with 75 wood, 35 stone, 120 gold and 40 food; on easy he gets 35 wood, 15 stone, 50 gold and 10 bread more. What one workplace makes in a minute, walking included:
+
+| Workplace | Before | Now |
+| --- | --- | --- |
+| Woodcutter | 34 wood | 25 |
+| Quarry | 21 stone | 14 |
+| Iron Mine | 11 iron | 8 |
+| Date Grove | 47 dates | 37 |
+| Goat Farm | 45 cheese | 36 |
+| Fishing Hut | 33 fish | 25 |
+| Wheat Farm | 37 wheat | 28 |
+| Spearmaker | 4.1 spears | 3.1 |
+| Fletcher | 2.9 bows | 2.1 |
+| Blacksmith | 2.2 swords | 1.7 |
+
+The computer lords work at the same rates, times their difficulty, and begin with a third less. On hard they also come two minutes later and work at 1.2 times the usual pace instead of 1.5, since a player can no longer arm as fast. Low taxes bring 1.8 gold per working person a month instead of 1.5 and very high ones 3.2 instead of 3.5, so that a poor town is not stuck without gold. Campaign missions, older saves and older recordings keep the richer numbers. `node tools/balance/worth.mjs` measures the table, with `--old` for the earlier one.

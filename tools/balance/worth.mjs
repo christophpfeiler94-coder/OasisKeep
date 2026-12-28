@@ -17,7 +17,7 @@ const price = (g) => PRICES[g][1] / 5;
 export function worth({ old = false, maps = [['twin-oases', 1], ['dry-river', 2], ['frontier', 3]], secs = 240, each = 2 } = {}) {
   const made = {}, stood = {};
   for (const [map, seed] of maps) for (const cross of [false, true]) {
-    const s = newGame(seed, ['easy'], { map, ...(old && { balance: false }), rules: { wonder: false, desert: false } }), types = cross ? ['goatfarm', 'fletcher', 'tannery'] : Object.values(TIERS).flat().filter((t) => !t.includes('+') && t !== 'tannery' && t !== 'marblequarry');
+    const s = newGame(seed, ['easy'], { map, ...(old && { scarce: false }), rules: { wonder: false, desert: false } }), types = cross ? ['goatfarm', 'fletcher', 'tannery'] : Object.values(TIERS).flat().filter((t) => !t.includes('+') && t !== 'tannery' && t !== 'marblequarry');
     const fill = () => { for (const k of ['wood', 'stone', 'iron', 'wheat', 'flour', 'tea', 'leather']) s.res[k] = 40; for (const k of ['bread', 'dates', 'cheese', 'fish']) s.res[k] = 60; for (const k of ['bows', 'spears', 'swords', 'crossbows', 'armour']) s.res[k] = 10; s.res.gold = 900; s.pop.idle = Math.max(s.pop.idle, 6); s.pop.popularity = 70; };
     fill(); s.res.wood = s.res.stone = 5000; const place = (t) => { s.res.wood = s.res.stone = s.res.gold = 5000; const at = siteOf(s, t); return at && core.placeBuilding(s, t, at[0], at[1], 0); };
     s.pop.idle = 40; for (const t of ['armoury', 'hovel', 'hovel', 'well', 'well', 'well']) place(t);
