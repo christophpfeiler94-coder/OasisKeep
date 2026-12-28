@@ -1991,10 +1991,20 @@ export function createRenderer(canvas,forceWebGL=false) {
   const ghostMesh = new THREE.Mesh(buildingGeometry('hovel', 0), ghostMat); ghostMesh.visible = false; ghostMesh.renderOrder = 6; scene.add(ghostMesh);
   // g: null | {type, x, y, ok, drag, tiles:[{x,y,ok}]}
   const drape = (inst, i, x, y, k = 1) => { inst.M[i * 16 + 1] = k * (duneH(x + .5, y) - duneH(x - .5, y)); inst.M[i * 16 + 9] = k * (duneH(x, y + .5) - duneH(x, y - .5)); }; // tilt a flat tile onto the sand
+  const ghostAt = { x: 0, z: 0, dx: 0, dz: 0, box: false }; // the middle of its tiles, and how far from there it is drawn
+  function offsetGhost(dx, dz) {
+    if (dx === ghostAt.dx && dz === ghostAt.dz) return; ghostAt.dx = dx; ghostAt.dz = dz; placeGhost();
+  }
+  function placeGhost() {
+    const x = ghostAt.x + ghostAt.dx, z = ghostAt.z + ghostAt.dz;
+    ghostMesh.position.x = x; ghostMesh.position.z = z;
+    if (ghostAt.box) { ghostBoxes.M[12] = x; ghostBoxes.M[14] = z; ghostBoxes.end(); } // the first tile of a line, before it is drawn
+  }
   let ghostWaits = null; // a preview whose model is still loading
   function setGhost(g) {
-    ghostWaits = null; ghostTiles.begin(); ghostBoxes.begin(); ghostMesh.visible = false;
+    ghostWaits = null; ghostTiles.begin(); ghostBoxes.begin(); ghostMesh.visible = false; ghostAt.box = !!g?.drag && g.tiles.length === 1;
     if (g) {
+      const def = BUILDINGS[g.type]; ghostAt.x = g.x + def.w / 2; ghostAt.z = g.y + def.h / 2;
       for (const t of g.tiles) {
         const i = ghostTiles.next(); ghostTiles.put(i, t.x + 0.5, 0.05 + duneH(t.x + 0.5, t.y + 0.5), t.y + 0.5, 0, 1, 1, 1); drape(ghostTiles, i, t.x + 0.5, t.y + 0.5);
         if (t.ok) ghostTiles.color(i, 0.25, 1, 0.4); else ghostTiles.color(i, 1, 0.22, 0.16);
@@ -2010,7 +2020,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         ghostMesh.rotation.y = cb && cb.type === 'canal' ? (bridgeAcrossX(stateSeen, cb) ? 0 : Math.PI / 2) : (g.rot || 0) * Math.PI / 2; ghostMat.color.set(g.ok ? 0x66ff88 : 0xff5544); ghostMesh.visible = true;
       }
     }
-    ghostTiles.end(); ghostBoxes.end();
+    ghostTiles.end(); ghostBoxes.end(); if (g) placeGhost();
   }
 
   // ---------- effects (sprite particles, see render-vfx.js) ----------
@@ -2798,7 +2808,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       resize();applyCamera();
     },
     capture:photo.capture,
-    cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, buildingsInRect, viewCorners, setGhost, marker,
+    cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, buildingsInRect, viewCorners, setGhost, offsetGhost, marker,
     wantModel, setSelection(units, buildingId, group = null) { selUnits = units; selBuilding = buildingId || 0; selGroup = group; },
     setHoverStore(id) { hoverStore = id || 0; },
     setPreview(slots, face) { preview = slots && slots.length ? slots : null; previewFace = face || 0; },
