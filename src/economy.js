@@ -15,6 +15,7 @@ import { updateIrrigation, greenDesert, IRR } from './irrigation.js';
 const AIOF = (state) => (state.ais && state.ais[OWN]) || null; // the AI lord whose worker is being stepped
 import { duneSpeed } from './dunes.js';
 import { YARDS, putIn, takeFrom, roomIn } from './stores.js';
+import { crewPace, crewLoad, crewStride, regrowth, stepLed } from './woodcraft.js';
 import { rand, idx, findPath, moveAlong, spawnUnit, pushMsg, emit, setTerrain, tileCost, freeTileNear, trunkAt, storeCap, storeUsed, rlvl, roadPace, humansOf, isHuman, asHuman, alive } from './core.js';
 
 // ---------------------------------------------------------------- tunables
@@ -129,7 +130,8 @@ function draw(state, res, n, tb) {
   if (tb) takeFrom(tb, res, n);
 }
 export const workSpeed = (state, b) => localProduction(state, b) * (isHuman(state, b.owner) ? 1 - FEAR.work * (state.joy || 0) : state.ais?.[b.owner]?.prod || 1) * (storming(state) ? DESERT.stormWork : 1) * (b && b.irrigated ? IRR.farmBoost : 1) // irrigated farms work faster
-  * (b ? 1 + (RESEARCH_FOOD[b.type] ? RESEARCH.farming.per * rlvl(state, b.owner, 'farming') : RESEARCH_TOOLS[b.type] ? RESEARCH.tools.per * rlvl(state, b.owner, 'tools') : 0) : 1); // observatory research
+  * (b ? 1 + (RESEARCH_FOOD[b.type] ? RESEARCH.farming.per * rlvl(state, b.owner, 'farming') : RESEARCH_TOOLS[b.type] ? RESEARCH.tools.per * rlvl(state, b.owner, 'tools') : 0) : 1) // observatory research
+  * (b?.type === 'woodcutter' ? crewPace(state, b.owner) : 1); // what the player learned as a woodcutter himself
 
 // ---------------------------------------------------------------- init / public API
 export function initEconomy(state) { for (const o of humansOf(state)) asHuman(state, o, () => initTown(state)); }
@@ -234,7 +236,7 @@ export function travel(state, u, dt, tx, ty, opts) {
     if (p && !tileCost(state, Math.floor(p[0]), Math.floor(p[1]), OWN)) { u.path = null; u.anim = 'idle'; return 0; } // route got blocked: re-path next tick
     const tile = state.map.occ[(u.y | 0) * MAP_W + (u.x | 0)];
     const paving = tile && state.buildings.get(tile);
-    const haste = u.st === 'douse' ? u.pail === 2 ? FIRE.loaded : FIRE.run : 1; // running with buckets (bucket-chain.js)
+    const haste = u.st === 'douse' ? u.pail === 2 ? FIRE.loaded : FIRE.run : crewStride(state, u); // running with buckets (bucket-chain.js)
     const pace = haste * (paving?.type === 'road' && paving.road && paving.owner === OWN ? SPEED * roadPace(state, OWN) : u.cart ? SPEED * WAGON.sand : SPEED);
     if (u.camel) { // no road quickens a camel, and no sand slows it
       if (moveAlong(u, dt, SPEED * CAMELS.pace * (p && state.map.dune ? duneSpeed(state.map, u.x, u.y, p[0] - u.x, p[1] - u.y, 2) : 1))) { u.arrived = true; return 1; }
@@ -589,8 +591,8 @@ function stepGatherer(state, u, b, dt) {
       u.anim = 'work'; u.t += dt;
       if (u.t >= cfg.time / workSpeed(state, b)) {
         const i = u.tree; trees[i] = Math.max(0, trees[i] - cfg.treeCost);
-        if (trees[i] <= 0) { setTerrain(state, i % MAP_W, (i / MAP_W) | 0, TERRAIN.SAND); u.tree = -1; (state.palms || (state.palms = [])).push([i, state.time + ECO.palmRegrow * (0.85 + rand(state) * 0.3)]); }
-        u.carrying = cfg.out; u.load = cfg.amount; ship(state, u, b);
+        if (trees[i] <= 0) { setTerrain(state, i % MAP_W, (i / MAP_W) | 0, TERRAIN.SAND); u.tree = -1; (state.palms || (state.palms = [])).push([i, state.time + ECO.palmRegrow / regrowth(state, OWN) * (0.85 + rand(state) * 0.3)]); }
+        u.carrying = cfg.out; u.load = cfg.amount + crewLoad(state, OWN); ship(state, u, b);
       }
       return;
     }
@@ -1121,6 +1123,7 @@ export function stepEconomy(state, dt) {
 function stepPeasant(state, u, dt, arriving) {
     OWN = u.owner;
     if (u.st === 'arrive') arriving[OWN] = (arriving[OWN] || 0) + 1;
+    if (u.led) { const b = state.buildings.get(u.job); if (b?.worker === u.id) stepLed(state, u, dt); else { delete u.led; layOff(state, u); } return; }
     if (u.wait > 0) { u.wait -= dt; u.anim = 'idle'; return; }
     if (u.st === 'home' || u.st === 'arrive') { stepWalker(state, u, dt); return; }
     const b = u.job ? state.buildings.get(u.job) : null;

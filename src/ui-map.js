@@ -64,7 +64,7 @@ export function createMap(app) {
   }
   function draw(force=false) {
     const s=app.state;
-    if(!s || app.photo?.active) return;
+    if(!s || app.away) return;
     const remake=s!==state || rev!==s.mapVersion;
     if(remake) {
       rev=s.mapVersion; state=s;

@@ -7,7 +7,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { photoLens } from './render-lens.js';
 import { optics } from './optics.js';
 import { Fn, uniform, pass, vec2, vec3, vec4, float, dot, mix, abs, clamp, max,
-  pow, min, smoothstep, saturation, screenUV, perspectiveDepthToViewZ } from 'three/tsl';
+  pow, min, smoothstep, saturation, screenUV, reference, perspectiveDepthToViewZ } from 'three/tsl';
 import { aoSettings, effects } from './render-quality.js';
 import { screenEffects } from './render-screen.js';
 import { cameraEffects } from './fxprefs.js';
@@ -54,7 +54,7 @@ export function createPost(renderer,scene,camera) {
       gtao.scale.value=1.32;
       gtao.useTemporalFiltering=false;
       const occlusion=gtao.getTextureNode();
-      const depthAt=uv=>perspectiveDepthToViewZ(depth.sample(uv).r,camera.near,camera.far);
+      const depthAt=uv=>perspectiveDepthToViewZ(depth.sample(uv).r,reference('near','float',camera),camera.far);
       contact=Fn(([colour,coord])=>{
         const z=depthAt(coord).toVar();
         const value=occlusion.sample(coord).r.mul(2).toVar(), total=float(2).toVar();
