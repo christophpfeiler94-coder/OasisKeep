@@ -14,7 +14,7 @@ import { fetchAgain } from '../fetch-again.js';
 import { standIn } from './pace.js';
 
 export const UNIT_KINDS=new Set(['peasant','engineer','archer','crossbowman','spearman','swordsman','dervish','hakim','halberdier','immortal',
-  'drummer','prospector','horsearcher','camelknight','warelephant','nanny','billy','boy','girl','dromedary','packcamel','hen','rooster','dove','eagle']);
+  'drummer','prospector','horsearcher','camelknight','warelephant','nanny','billy','boy','girl','dromedary','packcamel','hen','rooster','dove','eagle','sandworm']);
 const SHARED={'horsearcher@rider':'horsearcher','camelknight@rider':'camelknight'};
 export const PAINTED=new Set(['slave','slave@torch']);
 export const surfaceKind=kind=>UNIT_KINDS.has(kind)?kind:SHARED[kind]||null;

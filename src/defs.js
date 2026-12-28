@@ -16,15 +16,15 @@ export const ENEMY = 1;
 export const LORD_COLORS = ['#2f6fd0', '#c23a2e', '#d6962a', '#8a4fc4'];
 export const MONTH_SECONDS = 20; // one game month at 1x speed
 
-export const RESOURCES = ['wood', 'stone', 'iron', 'wheat', 'flour', 'tea', 'bread', 'dates', 'cheese', 'fish', 'gold', 'leather', 'marble', 'bows', 'crossbows', 'spears', 'swords', 'armour'];
+export const RESOURCES = ['wood', 'stone', 'iron', 'wheat', 'flour', 'tea', 'bread', 'dates', 'cheese', 'fish', 'gold', 'leather', 'marble', 'spice', 'bows', 'crossbows', 'spears', 'swords', 'armour'];
 // shown in the top bar only once the player has some (keeps the bar short early on)
-export const LATE_RESOURCES = ['iron', 'tea', 'cheese', 'fish', 'swords', 'leather', 'marble', 'crossbows', 'armour'];
+export const LATE_RESOURCES = ['iron', 'tea', 'cheese', 'fish', 'swords', 'leather', 'marble', 'spice', 'crossbows', 'armour'];
 export const FOODS = ['bread', 'dates', 'cheese', 'fish'];
 // what each store holds and how much one building of it takes (Stronghold: build more to store more)
-export const STORES = { stockpile: { cap: 400, goods: ['wood', 'stone', 'iron', 'wheat', 'flour', 'tea', 'leather', 'marble'] }, granary: { cap: 400, goods: FOODS },
+export const STORES = { stockpile: { cap: 400, goods: ['wood', 'stone', 'iron', 'wheat', 'flour', 'tea', 'leather', 'marble'] }, granary: { cap: 400, goods: [...FOODS, 'spice'] },
   armoury: { cap: 200, goods: ['bows', 'crossbows', 'spears', 'swords', 'armour'] } }; // weapons and armour are kept in armouries only (Stronghold): no armoury, nowhere to put them
 export const WEAPONS = ['bows', 'crossbows', 'spears', 'swords', 'armour']; // what the armoury keeps; armour = the tanner's leather coats
-export const START_RES = { wood: 120, stone: 60, iron: 0, wheat: 0, flour: 0, tea: 0, bread: 30, dates: 30, cheese: 0, fish: 0, gold: 150, bows: 0, spears: 0, swords: 0, leather: 0, crossbows: 0, armour: 0 }; // marble is not counted until the first load comes in: its absence keeps older recordings true
+export const START_RES = { wood: 120, stone: 60, iron: 0, wheat: 0, flour: 0, tea: 0, bread: 30, dates: 30, cheese: 0, fish: 0, gold: 150, bows: 0, spears: 0, swords: 0, leather: 0, crossbows: 0, armour: 0 }; // marble and spice are not counted until the first load comes in: their absence keeps older recordings true
 // market prices per 5 units: [buy, sell]
 export const BAZAAR_TRADE = { buy: 0.8, sell: 1.25, caravan: 0.35, caravanEvery: 3 }; // price factors while you own the Trading Domes; caravan: share of your surplus (beyond 60 of each good) a caravan buys, one every caravanEvery months
 // the four monuments (one per lord), each its own road to victory:
@@ -35,7 +35,7 @@ export const MONUMENTS = {
   kalyan: { range: 11, dmg: 9, cd: 0.8, highRange: 1 }, // the muezzin's watch: arrows from the minaret; +1 range for archers on towers and walls
   madrasa: { speed: 1.35, cost: 0.7 },                // research 35% faster, 30% cheaper, and tier III without the Ark Citadel
 };
-export const PRICES = { wood: [10, 5], stone: [14, 7], iron: [30, 15], wheat: [16, 8], flour: [22, 11], tea: [26, 13], bread: [24, 12], dates: [20, 10], cheese: [20, 10], fish: [20, 10], bows: [60, 30], spears: [40, 20], swords: [80, 40], leather: [24, 12], crossbows: [90, 45], armour: [70, 35], marble: [80, 32] };
+export const PRICES = { wood: [10, 5], stone: [14, 7], iron: [30, 15], wheat: [16, 8], flour: [22, 11], tea: [26, 13], bread: [24, 12], dates: [20, 10], cheese: [20, 10], fish: [20, 10], bows: [60, 30], spears: [40, 20], swords: [80, 40], leather: [24, 12], crossbows: [90, 45], armour: [70, 35], marble: [80, 32], spice: [60, 24] };
 
 // passable: 'all' = anyone can walk over it, 'owner' = only owner's units, undefined = blocks
 // needs: 'canal' = sand or fertile soil, no palm (irrigation canal); 'onRock' = every tile ROCK (quarry); 'onOre' = every tile an iron ore deposit (iron mine; they stand apart from the stone, see veins.js); 'onMarble' = every tile a marble deposit that a prospector has laid bare (marble.js); 'fertile' = every tile fertile; 'nearRock' = a ROCK tile within 1 of footprint; 'nearPalm' = PALM within 6; 'nearWater' = WATER within 1
@@ -62,9 +62,9 @@ export const BUILDINGS = {
   // marble (marble.js): the excavator's prospectors find it under the dunes and dig it free, the marble quarry is built on what they find
   excavator:  { label: 'Dune Excavator', cat: 'industry', w: 3, h: 3, hp: 350, cost: { wood: 30, stone: 10, gold: 40 }, desc: 'Digs and exposes buried mineral deposits. Recruit Dune Prospectors here: they survey the dunes, and where they find marble under the sand they dig until the rock lies bare. Build a Marble Quarry on it.' },
   marblequarry: { label: 'Marble Quarry', cat: 'industry', w: 2, h: 2, hp: 300, cost: { wood: 25, gold: 20 }, workers: 1, needs: 'onMarble', desc: 'Cuts white marble for monuments, palaces and the finest buildings. Must be built on a marble deposit, which Dune Prospectors first have to find and dig out of the dunes.' },
-  camelyard:  { label: 'Camel Yard', cat: 'industry', w: 3, h: 3, hp: 300, cost: { wood: 20, gold: 40 }, workers: 1, desc: 'A trainer raises up to three pack camels here, one after another. Workplaces that no road joins to their store heap their goods beside the wall and carry on working, and the camels bring the goods in. Where you have paved a road, the goods wagon does the work.' },
+  camelyard:  { label: 'Animal Trainer', cat: 'industry', w: 3, h: 3, hp: 300, cost: { wood: 20, gold: 40 }, workers: 1, desc: 'Raises the beasts of the oasis. Train Ramlaks here to dig spice out of the dunes and to tunnel under walls, and War Elephants once your keep is the Ark Citadel. The trainer also raises up to three pack camels, one after another: workplaces that no road joins to their store heap their goods beside the wall and carry on working, and the camels bring the goods in. Where you have paved a road, the goods wagon does the work.' },
   // saltpan (salt trade good) temporarily removed — restore from git history / wiki notes when wanted
-  granary:    { label: 'Granary',     cat: 'food',     w: 2, h: 2, hp: 400,  cost: { wood: 10 }, desc: 'Stores food and feeds your people.' },
+  granary:    { label: 'Granary',     cat: 'food',     w: 2, h: 2, hp: 400,  cost: { wood: 10 }, desc: 'Stores food and spice, and feeds your people.' },
   datefarm:   { label: 'Date Grove',  cat: 'food',     w: 4, h: 4, hp: 150,  cost: { wood: 10 }, workers: 1, needs: 'fertile', passable: 'all', fields: true, desc: 'A date farmer\'s shed in the middle of twelve date palms, on oasis soil. The dates swell from green to amber; the farmer climbs the ripe palms, picks them and the palms bear again.' },
   teafarm:    { label: 'Tea Garden',  cat: 'food',     w: 4, h: 4, hp: 150,  cost: { wood: 15, gold: 20 }, workers: 1, needs: 'fertile', passable: 'all', fields: true, desc: 'A tea grower\'s hut with rows of tea bushes all around it, on oasis soil. The grower plucks the young leaves and carries the tea to the stockpile; the bushes flush again.' },
   wheatfarm:  { label: 'Wheat Farm',  cat: 'food',     w: 4, h: 4, hp: 150,  cost: { wood: 15 }, workers: 1, needs: 'fertile', passable: 'all', fields: true, desc: 'A small farmhouse with wheat fields all around it, on oasis soil. The farmer cuts the ripe wheat and the fields grow back.' },
@@ -159,6 +159,8 @@ export const UNITS = {
   // shoulders men aside (big: heavy in the crowd), heads for enemy gates and batters them (GATE_DMG). Arrows barely
   // scratch its hide; pikes and spears are what bring it down (DAMAGE_VS).
   warelephant: { label: 'War Elephant', hp: 1400, speed: 1.5, dmg: 45, range: 1.7, cd: 1.6, bdmg: 30, cost: { gold: 220, iron: 10 }, armor: 'heavy', stables: true, mounted: true, ark: true, trample: true, gateRam: true, big: true },
+  // the Ramlak, the burrower of the Animal Trainer (worm: true, beasts.js): it digs spice near its post and bores tunnels. It does not fight
+  sandworm: { label: 'Ramlak', hp: 320, speed: 2.1, dmg: 0, range: 0, cd: 1, bdmg: 0, cost: { gold: 90 }, armor: 'heavy', worm: true, mounted: true, big: true },
   ram:       { label: 'Battering Ram', hp: 450, speed: 1.0, dmg: 0, range: 1.5, cd: 2.0, bdmg: 90, cost: {}, siege: true, armor: 'siege' },
   catapult:  { label: 'Catapult', hp: 220, speed: 1.0, dmg: 0, range: 10.5, cd: 4.5, bdmg: 110, cost: {}, siege: true, ranged: true, armor: 'siege' },
   // rolls up to an enemy wall and docks (dock: true): while it stands there its owner's troops climb over that wall section

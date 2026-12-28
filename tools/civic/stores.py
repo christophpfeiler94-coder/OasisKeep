@@ -108,6 +108,22 @@ TILE['marble_cut'] = 8.5; MAT['marble_cut'] = g['make_mat']('marble_cut', dict(t
 def _(b):                                                            # sawn blocks, straighter than the stone beside them, a hand's breadth of air between
     for i, (x0, x1, y0, y1) in enumerate(((-1.86, -.08, -1.86, -.04), (.08, 1.86, -1.84, .30), (-1.84, -.06, .12, 1.86), (.10, 1.84, .46, 1.86))):
         adobe(b, x0, x1, y0, y1, 0, 1.125 + .015 * math.sin(i * 2), 'marble_cut', r=.06, wob=.015, step=.9)
+TILE['spice'] = 1; MAT['spice'] = g['make_mat']('spice', dict(tex='spice', rough=.94))
+@item('spice', .84)
+def _(b):                                                            # ground spice in a low tray of four, each heaped to a cone, a wooden scoop left in one
+    W, H = 1.8, .5
+    b.face_o([V((-W, -W, .1)), V((W, -W, .1)), V((W, W, .1)), V((-W, W, .1))], 'boards', (0, 0, 1))
+    for d in (0, 90, 180, 270): timber(b, rotz(d) @ V((-W, -W, .28)), rotz(d) @ V((W, -W, .28)), .11, .46, 'oldwood')
+    for x in (-1, 1): [timber(b, (x * W, y * W, 0), (x * W, y * W, .85), .26, .26, 'oldwood') for y in (-1, 1)]
+    timber(b, (-W, 0, .29), (W, 0, .29), .09, .40, 'oldwood'); timber(b, (0, -W, .27), (0, W, .27), .09, .38, 'oldwood')
+    for k in range(4):
+        cx, cy = (-.9, .9)[k % 2], (-.9, .9)[k // 2]; n = 14; w = .80; top = .80 - .04 * (k % 3); u0, v0 = (.03, .53)[k % 2], (.53, .03)[k // 2]
+        def P(i, j):
+            x, y = 2 * i / n - 1, 2 * j / n - 1; r = min(1, math.hypot(x, y) / 1.12); z = .34 + (top - .34) * (1 - r) ** .9 / (1 + .9 * max(0, .28 - r)) + .018 * nz((x * 2 + k * 5, y * 2, k), 1.4); return V((cx + x * w, cy + y * w, z))
+        for i in range(n):
+            for j in range(n): b.face_o([P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], 'spice', (0, 0, 1), [(u0 + .44 * a / n, v0 + .44 * c / n) for a, c in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))])
+    tube(b, [(-1.0, .55, .62), (-.55, .28, .70), (-.05, -.05, .80)], .05, 'oldwood', 7)
+    lathe(b, [(0, -.1), (.16, -.07), (.21, .06), (.18, .06), (.12, -.03), (0, -.05)], 'oldwood', 12, T(-1.1, .6, .64) @ RX(18))
 if 'show' in sys.argv:
     for i, n in enumerate(out):
         mb = part(n); src = out[n][0]

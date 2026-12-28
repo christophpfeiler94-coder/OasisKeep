@@ -24,7 +24,7 @@ Nothing here writes to the game state. `stop()` in `src/ultra/index.js` puts eve
 
 | Assets | Ultra gives them | Still as in High |
 |---|---|---|
-| 21 figures: peasant, engineer, archer, crossbowman, spearman, swordsman, dervish, hakim, halberdier, immortal, drummer, prospector, horse archer, camel knight, war elephant, two goats, boy, girl, two camels | own surface maps, new material, wind and breath | meshes, faces, hands, the poses themselves |
+| 22 figures: peasant, engineer, archer, crossbowman, spearman, swordsman, dervish, hakim, halberdier, immortal, drummer, prospector, horse archer, camel knight, war elephant, two goats, boy, girl, two camels, the Ramlak | own surface maps, new material, wind and breath | meshes, faces, hands, the poses themselves |
 | Slave, with and without torch | cloth, skin, leather and metal told apart, self-shadow, wind and breath | meshes, poses |
 | Ram, catapult, siege tower, trebuchet | aged wood with scanned grain, dust | geometry, animation |
 | All buildings, walls, towers, gates | scanned stone, plaster and wood relief, stains, sand at the foot | geometry, base textures; corners are not worn |

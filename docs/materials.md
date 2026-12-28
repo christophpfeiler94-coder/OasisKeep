@@ -7,7 +7,7 @@ address shows the old paint, for comparing; only the walls and towers have no su
 | Family | Pieces | Where the scans are named |
 |---|---|---|
 | Fortress stone | walls, towers, gates, stairs, bridge | `src/fort-stone.js` |
-| Shared civic layers | homes (three levels), keep, armoury, barracks, blacksmith, camel yard, cathedral, tea house, date grove, fletcher, garden, goat farm, granary, iron mine, quarry, siege workshop, spearmaker, stockpile, tannery, university, woodcutter | `CIVIC` |
+| Shared civic layers | homes (three levels), keep, armoury, barracks, blacksmith, Animal Trainer (`camelyard`), cathedral, tea house, date grove, fletcher, garden, goat farm, granary, iron mine, quarry, siege workshop, spearmaker, stockpile, tannery, university, woodcutter | `CIVIC` |
 | One painted sheet each | well, bakery, bathhouse, chapel, dungeon, fishing hut, market, mercenary post, mill, stables, tea farm, wheat farm | `SCANNED` and a guide sheet |
 | Landmarks | Samanid mausoleum, Sultan Han, Ulugh Beg's observatory | `LANDMARK` |
 | Workshop kit | bazaar, madrasa, crates, sacks, pots, baskets, carried goods | `FINISH` |

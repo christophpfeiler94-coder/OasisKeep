@@ -15,6 +15,7 @@ import { IRR } from './irrigation.js';
 import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, dmgVs, FORT_DMG, KEEP_DMG, GATE_DMG, TRAMPLE, TREBUCHET, TOWER_RANGE_BONUS, TOWER_DAMAGE_TAKEN, WATCHTOWER_RANGE_BONUS, TOWERS, GARRISON, HEAL, DERVISH, DRUM, COMBAT, RENEW, SIEGE_SHOT, TREB_MOUNTS, GATES, WALL_RANGE_BONUS, WALL_DAMAGE_TAKEN, MERC_COST, SIEGE_COST, SIEGE_CREW, TREB_CREW, RESEARCH, MONUMENTS, FIRE_ARROW } from './defs.js';
 import { modern, strike, fortArrow, through, stoneThrough, scorch, winged, reloadOf, batter } from './warfare.js';
 import { prospect, giveUp, dropWork, prospectorsOf, DIG } from './marble.js';
+import { harvest, giveUpCell, dropCell, wormsOf, elephantHome, trained, orderBurrow, orderCrawl, stepTunnels, SPICE } from './beasts.js';
 import { rand, idx, inBounds, buildingsOf, pushMsg, emit, evictUnits, canAfford, pay, placeBuilding, damageBuilding, removeBuilding, buildingAt, spawnUnit, removeUnit, damageUnit, tileCost, tileLevel, canClimb, foe, ally, rlvl, isHuman, joyOf, asHuman } from './core.js';
 import { lordName } from './enemy-ai.js';
 import { ignite, naphthaHit, FIRE, FLAMMABLE, TORCH, canBurn, FEAR, DESERT, storming, singe } from './realm.js';
@@ -97,7 +98,7 @@ function refreshTower(state, u) {
 const onTower = (state, u) => u.tw && state.buildings.has(u.tw);
 const onWall = (state, u) => u.wl && state.buildings.has(u.wl);
 const onHigh = (state, u) => onTower(state, u) || onWall(state, u);
-function clearOrders(u) { u.escort = 0; u.volley = null; u.marchSpeed = 0; u.board = 0; u.amove = false; u.kin = 0; u.tu = 0; u.ou = 0; u.ob = 0; u.blk = 0; u.alt = 0; u.pk = 0; u.path = null; u.arr = false; u.stuckT = 0; u.repT = 0; u.dirT = 0; if (u.pc || u.ps || u.pn) dropWork(u); }
+function clearOrders(u) { u.escort = 0; u.volley = null; u.marchSpeed = 0; u.board = 0; u.amove = false; u.kin = 0; u.tu = 0; u.ou = 0; u.ob = 0; u.blk = 0; u.alt = 0; u.pk = 0; u.path = null; u.arr = false; u.stuckT = 0; u.repT = 0; u.dirT = 0; if (u.pc || u.ps || u.pn) dropWork(u); if (u.tn) u.tn = 0; if (u.hc || u.hw) dropCell(u); }
 function holdHere(u) { clearOrders(u); u.ord = HOLD; u.hx = u.x; u.hy = u.y; }
 
 // ---------- connectivity (per owner, lazily per navVersion) ----------
@@ -391,7 +392,7 @@ export function drummed(state, u) {
 }
 export const drumPower = (state, u) => (G.drums.length && drummed(state, u) ? 1 + DRUM.power : 1);
 const blow = (state, u, def) => (modern(state) ? strike(state, u, drumPower(state, u)) : def.dmg);
-const fighter = (t) => { const d = UNITS[t.kind]; return t.hp > 0 && !d.healer && !d.drum && !d.siege && !d.dig && !d.engineer && !d.prospect; };
+const fighter = (t) => { const d = UNITS[t.kind]; return t.hp > 0 && !d.healer && !d.drum && !d.siege && !d.dig && !d.engineer && !d.prospect && !d.worm; };
 // a few times a second (scan): is anyone in earshot fighting, or a troop on the march?
 function heed(state, u) {
   const R = DRUM.range, bx0 = Math.max(0, (u.x - R) >> 2), bx1 = Math.min(NB - 1, (u.x + R) >> 2), by0 = Math.max(0, (u.y - R) >> 2), by1 = Math.min(NB - 1, (u.y + R) >> 2);
@@ -583,6 +584,20 @@ function prospectorWork(state, mil, u, def, dt) {
   if (job.open) { if (mine) pushMsg(state, 'A marble deposit lies bare. Build a Marble Quarry on it.', 'good'); emit(state, { type: 'marble', x: job.x, y: job.y, owner: u.owner, open: true }); }
   return true;
 }
+
+// ---------- the Ramlak: spice and tunnels (beasts.js) ----------
+function wormWork(state, mil, u, def, dt) {
+  const job = harvest(state, u, dt); if (!job) return false;
+  if (job.full) { if (u.owner === PLAYER) pushMsg(state, job.full === 'store' ? 'Your Ramlak carries spice but finds no granary.' : 'The granary is full: a Ramlak waits beside it with its spice.', 'warn'); return false; }
+  if (job.go) { if (goTo(state, mil, u, dt, job.x, job.y, job.key, !!job.near, moveSpeed(u, def)) === -1) giveUpCell(state, u); return true; }
+  u.path = null; u.pk = 0;
+  if (job.store) { emit(state, { type: 'deliver', res: 'spice', x: u.x, y: u.y }); return true; }
+  u.anim = 'work';
+  if (job.found) emit(state, { type: 'spice', x: job.x, y: job.y, owner: u.owner, n: job.found });
+  return true;
+}
+export const burrow = (state, ids, x, y) => { ensureMil(state); dropOrders(state, ids); return orderBurrow(state, ids, x, y, holdHere); };
+export const crawl = (state, ids, id, end) => { ensureMil(state); return orderCrawl(state, ids, id, end, (s, l, x, y) => orderMove(s, l, x, y)); };
 
 // ---------- siege towers ----------
 // A siege tower that reaches an enemy wall docks there: while it stands, the wall section is open ground for its owner
@@ -977,6 +992,7 @@ function stepUnit0(state, mil, u, dt, def) {
     default: // HOLD: drift back to the post, then face the way the formation looks
       if (def.dig && !u.tu && slaveWork(state, mil, u, def, dt)) return; // slaves dig canals near their post
       if (def.prospect && !u.escort && u.stance !== 'hold' && prospectorWork(state, mil, u, def, dt)) return; // prospectors search the dunes round their post
+      if (def.worm && !u.escort && u.stance !== 'hold' && wormWork(state, mil, u, def, dt)) return; // a Ramlak digs spice round its post
       if (def.engineer && u.sj && !u.tu && engineerWork(state, mil, u, def, dt)) return; // engineers building an engine at the workshop
       if (u.face != null && !u.tu && dist(u.x, u.y, u.hx, u.hy) <= 0.3) u.dir = u.face;
       if (u.escort) { // keep his place: at the leader's pace when near, as fast as he can when he has fallen behind
@@ -1403,6 +1419,7 @@ export function stepMilitary(state, dt) {
   keepFire(state, mil, dt);
   minaretWatch(state, mil, dt);
   stepHowdahs(state, mil, dt);
+  stepTunnels(state, dt, holdHere);
   towerTrebuchets(state, mil, dt);
   stepDocks(state, mil);
   stepSiege(state);
@@ -1600,7 +1617,7 @@ export function mountTrebuchet(state, b, owner = PLAYER) {
   takeEngineers(state, owner, TREB_CREW, b.x + b.w / 2, b.y + b.h / 2);
   return { ok: true };
 }
-const RECRUITABLE = { prospector: 1, archer: 1, crossbowman: 1, spearman: 1, swordsman: 1, halberdier: 1, immortal: 1, drummer: 1, hakim: 1, dervish: 1, slave: 1, horsearcher: 1, camelknight: 1, warelephant: 1 };
+const RECRUITABLE = { prospector: 1, sandworm: 1, archer: 1, crossbowman: 1, spearman: 1, swordsman: 1, halberdier: 1, immortal: 1, drummer: 1, hakim: 1, dervish: 1, slave: 1, horsearcher: 1, camelknight: 1, warelephant: 1 };
 // source: false/'barracks' (weapons + gold), true/'merc' (mercenary post, gold only), 'siege' (siege workshop: rams, catapults)
 // fromId: the building the player recruited at (units appear there, not at the first one of its type);
 // if that building has a rally point the new unit walks to it.
@@ -1681,18 +1698,22 @@ export function openPlaces(state, owner) { let n = 0; for (const r of state.mil.
 // price: a renewal's reduced cost (stepRenewals), never set by an order
 export function recruit(state, kind, source = false, fromId = 0, price = null) {
   ensureMil(state);
-  const siege = source === 'siege', merc = source === true || source === 'merc', stab = source === 'stables', cath = source === 'cathedral', dig = source === 'excavator';
+  const siege = source === 'siege', merc = source === true || source === 'merc', stab = source === 'stables', cath = source === 'cathedral', dig = source === 'excavator', yard = source === 'camelyard';
   if (siege ? !SIEGE_COST[kind] : !RECRUITABLE[kind]) return { ok: false, reason: 'Cannot recruit that' };
-  if (!!UNITS[kind].stables !== stab) return { ok: false, reason: stab ? 'The stables train only riders' : 'Riders are trained at the Royal Stables' };
+  if (kind === 'sandworm' && !trained(state)) return { ok: false, reason: 'Not known in this battle' };
+  const beast = kind === 'sandworm' || kind === 'warelephant' && elephantHome(state) === 'camelyard';
+  if (beast !== yard) return { ok: false, reason: yard ? 'The Animal Trainer trains only beasts' : 'Trained at the Animal Trainer' };
+  if (!beast && !!UNITS[kind].stables !== stab) return { ok: false, reason: stab ? 'The stables train only riders' : 'Riders are trained at the Royal Stables' };
   if (!siege && !merc && !!UNITS[kind].cathedral !== cath) return { ok: false, reason: cath ? 'The cathedral trains only healers' : 'Healers are trained at the cathedral' };
   if (!!UNITS[kind].prospect !== dig) return { ok: false, reason: dig ? 'The Dune Excavator trains only prospectors' : 'Prospectors are trained at the Dune Excavator' };
   if (kind === 'slave' && !merc) return { ok: false, reason: 'Slaves are bought at the mercenary post' };
   if (UNITS[kind].ark && !price && ![...state.buildings.values()].some(b => b.owner === PLAYER && b.type === 'keep' && b.ark)) return { ok: false, reason: 'Raise your keep to the Ark Citadel first' };
   if (declined('units', kind)) return { ok: false, reason: 'Switched off in the wiki' };
-  const home = siege ? 'siegeworks' : merc ? 'mercpost' : stab ? 'stables' : cath ? 'cathedral' : dig ? 'excavator' : 'barracks';
+  const home = siege ? 'siegeworks' : merc ? 'mercpost' : stab ? 'stables' : cath ? 'cathedral' : dig ? 'excavator' : yard ? 'camelyard' : 'barracks';
   let br = fromId ? state.buildings.get(fromId) : null;
   if (!br || br.owner !== PLAYER || br.type !== home) { br = null; for (const b of state.buildings.values()) if (b.owner === PLAYER && b.type === home) { br = b; break; } }
-  if (!br) return { ok: false, reason: siege ? 'Build a siege workshop first' : merc ? 'Build a mercenary post first' : stab ? 'Build the Royal Stables first' : cath ? 'Build the cathedral first' : dig ? 'Build a Dune Excavator first' : 'Build a barracks first' };
+  if (!br) return { ok: false, reason: siege ? 'Build a siege workshop first' : merc ? 'Build a mercenary post first' : stab ? 'Build the Royal Stables first' : cath ? 'Build the cathedral first' : dig ? 'Build a Dune Excavator first' : yard ? 'Build an Animal Trainer first' : 'Build a barracks first' };
+  if (kind === 'sandworm' && wormsOf(state, PLAYER) >= SPICE.each * buildingsOf(state, PLAYER, 'camelyard').length) return { ok: false, reason: `Each Animal Trainer has room for ${SPICE.each} Ramlaks` };
   if (dig && prospectorsOf(state, PLAYER) >= DIG.men * buildingsOf(state, PLAYER, 'excavator').length) return { ok: false, reason: `Each Dune Excavator has room for ${DIG.men} prospectors` };
   const crew = siege ? SIEGE_CREW[kind] || 0 : 0; // engines are crewed by engineers, not peasants
   if (!crew && state.pop.idle < 1) return { ok: false, reason: 'No idle peasants to recruit' };
@@ -1972,7 +1993,7 @@ export function orderAttack(state, unitIds, targetId, queued = false) {
   return { sent: i, cannot };
 }
 // assembly point for units made at a barracks / mercenary post / siege workshop
-export const RALLY_BUILDINGS = { barracks: 1, mercpost: 1, siegeworks: 1, stables: 1, cathedral: 1, excavator: 1 };
+export const RALLY_BUILDINGS = { barracks: 1, mercpost: 1, siegeworks: 1, stables: 1, cathedral: 1, excavator: 1, camelyard: 1 };
 export function setRally(state, buildingId, x, y) {
   const b = state.buildings.get(buildingId); if (!b || b.owner !== PLAYER || !RALLY_BUILDINGS[b.type]) return false;
   if (x == null) { b.rally = null; return true; }

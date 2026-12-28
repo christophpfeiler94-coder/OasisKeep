@@ -285,6 +285,9 @@ const UNIT_SPECS = {
   crossbowman: { file: 'crossbowman', height: 0.64, authored: true },
   // the Dune Excavator's man (tools/prospector/), his shovel part of his frames. work0-7 is one spadeful
   prospector: { file: 'prospector', height: 0.62, authored: true },
+  // the Ramlak (tools/living/ramlak.py), its file in tiles: a body without joints that follows a line. dive0-7 and rise0-7 are for
+  // its holes (render-beasts.js)
+  sandworm: { file: 'ramlak', height: 1 / UNIT_SCALE, authored: true },
   // Not soldiers: the goats of the dairy, drawn by render-life.js on the same pose frames (tools/living/). coat = the tint of a
   // second animal from the same picture, in place of team colours
   nanny: { file: 'nanny', height: 1, authored: true, coat: [.62, .47, .36] },
@@ -1171,6 +1174,7 @@ function fitGaits() {
       for (let i = 1; i < p.count; i++) if (w.getW(i) > .5 && (p.getX(i) > p.getX(k) || !(w.getW(k) > .5))) k = i;
       u.muzzle = [p.getX(k), p.getY(k), p.getZ(k)];
     }
+    if (def.worm) { u.gait = 4; u.gaits = { walk: 4 }; continue; } // GAIT in ramlak.py: the bends of its body lie still on the ground while it slides along them
     if (kind === 'crossbowman') u.muzzle = MUZZLE.map((v) => v * u.height); // the head of the bolt as he looses it
     if (u.mount) { // how deep he lies when he has fallen on his side
       const p = u.frames.idle.attributes.position, z = []; for (let i = 0; i < p.count; i += 3) z.push(Math.abs(p.getZ(i)));
@@ -1196,7 +1200,7 @@ function fitGaits() {
 function snapToGround() {
   try { fitGaits(); } catch (e) { console.warn('gaits', e); }
   for (const kind in units) {
-    if (kind.includes('@') || SIEGE_KINDS.has(kind) || (UNIT_SPECS[kind] && UNIT_SPECS[kind].static)) continue;
+    if (kind.includes('@') || SIEGE_KINDS.has(kind) || UNITS[kind]?.worm || (UNIT_SPECS[kind] && UNIT_SPECS[kind].static)) continue;
     const u = units[kind], snap = {}, done = new Map();
     for (const f in u.frames) {
       const g = u.frames[f];
@@ -1330,7 +1334,7 @@ export function modelStats(){
 let secondWave=Promise.resolve();
 // Units few battles see are not part of the start-up download. The renderer asks for them when a keep becomes the Ark Citadel,
 // (a barracks for the drummer), or when it first meets one on the map: kind -> the unit drawn if the file fails
-const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish', crossbowman: 'archer', prospector: 'engineer', nanny: null, billy: null, boy: null, girl: null, dromedary: null, packcamel: null, hen: null, rooster: null, dove: null, eagle: null };
+const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish', crossbowman: 'archer', prospector: 'engineer', sandworm: null, nanny: null, billy: null, boy: null, girl: null, dromedary: null, packcamel: null, hen: null, rooster: null, dove: null, eagle: null };
 export const LIVING = ['nanny', 'billy', 'boy', 'girl', 'dromedary', 'packcamel', 'hen', 'rooster', 'dove', 'eagle'];
 const lateJobs = new Map(); let loadLate = null;
 export function wantUnit(kind) {

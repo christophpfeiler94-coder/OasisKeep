@@ -23,6 +23,10 @@ export function makeTracks(){
     const w=material[ground];
     if(enabled&&w)push(x,y,cs,sn,3,w,real);
   }
+  function belly(s,x,y,dir){
+    const w=enabled&&s.map.terrain[Math.floor(y)*MAP_W+Math.floor(x)]!==TERRAIN.WATER&&material[surface(s,x,y,weatherFx())];
+    if(w)push(x,y,Math.cos(dir),Math.sin(dir),4,w,real);
+  }
   function contact(s,x,y,dir,foot,kind){
     if(!enabled)return;
     const i=Math.floor(y)*MAP_W+Math.floor(x);
@@ -41,10 +45,10 @@ export function makeTracks(){
   }
   function stamp(data,t,age){
     const x=(t.x-left)*TRACK_SCALE,y=(t.y-top)*TRACK_SCALE;
-    if(x<-10||y<-10||x>TRACK_RES+10||y>TRACK_RES+10)return;
+    if(x<-21||y<-21||x>TRACK_RES+21||y>TRACK_RES+21)return;
     const power=clamp(1-age/16)*t.weight;
     if(power<.013)return;
-    const r=[6,5,7,9][t.shape];
+    const r=[6,5,7,9,21][t.shape];
     for(let j=Math.max(0,Math.floor(y)-r);j<Math.min(TRACK_RES,y+r);j++){
       for(let i=Math.max(0,Math.floor(x)-r);i<Math.min(TRACK_RES,x+r);i++){
         const a=(i+.5-x)/TRACK_SCALE,b=(j+.5-y)/TRACK_SCALE;
@@ -57,6 +61,7 @@ export function makeTracks(){
             d=(u/.066)**2+(v/.056)**2;
             if(u<0&&Math.abs(v)<.021)d=Math.max(1.7,d);break;
           case 2:d=(u/.114)**2+(v/.102)**2;break;
+          case 4:d=(Math.max(0,Math.abs(u)-.10)/.07)**2+(v/.24)**4;break; // the belly of a Ramlak: a flat trough with steep sides
           default:d=(Math.max(0,Math.abs(u)-.103)/.037)**2+(v/.046)**2;
         }
         if(d>2.42)continue;
@@ -100,6 +105,6 @@ export function makeTracks(){
     }
     return !!stamped||wasMarked;
   }
-  return {contact,rut,reset,update,get left(){return left;},get top(){return top;},
+  return {belly,contact,rut,reset,update,get left(){return left;},get top(){return top;},
     get size(){return count;},get marks(){return stamped;}};
 }

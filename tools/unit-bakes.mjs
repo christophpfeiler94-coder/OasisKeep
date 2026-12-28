@@ -23,7 +23,7 @@ let job;
 export function unitBakes(only){
   return job||=(async()=>{
     const real=globalThis.fetch,warn=console.warn;
-    const wanted=new Set(only||[...Object.keys(UNITS),'horse','camel','trebuchet_packed']);
+    const wanted=new Set(only||[...Object.keys(UNITS),'horse','camel','trebuchet_packed','ramlak']);
     globalThis.fetch=async url=>{
       const u=new URL(url);
       if(u.protocol!=='file:')return real(url);

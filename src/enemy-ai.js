@@ -1,3 +1,4 @@
+import { trained, threats } from './beasts.js';
 import { houseOf } from './civilizations.js';
 import { observe, patrol, report, planAttack } from './scouting.js';
 import { steward } from './steward.js';
@@ -314,7 +315,7 @@ function recruitOne(state, ai, D) {
   const soldiersHome = soldierCount(state, home);
   // muster what the next attack needs, but match a threat: raiders at the gate, or a rival army that outgrows his own
   const sight=state.mission?null:report(ai,ai.target);
-  let foeArmy = 0; for (const u of sight?.troops || state.units.values()) if (u.owner === ai.target && u.kind !== 'peasant' && !UNITS[u.kind].siege && !UNITS[u.kind].dig && !UNITS[u.kind].prospect) foeArmy++;
+  let foeArmy = 0; for (const u of sight?.troops || state.units.values()) if (u.owner === ai.target && u.kind !== 'peasant' && !UNITS[u.kind].siege && !UNITS[u.kind].dig && !UNITS[u.kind].prospect && !UNITS[u.kind].worm) foeArmy++;
   const target = Math.max(attackTarget(state, ai), ai.raid ? Math.ceil((ai.raid.n || 0) * 1.3) : 0, state.time > D.grace ? Math.round(foeArmy * D.match) : Math.round(foeArmy * D.match * 0.6));
   if (soldiersHome >= target + 2) return;
   // ...and once half an army stands ready, leave the gold for a building that is waiting on it
@@ -368,7 +369,7 @@ function recruitOne(state, ai, D) {
     let tot = 0; for (const o of options) tot += o[1];
     let pick = rand(state) * tot, kind = options[0][0];
     for (const [k, w] of options) { if ((pick -= w) <= 0) { kind = k; break; } }
-    spend(res, UNITS[kind].cost); ai.idle--; ai.home.push(enemySpawn(state, kind, UNITS[kind].stables ? stables : barracks).id); return;
+    spend(res, UNITS[kind].cost); ai.idle--; ai.home.push(enemySpawn(state, kind, kind === 'warelephant' && trained(state) && first(state, ai, 'camelyard') || (UNITS[kind].stables ? stables : barracks)).id); return;
   }
   // rich but out of weapons: hire mercenaries
   if (merc && res.gold > 260) for (const kind of ['spearman', 'archer', 'swordsman']) {
@@ -415,6 +416,14 @@ function defend(state, ai) {
     const want = Math.min(home.length, raiders.length * 2 + 2);
     const pick = home.slice().sort((a, b) => near(a, raiders).d - near(b, raiders).d).slice(0, want);
     for (const u of pick) { const t = near(u, raiders).u; if (u.ou !== t.id) orderAttack(state, [u.id], t.id); }
+    return;
+  }
+  const holes = threats(state, ai.owner); // his watch has heard a Ramlak under the ground, or a tunnel stands open: his men go and wait over it
+  if (holes.length) {
+    ai.raid ||= { t: state.time, n: 1 };
+    for (const u of home.filter(q => UNITS[q.kind].dmg && !UNITS[q.kind].ranged).sort((a, b) => near(a, holes).d - near(b, holes).d || a.id - b.id).slice(0, 8)) {
+      const h = near(u, holes).u; if (hypot(u.x - h.x, u.y - h.y) > 1) orderMove(state, [u.id], h.x, h.y, { single: true });
+    }
     return;
   }
   if (ai.raid) { // all clear: walk back to the muster field

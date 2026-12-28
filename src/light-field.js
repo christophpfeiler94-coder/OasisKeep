@@ -29,7 +29,7 @@ export function trackField(){
     if(tracks.marks)patch.value.set(tracks.left,tracks.top,1);
     else patch.value.z=0;
   }
-  return {frame,reset,contact:tracks.contact,rut:tracks.rut};
+  return {frame,reset,contact:tracks.contact,rut:tracks.rut,belly:tracks.belly};
 }
 export const impressions=Fn(([p,fine])=>{
   const local=p.sub(patch.xy).mul(TRACK_SCALE);

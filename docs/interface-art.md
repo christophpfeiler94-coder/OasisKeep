@@ -18,6 +18,7 @@ the stylesheet shows the painted icon in the same box.
 | `plate-*.webp`, `slot*.webp`, `medal*.webp`, `niche.webp` | Buttons, orders, build tabs, recruits |
 | `plate-develop.webp`, `develop.webp` | The Develop button. The sheet is 8 × 7: one picture for every building, a joined storage yard and a plain house. The order is `EMBLEMS` in `src/ui-town.js` |
 | `goods.webp` | 5 × 5 sheet: goods, people, month and moods |
+| `spice.webp` | Spice, which came after that sheet was full |
 | `orders.webp` | 5 × 5 sheet: build tabs, stances, formations and orders |
 | `signs.webp` | 4 × 3 sheet: photo, sound, help, menu and lock |
 | `cursor-*.png` | Gauntlet, trowel, pickaxe and fist, at 1× and 2× |

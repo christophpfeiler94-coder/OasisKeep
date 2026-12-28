@@ -16,7 +16,7 @@ import { updateWater, housing } from '../src/water.js';
 import { CLOTH, swayRegions } from '../src/cloth-regions.js';
 
 const build = (s, type, x, y = 55, owner = PLAYER) => { const b = placeBuilding(s, type, x, y, owner, { free: true }); assert.ok(b, type); return b; };
-const plenty = { rations: true, variety: true, bread: 1, tea: 1, faith: 1 };
+const plenty = { rations: true, variety: true, bread: 1, tea: 1, faith: 1, spice: 1 };
 const month = (s, town = plenty) => { const r = settleHomes(s, 0, town); stepDevelopment(s, MONTH_SECONDS); return r; };
 const missing = b => NEEDS.filter((need, i) => !has(b, i)).map(need => need.key);
 // a home by the road with a well, a market and a garden round it
@@ -40,7 +40,7 @@ test('a hovel grows by itself to a house and a merchant\'s house, and nobody pay
 test('each need counts, near the home or in the town\'s stores', () => {
   const s = arena(), [b] = quarter(s), far = build(s, 'hovel', 85, 55); updateWater(s);
   for (const key of ['rations', 'variety']) { settleHomes(s, 0, { ...plenty, [key]: false }); assert.deepEqual(missing(b), [key]); assert.equal(wellKept(b, 2), false); }
-  for (const key of ['bread', 'tea', 'faith']) { settleHomes(s, 0, { ...plenty, [key]: 0 }); assert.deepEqual(missing(b), [key]); assert.ok(wellKept(b, 2) && !wellKept(b, 3)); }
+  for (const key of ['bread', 'tea', 'faith', 'spice']) { settleHomes(s, 0, { ...plenty, [key]: 0 }); assert.deepEqual(missing(b), [key]); assert.ok(wellKept(b, 2) && !wellKept(b, 3)); }
   const report = settleHomes(s, 0, plenty);
   assert.deepEqual(missing(far), ['water', 'market', 'comfort', 'road']);
   assert.deepEqual(report.missing, { water: 1, market: 1 }); // only what the next level asks for

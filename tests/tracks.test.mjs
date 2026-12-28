@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeTracks,TRACK_SCALE,TRACK_RES as N } from '../src/tracks.js';
 import { TERRAIN,MAP_W as W } from '../src/defs.js';
+import { trackField } from '../src/light-field.js';
+import { burrows } from '../src/render-beasts.js';
 import { arena } from './arena.mjs';
 
 function run(){
@@ -45,4 +47,13 @@ test('the stamp queue is bounded even when thousands of mounted troops pass the 
   assert.equal(q.size,1536);update();
   assert.ok(q.marks>0&&q.marks<1300);
   update(17);assert.equal(q.marks,0);assert.equal(q.size,0);
+});
+
+test('a Ramlak drags a furrow through the field the renderer draws from, and it is as broad as its belly',()=>{
+  const s=arena(),holes=burrows({scene:{add(){},remove(){}},ground:()=>0,fx:()=>null,sand:()=>null,uModel:{},drawKey(){},size:1});
+  const crawl=(tracks)=>{const r={dir:0,stride:0};for(let i=0;i<12;i++){r.stride+=.2/4;holes.furrow(tracks,s,r,64+i*.2,65,.2);}};
+  const field=trackField(),cam={x:65,y:65,dist:5};field.frame(s,cam,.05,false);crawl(field);field.frame(s,cam,.3,false); // the renderer's own
+  const {q,update,data}=run();crawl(q);assert.ok(update());assert.ok(q.marks>=10);
+  let top=N,low=0;for(let j=0;j<N;j++)for(let i=0;i<N;i++)if(data[(j*N+i)*4+2]>60){top=Math.min(top,j);low=Math.max(low,j);}
+  assert.ok((low-top)/TRACK_SCALE>.4,'the sand it presses down');
 });

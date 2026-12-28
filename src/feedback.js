@@ -41,7 +41,7 @@ export function hitStop(u,def,now,cd){
   return Math.min(def.cd,cd+Math.min(hold,age)*(1-x*x*(3-2*x)));
 }
 
-const strength={destroyed:.89,mine:1,impact:.85,brace:.49,charge:.57,parry:.26,block:.18};
+const strength={destroyed:.89,mine:1,erupt:1,cavein:.7,burrow:.55,rumble:.5,impact:.85,brace:.49,charge:.57,parry:.26,block:.18};
 export function impactRig(){
   let energy=0,phase=0,cooldown=0;
   const offset={x:0,y:0};

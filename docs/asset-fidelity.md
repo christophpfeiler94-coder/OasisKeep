@@ -386,6 +386,13 @@ in only when a farm or a child first comes into view; until then the farm keeps 
 `src/herd.js` times the goats and keeps the drinker in step with the ripples. `tests/living.test.mjs` holds feet, muzzles,
 timing and file sizes to account.
 
+The Ramlak, the burrower of the Animal Trainer, is an original beast: a Nano Banana 3 picture, a Tripo H3.5 model with 8K colour (the
+game holds it at 2K), `plain.mjs`, `reduce.py` down to 16,000 triangles, then `ramlak.py` and `pack.mjs`. It is 5.4 tiles
+long. Its body has no joints: every vertex knows its place along the spine, and each of its 37 poses is a line in space the body
+follows. Its head was made wide open, and each pose says how far the four scythe jaws swing in and the split skull closes: it breaks
+out of the sand gaping and snaps shut as it comes down. `LONG`, `GAIT` and `HOLE` there go with `fitGaits` in `render-assets.js` and
+`TUNNEL.hole` in `beasts.js`. Its tunnels (ridge, mouths) are drawn in the material of the dunes by `src/render-beasts.js`. `source/ramlak.glb` holds it reduced.
+
 The hen and the rooster of the yards came the same way: one Nano Banana 3 picture each, a Tripo H3.5 model with 4K colour (the
 game holds it at 2K), `plain.mjs`, `reduce.py` down to 5,000 triangles, then `chickens.py <hen|rooster>` and `pack.mjs`. The
 neck bends and stretches while the body tips over the hips, so the beak reaches the ground; the shanks swing from the hock over
@@ -432,7 +439,7 @@ winding, baked light and the fallback.
 
 ## Yards, tea house and stores
 
-The Chaikhana, goat farm, tannery, camel yard, stockpile and granary are built in Blender by `tools/civic/` on the shared
+The Chaikhana, goat farm, tannery, Animal Trainer (`camelyard`), stockpile and granary are built in Blender by `tools/civic/` on the shared
 materials. The stores are modelled empty. Their goods are eleven loose pieces in `assets/models/stores.bin`, laid out by
 `src/stores.js` from what each store holds (`b.goods`), so nothing is shown that is not there. `tests/stores.test.mjs` holds the bays, the
 counts and the piece sizes to account.

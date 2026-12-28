@@ -80,7 +80,7 @@ function sheet(s) {
   if (s.spear?.reach) (skills['Long shaft'] = [`reaches ${s.spear.reach.toFixed(1)} tiles further`]);
   if (def.shield) (skills['Shield'] = ['blocks part of arrows and blows from the front']);
   if (def.trample) (skills['Trample'] = ['hurts everyone around the target']);
-  if (def.mounted && !def.ranged && !def.trample) (skills['Charge'] = ['×1.8 on the first blow after a run']);
+  if (def.dmg && def.mounted && !def.ranged && !def.trample) (skills['Charge'] = ['×1.8 on the first blow after a run']);
   if (def.torch) (skills['Torch'] = ['sets wooden buildings on fire']);
   if (s.fire) (skills['Fire arrows'] = [`burn for ${FIRE_ARROW.burn} s, set wood and pitch alight`]);
   for (const k in skills) out.push(`<p class="skill"><b>${k}</b> ${skills[k].join(', ')}</p>`);

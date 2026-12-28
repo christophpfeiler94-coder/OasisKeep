@@ -50,6 +50,7 @@ S = {
  'packcamel': dict(broad=.14, beast=(.36, .62, .30), head=(.24, .42, .38), loose=[((-A, .26, -.05, -.475, .50, .05), 1, .48, .29, .030, .5)]),
  'hen': dict(faint=.3, beast=(.05, .15, .07), loose=[((-A, .10, -A, -.045, A, A), 0, -.045, -.10, .004, 0)]),
  'rooster': dict(faint=.3, beast=(.07, .17, .08), loose=[((-A, .11, -A, -.045, A, A), 0, -.045, -.13, .009, 0)]),
+ 'sandworm': dict(beast=(.0, .72, 1.2), loose=[((-A, -A, -A, -1.44, A, A), 0, -1.44, -2.08, .032, 1)]),  # the tip of its tail
  # in the air the poses do it all; only the ends of the wing feathers give in the wind
  'dove': dict(loose=[((-A, -A, .15, A, A, A), 2, .15, .25, .004, 0), ((-A, -A, -A, A, A, -.15), 2, -.15, -.25, .004, 0)]),
  'eagle': dict(loose=[((-A, -A, .42, A, A, A), 2, .42, .62, .009, 0), ((-A, -A, -A, A, A, -.42), 2, -.42, -.62, .009, 0)]),

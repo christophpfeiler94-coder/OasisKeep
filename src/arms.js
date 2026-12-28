@@ -53,7 +53,7 @@ async function pieces(file,names){
   return Object.fromEntries(names.map(name=>{const [geo,mid,lo]=items[name];return [name,{geo,mid,lo,mat:isMarble(name)?pale:mat,key:file+name}];}));
 }
 // What lies in the stockpile and the granary (tools/civic/stores.py), ten units to a piece: src/stores.js says where.
-export const storeGoods=['wood','stone','iron','wheat','flour','tea','leather','bread','dates','cheese','fish','marble'];
+export const storeGoods=['wood','stone','iron','wheat','flour','tea','leather','bread','dates','cheese','fish','marble','spice'];
 let job=null,storeJob=null;
 export function loadStores(ready){
   return storeJob||=pieces('stores.bin',storeGoods).then(ready).catch(error=>{storeJob=null;console.warn('Using the carried goods in the stores',error);});

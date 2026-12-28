@@ -191,6 +191,7 @@ export function canPlace(state, type, x, y, owner = PLAYER) {
   if (def.unique) for (const b of state.buildings.values()) if (b.type === type && b.owner === owner) return { ok: false, reason: `Only one ${def.label} per city` };
   if (def.needsBuilding && owner >= 0 && ![...state.buildings.values()].some((b) => b.owner === owner && (b.type === def.needsBuilding || def.needsBuilding === 'observatory' && b.type === 'ulughbeg' && b.works === 1 && state.roster >= 7))) return { ok: false, reason: `Build ${/^[aeiou]/i.test(BUILDINGS[def.needsBuilding].label) ? 'an' : 'a'} ${BUILDINGS[def.needsBuilding].label} first` };
   if (def.monument) for (const b of state.buildings.values()) if (b.owner === owner && BUILDINGS[b.type] && BUILDINGS[b.type].monument) return { ok: false, reason: `You already have a monument (${BUILDINGS[b.type].label}): only one per lord` };
+  if (state.tunnels?.length) for (const t of state.tunnels) if (t.open) for (const [a, b] of [[t.x, t.y], [t.tx, t.ty]]) if (Math.floor(a) >= x && Math.floor(a) < x + def.w && Math.floor(b) >= y && Math.floor(b) < y + def.h) return { ok: false, reason: 'The mouth of a tunnel gapes here' };
   const { terrain, occ } = state.map;
   let nearRock = false, nearPalm = false, nearWater = false;
   for (let ty = y; ty < y + def.h; ty++) for (let tx = x; tx < x + def.w; tx++) {

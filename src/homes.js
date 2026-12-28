@@ -3,6 +3,7 @@
 // Runs once a month on the simulation's own clock, with the same rules for every lord.
 import { BUILDINGS } from './defs.js';
 import { stoneModel } from './dimensions.js';
+import { spiced } from './beasts.js';
 
 export const HOMES = ['Hovel', 'House', "Merchant's House"];
 export const HOME = { beds: 2, rise: 2, fall: 3, market: 12, comfort: 10, pressure: 25, seconds: 10 }; // months of plenty before the work starts, months of want before a level is lost; reach in tiles
@@ -18,9 +19,11 @@ export const NEEDS = [
   { key: 'faith', level: 3, share: true, label: 'Faith', hint: 'A Chapel serves 16 people, a Cathedral 120.' },
   { key: 'comfort', level: 3, label: 'Bathhouse or garden', hint: 'Build a Garden or a watered Bathhouse within 10 tiles.' },
   { key: 'road', level: 3, label: 'Paved road', hint: 'Lay a road from the door to a market or a store.' },
+  { key: 'spice', level: 3, share: true, label: 'Spice', hint: 'Train a Ramlak at the Animal Trainer, or buy spice at the market. A house uses a quarter of a load a month.' }, // since beasts.js; keep the order, a home stores its needs by number
 ];
 const bits = level => NEEDS.reduce((sum, need, i) => sum | (need.level <= level ? 1 << i : 0), 0);
 const WANTS = [0, 0, bits(2), bits(3)]; // everything a home of that level must have
+export const asked = (state, need) => need.key !== 'spice' || spiced(state); // not in battles from before it, nor in missions without an Animal Trainer
 export const isHome = b => b?.type === 'hovel';
 export const homeLevel = b => b.stage || 1;
 export const homeName = b => HOMES[homeLevel(b) - 1];
@@ -32,7 +35,7 @@ export const monthsLeft = b => b.trend < 0 ? HOME.fall + b.trend : 0; // until i
 const gap = (a, b) => Math.max(0, a.x - b.x - b.w, b.x - a.x - a.w, a.y - b.y - b.h, b.y - a.y - a.h);
 const near = (home, sites, reach) => sites.some(b => gap(home, b) <= reach);
 
-// town: { rations, variety } and the shares 0..1 of its people that { bread, tea, faith } are enough for.
+// town: { rations, variety } and the shares 0..1 of its people that { bread, tea, faith, spice } are enough for (spice: of its homes).
 // Returns what happened, for the ledger and the advisor.
 export function settleHomes(state, owner, town) {
   const homes = [], markets = [], comforts = [];
@@ -51,6 +54,7 @@ export function settleHomes(state, owner, town) {
   const alone = NEEDS.reduce((sum, need, i) => sum | (need.share ? 0 : 1 << i), 0), ready = b => (b.needs & alone) === alone ? 1 : 0;
   const queue = homes.map(b => [ready(b), homeLevel(b), b]).sort((p, q) => q[0] - p[0] || q[1] - p[1] || p[2].id - q[2].id);
   NEEDS.forEach((need, i) => {
+    if (!asked(state, need)) { for (const b of homes) b.needs |= 1 << i; return; }
     if (!need.share || !(town[need.key] > 0)) return;
     const n = Math.max(1, Math.round(Math.min(1, town[need.key]) * homes.length));
     for (const [, , b] of queue.slice(0, n)) b.needs |= 1 << i;
@@ -79,6 +83,13 @@ function raise(state, b) {
 function lower(b) {
   b.trend = 0; b.stage = homeLevel(b) - 1;
   b.maxHp -= Math.round(BUILDINGS[b.type].hp * .15); b.hp = Math.min(b.hp, b.maxHp);
+}
+// What the merchants' houses that got spice use of it in a month.
+export function spiceUse(state, owner, each) {
+  if (!spiced(state)) return 0;
+  const i = NEEDS.findIndex(n => n.key === 'spice'); let n = 0;
+  for (const b of state.buildings.values()) if (b.owner === owner && isHome(b) && homeLevel(b) === 3 && has(b, i)) n++;
+  return n * each;
 }
 // Taxes on the homes themselves, in taxed heads.
 export function rents(state, owner) {
