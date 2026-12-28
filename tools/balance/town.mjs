@@ -1,6 +1,6 @@
 // A player of average skill builds a town against one computer lord. Prints a timeline and what went wrong.
 // node tools/balance/town.mjs --map=twin-oases --diff=normal --seeds=1,2,3 --mins=22 [--old] [--json]
-//   --old: the numbers and maps from before balance.js (state.roster 15)
+//   --old: the numbers and maps from before roster 18 (balance.js)
 //   --lords: how many computer lords, everybody against everybody (1); a wave is then any army sent at him
 //   --pace: seconds between his orders. 4 is a practised player, 6 the average, 12 a newcomer who still reads the menus
 // He gives one order every six seconds, puts buildings near their work but not on the very best tile, keeps an eye on
@@ -44,7 +44,7 @@ const mine = (t) => [...s.buildings.values()].filter((b) => b.owner === 0 && (!t
 
 export function town({ seed = 1, diff = 'normal', map = 'twin-oases', mins = 22, old = false, pace = 6, every = 2, lords = 1, policies = [1, 2, 3], plan = ORDER, watch } = {}) {
   const su = lords > 1 && setupOf({ map, rivals: Array(lords).fill(diff), policies, ffa: true });
-  const s = newGame(seed, su ? su.rivals : [diff], { ...(su ? gameOptions(su) : { map }), ...(old && { balance: false }), rules: { wonder: true, desert: true } });
+  const s = newGame(seed, su ? su.rivals : [diff], { ...(su ? gameOptions(su) : { map }), ...(old && { scarce: false }), rules: { wonder: true, desert: true } });
   let r = (seed * 48271 + 11) >>> 0; const rnd = () => (r = Math.imul(r, 1664525) + 1013904223 >>> 0) / 4294967296; // his own dice
   const K = s.lords[0], E = s.lords[1], cx = K.x + 1.5, cy = K.y + 1.5, lm = {}, rows = [], stalls = [], noSite = {}, posted = new Set(), posts = new Map(), attacks = [], notes = {};
   const mine = (type) => [...s.buildings.values()].filter((b) => b.owner === 0 && (!type || b.type === type));

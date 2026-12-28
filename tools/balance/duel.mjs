@@ -4,7 +4,7 @@
 //
 // VALUE of a man = his gold
 //                + the market's sale price of every good he takes (what the lord gives up by arming him instead of selling)
-//                + WAGE x the seconds a craftsman spends on his weapon (ECO: time per piece).
+//                + wage() x the seconds a craftsman spends on his weapon (ECO: time per piece).
 // Sale rather than purchase price, because lords arm from their own workshops. The wage is set
 // low because the sale price already pays for much of the work: it only leans the scales towards what is quick to make.
 //
@@ -18,12 +18,12 @@ import { orderAttackMove, orderAttack } from '../../src/military.js';
 import { useRules, LATEST } from '../../src/balance.js';
 import { arena, march } from '../../tests/arena.mjs';
 
-export const WAGE = .5; // gold a second
+export const wage = () => 11 / ECO.spearmaker.time; // gold a second: half a coin while a spear took 22 s, and as work slows down (state.roster 18) every worker earns less
 export const FIGHTERS = ['archer', 'crossbowman', 'spearman', 'swordsman', 'halberdier', 'immortal', 'horsearcher', 'camelknight', 'warelephant'];
 const SHORT = { archer: 'arch', crossbowman: 'xbow', spearman: 'spear', swordsman: 'sword', halberdier: 'halb', immortal: 'immo', horsearcher: 'h.arch', camelknight: 'camel', warelephant: 'eleph' };
 export const SIZES = [750, 2250]; // two elephants or 22 spearmen; six or 67
 const MAKER = { bows: () => ECO.fletcher, crossbows: () => PRODUCTS.fletcher.crossbows, spears: () => ECO.spearmaker, swords: () => ECO.blacksmith, armour: () => ECO.tannery };
-const labour = (good) => { const m = MAKER[good]?.(); return m ? WAGE * m.time * m.inPer / (m.batch * m.outPer) : 0; };
+const labour = (good) => { const m = MAKER[good]?.(); return m ? wage() * m.time * m.inPer / (m.batch * m.outPer) : 0; };
 export const costValue = (cost) => Object.entries(cost).reduce((n, [k, v]) => n + v * (k === 'gold' ? 1 : PRICES[k][1] + labour(k)), 0);
 export const valueOf = (k) => costValue(UNITS[k].siege ? SIEGE_COST[k] : UNITS[k].cost) + (SIEGE_CREW[k] || 0) * costValue(SIEGE_COST.engineer);
 

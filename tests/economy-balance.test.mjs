@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PRICES, BUILDINGS } from '../src/defs.js';
-import { ECO, getPopularityBreakdown } from '../src/economy.js';
+import { ECO, PRODUCTS, getPopularityBreakdown } from '../src/economy.js';
 import { useRules, LATEST } from '../src/balance.js';
 import { newGame, step } from '../src/game.js';
 import { findPath, placeBuilding } from '../src/core.js';
 import { SEAT, MAPS } from '../src/maps.js';
 import { DIFFICULTIES, getDifficulty } from '../src/enemy-ai.js';
+import { CAMPAIGNS, createMissionGame } from '../src/campaign.js';
 import { land, spread } from '../tools/balance/land.mjs';
 import { town } from '../tools/balance/town.mjs';
 import { worth } from '../tools/balance/worth.mjs';
@@ -54,4 +55,19 @@ test('a player of average skill gets his town going without a standstill', () =>
 
 test('every trade is worth learning: none earns less than half or more than twice its peers', () => {
   for (const r of worth({ maps: [['twin-oases', 1]], secs: 120 })) assert.ok(r['of median'] >= .5 && r['of median'] <= 2, `${r.work}: ${r['of median']} of the usual ${r.tier}`);
+});
+
+test('a town starts lean and does not drown in goods', () => {
+  const o = town({ seed: 2, diff: 'normal', mins: 12 }), then = town({ seed: 2, diff: 'normal', mins: 12, old: true }), at = (t, m) => t.rows[m / 2 - 1];
+  assert.equal(then.state.roster, 17); assert.equal(o.over, null); assert.equal(o.hungry, 0);
+  assert.ok(at(o, 2).wood < 60 && at(o, 2).stone < 50, 'the first goods are soon spent');
+  for (const g of ['wood', 'stone', 'food']) assert.ok(at(o, 12)[g] < at(then, 12)[g] * .7, `${g}: ${at(o, 12)[g]}, once ${at(then, 12)[g]}`);
+});
+
+test('missions and older battles keep the richer economy, whatever was played before them', () => {
+  const lean = newGame(4, ['hard']); assert.equal(lean.roster, LATEST); assert.equal(lean.res.wood, 75); assert.equal(ECO.woodcutter.amount, 6); assert.equal(PRODUCTS.fletcher.bows.time, 44);
+  const m = createMissionGame(CAMPAIGNS[0].missions[0], { replay: true }); assert.equal(m.roster, 17); assert.equal(ECO.woodcutter.amount, 8); assert.equal(PRODUCTS.fletcher.bows.time, 32); assert.equal(DIFFICULTIES.hard.grace, 300);
+  const old = newGame(4, ['easy'], { balance: false }); assert.equal(old.res.wood, 200); assert.equal(ECO.taxGold[1], 1.2);
+  step(m, .05); assert.equal(ECO.taxGold[1], 1.5); assert.equal(ECO.woodcutter.amount, 8);
+  step(lean, .05); assert.equal(ECO.woodcutter.amount, 6); assert.equal(DIFFICULTIES.hard.grace, 420);
 });
