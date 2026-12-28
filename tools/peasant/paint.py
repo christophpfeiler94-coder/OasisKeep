@@ -70,6 +70,11 @@ for s in range(0,len(pt),1000000):
     x0=np.floor(tu).astype(int);fr=tu-x0;g=lambda dx,dy:img[np.clip(x0[:,1]+dy,0,4095),np.clip(x0[:,0]+dx,0,4095)];fx,fy=fr[:,:1],fr[:,1:]
     out[ys[s:s+1000000],xs[s:s+1000000]]=(g(0,0)*(1-fx)+g(1,0)*fx)*(1-fy)+(g(0,1)*(1-fx)+g(1,1)*fx)*fy
 have[ys,xs]=True
+# the original has near-black shadows painted under the shirt where it hangs over the belt; bending opens that fold and would show them
+step=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
+turn=abs(np.arctan2(pt[:,0],pt[:,2]));rim=.633+.0055*step(.3,1.2,turn)+.0025*step(1.6,2.6,turn);k=np.where((pt[:,1]>rim-.003)&(pt[:,1]<.665)&(np.hypot(pt[:,0],pt[:,2])<.15))[0]
+c=out[ys[k],xs[k]];lum=c@np.array([.3,.59,.11],'f4');way=step(-.003,.002,pt[k,1]-rim[k])*(1-step(.655,.665,pt[k,1]));lit=np.where(lum<150,150*(np.maximum(lum,4)/150)**.22,lum);linen=np.array([202,145,80],'f4')/155
+dark=1-step(60,150,lum);tone=c/np.maximum(lum,4)[:,None]*(1-dark[:,None])+linen*dark[:,None];out[ys[k],xs[k]]=c+way[:,None]*(tone*lit[:,None]-c)
 o=out.reshape(H_+ST,SS,W_,SS,3).sum((1,3));h=have.reshape(H_+ST,SS,W_,SS).sum((1,3));o/=np.maximum(h,1)[...,None];m=h>0
 from scipy.ndimage import distance_transform_edt
 near=distance_transform_edt(~m,return_distances=False,return_indices=True);o=o[near[0],near[1]]
