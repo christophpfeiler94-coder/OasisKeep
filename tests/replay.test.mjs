@@ -52,6 +52,23 @@ test('replays survive saves and restore an earlier seek point with input and che
   assert.equal(timecode(20*(3600+540+7)),'1:09:07');
 });
 
+test('battle commands are recorded, survive a save while they last and play back the same',async()=>{
+  try{
+    const m=CAMPAIGNS.flatMap(c=>c.missions).find(m=>m.start?.soldiers&&m.allow);
+    let s=recordBattle(createMissionGame(m,{replay:true,all:false}),{mode:'campaign',id:m.id,all:false});
+    advance(s,20);
+    const army=[...s.units.values()].filter(u=>u.owner===0&&u.kind!=='peasant').map(u=>u.id);
+    assert.ok(op.battleCry(s,army,'hold').ok);
+    advance(s,30);
+    s=decode(JSON.parse(JSON.stringify(encode(s))));s.events=[];
+    assert.ok([...s.units.values()].some(u=>u.holdUntil>s.time));
+    advance(s,200);
+    const watch=playback(recording(s));
+    assert.ok(watch.seek(watch.duration));assert.ok(watch.verified);
+    assert.equal(checksum(s),checksum(watch.state));
+  }finally{applyNames(null);}
+});
+
 test('mission replays preserve unlock rules, exact coordinates, casualties and progress',()=>{
   try{
     const m=CAMPAIGNS.flatMap(c=>c.missions).find(m=>m.start?.soldiers&&m.allow);

@@ -168,16 +168,18 @@ export function enginePose(out, sync, keys, since, cd) {
 export function combatMotion(out, u, def, now, remaining) {
   const hit = Math.max(0, now - (u.reactionAt ?? -10));
   const weight = hit < .34 ? ease(Math.min(1, hit / .065, (.34 - hit) / .22)) : 0;
+  const reel = Math.max(0, now - (u.staggerAt ?? -10)); // knocked off his balance (military.js): thrown back, then he catches himself
+  const daze = reel < .6 ? ease(Math.min(1, reel / .09, (.6 - reel) / .4)) : 0;
   const attacking = u.anim === 'attack';
   const reach = attacking ? strikeOffset(u.kind, remaining, def.cd) : 0;
   const rigid = def.siege || def.big;
-  const lunge = reach - (rigid ? 0 : .065 * weight), foot = !rigid && !def.mounted;
+  const lunge = reach - (rigid ? 0 : .065 * weight + .13 * daze), foot = !rigid && !def.mounted;
   // Men on foot lunge from planted feet: the pose shader carries the trunk forward. Mounts shove with their whole weight.
   out.forward = foot ? 0 : lunge;
   out.sway = foot ? lunge : 0;
-  out.lean = rigid ? 0 : (u.reaction === 'block' ? -.13 : .16) * weight
+  out.lean = rigid ? 0 : (u.reaction === 'block' ? -.13 : .16) * weight + .42 * daze
     - (u.routUntil ? .14 : 0) - (attacking && !def.ranged ? .42 * reach : 0);
-  out.twist = def.siege || def.mounted ? 0 : (u.swingSide || 1) * (reach * 1.32 + weight * .16);
+  out.twist = def.siege || def.mounted ? 0 : (u.swingSide || 1) * (reach * 1.32 + weight * .16 + daze * .34);
   out.guard = !rigid && u.reaction !== 'flinch' ? weight : 0;
   return out;
 }

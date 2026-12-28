@@ -171,6 +171,35 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #combat .meter+.meter .hp i{background:#e6bd5a}
 #combat .meter.low .hp i{background:#e2694d}
 #combat .readiness p{margin:2px 0 0;min-height:1.3em}
+.fighting #toasts{top:calc(var(--top,44px) + 128px)}
+.toast.good{background:#17402fee;border-color:#8fdcae}
+#fray{position:absolute;z-index:3;left:50%;top:calc(var(--top,44px) + 8px);transform:translateX(-50%);width:min(430px,calc(100% - 24px));display:grid;gap:5px;justify-items:center;pointer-events:none}
+#fray button{pointer-events:auto;cursor:pointer;color:var(--ink);font:600 12px var(--sans)}
+#fray .scale{width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:3px 8px;padding:5px 11px 7px;border:1px solid #cfa55f9a;border-radius:6px;background:#102121e8;box-shadow:0 4px 14px #0006}
+#fray .side{display:flex;align-items:baseline;gap:6px;min-width:0}
+#fray .side b{font-size:17px}
+#fray .side small{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#fray .foe{flex-direction:row-reverse}
+#fray .mine b{color:#9ff0ae}#fray .foe b{color:#ff9d84}
+#fray .side[data-heart=wavering] small{color:#ffd37a}
+#fray .side[data-heart=breaking] small{color:#ff9d84}
+#fray .beam{grid-column:1/-1;grid-row:2;height:8px;border-radius:4px;overflow:hidden;background:#c4492f;border:1px solid #0008}
+#fray .beam i{display:block;height:100%;background:#5dbb6d;border-right:2px solid #fff3d2;transition:width .3s}
+#fray .call{margin:0;font:600 14px var(--sans);color:var(--ink);text-shadow:0 1px 3px #000,0 0 8px #000}
+#fray .call:empty{display:none}
+#fray .call.alarm{padding:3px 12px;border-radius:5px;background:#8c2414f0;color:#ffe9c0;text-shadow:none}
+#fray .cries{display:flex;gap:5px}
+#fray .cry{position:relative;display:flex;align-items:center;justify-content:center;gap:5px;min-width:88px;padding:5px 8px;overflow:hidden;border:1px solid #cfa55f9a;border-radius:5px;background:linear-gradient(#233c36,#102320)}
+#fray .cry svg{width:20px;height:20px;flex:none}
+#fray .cry kbd{border:0;background:none;padding:0;font:600 11px var(--sans);color:var(--gold2)}
+#fray .cry:hover:not(:disabled){border-color:#a1e7d8;background:#2b4a43}
+#fray .cry:disabled{color:var(--dim);cursor:default}
+:is(#fray .cry,#combat .ob) .wait{position:absolute;left:0;right:0;bottom:0;height:3px;transform-origin:left;transform:scaleX(0);background:var(--gold2)}
+:is(#fray .cry,#combat .ob).urge{border-color:#ffda8b;background:#7a2a18;animation:sure .4s ease-in-out infinite alternate}
+.watching #fray .cries{display:none}
+.touch-play #fray .cry{min-width:74px;min-height:40px;padding:3px 7px}.touch-play #fray kbd{display:none}
+.fighting #banner{top:32%}
+@media (prefers-reduced-motion:reduce){#fray .urge{animation:none!important}#fray .beam i{transition:none}}
 #combat .ob.sure{animation:sure .5s ease-in-out infinite alternate}
 @keyframes sure{to{filter:brightness(1.45)}}
 #combat .cg h5{color:#f5d490;font-size:11px;margin-bottom:3px}

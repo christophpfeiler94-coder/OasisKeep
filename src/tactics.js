@@ -3,6 +3,7 @@ import { readySite } from './civilizations.js';
 // seat, a worker finishing, or the choice of graphics settings.
 import { UNITS, COMBAT, RESEARCH } from './defs.js';
 import { atan2, cos, sin, sq } from './dmath.js';
+import { CRIES, holding } from './cries.js';
 
 export const RANKS = [
   { title: 'Recruit', xp: 0 },
@@ -32,12 +33,12 @@ export function strikePower(u) {
   return (1 + 0.06 * rankOf(u)) * (shaken(u) ? 0.86 : 1) * (1 - 0.004 * Math.max(0, 55 - stamina(u)));
 }
 
-export function moveSpeed(u, def) {
+export function moveSpeed(u, def) { // u.rushing: he runs in a charge (set every tick in military.js)
   const fitness = 1 - 0.0045 * Math.max(0, 55 - stamina(u));
   const traction = def.mounted ? 0.66 + Math.min(0.52, (u.run || 0) * 0.17) : 1;
   const pace=def.speed*(u.regiment==='seljuk'?1.12:1)*(u.greased?1+RESEARCH.axles.per:1);
   const speed = u.marchSpeed && u.ord === 1 && !u.tu ? Math.min(pace, u.marchSpeed) : pace;
-  return speed * fitness * traction;
+  return speed * fitness * traction * (u.rushing ? CRIES.charge.pace : 1);
 }
 
 // The same guard cannot intercept a whole volley. Consider attack direction
@@ -52,6 +53,7 @@ export function guard(state, t, x, y, ranged, power) {
   if (t.kind === 'peasant' || t.routUntil || UNITS[t.kind].siege) return power;
   const off = bearingOffset(t, x, y);
   if (off >= COMBAT.flankA) return power;
+  if (holding(state, t)) power *= CRIES.hold.guard;
   const def = UNITS[t.kind], wall = t.form === 'shield' && t.cohesion && def.shield;
   const fresh = stamina(t) >= 18 && !shaken(t);
   const ready = fresh && state.time >= (t.guardUntil || 0);
@@ -154,7 +156,7 @@ export function shockLine(state, grid, stride) {
 }
 
 export function breakCheck(state, u) {
-  if (UNITS[u.kind].siege || u.sj || u.tw || u.wl || state.time < (u.ralliedUntil || 0)) return '';
+  if (UNITS[u.kind].siege || holding(state, u) || u.sj || u.tw || u.wl || state.time < (u.ralliedUntil || 0)) return '';
   if (morale(u) <= 10 && u.pressure >= 3 && u.hp <= 0.28 * u.maxHp && !u.inspired) return 'surrender';
   if (!u.routUntil && morale(u) < 20) return 'rout';
   return '';
