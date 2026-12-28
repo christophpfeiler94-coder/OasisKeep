@@ -80,7 +80,7 @@ const laid=(map,flags)=>guided(map,flags.building,{outside,open:shelter,close},!
 export const masonryOf=(map,flags)=>flags.guide?laid(map,flags).wall:flags.tiled?layeredWall():float(1);
 export function buildingColor(map,flags) {
   if(flags.fort)return fortColour(map,outside);
-  if(flags.marble)return SETS[flags.marble].colour(map,outside,flags.team);
+  if(flags.marble)return SETS[flags.marble].colour(map,outside,flags.team,flags.building);
   if(flags.guide){
     const s=laid(map,flags),detail=surface(flags,map,s.on).sample,kept=tint(s.paint,detail,close.mul(.5).add(.06));
     return mix(kept,snowTint(s.rgb.mul(shelter.oneMinus().mul(.19).oneMinus()),roofSnow(s.height,shelter),s.height),s.on);

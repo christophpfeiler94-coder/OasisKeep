@@ -78,7 +78,8 @@ roughness and occlusion (`tools/stone/gen_stone.py`):
 procedural materials. The lime between the fortress stones is computed, because any stone must fit beside any other. Nothing here was made
 with an image model. The four AI pictures the walls used to be cut from are still in `tools/stone/photos`, but nothing reads them.
 
-**No layer of its own.** Mortar comes with each scanned wall. Gold ornament uses `bronze`. Glazed tile, emblems, carpets and dyed cloth keep
+**No layer of its own.** Mortar comes with each scanned wall. Gold ornament uses `bronze`, except on the buildings named in
+`src/gilding.js`, which wear the gold of the Observatory's instruments. Glazed tile, emblems, carpets and dyed cloth keep
 the building's own colours on the grain of the scan.
 
 ## In the game
