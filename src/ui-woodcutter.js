@@ -60,7 +60,7 @@ export function woodcutterMode(app,canvas){
       for(let i=0;i<40&&!state.units.get(u.id)?.led;i++)await new Promise(done=>setTimeout(done,50)); // online, the order comes back with the next turn
       if(turn!==busy||S()!==state||!state.units.get(u.id)?.led)return;
       const c=craftOf(state),near=nearest(u.x,u.y),yaw=near?Math.atan2(-(near.x-u.x),-(near.y-u.y)):-(u.dir||0)-Math.PI/2;
-      man={id:u.id,state,x:u.x,y:u.y,yaw,pitch:.12,eye:{x:u.x,y:u.y,h:EYE,yaw,pitch:.12,fov:64,near:.035},cam:{...R.cam},map:app.ui.atlas.expanded,speed:app.speed,task:c.task||0,gains:crewGains(state),gold:c.gold||0,level:c.level||1,found:c.found?.wood||0,until:0,
+      man={id:u.id,state,x:u.x,y:u.y,yaw,pitch:.12,eye:{x:u.x,y:u.y,h:EYE,yaw,pitch:.12,fov:64,near:.035},cam:{...R.cam},map:app.ui.atlas.expanded,speed:app.speed,task:c.task||0,gains:crewGains(state),gold:c.gold||0,level:c.level||1,found:c.found?.wood||0,iron:c.found?.iron||0,until:0,
         cut:c.cut,home:c.home||0,own:c.own||0,spill:c.lost||0,help:c.help||0,wood:c.wood,shown:c.wood,held:false,walk:0,stride:0,sent:0,beat:0,target:null,palms:new Map(),cuts:new Map(),mark:null,time:0,foot:0,full:0,way:0,lost:0,jolt:0};
       if(!app.net.playing)app.setSpeed(1);
       app.setMode({kind:'select'});app.select(null,0,true);app.ui.atlas.toggle(false);R.setOverlay(null);R.hideUnit(u.id);R.setEye(man.eye);
@@ -159,7 +159,8 @@ export function woodcutterMode(app,canvas){
       if((c.lost||0)>m.spill){m.spill=c.lost;if(m.time>m.full){m.full=m.time+40;app.ui.toast('Your stockpile is full. The wood still counts for more help, but none of it is stored.','bad',5000);}}
     }
     if(c.cut>m.cut){float(`+${c.cut-m.cut}`,m.luck?'Lucky cut!':m.art?{wedge:'Wedge cut!',fell:'Felling cut!',star:'Star cut!'}[m.art]:m.clean?'Clean cut':'');m.cut=c.cut;m.clean=m.luck=false;m.art='';}
-    if((c.found?.wood||0)>m.found){m.found=c.found.wood;say(`Heartwood! ${m.found} of ${FINDS.most} found`,4);app.audio.ui('chime',1);m.shine=true;}
+    if((c.found?.wood||0)>m.found){m.found=c.found.wood;say(`Heartwood! ${m.found} of ${FINDS.most} found`,4);app.audio.ui('chime',1);m.shine=true;view.present('heartwood');}
+    if((c.found?.iron||0)>m.iron){m.iron=c.found.iron;say(`Star iron! ${m.iron} of ${FINDS.most} found in your mines`,4);app.audio.ui('chime',.8);view.present('star-iron');}
     if((c.level||1)>m.level){m.level=c.level;app.audio.ui('chime',1);say(`Level ${c.level}!`,1.6);}
     if((c.gold||0)!==m.gold){if(c.gold){say('A treasure palm glows nearby. Follow the arrow',3.5);app.audio.ui('chime',.7);}else if((c.wait?.includes('palm')||c.hand?.from==='palm')){m.shine=true;app.audio.ui('chime',1);}m.gold=c.gold||0;}
     while(m.task<(c.task||0)){

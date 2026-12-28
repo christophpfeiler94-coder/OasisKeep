@@ -140,11 +140,11 @@ function steelMaterial(root){
   return {mat,u};
 }
 // an axe of tools/woodcutter/tripo-axes.mjs, with its own pictures
-function forged(m,star){
+function forged(m,star,grey=0){ // grey: how much of its colour it loses
   const from=m.material,mat=new T.MeshStandardNodeMaterial(),at=uv(),orm=texture(from.roughnessMap,at),metal=orm.b;
   for(const t of [from.map,from.normalMap,from.roughnessMap])t.anisotropy=8;
   // Tripo's steel is nearly black: a brighter one keeps its shape in the shade of a palm
-  const own=texture(from.map,at).rgb,paint=own.mul(metal.mul(1.15).add(1)).min(vec3(.9));lit(mat,paint);
+  const raw=texture(from.map,at).rgb,own=grey?mix(raw,vec3(raw.dot(vec3(.3,.6,.1))).mul(1.12),grey):raw,paint=own.mul(metal.mul(1.15).add(1)).min(vec3(.9));lit(mat,paint);
   if(star){const lines=smoothstep(.16,.5,max(own.r,max(own.g,own.b))).mul(smoothstep(.45,.8,metal));mat.emissiveNode=mat.emissiveNode.add(vec3(.10,.34,.85).mul(lines).mul(.55));} // its scratches and its edge hold a cold light
   mat.normalNode=normalMap(texture(from.normalMap,at),vec2(from.normalScale.x,from.normalScale.y));
   mat.roughnessNode=max(orm.g.sub(rainAmount.mul(.15)),float(.12));mat.metalnessNode=metal.mul(.88);mat.envNode=glossySky();return mat;
@@ -269,10 +269,29 @@ export async function createCutterView({scene,camera,fx,ground}){
   for(const m of [notch,mark]){m.visible=false;m.frustumCulled=false;m.renderOrder=3;scene.add(m);}notch.receiveShadow=true;
   // the wood on his shoulder: at the left edge of what he sees, rocking with his steps
   const load=new T.Group();let laden=0,weight=0;rig.add(load);load.visible=false;
+  // Modelled things besides his axes: log-bundle, heartwood, star-iron. Each is fetched once
+  const props=new Map();
+  function fetchProp(name){
+    let p=props.get(name);if(p)return p.done;p={mesh:null};props.set(name,p);
+    return p.done=(async()=>{
+      const r=await fetchAgain(new URL(`../assets/models/prop-${name}.bin`,import.meta.url));if(!r.ok)throw Error('Missing '+name);
+      const {scene:one}=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await r.arrayBuffer(),'');let m=null;one.updateMatrixWorld(true);one.traverse(o=>{if(o.isMesh)m=o;});
+      const o=new T.Mesh(m.geometry,forged(m,false,name==='log-bundle'?.45:0));m.matrixWorld.decompose(o.position,o.quaternion,o.scale);o.frustumCulled=false;o.receiveShadow=true;p.mesh=new T.Group();p.mesh.add(o);
+    })().catch(e=>{props.delete(name);console.warn('[Oasis Keep] prop',e);});
+  }
+  // a rare find comes up before his eyes, turns once and is put away
+  let find=null;const SHOW=3.2,smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
+  function present(name){fetchProp(name).then(()=>{const g=props.get(name)?.mesh;if(!g||!rig.visible)return;if(find)rig.remove(find.g);find={g,t:0};g.visible=false;rig.add(g);});}
+  function presenting(dt){
+    if(!find)return;const f=find;f.t+=dt;if(f.t>=SHOW){rig.remove(f.g);find=null;return;}
+    const up=smooth(f.t/.45),off=smooth((f.t-SHOW+.4)/.4);f.g.visible=true;f.g.position.set(-.01,.045+.13*weight-.2*(1-up)-.2*off,-.36);f.g.rotation.set(.35,f.t*2.1-.6,.3);f.g.scale.setScalar(Math.max(.001,1.25*up*(1-off)));
+  }
   function shoulder(item,n){ // item: render.js bundle(). n: how full, 0 to 1
-    laden=n>0?1:0;if(!item||!laden)return;
+    laden=n>0?1:0;if(!laden)return;load.userData.full=.8+.3*n;
+    const logs=props.get('log-bundle');if(!logs)fetchProp('log-bundle');
+    if(logs?.mesh){if(load.userData.item!==logs){load.clear();load.userData.item=logs;logs.mesh.rotation.set(Math.PI/2,0,.3);load.add(logs.mesh);}return;}
+    if(!item)return;
     if(load.userData.item!==item){load.clear();load.userData.item=item;item.geo.computeBoundingBox();const b=item.geo.boundingBox,c=b.getCenter(V()),s=b.getSize(V()),k=.5/Math.max(s.x,s.y,s.z);const m=new T.InstancedMesh(item.geo,item.mat,1);m.setMatrixAt(0,new T.Matrix4().makeScale(k,k,k).multiply(new T.Matrix4().makeTranslation(-c.x,-c.y,-c.z)));m.setColorAt(0,new T.Color(1,1,1));m.frustumCulled=false;m.receiveShadow=true;m.rotation.y=s.x>s.z?Math.PI/2:0;load.add(m);}
-    load.userData.full=.8+.3*n;
   }
   const pale=freshWood(),falling=[];let jar=0,tier=-1,reach=.06,swing=0,span=1,struck=true,site=null,kick=0,stuck=V();
   const lights=woodLights(scene,camera,pale,ground);
@@ -393,10 +412,10 @@ export async function createCutterView({scene,camera,fx,ground}){
   return {
     rig,part,arms,point:V,setTier,
     /** Fetches an axe ahead of time; settles when it is there, or cannot be had. */
-    axe:(k,arm='one',star=false)=>fetchAxe(sort(k,arm,star)),palm,aim,shoulder,showCut,showMark,prepare,fell,stumps,clearStump,get swing(){return swing;},get busy(){return swing>0;},get falling(){return falling.length;},
-    open(){rig.visible=true;swing=0;},
+    axe:(k,arm='one',star=false)=>fetchAxe(sort(k,arm,star)),palm,aim,shoulder,present,showCut,showMark,prepare,fell,stumps,clearStump,get swing(){return swing;},get busy(){return swing>0;},get falling(){return falling.length;},
+    open(){rig.visible=true;swing=0;fetchProp('log-bundle');},
     lights,
-    close(){rig.visible=false;lights.clear();unready();showCut(null);mark.visible=false;while(falling.length)drop(0);for(const k of [...stumps.keys()])clearStump(k);},
+    close(){rig.visible=false;if(find){rig.remove(find.g);find=null;}lights.clear();unready();showCut(null);mark.visible=false;while(falling.length)drop(0);for(const k of [...stumps.keys()])clearStump(k);},
     /** Begins a blow that takes so many seconds. */
     strike(seconds,light=null){if(swing>0)return false;charge=light;if(light)lights.colour(light);if(held==='dual')hand=hand==='r'?'l':'r';swing=1e-4;span=seconds;struck=false;return true;},
     chips(at,dir,n,big){for(let i=0;i<n;i++)fx.work('wood',at.x-Math.cos(dir)*.3,at.y-.04,at.z-Math.sin(dir)*.3,dir);if(big)fx.dust(at.x,at.y,at.z,3,.3,.3);},
@@ -421,7 +440,7 @@ export async function createCutterView({scene,camera,fx,ground}){
       // under a load the axe hangs low in his hands
       weight+=(laden-weight)*Math.min(1,dt*7);if(weight>.002)rig.translateY(-.13*weight*SIZE);
       load.visible=weight>.03;if(load.visible){load.scale.setScalar(load.userData.full||1);load.position.set(-.335-.12*(1-weight),.185+.13*weight-.22*(1-weight)+Math.sin(stride*Math.PI*4)*.005*walk,-.34);load.rotation.set(.06+Math.sin(stride*Math.PI*2)*.012*walk,-.10,.05);}
-      lay();
+      presenting(dt);lay();
       if(charge&&swing>BLOW*.66&&swing<BLOW+.03){ // the edge leaves its light in the air
         const g=hand==='l'?axe2:axe;rig.updateMatrixWorld(true);lights.trail(g.localToWorld(_a.set(reach,hold.top,0)),g.localToWorld(_b.set(reach*.55,hold.top-.035,0)),.32);
       }
