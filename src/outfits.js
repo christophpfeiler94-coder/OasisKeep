@@ -166,7 +166,7 @@ const HEAD=[.166,.182,.22,.274];
 function poleMesh(L,foot,tip,thick,halberd){
   const list=[],heads=L.spearheads||(halberd||L.blades?1:0),edge=L.blades,head=HEAD[heads];
   tip+=.095*L.shafts+(heads>1?(heads-1)*.018:0);
-  const base=tip-head*thick,start=foot+(L.buttspikes?.105*thick:0),wood=[[1.35,1.45,1.5],[1,1,1],[.72,.66,.62]][L.shafts];
+  const base=tip-head*thick,start=foot+(L.buttspikes?.105*thick:0),wood=[[1.3,1.42,1.5],[1,1,1],[.66,.6,.58]][L.shafts];
   const shaft=sized(tinted(piece('shaft'),...wood),thick,base-start+.012,thick),uv=shaft.attributes.uv=shaft.attributes.uv.clone();
   for(let i=0;i<uv.count;i++)uv.setY(i,uv.getY(i)*(base-start));
   list.push(move(shaft,0,start,0));

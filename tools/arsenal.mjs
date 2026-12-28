@@ -12,7 +12,7 @@ const birch=finish(0xc98435,'timber',.21,.5),bark=finish(0x7c431b,'timber',.21,.
 const horn=finish(0x1d1916,'leather',.3,.24),sinew=finish(0xb48a55,'rope',.05,.74),hide=finish(0x6b2f17,'leather',.095,.58),hidedark=finish(0x4a2010,'leather',.095,.6);
 const bone=finish(0xf3e4c0,'limestone',.2,.34),bonedark=finish(0xc9ae7c,'limestone',.2,.42);
 const teal=finish(0x0f5a66,'faience',.2,.2,.05),deep=finish(0x0a3d48,'faience',.2,.22,.05),silk=finish(0x8e1730,'brocade',.05,.5),silkdark=finish(0x64101f,'brocade',.05,.55);
-const cornel=finish(0x8e4a22,'timber',.3,.44),ebony=finish(0x2a1a12,'oak',.143,.4),ash=finish(0xc08d50,'timber',.32,.6);
+const cornel=finish(0x74492c,'timber',.3,.5),ebony=finish(0x2a1a12,'oak',.143,.4),ash=finish(0xc08d50,'timber',.32,.6);
 const court=crest(finish(0x133e6c,'brocade',.101,.6));
 const mix=(a,b,t)=>a+(b-a)*t,step=(a,b,x)=>{const t=min(1,max(0,(x-a)/(b-a)));return t*t*(3-2*t);};
 const lathe=(g,profile,n=10,m=iron,o={})=>g.turn(O,profile,n,m,{close:true,smooth:true,...o});
