@@ -1,5 +1,6 @@
 import { SPADE_SIGN, diggingText } from './spadework.js';
 import { groupPanels } from './ui-group.js';
+import { crewGains } from './ui-woodcutter.js';
 import { yardPanels } from './ui-yards.js';
 import { homeModel, homeName, isHome } from './homes.js';
 import { housing } from './water.js';
@@ -635,6 +636,12 @@ export function createUI(app) {
       p.appendChild(el('p', '', d.desc || ''));
       const hp = hpRow(); p.appendChild(hp.node);
       let wl = null; if (own && d.workers) { wl = el('p'); p.appendChild(wl); }
+      if (own && b.type === 'woodcutter') { // step into him (ui-woodcutter.js)
+        const go = el('button', 'btn stepIn', '🪓 Play as this woodcutter'), all = el('p'); go.onclick = () => { const cur = S().buildings.get(b.id); if (cur) app.woodcutter.open(cur); };
+        if (!app.replay?.active) p.appendChild(go); p.appendChild(all);
+        refreshers.push(() => { const cur = S().buildings.get(b.id); if (!cur) return; const why = app.woodcutter.refusal(cur), got = crewGains(S()); go.disabled = !!why; go.title = why || 'Fell palms with your own hands and earn better tools for all your woodcutters';
+          all.textContent = got.length ? `What you learned by hand: all your woodcutters ${got}.` : 'Chop by hand to earn better axes and skills for all your woodcutters.'; });
+      }
       refreshers.push(() => {
         const cur = S().buildings.get(b.id); if (!cur) return; setHp(hp, cur.hp, cur.maxHp);
         if (wl) wl.textContent = cur.worker && S().units.has(cur.worker) ? 'A worker is on the job.' : S().pop.idle > 0 ? 'A peasant is on the way…' : 'Waiting for a worker — no idle peasants.';

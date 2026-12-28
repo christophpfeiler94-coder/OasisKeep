@@ -1,13 +1,9 @@
 // The spadeful of sand: its pace, its blade, and the sign over a digger. The rules of digging are tested in marble.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { NodeIO } from '@gltf-transform/core';
-import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { MeshoptDecoder } from 'meshoptimizer';
-import { unwrapModel } from '../src/model-stream.js';
 import { SPADES, spadeKey, bladeAt, loadOn, beat, heapSize, digging, diggingText, digFacing, knows } from '../src/spadework.js';
-import { SLAVE } from '../assets/models/slave.js';
+import { HANDS } from '../assets/models/hands.js';
+import { shovelMesh } from '../src/shovel.js';
 import { arena } from './arena.mjs';
 import { spawnUnit } from '../src/core.js';
 import { fingerprint } from '../src/game.js';
@@ -27,23 +23,12 @@ test('a spadeful runs through every frame once, and bites, lifts and throws in t
   }
 });
 
-test('the sand lies on the blade the models hold', async () => {
-  await MeshoptDecoder.ready;
-  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
-  const doc = await io.readBinary(new Uint8Array(Buffer.from(unwrapModel(readFileSync(new URL('../assets/models/prospector.js', import.meta.url), 'utf8')), 'base64')));
-  const points = { prospector: [], slave: [] };
-  for (const node of doc.getRoot().listNodes()) {
-    const m = /^work(\d)$/.exec(node.getMesh()?.getName() || ''); if (!m) continue;
-    const p = node.getMesh().listPrimitives()[0].getAttribute('POSITION'), s = node.getWorldScale(), t = node.getWorldTranslation();
-    points.prospector[m[1]] = Array.from({ length: p.getCount() }, (_, i) => p.getElement(i, []).map((v, d) => v * s[d] + t[d]));
-  }
-  const slave = (n) => { const b = Buffer.from(SLAVE.frames[n], 'base64'), a = []; for (let i = 0; i < b.length; i += 6) a.push([b.readInt16LE(i), b.readInt16LE(i + 2), b.readInt16LE(i + 4)]); return a; };
-  const tall = Math.max(...slave('idle').map((p) => p[1]));
-  for (let i = 0; i < 6; i++) points.slave[i] = slave('work' + i).map((p) => p.map((v) => v / tall));
-  for (const [kind, spade] of Object.entries(SPADES)) spade.blade.forEach((_, i) => {
-    const { at } = bladeAt(spade, i, { at: [0, 0, 0], way: [0, 0, 0] });
-    const near = points[kind][i].filter((p) => Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) < .09).length;
-    assert.ok(near >= 12, `${kind} work${i}: ${near} corners round the blade`);
+test('the sand lies on the blade they hold', () => {
+  const g = shovelMesh().attributes.position, tip = Math.max(...Array.from({ length: g.count }, (_, i) => g.getY(i)));
+  for (const [kind, long] of [['prospector', 1.055], ['slave', 1]]) SPADES[kind].blade.forEach((_, i) => { // long: unit-weapons.js HELD
+    const { at, way } = bladeAt(SPADES[kind], i, { at: [0, 0, 0], way: [0, 0, 0] }), T = HANDS[kind]['work' + i].T, on = (l) => Math.hypot(...at.map((v, d) => v - T[d] - T[d + 3] * l * long));
+    assert.ok(on(tip - .084) < .01, `${kind} work${i}: ${on(tip - .084)} from the middle of the blade`);
+    assert.ok(way.reduce((n, v, d) => n + v * T[d + 3], 0) > .999);
   });
 });
 

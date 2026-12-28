@@ -19,11 +19,13 @@ import { createObservatory, observatoryInstruments, fitObservatory, fitTimurid }
 import { troughPart } from './render-fountain.js';
 import { groveWater } from './render-runnel.js';
 import { modelStream, unwrapModel } from './model-stream.js';
-import { rigRider } from './rider-rig.js';
+import { rigRider, fairNormals } from './rider-rig.js';
 import { bodyMotion, fitWalk, GAITS, groundTravel, hoofPath, solveLeg, strideFor, UNIT_SCALE } from './gait.js';
 import { bridgeKeys } from './inbetween.js';
 import { UNITS } from './defs.js';
 import { faced } from './crown-stone.js';
+import { SPANS, LANES, bridgeModel } from './crossing.js';
+import { WALLED, GATED, wallModel, splitSlots } from './wall-kit.js';
 import { STONEWORK, CROWNED, crownModel, crownNext, keepModel } from './dimensions.js';
 import { LANDMARKS } from './civilizations.js';
 import { stoneLayers } from './landmarks.js';
@@ -51,13 +53,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { addWeapons, weaponMesh, place } from './unit-weapons.js';
+import { addWeapons, weaponMesh, place, TORCH } from './unit-weapons.js';
 import { HANDS } from '../assets/models/hands.js';
 import { armBender, pushPoses, labourPoses } from './porter.js';
 import { LABOUR } from './workmates.js';
 import { GOODS_MESHES } from '../assets/models/goods.js';
 import { NATURE_MESHES } from '../assets/models/nature.js';
-import { SLAVE, TORCH_SLAVE } from '../assets/models/slave.js';
 import { fetchAgain, again, loadAgain } from './fetch-again.js';
 import { AFAR } from './render-quality.js';
 
@@ -73,24 +74,6 @@ function goodsGeo(name, table = GOODS_MESHES) {
   if (w.n) { const q = dec(w.n, Int8Array), nn = new Float32Array(q.length); for (let i = 0; i < q.length; i++) nn[i] = q[i] / 127; g.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); } // smooth normals over per-face colours
   else g.computeVertexNormals();
   return g;
-}
-export function slaveModel(height = 0.6, SRC = SLAVE) {
-  if (!SRC) return null;
-  const dec = (s, T) => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new T(u.buffer); };
-  const pos = (b) => Float32Array.from(dec(b, Int16Array), (x) => x / SRC.q);
-  const c = dec(SRC.c, Uint8Array), n = c.length / 3, col = new Float32Array(n * 3), t = new THREE.Color();
-  for (let i = 0; i < n; i++) { t.setRGB(c[i * 3] / 255, c[i * 3 + 1] / 255, c[i * 3 + 2] / 255, THREE.SRGBColorSpace); col[i * 3] = t.r; col[i * 3 + 1] = t.g; col[i * 3 + 2] = t.b; }
-  const colA = new THREE.BufferAttribute(col, 3), idx = new THREE.BufferAttribute(new Uint32Array(dec(SRC.i, Uint16Array)), 1);
-  const idle = pos(SRC.frames.idle); let ymax = 0; for (let i = 1; i < idle.length; i += 3) ymax = Math.max(ymax, idle[i]);
-  const k = height / ymax, frames = {}; 
-  for (const [name, b64] of Object.entries(SRC.frames)) {
-    const p = pos(b64); for (let i = 0; i < p.length; i++) p[i] *= k;
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', colA); g.setIndex(idx);
-    g.rotateY(Math.PI / 2); g.computeVertexNormals(); g.computeBoundingSphere(); frames[name] = g; // model faces +Z, sim units face +X
-  }
-  const group = (p) => Object.keys(frames).filter((nm) => new RegExp('^' + p + '\\d+$').test(nm)).sort();
-  const m0 = new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(1.3, 1.26, 1.2) }), m1 = new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(1.35, 1.1, 1.05) });
-  return { sync: null, nv: 1, frames, mat: [m0, m1], height, walk: group('walk'), attack: SRC.frames.attack0 ? group('attack') : group('work'), work: SRC.frames.work0 ? group('work') : group('attack'), sets: {} };
 }
 function goodsSized(name, size, table) { // like sizeProp, but keeps the shipped normals (uniform scale leaves them valid)
   const g = goodsGeo(name, table); if (!g) return null;
@@ -143,8 +126,8 @@ const SPECS = {
   // economy (Anno-style concepts, 2x2 footprints; the model's own ground base fills the plot)
   // tools/civic/hovel.py, hovel2.py, hovel3.py: the same family's home on its three levels (src/homes.js)
   hovel:      { file: 'hovel', unit: .1, origin: true, normals: true, cloth: CLOTH.hovel, smoke: [[5.9, 2.6, 4.9, 'smoke']] },
-  hovel2:     { file: 'hovel2', unit: .1, origin: true, normals: true, cloth: CLOTH.hovel2 },
-  hovel3:     { file: 'hovel3', unit: .1, origin: true, normals: true, cloth: CLOTH.hovel3 },
+  hovel2:     { file: 'hovel2', unit: .1, origin: true, normals: true, marble: 'honey', cloth: CLOTH.hovel2 },
+  hovel3:     { file: 'hovel3', unit: .1, origin: true, normals: true, marble: 'ark', cloth: CLOTH.hovel3 },
   woodcutter: { file: 'woodcutter', unit: .1, origin: true, normals: true, cloth: CLOTH.woodcutter, parts: [ // tools/civic/woodcutter.py; its two sawyers: workmates.js
     { node: 'saw', pivot: [0, 0, 0], axis: [-.535, .84, .095], motion: 'stroke', staffed: true, amp: .7, speed: 4.4 }] },
   quarry:     { file: 'quarry', unit: .1, origin: true, sunk: true, flush: .054, normals: true, cloth: CLOTH.quarry, parts: [ // tools/civic/quarry.py, its hill rooted in the ground; the crane: hoist.js
@@ -229,13 +212,23 @@ for (const type of STONEWORK) [[2, 'honey'], [3, 'ark']].forEach(([stage, marble
 for (const type of [...CROWNED, 'yard']) [[2, 'honey'], [3, 'ark']].forEach(([stage, marble]) => {
   const name = 'crown-' + type + stage; SPECS[name] = { file: name, unit: .1, marble, normals: true, origin: true, aloft: true, cloth: CLOTH[name] };
 });
+// The bridges of the royal roads, by level, tiles of water and lanes: tools/stonemason/bridge.py, drawn by src/render-bridges.js. Their feet stand in the canal.
+for (const [level, marble] of [[2, 'honey'], [3, 'ark']]) for (const long of SPANS) for (const wide of LANES) {
+  const name = bridgeModel(level, long, wide); SPECS[name] = { file: name, unit: .1, marble, normals: true, origin: true, aloft: true };
+}
+// The town wall, its stairs and its gates of the same two levels (src/wall-kit.js).
+for (const [level, marble] of [[2, 'honey'], [3, 'ark']]) for (const type of [...WALLED, ...GATED]) {
+  const name = wallModel(type, level); SPECS[name] = { file: name, unit: .1, marble, normals: true, origin: true, slots: type === 'wall', aloft: GATED.has(type) };
+}
 SPECS.observatory2.instruments = SPECS.observatory3.instruments = 3.296; // how high those stand that src/observatory.js puts on its roof
 
 // Units: Tripo characters baked into pose frames (tools/pose-units.mjs). Height in tiles before the renderer's unit scale.
 const UNIT_SPECS = {
   peasant:   { file: 'peasant',   height: 0.6 },
-  archer:    { file: 'archer',    height: 0.62 },
-  spearman:  { file: 'spearman',  height: 0.62, crownWidth: .05 },
+  archer:    { file: 'archer',    height: 0.62, thin: true }, // thin = cloth of one layer, seen from both sides (tools/foot/)
+  spearman:  { file: 'spearman',  height: 0.62, crownWidth: .05, thin: true },
+  // also = the same man in a second set of frames, named torch_<frame> in his file: he runs with a torch as 'slave@torch'
+  slave:     { file: 'slave',     height: 0.6, thin: true, also: 'torch', coat: [1.04, .87, .875] },
   swordsman: { file: 'swordsman', height: 0.64 },
   // siege engines: one static Tripo mesh each, sized by length along their facing (+X after yaw)
   ram:       { file: 'ram',       length: 1.25, yaw: Math.PI / 2, static: true, // Tripo mesh points its ram along +Z
@@ -314,11 +307,10 @@ const UNIT_SPECS = {
   hakim: { file: 'hakim', height: 0.6, human: { box: [[-0.4962, 0, -0.19765], [0.4962, 1.7, 0.19765]], walk: 'Walking', act: 'Charged_Spell_Cast', actAt: [0.85, 0.93, 0.3, 0.42, 0.55, 0.7], bare: true } },
   horsearcher: { file: 'horse', mount: { length: 1.0, rig: 'horse', weapon: 'bow' } },
   camelknight: { file: 'camel', mount: { length: 0.9, rig: 'camel', weapon: 'gilded' } },
-  // Tripo war elephant, rigged in Blender (Claude): howdah and mahout ride on the body bone. howdah = where up to three
-  // archers stand, on its floor (y 0.9) inside the railing, in the idle frame's model units (+X ahead, +Z across):
-  // two in front either side of the cushion, one behind them, all under the crown of the dome (its underside is
-  // 1.38-1.42 high there and falls to 1.24 at the eaves). The walls run z -0.10..0.14 and x -0.34..0.0
-  warelephant: { file: 'warelephant', mount: { length: 1.35, rig: 'elephant', howdah: [[-0.15, 0.905, -0.04], [-0.15, 0.905, 0.08], [-0.25, 0.905, 0.02]] } },
+  // Tripo H3.5 war elephant, skeleton from tools/mounts/rig.py: the howdah rides on the body bone, the mahout on the neck.
+  // howdah = where up to three archers stand, on its floor (y 0.92) inside the railing, in the idle frame's model units (+X
+  // ahead, +Z across): two in front, one behind them, all under the crown of the dome (its eaves are at 1.24)
+  warelephant: { file: 'warelephant', mount: { length: 1.35, rig: 'elephant', howdah: [[-0.135, 0.92, -0.045], [-0.135, 0.92, 0.06], [-0.22, 0.92, 0.01]] } },
   catapult:  { file: 'catapult',  length: 1.15, yaw: Math.PI, static: true, // cup rests at the back and is flung up and over toward the target
     rig: { sync: 'throw', spokes: 8, parts: [ // throwing arm pivots on the A-frame; the chassis sits ~12 deg off-axis in the mesh, hence the axle direction
       { node: 'arm', pivot: [-0.08, 0.455, 0.025], axis: [0.204, 0, 0.979], role: 'throw' },
@@ -514,6 +506,8 @@ function refreshNodes(mat) {
   }
   mat.needsUpdate = true;
 }
+// The same material with another picture of the same size in UV: the 8K paint of Ultra Fidelity (src/ultra/units.js).
+export function repaint(mat, map) { const m = mat.clone(); m.map = map; refreshNodes(m); return m; }
 function teamSwap(mat) { mat.userData.team = true; refreshNodes(mat); }
 
 // ---------- cloth: banners, flags and awnings wave in the wind ----------
@@ -577,7 +571,7 @@ async function prepare(type, gltf) {
   for (const g of [geo, ...parts.map(p => p.geo)]) {
     if (!g.attributes._shelter) g.setAttribute('_shelter', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1));
   }
-  const kit = fort ? splitPieces(geo) : null;
+  const kit = fort ? splitPieces(geo) : spec.slots ? splitSlots(geo) : null;
   const base = new THREE.MeshStandardNodeMaterial({ map: src.map || null, color: 0xffffff });
   const guide = !tiled && !fort && !spec.marble && await loadGuide(type), scans = tiled && civicScans(type);
   if (scans) { await scanPreview(); scanDetail(); }
@@ -756,31 +750,19 @@ function bakeRig(spec, rigParts) {
 function weaponShader(mat) { mat.userData.weapon = true; refreshNodes(mat); }
 
 // ---------- Smart-Rig mounts: procedural poses ----------
-// Bone names from Meshy's Smart Rig (Bone_NNN). Legs run shoulder/hip -> elbow/stifle -> knee/hock -> fetlock. Left = +X
-// (the models face +Z). The horse rider has his own spine; the camel rider is skinned to the camel's back.
+// The skeletons of tools/mounts/rig.py: legs run shoulder/hip -> elbow/stifle -> knee/hock -> fetlock. Left = +X in the file
+// (the models face +Z). A rider turns at the waist and the chest, and his arms are laid to his weapon by rider-rig.js.
+const LEGS = Object.fromEntries(['LF', 'RF', 'LH', 'RH'].map((l) => [l, [0, 1, 2, 3].map((i) => l + i)]));
 const MOUNT_RIGS = {
-  horse: {
-    legs: { LF: ['Bone_053', 'Bone_052', 'Bone_051', 'Bone_050'], RF: ['Bone_048', 'Bone_047', 'Bone_046', 'Bone_045'],
-      LH: ['Bone_024', 'Bone_023', 'Bone_022', 'Bone_021'], RH: ['Bone_018', 'Bone_017', 'Bone_016', 'Bone_015'] },
-    box: [[-0.3333, 0, -0.8585], [0.3333, 1.7, 0.8585]], neck: ['Bone_043', 'Bone_042'], tail: ['Bone_012', 'Bone_011'], rider: ['Bone_027', 'Bone_026'],
-    walk: { LH: 0, LF: 0.25, RH: 0.5, RF: 0.75, amp: 0.24, flex: 0.6 },   // four-beat walk
-    run: { LH: 0, RH: 0.12, LF: 0.5, RF: 0.62, amp: 0.46, flex: 1.0, bob: 0.035 }, // gallop
-  },
-  camel: {
-    legs: { LF: ['Bone_032', 'Bone_031', 'Bone_030', 'Bone_029'], RF: ['Bone_027', 'Bone_026', 'Bone_025', 'Bone_024'],
-      LH: ['Bone_015', 'Bone_014', 'Bone_013', 'Bone_012'], RH: ['Bone_020', 'Bone_019', 'Bone_018', 'Bone_017'] },
-    box: [[-0.2619, 0, -0.7337], [0.2619, 1.7, 0.7337]], neck: ['Bone_035', 'Bone_034', 'Bone_033'], tail: ['Bone_010', 'Bone_009'], rider: [],
-    walk: { LF: 0, LH: 0.04, RF: 0.5, RH: 0.54, amp: 0.26, flex: 0.55 },  // camels pace: both legs of one side together
-    run: { LF: 0, LH: 0.06, RF: 0.5, RH: 0.56, amp: 0.4, flex: 0.85, bob: 0.03 },
-  },
+  horse: { legs: LEGS, neck: ['Neck', 'Head'], tail: ['Tail1', 'Tail2'], rider: ['Rider1', 'Rider2'], arms: ['L', 'R'] },
+  camel: { legs: LEGS, neck: ['Neck', 'Head'], tail: ['Tail1', 'Tail2'], rider: ['Rider1', 'Rider2'], arms: ['R'] },
 };
-// the war elephant (rigged in Blender, named bones): column legs whose front wrists fold back and hind knees bend; a
+// the war elephant: column legs whose front wrists fold back and hind knees bend; a
 // four-bone trunk; no weapon: it rears up and slams down (strike: [rear 0..1, trunk curl, head nod] per frame, the
 // last frame just before the blow lands, synced to its attack cooldown)
 MOUNT_RIGS.elephant = {
-  legs: { LF: ['LF0', 'LF1', 'LF2', 'LF3'], RF: ['RF0', 'RF1', 'RF2', 'RF3'], LH: ['LH0', 'LH1', 'LH2', 'LH3'], RH: ['RH0', 'RH1', 'RH2', 'RH3'] },
+  legs: LEGS,
   bend: { F: [-0.2, 1.0, 0.3], H: [0.7, -0.35, 0.2] }, neck: ['Neck', 'Head'], tail: ['Tail1', 'Tail2'], rider: [], trunk: ['Trunk1', 'Trunk2', 'Trunk3', 'Trunk4'], body: 'Body',
-  run: { LH: 0, LF: 0.25, RH: 0.5, RF: 0.75, amp: 0.2, flex: 0.7, bob: 0.012 }, walkT: 1.4,
   strike: [[0, 0.3, 0.12], [0, 0.1, 0.06], [0.1, -0.1, 0], [0.45, -0.5, -0.08], [0.8, -0.8, -0.12], [1, -0.9, -0.15]],
 };
 const AX = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
@@ -825,26 +807,35 @@ function prepareMount(kind, gltf) {
   };
   const nod = (a) => turn(rig.neck[0], AX.x, a), swish = (a) => { turn(rig.tail[0], AX.y, a); turn(rig.tail[1], AX.y, a * 0.6); };
   const curl = (a, side = 0) => { for (const b of rig.trunk || []) { turn(b, AX.x, a); turn(b, AX.y, side); } }; // - lifts the trunk forward and up
-  // The horse and camel use a separate two-bone arm rig in scaled model
-  // space. The elephant has no rider mesh. All retain the mount's own UVs.
+  // The riders' arms stay at rest here: rider-rig.js lays them to the weapon in scaled model space. It needs to know which
+  // corners hang on them, and where their joints are in every frame.
   const src=sk.geometry,n=src.attributes.position.count,v=new THREE.Vector3();
   const su=src.attributes.uv,uv=new Float32Array(n*2);
   for(let i=0;i<n;i++){uv[i*2]=su.getX(i);uv[i*2+1]=su.getY(i);}
   const uvA=new THREE.BufferAttribute(uv,2),wcA=new THREE.BufferAttribute(new Float32Array(n*4),4);
   const body = spec.howdah && bones[rig.body];
+  const arms = rig.arms?.map((side) => {
+    const chain = ['Arm' + side + '0', 'Arm' + side + '1', 'Arm' + side + '2', 'Grip' + side].map((nm) => bones[nm]), ids = chain.slice(0, 3).map((b) => sk.skeleton.bones.indexOf(b));
+    const si = src.attributes.skinIndex, sw = src.attributes.skinWeight, weight = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const j = ids.indexOf(si.getComponent(i, k)); if (j >= 0) weight[i * 3 + j] += sw.getComponent(i, k); }
+    return { side: side === 'R' ? 1 : 0, chain, weight };
+  });
+  const faired = fairNormals(src);
   const bake = (fn,dy=0,pitch=0) => {
     for (const b of sk.skeleton.bones) b.quaternion.copy(q0[b.name]);
     if (fn) fn();
     scene.updateMatrixWorld(true); sk.skeleton.update();
     const deck = body ? { m: body.matrixWorld.clone(), dy } : null;
-    const pos = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); v.applyMatrix4(sk.matrixWorld); if (pitch) { const y = v.y - midY, c = Math.cos(pitch), s = Math.sin(pitch); v.y = y * c - v.z * s + midY; v.z = y * s + v.z * c; } pos[i * 3] = v.x; pos[i * 3 + 1] = v.y + dy; pos[i * 3 + 2] = v.z; }
+    const pos = new Float32Array(n * 3), c = Math.cos(pitch), s = Math.sin(pitch);
+    const lean = (v) => { const y = v.y - midY, z = v.z; v.y = y * c - z * s + midY + dy; v.z = y * s + z * c; return v; };
+    for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); lean(v.applyMatrix4(sk.matrixWorld)); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z; }
     const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.BufferAttribute(pos,3));
     g.setAttribute('uv',uvA);g.setAttribute('_wcol',wcA);
     g.setIndex(src.index);
-    if(!spec.weapon)g.computeVertexNormals();
+    if(!spec.weapon)faired(g);
     g.userData.deck = deck;
+    if (arms) { const M = sk.matrixWorld.clone().multiply(sk.bindMatrixInverse); g.userData.joints = arms.map((a) => a.chain.map((b) => lean(new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).applyMatrix4(M)))); }
     return g;
   };
   const raw = { idle: bake(null) };
@@ -869,7 +860,8 @@ function prepareMount(kind, gltf) {
   for (const f in raw) raw[f].rotateY(Math.PI / 2);
   const idle = raw.idle; idle.computeBoundingBox(); const b2 = idle.boundingBox.clone(), ctr = b2.getCenter(new THREE.Vector3()), k = spec.length / (b2.max.x - b2.min.x);
   const frames = {};
-  for (const f in raw) { const g = raw[f]; g.translate(-ctr.x, -b2.min.y, -ctr.z); g.scale(k, k, k); g.computeBoundingSphere(); frames[f] = g; }
+  for (const f in raw) { const g = raw[f]; g.translate(-ctr.x, -b2.min.y, -ctr.z); g.scale(k, k, k); g.computeBoundingSphere(); frames[f] = g;
+    for (const p of g.userData.joints?.flat() || []) p.set(p.z, p.y, -p.x).sub(v.set(ctr.x, b2.min.y, ctr.z)).multiplyScalar(k); }
   // The howdah rides on the body bone. Carry its seats through every baked frame, so the archers keep their feet on its
   // floor while the elephant bobs on the run and rears up to strike: seat = N * bob * T * Body_f * Body_idle^-1 * T^-1 * N^-1
   // (T: skinning to model space, N: the turn, base and scale above). tilt = how far the floor pitches nose-up, in radians:
@@ -887,7 +879,7 @@ function prepareMount(kind, gltf) {
       howdah[f] = { seats: spec.howdah.flatMap((s) => p.fromArray(s).applyMatrix4(M).toArray()), tilt };
     }
   }
-  if(spec.weapon)rigRider(kind,frames);
+  if(spec.weapon)rigRider(kind,frames,arms,faired);
   for (let i = 0; i < 8; i++) frames['walk' + i].userData.grounded = true; // a gallop has a moment in the air: no snapping down
   const group = (pre) => Object.keys(frames).filter((nm) => new RegExp('^' + pre + '\\d+$').test(nm)).sort((a, b) => parseInt(a.slice(pre.length)) - parseInt(b.slice(pre.length)));
   const mat = sk.material, base = new THREE.MeshLambertNodeMaterial({ map: mat.map || null, color: new THREE.Color(1.3, 1.26, 1.2) });
@@ -1259,8 +1251,19 @@ function palmsOf(raw, hands, ctr, floor, k) {
   return out;
 }
 
-function prepareUnit(kind, gltf) {
-  const spec = UNIT_SPECS[kind], raw = {}, rigParts = {}; let mat = null, nv = 1;
+// Where the flame of his torch sits in a frame: on the corners round the tip, which go along when the walk is re-timed.
+function flameOf(frames, hand, ctr, floor, k) {
+  const [x, y, z] = [0, 1, 2].map((i) => hand.T[i] + hand.T[i + 3] * TORCH), tip = [(z - ctr.x) * k, (y - floor) * k, (-x - ctr.z) * k];
+  const near = [], p = frames.idle.attributes.position, w = frames.idle.attributes._wcol;
+  for (let i = 0; i < p.count; i++) if (w.getW(i) > .5 && Math.hypot(p.getX(i) - tip[0], p.getY(i) - tip[1], p.getZ(i) - tip[2]) < .02 * k) near.push(i);
+  return (f) => {
+    const q = (frames[f] || frames.idle).attributes.position, at = [0, 0, 0];
+    for (const i of near) { at[0] += q.getX(i) / near.length; at[1] += q.getY(i) / near.length; at[2] += q.getZ(i) / near.length; }
+    return at;
+  };
+}
+function prepareUnit(kind, gltf, like = null) { // like = the measure of the same man's first set of frames
+  const spec = UNIT_SPECS[like ? like.kind : kind], raw = {}, rigParts = {}; let mat = null, nv = 1;
   if (spec.mount) return prepareMount(kind, gltf);
   if (spec.human) return prepareHuman(kind, gltf);
   gltf.scene.updateMatrixWorld(true);
@@ -1273,6 +1276,10 @@ function prepareUnit(kind, gltf) {
     const g = toFloat(o.geometry); g.applyMatrix4(o.matrixWorld);
     raw[name] = g; mat = mat || o.material;
   });
+  if (spec.also) for (const n of Object.keys(raw)) {
+    const second = n.startsWith(spec.also + '_'), g = raw[n]; if (second || like) delete raw[n];
+    if (second && like) raw[n.slice(spec.also.length + 1)] = g;
+  }
   // Scale by the body before attaching weapons. A long spear rising
   // above the helmet must not shrink or re-centre the soldier.
   const bodyBox=!spec.static&&raw.idle?new THREE.Box3().setFromBufferAttribute(raw.idle.attributes.position):null;
@@ -1285,8 +1292,9 @@ function prepareUnit(kind, gltf) {
   const idle = raw.idle; if (!idle) throw new Error('no idle frame');
   idle.computeBoundingBox();
   const bb=bodyBox?bodyBox.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI/2)):idle.boundingBox.clone();
-  const ctr = bb.getCenter(new THREE.Vector3()), k = spec.authored ? spec.height : spec.length ? spec.length / (bb.max.x - bb.min.x) : spec.height / (bb.max.y - bb.min.y);
+  const ctr = bb.getCenter(new THREE.Vector3()), k = like ? like.k : spec.authored ? spec.height : spec.length ? spec.length / (bb.max.x - bb.min.x) : spec.height / (bb.max.y - bb.min.y);
   if (spec.authored) { ctr.set(0, 0, 0); bb.min.y = 0; }
+  if (like) { ctr.copy(like.ctr); bb.min.y = like.floor; }
   idle.userData.crownWidth = spec.crownWidth || (spec.authored ? .1 : 0); // sockets.js: the spear tip beside him, or on his back, is not his helmet
   const palms = kind === 'peasant' && bodyBox ? palmsOf(raw, HANDS.peasant, ctr, bb.min.y, k) : null;
   const frames = {}, done = new Set();
@@ -1300,6 +1308,7 @@ function prepareUnit(kind, gltf) {
   const walk = group('walk'), attack = group('attack'), work = group('work');
   // brighter than the buildings: small figures need contrast against the sand
   const base = new THREE.MeshLambertNodeMaterial({ map: mat.map || null, color: spec.static ? new THREE.Color(1.1, 1.08, 1.05) : new THREE.Color(1.35, 1.3, 1.25) });
+  if (spec.thin) base.side = THREE.DoubleSide;
   if (spec.tone) base.color.multiply(new THREE.Color(...spec.tone));
   if (base.map) { base.map.colorSpace = THREE.SRGBColorSpace; base.map.anisotropy = ANISO; }
   // units stay without normal maps: on the small, decimated bodies they read as faceting, not detail
@@ -1309,7 +1318,9 @@ function prepareUnit(kind, gltf) {
   const sets = {};
   for (const n of Object.keys(frames)) { const m = /^([a-z@]+)\d+$/.exec(n); if (m && !sets[m[1]]) sets[m[1]] = group(m[1]); } // job sets, and job@tool sets with the tool in hand
   const fallbackWork = work.length ? work : sets.craft || (attack.length ? attack : ['idle']);
-  units[kind] = { palms, sync: spec.rig ? spec.rig.sync : null, nv, frames, mat: [base, enemy], height: spec.height, walk: walk.length ? walk : ['idle'], attack: attack.length ? attack : ['idle'], work: fallbackWork, sets };
+  units[kind] = { palms, sync: spec.rig ? spec.rig.sync : null, nv, frames, mat: [base, enemy], height: spec.height, walk: walk.length ? walk : ['idle'], attack: attack.length ? attack : spec.also ? work : ['idle'], work: fallbackWork, sets };
+  if (like) units[kind].flame = flameOf(frames, HANDS[kind].idle, ctr, like.floor, k);
+  else if (spec.also) prepareUnit(kind + '@' + spec.also, gltf, { kind, ctr, floor: bb.min.y, k });
 }
 
 // base64 -> bytes: the browser's own decoder (Uint8Array.fromBase64: Chrome 140+, Firefox 133+, Safari 18.2+) is ~6x faster
@@ -1357,8 +1368,8 @@ export function wantUnit(kind) {
   return lateJobs.get(kind);
 }
 // A still capture must not freeze a placeholder into a 4K photograph.
-export async function finishBuildings(records,includeEngines=true){
-  const kinds=new Set();
+export async function finishBuildings(records,includeEngines=true,more=[]){
+  const kinds=new Set(more);
   for(const {b} of records.values()){kinds.add(b.type==='keep'?keepModel(b):homeModel(b));for(const k of [crownModel(b),crownNext(b)])if(k)kinds.add(k);}
   const sites=[];
   for(const type of kinds)sites.push(wantModel(type));
@@ -1469,9 +1480,6 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
       st.computeBoundingBox();
       units.siegetower = { sync: null, nv: 1, frames: { idle: st }, mat: [m0, m1], height: st.boundingBox.max.y, walk: ['idle'], attack: ['idle'], work: ['idle'], sets: {} };
     }
-    // slaves: Chris's Meshy "Desert Wanderer", auto-rigged and posed offline (assets/models/slave.js): idle, walk0-3,
-    // work0-3 (pick-axe swing), attack0-1 — one vertex-coloured mesh per frame, sharing colours and triangles
-    if (!units.slave) { try { units.slave = slaveModel(); units['slave@torch'] = slaveModel(0.6, TORCH_SLAVE); } catch (e) { console.warn('slave model', e); } }
     try { snapToGround(); } catch (e) { console.warn('ground snap', e); }
     if (onUnits) { try { onUnits(); } catch (e) { console.warn('onUnits', e); } }
   };

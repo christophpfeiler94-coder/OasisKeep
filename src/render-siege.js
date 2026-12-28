@@ -45,7 +45,7 @@ function puddle() { // oil soaking into the sand: runs out in uneven tongues, no
   const map = new T.DataTexture(data, n, n); map.colorSpace = T.SRGBColorSpace; map.magFilter = map.minFilter = T.LinearFilter; map.needsUpdate = true; return map;
 }
 
-export function createSiegeView(scene, Inst, fx, ground, wallShape) {
+export function createSiegeView(scene, Inst, fx, ground, wallShape, fine = () => false) { // fine: whether a building stands in the pale stone of the upper levels
   const stone = new T.MeshLambertMaterial({ color: 0xffffff });
   const wood = new T.MeshLambertMaterial({ vertexColors: true });
   const chunks = new Inst(scene, new RoundedBoxGeometry(1, 1, 1, 1, .1), stone, 192, { color: true, cast: true, receive: true });
@@ -58,11 +58,11 @@ export function createSiegeView(scene, Inst, fx, ground, wallShape) {
   const pos = new T.Vector3(), dims = new T.Vector3(), colour = new T.Color();
   const batches = [chunks, clods, ladders, shoring, pools];
   let burning = 0;
-  function block(x, y, z, yaw, pitch, roll, w, h, d, wood, value) {
+  function block(x, y, z, yaw, pitch, roll, w, h, d, wood, value, pale) {
     const i = chunks.next();
     q.setFromEuler(rotation.set(pitch, yaw, roll, 'YXZ'));
     matrix.compose(pos.set(x, y, z), q, dims.set(w, h, d)).toArray(chunks.M, i * 16);
-    colour.setHex(wood ? 0x805133 : 0xb89263).multiplyScalar(value);
+    colour.setHex(wood ? 0x805133 : pale ? 0xdcc9ab : 0xb89263).multiplyScalar(value);
     chunks.color(i, colour.r, colour.g, colour.b);
   }
   function breakApart(x, z, id, type, h, count, blast = false, kickX = 0, kickZ = 0) {
@@ -104,14 +104,14 @@ export function createSiegeView(scene, Inst, fx, ground, wallShape) {
         const d = (i - 1) * .33;
         if (tileHash(b.id, i) < .25) continue;
         block(x + (alongZ ? 0 : d), 1.087, z + (alongZ ? d : 0), (alongZ ? 1.57 : 0) + .1 * i,
-          .1 * i, .06, .23, .097, .33, false, .82);
+          .1 * i, .06, .23, .097, .33, false, .82, fine(b));
       }
     }
     for (let i = 0; i < stage * 6; i++) {
       const angle = tileHash(b.id, i + 21) * Math.PI * 2;
       const d = .38 + .29 * tileHash(i, b.id), w = .07 + .115 * tileHash(i + 1, b.id);
       block(x + Math.cos(angle) * d * b.w, .045, z + Math.sin(angle) * d * b.h, angle, .17, angle * .27,
-        w, w * .53, w * .72, b.type === 'palisade', .55 + d * .52);
+        w, w * .53, w * .72, b.type === 'palisade', .55 + d * .52, fine(b));
     }
   }
   function site(b) {

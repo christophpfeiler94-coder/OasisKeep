@@ -3,9 +3,10 @@
 // in the same channel, avoiding a new vertex stream in every pose.
 import { BufferAttribute,BufferGeometry } from 'three';
 import { loadWorkshop } from './workshop.js';
+import { shovelMesh } from './shovel.js';
 
 const required=['gilded','hammered','damascus','gilded_spear','bow','shield','arrow',
-  'halberd','engineerHammer','staff','axe','hammer','knife','rod','shovel','sledge',
+  'halberd','engineerHammer','staff','axe','hammer','knife','rod','sledge',
   'sickle','rope','basket','bucket','tray','cuirass'];
 export const gearTag=8;
 export function asGear(geo){
@@ -39,5 +40,5 @@ export function loadForge(){
   return job||=loadWorkshop('forge').then(installForge)
     .catch(error=>console.warn('Using the original equipment',error));
 }
-export function toolMesh(name){return catalogue?.prepared[name]?.clone();}
+export function toolMesh(name){return name==='shovel'?shovelMesh():catalogue?.prepared[name]?.clone();}
 export function forgeMeshes(){return catalogue?.set;}

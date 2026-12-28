@@ -337,7 +337,7 @@ export function attachInput(app, canvas) {
   });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('mousedown', (e) => {
-    if(app.photo?.active)return;
+    if(app.away)return;
     canvas.focus(); mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = true; app.ui.hideTip();
     if(app.replay?.active){
       pan={x:e.clientX,y:e.clientY,moved:false,button:e.button};
@@ -365,7 +365,7 @@ export function attachInput(app, canvas) {
     e.preventDefault();
   });
   window.addEventListener('mousemove', (e) => {
-    if(app.photo?.active||touch.active||e.sourceCapabilities?.firesTouchEvents)return;
+    if(app.away||touch.active||e.sourceCapabilities?.firesTouchEvents)return;
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = e.target === canvas; mouse.inWin = true;
     if (app.mode.kind === 'bore') showBore(e.clientX, e.clientY);
     if (app.mode.kind === 'dig') showDig(e.clientX, e.clientY);
@@ -393,7 +393,7 @@ export function attachInput(app, canvas) {
     R.setHoverStore(b ? b.id : 0); app.ui.storeTip(b && STORES[b.type] ? b : null, e.clientX, e.clientY); // towers: see-through roof, no tooltip
   }
   window.addEventListener('mouseup', (e) => {
-    if(app.photo?.active)return;
+    if(app.away)return;
     if (e.button === 0 && left) {
       const l = left; left = null; selbox.classList.add('hidden');
       const m = app.mode;
@@ -409,7 +409,7 @@ export function attachInput(app, canvas) {
   });
   canvas.addEventListener('mouseleave', () => { if(touch.active)return;mouse.inside = false; if (!left) refreshGhost(false); });
   canvas.addEventListener('wheel', (e) => {
-    if(app.photo?.active||app.overlayOpen())return;
+    if(app.away||app.overlayOpen())return;
     e.preventDefault();
     const steps=e.deltaMode?Math.sign(e.deltaY):Math.max(-2,Math.min(2,e.deltaY/100));
     chase.zoom(R.cam,steps,R.pickGround(e.clientX,e.clientY));
@@ -464,7 +464,7 @@ export function attachInput(app, canvas) {
   }
   app.toggleFullscreen = toggleFullscreen;
   window.addEventListener('keydown', (e) => {
-    if(app.photo?.active)return;
+    if(app.away)return;
     if (!app.replay?.active && !app.overlayOpen() && groupKey(e)) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = norm(e), is = (id) => isKey(k, id);

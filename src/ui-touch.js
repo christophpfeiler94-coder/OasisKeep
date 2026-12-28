@@ -197,7 +197,7 @@ export function touchOrders(app,canvas,controls){
     }
     redraw();
   }
-  const enabled=()=>!app.photo?.active&&!app.ui.atlas.expanded&&(!app.overlayOpen()||app.replay?.active&&!app.screen);
+  const enabled=()=>!app.away&&!app.ui.atlas.expanded&&(!app.overlayOpen()||app.replay?.active&&!app.screen);
   const input=touchSurface(canvas,enabled,{
     begin(p){
       enable(true);canvas.focus({preventScroll:true});app.ui.hideTip();controls.begin();

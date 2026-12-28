@@ -2,8 +2,8 @@
 
 The man is a Tripo H3.5 model (source/man.glb) made from one Nano Banana 3 picture, standing with his arms out. Every vertex learns
 what it hangs on (bones, the hull of cloth round the legs, or the leather case on his back) and follows the poses below, as in
-tools/crossbowman/tripo.py. His proportions are not quite the skeleton's: his arms are drawn onto it joint by joint. Fists and
-shovel are code, because a grip has to be exact.
+tools/crossbowman/tripo.py. His proportions are not quite the skeleton's: his arms are drawn onto it joint by joint. His fists
+are code, because a grip has to be exact. The shovel is src/shovel.js; <out>-hands.json says where it goes (tools/foot/hands.mjs).
 work0-7 is one spadeful: 0 the blade is set down, 1 his foot is on it, 2 driven in, 3 the shaft is levered down, 4-5 up with the
 sand, 6 thrown aside, 7 back. src/spadework.js has the pace of it and the place of the blade.
 """
@@ -17,7 +17,7 @@ TALL, HEM = .97, .150
 # his joints as Tripo made them (left side): shoulder, elbow, wrist; the leather case from its mouth to its foot
 ARM = np.array([[.125, .775, .0], [.187, .660, .022], [.262, .550, .085]])*TALL
 CASE = np.array([[.127, .853, -.066], [-.127, .538, -.114]])*TALL
-LONG, BLADE = .76, .165                                          # the shovel from its end to its tip, and its blade
+LONG, BLADE = .76, .178                                          # the shovel from its end to its tip, and its blade
 
 class Man(XM.Man):
     def __init__(s, r):
@@ -54,13 +54,8 @@ class Man(XM.Man):
         for n, i in s.ix.items(): out = out+(k.at(s.t, s.th, s.off, 0.)+Y*s.dy[:, None] if n == 'skirt' else s.bone(p, n, s.V))*s.W[:, i:i+1]
         return out
 
-def shovel(o, P, d, face):  # from its end at P along d; face: the hollow side of the blade
-    d = norm(d); f = norm(np.asarray(face, float)-d*(np.asarray(face, float) @ d)); M = basis(d, f); r = .0105; l = LONG-BLADE
-    XM.code(o, lambda o: lathe(o, [(.0001, 0), (.0115, .002), (.0120, .012), (r, .03), (r, l*.5), (r*.95, l+.02)], 'wood', M, P, 9, 0., us=(0, 1)))
-    XM.code(o, lambda o: lathe(o, [(.0125, l-.052), (.0135, l-.048), (.0145, l+.004), (.0001, l+.022)], 'steel', M, P, 9))
-    w = np.linspace(-1, 1, 7); rows = [(0., .72, .010), (.06, .98, .013), (.35, 1., .015), (.62, .90, .013), (.82, .62, .009), (1., .06, .002)]
-    g = np.array([[[x*k*.056, l-.004+q*BLADE, .012-c*2.2*(1-(x*k)**2)+.012*(1-q)*0] for x in w] for q, k, c in rows]) @ M.T+P
-    for flip, lift in ((True, .0016), (False, -.0016)): XM.code(o, lambda o: sheet(o, g+f*lift, 'steel', tag=METAL, flip=flip))
+def held(P, d, face):  # the row of assets/models/hands.js: the grip of src/shovel.js, the way it points and its side. P: its end, face: the hollow side of the blade
+    d = norm(d); return {'T': [round(float(x), 3) for x in np.r_[P+d*LONG*.082/.72, d, norm(np.cross(d, face))]]}
 
 def build(p, s, man):
     o = Out(); o.add(man.pose(p), man.F, man.UV*np.array([2048/XM.AW_, 1]), 0., 3000); V = o.V[0]
@@ -69,7 +64,7 @@ def build(p, s, man):
         XM.code(o, lambda o: sheet(o, tube([w-d*.022, w, lerp(w, h, .38)], [m*.95, m, .0190], 9, a), 'hands', u=np.full(10, XM.SKIN[0]), v=np.full(3, XM.SKIN[1]), flip=True))
     for name, f, uv, grp in B.CHARTS:
         if name == 'hand': XM.code(o, lambda o: o.add(p.V[f], uv[1], uv[0], 0., 1000+grp))
-    shovel(o, *s); return o
+    return o
 
 def atlas(man, extra):
     A = np.zeros((XM.AH, XM.AW_, 3), np.uint8); im = man.img; im = im if len(im) == 2048 else cv2.resize(im, (2048, 2048), interpolation=cv2.INTER_AREA)
@@ -127,5 +122,6 @@ def main(src, out):
     o0 = res['idle']; F, uv, tag, G = (np.concatenate(q) for q in (o0.F, o0.T, o0.A, o0.G)); V0 = np.concatenate(o0.V)
     for n, o in res.items(): assert np.array_equal(np.concatenate(o.F), F) and np.allclose(np.concatenate(o.T), uv), n
     Vs = [np.concatenate(res[n].V) for n in names]; Ns = [normals(v, F, G, V0) for v in Vs]; png = out.replace('.glb', '.png'); (os.environ.get('DRAFT') and os.path.exists(png)) or Image.fromarray(atlas(man, extra)).save(png); write(out, names, Vs, Ns, F, uv, tag, open(png, 'rb').read()); print(len(V0), 'vertices', len(F), 'triangles')
+    json.dump({'prospector': {n: held(*q) for n, (_, q) in fr.items()}}, open(out.replace('.glb', '-hands.json'), 'w'))
     if os.environ.get('SAVE'): np.savez(os.environ['SAVE'], V=np.array(Vs), F=F, uv=uv, names=names)
 if __name__ == '__main__': main(*sys.argv[1:])
