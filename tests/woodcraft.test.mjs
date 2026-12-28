@@ -7,7 +7,7 @@ import { runOrder } from '../src/orders.js';
 import { validOrder } from '../src/commands.js';
 import { checksum } from '../src/battle.js';
 import { encode, decode } from '../src/save.js';
-import { workSpeed } from '../src/economy.js';
+import { workSpeed, ECO } from '../src/economy.js';
 import { CRAFT, SKILLS, craftOf, readyCutter, pace, crewLoad, crewStride, regrowth, swingTime, nextCost } from '../src/woodcraft.js';
 
 const run=(s,t)=>{for(let i=0;i<t*20;i++)step(s,.05);};
@@ -59,7 +59,7 @@ test('what he learns, all woodcutters of his house have',()=>{
   for(const k of Object.keys(SKILLS)){c.wood=nextCost(s,k);assert.ok(runOrder(s,PLAYER,['hone',k]).ok);assert.equal(c.wood,0);assert.equal(c.lv[k],1);}
   assert.ok(Math.abs(workSpeed(s,hut)/slow-1.3)<1e-9);assert.equal(workSpeed(s,rival),theirs);assert.equal(workSpeed(s,{type:'mill',owner:PLAYER}),mill);
   assert.equal(crewLoad(s,PLAYER),2);assert.equal(crewLoad(s,1),0);assert.ok(crewStride(s,u)>1);assert.ok(regrowth(s,PLAYER)>1);assert.ok(swingTime(s)<swing);
-  u.load=0;u.carrying=null;runOrder(s,PLAYER,['lead',u.id,0]);let load=0;for(let i=0;i<1200&&!load;i++){step(s,.05);load=u.load;}assert.equal(load,10,'eight and two more');
+  u.load=0;u.carrying=null;runOrder(s,PLAYER,['lead',u.id,0]);let load=0;for(let i=0;i<1200&&!load;i++){step(s,.05);load=u.load;}assert.equal(load,ECO.woodcutter.amount+2,'what a trip carries, and two more');
   c.wood=1e6;for(let i=0;i<9;i++)runOrder(s,PLAYER,['hone','axe']);assert.equal(c.lv.axe,5);assert.equal(runOrder(s,PLAYER,['hone','axe']).ok,false);
 });
 test('walls, water and trunks stop him',()=>{
