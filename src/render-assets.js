@@ -24,6 +24,7 @@ import { bodyMotion, fitWalk, GAITS, groundTravel, hoofPath, solveLeg, strideFor
 import { bridgeKeys } from './inbetween.js';
 import { UNITS } from './defs.js';
 import { faced } from './crown-stone.js';
+import { SPANS, LANES, bridgeModel } from './crossing.js';
 import { STONEWORK, CROWNED, crownModel, crownNext, keepModel } from './dimensions.js';
 import { LANDMARKS } from './civilizations.js';
 import { stoneLayers } from './landmarks.js';
@@ -229,6 +230,10 @@ for (const type of STONEWORK) [[2, 'honey'], [3, 'ark']].forEach(([stage, marble
 for (const type of [...CROWNED, 'yard']) [[2, 'honey'], [3, 'ark']].forEach(([stage, marble]) => {
   const name = 'crown-' + type + stage; SPECS[name] = { file: name, unit: .1, marble, normals: true, origin: true, aloft: true, cloth: CLOTH[name] };
 });
+// The bridges of the royal roads, by level, tiles of water and lanes: tools/stonemason/bridge.py, drawn by src/render-bridges.js. Their feet stand in the canal.
+for (const [level, marble] of [[2, 'honey'], [3, 'ark']]) for (const long of SPANS) for (const wide of LANES) {
+  const name = bridgeModel(level, long, wide); SPECS[name] = { file: name, unit: .1, marble, normals: true, origin: true, aloft: true };
+}
 SPECS.observatory2.instruments = SPECS.observatory3.instruments = 3.296; // how high those stand that src/observatory.js puts on its roof
 
 // Units: Tripo characters baked into pose frames (tools/pose-units.mjs). Height in tiles before the renderer's unit scale.
@@ -1357,8 +1362,8 @@ export function wantUnit(kind) {
   return lateJobs.get(kind);
 }
 // A still capture must not freeze a placeholder into a 4K photograph.
-export async function finishBuildings(records,includeEngines=true){
-  const kinds=new Set();
+export async function finishBuildings(records,includeEngines=true,more=[]){
+  const kinds=new Set(more);
   for(const {b} of records.values()){kinds.add(b.type==='keep'?keepModel(b):homeModel(b));for(const k of [crownModel(b),crownNext(b)])if(k)kinds.add(k);}
   const sites=[];
   for(const type of kinds)sites.push(wantModel(type));

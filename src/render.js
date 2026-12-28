@@ -22,7 +22,8 @@ import { newWell, drawWater, hangSkin, driveTool, SAW_CUT } from './workmates.js
 import { loadSurfaces } from './render-surfaces.js';
 import { opening } from './render-ground.js';
 import { loadInlay } from './render-workshop.js';
-import { bridgeLevel,span,approach } from './crossing.js';
+import { bridgeLevel,span,approach,stoneLevel,stoneReach,bridgeSpans,bridgeModel as bridgeName } from './crossing.js';
+import { bridgeView } from './render-bridges.js';
 import { whirlAngle } from './dervish.js';
 import { armour } from './armour.js';
 import { groundFrame, footCode, wheelAngles, seatAt } from './grounding.js';
@@ -399,7 +400,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     await initialModels;
     const siege=Array.from(stateSeen?.units?.values()||[]).some(u=>Object.hasOwn(SIEGE_CREW,u.kind))||
       Array.from(bRecs.values()).some(({b})=>b.treb);
-    await finishBuildings(bRecs,siege);
+    await finishBuildings(bRecs,siege,bridges.names(bridgeGroups));
   });
   const paintTerrain = (state) => terrain.paint(state), shapeGround = (state) => terrain.shape(state);
   const water = terrain.water.mesh, pitchPool = createPitch(scene, terrain.time, terrain.water);
@@ -947,13 +948,16 @@ export function createRenderer(canvas,forceWebGL=false) {
     g.boundingBox = geo.boundingBox; g.computeBoundingSphere();
     splitCache.set(geo, g); return g;
   }
-  const crowns = crownView(scene, { model: getCrown, want: (name, far) => wantModel(crownFile(name), far), side: MI, record: b => bRecs.get(b.id), ghost: m => ghostOf(m), lod(md, pos, was) {
+  const crowns = crownView(scene, { model: getCrown, want: (name, far) => wantModel(crownFile(name), far), side: MI, record: b => bRecs.get(b.id), ghost: m => ghostOf(m), lod: lodOf });
+  // The level a lord's bridges are of: that of his roads (render-bridges.js).
+  const bridges = bridgeView(scene, { model: getModel, want: wantModel, side: MI, lod: lodOf, level: owner => stateSeen ? 1 + Math.min(2, rlvl(stateSeen, owner, 'roads')) : 1 });
+  function lodOf(md, pos, was) {
     const view = camera.matrixWorldInverse.elements, focal = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
     const depth = -(view[2] * pos.x + view[6] * md.height * 0.5 + view[10] * pos.z + view[14]);
     const wide = md.extent * focal / Math.max(0.1, depth);
     was.level = buildingLevel(wide * quality.lod, was.level < 0 ? undefined : was.level); was.afar = ultra && md.afar ? afarLevel(wide, was.afar) : 0;
     return lighter(md, was.level, was.afar);
-  } });
+  }
   function updateBuildingLods() {
     const focal = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
     const view = camera.matrixWorldInverse.elements;
@@ -1184,7 +1188,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   }
   function syncCanals(state, dt) {
     let n = 0, nb = 0; for (const b of state.buildings.values()) if (b.type === 'canal') { n++; if (b.bridge) nb++; }
-    const key = `${state.irrVersion || 0}|${n}|${state.mapVersion}|${nb}|${getProp('bridge') ? 1 : 0}`; if (key === canalSeen) return;
+    const key = `${state.irrVersion || 0}|${n}|${state.mapVersion}|${nb}|${getProp('bridge') ? 1 : 0}|${nb ? bridges.signature(bridgeGroups, eye || cam) : ''}`; if (key === canalSeen) return;
     canalPaintT -= dt; if (canalPaintT > 0 && key.split('|')[1] === canalSeen.split('|')[1]) return; // digging: repaint at most 4x a second
     canalSeen = key; canalPaintT = 0.25;
     terrain.paintCanals(state); // trench mud, lake bed and banks in the ground's own textures (render-terrain.js)
@@ -1193,7 +1197,8 @@ export function createRenderer(canvas,forceWebGL=false) {
     // every arm of it streams
     for (const I of Object.values(canalI)) I.begin(); canalData.image.data.fill(0);
     buildBridgeGroups(state); // one bridge per group of neighbouring bridged tiles, scaled to span them
-    { const BI = bridgeInst(); BI.begin(); for (const g of bridgeGroups) BI.put(BI.next(), g.cx, 0, g.cy, g.ax ? 0 : Math.PI / 2, g.s, g.s, g.ws); }
+    bridges.lay(bridgeGroups, eye || cam);
+    { const BI = bridgeInst(); BI.begin(); for (const g of bridgeGroups) if (!g.hidden) BI.put(BI.next(), g.cx, 0, g.cy, g.ax ? 0 : Math.PI / 2, g.s, g.s, g.ws); }
     const W = MAP_W, T = state.map.terrain, occ = state.map.occ;
     const canalOf = (b, x, y) => { if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return null; const n = state.buildings.get(occ[y * W + x]); return n && n.type === 'canal' && n.owner === b.owner && n.dug >= 1 ? n : null; };
     const isWater = (x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H && T[y * W + x] === TERRAIN.WATER;
@@ -1484,7 +1489,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const b of state.buildings.values()) {
       if (b.type !== 'canal' || !b.bridge || seen.has(b.id)) continue;
       const tiles = [], q = [b]; seen.add(b.id);
-      while (q.length) { const c = q.pop(); tiles.push(c); for (const [dx, dy] of ORTH) { const n = tileB(c.x + dx, c.y + dy); if (n && !seen.has(n.id)) { seen.add(n.id); q.push(n); } } }
+      while (q.length) { const c = q.pop(); tiles.push(c); for (const [dx, dy] of ORTH) { const n = tileB(c.x + dx, c.y + dy); if (n && n.owner === b.owner && !seen.has(n.id)) { seen.add(n.id); q.push(n); } } }
       let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
       for (const c of tiles) { x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); y0 = Math.min(y0, c.y); y1 = Math.max(y1, c.y); }
       // crossing axis: the way the canal has banks at both ends of the group
@@ -1494,10 +1499,10 @@ export function createRenderer(canvas,forceWebGL=false) {
       bx /= 2 * (y1 - y0 + 1); bz /= 2 * (x1 - x0 + 1);
       const ax = bx > bz ? true : bz > bx ? false : x1 - x0 !== y1 - y0 ? x1 - x0 > y1 - y0 : bridgeAcrossX(state, tiles[0]);
       const len = ax ? x1 - x0 + 1 : y1 - y0 + 1, wid = ax ? y1 - y0 + 1 : x1 - x0 + 1, sc = Math.max((len + 0.7) / 1.7, wid > 1 ? 0.85 + 0.25 * wid : 1); // wider bridges stand a little taller too
-      const g = { ax, cx: (x0 + x1 + 1) / 2, cy: (y0 + y1 + 1) / 2, len, wid, s: sc, ws: wid === 1 ? sc : Math.max(sc, wid * 0.82 / 0.5),
+      const g = { owner: b.owner, ax, cx: (x0 + x1 + 1) / 2, cy: (y0 + y1 + 1) / 2, len, wid, s: sc, ws: wid === 1 ? sc : Math.max(sc, wid * 0.82 / 0.5),
         deck: 0.245 * sc, ramp: 0.35 * sc, half: len / 2, halfW: wid === 1 ? 0.25 * sc + 0.07 : wid * 0.41 + 0.07 };
       bridgeGroups.push(g);
-      const reach = Math.ceil(Math.max(g.ramp,(span+approach)*sc-len/2)-.001);
+      const reach = Math.ceil(Math.max(g.ramp,(span+approach)*sc-len/2,stoneReach*bridgeSpans(len,wid)[0].stretch)-.001);
       for (let k = -reach; k < len + reach; k++) for (let w = 0; w < wid; w++) {
         const tx = ax ? x0 + k : x0 + w, ty = ax ? y0 + w : y0 + k; if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) continue;
         const i = ty * MAP_W + tx; if (!bridgeAt.has(i)) bridgeAt.set(i, g);
@@ -1507,8 +1512,9 @@ export function createRenderer(canvas,forceWebGL=false) {
   function bridgeHAt(x, y) { // deck height over a bridge group, sloping down its ramps onto the banks
     const g = bridgeAt.size ? bridgeAt.get((y | 0) * MAP_W + (x | 0)) : null; if (!g) return 0;
     const along = g.ax ? x - g.cx : y - g.cy, side = g.ax ? y - g.cy : x - g.cx;
-    if (Math.abs(side) > g.halfW) return 0;
     const d = Math.abs(along);
+    if (g.stone) { const s = bridgeSpans(g.len, g.wid)[0]; return Math.abs(side) > g.wid / 2 ? 0 : stoneLevel(d / s.stretch, s.long); }
+    if (Math.abs(side) > g.halfW) return 0;
     if(bridgeI?.mid)return bridgeLevel(d/g.s)*g.s;
     return d <= g.half ? g.deck : d < g.half + g.ramp ? g.deck * (1 - (d - g.half) / g.ramp * 0.65) : 0;
   }
@@ -2001,7 +2007,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         if (g.drag) { const j = ghostBoxes.next(); ghostBoxes.put(j, t.x + 0.5, 0.6 + duneH(t.x + 0.5, t.y + 0.5), t.y + 0.5, 0, 1, 1, 1); if (t.ok) ghostBoxes.color(j, 0.4, 1, 0.5); else ghostBoxes.color(j, 1, 0.3, 0.2); }
       }
       if (!g.drag) {
-        const d = BUILDINGS[g.type], tp = d.needs === 'onTower' ? getProp('trebuchet') : d.needs === 'onCanal' ? getProp('bridge') : null;
+        const d = BUILDINGS[g.type], tp = d.needs === 'onTower' ? getProp('trebuchet') : d.needs === 'onCanal' ? stateSeen && getModel(bridgeName(1 + Math.min(2, rlvl(stateSeen, PLAYER, 'roads')), 1, 1)) || getProp('bridge') : null;
         const own = !tp && !hasShape(g.type), md = own && getModel(g.type);
         if (own && !md) { wantModel(g.type); ghostWaits = g; }
         ghostMesh.geometry = tp ? tp.geo : md ? md.lods?.[2] || md.geo : buildingGeometry(g.type, PLAYER);
@@ -2318,7 +2324,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     tracks.reset();
     vegetation.clear();
     for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
-    bRecs.clear(); uRecs.clear(); fallen.length = 0; knocked.clear(); siegeView.clear(); life.clear(); herds.clear(); holes.clear(); vfx.clear(); for (const a of stuck) a.at = -99; aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
+    bRecs.clear(); uRecs.clear(); bridges.clear(); fallen.length = 0; knocked.clear(); siegeView.clear(); life.clear(); herds.clear(); holes.clear(); vfx.clear(); for (const a of stuck) a.at = -99; aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
     canalSeen='';canalPaintT=0;
     selUnits = new Set(); selBuilding = 0; setGhost(null); shapeGround(state);
   }
@@ -2522,11 +2528,12 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (ghostWaits && getModel(ghostWaits.type)) setGhost(ghostWaits);
     for (const rec of bRecs.values()) assembly(rec,state.time);
     crowns.frame(state, eye || cam, detailMode === 'max');
+    bridges.frame(dt, detailMode === 'max');
     const burning=plumes.frame(state,camera,clock,lowQ?'Low':profile,projectedHeight);
     siegeView.frame(state,dt,plumes.active,audio);
     atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ,profile,sun,burning);
     ultra?.light(sun,skyLight,atmosphere.globe,atmosphere.hour);
-    ultra?.frame(state,cam,camera,lodScale,{*values(){yield* bRecs.values();yield* crowns.records();}},mWalls,machines.batches);
+    ultra?.frame(state,cam,camera,lodScale,{*values(){yield* bRecs.values();yield* crowns.records();yield* bridges.records();}},mWalls,machines.batches);
     banners.frame(state,dt,cam,lowQ||profile==='Low',deckOf,k=>k.ark?arkFlag:raised(k)?.standard);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
     machines.begin(camera,detailMode==='max'?Infinity:projectedHeight*quality.lod,
@@ -2738,7 +2745,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   function parts(group) {
     if(group==='terrain')return [...dunes.meshes,terrain.ground,terrain.skirt,terrain.dio,terrain.cliff,water];
     if(group==='nature')return instOf(palms,rocks,flora);
-    if(group==='buildings')return [...bRecs.values()].map(r=>r.mesh).concat(crowns.meshes,civic.meshes,banners.meshes,
+    if(group==='buildings')return [...bRecs.values()].map(r=>r.mesh).concat(crowns.meshes,bridges.meshes,civic.meshes,banners.meshes,
       instOf(atmosphere.lamp,atmosphere.glass,atmosphere.halo,walls,arms,palCore,palArm,wallFloor,
         mWalls,storeInst,stored,canalI,bridgeI,fieldSoil,fieldYard,fieldBank,crops,grovePalm,groveDates,cypresses));
     if(group==='people'){

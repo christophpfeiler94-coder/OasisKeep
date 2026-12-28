@@ -127,4 +127,4 @@ else:
     exec(compile(tree_, path, 'exec'), globals())
 after()
 for n_, mb_ in parts.items(): lay(n_, mb_)
-os.makedirs(MASON + '/out', exist_ok=True); finish(NAME.capitalize() + str(TIER), os.path.join(MASON, 'out', f'{NAME}{TIER}.blend'))
+os.makedirs(MASON + '/out', exist_ok=True); SIZE = '-' + os.environ['SIZE'] if os.environ.get('SIZE') else ''; finish(NAME.capitalize() + str(TIER) + SIZE, os.path.join(MASON, 'out', f'{NAME}{TIER}{SIZE}.blend'))

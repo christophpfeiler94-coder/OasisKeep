@@ -850,6 +850,12 @@ bricks; `tools/kurgan/README.md` tells the rest. `src/ark-marble.js` draws both 
 road, there on the slant. A town downloads the travertine (2.4 MB) and the model (3 MB) only when a keep reaches the second level;
 until they are there the first keep stays. The model writes its own normals, which round off bevels and curves.
 
+## The bridges of the royal roads
+
+A canal's bridge is drawn from the workshop kit until its lord has studied Royal Roads. Then `src/render-bridges.js` sets one of twelve models
+over it (`assets/models/bridge2-1x1.js` and so on: level, tiles of water, lanes), built by `tools/stonemason/bridge.py` in the stone of the roads. The new bridge
+rises course by course over the old one in five seconds. Its models are fetched when the first bridge of that level and size is needed; until then the old one stands.
+
 ## The Stone Mason's buildings
 
 The Armoury, the Barracks, the University and the Observatory have a model of their own for each level. The first keeps the town's stone,
