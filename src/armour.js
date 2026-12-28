@@ -1,12 +1,12 @@
 import * as T from 'three';
 import { attribute, texture, uv, vec2, vec3, vec4, float, mix, clamp, normalMap, smoothstep } from 'three/tsl';
 import { microNormal, rainAmount, surfaceQuality } from './building-detail.js';
-import { localLight, lamplight } from './light-field.js';
+import { localLight, lamplight, flameTime } from './light-field.js';
 import { sampleFinish,paintSurface,surfaceCavity } from './render-surfaces.js';
 import { inlayNodes } from './render-workshop.js';
 import { inlayId,finishes,finishId } from './surface-library.js';
 import { glossySky } from './render-reflections.js';
-import { gearTag } from './forge.js';
+import { gearTag, WATERED, EMBER } from './forge.js';
 
 // One tile carries linen, planished metal, brocade and hide in RGBA.
 // Linear, periodic microrelief. Its mip chain fades to the average weave.
@@ -67,12 +67,14 @@ export function armour(base){
   const forged=tag.greaterThanEqual(gearTag);
   const code=tag.floor().sub(gearTag).max(0),team=code.greaterThanEqual(32);
   const id=team.select(code.sub(32),code);
-  const slice=id.greaterThanEqual(inlayId).select(id.sub(1),id);
+  // Watered steel (arsenal.mjs) shows the grain of oak in its metal; ember is pitch that burns.
+  const watered=id.equal(WATERED),ember=id.equal(EMBER);
+  const slice=watered.or(ember).select(finishes.oak,id.greaterThanEqual(inlayId).select(id.sub(1),id));
   const glaze=id.equal(inlayId),mail=id.equal(finishId(finishes.mail)).or(id.equal(finishId(finishes.lamellar)));
-  const metallic=id.equal(finishes.steel);
+  const metallic=id.equal(finishes.steel).or(watered);
   const swatch=sampleFinish(slice,uv());
   const {tiles,relief}=inlayNodes();
-  let paint=glaze.select(w.rgb.mul(tiles.rgb),paintSurface(w.rgb,swatch,1.08));
+  let paint=glaze.select(w.rgb.mul(tiles.rgb),paintSurface(w.rgb,swatch,watered.select(2.6,1.08)));
   if(base.userData.team){
     const mask=smoothstep(.011,.09,paint.b.sub(paint.r)).mul(smoothstep(.003,.05,paint.b.sub(paint.g)));
     paint=team.select(mix(paint,paint.bgr.mul(vec3(1.23,.52,.71)),mask),paint);
@@ -84,7 +86,7 @@ export function armour(base){
   const {sky,bounce}=localLight();
   mat.colorNode=vec4(diff,1);
   const xy=glaze.select(relief.rg,swatch.gb);
-  const normal=normalMap(vec3(xy,1),vec2(metallic.select(.56,.88)));
+  const normal=normalMap(vec3(xy,1),vec2(watered.select(.12,metallic.select(.56,.88))));
   mat.normalNode=forged.select(normal,microNormal(h.sub(.5).mul(custom),.00031));
   const metalness=metallic.select(.83,mail.select(.61,glaze.select(relief.b.max(.32),0)));
   mat.metalnessNode=forged.select(metalness,hard.mul(.55).add(trimLight.mul(.23)));
@@ -94,7 +96,8 @@ export function armour(base){
   mat.roughnessNode=clamp(forged.select(rough,fabric).sub(rainAmount.mul(.18)),.17,.99);
   mat.aoNode=sky.mul(forged.select(surfaceCavity(swatch),1));
   mat.envNode=glossySky();
-  mat.emissiveNode=bounce.mul(diff).add(lamplight().mul(diff.add(.08)));
+  const flicker=flameTime.mul(17).add(uv().y.mul(9)).sin().mul(.2).add(flameTime.mul(29).sin().mul(.12)).add(1);
+  mat.emissiveNode=bounce.mul(diff).add(lamplight().mul(diff.add(.08))).add(forged.and(ember).select(w.rgb.mul(flicker).mul(5),vec3(0)));
   detailed.set(base,mat);
   return mat;
 }

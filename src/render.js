@@ -74,7 +74,8 @@ import { crownView } from './crowns.js';
 import { yardKey, yardBeds } from './yard-model.js';
 import { createPitch } from './pitch-pool.js';
 import { reloadOf } from './warfare.js';
-import { loadModels, loadCompressed, finishBuildings, getModel, getYard, getCrown, crownFile, getUnitModel, wantUnit, LIVING, getProp, getCarry, wantMarble, getStored, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { loadModels, loadCompressed, finishBuildings, getModel, getYard, getCrown, crownFile, getUnitModel, wantUnit, LIVING, getProp, getCarry, wantMarble, getStored, structure, WIND, wantModel, buildUnitLods, lightBodies, buildPropLods } from './render-assets.js';
+import { dress, dressed, lookKey } from './outfits.js';
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
 import { NearLight, SunFirst } from './near-light.js';
@@ -649,6 +650,39 @@ export function createRenderer(canvas,forceWebGL=false) {
       if (rm) { const rr = { kind: kind + '@rider', attack: rm.attack, n: Object.keys(rm.frames) }; for (const f in rm.frames) rr[f] = [0, 1].map((o) => new Inst(scene, rm.frames[f], rm.mat[o], 64, { cast: true })); fr.mount = um.mount; uModel[kind + '@rider'] = rr; fr.rider = rr; }
     }
   };
+  // What the lord has learned shows on his men (outfits.js): '<kind>#<levels>' is a set of poses of its own beside the kind's.
+  // It is made when the first such soldier is drawn, piece by piece while the game runs, and let go once nobody has worn it for a while.
+  const looks = new Map(), lookKeys = new Map(), worn = new Map(), unitModel = kind => looks.get(kind)?.um || getUnitModel(kind);
+  const lookOf = (state, kind, owner) => {
+    if (!dressed(kind)) return null;
+    const at = kind + ':' + owner; let key = lookKeys.get(at);
+    if (key === undefined) lookKeys.set(at, key = lookKey(kind, line => rlvl(state, owner, line)));
+    if (!key) return null;
+    const id = kind + '#' + key, look = looks.get(id), body = getUnitModel(kind);
+    if (!look || look.um && look.um.body !== body) { if (look) dropLook(id); if (body && uModel[kind] && !body.gear) makeLook(id, kind, key, body); }
+    else if (uModel[id]) { look.seen = clock; worn.set(at, id); return uModel[id]; }
+    const before = looks.get(worn.get(at)); if (before) before.seen = clock; // until the new gear is ready he keeps what he has
+    return uModel[worn.get(at)] || null;
+  };
+  async function makeLook(id, kind, key, body) {
+    const look = { um: null, seen: clock }; looks.set(id, look);
+    try {
+      const um = await dress(kind, key, body); if (!um) return;
+      await lightBodies(kind, um).catch(() => {});
+      if (looks.get(id) !== look || !uModel[kind]) return;
+      const made = new Set(), pair = (frames, f, mat, opts) => { const two = []; for (const o of [0, 1]) Object.defineProperty(two, o, { get() { let I = this['I' + o]; if (!I) made.add(I = this['I' + o] = new Inst(scene, frames[f], mat(o), 16, opts)); return I; } }); return two; };
+      const fr = { ...uModel[kind], kind: id, nv: 1, n: Object.keys(um.frames), made, lo: null, muzzle: um.muzzle || null };
+      for (const f in uModel[kind]) if (f.includes('~')) delete fr[f];
+      for (const f of fr.n) fr[f] = pair(um.frames, f, o => armour(um.mat[o]), { cast: true, receive: true });
+      if (um.lo) { fr.lo = {}; for (const f in um.lo) fr.lo[f] = pair(um.lo, f, o => um.mat[o], { cast: true }); }
+      look.um = um; uModel[id] = fr;
+    } catch (e) { console.warn('look', id, e); }
+  }
+  function dropLook(id) {
+    const fr = uModel[id]; looks.delete(id); delete uModel[id]; ultra?.units.drop(id);
+    if (fr) for (const I of fr.made) poses.drop(I);
+  }
+  const airLooks = () => { lookKeys.clear(); for (const [id, l] of looks) if (l.um && clock - l.seen > 90) dropLook(id); };
   const allUnitsIn = () => {
     setupUnits();
     { // the trebuchet packed on its wagon (Age of Empires style): drawn instead of the engine while it travels
@@ -1572,7 +1606,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (lo && detailMode !== 'max') { const c = camera.position, dx = c.x - x, dy = c.y - y, dz = c.z - z; if (dx * dx + dy * dy + dz * dz > lodNear2 * lodScale * lodScale) return lo[own]; }
     return um[f][own];
   };
-  const eachUnitInst = (cb) => { for (const k in uModel) { const um = uModel[k]; for (const f of um.n) { cb(um[f][0]); cb(um[f][1]); } if (um.lo) for (const f in um.lo) { cb(um.lo[f][0]); cb(um.lo[f][1]); } } ultra?.units.each(cb); };
+  const eachUnitInst = (cb) => { for (const k in uModel) { const um = uModel[k]; if (um.made) { um.made.forEach(cb); continue; } for (const f of um.n) { cb(um[f][0]); cb(um[f][1]); } if (um.lo) for (const f in um.lo) { cb(um.lo[f][0]); cb(um.lo[f][1]); } } ultra?.units.each(cb); };
   // Both ways set the live values only. What the player chose for High stays stored as it was.
   function adoptQuality(q){
     lowQ=0;slowT=0;upT=0;
@@ -1612,7 +1646,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     // without shadows the fine ones traced over the picture go too
     const finish=()=>post.setLook(next.shadows==='off'?{...ultra.look,contact:null}:ultra.look);
     if(same){if(shade!==next.shadows)finish();return;}
-    ultra=createUltra({THREE,scene,camera,renderer,Inst,poses,terrain,model:getUnitModel,loadTexture:loadCompressed,sun:()=>sun,
+    ultra=createUltra({THREE,scene,camera,renderer,Inst,poses,terrain,model:unitModel,loadTexture:loadCompressed,sun:()=>sun,
       groves:()=>[...Object.values(flora||{}),grovePalm,cypresses,civic.greenery].filter(g=>g instanceof GroveBatch),
       props:()=>Object.entries(flora||{}).filter(([,I])=>I instanceof ChunkInst),plumes,vfx,ground:duneH,sky:()=>skyLight},next);
     finish();
@@ -1673,7 +1707,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const age = clock - f.at, ttl = f.ttl;
       if (age >= ttl) continue;
       fallen[count++] = f;
-      const um = uModel[f.kind]; if (!um) continue;
+      const um = lookOf(state, f.kind, f.owner) || uModel[f.kind]; if (!um) continue;
       const own = state.team[f.owner] === state.team[PLAYER] ? 0 : 1;
       // the blow carries him: he slides to a stop within half a second, thrown by a charge through the air
       const slid = 1 - Math.exp(-6 * age), x = f.x + f.vx * slid / 2.4, z = f.y + f.vy * slid / 2.4;
@@ -1713,7 +1747,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     vegetation.begin(cam,animationTime,lowQ||profile==='Low');
     for (const k in uInst) { uInst[k][0].begin(); uInst[k][1].begin(); }
     earshot.begin(); drumsOn.length = 0; for (const id of selUnits) { const d = state.units.get(id); if (d?.drumming) drumsOn.push(d); }
-    eachUnitInst(_uBegin); poses.begin(); pail.begin(); ranks.begin();wagons.begin();regalia.begin();
+    airLooks(); eachUnitInst(_uBegin); poses.begin(); pail.begin(); ranks.begin();wagons.begin();regalia.begin();
     carry.begin(); for (const k in carryP) carryP[k].begin(); rings.begin(); wormRings.begin(); bars.begin(); discs.begin(); shadowBlobs.begin(); frameNo++;
     life.begin(state,animationTime,clock,camera,bRecs,atmosphere.hour.day,lowQ,lodScale);
     // the garrison of an upper keep: each man at a post along the wall-walk (in order of joining: the front walls first),
@@ -1732,7 +1766,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const wantDir = under ? r.aim : post && u.anim !== 'attack' ? post[2] : spot.dir;
       swingTo(r, wantDir, dt, def.siege ? 4 : def.big ? 6 : def.mounted ? 9 : u.anim === 'attack' ? 19 : 13, def.siege ? 3.5 : def.mounted ? 7 : 14);
       const packedLook = UNITS[u.kind].pack && (u.packT > 0 ? u.packTo === false : !!u.packed); // unpacking still shows the wagon, packing still the engine
-      const own = state.team && state.team[u.owner] === state.team[PLAYER] ? 0 : 1, um = (packedLook && uModel[u.kind + '@packed']) || (u.lt && uModel[u.kind + '@torch']) || uModel[u.kind];
+      const own = state.team && state.team[u.owner] === state.team[PLAYER] ? 0 : 1, um = (packedLook && uModel[u.kind + '@packed']) || (u.lt && uModel[u.kind + '@torch']) || lookOf(state, u.kind, u.owner) || uModel[u.kind];
       const distance = follow(r, u.x + r.ox, u.y + r.oy, state.time, fraction, dt), pushing = def.siege && uModel.engineer?.gaits?.push;
       const cart = u.cart && um?.sets.push;
       const carrying = !cart && u.carrying && um?.sets.carry && !declined('anims', u.kind + '.carry');
@@ -1863,7 +1897,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           drawKey(rd,riderKey,own,seat.x,seat.y,seat.z,r.dir,US,0,0,pitch*.45,roll*.45);
         }
         if (u.howdah && uModel.archer) { // archers in the war elephant's howdah: stand on its floor, turn and loose at their target
-          const am = uModel.archer, snap = (um.snap && um.snap[f]) || 0, k = US * 0.68; // a head under the dome
+          const am = lookOf(state, 'archer', u.owner) || uModel.archer, snap = (um.snap && um.snap[f]) || 0, k = US * 0.68; // a head under the dome
           const riders = state.mil.howdah?.[u.id]?.riders;
           // the seats of the two frames being blended, placed with the elephant's own heading, slope and lean (drawKey above)
           const deck = um.howdah, from = (deck?.[f] || deck?.idle)?.seats, to = deck?.[key.to]?.seats || from, mix = key.mix || 0;
@@ -2213,7 +2247,7 @@ export function createRenderer(canvas,forceWebGL=false) {
             const seat = HOWDAH_SEATS[e.seat];
             const h = seat ? HOWDAH_Y + 0.31 : shooter.kind === 'horsearcher' ? 0.78 : 0.48;
             aFrom[i * 3 + 1] = unitH(state, shooter) + h * US;
-            const head = !seat && uModel[shooter.kind]?.muzzle, view = uRecs.get(shooter.id);
+            const head = !seat && (lookOf(state, shooter.kind, shooter.owner) || uModel[shooter.kind])?.muzzle, view = uRecs.get(shooter.id);
             if (head) { // from the head of the drawn arrow, so it leaves the bow and not his belt
               const c = Math.cos(shooter.dir) * US, s = Math.sin(shooter.dir) * US;
               if (!shooter.tw && view) { aFrom[i * 3] = view.x; aFrom[i * 3 + 2] = view.y; }
