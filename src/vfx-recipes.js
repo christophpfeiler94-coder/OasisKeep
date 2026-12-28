@@ -247,8 +247,9 @@ export function createRecipes(P){
       for(let i=0;i<5;i++){const s=sway(1.3);put(K.dust,x-dz*s-dx*.08,y+pick(.1,.7),z+dx*s-dz*.08,-dx*pick(.1,.5),-.15,-dz*pick(.1,.5),pick(1,1.7),.14,.62,.34,col,R()*.18);}
       for(let i=0;i<4;i++)put(K.grains,x-dz*sway(1)-dx*.1,y+.5,z+dx*sway(1)-dz*.1,-dx*.4,0,-dz*.4,.6,.2,.3,.8,col,R()*.2);
     },
-    charge(x,y,z,dx,dz,col=SAND){                          // a rider goes home: earth thrown on ahead of him
+    charge(x,y,z,dx,dz,col=SAND,foot=false){              // a rider goes home: earth thrown on ahead of him
       if(!near(x,z))return;
+      if(foot){for(let i=0;i<3;i++)put(K.dust,x+sway(.3),y+.07,z+sway(.3),dx*pick(.4,1.5)+sway(.8),pick(.2,.5),dz*pick(.4,1.5)+sway(.8),pick(.8,1.3),.24,pick(.6,1),.6,col);return;} // a man on foot: the blow shows its own sparks
       eject(x,y,z,dx,dz,.57,false,col);
       for(let i=0;i<5;i++)put(K.dust,x,y+.07,z,dx*pick(.6,2.6)+sway(1.3),pick(.2,.6),dz*pick(.6,2.6)+sway(1.3),pick(.9,1.6),.3,pick(.75,1.3),.68,col);
       put(K.grains,x,y+.15,z,dx*1.6,1.7,dz*1.6,.6,.3,.7,.9,col);fx.strike('shield',x,y+.45,z,-dx,-dz,1.6);fx.sparks(x,y+.5,z,3,dx*.5,dz*.5);
@@ -448,6 +449,11 @@ export function createRecipes(P){
     horn(x,y,z){
       if(!eye.calm)for(let i=0;i<2;i++)put(K.wave,x,y+.07+.003*i,z,0,0,0,.95,.5,5-i,.42-.14*i,GOLD.map(c=>c*.36),i*.17);
       for(let i=0;i<7;i++){const a=i/7*TAU;put(K.glint,x+.25*cos(a),y+.75,z+.25*sin(a),.55*cos(a),.5,.55*sin(a),.8,1.7*eye.mag*.22,.07,.85,GOLD);}
+    },
+    cry(kind,x,y,z,n=8){                                   // a command goes through the ranks: yellow for a charge, white for a wall of shields, gold for the bows
+      if(!near(x,z))return;const c=kind==='charge'?[1,.8,.25]:kind==='hold'?[.9,.95,1]:GOLD,r=2.2+.55*sqrt(n);
+      if(!eye.calm)for(let i=0;i<2;i++)put(K.wave,x,y+.07+.003*i,z,0,0,0,.8,.4,r*(1.25-.35*i),.5-.16*i,c.map(v=>v*.6),i*.13);
+      if(kind==='charge')for(let i=0;i<n;i++)put(K.dust,x+sway(r*.6),y+.06,z+sway(r*.6),sway(.5),.25,sway(.5),pick(.8,1.4),.25,pick(.7,1.1),.55,SAND);
     },
     promoted(x,y,z){                                       // a veteran: a short golden ring at his feet, glints rising past him
       if(!eye.calm)put(K.seal,x,y+.06,z,0,0,0,.94,.72,1.65,.78,GOLD);

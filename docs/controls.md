@@ -23,6 +23,7 @@ Press **?** in the top bar to see the in-game guide. Custom key bindings appear 
 | Camera follows the selection | Shift + C | **Follow**, then **Camera** |
 | Change stance or formation | Use the army panel | Open **Stance** or **Formation** |
 | Attack while advancing | G, then right-click a point or an enemy | **Orders**, then **Attack-move** and tap a destination |
+| Battle commands | R charge, N volley, B hold the line, U rally | The buttons over the fight, or **Orders** |
 | Garrison or board | Right-click a tower, wall or one of your elephants | Tap your tower, wall or elephant with suitable troops selected |
 | Set a rally point | Select a barracks and right-click | Select the building, choose **Rally** and tap the map |
 | Signal teammates | Alt-click to gather, add Shift for attack or Ctrl for defence | **Ping**, choose a signal and tap the map |

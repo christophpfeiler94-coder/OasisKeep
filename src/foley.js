@@ -67,12 +67,14 @@ export const CUES = {
   scoop: [.29, 'drop'], castWater: [.15, 'bucket'], quench: [.18, 'hiss'],
   order: [.095, 'click'], attackOrder: [.095, 'click'], equip: [.2, 'click'],
   honour: [.8, 'coin'],
+  warcry: [1.1, 'horn'], shieldwall: [.8, 'thud'], salvo: [.5, 'bow'], cheer: [2, 'whoosh'],
 };
 
 // Leave space for the important transients, even in a dense marching column.
 const detail = new Set(['step', 'hoof', 'stomp', 'bird', 'cricket', 'chop', 'pick', 'anvil',
   'scythe', 'saw', 'goat', 'drop', 'fire', 'flyby', 'plip', 'joint', 'lathe', 'pulley',
   'ripsaw', 'drawSaw', 'decant', 'sledge', 'cartRoad', 'cartEarth', 'engineRoad', 'engineEarth', 'scoop']);
-const foreground = new Set(['breach', 'timber', 'shatter', 'impact', 'collapse', 'splash', 'ram', 'drum']);
+const foreground = new Set(['breach', 'timber', 'shatter', 'impact', 'collapse', 'splash', 'ram', 'drum',
+  'warcry', 'shieldwall', 'salvo', 'cheer']);
 const signals = new Set(['order', 'attackOrder', 'equip', 'click', 'horn', 'chime']);
 export const voiceLimit = name => detail.has(name) ? 12 : signals.has(name) ? 22 : foreground.has(name) ? 20 : 16;

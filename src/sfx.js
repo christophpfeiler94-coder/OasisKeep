@@ -155,12 +155,14 @@ export function createSfx(ctx, out) {
   }
   // The weather follows the game clock. Crossfade the temporary noise
   // into the recording, and release every source after a pause or mute.
+  // The roar of a melee runs the same way, but has no made-up stand-in.
   function weatherLoop(name) {
     const wind=name==='wind', rise=wind?1.2:.38, fade=.032;
     let loop;
     return level=>{
       if(!loop&&!level)return;
       const t=ctx.currentTime, recording=takes[name]?.[0];
+      if(name==='melee'&&!recording)return;
       const swap=loop && loop.recording!==recording;
       if(loop&&(!level||swap)){
         // Nine time constants put the cut below -78 dB of its initial level.
@@ -194,6 +196,6 @@ export function createSfx(ctx, out) {
       loop.g.gain.setTargetAtTime(level*gain,t,swap?fade:rise);
     };
   }
-  const setWind=weatherLoop('wind'), setRain=weatherLoop('shower');
-  return { play, setWind, setRain, load, field:field.update, takes, names: [...Object.keys(FX), ...Object.keys(CUES)] };
+  const setWind=weatherLoop('wind'), setRain=weatherLoop('shower'), setRoar=weatherLoop('melee');
+  return { play, setWind, setRain, setRoar, load, field:field.update, takes, names: [...Object.keys(FX), ...Object.keys(CUES)] };
 }

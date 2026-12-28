@@ -22,7 +22,7 @@ export const ECO = {
   // gatherers: work seconds, amount carried per trip
   woodcutter: { time: 4, out: 'wood', amount: 5, dest: 'stockpile', treeCost: 4 },   // a palm (24) lasts 6 trips, 30 wood
   quarry:     { time: 6, out: 'stone', amount: 4, dest: 'stockpile' },
-  datefarm:   { time: 2, spots: 3, out: 'dates', amount: 9, dest: 'granary', grow: 44 }, // picks 3 ripe palms (2 s each), then hauls; one grove feeds ~10 people on full rations
+  datefarm:   { time: 2, spots: 3, out: 'dates', amount: 10, dest: 'granary', grow: 44 }, // picks 3 ripe palms (2 s each), then hauls; one grove feeds ~10 people on full rations
   teafarm:    { time: 2, spots: 3, out: 'tea', amount: 7, dest: 'stockpile', grow: 36 },  // plucks 3 tea rows, then hauls
   wheatfarm:  { time: 2, spots: 3, out: 'wheat', amount: 8, dest: 'stockpile' },
   goatfarm:   { time: 3, spots: 3, out: 'cheese', amount: 7, dest: 'granary', hides: { every: 3, out: 'leather', amount: 4, dest: 'stockpile' } }, // anywhere, a little slower than dates; hides: goatLoad()

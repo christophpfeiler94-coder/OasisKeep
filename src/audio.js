@@ -4,6 +4,7 @@ import { weatherFx, skyAt } from './fxprefs.js';
 import { MIXES, soundPath, surface, surroundings, localPoint, doppler, approach } from './acoustics.js';
 import { PLAYER, BUILDINGS, UNITS } from './defs.js';
 import { createSfx } from './sfx.js';
+import { uproar } from './fray.js';
 import { loadFoley, contactSound, impactSound, wheelSound } from './foley.js';
 
 const LS = 'oasiskeep.audio';
@@ -14,7 +15,7 @@ export const CHANNELS = {
   landscape:['Oasis','Moving water, palm leaves, birds and crickets','sfx','bird'],
   work: ['Workers', 'Chopping, mining, workshops, cranes, carts, goats and deliveries', 'sfx', 'chop'],
   build: ['Building', 'Masonry, woodwork, repairs and demolition', 'sfx', 'masonry'],
-  battle: ['Battle', 'Blades, shields, arrows, war drums and siege engines', 'sfx', 'parry'],
+  battle: ['Battle', 'Blades, shields, arrows, war cries, war drums and siege engines', 'sfx', 'parry'],
   nature: ['Fire and weather', 'Flames, firefighting, wind, rain and locusts', 'sfx', 'fire'],
   notice: ['Signals', 'War horn, coins, letters, finished research', 'sfx', 'chime'],
   click: ['Clicks and orders', 'Buttons, unit selection and commands', 'sfx', 'order'],
@@ -136,7 +137,8 @@ export function createAudio() {
   function mood(m) { if (!music) return; if (music.want !== m) { music.want = m; playMusic(); } }
 
   // ---- watching the game ----
-  let keepHp = -1, threat = false, calmT = 0, monthGold = null;
+  let keepHp = -1, threat = false, calmT = 0, monthGold = null, brawl = 0, lull = 9;
+  const BATTLE = 12; // men in the player's fight before the music turns to it
   function nearKeep(state, r) {
     const k = state.buildings.get(state.keepId[PLAYER]); if (!k) return 0;
     const cx = k.x + k.w / 2, cy = k.y + k.h / 2; let n = 0;
@@ -226,6 +228,8 @@ export function createAudio() {
       case 'deliver': at(e.res==='gold'?'coin':'drop',e.x,e.y,.35,.44,{channel:'work'});break;
       case 'charge': at('gallop', e.x, e.y, 0.8); break;
       case 'brace': at('ram',e.x,e.y,.66,.5,{rate:1.18});break;
+      case 'cry': at(e.cry==='hold'?'shieldwall':'warcry',e.x,e.y,Math.min(.95,(e.cry==='volley'?.42:.6)+.02*e.n),.6,e.cry==='volley'?{rate:1.12}:{});break;
+      case 'salvo': at('salvo',e.x,e.y,.8,.6);break;
       case 'whirl': at('whirl',e.x,e.y,.67);break;
       case 'promoted': at('honour',e.x,e.y,.49,.68);break;
       case 'horn': at('horn',e.x,e.y,.72,.72);break;
@@ -307,17 +311,20 @@ export function createAudio() {
   }
   function frame(state, camera, speed) { // ~6 times a second from the UI tick; speed 0: paused
     world=state;cam = camera || cam; self.speed = speed;
+    if (sfx) sfx.setRoar(!speed || !cam || prefs.muted || !prefs.sfx ? 0 : .5 * level('battle') * uproar(state, cam));
     if (speed) ambience(state); else if (sfx){sfx.setWind(0);sfx.setRain(0);sfx.field(cam,null);}
     if (state.over) { if (!last.end) { last.end = 1; advisor(state.over === 'win' ? 'win' : 'lose', true); mood('peace'); } return; }
     last.end = 0;
     const k = state.buildings.get(state.keepId[PLAYER]);
     if (k) { if (keepHp >= 0 && k.hp < keepHp - 1) advisor('keep', true); keepHp = k.hp; }
     const n = nearKeep(state, 22);
-    if (n > 0) { calmT = 0; if (!threat) { threat = true; advisor('attack', true); mood('battle'); } }
-    else if (threat) { calmT += 0.15; if (calmT > 8) { threat = false; advisor('repelled'); mood('peace'); } }
+    if (n > 0) { calmT = 0; if (!threat) { threat = true; advisor('attack', true); } }
+    else if (threat) { calmT += 0.15; if (calmT > 8) { threat = false; advisor('repelled'); } }
+    lull = brawl >= BATTLE || threat ? 0 : lull + .15; // the music follows the army, and stays a while after the last blow
+    mood(lull < (music?.want === 'battle' ? 9 : .1) ? 'battle' : 'peace');
   }
   function reset() {
-    world=cam=null;room=nextBed=0;sfx?.field(null,null);sfx?.setRain(0);sfx?.setWind(0);
+    world=cam=null;room=nextBed=0;sfx?.field(null,null);sfx?.setRain(0);sfx?.setWind(0);sfx?.setRoar(0);brawl=0;lull=9;
     keepHp = -1; threat = false; calmT = 0; queue.length = 0; for (const k in last) delete last[k]; mood('peace');
   }
 
@@ -330,6 +337,8 @@ export function createAudio() {
     onLine: null, onBuild: null, // set by the lord's video scenes (lord.js)
     advisor, ack, hold, ui, handleEvents, frame, reset, unlock,
     footstep,flyby,
+    fight(men){brawl=men;}, // how many men stand in the player's fight (ui-fray.js)
+    cheer(x,y){at('cheer',x,y,.85,.7);},
     wheel({x,y,z,ground,load},heavy){
       if(!cam||cam.dist>=30)return;
       const fade=Math.min(1,(30-cam.dist)/17);

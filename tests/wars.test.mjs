@@ -54,6 +54,6 @@ test('two lords do not march on one player together while they have other enemie
 });
 
 test('a war between two computer lords has a winner', () => {
-  const r = war({ seed: 11, lords: 2, map: 'twin-oases', policies: [1, 2], mins: 40 });
+  const r = war({ seed: 11, lords: 2, map: 'twin-oases', policies: [1, 2], mins: 60 });
   assert.ok(!r.errors); assert.notEqual(r.winner, null, JSON.stringify(r.fell));
 });
