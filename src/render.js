@@ -1828,10 +1828,15 @@ export function createRenderer(canvas,forceWebGL=false) {
     if(b)b.put(b.next(),x,y-(b.geom.boundingBox?.min.y||0)*size,z,yaw,size,size,size);
   }});
   const holes=burrows({scene,drawKey,uModel,size:US,fx:()=>FX,sand:()=>terrain.duneMat,ground:(x,z)=>duneH(x,z)});
+  const LOGS=1,logPile={}; // the stockpile's own logs, under a name of their own
   const herds=camels({scene,drawKey,uModel,size:1.24,ground:(x,z)=>standH(stateSeen,x,z)||duneH(x,z),goods(res,x,y,z,yaw,size){
     const b=goodsBatch(carryP,res,x,y,z);
     if(b)b.put(b.next(),x,y-(b.geom.boundingBox?.min.y||0)*size,z,yaw,size,size,size);
     else{const i=carry.next(),c=_rc[res]||_rc.wood;carry.put(i,x,y+.05,z,yaw,size,size,size);carry.color(i,c.r,c.g,c.b);}
+  },logs(x,z,n,turn){ // felled wood on the ground, ten to a layer
+    const item=getStored('wood');if(!item)return;const b=goodsBatch(carryP,'logs',x,.1,z,false,logPile.item===item?logPile:Object.assign(logPile,item,{item,key:'logs'}));
+    const rows=Math.max(1,Math.min(6,Math.round(n/10))),low=b.geom.boundingBox?.min.y||0;
+    for(let i=0;i<rows;i++){const px=x+Math.sin(i*7.1+turn)*.012,pz=z+Math.cos(i*5.3+turn)*.012;b.put(b.next(),px,duneH(x,z)-low*LOGS+i*RISE.wood*LOGS-.006,pz,turn+(i%2)*Math.PI/2+Math.sin(i*3.7+turn)*.09,LOGS,LOGS,LOGS);}
   },load(res,x,y,z,dir,size,pitch,ahead,up,aside,lean,turn,wide,high){ // in a pannier: goes with the camel's body, uphill and from side to side
     const item=wantLoads()?.[res],b=item&&goodsBatch(carryP,res,x,y,z,false,item);
     if(!b)return;
@@ -2026,7 +2031,7 @@ export function createRenderer(canvas,forceWebGL=false) {
             through(key, um.between);
           }
         } else if (an === 'work') {
-          const job = u.job && state.buildings.get(u.job), js = job && JOB_ANIM[job.type];
+          const job = u.job && state.buildings.get(u.job), js = u.aid ? JOB_ANIM.woodcutter : job && JOB_ANIM[job.type];
           if (job?.camels) poseDir = herds.leads(job, state.time + fraction * .05) ?? poseDir;
           if (def.drum) samplePose(key, um.work, (state.time + fraction) / (DRUM.beat * 4) * um.work.length); // in time with every other drum, and with its sound
           const spade = js || !um.work ? -1 : spades.turn(u, r, um.work.length, px, py, pz, poseDir, US * um.height); // a digger's own pace, and his sand
@@ -3029,7 +3034,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     /** Golden light around some men: they have learned something. */
     praise(units){for(const u of units)FX.promoted(u.x,duneH(u.x,u.y),u.y);},
     aimEye(){if(eye)applyCamera();}, // before the arms are laid to it
-    hideUnit(id){unseen=id||0;}, palmAt, footing:(state,x,y)=>standH(state,x,y)||duneH(x,y),
+    hideUnit(id){unseen=id||0;}, palmAt, bundle:()=>getCarry('wood'), footing:(state,x,y)=>standH(state,x,y)||duneH(x,y),
     ownStump(i){if(i!=null)ownStumps.add(i);else if(ownStumps.size){ownStumps.clear();floraBuildings=-1;}},
     keepPalm(state,i){if(i==null){if(wholePalms.size)floraBuildings=-1;wholePalms.clear();}else if(!wholePalms.has(i))wholePalms.set(i,state.map.trees[i]);},
     /** The arms, the axe and the cut of the first-person woodcutter, fetched when somebody first steps into one. */

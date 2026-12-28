@@ -15,7 +15,9 @@ import { updateIrrigation, greenDesert, IRR } from './irrigation.js';
 const AIOF = (state) => (state.ais && state.ais[OWN]) || null; // the AI lord whose worker is being stepped
 import { duneSpeed } from './dunes.js';
 import { YARDS, putIn, takeFrom, roomIn } from './stores.js';
-import { crewPace, crewLoad, crewStride, regrowth, stepLed } from './woodcraft.js';
+import { openPalm, siftOre } from './woodtools.js';
+import { crewPace, crewHaul, crewStride, regrowth, stepLed, learnFrom } from './woodcraft.js';
+import { stepAid, stepTrain } from './woodcrew.js';
 import { rand, idx, findPath, moveAlong, spawnUnit, pushMsg, emit, setTerrain, tileCost, freeTileNear, trunkAt, storeCap, storeUsed, rlvl, roadPace, humansOf, isHuman, asHuman, alive } from './core.js';
 
 // ---------------------------------------------------------------- tunables
@@ -292,7 +294,7 @@ function goJob(state, u, dt, b) {
   face(u, b); return true;
 }
 // walk straight (no pathing: the footprint is blocked) toward x,y; true once there
-function stepStraight(u, dt, x, y) {
+export function stepStraight(u, dt, x, y) {
   const dx = x - u.x, dy = y - u.y, d = hypot(dx, dy), st = SPEED * 0.75 * dt;
   if (d <= st || d < 0.02) { u.x = x; u.y = y; return true; }
   u.x += dx / d * st; u.y += dy / d * st; u.dir = atan2(dy, dx); u.anim = 'walk';
@@ -537,9 +539,10 @@ function deposit(state, u, tb, n = u.load || 0) {
     if (OWN === PLAYER) state.eco.produced[res] = (state.eco.produced[res] || 0) + n;
     emit(state, { type: 'deliver', res, x: u.x, y: u.y });
   }
-  u.load -= n; if (!(u.load > 0)) { u.carrying = null; u.load = 0; }
+  if (u.mine && res === 'wood') learnFrom(state, OWN, n); // from the palms the player fells by hand (woodcrew.js)
+  u.load -= n; if (!(u.load > 0)) { u.carrying = null; u.load = 0; if (u.mine) delete u.mine; }
 }
-function haul(state, u, dt, destType, next, b) {
+export function haul(state, u, dt, destType, next, b) {
   if (!leave(u, dt)) return;
   if (u.load > 0 && WEAPONS.includes(u.carrying)) { // weapons: only the armoury takes them (a rival lord without one uses his stockpile)
     if (storeCap(state, 'armoury', OWN) > 0) destType = 'armoury';
@@ -560,8 +563,9 @@ function haul(state, u, dt, destType, next, b) {
 function pickTree(state, u, b) {
   const { terrain, trees } = state.map, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
   let best = -1, bd = 1e9;
+  const gold = (state.craft?.[OWN]?.gold || 0) - 1; // the treasure palm is the player's
   for (let i = 0; i < terrain.length; i++) {
-    if (terrain[i] !== TERRAIN.PALM || trees[i] <= 0) continue;
+    if (terrain[i] !== TERRAIN.PALM || trees[i] <= 0 || i === gold) continue;
     if (u.bad && u.bad.includes(i)) continue;
     const dx = (i % MAP_W) + 0.5 - cx, dy = ((i / MAP_W) | 0) + 0.5 - cy, d = dx * dx + dy * dy;
     if (d < bd) { bd = d; best = i; }
@@ -591,8 +595,8 @@ function stepGatherer(state, u, b, dt) {
       u.anim = 'work'; u.t += dt;
       if (u.t >= cfg.time / workSpeed(state, b)) {
         const i = u.tree; trees[i] = Math.max(0, trees[i] - cfg.treeCost);
-        if (trees[i] <= 0) { setTerrain(state, i % MAP_W, (i / MAP_W) | 0, TERRAIN.SAND); u.tree = -1; (state.palms || (state.palms = [])).push([i, state.time + ECO.palmRegrow / regrowth(state, OWN) * (0.85 + rand(state) * 0.3)]); }
-        u.carrying = cfg.out; u.load = cfg.amount + crewLoad(state, OWN); ship(state, u, b);
+        if (trees[i] <= 0) { setTerrain(state, i % MAP_W, (i / MAP_W) | 0, TERRAIN.SAND); u.tree = -1; if (state.craft) openPalm(state, OWN, i); (state.palms || (state.palms = [])).push([i, state.time + ECO.palmRegrow / regrowth(state, OWN) * (0.85 + rand(state) * 0.3)]); }
+        u.carrying = cfg.out; u.load = crewHaul(state, OWN, cfg.amount); ship(state, u, b);
       }
       return;
     }
@@ -618,7 +622,7 @@ function stepGatherer(state, u, b, dt) {
   if (b.type === 'quarry' || cfg.atBuilding) {
     if (u.st === 'work') {
       u.anim = 'work'; u.t += dt;
-      if (u.t >= cfg.time / workSpeed(state, b)) { u.carrying = cfg.out; u.load = cfg.amount; ship(state, u, b); }
+      if (u.t >= cfg.time / workSpeed(state, b)) { u.carrying = cfg.out; u.load = cfg.amount; if (state.craft && b.type === 'ironmine') siftOre(state, OWN, b); ship(state, u, b); }
       return;
     }
     if (goWork(state, u, dt, b)) setSt(u, 'work');
@@ -1116,6 +1120,7 @@ export function stepEconomy(state, dt) {
   for (const b of state.buildings.values()) if (b.type === 'camelyard' && b.camels) {
     if (b.owner !== PLAYER && isHuman(state, b.owner)) asHuman(state, b.owner, () => stepYard(state, b, dt)); else stepYard(state, b, dt);
   }
+  if (state.craft) for (const o of H) if (state.craft[o]?.train) asHuman(state, o, () => { OWN = PLAYER; stepTrain(state, state.craft[o], dt); });
   growFields(state, dt);
   for (const o of H) asHuman(state, o, () => stepTown(state, dt, arriving[o] || 0));
   OWN = PLAYER;
@@ -1125,6 +1130,7 @@ function stepPeasant(state, u, dt, arriving) {
     if (u.st === 'arrive') arriving[OWN] = (arriving[OWN] || 0) + 1;
     if (u.led) { const b = state.buildings.get(u.job); if (b?.worker === u.id) stepLed(state, u, dt); else { delete u.led; layOff(state, u); } return; }
     if (u.wait > 0) { u.wait -= dt; u.anim = 'idle'; return; }
+    if (u.aid) { stepAid(state, u, dt); return; }
     if (u.st === 'home' || u.st === 'arrive') { stepWalker(state, u, dt); return; }
     const b = u.job ? state.buildings.get(u.job) : null;
     if (b && b.worker === u.id && fleeCheck(state, u, b, dt)) return;
