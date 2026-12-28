@@ -12,7 +12,7 @@ import { spectator, HZ, FORMAT, EDITION, MAX_ORDERS, MAX_TICKS, MAX_BYTES, clock
 const integer=(n,max=0xffffffff)=>Number.isInteger(n) && n>=0 && n<=max;
 export function originOf(input){
   const origin=setupFrom(input);
-  if([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15].includes(input.roster))origin.roster=input.roster;
+  if([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16].includes(input.roster))origin.roster=input.roster;
   return origin;
 }
 function setupFrom(input){
@@ -39,16 +39,16 @@ function setupFrom(input){
 function newBattle(o,edition){
   const s=createBattle(o,edition);
   if(!o.roster)delete s.roster; // recorded before the rival lords had Immortals and drummers
-  else s.roster=o.roster; // 1: before they had crossbowmen, 2: before their goods wagons, 3: before attack and armour types, 4: before pack camels, 5: before each store had its own goods, 6: before the smiths and engineers had the arms and siege studies, and stockpiles could be joined, 7: before the keep's second level took 5x5 tiles, 8: before siege engines rolled out of the workshop's lane, 9: before the fletcher made the upgrades for bowmen, 10: before iron had outcrops of its own, 11: before the people fought fires with buckets, 12: before the spearmaker made upgrades, 13: before the Animal Trainer, 14: before the third level asked for marble
+  else s.roster=o.roster; // 1: before they had crossbowmen, 2: before their goods wagons, 3: before attack and armour types, 4: before pack camels, 5: before each store had its own goods, 6: before the smiths and engineers had the arms and siege studies, and stockpiles could be joined, 7: before the keep's second level took 5x5 tiles, 8: before siege engines rolled out of the workshop's lane, 9: before the fletcher made the upgrades for bowmen, 10: before iron had outcrops of its own, 11: before the people fought fires with buckets, 12: before the spearmaker made upgrades, 13: before the Animal Trainer, 14: before the third level asked for marble, 15: before the numbers of balance.js
   return s;
 }
 // Recordings from before the dunes (edition 1) replay on the bare sand they were fought on, those from before roster 11 with the iron inside the stone.
 function createBattle(o,edition){
-  const dunes=edition>1,veins=o.roster>=11,beasts=o.roster>=14;
-  if(o.mode==='campaign')return createMissionGame(missionById(o.id),{replay:true,all:o.all,dunes,veins,beasts});
+  const dunes=edition>1,veins=o.roster>=11,beasts=o.roster>=14,balance=o.roster>=16;
+  if(o.mode==='campaign')return createMissionGame(missionById(o.id),{replay:true,all:o.all,dunes,veins,beasts,balance});
   applyNames(null);
-  if(o.mode==='online')return match(o).create({dunes,veins,beasts});
-  return newGame(o.seed,o.setup.rivals,{...gameOptions(o.setup),dunes,veins,beasts});
+  if(o.mode==='online')return match(o).create({dunes,veins,beasts,balance});
+  return newGame(o.seed,o.setup.rivals,{...gameOptions(o.setup),dunes,veins,beasts,balance});
 }
 
 export function readReplay(value){
