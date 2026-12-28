@@ -81,8 +81,8 @@ export function crownView(scene, { model, want, side, lod, record, ghost }) {
         if (c.now) dress(c.now, c.next ? 0 : 1, c.next && courseHeight(share, c.next.md.height));
         glass(c.now, inside.has(b.id));
         for (const k of [c.now, c.next]) if (k) {
-          const level = all || !k.md.lods ? 0 : lod(k.md, k.mesh.position, k.level);
-          k.mesh.geometry = k.md.lods?.[level] || k.md.geo; k.level = level;
+          if (all || !k.md.lods) { k.mesh.geometry = k.md.lods?.[0] || k.md.geo; k.level = 0; }
+          else k.mesh.geometry = lod(k.md, k.mesh.position, k);
         }
         const turned = strike(b, c.now, (c.now ? b.stage : 1) + (c.next ? share : 0)); // a gate turns with the walls beside it
         if (turned !== undefined) for (const k of [c.now, c.next]) if (k) k.mesh.rotation.y = turned;

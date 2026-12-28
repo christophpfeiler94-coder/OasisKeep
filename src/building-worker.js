@@ -1,4 +1,5 @@
 import { shelterBake } from './occlusion.js';
+import { AFAR } from './render-quality.js';
 // One job per building type. Keep UV seams, lock moving cloth and reject folds.
 // Return indices and an ambient lighting mask so every instance shares the original vertex buffers.
 import { MeshoptSimplifier as S } from 'https://cdn.jsdelivr.net/npm/meshoptimizer@1.3.0/meshopt_simplifier.js';
@@ -36,6 +37,13 @@ self.onmessage = async ({ data: { type, index, position, normal, uv, sway, tile,
     const [out] = S.simplifyWithAttributes(index, position, 3, look, weights.length, weights, lock, target, error, loose ? ['Permissive', 'PreserveFolds', 'Prune'] : ['PreserveFolds']);
     return out.length < index.length * 0.9 ? out : null;
   });
+  // For Ultra, levels of its own: nothing may stray by more than about a pixel at the size where they take over, however many triangles
+  // that saves. Four samples a pixel would shade each of several triangles in it.
+  let from = index;
+  const afar = AFAR.map(pixels => {
+    const [out] = S.simplifyWithAttributes(from, position, 3, look, weights.length, weights.map(w => w * .5), lock, 0, .8 / pixels, ['Permissive', 'Prune']);
+    return from = out.length < from.length * .9 ? out : from;
+  }).map(a => a.slice());
   const shelter = shelterBake(position, normal, index);
-  self.postMessage({ type, levels, shelter }, [shelter.buffer, ...levels.filter(Boolean).map(a => a.buffer)]);
+  self.postMessage({ type, levels, afar, shelter }, [shelter.buffer, ...afar.map(a => a.buffer), ...levels.filter(Boolean).map(a => a.buffer)]);
 };

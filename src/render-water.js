@@ -313,8 +313,8 @@ export function createWater(scene,time,banks,bed,sand) {
     view.up.set(0,-1,0);view.lookAt(point.add(view.position));view.updateMatrixWorld();
     looks.here.value.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse);
   }
-  // rest: this frame has other work, so a mirror drawn a moment ago from nearly the same place may do once more.
-  const from=new THREE.Vector3(),facing=new THREE.Quaternion();let size='',rested=true;
+  // rest: this frame has other work, so a mirror drawn a moment ago from nearly the same place may do up to three times more.
+  const from=new THREE.Vector3(),facing=new THREE.Quaternion();let size='',rests=3;
   function paint(renderer, camera, terrain, now, pixels, revision, rest=false) {
     reflection.value=0;
     if (!init) {renderer.initRenderTarget(target);init=true;}
@@ -329,11 +329,11 @@ export function createWater(scene,time,banks,bed,sand) {
     // placement invalidate immediately, so reflections remain registered.
     const k=[width,height,revisionNo,...camera.position,...camera.quaternion].join(',');
     if(prev===k && seen===revision && now>=stamp && now-stamp<.1){looks.here.value.copy(looks.drawn.value);reflection.value=1;return;}
-    if(rest && !rested && seen===revision && size===width+'x'+height && now>=stamp && now-stamp<.05
+    if(rest && rests<3 && seen===revision && size===width+'x'+height && now>=stamp && now-stamp<.07
       && from.distanceToSquared(camera.position)<.36 && Math.abs(facing.dot(camera.quaternion))>.9999){
-      rested=true;aim(camera);reflection.value=1;return;
+      rests++;aim(camera);reflection.value=1;return;
     }
-    prev=k;seen=revision;stamp=now;rested=false;size=width+'x'+height;from.copy(camera.position);facing.copy(camera.quaternion);
+    prev=k;seen=revision;stamp=now;rests=0;size=width+'x'+height;from.copy(camera.position);facing.copy(camera.quaternion);
     target.setSize(width,height);
     aim(camera);looks.drawn.value.copy(looks.here.value);
     sight.begin(view.matrixWorldInverse.elements,view.projectionMatrix.elements);
@@ -353,7 +353,7 @@ export function createWater(scene,time,banks,bed,sand) {
     }
   }
   function reset(){
-    previousTime=undefined;stamp=-1;prev='';rested=true;ripples.clear();
+    previousTime=undefined;stamp=-1;prev='';rests=3;ripples.clear();
     ripples.advance(0);impulses.needsUpdate=true;
   }
   reset();

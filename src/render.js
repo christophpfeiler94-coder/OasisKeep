@@ -51,8 +51,8 @@ import { crown, headMatrix } from './sockets.js';
 import { createPosePool, incline } from './render-poses.js';
 import { rankOf } from './tactics.js';
 import { ultraBlocked, ultraOptions, ultraQuality, ultraCascades, ultraStart, ultraFloor, cardTime, savedUltra, saveUltra, saveFidelity } from './fidelity.js';
-import { buildingLevel, plantLevel, sharpRatio, AO_MODES, AA_METHODS, LIGHT_PASSES, PROFILES, RESOLUTIONS, fixedRatio, reflectionSize, profileMatch, cascadePixels } from './render-quality.js';
-import { createSteady, steadyRange } from './steady.js';
+import { buildingLevel, afarLevel, lighter, plantLevel, sharpRatio, AO_MODES, AA_METHODS, LIGHT_PASSES, PROFILES, RESOLUTIONS, fixedRatio, reflectionSize, profileMatch, cascadePixels } from './render-quality.js';
+import { createSteady, steadyRange, STRICT } from './steady.js';
 import { declined } from './config.js';
 // Three.js view of the sim state. Render agent. Sim (x,y) -> three (x, 0, y).
 import * as THREE from 'three';
@@ -280,7 +280,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   // 'auto' starts a step above the screen's density (1.5x on a 1x monitor) and climbs from there if the GPU has room
   const steady = createSteady(), range = () => {
     const w=canvas.clientWidth || window.innerWidth,h=canvas.clientHeight || window.innerHeight,r=steadyRange(w,h,DPR());
-    if(kept){r.start=Math.min(r.start,ultraStart(w,h,r.lo));r.lo=Math.min(r.lo,ultraFloor(DPR()));} // Ultra begins with fewer pixels, climbs where there is room and may fall further
+    if(kept){r.start=Math.min(r.start,ultraStart(w,h,r.lo));r.lo=Math.min(r.lo,ultraFloor(DPR()));r.strict=STRICT;} // Ultra begins with fewer pixels, climbs where there is room and may fall further
     return r;
   };
   const fullRatio = () => resMode==='smooth' ? range().start : resMode==='auto' ? Math.min(resHi(),Math.max(DPR(),1.5)) :
@@ -946,10 +946,12 @@ export function createRenderer(canvas,forceWebGL=false) {
     g.boundingBox = geo.boundingBox; g.computeBoundingSphere();
     splitCache.set(geo, g); return g;
   }
-  const crowns = crownView(scene, { model: getCrown, want: (name, far) => wantModel(crownFile(name), far), side: MI, record: b => bRecs.get(b.id), ghost: m => ghostOf(m), lod(md, pos, level) {
+  const crowns = crownView(scene, { model: getCrown, want: (name, far) => wantModel(crownFile(name), far), side: MI, record: b => bRecs.get(b.id), ghost: m => ghostOf(m), lod(md, pos, was) {
     const view = camera.matrixWorldInverse.elements, focal = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
     const depth = -(view[2] * pos.x + view[6] * md.height * 0.5 + view[10] * pos.z + view[14]);
-    return buildingLevel(md.extent * focal * quality.lod / Math.max(0.1, depth), level < 0 ? undefined : level);
+    const wide = md.extent * focal / Math.max(0.1, depth);
+    was.level = buildingLevel(wide * quality.lod, was.level < 0 ? undefined : was.level); was.afar = ultra && md.afar ? afarLevel(wide, was.afar) : 0;
+    return lighter(md, was.level, was.afar);
   } });
   function updateBuildingLods() {
     const focal = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
@@ -961,12 +963,14 @@ export function createRenderer(canvas,forceWebGL=false) {
       if (!md?.lods&&!md?.parts?.some(sp=>sp.refine)) continue;
       const pos = rec.mesh.position;
       const depth = -(view[2] * pos.x + view[6] * md.height * 0.5 + view[10] * pos.z + view[14]);
-      const level = detailMode === 'max' ? 0 : buildingLevel(md.extent * focal * quality.lod / Math.max(0.1, depth), rec.level);
-      if (level === rec.level && rec.lodDamage === rec.damage && rec.lodSource===md.lods) continue;
+      const wide = md.extent * focal / Math.max(0.1, depth);
+      const level = detailMode === 'max' ? 0 : buildingLevel(wide * quality.lod, rec.level);
+      const afar = ultra && detailMode !== 'max' && md.afar ? afarLevel(wide, rec.afar) : 0;
+      if (level === rec.level && afar === (rec.afar || 0) && rec.lodDamage === rec.damage && rec.lodSource===md.lods) continue;
       rec.lodSource=md.lods;
       rec.lodDamage = rec.damage;
-      rec.level = level;
-      const geo = md.lods?.[level]||md.geo;
+      rec.level = level; rec.afar = afar;
+      const geo = lighter(md, level, afar);
       if(md.farMat)rec.mesh.material=(level===2?md.farMat:md.mat)[MI(rec.b.owner)];
       for(const {sp,m} of rec.parts){
         if(sp.lods)m.geometry=sp.lods[level]||sp.geo;
@@ -2320,18 +2324,20 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     for (const a of all) {
       const [b, rec] = a, share = shareOf(b.type, b.goods);
-      const d = camera.position.distanceTo(rec.mesh.position), level = detailMode === 'max' || d < 15 * lodScale ? 0 : d < 40 * lodScale ? 1 : 2;
-      a.push(share, level); seen += b.id + '@' + b.x + ',' + b.y + ',' + (b.rot || 0) + ',' + (b.cells || 1) + ',' + level + JSON.stringify(share);
+      const d = camera.position.distanceTo(rec.mesh.position), level = detailMode === 'max' || d < 15 * lodScale ? 0 : d < 40 * lodScale ? 1 : 2, plain = ultra && level > 0 && d > 22 * lodScale;
+      a.push(share, level, plain); seen += plain + b.id + '@' + b.x + ',' + b.y + ',' + (b.rot || 0) + ',' + (b.cells || 1) + ',' + level + JSON.stringify(share);
     }
     if (all.length) seen += !!getStored('wood');
     if (seen === storedSeen) return;
     storedSeen = seen;
     for (const k in stored) stored[k].begin();
-    for (const [b, rec, share, level] of all) {
+    for (const [b, rec, share, yard, plain] of all) {
       const bed = b.cells > 1 ? yardBeds(yardKey(b), YARDS[b.type]) : YARDS[b.type], { floor, pads } = bed, turn = (b.rot || 0) * Math.PI / 2, c = Math.cos(turn), s = Math.sin(turn), { x, y, z } = rec.mesh.position;
       for (const [good, bay, layer] of layOut(b.type, share, bed)) {
         const own = getStored(good), item = own || getCarry(good); if (!item) continue;
-        const k = own ? 1 : 1.4, I = stored[good + level + (own ? '' : '~')] ||= new Inst(scene, [item.geo, item.mid, item.lo][level] || item.geo, item.mat, 32, { cast: true, receive: true });
+        // under twenty pixels the last one does; the middle one of a tray of dates still has thousands of triangles (Ultra)
+        const level = plain && item.lo ? item.tiny ? 3 : 2 : yard;
+        const k = own ? 1 : 1.4, I = stored[good + level + (own ? '' : '~')] ||= new Inst(scene, [item.geo, item.mid, item.lo, item.tiny][level] || item.geo, item.mat, 32, { cast: true, receive: true });
         const [px, pz] = pads[bay], odd = Math.sin(bay * 7.3 + layer * 2.9 + b.id);
         I.put(I.next(), x + px * c + pz * s, y + floor + layer * RISE[good] * k, z - px * s + pz * c, turn + (layer % 2) * Math.PI / 2 + odd * .035, k, k, k);
       }
@@ -2530,7 +2536,8 @@ export function createRenderer(canvas,forceWebGL=false) {
     civic.greenery?.frame(camera,treePixels,compact,allowance,scene.fog.far,fadeTime);
     for (const n in flora) {
       if(flora[n] instanceof GroveBatch)flora[n].frame(camera,treePixels,compact,allowance,scene.fog.far,fadeTime);
-      else flora[n].lodPick?.(camera.position,maximum?Infinity:PROP_LOD_FAR*lodScale,projectedHeight*quality.lod);
+      // A bare rock's light version strays by less than a pixel at a third of that distance, so Ultra takes it sooner; leaves keep the full one longer.
+      else flora[n].lodPick?.(camera.position,maximum?Infinity:PROP_LOD_FAR*lodScale*(ultra&&!flora[n].geom?.attributes.uv?.3:1),projectedHeight*quality.lod);
     }
     smokeT += dt;
     if (smokeT > 0.25) { smokeT = 0;
@@ -2630,7 +2637,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       sight.follow(cascades&&sun.castShadow?cascades:null,camera,shine.subVectors(sun.target.position,sun.position));
       terrain.water.paint(renderer,camera,terrain,clock,
         reflectionSize(quality,cam.dist,lowQ || !terrain.ground.visible,detailMode==='max'),state.navVersion,
-        ultra&&!takingPhoto&&!bench&&(frameNo&1)===0); // Ultra draws the near shadow map in these frames
+        ultra&&!takingPhoto&&!bench&&(frameNo&3)!==3); // in Ultra the shadow maps have the other three of four frames (cascades.js)
       drawScene();paceShot();
     } finally {
       scene.matrixWorldAutoUpdate=true;

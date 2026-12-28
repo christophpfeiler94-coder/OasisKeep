@@ -107,7 +107,22 @@ export class SightPipeline extends StandardDrawingPipeline{
 
 // The engine writes every changed value of a small block on its own: camera, sun and fog are five writes per shader and pass.
 // Each write has a fixed price, so a small block goes over as a whole.
+// Tables are written again by every shader in every pass even when nothing in them changed, such as the depths at which the shadow
+// maps end. What the card already has stays there.
 export function wholeBlocks(backend,most=1024){
   const send=backend.updateBinding;if(!send||!backend.isWebGPUBackend)return;
-  backend.updateBinding=function(b){if(b.isUniformsGroup&&b.updateRanges.length>1&&b.byteLength<=most)b.clearUpdateRanges();return send.call(this,b);};
+  const there=new WeakMap();
+  backend.updateBinding=function(b){
+    if(b.isUniformsGroup){if(b.updateRanges.length>1&&b.byteLength<=most)b.clearUpdateRanges();}
+    else if(!b.updateRanges?.length&&b.buffer?.byteLength<=65536&&!news(there,this.get(b).buffer,b.buffer))return;
+    return send.call(this,b);
+  };
+}
+// Remembers what a buffer on the card was given. False: it has exactly that already.
+export function news(there,buffer,data){
+  if(!buffer)return true;
+  const now=new Uint32Array(data.buffer||data,data.byteOffset||0,data.byteLength>>2),old=there.get(buffer);
+  if(old&&old.length===now.length){let i=0;while(i<now.length&&now[i]===old[i])i++;if(i===now.length)return false;old.set(now);}
+  else there.set(buffer,now.slice());
+  return true;
 }
