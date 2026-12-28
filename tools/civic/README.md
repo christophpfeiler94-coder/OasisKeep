@@ -34,7 +34,12 @@ pieces as bundles that a porter carries: `python3 goods.py`, then `node ../pack-
 materials come from `gen_yards.py`, those of the stockpile and its goods from `gen_stock.py` (with a roughness sheet each). `stockpile.py` and `granary.py` are built empty, with a marked bay for every pile. The goods
 are loose pieces from `stores.py`, one for each of the eleven kinds, packed with `python3 stores.py`, then
 `node ../pack-goods.mjs stores.raw stores.bin`. `src/stores.js` says which bay belongs to which goods and how many piles stand
-there; `pieces.py` writes the raw file for this set and for `goods.py`.
+there; `pieces.py` writes the raw file for this set and for `goods.py`. Run `node ../tiny-goods.mjs` afterwards (the far level for Ultra).
+
+`datework.py` makes the coiled date baskets and lets the dates fall into them one by one; `gen_dates.py` draws their two materials
+(`date_skin`, `date_basket`). `loads.py` makes what the pack camels carry, one load for each kind of goods and shaped to the hollow of a
+pannier, and the basket of dates in a porter's hands: `python3 loads.py`, then `node ../pack-goods.mjs loads.raw loads.bin`. It says how far
+each load reaches beyond the hollow. `PANNIERS` in `src/render-camels.js` is where the baskets hang on the model.
 
 ## The forge
 

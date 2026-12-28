@@ -74,7 +74,7 @@ import { crownView } from './crowns.js';
 import { yardKey, yardBeds } from './yard-model.js';
 import { createPitch } from './pitch-pool.js';
 import { reloadOf } from './warfare.js';
-import { loadModels, loadCompressed, finishBuildings, getModel, getYard, getCrown, crownFile, getUnitModel, wantUnit, LIVING, getProp, getCarry, wantMarble, getStored, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { loadModels, loadCompressed, finishBuildings, getModel, getYard, getCrown, crownFile, getUnitModel, wantUnit, LIVING, getProp, getCarry, wantMarble, getStored, wantLoads, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
 import { NearLight, SunFirst } from './near-light.js';
@@ -1260,8 +1260,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   let audio=null;
   const carry = new Inst(scene, new THREE.BoxGeometry(0.16, 0.16, 0.16), new THREE.MeshLambertMaterial(), 64, { color: true }); // fallback until models load
   const carryP = {},loadPoint=new THREE.Vector3();
-  function goodsBatch(pool,res,x,y,z,stock=false){
-    const item=getCarry(res);
+  function goodsBatch(pool,res,x,y,z,stock=false,item=getCarry(res)){
     if(!item)return null;
     const eye=camera.position;
     const d2=(eye.x-x)**2+(eye.y-y)**2+(eye.z-z)**2;
@@ -1636,6 +1635,15 @@ export function createRenderer(canvas,forceWebGL=false) {
     const b=goodsBatch(carryP,res,x,y,z);
     if(b)b.put(b.next(),x,y-(b.geom.boundingBox?.min.y||0)*size,z,yaw,size,size,size);
     else{const i=carry.next(),c=_rc[res]||_rc.wood;carry.put(i,x,y+.05,z,yaw,size,size,size);carry.color(i,c.r,c.g,c.b);}
+  },load(res,x,y,z,dir,size,pitch,ahead,up,aside,lean,turn,wide,high){ // in a pannier: goes with the camel's body, uphill and from side to side
+    const item=wantLoads()?.[res],b=item&&goodsBatch(carryP,res,x,y,z,false,item);
+    if(!b)return;
+    const i=b.next(),M=b.M,o=i*16;
+    b.put(i,x,y,z,-dir,size,size,size);incline(M,i,pitch);
+    for(let k=o;k<o+3;k++)M[k+12]+=M[k]*ahead+M[k+4]*up+M[k+8]*aside;
+    incline(M,i,0,lean);
+    const c=Math.cos(turn)*wide,s=Math.sin(turn)*wide;
+    for(let k=o;k<o+3;k++){const f=M[k],e=M[k+8];M[k]=f*c-e*s;M[k+4]*=high;M[k+8]=f*s+e*c;}
   }});
   const helmet=new THREE.Matrix4();
   function drawKey(um, k, own, x, h, z, dir, scale, twist = 0, knee = 0, lean = 0, roll = 0, level = 0, sway = 0, regiment = null, plant = 0, burden = null) {
@@ -2343,10 +2351,11 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const k in stored) stored[k].begin();
     for (const [b, rec, share, yard, plain] of all) {
       const bed = b.cells > 1 ? yardBeds(yardKey(b), YARDS[b.type]) : YARDS[b.type], { floor, pads } = bed, turn = (b.rot || 0) * Math.PI / 2, c = Math.cos(turn), s = Math.sin(turn), { x, y, z } = rec.mesh.position;
-      for (const [good, bay, layer] of layOut(b.type, share, bed)) {
+      const laid = layOut(b.type, share, bed);
+      for (const [n, [good, bay, layer]] of laid.entries()) {
         const own = getStored(good), item = own || getCarry(good); if (!item) continue;
         // under twenty pixels the last one does; the middle one of a tray of dates still has thousands of triangles (Ultra)
-        const level = plain && item.lo ? item.tiny ? 3 : 2 : yard;
+        const level = plain && item.lo ? item.tiny ? 3 : 2 : !yard && own?.mid && good === 'dates' && laid[n + 1]?.[1] === bay ? 1 : yard; // of a basket under another one hardly a date is seen
         const k = own ? 1 : 1.4, I = stored[good + level + (own ? '' : '~')] ||= new Inst(scene, [item.geo, item.mid, item.lo, item.tiny][level] || item.geo, item.mat, 32, { cast: true, receive: true });
         const [px, pz] = pads[bay], odd = Math.sin(bay * 7.3 + layer * 2.9 + b.id);
         I.put(I.next(), x + px * c + pz * s, y + floor + layer * RISE[good] * k, z - px * s + pz * c, turn + (layer % 2) * Math.PI / 2 + odd * .035, k, k, k);
