@@ -52,7 +52,7 @@ import { createPosePool, incline } from './render-poses.js';
 import { rankOf } from './tactics.js';
 import { ultraBlocked, ultraOptions, ultraQuality, ultraCascades, ultraStart, ultraFloor, cardTime, savedUltra, saveUltra, saveFidelity } from './fidelity.js';
 import { buildingLevel, afarLevel, lighter, plantLevel, sharpRatio, AO_MODES, AA_METHODS, LIGHT_PASSES, PROFILES, RESOLUTIONS, fixedRatio, reflectionSize, profileMatch, cascadePixels } from './render-quality.js';
-import { createSteady, steadyRange, STRICT } from './steady.js';
+import { createSteady, createRelief, steadyRange, STRICT } from './steady.js';
 import { declined } from './config.js';
 // Three.js view of the sim state. Render agent. Sim (x,y) -> three (x, 0, y).
 import * as THREE from 'three';
@@ -1341,7 +1341,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const q of [o, o + 8]) { const a = M[q] * cx + M[q + 2] * cz, b = M[q + 2] * cx - M[q] * cz; M[q + 1] = a * up + b * side; }
     return i;
   }
-  let selUnits = new Set(), selBuilding = 0, frameNo = 0, clock = 0;
+  let selUnits = new Set(), selBuilding = 0, frameNo = 0, clock = 0, spare = false, spareOnly = null;const relief = createRelief();
   // formation drag preview: gold slot rings + a facing arrow
   const prevRings = new Inst(scene, (() => { const g = new THREE.RingGeometry(0.22, 0.32, 16); g.rotateX(-Math.PI / 2); return g; })(),
     new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.85, depthWrite: false, fog: false }), 256, { order: 21 });
@@ -2620,7 +2620,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     // shadow map: redrawn every other frame (units' shadows trail by at most one frame), every frame
     // when it is being measured. Redrawing it more often while the game is slow would only slow it further. Between redraws the old map and its matrix stay consistent with each other.
     sun.shadow.needsUpdate = renderer.shadowMap.enabled && (takingPhoto || !!bench || (frameNo & 1) === 0);
-    if(cascades && sun.castShadow)cascades.frame(cam.dist,sun.shadow.needsUpdate,ultra&&!takingPhoto&&!bench&&renderer.shadowMap.enabled?frameNo:-1);
+    if(cascades && sun.castShadow)cascades.frame(cam.dist,sun.shadow.needsUpdate,ultra&&!takingPhoto&&!bench&&renderer.shadowMap.enabled?frameNo:-1,spare);
     stats.syncMs = performance.now() - t0;
     const r0 = performance.now(); gpuBegin(!takingPhoto && (resMode === 'auto' || resMode === 'smooth') && (frameNo & 3) === 0);
     // Poses and LODs can change which meshes are live on every frame.
@@ -2645,6 +2645,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       gpuEnd();
     }
     stats.renderMs = performance.now() - r0;
+    if(!takingPhoto)spare=spareOnly??relief(stats.syncMs+stats.renderMs);
     stats.calls = renderer.info.render.drawCalls; stats.tris = renderer.info.render.triangles;
     if(takingPhoto)return;
     if (bench) benchFrame(perfDt);
@@ -2777,7 +2778,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   resize(); applyCamera();
 
   return {
-    _dbg: { scene, renderer, post, sight, get sun(){return sun;}, get cascades(){return cascades;}, get pacer(){return pacer;}, terrain, vfx, plumes, poses, fallen, siegeView, civic, life, herds, atmosphere, regalia,banners,camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
+    _dbg: { scene, renderer, post, sight, get sun(){return sun;}, get cascades(){return cascades;}, get spare(){return spare;}, set spare(on){spareOnly=on;}, get pacer(){return pacer;}, terrain, vfx, plumes, poses, fallen, siegeView, civic, life, herds, atmosphere, regalia,banners,camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
     deviceLost, ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
     setOverlay:createOverlay(scene),
     setSound(value){audio=value;},

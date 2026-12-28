@@ -58,3 +58,15 @@ export function createSteady(){
     },
   };
 }
+
+// Whether the processor is the one that cannot keep up, as on a laptop without a fan after some minutes: then fewer pixels do not
+// help, but drawing the shadows less often does. ms: how long the game itself worked on a frame.
+export const HEAVY=13.5, LIGHT=10.5;                           // the gap is wider than what the relief saves, so it does not come and go
+export function createRelief(){
+  let mean=0,on=false;
+  return ms=>{
+    mean+=(Math.min(ms,30)-mean)*.015;                         // about a second; a single hitch says nothing
+    if(mean>HEAVY)on=true;else if(mean<LIGHT)on=false;
+    return on;
+  };
+}
