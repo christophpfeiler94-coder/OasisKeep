@@ -21,6 +21,7 @@ the stylesheet shows the painted icon in the same box.
 | `spice.webp` | Spice, which came after that sheet was full |
 | `orders.webp` | 5 × 5 sheet: build tabs, stances, formations and orders |
 | `culture.webp` | The Culture build tab, which came after that sheet was full |
+| `dig.webp` | The Dig order, which came after that sheet was full |
 | `signs.webp` | 4 × 3 sheet: photo, sound, help, menu and lock |
 | `cursor-*.png` | Gauntlet, trowel, pickaxe and fist, at 1× and 2× |
 

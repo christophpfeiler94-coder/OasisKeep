@@ -24,11 +24,11 @@ export const CHANNELS = {
   lord: ['Lords\' video scenes', 'Off: no scenes, the advisor speaks instead', 'voice', null],
 };
 const CH = { chop: 'work', pick: 'work', anvil: 'work', saw: 'work', scythe: 'work', goat: 'work', drop: 'work', place: 'build', tear: 'build', fire: 'nature', whoosh: 'nature', hiss: 'nature', swarm: 'nature', rain: 'nature', coin: 'notice', horn: 'notice', letter: 'notice', chime: 'notice', click: 'click' }; // everything else: battle
-const TOOL_GAIN={anvil:.48,lathe:.38,pulley:.48,ripsaw:.38,drawSaw:.34,decant:.42,sledge:.46};
+const TOOL_GAIN={anvil:.48,lathe:.38,pulley:.48,ripsaw:.38,drawSaw:.34,decant:.42,sledge:.46,spade:.3,spill:.26};
 Object.assign(CH,{
   step:'steps',hoof:'steps',bird:'landscape',cricket:'landscape',
   scoop:'nature',castWater:'nature',quench:'nature',
-  joint:'work',cartRoad:'work',cartEarth:'work',
+  joint:'work',spade:'work',spill:'work',cartRoad:'work',cartEarth:'work',
   masonry:'build',pegs:'build',finish:'build',honour:'notice',
   equip:'click',order:'click',attackOrder:'click',
 });
