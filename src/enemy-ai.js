@@ -21,6 +21,7 @@ import { RESEARCH } from './defs.js';
 import { say } from './realm.js';
 import { homeLevel, isHome, RENT } from './homes.js';
 import { setProduct } from './economy.js';
+import { ruleSet } from './balance.js';
 
 // ---------- difficulty ----------
 // prod: production multiplier · first/step: army size for the first attack and growth per attack · cap: max army
@@ -29,7 +30,7 @@ import { setProduct } from './economy.js';
 export const DIFFICULTIES = {
   easy: {
     id: 'easy', label: 'Easy', blurb: 'A cautious lord. Slow economy, small armies, the first attack comes late.',
-    prod: 0.6, match: 0.5, first: 5, step: 3, cap: 30, grace: 600, patience: 330, recruitCd: 11, siegeFrom: 4, garrison: 0.5, tech: 1, studyMax: 1,
+    prod: 0.6, match: 0.5, first: 5, step: 3, cap: 30, grace: 540, patience: 330, recruitCd: 11, siegeFrom: 4, garrison: 0.5, tech: 1, studyMax: 1,
     start: { wood: 60, stone: 30, gold: 80, food: 60, spears: 2, bows: 0 }, peasants: 4, player: { wood: 80, stone: 40, gold: 100, bread: 20 },
   },
   normal: {
@@ -69,8 +70,8 @@ export const TRAITS = {
     lines: { attack: ['Our astronomers have calculated the range.'], beaten: ['A costly lesson. We will study it well.'], hurt: ['Save the library!'], paid: ['You have endowed a school.'], refused: ['Then history will record your answer.'] } },
 };
 export const traitOf = (ai) => TRAITS[ai?.policy || ai?.owner || 1] || TRAITS[1];
-const traitD = new Map();
-function withTrait(D, owner) { const k = D.id + '|' + owner; if (!traitD.has(k)) traitD.set(k, TRAITS[owner] ? { ...D, ...TRAITS[owner].mod(D) } : D); return traitD.get(k); }
+const traitD = new Map(); let traitRules = -1; // the copies hold numbers of one set of rules (balance.js): made anew when a battle under others is stepped
+function withTrait(D, owner) { if (traitRules !== ruleSet) { traitD.clear(); traitRules = ruleSet; } const k = D.id + '|' + owner; if (!traitD.has(k)) traitD.set(k, TRAITS[owner] ? { ...D, ...TRAITS[owner].mod(D) } : D); return traitD.get(k); }
 // rival lords by owner (campaigns may rename them, and add allies)
 export const LORD_NAMES = ['You', 'Lord Varzan', 'Emir Kassim', 'Rashid the Jackal'];
 export const lordName = (state, o) => (state.lordNames && state.lordNames[o]) || LORD_NAMES[o] || 'A rival lord';
