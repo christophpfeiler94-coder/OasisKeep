@@ -5,6 +5,7 @@ import { pursuit } from './feedback.js';
 import { touchOrders } from './ui-touch.js';
 // Mouse / keyboard: camera, selection, orders, placement, demolish. Render agent.
 import { keyOf, isKey, anyKey, norm } from './keys.js';
+import { COMMANDS } from './ui-fray.js';
 import { BUILDINGS, UNITS, PLAYER, STORES, TOWERS, GARRISON } from './defs.js';
 import { canPlace, findPath, stockpileLoss } from './core.js';
 import { queueOrder, cancelQueue, placeBuilding, removeBuilding, removeBridge, orderMove, orderAttack, setRally, stopUnits, setStance, orderAttackMove, orderBoard, setTrebTarget, orderFollow, orderBurrow, orderCrawl } from './orders.js';
@@ -448,6 +449,10 @@ export function attachInput(app, canvas) {
       e.preventDefault();
       if(!e.repeat){cancelQueue(S(),cmd);app.ui.selectionChanged();app.ui.toast('Route cleared. Current order retained.','info');}
       return;
+    }
+    if (['select', 'amove', 'follow', 'bore'].includes(app.mode.kind)) { // battle commands: to the chosen soldiers, or without any to the men in the fight on show
+      const cry = COMMANDS.find(c => is(c.key));
+      if (cry && (cmd.length || app.ui.fray.fighting)) { e.preventDefault(); if (!e.repeat) app.ui.fray.give(cry.id); return; }
     }
     if (cmd.length && (is('amove') || is('stop') || is('hold'))) {
       e.preventDefault(); if (e.repeat) return;

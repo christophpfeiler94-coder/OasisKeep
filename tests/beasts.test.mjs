@@ -114,7 +114,7 @@ test('an older save gets the beasts when it is opened, a broken one is refused',
 
 test('orders for Ramlaks are kept in the recording and play back to the same battle',()=>{
   const setup=setupOf({map:'frontier',rivals:['hard']}),s=recordBattle(newGame(90,setup.rivals,gameOptions(setup)),{mode:'skirmish',seed:90,setup});
-  assert.equal(s.roster,16);const k=s.buildings.get(s.keepId[PLAYER]);s.res.gold=5000;
+  assert.equal(s.roster,17);const k=s.buildings.get(s.keepId[PLAYER]);s.res.gold=5000;
   for(let i=0;i<60;i++)tick(s);
   const back=playback(recording(s)).state;assert.ok(back.beasts);
   for(let i=0;back.time<s.time-1e-9&&i<100;i++)tick(back);
