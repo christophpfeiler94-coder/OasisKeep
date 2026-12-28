@@ -146,7 +146,7 @@ test('the keep needs marble to become the Ark Citadel', () => {
 });
 
 test('older battles and missions without a Dune Excavator ask for none, and a save learns it when it is opened', async () => {
-  const setup = setupOf({ map: 'four-wells', rivals: ['easy'] }), s = newGame(9, setup.rivals, gameOptions(setup)); s.roster = 14;
+  const setup = setupOf({ map: 'four-wells', rivals: ['easy'] }), s = newGame(9, setup.rivals, { ...gameOptions(setup), balance: false }); s.roster = 14;
   recordBattle(s, { mode: 'skirmish', seed: 9, setup }); assert.equal(asksMarble(s), false); assert.equal(arkCost(s).marble, undefined);
   for (let i = 0; i < 20; i++) tick(s);
   const { state } = await importSave(await saveFile(s)); assert.ok(asksMarble(state) && asksMarble(state, 1));

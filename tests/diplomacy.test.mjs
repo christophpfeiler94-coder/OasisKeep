@@ -18,7 +18,7 @@ const three=()=>{
 };
 
 test('a ceasefire interrupts melee and arrows, without granting victory or wall access',()=>{
-  const s=arena();
+  const s=arena(); s.res.gold=150;
   const wall=add(s,1,'wall',60), x=spawnUnit(s,'swordsman',0,59,55), y=spawnUnit(s,'swordsman',1,59,55.25);
   orderAttack(s,[x.id],y.id); orderAttack(s,[y.id],x.id);
   wall.ladder={owner:0,expires:100};
@@ -55,7 +55,7 @@ test('the water trade diverts real well capacity and dries up when cut',()=>{
 });
 
 test('a trade pact pays on schedule, improves prices, and excludes duplicate contracts',()=>{
-  const s=arena();
+  const s=arena(); s.res.gold=150;
   assert.equal(sendEnvoy(s,1,'trade').ok,false);
   add(s,0,'market',56); add(s,1,'market',60);
   const old=tradePrice(s,'iron')[0], previous=s.ai.res.gold;
@@ -91,7 +91,7 @@ test('alliances require trust and an outside opponent, then confer gate access a
 });
 
 test('another human must sign for their own seat and payment is revalidated at acceptance',()=>{
-  const s=newGame(42,[],{humans:[0,1],me:0});
+  const s=newGame(42,[],{humans:[0,1],me:0}); for(const o of [0,1])purseOf(s,o).res.gold=150;
   assert.equal(runOrder(s,0,['envoy',1,'__proto__']).ok,false);
   assert.ok(runOrder(s,0,['envoy',1,'tribute']).pending);
   assert.equal(s.res.gold,150);

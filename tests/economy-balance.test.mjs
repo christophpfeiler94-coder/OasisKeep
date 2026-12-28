@@ -65,9 +65,9 @@ test('a town starts lean and does not drown in goods', () => {
 });
 
 test('missions and older battles keep the richer economy, whatever was played before them', () => {
-  const lean = newGame(4, ['hard']); assert.equal(lean.roster, LATEST); assert.equal(lean.res.wood, 75); assert.equal(ECO.woodcutter.amount, 5); assert.equal(PRODUCTS.fletcher.bows.time, 44);
+  const lean = newGame(4, ['hard']); assert.equal(lean.roster, LATEST); assert.equal(lean.res.wood, 75); assert.equal(ECO.woodcutter.amount, 6); assert.equal(PRODUCTS.fletcher.bows.time, 44);
   const m = createMissionGame(CAMPAIGNS[0].missions[0], { replay: true }); assert.equal(m.roster, 17); assert.equal(ECO.woodcutter.amount, 8); assert.equal(PRODUCTS.fletcher.bows.time, 32); assert.equal(DIFFICULTIES.hard.grace, 300);
   const old = newGame(4, ['easy'], { balance: false }); assert.equal(old.res.wood, 200); assert.equal(ECO.taxGold[1], 1.2);
   step(m, .05); assert.equal(ECO.taxGold[1], 1.5); assert.equal(ECO.woodcutter.amount, 8);
-  step(lean, .05); assert.equal(ECO.woodcutter.amount, 5); assert.equal(DIFFICULTIES.hard.grace, 360);
+  step(lean, .05); assert.equal(ECO.woodcutter.amount, 6); assert.equal(DIFFICULTIES.hard.grace, 420);
 });

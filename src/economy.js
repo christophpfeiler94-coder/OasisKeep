@@ -20,16 +20,16 @@ import { rand, idx, findPath, moveAlong, spawnUnit, pushMsg, emit, setTerrain, t
 // ---------------------------------------------------------------- tunables
 export const ECO = {
   // gatherers: work seconds, amount carried per trip
-  woodcutter: { time: 4, out: 'wood', amount: 5, dest: 'stockpile', treeCost: 4 },   // a palm (24) lasts 6 trips, 30 wood
+  woodcutter: { time: 4, out: 'wood', amount: 6, dest: 'stockpile', treeCost: 4 },   // a palm (24) lasts 6 trips, 36 wood
   quarry:     { time: 6, out: 'stone', amount: 4, dest: 'stockpile' },
-  datefarm:   { time: 2, spots: 3, out: 'dates', amount: 10, dest: 'granary', grow: 44 }, // picks 3 ripe palms (2 s each), then hauls; one grove feeds ~10 people on full rations
+  datefarm:   { time: 2, spots: 3, out: 'dates', amount: 11, dest: 'granary', grow: 44 }, // picks 3 ripe palms (2 s each), then hauls; one grove feeds ~10 people on full rations
   teafarm:    { time: 2, spots: 3, out: 'tea', amount: 7, dest: 'stockpile', grow: 36 },  // plucks 3 tea rows, then hauls
-  wheatfarm:  { time: 2, spots: 3, out: 'wheat', amount: 8, dest: 'stockpile' },
-  goatfarm:   { time: 3, spots: 3, out: 'cheese', amount: 7, dest: 'granary', hides: { every: 3, out: 'leather', amount: 4, dest: 'stockpile' } }, // anywhere, a little slower than dates; hides: goatLoad()
+  wheatfarm:  { time: 2, spots: 3, out: 'wheat', amount: 9, dest: 'stockpile' },
+  goatfarm:   { time: 3, spots: 3, out: 'cheese', amount: 8, dest: 'granary', hides: { every: 3, out: 'leather', amount: 4, dest: 'stockpile' } }, // anywhere, a little slower than dates; hides: goatLoad()
   ironmine:   { time: 10, out: 'iron', amount: 3, dest: 'stockpile', atBuilding: true },
   marblequarry: { time: 12, out: 'marble', amount: 3, dest: 'stockpile', atBuilding: true },
   saltpan:    { time: 6, out: 'salt', amount: 5, dest: 'stockpile', atBuilding: true },
-  fishinghut: { time: 5, out: 'fish', amount: 5, dest: 'granary', atBuilding: true },
+  fishinghut: { time: 5, out: 'fish', amount: 6, dest: 'granary', atBuilding: true },
   // processors: take up to `batch` input from `src`, turn every `inPer` input into `outPer` output
   mill:       { time: 5, in: 'wheat', inPer: 1, outPer: 1, batch: 8, out: 'flour', src: 'stockpile', dest: 'stockpile' },
   bakery:     { time: 7, in: 'flour', inPer: 1, outPer: 2, batch: 4, out: 'bread', src: 'stockpile', dest: 'granary' },
@@ -43,7 +43,7 @@ export const ECO = {
   rationPop: [-8, -4, 0, 4],           // popularity / month by ration level
   rationLabel: ['no rations', 'half rations', 'full rations', 'double rations'],
   varietyPop: 1,                       // per extra kind of food eaten (bread, dates, cheese, fish)
-  taxGold: { '-2': -0.8, '-1': -0.4, 0: 0, 1: 1.5, 2: 2.5, 3: 3.5 },   // gold a month: taxes per working person (the idle earn nothing to tax), gifts per head
+  taxGold: { '-2': -0.8, '-1': -0.4, 0: 0, 1: 1.8, 2: 2.5, 3: 3.2 },   // gold a month: taxes per working person (the idle earn nothing to tax), gifts per head
   taxPop: { '-2': 6, '-1': 3, 0: 1, 1: -1, 2: -3, 3: -6 },
   hungerPop: -12, hungerMin: -3,       // popularity when nobody eats (in proportion to the missing rations), and for any shortage at all
   hungerStop: 0.9, starveAt: 0.5, starveShare: 0.06, // newcomers stay away below this share of the rations; below starveAt, two months running, this share of the people leave
