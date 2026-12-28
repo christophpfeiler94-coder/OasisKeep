@@ -468,7 +468,6 @@ export function attachInput(app, canvas) {
     else if (is('turn') && app.mode.kind === 'build') rotate();
     else if (is('help')) app.showHelp();
     else if (is('tab')) app.ui.cycleTab(e.shiftKey ? -1 : 1);
-    else if (is('subtab')) app.ui.cycleSub(e.shiftKey ? -1 : 1);
     else if (is('army')) { const ids = []; for (const u of S().units.values()) if (isSoldier(u)) ids.push(u.id); app.setMode({ kind: 'select' }); app.select(ids, 0); if (!ids.length) app.ui.toast('You have no soldiers yet', 'info'); }
   });
   // A Mac reports Caps Lock as pressed when it goes on and as released when it goes off, one event for each press.
