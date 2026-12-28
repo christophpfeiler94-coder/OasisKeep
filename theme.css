@@ -717,18 +717,22 @@ body.woodcutting #toasts{top:14px}
 #cutterTask b{display:block;font:600 14px/1.2 var(--serif);color:var(--ink)}
 #cutterTask em{font:600 12px var(--sans);white-space:nowrap;color:var(--gold2)}
 #cutterBench #cutterTask i{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--gold2);transform-origin:0 0}
-#cutterShop{display:flex;flex-direction:column;gap:5px}
-#cutterShop .skill{position:relative;overflow:hidden;display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;text-align:left;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--ink);cursor:pointer}
-#cutterShop .skill>*{position:relative;z-index:1}
+#cutterShop,#cutterWays{display:flex;flex-direction:column;gap:5px}
+#cutterWays{margin-bottom:7px}
+#cutterWays[hidden]{display:none}
+#cutterShop .shut{opacity:.5}
+#cutterShop .shut .tx i{display:none}
+#cutterShop .skill,#cutterWays .skill{position:relative;overflow:hidden;display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;text-align:left;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--ink);cursor:pointer}
+#cutterShop .skill>*,#cutterWays .skill>*{position:relative;z-index:1}
 #cutterShop .fill{position:absolute!important;z-index:0!important;inset:0;background:#dcac5c26;transform-origin:0 0;transition:transform .25s}
-#cutterShop .skill.can{border-color:#c9ff8a;box-shadow:0 0 0 1px #c9ff8a80,0 0 14px #c9ff8a30}
+#cutterShop .skill.can,#cutterWays .skill.can{border-color:#c9ff8a;box-shadow:0 0 0 1px #c9ff8a80,0 0 14px #c9ff8a30}
 #cutterShop .skill.can .fill{background:#a8d86a33}
 #cutterShop .skill:hover{border-color:var(--gold2)}
 #cutterShop .skill:disabled{cursor:default}
-#cutterShop .ic{font-size:19px}
-#cutterShop .tx{flex:1;min-width:0}
-#cutterShop b{font:600 15px/1.15 var(--serif)}
-#cutterShop .all{color:var(--enamel)}
+#cutterShop .ic,#cutterWays .ic{font-size:19px}
+#cutterShop .tx,#cutterWays .tx{flex:1;min-width:0}
+#cutterShop b,#cutterWays b{font:600 15px/1.15 var(--serif)}
+#cutterShop .all,#cutterWays .all{color:var(--enamel)}
 #cutterShop .to{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
 #cutterShop em{font:600 12px var(--sans);white-space:nowrap;color:var(--gold2)}
 #cutterShop .can em{color:#d6ff9c}
@@ -736,7 +740,7 @@ body.woodcutting #toasts{top:14px}
 #cutterShop .pips i{width:7px;height:7px;border-radius:50%;border:1px solid var(--gold);background:transparent}
 #cutterShop .pips i.on{background:var(--gold2)}
 #cutterBench p{margin:8px 0;font-size:12px;color:var(--dim)}
-#cutterBench kbd,#cutterShop kbd{font:600 11px var(--sans);padding:1px 5px;border:1px solid var(--line);border-radius:4px;background:#0004;color:var(--ink)}
+#cutterBench kbd{font:600 11px var(--sans);padding:1px 5px;border:1px solid var(--line);border-radius:4px;background:#0004;color:var(--ink)}
 #cutterBack{width:100%}
 #panel .stepIn{width:100%;margin-top:4px}
 @media(max-height:560px),(max-width:700px){#cutterBench{width:216px;left:8px;top:8px;bottom:auto;padding:8px;max-height:calc(100vh - 16px)}#cutterShop .tx i,#cutterBench p,#cutterShop kbd{display:none}#cutterShop .skill{padding:4px 7px}#cutterWood{font-size:26px}#cutterSay{left:62%;font-size:14px}}

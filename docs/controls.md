@@ -53,8 +53,9 @@ Select a woodcutter's hut with a worker and choose **Play as this woodcutter**. 
 - Walk with the camera keys (**W A S D** or the arrows) and look around with the mouse. An arrow points to the nearest palm.
 - Hold the mouse button or **Space** to chop. A blow on the golden ring is a clean cut and goes half as deep again. The ring moves after every blow.
 - Clean cuts in a row add up: every third one gives one more wood a blow, up to four. A poor blow ends the row.
-- Six small goals wait one after the other, most with wood to spend. The last one makes all your woodcutters fell 25% faster.
-- The wood goes to your stockpile and also counts as wood cut by hand. Spend that on five upgrades with **1** to **5**: a better axe, strong arms, a broad back, swift feet and a keen eye, each with five levels.
+- Now and then a clean cut leaves a turquoise lucky mark. A clean cut on it within eight seconds gives four times the wood.
+- Six small goals wait one after the other, most with wood to spend. After the last one you choose what your crew masters: felling 40% faster, or carrying 4 more wood a trip.
+- The wood goes to your stockpile and also counts as wood cut by hand. Spend that on five upgrades with **1** to **5**: a better axe, strong arms, a broad back, swift feet and a keen eye, each with five levels. Three of them open once you have cut enough wood.
 - **Esc** frees the mouse so that you can click an upgrade. **Esc** again, or **Backspace** at any time, takes you back to the castle.
 
 All your woodcutters keep every upgrade until the battle ends. On a touchscreen, slide on the left to walk, slide on the right to look and tap or hold on the right to chop.

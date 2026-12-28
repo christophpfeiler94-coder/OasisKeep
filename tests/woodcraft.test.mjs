@@ -8,7 +8,7 @@ import { validOrder } from '../src/commands.js';
 import { checksum } from '../src/battle.js';
 import { encode, decode } from '../src/save.js';
 import { workSpeed, ECO } from '../src/economy.js';
-import { CRAFT, SKILLS, TASKS, MASTER, taskOf, streakBonus, craftOf, readyCutter, pace, crewLoad, crewStride, regrowth, swingTime, nextCost } from '../src/woodcraft.js';
+import { CRAFT, SKILLS, TASKS, MASTERY, LUCK, OPENS, lucky, taskOf, streakBonus, craftOf, readyCutter, pace, crewLoad, crewStride, regrowth, swingTime, nextCost } from '../src/woodcraft.js';
 
 const run=(s,t)=>{for(let i=0;i<t*20;i++)step(s,.05);};
 // a town with a hut whose woodcutter has set out
@@ -56,6 +56,7 @@ test('blows fell a palm, the wood reaches the stockpile and counts for the skill
 test('what he learns, all woodcutters of his house have',()=>{
   const {s,hut,u}=town();runOrder(s,PLAYER,['lead',u.id,1]);const slow=workSpeed(s,hut),c=craftOf(s),swing=swingTime(s);
   const rival={type:'woodcutter',owner:1},theirs=workSpeed(s,rival),mill=workSpeed(s,{type:'mill',owner:PLAYER});
+  c.wood=1e3;assert.equal(runOrder(s,PLAYER,['hone','eye']).ok,false,'not open yet');c.cut=OPENS.eye;
   for(const k of Object.keys(SKILLS)){c.wood=nextCost(s,k);assert.ok(runOrder(s,PLAYER,['hone',k]).ok);assert.equal(c.wood,0);assert.equal(c.lv[k],1);}
   assert.ok(Math.abs(workSpeed(s,hut)/slow-1.3)<1e-9);assert.equal(workSpeed(s,rival),theirs);assert.equal(workSpeed(s,{type:'mill',owner:PLAYER}),mill);
   assert.equal(crewLoad(s,PLAYER),2);assert.equal(crewLoad(s,1),0);assert.ok(crewStride(s,u)>1);assert.ok(regrowth(s,PLAYER)>1);assert.ok(swingTime(s)<swing);
@@ -72,7 +73,18 @@ test('clean cuts in a row give more, a poor blow ends the row, and goals come on
   c.task=2;c.got=0;i=beside(s,u);s.map.trees[i]=20;blow(0);s.map.trees[i]=1;blow(1);assert.equal(c.task,2,'a poor blow spoils the palm');
   i=beside(s,u);s.map.trees[i]=1;blow(1);assert.equal(c.task,3);
   c.task=TASKS.length-1;c.got=TASKS.at(-1).n-1;i=beside(s,u);s.map.trees[i]=1;blow(1);assert.equal(taskOf(s),null);
-  assert.ok(Math.abs(workSpeed(s,{type:'woodcutter',owner:PLAYER})/speed-1-MASTER)<1e-9);
+  assert.equal(runOrder(s,PLAYER,['hone','swift']).ok,true);assert.equal(runOrder(s,PLAYER,['hone','strong']).ok,false,'one of them for good');
+  assert.ok(Math.abs(workSpeed(s,{type:'woodcutter',owner:PLAYER})/speed-1-MASTERY.swift.pace)<1e-9);
+});
+test('a lucky mark comes now and then, pays once and passes',()=>{
+  const {s,u}=town();runOrder(s,PLAYER,['lead',u.id,1]);const c=craftOf(s),i=beside(s,u);let came=0;
+  assert.equal(runOrder(s,PLAYER,['hone','strong']).ok,false,'goals first');
+  const blow=clean=>{s.map.trees[i]=24;u.led.blow=0;return runOrder(s,PLAYER,['hew',u.id,i,clean]);};
+  for(let n=0;n<400;n++){c.luck=0;assert.equal(blow(1).lucky,false);came+=lucky(s);}
+  assert.ok(came>25&&came<75,came+' of 400');
+  c.luck=0;const plain=blow(1).wood;c.luck=s.time+5;assert.equal(blow(0).lucky,false);assert.ok(lucky(s),'a poor blow leaves it');c.run=99;
+  const r=blow(1);assert.ok(r.lucky);assert.equal(r.wood,plain+5*(LUCK.times-1));assert.ok(!lucky(s));
+  c.luck=s.time+LUCK.seconds;run(s,LUCK.seconds+.2);assert.ok(!lucky(s));
 });
 test('walls, water and trunks stop him',()=>{
   const {s,hut}=town();

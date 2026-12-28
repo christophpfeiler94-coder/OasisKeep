@@ -3,7 +3,8 @@
 // This is the simulation's half; the view through his eyes is ui-woodcutter.js. Everything a player does here goes through
 // orders.js (lead, stride, hew, hone), so recordings and online battles carry it like any other order.
 // state.craft[owner] = { wood: cut by hand and not spent, cut: in all, felled, lv: { axe, arms, ... }, run: clean cuts in a row,
-// flaw: the palm that last took a poor blow, + 1, task: which of TASKS he is at, got: how far in it }. It is there only once
+// flaw: the palm that last took a poor blow, + 1, task: which of TASKS he is at, got: how far in it,
+// luck: until when a lucky mark waits, way: the mastery he chose }. It is there only once
 // somebody has stepped into a woodcutter, so battles from before this play on unchanged.
 import { atan2, hypot } from './dmath.js';
 import { PLAYER, TERRAIN, UNITS, MAP_W } from './defs.js';
@@ -34,7 +35,7 @@ export const TOP = 5;
 // Clean cuts in a row: every third one adds a piece of wood to each further blow, up to four. A poor blow ends the row.
 export const STREAK = { step: 3, most: 4 };
 export const streakBonus = (run) => Math.min(STREAK.most, Math.floor((run || 0) / STREAK.step));
-// Small goals, one after the other. of: what counts. gift: wood to spend here. The last one makes every woodcutter of the house a master's pupil.
+// Small goals, one after the other. of: what counts. gift: wood to spend here. After the last one he chooses what his crew masters.
 export const TASKS = [
   { of: 'run', n: 4, gift: 10, text: 'Make 4 clean cuts in a row' },
   { of: 'felled', n: 3, gift: 20, text: 'Fell 3 palms' },
@@ -43,7 +44,18 @@ export const TASKS = [
   { of: 'run', n: 12, gift: 60, text: 'Make 12 clean cuts in a row' },
   { of: 'pure', n: 5, gift: 0, text: 'Fell 5 palms with clean cuts only' },
 ];
-export const MASTER = 0.25; // how much faster all woodcutters fell once every goal is reached
+// One of these for good, once every goal is reached.
+export const MASTERY = {
+  swift:  { label: 'Swift crew', icon: '⚡', pace: 0.4, load: 0, all: 'Woodcutters fell 40% faster' },
+  strong: { label: 'Strong crew', icon: '🐂', pace: 0, load: 4, all: 'Woodcutters carry 4 more wood a trip' },
+};
+export const masteryOf = (state, owner = PLAYER) => MASTERY[state.craft?.[owner]?.way] || null;
+// Now and then a clean cut leaves a lucky mark: a clean cut on it in time gives that many times the wood of the blow.
+export const LUCK = { chance: 0.12, seconds: 8, times: 4 };
+export const lucky = (state, owner = PLAYER) => (state.craft?.[owner]?.luck || 0) > state.time;
+// The bench opens bit by bit: how much wood he must have cut in all before he can learn it.
+export const OPENS = { axe: 0, feet: 0, arms: 30, back: 80, eye: 150 };
+export const isOpen = (state, k, owner = PLAYER) => (state.craft?.[owner]?.cut || 0) >= OPENS[k];
 export const mastered = (state, owner = PLAYER) => (state.craft?.[owner]?.task || 0) >= TASKS.length;
 /** The goal he is at, or null when all are reached. */
 export const taskOf = (state, owner = PLAYER) => { const c = craftOf(state, owner), t = c && TASKS[c.task || 0]; return t ? { ...t, got: Math.min(t.n, c.got || 0) } : null; };
@@ -59,8 +71,8 @@ export const craftOf = (state, owner = PLAYER) => state.craft?.[owner] || null;
 export const nextCost = (state, k, owner = PLAYER) => SKILLS[k].cost[level(state, owner, k)] ?? null;
 
 // ---------- what every woodcutter of the house has from it (economy.js) ----------
-export const crewPace = (state, owner) => state.craft ? 1 + SKILLS.axe.crew * level(state, owner, 'axe') + SKILLS.arms.crew * level(state, owner, 'arms') + (mastered(state, owner) ? MASTER : 0) : 1;
-export const crewLoad = (state, owner) => state.craft ? SKILLS.back.crew * level(state, owner, 'back') : 0;
+export const crewPace = (state, owner) => state.craft ? 1 + SKILLS.axe.crew * level(state, owner, 'axe') + SKILLS.arms.crew * level(state, owner, 'arms') + (masteryOf(state, owner)?.pace || 0) : 1;
+export const crewLoad = (state, owner) => state.craft ? SKILLS.back.crew * level(state, owner, 'back') + (masteryOf(state, owner)?.load || 0) : 0;
 export const crewStride = (state, u) => state.craft && level(state, u.owner, 'feet') && state.buildings.get(u.job)?.type === 'woodcutter' ? 1 + SKILLS.feet.crew * level(state, u.owner, 'feet') : 1;
 export const regrowth = (state, owner) => state.craft ? 1 + SKILLS.eye.crew * level(state, owner, 'eye') : 1;
 
@@ -127,9 +139,11 @@ export function hew(state, id, i, clean) {
   L.blow = state.time + swingTime(state) * 0.75; L.t = 0; L.dir = atan2(py - u.y, px - u.x); L.work = 0.6;
   const c = state.craft[PLAYER], trees = state.map.trees, deep = Math.min(trees[i], Math.round(bite(state) * (clean ? CRAFT.clean : 1)));
   trees[i] -= deep; const felled = trees[i] <= 0;
+  const hit = !!clean && lucky(state); // the lucky mark is used up, or a new one may come
+  if (hit) c.luck = 0; else if (clean && !lucky(state) && rand(state) < LUCK.chance) c.luck = state.time + LUCK.seconds;
   c.run = clean ? (c.run || 0) + 1 : 0; if (!clean) c.flaw = i + 1;
   const pure = felled && c.flaw !== i + 1 ? 1 : 0; if (felled && !pure) c.flaw = 0;
-  const wood = Math.round((deep + (felled ? CRAFT.crown : 0)) * (1 + SKILLS.back.per * level(state, PLAYER, 'back'))) + streakBonus(c.run);
+  const wood = Math.round((deep + (felled ? CRAFT.crown : 0)) * (1 + SKILLS.back.per * level(state, PLAYER, 'back'))) + streakBonus(c.run) + (hit ? deep * (LUCK.times - 1) : 0);
   if (felled) {
     setTerrain(state, i % MAP_W, (i / MAP_W) | 0, TERRAIN.SAND); c.felled++;
     (state.palms ||= []).push([i, state.time + ECO.palmRegrow / regrowth(state, PLAYER) * (0.85 + rand(state) * 0.3)]);
@@ -144,11 +158,17 @@ export function hew(state, id, i, clean) {
     for (const b of state.buildings.values()) if (b.owner === PLAYER && b.type === 'stockpile') { const d = hypot(b.x - u.x, b.y - u.y) + (roomIn(state, b) >= kept ? 0 : 1000); if (d < bd) { bd = d; best = b; } }
     if (best) putIn(best, 'wood', kept);
   }
-  return { ok: true, wood, kept, felled, left: trees[i], run: c.run, done };
+  return { ok: true, wood, kept, felled, left: trees[i], run: c.run, done, lucky: hit };
 }
 export function hone(state, k) {
-  const c = craftOf(state), cost = Object.hasOwn(SKILLS, k) ? nextCost(state, k) : null;
+  const c = craftOf(state);
+  if (c && Object.hasOwn(MASTERY, k)) {
+    if (!mastered(state) || c.way) return { ok: false, reason: c.way ? 'You have chosen already.' : 'Reach every goal first.' };
+    c.way = k; return { ok: true };
+  }
+  const cost = Object.hasOwn(SKILLS, k) ? nextCost(state, k) : null;
   if (!c || cost === null) return { ok: false, reason: 'Nothing more to learn here.' };
+  if (!isOpen(state, k)) return { ok: false, reason: `Cut ${OPENS[k] - c.cut} more wood to learn this.` };
   if (c.wood < cost) return { ok: false, reason: `Cut ${cost - c.wood} more wood first.` };
   c.wood -= cost; c.lv[k] = level(state, PLAYER, k) + 1;
   return { ok: true, level: c.lv[k] };
@@ -168,5 +188,5 @@ export function stepLed(state, u, dt) {
 }
 /** For the checksum that keeps online battles together. */
 export function craftMark(state, put) {
-  for (const o of Object.keys(state.craft || {})) { const c = state.craft[o]; put(+o); put(c.wood); put(c.cut); put(c.felled); put(c.run || 0); put(c.flaw || 0); put(c.task || 0); put(c.got || 0); for (const k of Object.keys(SKILLS)) put(c.lv[k] || 0); }
+  for (const o of Object.keys(state.craft || {})) { const c = state.craft[o]; put(+o); put(c.wood); put(c.cut); put(c.felled); put(c.run || 0); put(c.flaw || 0); put(c.task || 0); put(c.got || 0); put(c.luck || 0); put(Object.keys(MASTERY).indexOf(c.way)); for (const k of Object.keys(SKILLS)) put(c.lv[k] || 0); }
 }

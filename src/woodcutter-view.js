@@ -158,10 +158,10 @@ function notchMaterial(){
   return {mat,u};
 }
 function markMaterial(){
-  const mat=new T.MeshBasicNodeMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,fog:false,depthTest:true}),u={time:uniform(0),on:uniform(1),hot:uniform(0)};
+  const mat=new T.MeshBasicNodeMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,fog:false,depthTest:true}),u={time:uniform(0),on:uniform(1),hot:uniform(0),rare:uniform(0)};
   const lie=modelViewMatrix.mul(vec4(positionGeometry,1));mat.vertexNode=cameraProjectionMatrix.mul(vec4(lie.xyz.mul(float(1).sub(float(.021).div(lie.xyz.length()))),1));
   const r=uv().sub(.5).length().mul(2),ring=smoothstep(.09,.02,abs(r.sub(.84))),dot=smoothstep(.17,.09,r),pulse=sin(u.time.mul(5)).mul(.16).add(.84),halo=smoothstep(1,.2,r).mul(.16);
-  mat.colorNode=mix(vec3(1.5,.95,.30),vec3(1.2,1.6,.55),u.hot).mul(1.25);mat.opacityNode=ring.add(dot).add(halo).mul(pulse).mul(u.on).clamp(0,1);
+  mat.colorNode=mix(mix(vec3(1.5,.95,.30),vec3(1.2,1.6,.55),u.hot),mix(vec3(.05,1.0,1.5),vec3(.5,1.6,1.8),u.hot),u.rare).mul(u.rare.mul(.5).add(1.25));mat.opacityNode=ring.add(dot).add(halo).mul(pulse).mul(u.on).clamp(0,1);
   return {mat,u};
 }
 
@@ -282,10 +282,10 @@ export async function createCutterView({scene,camera,fx,ground}){
     cut.u.deep.value=R*(.12+1.05*done);cut.u.half.value=.016+.036*done;notch.visible=done>0;
   }
   /** The mark: a (sideways, in turns about the trunk) and y (up) from the middle of the cut */
-  function showMark(s,dir,m,size,hot){
+  function showMark(s,dir,m,size,hot,rare){
     mark.visible=!!s&&!!m;if(!mark.visible)return;
     const R=s.girth.r+.004,a=dir+m.a;mark.position.set(s.x+s.girth.x+Math.sin(a)*R,s.y+s.high+m.y,s.z+s.girth.z+Math.cos(a)*R);mark.rotation.set(0,a,0);mark.scale.setScalar(size);
-    spot.u.hot.value+=((hot?1:0)-spot.u.hot.value)*.35;
+    spot.u.hot.value+=((hot?1:0)-spot.u.hot.value)*.35;spot.u.rare.value=rare?1:0;
   }
   /** Everything about the palm on a tile that this view needs. at: from render.js palmAt. An acacia forks low, so it is cut low. */
   function palm(at,key){const high=at.kind==='acacia'?.2:.4;return {...at,key,high,away:at.kind==='acacia'?.2:.29,girth:trunkGirth(at.geometry,at,high),level:trunkGirth(at.geometry,at,EYE)};}
