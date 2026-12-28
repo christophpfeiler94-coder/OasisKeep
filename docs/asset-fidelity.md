@@ -239,7 +239,7 @@ exact. `source/` holds both models reduced to 13,500 and 2,600 triangles.
 The Dune Prospector (`tools/prospector/make.sh`) is a Tripo H3.5 model too,
 made from a Nano Banana 3 picture and textured at 4K; the game holds his
 picture at 2K. His arms are longer than the skeleton's, so `build.py` first
-draws them onto it joint by joint. Fists and shovel are code. `source/`
+draws them onto it joint by joint. His fists are code. `source/`
 holds him reduced to 14,000 triangles.
 `node tools/render-portrait.mjs immortal` redraws his portrait alone and
 `tools/shot-units.mjs` photographs units in the real renderer.
@@ -425,6 +425,10 @@ that is still more than one texel per pixel.
   too (`DRESSED`), with maps of 1024 px in `assets/units/`; in Ultra every clothed figure has it. A repeat covers .62 m instead of the
   true .27, since true threads are finer than a pixel at the closest zoom. `ULTRA=1 node tools/shot-units.mjs …` shows the surfaces of
   Ultra where the mode itself cannot run.
+- The shovel of the slave, the miner and the prospector is one mesh, `src/shovel.js`. `tools/shovel/source.jpg` is a Nano Banana 3 picture of its
+  front and back; the mesh follows the measured outline, so rust, rivets and seam lie where they belong. `tools/shovel/paint.py` takes the
+  lamp light off the picture, unrolls the shaft and derives relief, roughness and metal, `tools/shovel/pack.mjs` writes both sheets
+  (`assets/units/shovel*.ktx2`, 800 by 512). In `_wcol` it carries finish 30, which `src/armour.js` draws from these sheets.
 
 ## Goats and children
 

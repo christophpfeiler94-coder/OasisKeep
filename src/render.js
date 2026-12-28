@@ -94,6 +94,7 @@ import { createVFX } from './render-vfx.js';
 import { createFire } from './render-fire.js';
 import { pails, heaveAt } from './render-pail.js';
 import { toolMesh } from './forge.js';
+import { loadShovel } from './shovel.js';
 
 const SKY = 0xeed9b4; // the haze colour too: a pale, warm dust the distance fades into
 const RES_COLOR = { wood: 0x8a5a2b, stone: 0xb8b0a2, marble: 0xeceae6, spice: 0xc9701d, wheat: 0xe0b83a, flour: 0xf1ead8, bread: 0xc98a4a, dates: 0x8a2f2a, gold: 0xe6b422, bows: 0x5e3b1a, spears: 0x70747c, crossbows: 0x5e3b1a, leather: 0xa8713f, armour: 0x8a5229 };
@@ -643,7 +644,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const kind of [...Object.keys(UNITS), ...LIVING]) {
       const um = getUnitModel(kind); if (!um || uModel[kind]) continue;
       if(um.gear){uModel[kind]={gear:um.gear,n:[]};continue;}
-      const worn=dress(kind,um,loadCompressed);
+      const worn=dress(kind,um,loadCompressed);if(kind==='peasant'||kind==='slave'||kind==='prospector')loadShovel(loadCompressed);
       const fr = { kind, palms: um.palms, height: um.height, sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, howdah: um.howdah || null, gaits: um.gaits || null, muzzle: um.muzzle || null, bulk: um.bulk, between: um.between || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], worn[o], 64, { cast: true, receive: true }));
       uModel[kind] = fr; if (kind === 'peasant') pail.fit(toolMesh('bucket'), um.mat[0]);
       const rm = um.mount && getUnitModel(kind + '@rider'); // mounted kinds: the soldier riding it, drawn on the saddle

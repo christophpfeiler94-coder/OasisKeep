@@ -45,7 +45,7 @@ const TEX = {
   spearman:  { steel: [0.3662, 0.8252], dark: [0.8467, 0.0303], wood: [0.4287, 0.9287], leather: [0.9111, 0.8799] },
   swordsman: { steel: [0.5732, 0.8701], dark: [0.3623, 0.7178], wood: [0.8115, 0.3389], leather: [0.6572, 0.3799] },
   peasant:   { steel: [0.9102, 0.9436], dark: [0.9102, 0.9436], wood: [0.9268, 0.9436], leather: [0.9434, 0.9436], straw: [0.9600, 0.9436], bread: [0.9766, 0.9436] }, // painted on by tools/peasant/paint.py
-  slave: {}, 'slave@torch': {}, // what they hold has colours of its own
+  slave: {}, 'slave@torch': {}, prospector: {}, // what they hold has colours of its own
 };
 
 const V = (a, i) => new THREE.Vector3(a[i], a[i + 1], a[i + 2]);
@@ -147,10 +147,11 @@ export function bowstring(nock,tip,side,scale=1){
   return place(line,nock,segment,side);
 }
 const tmp = new THREE.Vector3();
-// What a slave carries is named by his pose outright: the middle of the grip, the way it points and its side.
+// What a slave or a prospector carries is named by his pose outright: the middle of the grip, the way it points and its side.
 const shaft = (r, from, to, colour, tip = r) => chasedMetal(new THREE.CylinderGeometry(tip, r, to - from, 7, 1).translate(0, (from + to) / 2, 0), colour);
 const HELD = {
-  slave: () => { const forged = toolMesh('shovel'); return forged ? [forged] : [shaft(.011, -.08, .48, 0x7a5a38), chasedMetal(B(.11, .16, .012).translate(0, .55, 0), 0x55504a)]; },
+  slave: () => [toolMesh('shovel')],
+  prospector: () => [toolMesh('shovel').scale(1, 1.055, 1)],
   'slave@torch': () => [shaft(.0095, -.075, .125, 0x6b4a2c), shaft(.017, .095, .15, 0x4a3524, .021), shaft(.021, .15, .168, 0x2a1d14, .012)], // the wrapped, charred head; the flame stands on it (TORCH)
 };
 export const TORCH = .165; // from the grip to where the flame sits
@@ -345,7 +346,7 @@ export function addWeapons(kind, raw, hands) {
     const h = H[name === 'nocked' ? 'attack5' : name]; if (!h) continue;
     const body = raw[name];
     variants.forEach((wpn, vi) => {
-      const parts = frameWeapons(kind, name, hand(h.R), hand(h.L), c, wpn, h); if (!parts.length) return;
+      const parts = frameWeapons(kind, name, h.R && hand(h.R), h.L && hand(h.L), c, wpn, h); if (!parts.length) return;
       const g = merge(vi ? body.clone() : body, parts); if (g) raw[vi ? name + '~' + vi : name] = g;
     });
   }

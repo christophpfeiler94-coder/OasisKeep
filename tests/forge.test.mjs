@@ -17,7 +17,7 @@ const library=await readWorkshop(await readFile(new URL('../assets/models/forge.
 installForge(library);
 
 test('equipment has complete charts, stable per-face layers and packed roughness',()=>{
-  assert.equal(Object.keys(library).length,22);
+  assert.equal(Object.keys(library).length,21);
   for(const [name,geo] of Object.entries(library)){
     const g=asGear(geo),mesh=surfaceMetrics(geo,512),stats=surfaceMetrics(g,2048);
     assert.deepEqual({...stats,px:512},mesh,name);
