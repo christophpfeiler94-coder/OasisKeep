@@ -7,13 +7,15 @@ import { rising, sinking, courseHeight } from './render-build.js';
 import { construction } from './street-life.js';
 import { CUTS } from './crown-cuts.js';
 import { yardCuts } from './yard-model.js';
+import { isGateModel } from './wall-kit.js';
 
 const TURN = Math.PI / 2;
 // Where a crown takes the place of a piece of the old building (a roof, an awning, a parapet), that piece goes: every triangle whose middle lies in
 // one of the crown's boxes [x0,x1, z0,z1, y0,y1] in tiles from the middle of the plot. The rest of the shape is shared with the untouched one.
+const ALL = [[-99, 99, -99, 99, -99, 99]]; // a gate of finer stone is a whole one
 const cut = new WeakMap(); // geometry -> { name: the same without those pieces }
 export function struck(geo, name) {
-  const boxes = name.includes('@') ? yardCuts(name) : CUTS[name]; if (!boxes || !geo.index) return geo;
+  const boxes = name.includes('@') ? yardCuts(name) : isGateModel(name) ? ALL : CUTS[name]; if (!boxes || !geo.index) return geo;
   let by = cut.get(geo); if (!by) cut.set(geo, by = {}); if (by[name]) return by[name];
   const pos = geo.attributes.position, ix = geo.index.array, keep = [], g = new THREE.BufferGeometry();
   const mid = (get, t) => (pos[get](ix[t]) + pos[get](ix[t + 1]) + pos[get](ix[t + 2])) / 3;
@@ -32,7 +34,11 @@ export function struck(geo, name) {
   return by[name] = g;
 }
 
-export function crownView(scene, { model, want, side, lod, record, ghost }) {
+// What a building wears by its own level: the crown it has, the one it is getting, and the share of the work that is done.
+const worn = (b, time) => ({ now: construction(b, time) >= 1 ? crownModel(b) : null, next: crownNext(b), share: b.development ? Math.min(.999, b.development.work / b.development.seconds) : 1 });
+
+// look(b, own): what it shows instead (the gates, whose stone is that of the walls beside them: src/wall-kit.js).
+export function crownView(scene, { model, want, side, lod, record, ghost, look = (b, own) => own }) {
   const up = new Map(); // building id -> { b, now, next }, each { name, mesh, md }
   const inside = new Set(); // ids of the buildings somebody looks into
   const drop = c => { if (c) scene.remove(c.mesh); };
@@ -67,7 +73,7 @@ export function crownView(scene, { model, want, side, lod, record, ghost }) {
       const { x: ex, y: ey } = eye;
       for (const [id, c] of up) { const b = state.buildings.get(id); if (b !== c.b || b.x !== c.x || b.y !== c.y || b.owner !== c.owner) { drop(c.now); drop(c.next); up.delete(id); } }
       for (const b of state.buildings.values()) {
-        const now = construction(b, state.time) >= 1 ? crownModel(b) : null, next = crownNext(b); let c = up.get(b.id);
+        const { now, next, share } = look(b, worn(b, state.time)); let c = up.get(b.id);
         if (!now && !next && !c) continue; // a building without any costs nothing
         if (!c) up.set(b.id, c = { b, x: b.x, y: b.y, owner: b.owner, now: null, next: null });
         const far = 1 + (b.x - ex) ** 2 + (b.y - ey) ** 2;
@@ -76,7 +82,6 @@ export function crownView(scene, { model, want, side, lod, record, ghost }) {
         if (c.next && c.next.name !== next) { drop(c.next); c.next = null; }
         if (now && !c.now) c.now = raise(b, now, far);
         if (next && !c.next) c.next = raise(b, next, far);
-        const share = next ? Math.min(.999, b.development.work / b.development.seconds) : 1;
         if (c.next) dress(c.next, share);
         if (c.now) dress(c.now, c.next ? 0 : 1, c.next && courseHeight(share, c.next.md.height));
         glass(c.now, inside.has(b.id));

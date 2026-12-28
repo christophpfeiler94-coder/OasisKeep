@@ -24,7 +24,7 @@ self.onmessage = async ({ data: { type, index, position, normal, uv, sway, tile,
   await S.ready;
   const lock = new Uint8Array(position.length / 3);
   if (sway) for (let i = 0; i < lock.length; i++) lock[i] = sway[i * 4] >= 0;
-  const crown = type.startsWith('crown-'), loose = tile && (crown || LOOSE.has(type)); // tools/crowns/: masonry like the Stone Mason's
+  const crown = /^(crown-|bridge\d)/.test(type), loose = tile && (crown || LOOSE.has(type)); // tools/crowns/: masonry like the Stone Mason's
   if (loose) keepMaterialsApart(position, tile, lock);
   // Buildings of repeating tiles: keep the pattern straight rather than the soft shade
   if (tile) { uv = new Float32Array(lock.length * 2); for (let i = 0; i < lock.length; i++) { uv[2 * i] = tile[4 * i] / 30; uv[2 * i + 1] = tile[4 * i + 1] / 30; } }
