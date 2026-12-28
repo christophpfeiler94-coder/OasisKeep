@@ -3,6 +3,7 @@ import { step, fingerprint } from './game.js';
 import { humansOf, purseOf } from './core.js';
 import { tickMission } from './campaign.js';
 import { STEP, recordMark } from './journal.js';
+import { craftMark } from './woodcraft.js';
 
 export function checksum(s){
   // Include orders and objectives which need not have changed HP yet.
@@ -28,6 +29,7 @@ export function checksum(s){
   for(const r of s.mil.renewals||[]){label(r.kind);put(r.owner);put(r.at*1e3);}
   for(const b of s.buildings.values()){
     label(b.type);put(b.x);put(b.y);put(b.stage);put(b.pressure);put(b.works*1e5);put(b.stored*1e3);
+    if(b.fill||b.refill){put(b.fill*1e4);put(b.refill);}if(b.bridgeHp)put(b.bridgeHp*1e3);
     if(b.pile)put(b.pile.n*1e3);
     for(const c of b.camels||[]){put(c.x*1e4);put(c.y*1e4);put(c.job);put(c.load*1e3);}
   }
@@ -41,6 +43,7 @@ export function checksum(s){
     put(m.phase);put(m.kills);put(m.razed);put(m.stars);
     for(const k of Object.keys(m.done).sort())label(k);
   }
+  if(s.craft)craftMark(s,put);
   if(s.map.dune)put(s.map.dune.key);
   if(s.humans)put(!!s.over);else label(s.over);
   return h>>>0;

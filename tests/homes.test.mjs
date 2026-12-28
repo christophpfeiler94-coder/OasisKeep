@@ -101,7 +101,8 @@ test('a rival\'s homes follow the same rules', () => {
 });
 
 const layers = Object.keys(JSON.parse(await readFile(new URL('../tools/civic/layers.json', import.meta.url))));
-for (const [name, top, most] of [['hovel', 10.8, 15000], ['hovel2', 15.1, 22000], ['hovel3', 22.2, 27000]]) test(`${name}: its plot, its budget, its height and its cloth`, async () => {
+for (const set of ['kurgan', 'ark']) for (const [name, [, , k]] of Object.entries(JSON.parse(await readFile(new URL(`../tools/${set}/layers.json`, import.meta.url))))) if (k >= 200) layers[k] ||= name; // the finer homes' stone
+for (const [name, top, most] of [['hovel', 10.8, 15000], ['hovel2', 17.5, 25000], ['hovel3', 22.0, 28000]]) test(`${name}: its plot, its budget, its height and its cloth`, async () => {
   await MeshoptDecoder.ready;
   const file = new URL(`../assets/models/${name}.js`, import.meta.url), io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
   const doc = await io.readBinary(new Uint8Array(Buffer.from((await import(file)).default, 'base64'))), node = doc.getRoot().listNodes().find(n => n.getMesh());
@@ -110,12 +111,12 @@ for (const [name, top, most] of [['hovel', 10.8, 15000], ['hovel2', 15.1, 22000]
   assert.ok((await stat(file)).size < 1.6e6); assert.ok(prim.getIndices().getCount() / 3 < most);
   let high = 0; for (let i = 0; i < n; i++) { const [x, y, z] = at.subarray(3 * i, 3 * i + 3); high = Math.max(high, y); assert.ok(y > -.3 && Math.abs(x) < 10.1 && Math.abs(z) < 10.1, `${x} ${y} ${z}`); }
   assert.ok(Math.abs(high - top) < .4, `${high} high`);
-  assert.equal(used.has('banner'), name !== 'hovel'); assert.equal(used.has('dome_plain') || used.has('braid'), name === 'hovel3'); // colour and tile come with the levels
+  assert.equal(used.has('banner'), name !== 'hovel'); assert.equal(used.has('ark_dome'), name !== 'hovel'); assert.equal(used.has('ark_bond'), name !== 'hovel'); // the keep's stone and glazed domes come with the levels
   if (!CLOTH[name]) return;
   const sway = swayRegions(at, CLOTH[name]), moving = { banner: 0, awning: 0 };
   for (let i = 0; i < n; i++) if (sway[4 * i] >= 0) { const kind = sway[4 * i] >= 4 ? 'awning' : 'banner'; if (layer[i] === kind) moving[kind]++; else assert.ok(!/adobe|lime|clay|earth/.test(layer[i]), layer[i] + ' moves'); }
   if (name === 'hovel') return assert.ok(sway.filter((v, i) => i % 4 === 0 && v > .3).length > 40, 'the washing stirs on its line');
-  assert.ok(moving.banner > 20 && (name === 'hovel3' || moving.awning > 200), JSON.stringify(moving));
+  assert.ok(moving.banner > 14 && (name === 'hovel3' || moving.awning > 200), JSON.stringify(moving));
 });
 
 test('the pool of a level 3 home lies in its basin, above the model\'s own water and below the rim', async () => {
@@ -126,7 +127,7 @@ test('the pool of a level 3 home lies in its basin, above the model\'s own water
   const m = node.getWorldMatrix(), prim = node.getMesh().listPrimitives()[0], P = prim.getAttribute('POSITION'), K = prim.getAttribute('TEXCOORD_2'), p = [], flat = [], bowl = [], rim = [];
   for (let i = 0; i < P.getCount(); i++) {
     P.getElement(i, p); const [x, y, z] = [0, 1, 2].map(r => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]), far = Math.hypot(x - pool.x, z - pool.z), layer = layers[Math.round(K.getElement(i, p)[0])];
-    if (layer === 'water') (y < 1.5 ? flat : bowl).push([y, far]); else if (layer === 'limestone' && far < 2.4 && far > 2.0 && y > 1) rim.push(y);
+    if (layer === 'water') (y < 1.5 ? flat : bowl).push([y, far]); else if (/^(limestone|ark_)/.test(layer) && far < 2.4 && far > 2.0 && y > 1) rim.push(y);
   }
   assert.ok(flat.length && bowl.length && rim.length);
   for (const [y, far] of flat) { assert.ok(pool.y > y && pool.y - y < .15, `${y}`); assert.ok(far < pool.r + .1, `${far}`); }

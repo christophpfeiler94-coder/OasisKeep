@@ -69,7 +69,7 @@ Each upgrade is made in the house whose craft it is. The third level needs the A
 | Blacksmith | Arms and armour for soldiers: Damascus Steel (3), Lamellar Armour (3), Royal Drill (2) |
 | Siege Workshop | Everything for engines: Naphtha Pots (1), Hewn Boulders (2), Geared Winches (2), Ironbound Frames (2), Greased Axles (1) |
 | Observatory, Ulugh Beg's Observatory | What the sky and the land teach: Agronomy (3), Crop Rotation (2), Grain Vaults (2), Hydraulic Engineering (2), Goods Wagons (1), Star Charts (2) |
-| University | What is written in books: Masonry (2), Warehousing (2), Weapon Racks (2), Iron Tools (2), Bookkeeping (2), Canon of Medicine (2), Royal Roads (2) |
+| University | What is written in books: Fortification (2), Warehousing (2), Weapon Racks (2), Iron Tools (2), Bookkeeping (2), Canon of Medicine (2), Masonry (2) |
 
 The two observatories share one list. With both, a lord studies two of its subjects at once. Ulugh Beg's also makes every study in the realm 25% faster.
 
@@ -77,11 +77,33 @@ The two observatories share one list. With both, a lord studies two of its subje
 
 **Winged Spearheads** add 15% per level to the damage against riders and war elephants, on top of Damascus Steel. **Cornel Shafts** add 0.2 tiles of reach per level. **Butt Spikes** need Winged Spearheads I. Soldiers with spears who hold their ground then stop a charge from the side as well as from the front, and the rider who runs into them is hurt 50% more. Only a charge from behind still gets through. Rival lords study all three once they have a blacksmith and a spearmaker, but not in campaigns.
 
-**Royal Roads** lay all roads of a lord anew at once, first in fine pale brick, then in polished marble. Per level, people and hand wagons go 10% faster on their lord's linked paving (1.35 times the pace on sand becomes 1.485, then 1.62), and their routes count the road as that much shorter. Soldiers march 5% faster per level on their own lord's roads; plain paving gives them nothing. Homes on a road gain 5 wealth per level. The low walls on both sides are for looks only and block nobody. Rival lords may study it once they have paved more than two tiles.
+**Masonry** (called Royal Roads before; what was called Masonry is now Fortification: buildings take 15% less damage per level) lays all roads of a lord anew at once, first in fine pale brick, then in polished marble. Per level, people and hand wagons go 10% faster on their lord's linked paving (1.35 times the pace on sand becomes 1.485, then 1.62), and their routes count the road as that much shorter. Soldiers march 5% faster per level on their own lord's roads; plain paving gives them nothing. Homes on a road gain 5 wealth per level. The low walls on both sides are for looks only and block nobody. The lord's bridges, his town walls with their gates and the stairs onto them are rebuilt with his roads, without cost or pause: in travertine at the first level, in marble at the second. People cross and man them as before, and the walls hold as much as they did: that is what Fortification is for. Towers have their own levels. So has the great gatehouse: until it is developed it changes with the walls, after that it shows the level it has reached. Rival lords may study it once they have paved more than two tiles.
 
 Battles saved or recorded before this change keep the old houses and rules. When such a save is opened again, the upgrades for bowmen, which the blacksmith used to make, move to the fletcher, and the spearmaker offers its own. Saves from before the blacksmith made upgrades at all keep their old houses.
 
 The editor names each resource, unit and workplace. Export a file after changing a value to see its key. See [the full list](../src/mods.js) for spelling. Unspecified multipliers default to one.
+
+# Canals nobody crosses
+
+Slaves dig a canal out tile by tile. Until a tile is dug out everybody walks over it. From then on nobody does: not your people, not your soldiers, not an ally, not an enemy (`src/moats.js`). They go round it or over a bridge.
+
+- **Only slaves close a canal.** Swords, rams and stones do nothing to it. Select slaves and right-click a rival's canal: they throw earth in from the bank and go on straight across until they are over it. One slave takes 15 seconds for a tile, three together 5 (more than three do not help on one tile, they start on the next). What is thrown in stays in when they fall. A slave at this work takes half damage, like one with a torch.
+- **Your own canal** does not vanish when you demolish it. It is marked with stakes, and slaves posted within 22 tiles fill it in. Demolish it again to leave it open.
+- **Bridges** serve everybody, the enemy too. He can break one down (300 hit points); the water stays.
+- **Arrows and stones** fly across. Archers behind the water are what makes it strong.
+- **Rival lords** bring four to seven slaves when a canal lies between them and the keep they march on, and send for more while the army waits, up to five times. They pay 6 gold for each, as you do. Without a mercenary post they send peasants.
+
+What a canal all round a keep did in test battles, from the moment the army stood before it:
+
+| Canal | Archers behind it | Result |
+| --- | ---: | --- |
+| 1 wide | 0 | crossed after 8 seconds |
+| 1 wide | 10 to 30 | crossed after 10 to 17 seconds, by one narrow gap |
+| 2 wide | 10 to 20 | the first attack failed, a later one crossed |
+| 3 wide | 20 | the first attack failed, the second crossed |
+| 3 wide | 40 | three attacks failed, the fourth crossed after thirteen minutes |
+
+Older recordings keep the old rule, where any soldier could hack a canal shut. Older saves learn the new one when they are opened.
 
 # Dunes
 

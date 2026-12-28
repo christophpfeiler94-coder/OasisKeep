@@ -8,7 +8,7 @@ import { WAR, EFFECT, SKILLS } from './warfare.js';
 import { ECO, PRODUCTS } from './economy.js';
 import { DIFFICULTIES } from './enemy-ai.js';
 
-export const LATEST = 18; // 17: battle commands
+export const LATEST = 19; // 17: battle commands, 19: canals nobody crosses (moats.js)
 // roster: [[table, { key: old value }], ...]. The old value replaces the whole entry, so write a cost out in full;
 // undefined takes the key away again.
 const BEFORE = () => ({ // read at the first battle: by then every table is there, whichever module was loaded first

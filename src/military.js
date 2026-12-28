@@ -1,3 +1,4 @@
+import { FILL, isMoat, moated } from './moats.js';
 import { launchDelay } from './engines.js';
 import { advanceOrders, dropOrders } from './waypoints.js';
 import { components } from './planning.js';
@@ -267,9 +268,16 @@ function goTo(state, mil, u, dt, gx, gy, key, adjacent, speed) {
 
 // Shared routes to a building: one A* per (owner, target, 3x3-tile start cell) per navVersion.
 // Returns {path, blk} (blk = id of first hostile building in the way when no open path exists), {fail:true}, or null (budget spent, retry).
+// beside a canal the men of one cell may stand on different banks: there every tile has a route of its own
+function bankKey(state, u) {
+  const tx = Math.floor(u.x), ty = Math.floor(u.y), x0 = tx - tx % 3, y0 = ty - ty % 3;
+  for (let y = y0; y < y0 + 3; y++) for (let x = x0; x < x0 + 3; x++) if (isMoat(state, buildingAt(state, x, y))) return 1 + tx - x0 + (ty - y0) * 3;
+  return 0;
+}
 function getRoute(state, mil, u, b) {
   if (mil.routeNav !== state.navVersion) { mil.routes.clear(); mil.routeNav = state.navVersion; }
-  const key = ((u.owner * 100000 + b.id) * 4 + gait(state, u)) * 4096 + (climbs(u) ? 2048 : 0) + ((u.x / 3) | 0) + ((u.y / 3) | 0) * 43; // 43 x 43 cells of 3 tiles on the 128-tile map; climbers and engines route differently
+  let key = ((u.owner * 100000 + b.id) * 4 + gait(state, u)) * 4096 + (climbs(u) ? 2048 : 0) + ((u.x / 3) | 0) + ((u.y / 3) | 0) * 43; // 43 x 43 cells of 3 tiles on the 128-tile map; climbers and engines route differently
+  if (moated(state)) key += bankKey(state, u) * 2 ** 42;
   let r = mil.routes.get(key); if (r) return r;
   if (mil.budget <= 0) {
     anticipate(state,u.x,u.y,0,0,{owner:u.owner,building:b,climb:climbs(u),gait:gait(state,u)});
@@ -436,7 +444,7 @@ function scan(state, mil, u, def) {
   refreshTower(state, u);
   if (def.drum) { heed(state, u); u.tu = 0; return; }
   if (!def.dmg) { u.tu = 0; return; }
-  if (u.lt) { u.tu = 0; return; } // a slave on his way with a torch runs past everyone
+  if (u.lt || u.earth) { u.tu = 0; return; } // a slave on his way with a torch runs past everyone
   if (u.ord === ATKU) { if (state.units.has(u.ou) && foe(state,u.owner,state.units.get(u.ou).owner)) { u.tu = u.ou; return; } }
   if (u.ord === MOVE && (isHuman(state, u.owner) || u.scouting || u.withdrawUntil>state.time) && !u.amove && !charging(state, u) && !holding(state, u)) { u.tu = 0; return; } // player move orders are obeyed without distraction (attack-move fights its way)
   const tw = onTower(state, u);
@@ -596,6 +604,86 @@ function slaveWork(state, mil, u, def, dt) {
   if (b.dug >= 1) { u.dg = 0; u.dgT = 0; state.irrVersion = (state.irrVersion || 0) + 1; state.navVersion++; if (!b.bridge) evictUnits(state, b); emit(state, { type: 'dug', id: b.id, x: tx, y: ty }); } // dug: water now, nobody walks across it
   else if (((b.dug * 20) | 0) !== ((b.dug - dt / IRR.digTime) * 20 | 0)) state.irrVersion = (state.irrVersion || 0) + 1; // trench deepens on screen
   return true;
+}
+
+// ---------- filling canals in again (moats.js) ----------
+// One slave's share of the work this tick. Returns true when the canal is gone.
+function throwEarth(state, u, b, dt) {
+  const cx = b.x + 0.5, cy = b.y + 0.5;
+  u.path = null; u.anim = 'work'; u.dir = atan2(cy - u.y, cx - u.x); u.didT = state.time;
+  if (b.fillAt !== state.time) { b.fillAt = state.time; b.fillN = 0; }
+  if (++b.fillN > FILL.most) return false;
+  const was = b.fill || 0; b.fill = was + dt / FILL.time;
+  if (b.fill < 1) { if ((b.fill * 10 | 0) !== (was * 10 | 0)) state.irrVersion = (state.irrVersion || 0) + 1; return false; }
+  removeBuilding(state, b.id); state.irrVersion = (state.irrVersion || 0) + 1;
+  if (b.owner === PLAYER && u.owner !== PLAYER && !(state.mil.filledT > state.time)) { state.mil.filledT = state.time + 15; pushMsg(state, 'Enemy slaves have filled in part of your canal: they can cross there now!', 'bad'); }
+  return true;
+}
+// Slaves sent against a rival's canal. When a tile is full they go on straight across, until they are over it.
+function fillIn(state, u, b, dt) {
+  u.stuckT = 0; u.arr = true;
+  if (!throwEarth(state, u, b, dt)) return true;
+  const n = u.over && buildingAt(state, b.x + u.over[0], b.y + u.over[1]);
+  const next = isMoat(state, n) && foe(state, u.owner, n.owner) ? n.id : 0;
+  if (next) for (const o of state.units.values()) if (o.owner === u.owner && o.ord === ATKB && o.ob === b.id && o.over) { o.ob = next; o.pk = 0; o.path = null; o.arr = false; }
+  return true;
+}
+// the way across a canal at tile b for somebody coming from (x, y): over its narrow side
+function acrossMoat(state, b, x, y) {
+  const wide = (dx, dy) => { let n = 1; for (const k of [1, -1]) for (let i = 1; i < 12 && isMoat(state, buildingAt(state, b.x + dx * i * k, b.y + dy * i * k)); i++) n++; return n; };
+  const dx = b.x + 0.5 - x, dy = b.y + 0.5 - y, wx = wide(1, 0), wy = wide(0, 1);
+  return (wx === wy ? Math.abs(dx) >= Math.abs(dy) : wx < wy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
+}
+// Everyone else stops a little way from the water. An engine that throws looks for something on the far side.
+function waitAtBank(state, u, def, ob, b, d) {
+  if (ob === b) { // the bridge he was breaking down is gone
+    const next = !isHuman(state, u.owner) ? chooseObjective(state, u) : 0;
+    if (next && next !== ob.id) { u.ob = next; u.blk = 0; u.alt = 0; u.pk = 0; u.path = null; u.arr = false; } else holdHere(u);
+    return true;
+  }
+  if (SIEGE_SHOT[u.kind] && !u.alt && state.time >= (u.ramT || 0)) {
+    u.ramT = state.time + 1;
+    const f = nearestBuilding(state, u, unitRange(state, u, def) - 0.5, (o) => o.type !== 'canal' && o.type !== 'road' && o.type !== 'aqueduct' && !BUILDINGS[o.type].trap && o.type !== 'pitch');
+    if (f) { u.alt = f.id; u.pk = 0; u.arr = false; return true; }
+  }
+  if (d > 1 + (u.id % 4) * 0.5) return false;
+  u.path = null; u.pk = 0; u.stuckT = 0;
+  if (u.owner === PLAYER && !(state.mil.bankT > state.time)) { state.mil.bankT = state.time + 30; pushMsg(state, 'Your men stand before a canal. Send slaves to fill it in, or find a bridge.', 'warn'); }
+  return true;
+}
+// A canal its own lord has marked: his idle slaves fill it in from the bank.
+function refillWork(state, mil, u, def, dt) {
+  if (!moated(state)) return false;
+  let b = u.rf ? state.buildings.get(u.rf) : null;
+  if (!b || !b.refill || b.owner !== u.owner || !isMoat(state, b)) {
+    u.rf = 0; b = null; u.rfT = (u.rfT || 0) - dt; if (u.rfT > 0) return false; u.rfT = 1;
+    const busy = new Map(); for (const o of state.units.values()) if (o.rf && o !== u) busy.set(o.rf, (busy.get(o.rf) || 0) + 1);
+    let bd = 1e9;
+    for (const c of state.buildings.values()) {
+      if (c.type !== 'canal' || !c.refill || c.owner !== u.owner || !isMoat(state, c) || (busy.get(c.id) || 0) >= FILL.most) continue;
+      if (dist(u.hx, u.hy, c.x + 0.5, c.y + 0.5) > DIG_R || !canReachTile(state, u.owner, u.x, u.y, c.x, c.y, true, climbs(u))) continue;
+      const d = dist(u.x, u.y, c.x + 0.5, c.y + 0.5); if (d < bd) { bd = d; b = c; }
+    }
+    if (!b) return false;
+    u.rf = b.id; u.pk = 0; u.path = null;
+  }
+  if (rectDist(u.x, u.y, b) <= FILL.reach) { if (throwEarth(state, u, b, dt)) { u.rf = 0; u.rfT = 0; } return true; }
+  if (goTo(state, mil, u, dt, b.x + 0.5, b.y + 0.5, 6000000 + b.id, true, moveSpeed(u, def)) === -1) { u.rf = 0; u.rfT = 3; }
+  return true;
+}
+// the canal that bars a lord's army from another lord's keep, or null
+export function moatBetween(state, owner, target) {
+  const lm = lordMil(state, owner), keep = state.buildings.get(state.keepId[target]); if (!moated(state) || !lm || !keep) return null;
+  const b = state.buildings.get(computeRoute(state, owner, lm.spawn.x, lm.spawn.y, keep).blk); return isMoat(state, b) ? b : null;
+}
+// the canal in front of which an army in the field is waiting, and one of the men who wait
+export function stoppedByMoat(state, owner) {
+  for (const u of state.units.values()) if (u.owner === owner && u.wave && u.ord === ATKB && u.blk && !UNITS[u.kind].dig) { const b = state.buildings.get(u.blk); if (isMoat(state, b)) return { b, u }; }
+  return null;
+}
+// slaves who follow the army and fill that canal in
+export function sendFillers(state, ids, { b, u: lead }) {
+  for (const id of ids) { const u = state.units.get(id); if (!u) continue; clearOrders(u); u.wave = lead.wave; u.tko = lead.tko; u.garr = false; u.role = ''; u.ord = ATKB; u.ob = b.id; }
 }
 
 // ---------- prospectors: marble under the dunes (marble.js) ----------
@@ -777,7 +865,7 @@ function chooseObjective(state, u) {
   if (!keep) { let bd = 1e9; for (const o of G.foes[u.owner]) { const k = state.buildings.get(state.keepId[o]); if (k) { const d = rectDist(u.x, u.y, k); if (d < bd) { bd = d; keep = k; } } } } // his target fell: the nearest foe
   if (UNITS[u.kind].torch) { const b = torchNext(state, u, 30); if (b) return b.id; }
   if (u.role === 'raid') {
-    const b = nearestBuilding(state, u, 16, b => b.type!=='road' && b.type!=='aqueduct' && !isFort(b) && b.type !== 'keep' && !BUILDINGS[b.type].trap && b.type !== 'pitch' && canReachBuilding(state, u.owner, u.x, u.y, b));
+    const b = nearestBuilding(state, u, 16, b => b.type!=='road' && b.type!=='aqueduct' && !(b.type==='canal' && moated(state)) && !isFort(b) && b.type !== 'keep' && !BUILDINGS[b.type].trap && b.type !== 'pitch' && canReachBuilding(state, u.owner, u.x, u.y, b));
     if (b) return b.id;
   }
   return keep ? keep.id : 0;
@@ -817,8 +905,11 @@ function engageBuilding(state, mil, u, def, dt) {
     }
   }
   const goal = (u.alt && state.buildings.get(u.alt)) || ob;
-  const target = goal === ob ? ((u.blk && state.buildings.get(u.blk)) || ob) : goal;
-  const d = rectDist(u.x, u.y, target);
+  let target = goal === ob ? ((u.blk && state.buildings.get(u.blk)) || ob) : goal;
+  if (target !== ob && def.ranged && isMoat(state, target) && rectDist(u.x, u.y, ob) <= unitRange(state, u, def) - 0.5) target = ob; // he shoots across the water
+  const d = rectDist(u.x, u.y, target), moat = isMoat(state, target);
+  u.earth = moat && def.dig ? 1 : 0;
+  if (moat && (def.dig ? d <= FILL.reach && fillIn(state, u, target, dt) : waitAtBank(state, u, def, ob, target, d))) return;
   const reach = def.ranged ? unitRange(state, u, def) - 0.5 : def.range - 0.3;
   if (d <= reach && def.dock) { // siege tower: dock against a wall; anything else, look for a wall section close by
     if (isDockable(target)) dock(state, mil, u, target);
@@ -993,6 +1084,7 @@ function stepUnit0(state, mil, u, dt, def) {
     u.volley = null;
   }
   if (u.lt && u.ord !== ATKB) { u.lt = 0; u.tch = 0; }
+  if (u.earth && u.ord !== ATKB) u.earth = 0;
   if (u.ord === ATKU && SIEGE_SHOT[u.kind]) { bombard(state, mil, u, def, dt); return; } // a catapult or trebuchet told to shoot at troops
   u.scanT -= dt;
   if (u.scanT <= 0) { u.scanT += SCAN_EVERY; if (u.scanT < 0) u.scanT = SCAN_EVERY; scan(state, mil, u, def); }
@@ -1028,7 +1120,7 @@ function stepUnit0(state, mil, u, dt, def) {
       return;
     }
     default: // HOLD: drift back to the post, then face the way the formation looks
-      if (def.dig && !u.tu && slaveWork(state, mil, u, def, dt)) return; // slaves dig canals near their post
+      if (def.dig && !u.tu && (slaveWork(state, mil, u, def, dt) || refillWork(state, mil, u, def, dt))) return; // slaves dig canals near their post
       if (def.prospect && !u.escort && u.stance !== 'hold' && prospectorWork(state, mil, u, def, dt)) return; // prospectors search the dunes round their post
       if (def.worm && !u.escort && u.stance !== 'hold' && wormWork(state, mil, u, def, dt)) return; // a Ramlak digs spice round its post
       if (def.engineer && u.sj && !u.tu && engineerWork(state, mil, u, def, dt)) return; // engineers building an engine at the workshop
@@ -2018,10 +2110,16 @@ export function orderAttack(state, unitIds, targetId, queued = false) {
   const units = militaryUnits(state, unitIds); if (!units.length) return;
   const tu = state.units.get(targetId), tb = tu ? null : state.buildings.get(targetId);
   if (!tu && !tb) return;
+  const moat = isMoat(state, tb), way = moat && acrossMoat(state, tb, units[0].x, units[0].y); let banks = null;
+  if (moat) { // three to a tile, and on to the ones beside it: a wider gap
+    if (!units.some((u) => UNITS[u.kind].dig)) return { sent: 0, cannot: [], reason: 'Only slaves can fill in a canal. Hire them at a mercenary post.' };
+    banks = [...state.buildings.values()].filter((b) => isMoat(state, b) && b.owner === tb.owner && dist(b.x, b.y, tb.x, tb.y) <= 2.3).sort((a, b) => dist(a.x, a.y, tb.x, tb.y) - dist(b.x, b.y, tb.x, tb.y) || a.id - b.id);
+  }
   let i = 0; const cannot = []; // engines that can't fight soldiers keep the order they had
   const replace=!queued&&state.mil.pendingOrders?.length?[]:null;
   for (const u of units) {
     if (!foe(state, (tu || tb).owner, u.owner)) continue;
+    if (moat && !UNITS[u.kind].dig) continue;
     if (tu && !UNITS[u.kind].dmg && !SIEGE_SHOT[u.kind] && !UNITS[u.kind].drum) { cannot.push(u.kind); continue; }
     if(replace)replace.push(u.id);
     clearOrders(u); u.repT = state.time + (i++ % 10) * 0.01;
@@ -2033,7 +2131,7 @@ export function orderAttack(state, unitIds, targetId, queued = false) {
       const open = walk(state, tx, ty, u.owner);
       u.ord = MOVE; u.amove = true; u.dx = (open ? tx : tb.x) + .5; u.dy = (open ? ty : tb.y) + .5;
     }
-    else { u.ord = ATKB; u.ob = tb.id; }
+    else { u.ord = ATKB; u.ob = moat ? banks[Math.floor((i - 1) / FILL.most) % banks.length].id : tb.id; if (moat) u.over = way; }
     u.hx = u.x; u.hy = u.y;
   }
   if(replace?.length)dropOrders(state,replace);

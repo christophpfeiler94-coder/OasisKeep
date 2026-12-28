@@ -1,13 +1,15 @@
 import { interfaceScale } from './ui-scale.js';
 import { interfaceStyle } from './ui-style.js';
 import { photoMode } from './ui-photo.js';
+import { woodcutterMode } from './ui-woodcutter.js';
 // Bootstrap + game loop. Render agent.
 import { isKey, norm, paintKeys, fillKeys } from './keys.js';
 import { PLAYER, MAP_W, MAP_H } from './defs.js';
 import { canPlace } from './core.js';
 import { placeBuilding, recruit, orderMove, orderAttack } from './orders.js';
 import { newGame } from './game.js';
-import { recordBattle, STEP } from './journal.js';
+import { recordBattle, logOrder, STEP } from './journal.js';
+import { openMoats } from './moats.js';
 import { tick } from './battle.js';
 import { createPlanner } from './planner.js';
 import { replayControls } from './ui-replay.js';
@@ -67,6 +69,7 @@ async function boot() {
       app.sel.units = next; app.sel.building = app.sel.units.size ? 0 : buildingId || 0; app.sel.group = app.sel.building && group?.length > 1 ? [...group] : null;
       R.setSelection(app.sel.units, app.sel.building, app.sel.group); if (app.ui) app.ui.selectionChanged();
     },
+    get away() { return !!(app.photo?.active || app.woodcutter?.active); }, // the camera and the keys belong to another view
     overlayOpen() { return app.photo?.active || !app.started || app.helpOpen || app.ended || !!app.screen; },
     dismissOverlay(k) {
       if (app.screen) { app.menu.escape(k); return; }
@@ -104,7 +107,7 @@ async function boot() {
     startMission(id) {
       const m = missionById(id); if (!m) return;
       app.mission = { id }; app.ended = false; acc = 0; app.audio.reset(); app.lord.reset();
-      app.state = recordBattle(createMissionGame(m),{mode:'campaign',id,all:unlockAll()}); resetView(); app.started = false; app.start(); app.setSpeed(1);
+      app.state = recordBattle(createMissionGame(m),{mode:'campaign',id,all:unlockAll()}); logOrder(app.state,0,['moats']); openMoats(app.state); resetView(); app.started = false; app.start(); app.setSpeed(1);
       app.ui.banner(battleName(id));
     },
     retry() { if (app.mission) app.startMission(app.mission.id); else app.restart(app.seed); },
@@ -127,8 +130,8 @@ async function boot() {
     },
     async save(slot = 'auto') {
       if (!app.canSave()) return null;
-      const meta = { title: app.saveTitle(), mission: app.mission ? app.mission.id : null, seed: app.seed, skirmish: JSON.parse(JSON.stringify(sk)), diff: app.diff,
-        cam: { x: R.cam.x, y: R.cam.y, yaw: R.cam.yaw, pitch: R.cam.pitch, dist: R.cam.dist }, groups: app.groups };
+      const cam = app.woodcutter?.cam || R.cam, meta = { title: app.saveTitle(), mission: app.mission ? app.mission.id : null, seed: app.seed, skirmish: JSON.parse(JSON.stringify(sk)), diff: app.diff,
+        cam: { x: cam.x, y: cam.y, yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist }, groups: app.groups };
       return saveGame(slot, app.state, meta);
     },
     async load(slotOrFile) {
@@ -156,7 +159,7 @@ async function boot() {
     },
   };
   function resetView() { // after app.state is replaced: renderer, camera, selection and HUD start over
-    app.photo?.close();
+    app.photo?.close(); app.woodcutter?.close();
     app.mode = { kind: 'select' }; app.sel = { units: new Set(), building: 0 }; app.groups = {};
     R.reset(app.state); R.setSelection(app.sel.units, 0);
     const P0 = app.state.lords[PLAYER]; Object.assign(R.cam, { yaw: 0.6, pitch: 0.93, dist: 30 }); R.lookAt(P0.x + 4, P0.y + 1); cinema = false;
@@ -183,6 +186,7 @@ async function boot() {
   app.ui = createUI(app);
   app.input = attachInput(app, canvas);
   app.photo = photoMode(app,canvas);
+  app.woodcutter = woodcutterMode(app,canvas);
   const muteBtn = document.getElementById('muteBtn');
   const mmSound = document.getElementById('mmSound');
   const syncMute = () => {
@@ -249,6 +253,7 @@ async function boot() {
   }
   function loop(now) {
     requestAnimationFrame(loop);
+    if (app.measuring) { last = now; return; } // the settings finder draws its own town meanwhile (best-settings.js)
     const elapsed = Math.max(0, (now - last) / 1000);
     // Bound simulation catch-up independently from the presented frame
     // counter. Otherwise the HUD shows a minimum of 10 FPS on slow devices.
@@ -273,14 +278,14 @@ async function boot() {
       if (app.sel.units.size) { let ch = false; for (const id of app.sel.units) if (!s.units.has(id)) { app.sel.units.delete(id); ch = true; } if (ch) app.ui.selectionChanged(); }
       else if (app.sel.group?.some((id) => !s.buildings.has(id))) { const left = app.sel.group.filter((id) => s.buildings.has(id)); app.select(null, left[0] || 0, false, left); }
       else if (app.sel.building && !s.buildings.has(app.sel.building)) app.select(null, 0);
-      if (s.over && !app.ended && !app.replay.active) { app.photo.close(); app.ended = true; app.setMode({ kind: 'select' }); app.ui.update(); app.replay.availability(); if (s.mission) app.menu.missionEnd(s.over); else app.ui.showEnd(s.over); }
+      if (s.over && !app.ended && !app.replay.active) { app.photo.close(); app.woodcutter.close(); app.ended = true; app.setMode({ kind: 'select' }); app.ui.update(); app.replay.availability(); if (s.mission) app.menu.missionEnd(s.over); else app.ui.showEnd(s.over); }
     });
     if ((app.screen === 'menu' || app.screen === 'camp' || app.screen === 'opts') && !(app.started && !app.ended)) { // menu backdrop: a slow circle over the oasis
       if (!cinema) { cinema = true; Object.assign(R.cam, { pitch: 0.6, dist: 60 }); R.lookAt(MAP_W / 2, MAP_H / 2 + 1); }
       R.cam.yaw += real * 0.035;
     }
     if(pace || s.over)app.planner.frame(s);
-    guard('input', () => app.photo.active ? app.photo.frame(real) : app.input.frame(real));
+    guard('input', () => app.photo.active ? app.photo.frame(real) : app.woodcutter.active ? app.woodcutter.frame(real) : app.input.frame(real));
     guard('render', () => R.frame(s, !pace || s.over ? 0 : real * Math.min(2, pace), real, app.replay.active ? app.replay.fraction : online ? app.net.battle.acc : acc));
     guard('routes',app.input.drawRoutes);
     uiT += real; if (uiT > 0.15) { uiT = 0; guard('ui', () => { app.ui.update(); app.menu.updateHUD(); app.audio.frame(s, R.cam, s.over ? 0 : pace); app.lord.tick(s); }); }

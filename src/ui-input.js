@@ -7,6 +7,7 @@ import { touchOrders } from './ui-touch.js';
 import { keyOf, isKey, anyKey, norm } from './keys.js';
 import { COMMANDS } from './ui-fray.js';
 import { BUILDINGS, UNITS, PLAYER, STORES, TOWERS, GARRISON } from './defs.js';
+import { fillsIn, FILL_HINT } from './irrigation.js';
 import { canPlace, findPath, stockpileLoss } from './core.js';
 import { queueOrder, cancelQueue, placeBuilding, removeBuilding, removeBridge, orderMove, orderAttack, setRally, stopUnits, setStance, orderAttackMove, orderBoard, setTrebTarget, orderFollow, orderBurrow, orderCrawl } from './orders.js';
 import { bestDigger, tunnelAt, canCrawl, TUNNEL } from './beasts.js';
@@ -14,7 +15,7 @@ import { previewFormation, RALLY_BUILDINGS } from './military.js';
 import { FLAMMABLE } from './realm.js';
 import { canDevelop } from './town.js';
 import { isHome } from './homes.js';
-import { footprintOrigin, wallLineTiles, planSingle, planDrag, isSoldier, canDemolish, costText } from './ui-logic.js';
+import { footprintOrigin, wallLineTiles, planSingle, planDrag, createGlide, isSoldier, canDemolish, costText } from './ui-logic.js';
 
 export function attachInput(app, canvas) {
   const chase=pursuit();
@@ -29,7 +30,7 @@ export function attachInput(app, canvas) {
   const mouse = { x: 0, y: 0, inside: false };
   let left = null;   // {x,y,moved,tile?} while the left button is down on the canvas
   let pan = null;    // {x,y,moved,button} middle/right drag
-  let ghostKey = '', ghost = null, lastClick = { t: 0, id: 0 };
+  const glide = createGlide(); let ghostKey = '', ghost = null, lastClick = { t: 0, id: 0 };
   let touch,rot = 0; // E while placing a building: quarter turns
   function rotate(){
     if(app.mode.kind!=='build'||BUILDINGS[app.mode.type].drag)return;
@@ -56,6 +57,14 @@ export function attachInput(app, canvas) {
     }
     R.setGhost(ghost);
   }
+  // Once a frame, just before it is drawn: the preview goes where the pointer is now, also while the camera moves under it.
+  function moveGhost(dt) {
+    refreshGhost(false);
+    const def = ghost && BUILDINGS[ghost.type], g = def && !(left && left.tile) && R.pickGround(mouse.x, mouse.y);
+    // what sits on a tower or a canal, and a line being drawn, stays on its tiles
+    const o = g && def.needs !== 'onTower' && def.needs !== 'onCanal' ? glide.frame(dt, g, ghost.x + def.w / 2, ghost.y + def.h / 2) : glide.reset();
+    R.offsetGhost(o.x, o.y);
+  }
 
   function commitBuild() {
     const m = app.mode, s = S(); if (m.kind !== 'build' || !ghost) return;
@@ -77,6 +86,7 @@ export function attachInput(app, canvas) {
     if (!canDemolish(b)) { if (!wallsOnly) app.ui.toast(b.owner !== PLAYER ? 'That is not yours to demolish' : `The ${BUILDINGS[b.type].label.toLowerCase()} cannot be demolished`); return; }
     if (!confirmLoss(b)) return;
     if (b.type === 'canal' && b.bridge && !wallsOnly) { removeBridge(S(), b); return; } // the bridge comes off first; the canal stays
+    if (fillsIn(S(), b)) { app.ui.toast(b.refill ? 'The canal stays open' : FILL_HINT, 'info'); removeBuilding(S(), b.id); return; } // work for slaves
     removeBuilding(S(), b.id); if (app.sel.building === b.id) app.select(null, 0);
   }
   // a stockpile whose goods would not fit the others: the first click warns, a second one within 4 s demolishes
@@ -121,10 +131,11 @@ export function attachInput(app, canvas) {
   }
   function attackTarget(s,ids,foe,queued) {
     const r = (queued?enqueue(s,ids,['attack',foe.id]):orderAttack(s, ids, foe.id)) || { sent: 0, cannot: [] };
+    if (r.reason && !queued) app.ui.toast(r.reason, 'info');
     if (r.cannot.length) app.ui.toast(r.cannot.every((k) => UNITS[k].siege) ? 'Rams and siege towers cannot fight soldiers: point them at a wall or a building' : 'Some of them cannot fight', 'info');
     if (r.sent) { R.marker(foe.x+(foe.w||0)/2, foe.y+(foe.h||0)/2, 1); app.audio.ack('attack'); }
   }
-  const torchHint = (s, ids, b) => { if (!FLAMMABLE.has(b.type) && ids.every((id) => UNITS[(s.units.get(id) || {}).kind]?.torch)) app.ui.toast('Stone does not burn: send your torches against wooden buildings (houses, workshops, farms, stores)', 'info'); };
+  const torchHint = (s, ids, b) => { if (b.type !== 'canal' && !FLAMMABLE.has(b.type) && ids.every((id) => UNITS[(s.units.get(id) || {}).kind]?.torch)) app.ui.toast('Stone does not burn: send your torches against wooden buildings (houses, workshops, farms, stores)', 'info'); };
   function rightClick(e) {
     if (app.mode.kind !== 'select') { app.setMode({ kind: 'select' }); return; }
     const ids = soldiers(), s = S();
@@ -305,7 +316,7 @@ export function attachInput(app, canvas) {
   });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('mousedown', (e) => {
-    if(app.photo?.active)return;
+    if(app.away)return;
     canvas.focus(); mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = true; app.ui.hideTip();
     if(app.replay?.active){
       pan={x:e.clientX,y:e.clientY,moved:false,button:e.button};
@@ -332,7 +343,7 @@ export function attachInput(app, canvas) {
     e.preventDefault();
   });
   window.addEventListener('mousemove', (e) => {
-    if(app.photo?.active||touch.active||e.sourceCapabilities?.firesTouchEvents)return;
+    if(app.away||touch.active||e.sourceCapabilities?.firesTouchEvents)return;
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = e.target === canvas; mouse.inWin = true;
     if (app.mode.kind === 'bore') showBore(e.clientX, e.clientY);
     if (fdrag) { if (!fdrag.moved && Math.hypot(e.clientX - fdrag.sx, e.clientY - fdrag.sy) > 8) fdrag.moved = true; if (fdrag.moved) updateFormationDrag(e.clientX, e.clientY); }
@@ -348,7 +359,6 @@ export function attachInput(app, canvas) {
         drawBox(left,{x:e.clientX,y:e.clientY});
       } else if (m.kind === 'demolish') demolishAt(e.clientX, e.clientY, true);
     }
-    if (app.mode.kind === 'build') refreshGhost(false);
     hoverStore(e);
   });
   // Stronghold: hovering a granary or stockpile lists what is in it, an armoury turns see-through as well; hovering a tower lifts its roof
@@ -360,7 +370,7 @@ export function attachInput(app, canvas) {
     R.setHoverStore(b ? b.id : 0); app.ui.storeTip(b && STORES[b.type] ? b : null, e.clientX, e.clientY); // towers: see-through roof, no tooltip
   }
   window.addEventListener('mouseup', (e) => {
-    if(app.photo?.active)return;
+    if(app.away)return;
     if (e.button === 0 && left) {
       const l = left; left = null; selbox.classList.add('hidden');
       const m = app.mode;
@@ -376,7 +386,7 @@ export function attachInput(app, canvas) {
   });
   canvas.addEventListener('mouseleave', () => { if(touch.active)return;mouse.inside = false; if (!left) refreshGhost(false); });
   canvas.addEventListener('wheel', (e) => {
-    if(app.photo?.active||app.overlayOpen())return;
+    if(app.away||app.overlayOpen())return;
     e.preventDefault();
     const steps=e.deltaMode?Math.sign(e.deltaY):Math.max(-2,Math.min(2,e.deltaY/100));
     chase.zoom(R.cam,steps,R.pickGround(e.clientX,e.clientY));
@@ -431,7 +441,7 @@ export function attachInput(app, canvas) {
   }
   app.toggleFullscreen = toggleFullscreen;
   window.addEventListener('keydown', (e) => {
-    if(app.photo?.active)return;
+    if(app.away)return;
     if (!app.replay?.active && !app.overlayOpen() && groupKey(e)) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = norm(e), is = (id) => isKey(k, id);
@@ -491,9 +501,7 @@ export function attachInput(app, canvas) {
     frame(dt) { // real-time dt
       touch.redraw();
       if(!app.replay?.active&&app.overlayOpen()){keys.clear();return;}
-      const zooming=chase.moving;
       chase.update(R.cam,S(),app.sel.units,dt);
-      if(zooming&&app.mode.kind==='build')refreshGhost(false);
       const sp = R.cam.dist * 0.9 * dt; let r = 0, f = 0;
       if (held('left') || arrow('Left')) r -= 1; if (held('right') || arrow('Right')) r += 1;
       if (held('up') || arrow('Up')) f += 1; if (held('down') || arrow('Down')) f -= 1;
@@ -503,10 +511,11 @@ export function attachInput(app, canvas) {
         if (mouse.x <= E) r -= 1; else if (mouse.x >= W - 1 - E) r += 1;
         if (mouse.y <= E) f += 1; else if (mouse.y >= H - 1 - E) f -= 1;
       }
-      if (r || f) { chase.stop();R.pan(r * sp, f * sp); if (app.mode.kind === 'build') refreshGhost(false); }
+      if (r || f) { chase.stop();R.pan(r * sp, f * sp); }
       const turning = (id) => keyOf(id) === keyOf('turn') && app.mode.kind === 'build' && !BUILDINGS[app.mode.type].drag; // a key shared with 'turn' turns the building while placing one
       if (held('rotL') && !turning('rotL')) R.cam.yaw += dt * 1.6; if (held('rotR') && !turning('rotR')) R.cam.yaw -= dt * 1.6;
       ghostT += dt; if (ghostT > 0.25) { ghostT = 0; if (app.mode.kind === 'build') refreshGhost(true); }
+      if (touch.active) R.offsetGhost(0, 0); else if (app.mode.kind === 'build') moveGhost(dt);
       canvas.style.cursor = app.mode.kind === 'build' ? 'copy' : app.mode.kind === 'amove' || app.mode.kind === 'follow' || app.mode.kind === 'bore' ? 'crosshair' : app.mode.kind === 'demolish' ? 'not-allowed' : pan && pan.moved ? 'grabbing' : 'default';
     },
     release() {

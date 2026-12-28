@@ -61,12 +61,16 @@ export function validOrder(cmd){
       return n===2&&id(a);
     case 'study':case 'defend':case 'make':return n===3&&id(a)&&token(b);
     case 'reply':return n===3&&id(a)&&typeof b==='boolean';
+    case 'lead':return n===3&&id(a)&&(b===0||b===1);
+    case 'stride':return n===5&&id(a)&&xy(b,c)&&finite(d);
+    case 'hew':return n===4&&id(a)&&Number.isInteger(b)&&b>=0&&b<16384&&(c===0||c===1);
+    case 'hone':return n===2&&token(a);
     case 'answer':return n===2&&typeof a==='boolean';
     case 'envoy':return n===3&&Number.isInteger(a)&&a>=0&&a<4&&token(b);
     case 'levy':case 'trade':return n===3&&token(a)&&Number.isInteger(b)&&finite(b);
     case 'rations':case 'tax':case 'merchant':return n===2&&Number.isInteger(a)&&finite(a);
     case 'caravan':return n===4&&token(a)&&Number.isInteger(b)&&finite(b)&&token(c);
-    case 'ark':case 'repairAll':case 'proclaim':case 'bye':case 'dunes':case 'keeps':case 'fletchers':case 'spears':case 'buckets':case 'marble':case 'beasts':case 'retire':case 'facing':case 'cries':return n===1;
+    case 'ark':case 'repairAll':case 'proclaim':case 'bye':case 'dunes':case 'keeps':case 'fletchers':case 'spears':case 'buckets':case 'marble':case 'beasts':case 'retire':case 'facing':case 'cries':case 'moats':return n===1;
     case 'burrow':return n===4&&packed(a)&&xy(b,c);
     case 'crawl':return n===4&&packed(a)&&id(b)&&(c===0||c===1);
     default:return false;

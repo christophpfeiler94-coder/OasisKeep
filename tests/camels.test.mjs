@@ -3,10 +3,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newGame } from '../src/game.js';
 import { tick,checksum } from '../src/battle.js';
-import { BUILDINGS,TERRAIN,PLAYER,STORES } from '../src/defs.js';
+import { BUILDINGS,TERRAIN,PLAYER } from '../src/defs.js';
 import { canPlace,placeBuilding,removeBuilding,idx } from '../src/core.js';
 import { CAMELS,heapLoads } from '../src/economy.js';
 import { encode,decode } from '../src/save.js';
+import { readFile } from 'node:fs/promises';
+import { readArms,panniers } from '../src/arms.js';
+import { PANNIERS } from '../src/render-camels.js';
+import { civicLayers } from '../src/civic-materials.js';
+import { STORES,RESOURCES } from '../src/defs.js';
 import { wildCamels,roomFor,WILD } from '../src/wild-camels.js';
 
 // a store at one end of a bare field, a workplace at the other and, if asked for, a camel yard below it
@@ -85,4 +90,17 @@ test('wild camels make way for soldiers and for new buildings',()=>{
   s.units.set(99999,{id:99999,kind:'archer',owner:0,x:c.x+1,y:c.y});const d0=1;
   for(let i=0;i<20*6;i++)w.step(s,.05,()=>true);
   assert.ok(Math.hypot(c.x-s.units.get(99999).x,c.y-s.units.get(99999).y)>d0+1);
+});
+
+test('every good has a load that stands inside the basket of a pack camel',async()=>{
+  const items=await readArms(await readFile(new URL('../assets/models/loads.bin',import.meta.url)));
+  assert.deepEqual(RESOURCES.filter(r=>r!=='gold'&&!panniers.includes(r)),[]);assert.equal(PANNIERS.length,2);
+  assert.ok(PANNIERS[0][1]*PANNIERS[1][1]<0,'one on either side');
+  for(const good of [...panniers,'basket']){
+    const levels=items[good],p=levels[0].attributes.position,t=levels[0].attributes._tile;assert.equal(levels.length,3,good);
+    let far=0,top=0;for(let i=0;i<p.count;i++){top=Math.max(top,p.getY(i));if(good!=='basket'&&p.getY(i)<.12)far=Math.max(far,Math.hypot(p.getX(i),p.getZ(i))-.074-.155*Math.max(0,p.getY(i)));assert.ok(t.getZ(i)<civicLayers);}
+    assert.ok(far<.017,good+' stands '+far+' through the wall');
+    assert.ok(good==='basket'||top>.13,good+' shows over the rim');
+    assert.ok(levels[0].index.count/3<13000,good);
+  }
 });

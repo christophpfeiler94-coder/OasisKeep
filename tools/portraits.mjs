@@ -10,11 +10,11 @@ import { loadSurfaces } from '../src/render-surfaces.js';
 import { fieldEngine } from '../src/render-engines.js';
 import { rigPlans } from '../src/engines.js';
 import { UNITS } from '../src/defs.js';
-import { GLTFLoader, MeshoptDecoder, ktx2Loader, UNIT_SPECS, units, parseModule, prepareUnit, slaveModel } from '../src/render-assets.js';
+import { GLTFLoader, MeshoptDecoder, ktx2Loader, UNIT_SPECS, units, parseModule, prepareUnit } from '../src/render-assets.js';
 
 const shots={
   peasant:['harvest@sickle1',-.52],slave:['walk0',-.48],engineer:['attack2',-.24],
-  archer:['nocked',1.25],crossbowman:['idle',.35],prospector:['idle',.35], spearman:['attack2',.44],swordsman:['attack2',.44],
+  archer:['nocked',1.25],crossbowman:['idle',.35],prospector:['idle',.35], spearman:['attack0',.6],swordsman:['attack2',.44],
   dervish:['idle',-.27],hakim:['attack1',.74],halberdier:['idle',-.5],immortal:['attack3',.5],drummer:['work3',.42],
   horsearcher:['attack3',.65],camelknight:['walk1',1.05],warelephant:['walk3',1.05],sandworm:['rise3',1.2,1.16],
   ram:['idle',1.04],catapult:['idle',1.11],siegetower:['idle',.91],trebuchet:['idle',1.05],
@@ -29,7 +29,6 @@ export async function studio(only=Object.keys(UNITS)) {
   const [kit]=await Promise.all([loadWorkshop('engines'),loadInlay(true),loadSurfaces(true),loadForge(),loadJoinery(true)]);
   for(const name of only) {
     if(Object.hasOwn(rigPlans,name))units[name]=fieldEngine(name,kit);
-    else if(name==='slave')units.slave=slaveModel();
     else await parseModule(loader,base+UNIT_SPECS[name].file+'.js',glb=>prepareUnit(name,glb),name);
     if(!units[name])throw Error('Missing model '+name);
   }

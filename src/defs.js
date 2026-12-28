@@ -74,8 +74,8 @@ export const BUILDINGS = {
   mill:       { label: 'Mill',        cat: 'food',     w: 2, h: 2, hp: 250,  cost: { wood: 20 }, workers: 1, desc: 'Grinds wheat into flour.' },
   bakery:     { label: 'Bakery',      cat: 'food',     w: 2, h: 2, hp: 250,  cost: { wood: 10 }, workers: 1, desc: 'Bakes flour into bread.' },
   // irrigation (irrigation.js): dragged out like a wall, dug by slaves (military.js), filled from an oasis or river
-  canal:      { label: 'Irrigation Canal', cat: 'food', w: 1, h: 1, hp: 120, cost: { gold: 2 }, needs: 'canal', passable: 'all', drag: true, desc: 'Drag out a canal from an oasis or river. Slaves (hire them at the mercenary post) dig it; once a dug canal reaches the water it fills, the sand along it turns into fertile soil over the months, and farms beside it grow faster. Reclaim the desert! Once dug, a canal cannot be crossed on foot: lay a bridge over it.' },
-  bridge:     { label: 'Bridge', cat: 'food', w: 1, h: 1, hp: 300, cost: { wood: 10, stone: 4 }, needs: 'onCanal', desc: 'A sandstone footbridge laid over one of your canals. A dug canal cannot be crossed on foot - peasants and soldiers walk round it or over a bridge (enemies use your bridges too, or fill the canal in).' },
+  canal:      { label: 'Irrigation Canal', cat: 'food', w: 1, h: 1, hp: 120, cost: { gold: 2 }, needs: 'canal', passable: 'all', drag: true, desc: 'Drag out a canal from an oasis or river. Slaves (hire them at the mercenary post) dig it; once a dug canal reaches the water it fills, the sand along it turns into fertile soil over the months, and farms beside it grow faster. Reclaim the desert! Once dug, nobody crosses it, friend or foe: lay a bridge over it. No weapon closes a canal, only slaves can fill it in.' },
+  bridge:     { label: 'Bridge', cat: 'food', w: 1, h: 1, hp: 300, cost: { wood: 10, stone: 4 }, needs: 'onCanal', desc: 'A sandstone footbridge laid over one of your canals. A dug canal cannot be crossed on foot - peasants and soldiers walk round it or over a bridge (enemies use your bridges too, can break them down, or send slaves to fill the canal in).' },
   hovel:      { label: 'Hovel',       cat: 'town',     w: 2, h: 2, hp: 200,  cost: { wood: 10 }, housing: 8, desc: 'Houses 8 more people. Grows into a House, then a Merchant\'s House, as goods and services reach it.' },
   chapel:     { label: 'Chapel',      cat: 'town',     w: 2, h: 2, hp: 400,  cost: { stone: 15, gold: 50 }, desc: 'Faith for 20 people. Faith for everyone: +3 popularity.' },
   road:       { label: 'Paved Road', cat: 'town', w: 1, h: 1, hp: 100, drag: true, passable: 'all', cost: { gold: 1 }, desc: 'Connect workshops and homes to stores, markets or the keep. Porters move 35% faster on a connected road.' },
@@ -287,7 +287,7 @@ export const RESEARCH = {
   starcharts: { label: 'Star Charts', site: 'observatory', since: 7, levels: 2, per: .2, cost: [{ gold: 110 }, { gold: 210 }], time: [40, 55],
     desc: 'Your caravans travel by night, guided by the stars: per level they are back 20% sooner and lose 35% fewer loads to robbers.' },
   // the university (scholars: crafts, trade and buildings)
-  masonry:   { label: 'Masonry', site: 'university', levels: 2, per: 0.15, cost: [{ stone: 60, gold: 100 }, { stone: 120, gold: 200 }], time: [40, 60],
+  masonry:   { label: 'Fortification', site: 'university', levels: 2, per: 0.15, cost: [{ stone: 60, gold: 100 }, { stone: 120, gold: 200 }], time: [40, 60],
     desc: 'All your buildings, walls and towers take 15% less damage per level.' },
   stores:    { label: 'Warehousing', site: 'university', store: 'stockpile', levels: 2, per: 0.25, cost: [{ wood: 60, gold: 90 }, { wood: 120, gold: 180 }], time: [35, 50],
     desc: 'Racks, lofts and better stacking: each stockpile holds 25% more wood, stone, iron, wheat, flour and tea per level.' },
@@ -299,8 +299,8 @@ export const RESEARCH = {
     desc: 'Scholars keep the ledgers: at the market you buy 5% cheaper and sell for 5% more per level.' },
   medicine:  { label: 'Canon of Medicine', site: 'university', levels: 2, per: 0.3, cost: [{ wood: 30, gold: 140 }, { wood: 60, gold: 260 }], time: [45, 65],
     desc: 'Ibn Sina\'s Canon is taught to your healers: hakims and dervishes heal 30% more per level.' },
-  roads:     { label: 'Royal Roads', site: 'university', since: 7, levels: 2, per: 0.1, march: 0.05, wealth: 5, cost: [{ stone: 80, gold: 130 }, { stone: 160, iron: 10, gold: 260 }], time: [45, 65],
-    desc: 'Your roads are laid in fine brick, then in polished marble, between low walls. Per level people and hand wagons go 10% faster on them, soldiers 5%, and homes on a road gain 5 wealth.' },
+  roads:     { label: 'Masonry', site: 'university', since: 7, levels: 2, per: 0.1, march: 0.05, wealth: 5, cost: [{ stone: 80, gold: 130 }, { stone: 160, iron: 10, gold: 260 }], time: [45, 65],
+    desc: 'Your masons rebuild your walls, gates, stairs and bridges in travertine, then in marble. Your roads are laid in fine brick, then in polished marble, between low walls. Per level people and hand wagons go 10% faster on them, soldiers 5%, and homes on a road gain 5 wealth.' },
 };
 // burning arrows (RESEARCH.firearrows): seconds a man burns and the damage a second; more against timber engines; how often an
 // arrow sets a wooden building alight; how much further off a bowman may stand to light a pitch trench

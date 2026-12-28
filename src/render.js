@@ -22,9 +22,11 @@ import { newWell, drawWater, hangSkin, driveTool, SAW_CUT } from './workmates.js
 import { loadSurfaces } from './render-surfaces.js';
 import { opening } from './render-ground.js';
 import { loadInlay } from './render-workshop.js';
-import { bridgeLevel,span,approach } from './crossing.js';
+import { bridgeLevel,span,approach,stoneLevel,stoneReach,bridgeSpans,bridgeModel as bridgeName } from './crossing.js';
+import { bridgeView } from './render-bridges.js';
+import { WALLED, GATED, wallModel, gateLook } from './wall-kit.js';
 import { whirlAngle } from './dervish.js';
-import { armour } from './armour.js';
+import { dress } from './figure-surface.js';
 import { groundFrame, footCode, wheelAngles, seatAt } from './grounding.js';
 import { crests, standards } from './regalia.js';
 import { goodsWagons } from './render-wagon.js';
@@ -39,7 +41,7 @@ import { createPost } from './render-post.js';
 import { livingCity } from './render-life.js';
 import { stance, skirt } from './street-life.js';
 import { flutter } from './silk.js';
-import { assembly } from './render-build.js';
+import { assembly, rising, sinking, courseHeight } from './render-build.js';
 import { createLighting, setArkLamps } from './render-light.js';
 import { vegetation } from './foliage.js';
 import { createCivicView } from './render-civic.js';
@@ -59,7 +61,6 @@ import { declined } from './config.js';
 import * as THREE from 'three';
 import { Fn, Loop, uniform, texture, positionWorld, materialColor, materialOpacity, vec2, vec3, vec4, float, sin, cos, abs, pow, clamp, smoothstep, dot, normalize, floor, mod, select, mix, max } from 'three/tsl';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TORCH_TIP } from '../assets/models/slave.js';
 import { cropMaterials, cropShapes, soilTile, bankRing } from './crops.js';
 import { tileHash, rlvl, trunkAt } from './core.js';
 import { MAP_W, MAP_H, TERRAIN, PLAYER, BUILDINGS, UNITS, DRUM, SIEGE_SHOT, STORES, TREBUCHET, TOWERS, TREB_MOUNTS, GATES, SIEGE_CREW } from './defs.js';
@@ -74,8 +75,8 @@ import { crownView } from './crowns.js';
 import { yardKey, yardBeds } from './yard-model.js';
 import { createPitch } from './pitch-pool.js';
 import { reloadOf } from './warfare.js';
-import { loadModels, loadCompressed, finishBuildings, getModel, getYard, getCrown, crownFile, getUnitModel, wantUnit, LIVING, getProp, getCarry, wantMarble, getStored, structure, WIND, wantModel, buildUnitLods, lightBodies, buildPropLods } from './render-assets.js';
-import { dress, dressed, lookKey } from './outfits.js';
+import { loadModels, loadCompressed, repaint, finishBuildings, getModel, getYard, getCrown, crownFile, getUnitModel, wantUnit, LIVING, getProp, getCarry, wantMarble, getStored, wantLoads, structure, WIND, wantModel, buildUnitLods, lightBodies, buildPropLods } from './render-assets.js';
+import { dress as equip, dressed, lookKey } from './outfits.js';
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
 import { NearLight, SunFirst } from './near-light.js';
@@ -96,6 +97,7 @@ import { createVFX } from './render-vfx.js';
 import { createFire } from './render-fire.js';
 import { pails, heaveAt } from './render-pail.js';
 import { toolMesh } from './forge.js';
+import { loadShovel } from './shovel.js';
 
 const SKY = 0xeed9b4; // the haze colour too: a pale, warm dust the distance fades into
 const RES_COLOR = { wood: 0x8a5a2b, stone: 0xb8b0a2, marble: 0xeceae6, spice: 0xc9701d, wheat: 0xe0b83a, flour: 0xf1ead8, bread: 0xc98a4a, dates: 0x8a2f2a, gold: 0xe6b422, bows: 0x5e3b1a, spears: 0x70747c, crossbows: 0x5e3b1a, leather: 0xa8713f, armour: 0x8a5229 };
@@ -285,7 +287,8 @@ export function createRenderer(canvas,forceWebGL=false) {
     if(kept){r.start=Math.min(r.start,ultraStart(w,h,r.lo));r.lo=Math.min(r.lo,ultraFloor(DPR()));r.strict=STRICT;} // Ultra begins with fewer pixels, climbs where there is room and may fall further
     return r;
   };
-  const fullRatio = () => resMode==='smooth' ? range().start : resMode==='auto' ? Math.min(resHi(),Math.max(DPR(),1.5)) :
+  let trial=null;                                                         // the settings finder at work: {ratio, was} (best-settings.js)
+  const fullRatio = () => trial ? trial.ratio : resMode==='smooth' ? range().start : resMode==='auto' ? Math.min(resHi(),Math.max(DPR(),1.5)) :
     fixedRatio(canvas.clientWidth||window.innerWidth,canvas.clientHeight||window.innerHeight,DPR(),resMode);
   let pixelRatio = fullRatio();
   renderer.setPixelRatio(pixelRatio);
@@ -300,6 +303,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const impacts=impactRig();
   let eye=null;
   function applyCamera(kick) {
+    const near=eye?.near||.12;if(camera.near!==near){camera.near=near;camera.updateProjectionMatrix();}
     if(eye) {
       Object.assign(cam,focusOf(eye));
       camera.position.set(eye.x,eye.h,eye.y);
@@ -400,7 +404,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     await initialModels;
     const siege=Array.from(stateSeen?.units?.values()||[]).some(u=>Object.hasOwn(SIEGE_CREW,u.kind))||
       Array.from(bRecs.values()).some(({b})=>b.treb);
-    await finishBuildings(bRecs,siege);
+    await finishBuildings(bRecs,siege,[...bridges.names(bridgeGroups),...new Set(Array.from(bRecs.values()).filter(({b})=>WALLED.has(b.type)||GATED.has(b.type)).map(({b})=>wallModel(b.type,masonry(b.owner))))]);
   });
   const paintTerrain = (state) => terrain.paint(state), shapeGround = (state) => terrain.shape(state);
   const water = terrain.water.mesh, pitchPool = createPitch(scene, terrain.time, terrain.water);
@@ -513,6 +517,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       });
     }
     for (const [i] of state.palms || []) { // felled palms: the stump where the trunk stood, often the log beside it
+      if (ownStumps.has(i)) continue; // felled by the player's own hand, who still stands before it
       const x = i % MAP_W, y = (i / MAP_W) | 0; if (at(x, y) !== TERRAIN.SAND || occ[i]) continue;
       const h1=hash(x,y),h2=hash(y+91,x+17),[px,pz]=trunkAt(x,y),k=.85+h1*.3;
       put('palmstump', px, -0.02, pz, h2 * 6.283, k, k * 1.7, k);
@@ -527,6 +532,17 @@ export function createRenderer(canvas,forceWebGL=false) {
     const all = wantMarble(); if (!all) return false;
     for (const n of ['marble0', 'marble1', 'marble2']) { const pr = all[n], I = flora[n] = new ChunkInst(scene, pr.geo, pr.mat, 32, { cast: true, receive: true }); I.mid = pr.mid; I.setLod(pr.lo); }
     return true;
+  }
+  // The palm on a tile as it is drawn, for the woodcutter's own eyes (woodcutter-view.js). While he is at one it keeps its size:
+  // the game draws a palm smaller the less wood is left in it, and this one would shrink under his axe.
+  const wholePalms=new Map(),ownStumps=new Set();
+  const palmGrowth=(i,left)=>.6+.4*Math.min(1,(wholePalms.get(i)??left)/24);
+  function palmAt(state,i){
+    const x=i%MAP_W,y=i/MAP_W|0,t=state.map.terrain;if(!flora||t[i]!==TERRAIN.PALM)return null;
+    let green=false;if(x>1&&y>1&&x<MAP_W-2&&y<MAP_H-2)for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){const q=t[(y+a)*MAP_W+x+b];if(q===TERRAIN.FERTILE||q===TERRAIN.WATER)green=true;}
+    const site=treeSite(x,y,MAP_W,MAP_H,state.map.occ,green,hash(x*3+7,y*5+1)),kind=palmKind(site.kind),batch=kind&&flora[kind];if(!batch?.groups)return null;
+    const s=(.66+hash(x,y)*.6)*palmGrowth(i,state.map.trees[i]),r=site.width*s,h2=hash(y+91,x+17),[px,pz]=trunkAt(x,y),near=batch.groups[0],own=batch.sites.find(q=>q.x===px&&q.z===pz);
+    return {kind,tint:own?[own.red,own.green,own.blue]:[1,1,1],x:px,y:0,z:pz,yaw:h2*6.283,sx:r,sy:s*(.92+h2*.16),sz:r,leanX:site.leanX,leanZ:site.leanZ,geometry:near.geom,material:near.mat};
   }
   function rebuildFlora(state) {
     if (flora && state.map.marble && !flora.marble0) bareMarble();
@@ -545,7 +561,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const sand = t[i] === TERRAIN.SAND ? duneH(x + .5, y + .5) : 0; if (sand > .3) continue; // nothing grows on a dune's body; scrub roots in its foot
       if (cf && t[i] !== TERRAIN.PALM && Math.abs(x - cf.x) < 3 && Math.hypot(x - cf.x, y - cf.y) < 2.2) continue; // no shrub in the fire or among the people round it
       if (t[i] === TERRAIN.PALM) {
-        const grow = 0.6 + 0.4 * Math.min(1, tr[i] / 24);
+        const grow = palmGrowth(i, tr[i]);
         if (flora) {
           const oasis = x > 1 && y > 1 && x < MAP_W - 2 && y < MAP_H - 2 && fert(x, y);
           const site=treeSite(x,y,MAP_W,MAP_H,occ,oasis,h3);
@@ -644,7 +660,8 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const kind of [...Object.keys(UNITS), ...LIVING]) {
       const um = getUnitModel(kind); if (!um || uModel[kind]) continue;
       if(um.gear){uModel[kind]={gear:um.gear,n:[]};continue;}
-      const fr = { kind, palms: um.palms, height: um.height, sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, howdah: um.howdah || null, gaits: um.gaits || null, muzzle: um.muzzle || null, bulk: um.bulk, between: um.between || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], armour(um.mat[o]), 64, { cast: true, receive: true }));
+      const worn=dress(kind,um,loadCompressed);if(kind==='peasant'||kind==='slave'||kind==='prospector')loadShovel(loadCompressed);
+      const fr = { kind, palms: um.palms, height: um.height, sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, howdah: um.howdah || null, gaits: um.gaits || null, muzzle: um.muzzle || null, bulk: um.bulk, between: um.between || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], worn[o], 64, { cast: true, receive: true }));
       uModel[kind] = fr; if (kind === 'peasant') pail.fit(toolMesh('bucket'), um.mat[0]);
       const rm = um.mount && getUnitModel(kind + '@rider'); // mounted kinds: the soldier riding it, drawn on the saddle
       if (rm) { const rr = { kind: kind + '@rider', attack: rm.attack, n: Object.keys(rm.frames) }; for (const f in rm.frames) rr[f] = [0, 1].map((o) => new Inst(scene, rm.frames[f], rm.mat[o], 64, { cast: true })); fr.mount = um.mount; uModel[kind + '@rider'] = rr; fr.rider = rr; }
@@ -667,13 +684,13 @@ export function createRenderer(canvas,forceWebGL=false) {
   async function makeLook(id, kind, key, body) {
     const look = { um: null, seen: clock }; looks.set(id, look);
     try {
-      const um = await dress(kind, key, body); if (!um) return;
+      const um = await equip(kind, key, body); if (!um) return;
       await lightBodies(kind, um).catch(() => {});
       if (looks.get(id) !== look || !uModel[kind]) return;
-      const made = new Set(), pair = (frames, f, mat, opts) => { const two = []; for (const o of [0, 1]) Object.defineProperty(two, o, { get() { let I = this['I' + o]; if (!I) made.add(I = this['I' + o] = new Inst(scene, frames[f], mat(o), 16, opts)); return I; } }); return two; };
+      const suit = dress(kind, um, loadCompressed), made = new Set(), pair = (frames, f, mat, opts) => { const two = []; for (const o of [0, 1]) Object.defineProperty(two, o, { get() { let I = this['I' + o]; if (!I) made.add(I = this['I' + o] = new Inst(scene, frames[f], mat(o), 16, opts)); return I; } }); return two; };
       const fr = { ...uModel[kind], kind: id, nv: 1, n: Object.keys(um.frames), made, lo: null, muzzle: um.muzzle || null };
       for (const f in uModel[kind]) if (f.includes('~')) delete fr[f];
-      for (const f of fr.n) fr[f] = pair(um.frames, f, o => armour(um.mat[o]), { cast: true, receive: true });
+      for (const f of fr.n) fr[f] = pair(um.frames, f, o => suit[o], { cast: true, receive: true });
       if (um.lo) { fr.lo = {}; for (const f in um.lo) fr.lo[f] = pair(um.lo, f, o => um.mat[o], { cast: true }); }
       look.um = um; uModel[id] = fr;
     } catch (e) { console.warn('look', id, e); }
@@ -690,7 +707,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       if(pm?.gear)uModel['trebuchet@packed']={gear:pm.gear,n:[]};
       else if (pm && !uModel['trebuchet@packed']) { const fr = { sync: null, nv: 1, walk: pm.walk, attack: pm.attack, work: pm.work, sets: pm.sets || {}, mount: null, snap: null, n: Object.keys(pm.frames) }; for (const f in pm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, pm.frames[f], pm.mat[o], 32, { cast: true })); uModel['trebuchet@packed'] = fr; }
       const tm = getUnitModel('slave@torch'); // a slave running with a torch
-      if (tm && !uModel['slave@torch']) { const fr = { kind: 'slave@torch', sync: null, nv: 1, walk: tm.walk, attack: tm.attack, work: tm.work, sets: {}, mount: null, snap: tm.snap || null, gaits: tm.gaits || null, n: Object.keys(tm.frames) }; for (const f in tm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, tm.frames[f], tm.mat[o], 32, { cast: true })); uModel['slave@torch'] = fr; }
+      if (tm && !uModel['slave@torch']) { const worn=dress('slave@torch',tm,loadCompressed),fr = { kind: 'slave@torch', sync: null, nv: 1, walk: tm.walk, attack: tm.attack, work: tm.work, sets: {}, mount: null, snap: tm.snap || null, gaits: tm.gaits || null, n: Object.keys(tm.frames) }; for (const f in tm.frames) fr[f] = [0, 1].map((o) => new Inst(scene, tm.frames[f], worn[o], 32, { cast: true })); uModel['slave@torch'] = fr; }
     }
     const gear=getUnitModel('catapult')?.gear||getUnitModel('trebuchet')?.gear;
     if(gear){
@@ -710,10 +727,8 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (!ok) return;
     const w = getModel('wall');
     if (w) { // modular wall kit cut from the one Tripo segment (see rebuildWalls)
-      const parts = wallKit(w.kit), far = wallKit(w.kit.far);
-      mWalls = {}; wallFloor ||= new Inst(scene, walkPlane(w.geo), w.mat[0], 512, { receive: true });
-      for (const k in parts) mWalls[k] = [0, 1].map((o) => Object.assign(new Inst(scene, parts[k], w.mat[o], k === 'crest' ? 1024 : 512, { cast: true, receive: true }), { near: parts[k], far: far[k] }));
-      wallsFar = false;
+      mWalls = wallBatches(w); wallFloor ||= new Inst(scene, walkPlane(w.geo), w.mat[0], 512, { receive: true });
+      stoneWalls.clear(); wallsFar = false;
     }
     buildingModelsIn();
     setupUnits();
@@ -780,9 +795,57 @@ export function createRenderer(canvas,forceWebGL=false) {
   const WALL_CRENEL = 1.06, WALL_HALF_T = 0.215, WALK_Y = 0.9, CREST_HALF_T = 0.2;
   // paved wall-walk on thick walls, of the wall's own stone (made once the wall's model is here)
   let wallFloor = null, wallsFar = false;
+  // One batch for every piece, own and rival. On the first level the floor is wallFloor; the finer stone brings its own (src/wall-kit.js).
+  function wallBatches(md) {
+    const near = wallKit(md.kit), far = wallKit(md.kit.far), all = {};
+    for (const k in near) if (near[k]) all[k] = [0, 1].map((o) => Object.assign(new Inst(scene, near[k], md.mat[o], k === 'crest' ? 1024 : 512, { cast: k !== 'floor', receive: true }), { near: near[k], far: far[k] }));
+    return all;
+  }
+  const stoneWalls = new Map(), WALL_WORK = 5; // level -> its batches; seconds the masons take when a study is done
+  let wallsAt = new Map(), wallGrowth = null; // owner -> the level his walls are drawn at; one's own going up: { from, to, t }
+  const masonry = owner => stateSeen ? 1 + Math.min(2, rlvl(stateSeen, owner, 'roads')) : 1;
+  const wallsOf = level => stoneWalls.get(level) || mWalls;
+  const allWalls = () => [mWalls, ...stoneWalls.values()].filter(Boolean);
+  const eachWall = f => { for (const kit of allWalls()) for (const k in kit) for (const I of kit[k]) f(I); };
+  // Whose walls are to be drawn at another level than they are: true once, then rebuildWalls lays them.
+  function wallLevels(state) {
+    if (!mWalls) return false; let changed = false; const owners = new Map(); // owner -> what he has of them
+    for (const { b } of bRecs.values()) if (b.type === 'wall' || GATED.has(b.type)) owners.set(b.owner, (owners.get(b.owner) || new Set(['wall'])).add(b.type));
+    for (const [o, kinds] of owners) {
+      const due = masonry(o), had = wallsAt.get(o); let show = due;
+      const late = due > 1 ? [...kinds].map(k => wallModel(k, due)).filter(n => !getModel(n)) : []; // walls and gates change together
+      for (const n of late) wantModel(n, 1);
+      if (late.length && (had?.level || 1) !== due) show = had?.level || 1;
+      else if (due > 1 && !stoneWalls.has(due)) {
+        const kit = wallBatches(getModel(wallModel('wall', due))); if (wallsFar) for (const k in kit) for (const I of kit[k]) I.geom = I.mesh.geometry = I.far; stoneWalls.set(due, kit);
+      }
+      if (had?.level === show) { had.late &&= show < due; continue; }
+      if (had && !had.late && show > had.level && o === PLAYER) { settleWalls(); wallGrowth = { from: had.level, to: show, t: 0 }; } // not when they stood before their model came
+      wallsAt.set(o, { level: show, late: show < due }); changed = true;
+    }
+    return changed;
+  }
+  const wallsShown = owner => { const level = wallsAt.get(owner)?.level || 1; return wallGrowth && owner === PLAYER ? { level, from: wallGrowth.from, share: Math.min(.999, wallGrowth.t / WALL_WORK) } : { level, share: 1 }; };
+  // A great gate of finer stone ends short of its plot: the last half tile of wall on either side is of the wall's own kit.
+  function putGateEnds(b, kit, across) {
+    const W = kit.half[MI(b.owner)], cx = b.x + b.w / 2, cz = b.y + b.h / 2, [dx, dz] = across ? [1, 0] : [0, 1];
+    for (const s of [-1, 1]) W.put(W.next(), cx + dx * s, 0, cz + dz * s, Math.atan2(-dz * s, dx * s), 1, 1, 1);
+  }
+  function settleWalls() { // the masons are done: every batch wears its own surface again
+    if (!wallGrowth) return; wallGrowth = null;
+    eachWall(I => { if (I.own) { I.mat = I.mesh.material = I.own; I.own = null; delete I.mesh.userData.rise; } });
+  }
+  function raiseWalls(state, dt) {
+    if (!wallGrowth) return;
+    if ((wallGrowth.t += dt) >= WALL_WORK) { settleWalls(); rebuildWalls(state); return; }
+    const rise = courseHeight(wallGrowth.t / WALL_WORK, 1.36);
+    for (const [level, make] of [[wallGrowth.from, sinking], [wallGrowth.to, rising]]) for (const pair of [...Object.values(wallsOf(level)), ...level < 2 && wallFloor ? [[wallFloor]] : []]) {
+      const I = pair[0]; if (!I.own) { I.own = I.mat; I.mat = I.mesh.material = make(I.own.userData.ultraOf || I.own); } I.mesh.userData.rise = rise;
+    }
+  }
   function wallDetail(px) { // px: how many pixels a tile covers in the middle of the view
     const far = px < (wallsFar ? 54 : 48); if (!mWalls || far === wallsFar) return;
-    wallsFar = far; for (const k in mWalls) for (const I of mWalls[k]) I.geom = I.mesh.geometry = far ? I.far : I.near;
+    wallsFar = far; eachWall(I => { I.geom = I.mesh.geometry = far ? I.far : I.near; });
   }
   function walkPlane(like) {
     const g = new THREE.PlaneGeometry(1, 1), n = 4; g.rotateX(-Math.PI / 2);
@@ -791,7 +854,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const k in like.attributes) if (!g.attributes[k]) g.setAttribute(k, new THREE.Float32BufferAttribute(new Array(n * like.attributes[k].itemSize).fill(0), like.attributes[k].itemSize));
     return g;
   }
-  function wallKit({ run, pier, side, post, step }) {
+  function wallKit({ run, pier, side, post, step, floor }) {
     const geo = run, p = geo.attributes.position, ix = geo.index.array;
     const cut = (keep) => {
       const out = [];
@@ -806,7 +869,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     return {
       full: geo,
       half: cut((x, y) => x > -0.02 && (x > .19 || y <= WALL_CRENEL)),
-      pier, side, post, step,
+      pier, side, post, step, floor,
       body: cut((x, y) => y < WALK_Y),
       crest: cut((x, y, z) => y >= WALK_Y && z > -.12),
       // the same pieces without merlons: the battlement opens where stairs come up onto the wall
@@ -869,7 +932,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     m.scale.x = L / 0.98;
     m.position.set(b.x + 0.5 + dx * o, 0, b.y + 0.5 + dy * o);
   }
-  function putWall(state, b) {
+  function putWall(state, b, mWalls) {
     const stage = breachStage(b), stair = stairTo.get(b.x + ',' + b.y);
     const open = stage === 2 || stair;
     const P = k => ((open && mWalls[k + 'Flat']) || (stage && mWalls[k + 'Chipped']) || mWalls[k])[MI(b.owner)], cx = b.x + 0.5, cz = b.y + 0.5;
@@ -885,8 +948,8 @@ export function createRenderer(canvas,forceWebGL=false) {
       const W = mWalls.half[MI(b.owner)]; W.put(W.next(), cx + dx * 0.38, 0, cz + dy * 0.38, Math.atan2(-dy, dx), 1, 1, 1);
     }
     if (thickWall(state, b)) {
-      let W = P('body'); for (const o of [-0.25, 0.25]) W.put(W.next(), cx, 0, cz + o, 0, 0.99, 1, 0.25 / WALL_HALF_T); // two courses side by side
-      W = wallFloor; W.put(W.next(), cx, WALK_Y + 0.01, cz, 0, 1, 1, 1);
+      let W = P('body'); for (const o of [-0.25, 0.25]) W.put(W.next(), cx, 0, cz + o, 0, mWalls.floor ? 1 : 0.99, 1, 0.25 / WALL_HALF_T); // two courses side by side
+      if (mWalls.floor) { W = mWalls.floor[MI(b.owner)]; W.put(W.next(), cx, 0, cz, 0, 1, 1, 1); } else { W = wallFloor; W.put(W.next(), cx, WALK_Y + 0.01, cz, 0, 1, 1, 1); }
       W = P('crest');
       for (const [dx, dy] of ORTH) {
         if (connAt(state, b.x + dx, b.y + dy, b.owner)) continue; // battlements only where the wall faces open ground
@@ -932,7 +995,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     const b = state.buildings.get(id); return b && b.owner === owner && CONNECTS[b.type] ? b : null;
   }
   function rebuildWalls(state) {
-    walls.begin(); arms.begin(); wallFloor?.begin(); palCore.begin(); palArm.begin(); if (mWalls) for (const k in mWalls) { mWalls[k][0].begin(); mWalls[k][1].begin(); }
+    walls.begin(); arms.begin(); wallFloor?.begin(); palCore.begin(); palArm.begin(); eachWall(I => I.begin());
     const pk = pitchKit(); pitchTiles.length = 0; if (pk) { pk.arm.begin(); pk.bank.begin(); }
     collectStairs(state);
     for (const rec of bRecs.values()) {
@@ -946,7 +1009,10 @@ export function createRenderer(canvas,forceWebGL=false) {
       else if (b.type === 'palisade') {
         const cx = b.x + 0.5, cz = b.y + 0.5; palCore.put(palCore.next(), cx, 0, cz, hash(b.x, b.y) * 6, 1, .74, 1);
         for (const [dx, dy, yaw] of DIRS) if (connAt(state, b.x + dx, b.y + dy, b.owner)) palArm.put(palArm.next(), cx, 0, cz, yaw, 1, .74, 1);
-      } else if (b.type === 'wall' && mWalls) putWall(state, b);
+      } else if (b.type === 'wall' && mWalls) {
+        putWall(state, b, wallsOf(wallsAt.get(b.owner)?.level || 1));
+        if (wallGrowth && b.owner === PLAYER) putWall(state, b, wallsOf(wallGrowth.from)); // the old one stands until the new one has reached its height
+      }
       else if (b.type === 'wall') {
         const c = _wc[b.owner] || _wc[0], k = 0.9 + hash(b.x, b.y) * 0.14, cx = b.x + 0.5, cz = b.y + 0.5;
         let i = walls.next(); walls.put(i, cx, 0, cz, 0, 1, 1, 1); walls.color(i, c.r * k, c.g * k, c.b * k);
@@ -959,10 +1025,14 @@ export function createRenderer(canvas,forceWebGL=false) {
         const ew = connAt(state, b.x - 1, my, b.owner) || connAt(state, b.x + b.w, my, b.owner);
         const ns = connAt(state, mx, b.y - 1, b.owner) || connAt(state, mx, b.y + b.h, b.owner);
         rec.mesh.rotation.y = ns && !ew ? Math.PI / 2 : 0;
+        const level = wallsAt.get(b.owner)?.level || 1;
+        if (b.type === 'greatgate' && mWalls && (level > 1 || b.stage > 1)) {
+          putGateEnds(b, wallsOf(level), !(ns && !ew)); if (wallGrowth && b.owner === PLAYER) putGateEnds(b, wallsOf(wallGrowth.from), !(ns && !ew));
+        }
       }
     }
     if (pk) { pk.arm.end(); pk.bank.end(); }
-    walls.end(); arms.end(); wallFloor?.end(); palCore.end(); palArm.end(); if (mWalls) for (const k in mWalls) { mWalls[k][0].end(); mWalls[k][1].end(); }
+    walls.end(); arms.end(); wallFloor?.end(); palCore.end(); palArm.end(); eachWall(I => I.end());
   }
   // towers: the domed roof over the fighting platform is its own material group, so hovering can make it see-through
   // watchtower: the tiled roof starts above the balcony railing
@@ -981,13 +1051,16 @@ export function createRenderer(canvas,forceWebGL=false) {
     g.boundingBox = geo.boundingBox; g.computeBoundingSphere();
     splitCache.set(geo, g); return g;
   }
-  const crowns = crownView(scene, { model: getCrown, want: (name, far) => wantModel(crownFile(name), far), side: MI, record: b => bRecs.get(b.id), ghost: m => ghostOf(m), lod(md, pos, was) {
+  const crowns = crownView(scene, { model: getCrown, want: (name, far) => wantModel(crownFile(name), far), side: MI, record: b => bRecs.get(b.id), ghost: m => ghostOf(m), lod: lodOf, look: (b, own) => GATED.has(b.type) ? gateLook(b, own, wallsShown(b.owner)) : own });
+  // The level a lord's bridges are of: that of his roads (render-bridges.js).
+  const bridges = bridgeView(scene, { model: getModel, want: wantModel, side: MI, lod: lodOf, level: owner => stateSeen ? 1 + Math.min(2, rlvl(stateSeen, owner, 'roads')) : 1 });
+  function lodOf(md, pos, was) {
     const view = camera.matrixWorldInverse.elements, focal = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
     const depth = -(view[2] * pos.x + view[6] * md.height * 0.5 + view[10] * pos.z + view[14]);
     const wide = md.extent * focal / Math.max(0.1, depth);
     was.level = buildingLevel(wide * quality.lod, was.level < 0 ? undefined : was.level); was.afar = ultra && md.afar ? afarLevel(wide, was.afar) : 0;
     return lighter(md, was.level, was.afar);
-  } });
+  }
   function updateBuildingLods() {
     const focal = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
     const view = camera.matrixWorldInverse.elements;
@@ -1035,7 +1108,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     let dirty = false;
     for (const b of state.buildings.values()) {
       const yard = b.cells > 1 && getYard(yardKey(b));
-      const requested = b.type === 'keep' ? keepModel(b) : yard ? yardKey(b) : homeModel(b);
+      const requested = b.type === 'stairs' ? wallModel('stairs', masonry(b.owner)) : b.type === 'keep' ? keepModel(b) : yard ? yardKey(b) : homeModel(b);
       if(!LINEAR[b.type]&&!getModel(requested)){
         const view=eye||cam;
         const x=b.x+b.w*.5-view.x,y=b.y+b.h*.5-view.y;
@@ -1052,6 +1125,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         if (damage > old.damage) siegeView.breakApart(b.x + b.w * .5, b.y + b.h * .5, b.id, b.type, TOWERS[b.type] ? 2.4 : 1, damage * 6);
         old.damage = damage; dirty = true;
       }
+      if (old && b.type === 'greatgate' && old.stage !== b.stage) { old.stage = b.stage; dirty = true; } // its ends are laid with the walls
       if (old && old.mk === mk && old.px === b.x && old.py === b.y && (old.real || LINEAR[b.type] || !getModel(mk))) continue; // a gray box is replaced once its model arrives
       if (old) { if (old.mesh) scene.remove(old.mesh); bRecs.delete(b.id); }
       let mesh = null;
@@ -1069,11 +1143,12 @@ export function createRenderer(canvas,forceWebGL=false) {
         m.castShadow=sp.shadow!==false;m.receiveShadow=true;mesh.add(m);
         parts.push({ m, sp, t: hash(b.x + (sp.motion === 'pump' ? 0 : sp.node.length), b.y) * 40, rate: 0 });
       }
-      bRecs.set(b.id, { mesh, b, parts, mk, damage, real: !!md, px: b.x, py: b.y }); dirty = true;
+      bRecs.set(b.id, { mesh, b, parts, mk, damage, stage: b.stage, real: !!md, px: b.x, py: b.y }); dirty = true;
     }
     if (bRecs.size !== state.buildings.size) {
       for (const [id, rec] of bRecs) if (!state.buildings.has(id)) { if (rec.mesh) scene.remove(rec.mesh); bRecs.delete(id); dirty = true; }
     }
+    if (wallLevels(state)) dirty = true;
     if (dirty) { atmosphere.relight(); rebuildWalls(state); terrain.footprint.paint(bRecs); if (terrain.trails(state)) floraBuildings = -1; }
   }
 
@@ -1218,7 +1293,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   }
   function syncCanals(state, dt) {
     let n = 0, nb = 0; for (const b of state.buildings.values()) if (b.type === 'canal') { n++; if (b.bridge) nb++; }
-    const key = `${state.irrVersion || 0}|${n}|${state.mapVersion}|${nb}|${getProp('bridge') ? 1 : 0}`; if (key === canalSeen) return;
+    const key = `${state.irrVersion || 0}|${n}|${state.mapVersion}|${nb}|${getProp('bridge') ? 1 : 0}|${nb ? bridges.signature(bridgeGroups, eye || cam) : ''}`; if (key === canalSeen) return;
     canalPaintT -= dt; if (canalPaintT > 0 && key.split('|')[1] === canalSeen.split('|')[1]) return; // digging: repaint at most 4x a second
     canalSeen = key; canalPaintT = 0.25;
     terrain.paintCanals(state); // trench mud, lake bed and banks in the ground's own textures (render-terrain.js)
@@ -1227,7 +1302,8 @@ export function createRenderer(canvas,forceWebGL=false) {
     // every arm of it streams
     for (const I of Object.values(canalI)) I.begin(); canalData.image.data.fill(0);
     buildBridgeGroups(state); // one bridge per group of neighbouring bridged tiles, scaled to span them
-    { const BI = bridgeInst(); BI.begin(); for (const g of bridgeGroups) BI.put(BI.next(), g.cx, 0, g.cy, g.ax ? 0 : Math.PI / 2, g.s, g.s, g.ws); }
+    bridges.lay(bridgeGroups, eye || cam);
+    { const BI = bridgeInst(); BI.begin(); for (const g of bridgeGroups) if (!g.hidden) BI.put(BI.next(), g.cx, 0, g.cy, g.ax ? 0 : Math.PI / 2, g.s, g.s, g.ws); }
     const W = MAP_W, T = state.map.terrain, occ = state.map.occ;
     const canalOf = (b, x, y) => { if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return null; const n = state.buildings.get(occ[y * W + x]); return n && n.type === 'canal' && n.owner === b.owner && n.dug >= 1 ? n : null; };
     const isWater = (x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H && T[y * W + x] === TERRAIN.WATER;
@@ -1238,11 +1314,11 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const b of state.buildings.values()) {
       if (b.type !== 'canal') continue;
       const cx = b.x + 0.5, cy = b.y + 0.5;
-      if (!(b.dug > 0)) { // staked out, not yet dug
+      if (!(b.dug > 0) || b.refill) { // staked out: not yet dug, or to be filled in
         for (const [sx, sy] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]) canalI.stake.put(canalI.stake.next(), cx + sx, 0, cy + sy, 0, 1, 1, 1);
-        continue;
+        if (!(b.dug > 0)) continue;
       }
-      if (!b.wet) continue; // dry or still being dug: just the trench
+      if (!b.wet || b.fill > .5) continue; // dry or still being dug: just the trench
       const d0 = dist.get(b.id) ?? 0; let mask = 0, fx = 0, fy = 0;
       ORTH.forEach(([dx, dy]) => {
         const bit = dx > 0 ? 1 : dx < 0 ? 2 : dy > 0 ? 4 : 8;
@@ -1294,8 +1370,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   let audio=null;
   const carry = new Inst(scene, new THREE.BoxGeometry(0.16, 0.16, 0.16), new THREE.MeshLambertMaterial(), 64, { color: true }); // fallback until models load
   const carryP = {},loadPoint=new THREE.Vector3();
-  function goodsBatch(pool,res,x,y,z,stock=false){
-    const item=getCarry(res);
+  function goodsBatch(pool,res,x,y,z,stock=false,item=getCarry(res)){
     if(!item)return null;
     const eye=camera.position;
     const d2=(eye.x-x)**2+(eye.y-y)**2+(eye.z-z)**2;
@@ -1307,9 +1382,9 @@ export function createRenderer(canvas,forceWebGL=false) {
       level===2&&item.distant?item.distant:item.mat,stock?48:32,{cast:!stock,receive:level===0});
   }
   const _rc = {}; for (const k in RES_COLOR) _rc[k] = new THREE.Color(RES_COLOR[k]);
-  // the flame of a slave sent to burn a building (u.lt, drawn with the torch runner's body 'slave@torch'): TORCH_TIP is the
-  // torch head in each pose frame (forward = z, his right = -x, one unit = his height)
-  const torchPos = (u, f, x, y, z) => { const t = TORCH_TIP[f] || TORCH_TIP.idle, k = 0.6 * US, c = Math.cos(u.dir), s = Math.sin(u.dir); return [x + (c * t[2] + s * t[0]) * k, y + t[1] * k, z + (s * t[2] - c * t[0]) * k]; };
+  // the flame of a slave sent to burn a building (u.lt, drawn with the torch runner's body 'slave@torch'): the head of his
+  // torch in each pose frame (ahead, up, to his right)
+  const torchPos = (u, f, x, y, z) => { const t = getUnitModel('slave@torch')?.flame(f) || [.08, .5, .15], c = Math.cos(u.dir), s = Math.sin(u.dir); return [x + (c * t[0] - s * t[2]) * US, y + t[1] * US, z + (s * t[0] + c * t[2]) * US]; };
   const rings = new Inst(scene, (() => { const g = new THREE.RingGeometry(0.26, 0.34, 18); g.rotateX(-Math.PI / 2); return g; })(),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false, fog: false }), 128, { color: true });
   // how far a selected drummer is heard: a circle of small gold marks that lie on the ground, the soldiers he heartens ringed in gold
@@ -1397,7 +1472,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const BIG = { ram: 1.25, siegetower: 1.75, trebuchet: 1.55, warelephant: 1.85, sandworm: 1.6 };
   // the war elephant's howdah: render-assets carries its seats (model units) through every pose frame of the rigged
   // elephant (um.howdah); these fixed ones (along the body, across it; floor height) only serve a model without them
-  const HOWDAH_SEATS = [[-0.15, -0.04], [-0.15, 0.08], [-0.25, 0.02]], HOWDAH_Y = 0.905;
+  const HOWDAH_SEATS = [[-0.135, -0.045], [-0.135, 0.06], [-0.22, 0.01]], HOWDAH_Y = 0.92;
   const MARK = { warelephant: 2.4 }; // big beasts still get a ground mark, scaled up // big engines: health bar height, wide ring, no ground disc, easier to click
   // trebuchet beam frames (render-assets TREB): fire 0-3 as the boulder leaves, settle 4-5, rest, then wind back 6-9 and wait cocked
   const trebFrame = (seq, since, cd) => since < 0 ? 'idle' : since < 0.32 ? seq[Math.min(3, Math.floor(since / 0.32 * 4))] : since < 0.9 ? seq[4 + Math.min(1, Math.floor((since - 0.32) / 0.58 * 2))]
@@ -1518,7 +1593,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const b of state.buildings.values()) {
       if (b.type !== 'canal' || !b.bridge || seen.has(b.id)) continue;
       const tiles = [], q = [b]; seen.add(b.id);
-      while (q.length) { const c = q.pop(); tiles.push(c); for (const [dx, dy] of ORTH) { const n = tileB(c.x + dx, c.y + dy); if (n && !seen.has(n.id)) { seen.add(n.id); q.push(n); } } }
+      while (q.length) { const c = q.pop(); tiles.push(c); for (const [dx, dy] of ORTH) { const n = tileB(c.x + dx, c.y + dy); if (n && n.owner === b.owner && !seen.has(n.id)) { seen.add(n.id); q.push(n); } } }
       let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
       for (const c of tiles) { x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); y0 = Math.min(y0, c.y); y1 = Math.max(y1, c.y); }
       // crossing axis: the way the canal has banks at both ends of the group
@@ -1528,10 +1603,10 @@ export function createRenderer(canvas,forceWebGL=false) {
       bx /= 2 * (y1 - y0 + 1); bz /= 2 * (x1 - x0 + 1);
       const ax = bx > bz ? true : bz > bx ? false : x1 - x0 !== y1 - y0 ? x1 - x0 > y1 - y0 : bridgeAcrossX(state, tiles[0]);
       const len = ax ? x1 - x0 + 1 : y1 - y0 + 1, wid = ax ? y1 - y0 + 1 : x1 - x0 + 1, sc = Math.max((len + 0.7) / 1.7, wid > 1 ? 0.85 + 0.25 * wid : 1); // wider bridges stand a little taller too
-      const g = { ax, cx: (x0 + x1 + 1) / 2, cy: (y0 + y1 + 1) / 2, len, wid, s: sc, ws: wid === 1 ? sc : Math.max(sc, wid * 0.82 / 0.5),
+      const g = { owner: b.owner, ax, cx: (x0 + x1 + 1) / 2, cy: (y0 + y1 + 1) / 2, len, wid, s: sc, ws: wid === 1 ? sc : Math.max(sc, wid * 0.82 / 0.5),
         deck: 0.245 * sc, ramp: 0.35 * sc, half: len / 2, halfW: wid === 1 ? 0.25 * sc + 0.07 : wid * 0.41 + 0.07 };
       bridgeGroups.push(g);
-      const reach = Math.ceil(Math.max(g.ramp,(span+approach)*sc-len/2)-.001);
+      const reach = Math.ceil(Math.max(g.ramp,(span+approach)*sc-len/2,stoneReach*bridgeSpans(len,wid)[0].stretch)-.001);
       for (let k = -reach; k < len + reach; k++) for (let w = 0; w < wid; w++) {
         const tx = ax ? x0 + k : x0 + w, ty = ax ? y0 + w : y0 + k; if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) continue;
         const i = ty * MAP_W + tx; if (!bridgeAt.has(i)) bridgeAt.set(i, g);
@@ -1541,8 +1616,9 @@ export function createRenderer(canvas,forceWebGL=false) {
   function bridgeHAt(x, y) { // deck height over a bridge group, sloping down its ramps onto the banks
     const g = bridgeAt.size ? bridgeAt.get((y | 0) * MAP_W + (x | 0)) : null; if (!g) return 0;
     const along = g.ax ? x - g.cx : y - g.cy, side = g.ax ? y - g.cy : x - g.cx;
-    if (Math.abs(side) > g.halfW) return 0;
     const d = Math.abs(along);
+    if (g.stone) { const s = bridgeSpans(g.len, g.wid)[0]; return Math.abs(side) > g.wid / 2 ? 0 : stoneLevel(d / s.stretch, s.long); }
+    if (Math.abs(side) > g.halfW) return 0;
     if(bridgeI?.mid)return bridgeLevel(d/g.s)*g.s;
     return d <= g.half ? g.deck : d < g.half + g.ramp ? g.deck * (1 - (d - g.half) / g.ramp * 0.65) : 0;
   }
@@ -1646,7 +1722,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     // without shadows the fine ones traced over the picture go too
     const finish=()=>post.setLook(next.shadows==='off'?{...ultra.look,contact:null}:ultra.look);
     if(same){if(shade!==next.shadows)finish();return;}
-    ultra=createUltra({THREE,scene,camera,renderer,Inst,poses,terrain,model:unitModel,loadTexture:loadCompressed,sun:()=>sun,
+    ultra=createUltra({THREE,scene,camera,renderer,Inst,poses,terrain,model:unitModel,loadTexture:loadCompressed,repaint,sun:()=>sun,
       groves:()=>[...Object.values(flora||{}),grovePalm,cypresses,civic.greenery].filter(g=>g instanceof GroveBatch),
       props:()=>Object.entries(flora||{}).filter(([,I])=>I instanceof ChunkInst),plumes,vfx,ground:duneH,sky:()=>skyLight},next);
     finish();
@@ -1657,6 +1733,55 @@ export function createRenderer(canvas,forceWebGL=false) {
     post.setLook(null);ultra?.stop();ultra=null;
     adoptQuality(q);
   }
+  // Lends the picture to src/best-settings.js: any look at a fixed sharpness, nothing stored, and afterwards all as it was.
+  const trials={
+    async begin(){
+      await ultraWork.catch(()=>{});await gpuInit;await initialModels;
+      const was={ultra:tuned};
+      if(kept)leaveUltra();
+      trial={ratio:pixelRatio,was:Object.assign(was,{profile,quality,resMode,shadowMode,aoMode,gradeOn,detailMode,aa,lightPass})};
+    },
+    async set(look,ratio){
+      trial.ratio=ratio;trial.least=Infinity;
+      if(look.options){await enterUltra({...look.options,scale:'native'});return;}
+      if(kept){await drawCurtain();leaveUltra();}
+      const q=PROFILES[look.profile];
+      adoptQuality({profile:look.profile,quality:q,resMode:'native',shadowMode:q.shadows,aoMode:q.ao,gradeOn:q.grade,detailMode:'auto',aa:'Auto',lightPass:'Auto'});
+    },
+    draw(state){
+      renderer._nodes.nodeFrame.update();                                  // or the passes of a second frame between two refreshes are skipped
+      state.events.length=0;frame(state,1/60,1/60);
+    },
+    // When the graphics card is through with what it was given
+    done(){
+      const b=renderer.backend;
+      if(b.isWebGPUBackend)return b.device.queue.onSubmittedWorkDone();
+      const gl=b.gl,mark=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();
+      return new Promise(go=>{
+        const bell=new MessageChannel();
+        bell.port1.onmessage=()=>{
+          if(mark&&!gl.isContextLost()&&gl.clientWaitSync(mark,0,0)===gl.TIMEOUT_EXPIRED)return bell.port2.postMessage(0);
+          gl.deleteSync(mark);bell.port1.close();go();
+        };
+        bell.port2.postMessage(0);
+      });
+    },
+    get settled(){
+      if(curtain)return false;
+      for(const r of bRecs.values())if(!r.real&&!LINEAR[r.b.type])return false;
+      // Something may wait for ever, where a surface cannot be made on this card: enough that no more of them arrive.
+      const wait=pacer?.on?pacer.waiting:0,now=performance.now();
+      if(!(wait>=trial.least)){trial.least=wait;trial.since=now;}
+      return wait<=2||now-trial.since>2500;
+    },
+    async end(){
+      if(!trial)return;
+      const {was}=trial;
+      if(kept)leaveUltra();
+      trial=null;adoptQuality(was);
+      if(was.ultra)try{await enterUltra(was.ultra);}catch(e){console.warn('[Oasis Keep] Ultra Fidelity did not come back.',e);leaveUltra();}
+    },
+  };
   const _uBegin = (I) => I.begin(), _uEnd = (I) => { I.end(); I.mesh.visible = I.n > 0; };
   const poses = createPosePool(scene, Inst), key = {}, motion = {}, life1 = {}, workplace = {}, riderKey = {}, crewKey = {};
   const fallen = [], fall = {}, fallenKey = {}, knocked = new Map(); // knocked: whom a charge hit, how hard and from where
@@ -1670,6 +1795,15 @@ export function createRenderer(canvas,forceWebGL=false) {
     const b=goodsBatch(carryP,res,x,y,z);
     if(b)b.put(b.next(),x,y-(b.geom.boundingBox?.min.y||0)*size,z,yaw,size,size,size);
     else{const i=carry.next(),c=_rc[res]||_rc.wood;carry.put(i,x,y+.05,z,yaw,size,size,size);carry.color(i,c.r,c.g,c.b);}
+  },load(res,x,y,z,dir,size,pitch,ahead,up,aside,lean,turn,wide,high){ // in a pannier: goes with the camel's body, uphill and from side to side
+    const item=wantLoads()?.[res],b=item&&goodsBatch(carryP,res,x,y,z,false,item);
+    if(!b)return;
+    const i=b.next(),M=b.M,o=i*16;
+    b.put(i,x,y,z,-dir,size,size,size);incline(M,i,pitch);
+    for(let k=o;k<o+3;k++)M[k+12]+=M[k]*ahead+M[k+4]*up+M[k+8]*aside;
+    incline(M,i,0,lean);
+    const c=Math.cos(turn)*wide,s=Math.sin(turn)*wide;
+    for(let k=o;k<o+3;k++){const f=M[k],e=M[k+8];M[k]=f*c-e*s;M[k+4]*=high;M[k+8]=f*s+e*c;}
   }});
   const helmet=new THREE.Matrix4();
   function drawKey(um, k, own, x, h, z, dir, scale, twist = 0, knee = 0, lean = 0, roll = 0, level = 0, sway = 0, regiment = null, plant = 0, burden = null) {
@@ -1743,6 +1877,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     return _postOf;
   }
+  let unseen=0,cutterView=null; // the man the player looks out of is not drawn
   function syncUnits(state, dt, fraction, animationTime) {
     vegetation.begin(cam,animationTime,lowQ||profile==='Low');
     for (const k in uInst) { uInst[k][0].begin(); uInst[k][1].begin(); }
@@ -1756,6 +1891,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const u of state.units.values()) {
       let r = uRecs.get(u.id);
       if (!r) { r = { x: u.x, y: u.y, h: unitH(state, u), phase: (u.id * 0.618) % 1 * 6.283, stamp: 0 }; uRecs.set(u.id, r); if (UNITS[u.kind].siege) yards.launch(state, u, r); }
+      if (u.id === unseen) { r.x = u.x; r.y = u.y; r.h = unitH(state, u); r.stamp = frameNo; continue; }
       // at his bench he stands where the model has it, not only where the path ended; and he walks round the campfire
       const settled = u.kind === 'peasant' && u.anim === 'work' && u.job && stance(state.buildings.get(u.job), workplace, u);
       const round = !settled && u.kind === 'peasant' && state.campfire && skirt(u, state.campfire, workplace), def = UNITS[u.kind];
@@ -1897,7 +2033,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           drawKey(rd,riderKey,own,seat.x,seat.y,seat.z,r.dir,US,0,0,pitch*.45,roll*.45);
         }
         if (u.howdah && uModel.archer) { // archers in the war elephant's howdah: stand on its floor, turn and loose at their target
-          const am = lookOf(state, 'archer', u.owner) || uModel.archer, snap = (um.snap && um.snap[f]) || 0, k = US * 0.68; // a head under the dome
+          const am = lookOf(state, 'archer', u.owner) || uModel.archer, snap = (um.snap && um.snap[f]) || 0, k = US * 0.62; // a head under the dome
           const riders = state.mil.howdah?.[u.id]?.riders;
           // the seats of the two frames being blended, placed with the elephant's own heading, slope and lean (drawKey above)
           const deck = um.howdah, from = (deck?.[f] || deck?.idle)?.seats, to = deck?.[key.to]?.seats || from, mix = key.mix || 0;
@@ -2025,18 +2161,28 @@ export function createRenderer(canvas,forceWebGL=false) {
   const ghostMesh = new THREE.Mesh(buildingGeometry('hovel', 0), ghostMat); ghostMesh.visible = false; ghostMesh.renderOrder = 6; scene.add(ghostMesh);
   // g: null | {type, x, y, ok, drag, tiles:[{x,y,ok}]}
   const drape = (inst, i, x, y, k = 1) => { inst.M[i * 16 + 1] = k * (duneH(x + .5, y) - duneH(x - .5, y)); inst.M[i * 16 + 9] = k * (duneH(x, y + .5) - duneH(x, y - .5)); }; // tilt a flat tile onto the sand
+  const ghostAt = { x: 0, z: 0, dx: 0, dz: 0, box: false }; // the middle of its tiles, and how far from there it is drawn
+  function offsetGhost(dx, dz) {
+    if (dx === ghostAt.dx && dz === ghostAt.dz) return; ghostAt.dx = dx; ghostAt.dz = dz; placeGhost();
+  }
+  function placeGhost() {
+    const x = ghostAt.x + ghostAt.dx, z = ghostAt.z + ghostAt.dz;
+    ghostMesh.position.x = x; ghostMesh.position.z = z;
+    if (ghostAt.box) { ghostBoxes.M[12] = x; ghostBoxes.M[14] = z; ghostBoxes.end(); } // the first tile of a line, before it is drawn
+  }
   let ghostWaits = null; // a preview whose model is still loading
   function setGhost(g) {
-    ghostWaits = null; ghostTiles.begin(); ghostBoxes.begin(); ghostMesh.visible = false;
+    ghostWaits = null; ghostTiles.begin(); ghostBoxes.begin(); ghostMesh.visible = false; ghostAt.box = !!g?.drag && g.tiles.length === 1;
     if (g) {
+      const def = BUILDINGS[g.type]; ghostAt.x = g.x + def.w / 2; ghostAt.z = g.y + def.h / 2;
       for (const t of g.tiles) {
         const i = ghostTiles.next(); ghostTiles.put(i, t.x + 0.5, 0.05 + duneH(t.x + 0.5, t.y + 0.5), t.y + 0.5, 0, 1, 1, 1); drape(ghostTiles, i, t.x + 0.5, t.y + 0.5);
         if (t.ok) ghostTiles.color(i, 0.25, 1, 0.4); else ghostTiles.color(i, 1, 0.22, 0.16);
         if (g.drag) { const j = ghostBoxes.next(); ghostBoxes.put(j, t.x + 0.5, 0.6 + duneH(t.x + 0.5, t.y + 0.5), t.y + 0.5, 0, 1, 1, 1); if (t.ok) ghostBoxes.color(j, 0.4, 1, 0.5); else ghostBoxes.color(j, 1, 0.3, 0.2); }
       }
       if (!g.drag) {
-        const d = BUILDINGS[g.type], tp = d.needs === 'onTower' ? getProp('trebuchet') : d.needs === 'onCanal' ? getProp('bridge') : null;
-        const own = !tp && !hasShape(g.type), md = own && getModel(g.type);
+        const d = BUILDINGS[g.type], tp = d.needs === 'onTower' ? getProp('trebuchet') : d.needs === 'onCanal' ? stateSeen && getModel(bridgeName(1 + Math.min(2, rlvl(stateSeen, PLAYER, 'roads')), 1, 1)) || getProp('bridge') : null;
+        const own = !tp && !hasShape(g.type), md = own && ((WALLED.has(g.type) || GATED.has(g.type)) && getModel(wallModel(g.type, masonry(PLAYER))) || getModel(g.type));
         if (own && !md) { wantModel(g.type); ghostWaits = g; }
         ghostMesh.geometry = tp ? tp.geo : md ? md.lods?.[2] || md.geo : buildingGeometry(g.type, PLAYER);
         const cb = d.needs === 'onCanal' && stateSeen && stateSeen.buildings.get(stateSeen.map.occ[g.y * MAP_W + g.x]); // a bridge turns to cross the canal under it
@@ -2044,7 +2190,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         ghostMesh.rotation.y = cb && cb.type === 'canal' ? (bridgeAcrossX(stateSeen, cb) ? 0 : Math.PI / 2) : (g.rot || 0) * Math.PI / 2; ghostMat.color.set(g.ok ? 0x66ff88 : 0xff5544); ghostMesh.visible = true;
       }
     }
-    ghostTiles.end(); ghostBoxes.end();
+    ghostTiles.end(); ghostBoxes.end(); if (g) placeGhost();
   }
 
   // ---------- effects (sprite particles, see render-vfx.js) ----------
@@ -2062,7 +2208,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   }
   const TRADES = { quarry: 'stone', marblequarry: 'marble', ironmine: 'iron', mill: 'flour', woodcutter: 'wood' }; // the smith's sparks: life.smith
   const life = livingCity(scene,Inst,(s,x,z)=>standH(s,x,z)||duneH(x,z),FX,drawKey,uModel);
-  const siegeView = createSiegeView(scene, Inst, FX, duneH, wallShape);
+  const siegeView = createSiegeView(scene, Inst, FX, duneH, wallShape, b => (b.type === 'wall' || GATED.has(b.type)) && (wallsAt.get(b.owner)?.level || 1) > 1);
   // legacy helper: a small dust/colour burst (kept for any caller not yet on a named effect)
   function puff(x, y, z, n, hex, spread, up, life, size) { FX.dust(x, y, z, Math.max(1, Math.round(n / 3)), spread * 0.6, size * 3.5, [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]); }
   // arrows
@@ -2352,7 +2498,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     tracks.reset();
     vegetation.clear();
     for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
-    bRecs.clear(); uRecs.clear(); fallen.length = 0; knocked.clear(); siegeView.clear(); life.clear(); herds.clear(); holes.clear(); vfx.clear(); for (const a of stuck) a.at = -99; aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
+    bRecs.clear(); uRecs.clear(); bridges.clear(); settleWalls(); wallsAt = new Map(); fallen.length = 0; knocked.clear(); siegeView.clear(); life.clear(); herds.clear(); holes.clear(); vfx.clear(); for (const a of stuck) a.at = -99; aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
     canalSeen='';canalPaintT=0;
     selUnits = new Set(); selBuilding = 0; setGhost(null); shapeGround(state);
   }
@@ -2377,10 +2523,11 @@ export function createRenderer(canvas,forceWebGL=false) {
     for (const k in stored) stored[k].begin();
     for (const [b, rec, share, yard, plain] of all) {
       const bed = b.cells > 1 ? yardBeds(yardKey(b), YARDS[b.type]) : YARDS[b.type], { floor, pads } = bed, turn = (b.rot || 0) * Math.PI / 2, c = Math.cos(turn), s = Math.sin(turn), { x, y, z } = rec.mesh.position;
-      for (const [good, bay, layer] of layOut(b.type, share, bed)) {
+      const laid = layOut(b.type, share, bed);
+      for (const [n, [good, bay, layer]] of laid.entries()) {
         const own = getStored(good), item = own || getCarry(good); if (!item) continue;
         // under twenty pixels the last one does; the middle one of a tray of dates still has thousands of triangles (Ultra)
-        const level = plain && item.lo ? item.tiny ? 3 : 2 : yard;
+        const level = plain && item.lo ? item.tiny ? 3 : 2 : !yard && own?.mid && good === 'dates' && laid[n + 1]?.[1] === bay ? 1 : yard; // of a basket under another one hardly a date is seen
         const k = own ? 1 : 1.4, I = stored[good + level + (own ? '' : '~')] ||= new Inst(scene, [item.geo, item.mid, item.lo, item.tiny][level] || item.geo, item.mat, 32, { cast: true, receive: true });
         const [px, pz] = pads[bay], odd = Math.sin(bay * 7.3 + layer * 2.9 + b.id);
         I.put(I.next(), x + px * c + pz * s, y + floor + layer * RISE[good] * k, z - px * s + pz * c, turn + (layer % 2) * Math.PI / 2 + odd * .035, k, k, k);
@@ -2556,11 +2703,12 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (ghostWaits && getModel(ghostWaits.type)) setGhost(ghostWaits);
     for (const rec of bRecs.values()) assembly(rec,state.time);
     crowns.frame(state, eye || cam, detailMode === 'max');
+    bridges.frame(dt, detailMode === 'max'); raiseWalls(state, dt);
     const burning=plumes.frame(state,camera,clock,lowQ?'Low':profile,projectedHeight);
     siegeView.frame(state,dt,plumes.active,audio);
     atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ,profile,sun,burning);
     ultra?.light(sun,skyLight,atmosphere.globe,atmosphere.hour);
-    ultra?.frame(state,cam,camera,lodScale,{*values(){yield* bRecs.values();yield* crowns.records();}},mWalls,machines.batches);
+    ultra?.frame(state,cam,camera,lodScale,{*values(){yield* bRecs.values();yield* crowns.records();yield* bridges.records();}},wallGrowth?null:Object.assign({},...allWalls().map((kit,i)=>Object.fromEntries(Object.entries(kit).map(([k,v])=>[k+i,v])))),machines.batches);
     banners.frame(state,dt,cam,lowQ||profile==='Low',deckOf,k=>k.ark?arkFlag:raised(k)?.standard);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
     machines.begin(camera,detailMode==='max'?Infinity:projectedHeight*quality.lod,
@@ -2666,7 +2814,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     sun.shadow.needsUpdate = renderer.shadowMap.enabled && (takingPhoto || !!bench || (frameNo & 1) === 0);
     if(cascades && sun.castShadow)cascades.frame(cam.dist,sun.shadow.needsUpdate,ultra&&!takingPhoto&&!bench&&renderer.shadowMap.enabled?frameNo:-1,spare);
     stats.syncMs = performance.now() - t0;
-    const r0 = performance.now(); gpuBegin(!takingPhoto && (resMode === 'auto' || resMode === 'smooth') && (frameNo & 3) === 0);
+    const r0 = performance.now(); gpuBegin(!takingPhoto && !trial && (resMode === 'auto' || resMode === 'smooth') && (frameNo & 3) === 0);
     // Poses and LODs can change which meshes are live on every frame.
     // Hide them after synchronization, then restore exactly those meshes.
     const hide=bench && STEPS[bench.i].hide;
@@ -2693,6 +2841,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     stats.calls = renderer.info.render.drawCalls; stats.tris = renderer.info.render.triangles;
     if(takingPhoto)return;
     if (bench) benchFrame(perfDt);
+    if (trial) return;
     dynRes(perfDt);
     // last resort: shadows off if the game still crawls (under 25 fps for 4 s) with the resolution already at its floor.
     // Single hitches (loading a model, rebuilding the map) and the first seconds after start don't count.
@@ -2772,9 +2921,9 @@ export function createRenderer(canvas,forceWebGL=false) {
   function parts(group) {
     if(group==='terrain')return [...dunes.meshes,terrain.ground,terrain.skirt,terrain.dio,terrain.cliff,water];
     if(group==='nature')return instOf(palms,rocks,flora);
-    if(group==='buildings')return [...bRecs.values()].map(r=>r.mesh).concat(crowns.meshes,civic.meshes,banners.meshes,
+    if(group==='buildings')return [...bRecs.values()].map(r=>r.mesh).concat(crowns.meshes,bridges.meshes,civic.meshes,banners.meshes,
       instOf(atmosphere.lamp,atmosphere.glass,atmosphere.halo,walls,arms,palCore,palArm,wallFloor,
-        mWalls,storeInst,stored,canalI,bridgeI,fieldSoil,fieldYard,fieldBank,crops,grovePalm,groveDates,cypresses));
+        ...allWalls(),storeInst,stored,canalI,bridgeI,fieldSoil,fieldYard,fieldBank,crops,grovePalm,groveDates,cypresses));
     if(group==='people'){
       const units=instOf(uInst,discs,shadowBlobs,carry,carryP,bars,rings,wormRings,markers);
       eachUnitInst(I=>{if(I.n)units.push(I.mesh);});
@@ -2832,11 +2981,19 @@ export function createRenderer(canvas,forceWebGL=false) {
       resize();applyCamera();
     },
     capture:photo.capture,
-    cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, buildingsInRect, viewCorners, setGhost, marker,
+    /** Golden light around some men: they have learned something. */
+    praise(units){for(const u of units)FX.promoted(u.x,duneH(u.x,u.y),u.y);},
+    aimEye(){if(eye)applyCamera();}, // before the arms are laid to it
+    hideUnit(id){unseen=id||0;}, palmAt, footing:(state,x,y)=>standH(state,x,y)||duneH(x,y),
+    ownStump(i){if(i!=null)ownStumps.add(i);else if(ownStumps.size){ownStumps.clear();floraBuildings=-1;}},
+    keepPalm(state,i){if(i==null){if(wholePalms.size)floraBuildings=-1;wholePalms.clear();}else if(!wholePalms.has(i))wholePalms.set(i,state.map.trees[i]);},
+    /** The arms, the axe and the cut of the first-person woodcutter, fetched when somebody first steps into one. */
+    cutter(){return cutterView||=again(()=>import('./woodcutter-view.js')).then(m=>m.createCutterView({scene,camera,fx:FX,ground:duneH})).catch(e=>{cutterView=null;throw e;});},
+    cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, buildingsInRect, viewCorners, setGhost, offsetGhost, marker,
     wantModel, setSelection(units, buildingId, group = null) { selUnits = units; selBuilding = buildingId || 0; selGroup = group; },
     setHoverStore(id) { hoverStore = id || 0; },
     setPreview(slots, face) { preview = slots && slots.length ? slots : null; previewFace = face || 0; },
-    lightOverride: atmosphere.setOverride,
+    lightOverride: atmosphere.setOverride, trial: trials,
     get scenery() { const d=dunes.data;
       return { ruinSites, cliffSites, duneSites: d ? d.sites.map((q) => { let i = 0; q.h.forEach((h, k) => { if (h > q.h[i]) i = k; }); const [x, y] = world(d.wind, q.s[i] / 256, q.t0 + i * .5); return { x, y, w: q.h[i] / 256 * q.s.length / 14 }; }) : [] }; },
     pan(right, fwd) { cam.x += Math.cos(cam.yaw) * right - Math.sin(cam.yaw) * fwd; cam.y += -Math.sin(cam.yaw) * right - Math.cos(cam.yaw) * fwd; },
