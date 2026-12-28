@@ -19,6 +19,8 @@ buildings already have.
 - `hovel.py` dresses the two finer homes (`../civic/hovel2.py`, `hovel3.py`); `hovel_wash.py` weathers their stone like the rest, wood and cloth like the homes'.
 - `wall.py` and `stairs.py` are the town wall and the stairs onto it. Their measures are those of `../stone/build.py` and of `wallKit` in `src/render.js`.
   `node tools/shot-wall.mjs 1 2 3` photographs them, `tests/walls.test.mjs` checks them.
+- `gate.py` is both gates in it, the small and the great one, as whole models. Foot and belt lie at the heights of `wall.py`. `node tools/shot-gate.mjs 1 2 3`
+  photographs them, `tests/gates.test.mjs` checks them.
 - `wash.py` is the weather: dust at the foot and on the ledges, faint rain; half as much on the marble.
 - `build-game.sh [armoury2 ...]` runs the whole chain, some three minutes a building; `QUICK=1` bakes a smaller sheet. It needs the sheets of both
   stones in `../kurgan/textures` and `../ark/textures` (`gen_honey.py`, `gen_marble.py`).

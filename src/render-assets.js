@@ -25,7 +25,7 @@ import { bridgeKeys } from './inbetween.js';
 import { UNITS } from './defs.js';
 import { faced } from './crown-stone.js';
 import { SPANS, LANES, bridgeModel } from './crossing.js';
-import { WALLED, wallModel, splitSlots } from './wall-kit.js';
+import { WALLED, GATED, wallModel, splitSlots } from './wall-kit.js';
 import { STONEWORK, CROWNED, crownModel, crownNext, keepModel } from './dimensions.js';
 import { LANDMARKS } from './civilizations.js';
 import { stoneLayers } from './landmarks.js';
@@ -235,9 +235,9 @@ for (const type of [...CROWNED, 'yard']) [[2, 'honey'], [3, 'ark']].forEach(([st
 for (const [level, marble] of [[2, 'honey'], [3, 'ark']]) for (const long of SPANS) for (const wide of LANES) {
   const name = bridgeModel(level, long, wide); SPECS[name] = { file: name, unit: .1, marble, normals: true, origin: true, aloft: true };
 }
-// The town wall and its stairs of the same two levels (src/wall-kit.js).
-for (const [level, marble] of [[2, 'honey'], [3, 'ark']]) for (const type of WALLED) {
-  const name = wallModel(type, level); SPECS[name] = { file: name, unit: .1, marble, normals: true, origin: true, slots: type === 'wall' };
+// The town wall, its stairs and its gates of the same two levels (src/wall-kit.js).
+for (const [level, marble] of [[2, 'honey'], [3, 'ark']]) for (const type of [...WALLED, ...GATED]) {
+  const name = wallModel(type, level); SPECS[name] = { file: name, unit: .1, marble, normals: true, origin: true, slots: type === 'wall', aloft: GATED.has(type) };
 }
 SPECS.observatory2.instruments = SPECS.observatory3.instruments = 3.296; // how high those stand that src/observatory.js puts on its roof
 

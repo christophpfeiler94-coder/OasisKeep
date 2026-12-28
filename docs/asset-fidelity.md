@@ -867,6 +867,10 @@ wall model holds six pieces and their simpler twins for far off, side by side; `
 the pieces like those of the plain wall, with the same measures. A tile holds whole repeats of every band, so no joint shows. One's own walls rise in
 five seconds when the study is done, a rival's change at once.
 
+The gates go with them: `gatehouse2`, `gatehouse3`, `greatgate2`, `greatgate3` (`tools/stonemason/gate.py`). Each is a whole model which `src/crowns.js`
+puts in the place of the plain gate, by `gateLook` in `src/wall-kit.js`. A great gate that has been developed wears the crown of its own level instead.
+Its last half tile of wall on either side is laid by `src/render.js` from the kit of the walls beside it.
+
 ## The Stone Mason's buildings
 
 The homes of the second and third level (`hovel2`, `hovel3`) are his work too: `tools/stonemason/hovel.py`.

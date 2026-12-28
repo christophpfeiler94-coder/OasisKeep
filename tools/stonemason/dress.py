@@ -119,7 +119,7 @@ def rework(src, *pairs):
     """The script with places changed, each of which must be there."""
     for a, c in pairs: assert src.count(a) >= 1, a; src = src.replace(a, c)
     return src
-exec(compile(open(os.path.join(MASON, NAME + '.py')).read(), NAME + '.py', 'exec'), globals())        # before(src) -> src or build(), and after()
+SCRIPT = dict(gatehouse='gate', greatgate='gate').get(NAME, NAME) + '.py'; exec(compile(open(os.path.join(MASON, SCRIPT)).read(), SCRIPT, 'exec'), globals())        # before(src) -> src or build(), and after()
 if 'build' in globals(): build()
 else:
     path = os.path.join(CIVIC, NAME + (str(TIER) if NAME == 'hovel' else '') + '.py'); src = before(open(path).read()); tree_ = ast.parse(src)

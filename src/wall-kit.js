@@ -1,8 +1,18 @@
-// The town wall and its stairs in the stone of the keep, once a lord has studied RESEARCH.roads (Masonry): travertine at level I, marble at
-// level II (tools/stonemason/wall.py, stairs.py). render.js cuts and joins the pieces of a wall exactly as it does those of the plain one.
+// The town wall with its stairs and gates in the stone of the keep, once a lord has studied RESEARCH.roads (Masonry): travertine at level I, marble at
+// level II (tools/stonemason/wall.py, stairs.py, gate.py). render.js cuts and joins the pieces of a wall exactly as it does those of the plain one.
 import * as THREE from 'three';
 
 export const WALLED = new Set(['wall', 'stairs']);
+// A gate of the finer stone takes the place of the plain one whole (src/crowns.js); a great gate with a level of its own wears that one's crown.
+export const GATED = new Set(['gatehouse', 'greatgate']);
+export const isGateModel = name => /^(gatehouse|greatgate)[23]$/.test(name);
+// What a gate shows: { now, next, share }. walls: { level, from, share } its lord's walls are drawn at; from and share while they go up.
+export function gateLook(b, own, walls) {
+  if (own.now) return own;
+  const name = n => n > 1 ? wallModel(b.type, n) : null, now = name(walls.level);
+  if (own.next) return { ...own, now };
+  return walls.share < 1 ? { now: name(walls.from), next: now, share: walls.share } : { now, next: null, share: 1 };
+}
 export const wallModel = (type, level) => level > 1 ? type + Math.min(3, level) : type;
 const SLOT = 2, COLS = 4, NAMES = ['run', 'pier', 'side', 'post', 'step', 'floor'];      // as in wall.py, in tiles
 
