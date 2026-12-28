@@ -124,6 +124,8 @@ export function createUI(app) {
   let bannerUntil = 0;
   function banner(text) { $('banner').textContent = text; $('banner').classList.add('on'); bannerUntil = performance.now() + 4200; }
 
+  for (const node of document.querySelectorAll('[data-unit]')) if (declined('units', node.dataset.unit)) node.remove(); // help about what is switched off
+
   // ---------- top bar ----------
   const resEls = {}, cache = {};
   for (const r of RESOURCES) {
@@ -660,7 +662,7 @@ export function createUI(app) {
       if (own && b.type === 'watchtower') p.appendChild(el('p', '', 'Select archers and right-click this watchtower to post them on the balcony (+4 range).'));
       if (own && b.type === 'chaikhana') { const cs = el('p'); p.appendChild(cs); refreshers.push(() => { const s = S(), cur = s.buildings.get(b.id); if (!cur) return; const t = eco.teaInfo(s); cs.innerHTML = `Tea in the urns: <b class="num">${Math.floor(cur.tea || 0)}</b> / ${eco.ECO.chaikhana.cap}<br>Your chaikhanas serve <b class="num">${t.served}</b> of ${s.pop.total || 0} people (${Math.round(t.cover * 100)}%): <b class="num">+${t.value}</b> popularity a month.`; }); }
       if (own && b.type === 'camelyard') { const cs = el('p'); p.appendChild(cs); refreshers.push(() => { const s = S(), cur = s.buildings.get(b.id); if (!cur) return; const n = cur.camels?.length || 0, out = (cur.camels || []).filter((c) => !c.inside).length, most = eco.CAMELS.most; let wait = 0; for (const o of s.buildings.values()) if (o.owner === cur.owner && o.pile?.n > 0) wait++;
-        cs.innerHTML = `Pack camels: <b class="num">${n}</b> / ${most}` + (out ? `, <b class="num">${out}</b> on the way` : '') + (n < most ? `<br>In training: <b class="num">${Math.round(Math.min(1, (cur.train || 0) / eco.CAMELS.train) * 100)}%</b>` : '') + `<br>Workplaces with goods to fetch: <b class="num">${wait}</b>` + (trained(s) ? `<br>Ramlaks: <b class="num">${wormsOf(s, PLAYER)}</b> / ${SPICE.each * buildingsOf(s, PLAYER, 'camelyard').length}` : ''); }); }
+        cs.innerHTML = `Pack camels: <b class="num">${n}</b> / ${most}` + (out ? `, <b class="num">${out}</b> on the way` : '') + (n < most ? `<br>In training: <b class="num">${Math.round(Math.min(1, (cur.train || 0) / eco.CAMELS.train) * 100)}%</b>` : '') + `<br>Workplaces with goods to fetch: <b class="num">${wait}</b>` + (trained(s) && !declined('units', 'sandworm') ? `<br>Ramlaks: <b class="num">${wormsOf(s, PLAYER)}</b> / ${SPICE.each * buildingsOf(s, PLAYER, 'camelyard').length}` : ''); }); }
       if (own && BUILDINGS[b.type].fields) { const cs = el('p'); p.appendChild(cs); const what = { datefarm: 'palms heavy with ripe dates', wheatfarm: 'fields of ripe wheat', teafarm: 'tea rows ready to pluck' }[b.type] || 'fields ripe'; refreshers.push(() => { const cur = S().buildings.get(b.id); if (!cur || !cur.fields) return; const r = cur.fields.filter((f) => f.g >= 1).length; cs.innerHTML = `<b class="num">${r}</b> / ${cur.fields.length} ${what}`; }); }
       if (b.type === 'canal') { const cs = el('p'); p.appendChild(cs); refreshers.push(() => { const cur = S().buildings.get(b.id); if (cur) cs.innerHTML = '<b>' + canalStatus(cur) + '</b>'; }); }
       if (!own) p.appendChild(el('p', '', 'Select your soldiers and right-click this building to attack it.'));
@@ -903,7 +905,7 @@ export function createUI(app) {
     });
     const arm = el('div', 'arm'); wall.appendChild(arm);
     const slots = goods.map((r) => { const d = el('div', 'slot', `${ico(r, 28)}<b></b>`); d.title = r[0].toUpperCase() + r.slice(1) + ' in store'; arm.appendChild(d); return { r, d, n: d.querySelector('b') }; });
-    arm.appendChild(el('span', 'note', yard ? 'Pack camels are raised by the trainer himself, up to three. A Ramlak digs spice round its post, and tunnels where you send it.' : dig ? 'Prospectors survey the dunes round their post by themselves. Right-click the dunes with this house selected to plant a flag: new men start there.' : merc ? 'Mercenaries are paid in gold alone — no weapons needed.' : siege ? 'Train engineers first: every engine needs a crew of them, who ride with it.' : 'Weapons come from your armoury. Build a fletcher, spearmaker or blacksmith to make more. Crossbowmen need a crossbow (a fletcher set to crossbows) and leather armour (goat farm and tannery).'));
+    arm.appendChild(el('span', 'note', yard ? 'Pack camels are raised by the trainer himself, up to three.' + (declined('units', 'sandworm') ? '' : ' A Ramlak digs spice round its post, and tunnels where you send it.') : dig ? 'Prospectors survey the dunes round their post by themselves. Right-click the dunes with this house selected to plant a flag: new men start there.' : merc ? 'Mercenaries are paid in gold alone — no weapons needed.' : siege ? 'Train engineers first: every engine needs a crew of them, who ride with it.' : 'Weapons come from your armoury. Build a fletcher, spearmaker or blacksmith to make more. Crossbowmen need a crossbow (a fletcher set to crossbows) and leather armour (goat farm and tannery).'));
     let infoKey = '';
     function refresh() {
       const s = S(), cur = s.buildings.get(b.id); if (!cur) { app.select(null, 0); return; }
