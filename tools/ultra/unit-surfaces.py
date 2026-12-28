@@ -14,7 +14,12 @@ SKIN = dict(peasant=2048/2304)                           # from here down (HAND_
 # where a figure can wear steel at all (x ahead, y up, z right, in its own units), and how light it is: a dapple grey and an elephant's hide are grey too
 PLATES = dict(horsearcher=lambda x, y, z: ((x < .13) & (y > .62) & (x > -.16)) | ((x > .09) & (x < .33) & (y > .42) & (y < .635-.15*(x-.12))),
               camelknight=lambda x, y, z: (y > .66) & (x < .0) & (x > -.19),
+              archer=lambda x, y, z: y > .47, spearman=lambda x, y, z: y > .545,
               warelephant=lambda x, y, z: (x > .28) & (y > .2) & (y < .97) & (np.abs(z-.035) < np.where((y > .38) & (y < .60), .052, .13)))
+# where a figure is bare, though its paint lies in shade (hair and beards are too dark to count), and where brown is cloth and not leather
+BARE = dict(slave=lambda x, y, z: (y > .475) | ((np.abs(z) > .083) & (y > .2)), archer=lambda x, y, z: (y > .5) & (x > .02) | (np.abs(z) > .1) & (y < .335) & (y > .2),
+            spearman=lambda x, y, z: (y > .49) & (y < .575) & (x > -.03) | (np.abs(z) > .1) & (y < .335) & (y > .2))
+WOVEN = dict(slave=lambda x, y, z: (y > .05) & (y < .22) | (y > .53), spearman=lambda x, y, z: (y > .055) & (y < .2))
 LIGHT = dict(warelephant=(.34, .44), horsearcher=(.07, .15), camelknight=(.07, .15))
 sm = lambda a, b, x: (lambda t: t*t*(3-2*t))(np.clip((x-a)/(b-a), 0, 1))
 def blur(x, s, w):                                        # a blur that reads only from painted charts
@@ -42,18 +47,23 @@ for kind in kinds:
     cloth = sm(196, 208, hue)*sm(265, 250, hue)*sm(.1, .18, blur(sat, 2, w))   # the blue of the livery, however grey its light
     neutral = sm(.36, .16, blur(sat, 2, w))*sm(.1, .2, blur(lum, 4, w))*(1-blur(cloth.astype('f4'), 3, w))
     steel = neutral*sm(.004, .02, busy)*sm(.7, .56, blur(lum, 9, w))*sm(.8, .62, blur(lum, 1.6, w))*sm(.07, .15, blur(lum, 1.6, w))*STEEL.get(kind, 0)
-    if kind in PLATES:
+    def where(rule):                                     # the charts of the triangles a rule names
         p = np.fromfile(f'{d}/{kind}.pos', '<f4').reshape(-1, 3)[idx].mean(1); on = Image.new('L', (W, H)); do = ImageDraw.Draw(on)
-        for t in idx[PLATES[kind](*p.T)].tolist(): do.polygon([tuple(uv[i]) for i in t], fill=255)
+        for t in idx[rule(*p.T)].tolist(): do.polygon([tuple(uv[i]) for i in t], fill=255)
+        return np.asarray(on) > 0
+    if kind in PLATES:
+        on = where(PLATES[kind])
         if kind in LIGHT: steel = neutral*sm(*LIGHT[kind], blur(lum, 5, w))*STEEL[kind]
-        steel = steel*(np.asarray(on) > 0)
+        steel = steel*on
         steel = steel*sm(.15, .08, blur((r-b)/np.maximum(hi, .05), 2.5, w))    # undyed cloth is as light as steel, but warmer
     gold = sm(24, 31, hue)*sm(56, 47, hue)*sm(.48, .66, sat)*sm(.48, .68, hi)*GOLD.get(kind, 0)
     if kind == 'immortal': gold = sm(24, 30, hue)*sm(62, 52, hue)*sm(.3, .4, sat)*sm(.3, .42, hi)*sm(.12, .2, blur(lum, 5, w))
     gold = np.clip(blur(gold, 1.1, w)*1.15, 0, 1)
     skin = sm(6, 11, hue)*sm(27, 21, hue)*sm(.3, .4, sat)*sm(.7, .58, sat)*sm(.42, .6, hi)*sm(.03, .012, busy)*(1-gold)
+    if kind in BARE: skin = np.maximum(skin, where(BARE[kind])*sm(5, 10, hue)*sm(36, 29, hue)*sm(.2, .3, sat)*sm(.24, .36, blur(hi, 3, w))*(1-steel))
     if kind in SKIN: skin[int(H*SKIN[kind]):] = 1           # a strip of nothing but skin, also where it lies in shade
     leather = sm(44, 34, hue)*sm(.3, .46, sat)*sm(.6, .42, hi)*(1-gold)*(1-steel)*(1-skin)
+    if kind in WOVEN: leather = leather*~where(WOVEN[kind])
     metal = np.clip(steel+gold, 0, 1)
     # Dark paint is a hollow. Cloth and skin fold broadly, rings and scales are crisp, and printed colour is not relief.
     print_ = sm(.05, .16, np.abs(blur(sat, 1, w)-blur(sat, 6, w)))

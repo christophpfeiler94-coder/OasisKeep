@@ -400,6 +400,26 @@ takes only the relief from Tripo.
 
 `node tools/shot-units.mjs warelephant archer` with `VIEWS=howdah` photographs the archers in their seats.
 
+## Archer, spearman and slave
+
+The next weakest figures up close: the slave had colours by the corner and no artwork, the archer and the spearman mitten hands and washed-out
+paint. They were made anew from Nano Banana 3 pictures of four sides with Tripo Smart Mesh P2.0 and "extreme" 8K colour. Smart Mesh was the
+choice here because hands, elbows and knees have to bend: its even mesh has every finger apart. 2048 px of the 8K are used; at the closest zoom
+that is still more than one texel per pixel.
+
+| Figure | Triangles without weapons | Model file |
+| --- | ---: | ---: |
+| Archer | 13,655 | 2.48 MB (was 1.99) |
+| Spearman | 14,847 | 2.41 MB (was 1.78) |
+| Slave, with and without torch | 13,241 | 3.52 MB (was 1.51) |
+
+- `sh tools/foot/make.sh <originals>` rebuilds models, hands and Ultra maps. The movements are those of the former models (`tracks.json`);
+  the grips are posed anew in `poses.py`, and the fingers close round spear, bow, shovel and torch.
+- The slave is an ordinary unit now (`UNIT_SPECS`). His second set of frames, `torch_<frame>` in the same file, is the unit `slave@torch`.
+- Shovel, torch and the shield on the spearman's back are parts of their own (`src/unit-weapons.js`). `hands.js` says where they go:
+  `T` = grip, direction and side of what the slave holds, `B` = place, front and side of the shield.
+- `VIEWS=dig,torch node tools/shot-units.mjs slave` photographs him at work.
+
 ## Goats and children
 
 The five goats of the dairy and the children in the streets are photographs turned into bodies: one studio picture each
@@ -919,11 +939,6 @@ the picture come from those numbers. `tools/bake-insignia.mjs` presses two photo
 this game with ElevenLabs) into colour, normal, roughness and occlusion, in `assets/materials/insignia*.webp`. Dyes are set in
 `src/turban.js`; run the tool again after changing them. `VIEWS=ranks,houses,housesnear node tools/shot-units.mjs swordsman archer
 horsearcher` photographs the result.
-
-## The archer's back
-
-The archer's model carried a second bow welded to his back. `tools/archer-back.mjs` takes it out of every pose and closes the
-three holes with the cloth around them.
 
 ## Repairs to finished models
 

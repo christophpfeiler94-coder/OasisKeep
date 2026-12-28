@@ -11,6 +11,7 @@ try{
   page.on('console',e=>{if(e.type()==='warning')console.log('warn:',e.text().slice(0,200));});
   await page.evaluate(async()=>{window.assets=await import('./src/render-assets.js');});
   await page.waitForFunction(k=>assets.modelsReady()&&k.every(x=>{assets.wantUnit(x);return assets.getUnitModel(x);}),kinds);
+  await page.evaluate(()=>assets.finishBuildings(new Map(),false)); // the second wave is drawn once all of it is in
   await page.evaluate(async PACK=>{
     const {app}=window,s=app.state,R=app.R;const {TERRAIN}=await import('./src/defs.js');
     window.core=await import('./src/core.js');app.start();window.packed=PACK;
@@ -42,6 +43,7 @@ try{
       for(let i=0;i<6;i++)put(o[0]||'swordsman',0,57+i*1.15,62.4,1.5,{anim:'attack',cd:.2*i});for(let i=0;i<5;i++)put(o[1]||'spearman',0,55.4+i*1.6,57.6,1.4);app.R.setSelection(new Set([d.id]),0);},[60,60.4,13,.1,.75]],
     howdah:[k=>{const s=app.state;[1.35,-.5].forEach((d,i)=>{const u=put(k,i,59.2+i*1.7,60,d,{howdah:3});(s.mil.howdah||={})[u.id]={owner:i,x:u.x,y:u.y,riders:[{hp:9,cd:.5},{hp:9,cd:.9,shotAt:s.time,aim:d},{hp:9,cd:.7}]};});},[60,58.3,5.6,0,.45]],
     dig:[k=>{for(let i=0;i<8;i++){put(k,i>>2,57.9+(i%4)*1.35,59.3+(i>>2)*1.5,1.1,{anim:'work'});}},[60,60.1,7,0,.45]], // eight men, each at his own moment of the spadeful
+    torch:[k=>{for(let i=0;i<4;i++)put(k,i%2,58.4+i*1.05,60,[1.2,.4,1.9,-1.2][i],{anim:i?'walk':'attack',cd:.6,lt:1});},[60,59.9,4,0,.4]], // slaves sent to burn a house
     beat:[(k,o)=>{for(let i=0;i<5;i++)put(k,i%2,57.8+i*1.1,60,[1.5,1.2,1.9,-1.2,.6][i],{anim:'work',drumming:true});},[60,59.7,5.4,0,.42]],
   };
   for(const v of views){

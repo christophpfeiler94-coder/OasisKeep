@@ -51,13 +51,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { addWeapons, weaponMesh, place } from './unit-weapons.js';
+import { addWeapons, weaponMesh, place, TORCH } from './unit-weapons.js';
 import { HANDS } from '../assets/models/hands.js';
 import { armBender, pushPoses, labourPoses } from './porter.js';
 import { LABOUR } from './workmates.js';
 import { GOODS_MESHES } from '../assets/models/goods.js';
 import { NATURE_MESHES } from '../assets/models/nature.js';
-import { SLAVE, TORCH_SLAVE } from '../assets/models/slave.js';
 import { fetchAgain, again, loadAgain } from './fetch-again.js';
 import { AFAR } from './render-quality.js';
 
@@ -73,24 +72,6 @@ function goodsGeo(name, table = GOODS_MESHES) {
   if (w.n) { const q = dec(w.n, Int8Array), nn = new Float32Array(q.length); for (let i = 0; i < q.length; i++) nn[i] = q[i] / 127; g.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); } // smooth normals over per-face colours
   else g.computeVertexNormals();
   return g;
-}
-export function slaveModel(height = 0.6, SRC = SLAVE) {
-  if (!SRC) return null;
-  const dec = (s, T) => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new T(u.buffer); };
-  const pos = (b) => Float32Array.from(dec(b, Int16Array), (x) => x / SRC.q);
-  const c = dec(SRC.c, Uint8Array), n = c.length / 3, col = new Float32Array(n * 3), t = new THREE.Color();
-  for (let i = 0; i < n; i++) { t.setRGB(c[i * 3] / 255, c[i * 3 + 1] / 255, c[i * 3 + 2] / 255, THREE.SRGBColorSpace); col[i * 3] = t.r; col[i * 3 + 1] = t.g; col[i * 3 + 2] = t.b; }
-  const colA = new THREE.BufferAttribute(col, 3), idx = new THREE.BufferAttribute(new Uint32Array(dec(SRC.i, Uint16Array)), 1);
-  const idle = pos(SRC.frames.idle); let ymax = 0; for (let i = 1; i < idle.length; i += 3) ymax = Math.max(ymax, idle[i]);
-  const k = height / ymax, frames = {}; 
-  for (const [name, b64] of Object.entries(SRC.frames)) {
-    const p = pos(b64); for (let i = 0; i < p.length; i++) p[i] *= k;
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', colA); g.setIndex(idx);
-    g.rotateY(Math.PI / 2); g.computeVertexNormals(); g.computeBoundingSphere(); frames[name] = g; // model faces +Z, sim units face +X
-  }
-  const group = (p) => Object.keys(frames).filter((nm) => new RegExp('^' + p + '\\d+$').test(nm)).sort();
-  const m0 = new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(1.3, 1.26, 1.2) }), m1 = new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(1.35, 1.1, 1.05) });
-  return { sync: null, nv: 1, frames, mat: [m0, m1], height, walk: group('walk'), attack: SRC.frames.attack0 ? group('attack') : group('work'), work: SRC.frames.work0 ? group('work') : group('attack'), sets: {} };
 }
 function goodsSized(name, size, table) { // like sizeProp, but keeps the shipped normals (uniform scale leaves them valid)
   const g = goodsGeo(name, table); if (!g) return null;
@@ -234,8 +215,10 @@ SPECS.observatory2.instruments = SPECS.observatory3.instruments = 3.296; // how 
 // Units: Tripo characters baked into pose frames (tools/pose-units.mjs). Height in tiles before the renderer's unit scale.
 const UNIT_SPECS = {
   peasant:   { file: 'peasant',   height: 0.6 },
-  archer:    { file: 'archer',    height: 0.62 },
-  spearman:  { file: 'spearman',  height: 0.62, crownWidth: .05 },
+  archer:    { file: 'archer',    height: 0.62, thin: true }, // thin = cloth of one layer, seen from both sides (tools/foot/)
+  spearman:  { file: 'spearman',  height: 0.62, crownWidth: .05, thin: true },
+  // also = the same man in a second set of frames, named torch_<frame> in his file: he runs with a torch as 'slave@torch'
+  slave:     { file: 'slave',     height: 0.6, thin: true, also: 'torch', coat: [1.04, .87, .875] },
   swordsman: { file: 'swordsman', height: 0.64 },
   // siege engines: one static Tripo mesh each, sized by length along their facing (+X after yaw)
   ram:       { file: 'ram',       length: 1.25, yaw: Math.PI / 2, static: true, // Tripo mesh points its ram along +Z
@@ -1258,8 +1241,19 @@ function palmsOf(raw, hands, ctr, floor, k) {
   return out;
 }
 
-function prepareUnit(kind, gltf) {
-  const spec = UNIT_SPECS[kind], raw = {}, rigParts = {}; let mat = null, nv = 1;
+// Where the flame of his torch sits in a frame: on the corners round the tip, which go along when the walk is re-timed.
+function flameOf(frames, hand, ctr, floor, k) {
+  const [x, y, z] = [0, 1, 2].map((i) => hand.T[i] + hand.T[i + 3] * TORCH), tip = [(z - ctr.x) * k, (y - floor) * k, (-x - ctr.z) * k];
+  const near = [], p = frames.idle.attributes.position, w = frames.idle.attributes._wcol;
+  for (let i = 0; i < p.count; i++) if (w.getW(i) > .5 && Math.hypot(p.getX(i) - tip[0], p.getY(i) - tip[1], p.getZ(i) - tip[2]) < .02 * k) near.push(i);
+  return (f) => {
+    const q = (frames[f] || frames.idle).attributes.position, at = [0, 0, 0];
+    for (const i of near) { at[0] += q.getX(i) / near.length; at[1] += q.getY(i) / near.length; at[2] += q.getZ(i) / near.length; }
+    return at;
+  };
+}
+function prepareUnit(kind, gltf, like = null) { // like = the measure of the same man's first set of frames
+  const spec = UNIT_SPECS[like ? like.kind : kind], raw = {}, rigParts = {}; let mat = null, nv = 1;
   if (spec.mount) return prepareMount(kind, gltf);
   if (spec.human) return prepareHuman(kind, gltf);
   gltf.scene.updateMatrixWorld(true);
@@ -1272,6 +1266,10 @@ function prepareUnit(kind, gltf) {
     const g = toFloat(o.geometry); g.applyMatrix4(o.matrixWorld);
     raw[name] = g; mat = mat || o.material;
   });
+  if (spec.also) for (const n of Object.keys(raw)) {
+    const second = n.startsWith(spec.also + '_'), g = raw[n]; if (second || like) delete raw[n];
+    if (second && like) raw[n.slice(spec.also.length + 1)] = g;
+  }
   // Scale by the body before attaching weapons. A long spear rising
   // above the helmet must not shrink or re-centre the soldier.
   const bodyBox=!spec.static&&raw.idle?new THREE.Box3().setFromBufferAttribute(raw.idle.attributes.position):null;
@@ -1284,8 +1282,9 @@ function prepareUnit(kind, gltf) {
   const idle = raw.idle; if (!idle) throw new Error('no idle frame');
   idle.computeBoundingBox();
   const bb=bodyBox?bodyBox.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI/2)):idle.boundingBox.clone();
-  const ctr = bb.getCenter(new THREE.Vector3()), k = spec.authored ? spec.height : spec.length ? spec.length / (bb.max.x - bb.min.x) : spec.height / (bb.max.y - bb.min.y);
+  const ctr = bb.getCenter(new THREE.Vector3()), k = like ? like.k : spec.authored ? spec.height : spec.length ? spec.length / (bb.max.x - bb.min.x) : spec.height / (bb.max.y - bb.min.y);
   if (spec.authored) { ctr.set(0, 0, 0); bb.min.y = 0; }
+  if (like) { ctr.copy(like.ctr); bb.min.y = like.floor; }
   idle.userData.crownWidth = spec.crownWidth || (spec.authored ? .1 : 0); // sockets.js: the spear tip beside him, or on his back, is not his helmet
   const palms = kind === 'peasant' && bodyBox ? palmsOf(raw, HANDS.peasant, ctr, bb.min.y, k) : null;
   const frames = {}, done = new Set();
@@ -1299,6 +1298,7 @@ function prepareUnit(kind, gltf) {
   const walk = group('walk'), attack = group('attack'), work = group('work');
   // brighter than the buildings: small figures need contrast against the sand
   const base = new THREE.MeshLambertNodeMaterial({ map: mat.map || null, color: spec.static ? new THREE.Color(1.1, 1.08, 1.05) : new THREE.Color(1.35, 1.3, 1.25) });
+  if (spec.thin) base.side = THREE.DoubleSide;
   if (spec.tone) base.color.multiply(new THREE.Color(...spec.tone));
   if (base.map) { base.map.colorSpace = THREE.SRGBColorSpace; base.map.anisotropy = ANISO; }
   // units stay without normal maps: on the small, decimated bodies they read as faceting, not detail
@@ -1308,7 +1308,9 @@ function prepareUnit(kind, gltf) {
   const sets = {};
   for (const n of Object.keys(frames)) { const m = /^([a-z@]+)\d+$/.exec(n); if (m && !sets[m[1]]) sets[m[1]] = group(m[1]); } // job sets, and job@tool sets with the tool in hand
   const fallbackWork = work.length ? work : sets.craft || (attack.length ? attack : ['idle']);
-  units[kind] = { palms, sync: spec.rig ? spec.rig.sync : null, nv, frames, mat: [base, enemy], height: spec.height, walk: walk.length ? walk : ['idle'], attack: attack.length ? attack : ['idle'], work: fallbackWork, sets };
+  units[kind] = { palms, sync: spec.rig ? spec.rig.sync : null, nv, frames, mat: [base, enemy], height: spec.height, walk: walk.length ? walk : ['idle'], attack: attack.length ? attack : spec.also ? work : ['idle'], work: fallbackWork, sets };
+  if (like) units[kind].flame = flameOf(frames, HANDS[kind].idle, ctr, like.floor, k);
+  else if (spec.also) prepareUnit(kind + '@' + spec.also, gltf, { kind, ctr, floor: bb.min.y, k });
 }
 
 // base64 -> bytes: the browser's own decoder (Uint8Array.fromBase64: Chrome 140+, Firefox 133+, Safari 18.2+) is ~6x faster
@@ -1468,9 +1470,6 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
       st.computeBoundingBox();
       units.siegetower = { sync: null, nv: 1, frames: { idle: st }, mat: [m0, m1], height: st.boundingBox.max.y, walk: ['idle'], attack: ['idle'], work: ['idle'], sets: {} };
     }
-    // slaves: Chris's Meshy "Desert Wanderer", auto-rigged and posed offline (assets/models/slave.js): idle, walk0-3,
-    // work0-3 (pick-axe swing), attack0-1 — one vertex-coloured mesh per frame, sharing colours and triangles
-    if (!units.slave) { try { units.slave = slaveModel(); units['slave@torch'] = slaveModel(0.6, TORCH_SLAVE); } catch (e) { console.warn('slave model', e); } }
     try { snapToGround(); } catch (e) { console.warn('ground snap', e); }
     if (onUnits) { try { onUnits(); } catch (e) { console.warn('onUnits', e); } }
   };

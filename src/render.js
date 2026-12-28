@@ -59,7 +59,6 @@ import { declined } from './config.js';
 import * as THREE from 'three';
 import { Fn, Loop, uniform, texture, positionWorld, materialColor, materialOpacity, vec2, vec3, vec4, float, sin, cos, abs, pow, clamp, smoothstep, dot, normalize, floor, mod, select, mix, max } from 'three/tsl';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TORCH_TIP } from '../assets/models/slave.js';
 import { cropMaterials, cropShapes, soilTile, bankRing } from './crops.js';
 import { tileHash, rlvl, trunkAt } from './core.js';
 import { MAP_W, MAP_H, TERRAIN, PLAYER, BUILDINGS, UNITS, DRUM, SIEGE_SHOT, STORES, TREBUCHET, TOWERS, TREB_MOUNTS, GATES, SIEGE_CREW } from './defs.js';
@@ -1273,9 +1272,9 @@ export function createRenderer(canvas,forceWebGL=false) {
       level===2&&item.distant?item.distant:item.mat,stock?48:32,{cast:!stock,receive:level===0});
   }
   const _rc = {}; for (const k in RES_COLOR) _rc[k] = new THREE.Color(RES_COLOR[k]);
-  // the flame of a slave sent to burn a building (u.lt, drawn with the torch runner's body 'slave@torch'): TORCH_TIP is the
-  // torch head in each pose frame (forward = z, his right = -x, one unit = his height)
-  const torchPos = (u, f, x, y, z) => { const t = TORCH_TIP[f] || TORCH_TIP.idle, k = 0.6 * US, c = Math.cos(u.dir), s = Math.sin(u.dir); return [x + (c * t[2] + s * t[0]) * k, y + t[1] * k, z + (s * t[2] - c * t[0]) * k]; };
+  // the flame of a slave sent to burn a building (u.lt, drawn with the torch runner's body 'slave@torch'): the head of his
+  // torch in each pose frame (ahead, up, to his right)
+  const torchPos = (u, f, x, y, z) => { const t = getUnitModel('slave@torch')?.flame(f) || [.08, .5, .15], c = Math.cos(u.dir), s = Math.sin(u.dir); return [x + (c * t[0] - s * t[2]) * US, y + t[1] * US, z + (s * t[0] + c * t[2]) * US]; };
   const rings = new Inst(scene, (() => { const g = new THREE.RingGeometry(0.26, 0.34, 18); g.rotateX(-Math.PI / 2); return g; })(),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false, fog: false }), 128, { color: true });
   // how far a selected drummer is heard: a circle of small gold marks that lie on the ground, the soldiers he heartens ringed in gold
