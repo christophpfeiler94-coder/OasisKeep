@@ -79,6 +79,7 @@ export function fingerprint(state) {
   for (const o of humansOf(state)) { const p = o === PLAYER ? state : state.purse[o]; for (const r in p.res) add(p.res[r]); add(p.pop.idle); add(p.pop.popularity); }
   for (const ai of state.ais || []) if (ai) for (const r in ai.res) add(ai.res[r]);
   for (const t of state.tunnels || []) { add(t.id); add(t.dug); add(t.until); add(t.worm ? t.worm.hp : 0); for (const m of t.men) { add(m.u.id); add(m.u.hp); add(m.at); } }
-  if (state.relics) { for (const s of state.relics.sites) { add(s.dug); add(s.seen); add(s.gone ? 1 : 0); } for (const l of state.lords) add(Object.keys(RELICS).indexOf(state.relics.held[l.owner])); }
+  if (state.relics) state.relics.sites.forEach((s, i) => { if (s.seen || s.gone) { add(i + 1); add(s.dug); add(s.seen); add(s.gone ? 1 : 0); add(Object.keys(RELICS).indexOf(s.kind)); } }); // nobody knows of the others yet
+  for (const o in state.relics?.held) { add(+o); add(Object.keys(RELICS).indexOf(state.relics.held[o])); }
   return h >>> 0;
 }

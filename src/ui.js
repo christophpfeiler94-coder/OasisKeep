@@ -648,6 +648,7 @@ export function createUI(app) {
         const cur = S().buildings.get(b.id); if (!cur) return; setHp(hp, cur.hp, cur.maxHp);
         if (wl) wl.textContent = cur.worker && S().units.has(cur.worker) ? 'A worker is on the job.' : S().pop.idle > 0 ? 'A peasant is on the way…' : 'Waiting for a worker — no idle peasants.';
       });
+      if (own && b.type === 'excavator' && S().relics) refreshers.push(relics.section(p));
       if (RAMPART(b) || b.type === 'keep') refreshers.push(fortSection(p, b, own));
       if (own && b.type === 'stockpile') refreshers.push(yards.single(p, b));
       if (own) refreshers.push(repairSection(p, b), towns.site(p, b));
@@ -657,7 +658,6 @@ export function createUI(app) {
       if (own && b.type === 'keep' && !declined('buildings', 'ark')) refreshers.push(arkSection(p));
       if (own && eco.PRODUCTS[b.type]) refreshers.push(productSection(p, b));
       if (own && studiesAt(S(), b).length) refreshers.push(researchSection(p, b));
-      if (own && b.type === 'excavator' && S().relics) refreshers.push(relics.section(p));
       if (own && (b.type === 'market' || b.type === 'bazaar')) { refreshers.push(marketSection(p)); refreshers.push(caravanSection(p)); }
       if (own && (b.type === 'barracks' || b.type === 'mercpost' || b.type === 'siegeworks' || b.type === 'stables' || b.type === 'cathedral' || b.type === 'excavator' || b.type === 'camelyard')) refreshers.push(rallyNote(p)); // recruiting itself happens in the bar at the bottom
       if (own && b.type === 'tower') p.appendChild(el('p', '', 'Select archers and right-click this tower to garrison it.'));

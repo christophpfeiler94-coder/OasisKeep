@@ -81,6 +81,7 @@ export const EFFECTS={
   rumble(c,e){c.fx.dust(e.x,c.ground(e.x,e.y)+.1,e.y,12,1.4,.8);},
   crawl(c,e){c.fx.dust(e.x,c.ground(e.x,e.y)+.45,e.y,3,.6,.4);},
   spice(c,e){const h=c.ground(e.x,e.y);c.fx.dust(e.x,h+.2,e.y,9,.9,.7,[.79,.44,.11]);c.fx.dust(e.x,h+.1,e.y,5,.9,.5);},
+  relic(c,e){c.fx.dust(e.x,.1,e.y,e.open?10:5,e.open?1.2:.6,.6);if(e.open||e.taken)c.fx.dust(e.x,.5,e.y,8,.8,.5,[1,.84,.45]);},
   marble(c,e){c.fx.dust(e.x,.1,e.y,e.open?12:5,e.open?1.5:.7,e.open?.8:.5);if(e.open)c.fx.dust(e.x,.4,e.y,5,.9,.6,[.92,.89,.83]);},
   dug(c,e){c.fx.dust(e.x+.5,.1,e.y+.5,4,.7,.5);},
   dock(c,e){c.fx.dust(e.x,1.1,e.y,7,.9,.6,MORTAR);},
