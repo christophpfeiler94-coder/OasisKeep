@@ -35,6 +35,10 @@ Select soldiers to see their route on the ground and tactical map. A small dot m
 
 Groups regroup at each stop and give stragglers a moment to catch up. They skip defeated targets and honour truces. A new direct order replaces the selected soldiers' route. Other soldiers keep theirs. On touch, turn **Queue** off to resume direct orders.
 
+## The building menu
+
+Seven named tabs hold every building: Castle, Industry, Food, Town, Army, Culture and Monuments. Click a tab, then a building, then the map. On the keyboard, **Shift + 1** to **7** opens a tab and **1** to **9** picks a building in it. Point at a building to read where it can stand. A greyed building says what it is waiting for. Campaign battles show only the buildings you can use in them.
+
 ## Building by touch
 
 Choose a building and tap or slide to preview it. Use **Rotate** to turn it a quarter turn. Some structures align automatically. Drag a route to preview walls, roads and canals. **Place** builds the highlighted pieces. Pinch or slide two fingers to cancel the preview and move the camera. **Done** leaves construction mode.

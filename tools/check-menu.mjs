@@ -25,7 +25,7 @@ async function measure(){
   document.body.className='';
   for(let e=$('build');e&&e!==document.body;e=e.parentElement){e.classList.remove('hidden');e.hidden=false;if(getComputedStyle(e).display==='none')e.style.display='flex';}
   const {interfaceScale}=await import('./src/ui-scale.js');interfaceScale();
-  $('tabs').innerHTML='<button class="shield"></button>'.repeat(6)+'<span class="g"></span><button class="shield demo"></button>';
+  $('tabs').innerHTML='<button class="shield"><span>Monuments</span></button>'.repeat(7)+'<span class="g"></span><button class="shield demo"><span>Demolish</span></button>';
   const out=[];
   for(let n=1;n<=14;n++){
     $('items').innerHTML='<button class="item"><img alt=""><span>Spearmaker</span><span class="cs"><span class="cost">20</span><span class="cost">30</span></span></button>'.repeat(n);

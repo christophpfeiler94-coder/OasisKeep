@@ -89,7 +89,7 @@ body.photoWide #photoGuides{width:min(100vw,177.7777778vh);height:min(56.25vw,10
 
 /* Dark enamel, engraved edges and a light parchment for the miniatures.
    Scale the HUD independently of the 3D drawing buffer and the cursor. */
-:root{--ink:#f6ead1;--dim:#d2c19f;--gold:#dcac5c;--gold2:#ffda8b;--panel:#102121f2;--panel2:#203332f2;--line:#cfa55f7a;--dock:192px;--gutter:10px;--start:calc(var(--atlas) + var(--gutter)*2 + 12px);--pattern:url('assets/icons/inlay.svg')}
+:root{--ink:#f6ead1;--dim:#d2c19f;--gold:#dcac5c;--gold2:#ffda8b;--panel:#102121f2;--panel2:#203332f2;--line:#cfa55f7a;--dock:216px;--gutter:10px;--start:calc(var(--atlas) + var(--gutter)*2 + 12px);--pattern:url('assets/icons/inlay.svg')}
 #hud{zoom:var(--hud-scale)}
 #hud *,#start *,#opts *{scrollbar-color:#b99450 #242b26;scrollbar-width:thin}
 #scaleRow{display:flex;align-items:center;gap:12px;padding:3px 1px;color:var(--gold2);font:600 16px var(--serif)}
@@ -207,7 +207,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #combat .ob.on{background:linear-gradient(#316c62,#153d36);box-shadow:inset 0 0 0 1px #86d6bc;border-color:#e4c380}
 #combat .ob.on svg{color:#a9f6e2}
 #build,#recruit,#combat{left:var(--start);max-width:calc(100% - var(--start) - var(--gutter))}
-#build{height:204px;border:1px solid #d1af70;border-radius:8px;background:linear-gradient(0deg,#11211ee0,#162724b0),var(--pattern),#183531;box-shadow:0 5px 18px #24180659,inset 0 0 0 2px #14211e,inset 0 0 0 3px #bd92546b;padding:6px 7px}
+#build{height:216px;border:1px solid #d1af70;border-radius:8px;background:linear-gradient(0deg,#11211ee0,#162724b0),var(--pattern),#183531;box-shadow:0 5px 18px #24180659,inset 0 0 0 2px #14211e,inset 0 0 0 3px #bd92546b;padding:6px 7px}
 #parch{background:radial-gradient(ellipse at 50% 35%,#fff0c8 2%,#f0d7a3 56%,#d1ac6d 105%);border:1px solid #e8c67f;box-shadow:inset 0 1px 4px #57341670,inset 0 0 17px #9f602e73,0 2px 3px #0e161c;border-radius:4px}
 /* Width and basis must agree: Safari sizes the strip by width, then lays it out by basis. */
 #parch .item{flex:0 0 89px;width:89px;gap:2px}
@@ -225,11 +225,10 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #items{min-width:0;align-items:center}
 #parch .turn{flex:0 0 22px;align-self:center;font:700 26px var(--serif);height:54%;padding:0;border:1px solid #845f30;color:#ffe4ae;background:linear-gradient(#3a635a,#17372f);border-radius:8px;cursor:pointer}
 #parch .turn:disabled{opacity:.42;cursor:default}
-#tabs{padding:7px 5px 3px;gap:8px}
+#tabs{padding:7px 14px 19px;gap:27px}
 #tabs .shield{flex:0 0 39px;width:39px;height:39px;background:radial-gradient(circle at 45% 28%,#345752,#102623 84%);border-width:2px;border-color:#ab8349}
 #tabs .shield.on:not(.demo){background:radial-gradient(circle at 45% 28%,#318b83,#1b5853 75%);box-shadow:0 0 0 2px #71dbc342,0 1px 8px #2edfcd66,inset 0 1px 2px #ffffff42}
 #tabs .shield.demo{border-color:#c47555;background-color:#63281f}
-#tabs .shield .tk{opacity:.9;border:1px solid #bca56838;color:var(--gold2);font-weight:500;right:-5px}
 #minimapWrap,#build,#combat{bottom:var(--gutter)}
 #minimapWrap{left:var(--gutter);box-shadow:0 4px 19px #25180752,inset 0 0 0 2px #0a1416,inset 0 0 0 3px #c1965029}
 #recruit{max-height:min(350px,49%);overflow:auto;padding-top:14px;overscroll-behavior:contain}
@@ -254,10 +253,11 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 [data-hud=small] #parch{padding:1px 3px 16px;gap:2px}
 [data-hud=small] #parch .item{flex-basis:78px;width:78px}
 [data-hud=small] #parch .item img{width:56px;height:56px}
-[data-hud=small] #tabs{gap:6px}
+[data-hud=small] #tabs{gap:24px;padding:5px 12px 17px}
+[data-hud=small] #tabs .shield>span{font-size:10.5px}
 [data-hud=small] #tabs .shield{flex-basis:33px;width:33px;height:33px}
 [data-hud=small] #tabs .shield .sym{width:20px;height:20px}
-[data-hud=small] #build{height:176px;padding:5px}
+[data-hud=small] #build{height:188px;padding:5px}
 [data-hud=small] #mapBar button{gap:3px;font-size:11px;padding-inline:3px}
 [data-hud=small] #mapLegend{font-size:10px}
 [data-hud=small] #recruit .niche{width:76px}
@@ -625,7 +625,6 @@ canvas#view{touch-action:none;-webkit-touch-callout:none;user-select:none}
 [data-ui~=tilework] #tabs .shield.on:not(.demo){background:radial-gradient(circle at 45% 28%,#3fb3c2,#1b5f78 75%);border-color:#f6dc95;
   box-shadow:0 0 0 2px #7fd8e247,0 1px 8px #2f8fa3aa,inset 0 1px 2px #ffffff42}
 [data-ui~=tilework] #tabs .shield.demo{border-color:#c47555;background:radial-gradient(circle at 45% 28%,#8c3a2c,#4a1a12 84%)}
-[data-ui~=tilework] #tabs .shield .tk{background:#0d1530e6;border-color:#e2b85a52}
 [data-ui~=tilework] #minimapWrap{background:linear-gradient(#0c163066,#0c163040),var(--tile) 0 0/14px 14px,#173a6e;border-color:#e2b85a;
   box-shadow:0 0 0 2px #0a101e,0 0 0 3px #e2b85a59,0 4px 19px #0a102452}
 [data-ui~=tilework] #minimap{outline-color:#f6dc95;box-shadow:0 0 0 2px #0d1324}
