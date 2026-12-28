@@ -241,6 +241,14 @@ made from a Nano Banana 3 picture and textured at 4K; the game holds his
 picture at 2K. His arms are longer than the skeleton's, so `build.py` first
 draws them onto it joint by joint. His fists are code. `source/`
 holds him reduced to 14,000 triangles.
+His spadeful (`work0-7`) has a pace of its own, `src/spadework.js`: the blade
+goes in under his foot, the shaft is levered down, the load is lifted and
+thrown aside. The same file says where the blade is in each frame, for the
+prospector and for the slave in a canal. After a change of the poses copy the
+numbers `build.py` prints; `tests/spadework.test.mjs` compares them with the
+shovel's rows in `assets/models/hands.js`. `src/render-spadework.js` draws the sand on the blade, the hole, the
+heap that grows and is blown away, and the sign over a selected digger. All of
+it is display only.
 `node tools/render-portrait.mjs immortal` redraws his portrait alone and
 `tools/shot-units.mjs` photographs units in the real renderer.
 
