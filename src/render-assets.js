@@ -144,8 +144,8 @@ const SPECS = {
   // economy (Anno-style concepts, 2x2 footprints; the model's own ground base fills the plot)
   // tools/civic/hovel.py, hovel2.py, hovel3.py: the same family's home on its three levels (src/homes.js)
   hovel:      { file: 'hovel', unit: .1, origin: true, normals: true, cloth: CLOTH.hovel, smoke: [[5.9, 2.6, 4.9, 'smoke']] },
-  hovel2:     { file: 'hovel2', unit: .1, origin: true, normals: true, cloth: CLOTH.hovel2 },
-  hovel3:     { file: 'hovel3', unit: .1, origin: true, normals: true, cloth: CLOTH.hovel3 },
+  hovel2:     { file: 'hovel2', unit: .1, origin: true, normals: true, marble: 'honey', cloth: CLOTH.hovel2 },
+  hovel3:     { file: 'hovel3', unit: .1, origin: true, normals: true, marble: 'ark', cloth: CLOTH.hovel3 },
   woodcutter: { file: 'woodcutter', unit: .1, origin: true, normals: true, cloth: CLOTH.woodcutter, parts: [ // tools/civic/woodcutter.py; its two sawyers: workmates.js
     { node: 'saw', pivot: [0, 0, 0], axis: [-.535, .84, .095], motion: 'stroke', staffed: true, amp: .7, speed: 4.4 }] },
   quarry:     { file: 'quarry', unit: .1, origin: true, sunk: true, flush: .054, normals: true, cloth: CLOTH.quarry, parts: [ // tools/civic/quarry.py, its hill rooted in the ground; the crane: hoist.js

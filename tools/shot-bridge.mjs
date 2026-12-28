@@ -33,7 +33,7 @@ try{
   for(const n of levels){
     await page.evaluate(n=>study(n-1),n);
     for(let i=0;i<4;i++){await page.evaluate(a=>shot(a,.05),V.near);await page.waitForTimeout(250);}
-    if(grow&&n>1)await page.evaluate(([a,t])=>{for(let i=0;i<t/.05;i++)shot(a,.05);},[V.near,grow]);else await page.evaluate(a=>{for(let i=0;i<6;i++)shot(a,1);},V.near);
+    if(grow&&n>1)await page.evaluate(([a,t])=>{for(let i=0;i<8;i++)shot(a,t/8);},[V.near,grow]);else await page.evaluate(a=>{for(let i=0;i<6;i++)shot(a,1);},V.near);
     for(const v of views){for(let i=0;i<4;i++){await page.evaluate(a=>shot(a,.001),V[v]);await page.waitForTimeout(200);}
       await page.screenshot({path:`${process.env.SHOTS||'.'}/${process.env.PREFIX||''}bridge${n}-${v}.png`});}
   }

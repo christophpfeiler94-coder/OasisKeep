@@ -122,7 +122,7 @@ def rework(src, *pairs):
 exec(compile(open(os.path.join(MASON, NAME + '.py')).read(), NAME + '.py', 'exec'), globals())        # before(src) -> src or build(), and after()
 if 'build' in globals(): build()
 else:
-    path = os.path.join(CIVIC, NAME + '.py'); src = before(open(path).read()); tree_ = ast.parse(src)
+    path = os.path.join(CIVIC, NAME + (str(TIER) if NAME == 'hovel' else '') + '.py'); src = before(open(path).read()); tree_ = ast.parse(src)
     tree_.body = [n for n in tree_.body if not isinstance(n, (ast.Import, ast.ImportFrom)) and not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Call) and getattr(n.value.func, 'id', '') == 'finish')]
     exec(compile(tree_, path, 'exec'), globals())
 after()
