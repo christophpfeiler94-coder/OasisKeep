@@ -35,7 +35,7 @@ export function components(state,owner,climb,comp=new Int16Array(MAP_W*MAP_H)){
 export function chooseScout(s,ai){
   const choices=foesOf(s,ai.owner);
   if (!choices.length) return;
-  const target=choices.includes(ai.focus)?ai.focus:choices[(ai.scouts||0)%choices.length];
+  const target=choices.includes(ai.focus)?ai.focus:ai.prey&&(ai.scouts||0)%2&&choices.includes(ai.prey.o)?ai.prey.o:choices[(ai.scouts||0)%choices.length];
   const u=ai.home.map(id=>s.units.get(id)).filter(v=>v && !v.routUntil && !v.board && v.hp>.75*v.maxHp &&
     ['horsearcher','spearman','camelknight','archer'].includes(v.kind)).sort((a,b)=>UNITS[b.kind].speed-UNITS[a.kind].speed || a.id-b.id)[0];
   if (!u) return;

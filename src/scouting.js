@@ -3,7 +3,8 @@ import { gaitOf } from './dunes.js';
 import { plannedPath as findPath, plannedAttack } from './planner.js';
 // Information about enemy armies comes from the ground. Keep coordinates are
 // public, but a building report is a snapshot, not a live reference.
-import { PLAYER, TOWERS, GATES } from './defs.js';
+import { PLAYER, TOWERS, GATES, UNITS } from './defs.js';
+import { balanced } from './balance.js';
 import { tileCost, foesOf, foe, pushMsg, alive } from './core.js';
 import { hypot, sq } from './dmath.js';
 import { orderMove, lordMil } from './military.js';
@@ -13,6 +14,22 @@ const distance = (a,b) => hypot(a.x-b.x,a.y-b.y);
 const noReport = { troops: [], sites: [], walls: 0 };
 export function report(ai, owner) {
   return ai.intel?.[owner] || noReport;
+}
+
+// What a soldier is worth in a battle line: how long he lasts and how hard he hits.
+export const worth=kind=>{
+  const d=UNITS[kind];
+  return d.siege||!d.dmg||d.dig?0:Math.sqrt(d.hp*d.dmg/d.cd);
+};
+export const TOWN=26;                       // tiles round a keep that count as its town
+// A scout on one side of a town sees about two thirds of its garrison, an army inside it sees everybody. The best look is
+// remembered and fades by half in two and a half minutes (observe runs every two seconds).
+function garrison(s,ai,o,troops,old) {
+  const L=s.lords[o];
+  let seen=0, inside=false;
+  for (const u of troops) if (distance(u,L)<TOWN) seen+=worth(u.kind);
+  for (const u of s.units.values()) if (u.owner===ai.owner && u.wave && distance(u,L)<14) { inside=true; break; }
+  return inside?seen*1.15:Math.max(seen*1.5,(old||0)*.991);
 }
 
 export function observe(s, ai) {
@@ -43,6 +60,7 @@ export function observe(s, ai) {
     let walls=0;
     for (const b of sites.values()) if (b.type==='wall') walls++;
     memory[o]={troops:[...troops.values()], sites:[...sites.values()],walls, seen:fresh?s.time:old.seen};
+    if (balanced(s)) memory[o].might=garrison(s,ai,o,memory[o].troops,old.might);
   }
 }
 
