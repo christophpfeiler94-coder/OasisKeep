@@ -63,7 +63,7 @@ Select a woodcutter's hut with a worker and choose **Play as this woodcutter**. 
 - **1** brings help, paid with the wood that has reached your stockpile. First two crew members, who fell palms beside you and carry; then two pack camels, which bring in all the wood.
 - **2** takes up the two-handed axe, slow but more than twice as deep. **3** takes up the twin axes, twice as fast but less deep. The same key lays them aside again.
 - Wedge cut: every third clean cut in a row goes twice as deep. Felling cut: a clean cut brings down a palm that is nearly through. Second wind: you swing 40% faster for six seconds after a palm falls.
-- Three palms hide heartwood. With a keen eye you see them glint when you are near. While you have played as a woodcutter in this battle, your iron mines also strike star iron now and then, up to three lumps.
+- Three palms hide heartwood, and every treasure palm has a 5% chance to hold a piece besides its cards. You find three pieces at most in a battle. With a keen eye you see them glint when you are near. While you have played as a woodcutter in this battle, your iron mines also strike star iron now and then, up to three lumps.
 - Your **Blacksmith** makes a rare tool from one heartwood and one star iron: the Star axe, the Carrying frame or the Golden spade.
 - **Esc** frees the mouse. **Esc** again, or **Backspace** at any time, takes you back to the castle. An open choice waits for you until you return.
 

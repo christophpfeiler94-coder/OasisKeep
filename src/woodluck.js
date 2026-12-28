@@ -109,9 +109,10 @@ export function ripen(state, c, u, dt) {
 }
 /** The palm on tile i has come down, by whichever of his men: was it the treasure palm? */
 export function openGold(state, owner, i) {
-  const c = state.craft?.[owner]; if (!c?.gold || c.gold !== i + 1) return;
+  const c = state.craft?.[owner]; if (!c?.gold || c.gold !== i + 1) return false;
   c.gold = 0; c.ripe = GOLD.least + rand(state) * GOLD.spread; (c.wait ||= []).push('palm');
   emit(state, { type: 'upgrade', owner, x: i % MAP_W, y: (i / MAP_W) | 0 }); if (owner === PLAYER) pushMsg(state, 'A treasure palm has come down.', 'info');
+  return true;
 }
 export const isGold = (state, owner, i) => state.craft?.[owner]?.gold === i + 1;
 

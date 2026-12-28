@@ -144,7 +144,7 @@ export function lead(state, id, on) {
   u.cart = 0; u.floorH = 0; u.wait = 0; setSt(u, 'led'); u.tree = -1; u.anim = 'idle';
   u.led = { x: u.x, y: u.y, dir: u.dir || 0, t: 0, blow: 0 };
   state.craft ||= {}; state.craft[PLAYER] ||= { wood: 0, cut: 0, felled: 0, lv: {} };
-  if (on === 2) { const c = state.craft[PLAYER]; c.haul = 1; c.heaps ||= []; c.level ||= 1; c.rolls ??= LEVEL.rolls; if (u.load > 0) u.mine = 1; } // recordings from before the carrying say 1
+  if (on >= 2) { const c = state.craft[PLAYER]; c.haul = 1; c.heaps ||= []; c.level ||= 1; c.rolls ??= LEVEL.rolls; if (u.load > 0) u.mine = 1; if (on === 3) c.loot = 1; } // recordings from before the carrying say 1, from before heartwood in treasure palms 2
   return { ok: true };
 }
 function release(state, u) { // back to his own work; what he had on his shoulder he takes to the store

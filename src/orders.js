@@ -145,7 +145,7 @@ export const orderCrawl = (s, ids, id, end) => go(s,['crawl', pack(ids), id, end
 export const orderFollow = (s, ids, t) => go(s,['follow', pack(ids), t], OK, () => mil.orderFollow(s, ids, t));
 export const setSapper = (s, ids, mode) => go(s,['sap', pack(ids), mode], OK, () => siege.setSapper(s, ids, mode));
 export const defend = (s, id, action) => go(s,['defend', id, action], OK, () => siege.defensiveOrder(s, house(s, id), action));
-export const leadCutter = (s, id, on) => go(s,['lead', id, on ? 2 : 0], OK, () => craft.lead(s, id, on ? 2 : 0)); // 1: from before he carried the wood himself
+export const leadCutter = (s, id, on) => go(s,['lead', id, on ? 3 : 0], OK, () => craft.lead(s, id, on ? 3 : 0)); // 1: from before he carried the wood himself, 2: before treasure palms could hold heartwood
 const r3 = (v) => Math.round(v * 1000) / 1000;
 export const strideTo = (s, id, x, y, dir) => { const o = ['stride', id, r3(x), r3(y), r3(dir)]; return go(s,o, OK, () => craft.stride(s, ...o.slice(1))); };
 export const hewPalm = (s, id, i, clean) => go(s,['hew', id, i, clean ? 1 : 0], OK, () => craft.hew(s, id, i, clean ? 1 : 0));
