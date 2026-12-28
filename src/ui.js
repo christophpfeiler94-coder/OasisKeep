@@ -1,3 +1,4 @@
+import { SPADE_SIGN, diggingText } from './spadework.js';
 import { groupPanels } from './ui-group.js';
 import { yardPanels } from './ui-yards.js';
 import { homeModel, homeName, isHome } from './homes.js';
@@ -727,6 +728,7 @@ export function createUI(app) {
     const readiness = el('div', 'readiness', ['Morale', 'Stamina'].map((n) => `<div class="meter"><span>${n}</span><div class="hp"><i></i></div><b class="num"></b></div>`).join('') + '<p></p>');
     const meters = [...readiness.querySelectorAll('.meter')], note = readiness.querySelector('p');
     g1.appendChild(readiness);
+    const digs = el('div', 'digs hidden', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SPADE_SIGN}"/></svg><span></span>`); g1.appendChild(digs);
     // stances
     const g2 = el('div', 'cg stances'); g2.appendChild(el('h5', '', 'Stance')); const r2 = el('div', 'row2'); g2.appendChild(r2);
     const stB = Object.entries(STANCES).map(([k, label]) => { const b = el('button', 'ob', `${ic(k)}<span>${label}</span>`); b.title = { aggr: 'Chase enemies far from the post', def: 'Answer threats nearby, then return', hold: 'Never leave the spot — fight what comes into reach' }[k]; b.onclick = () => { setStance(S(), ids(), k); refresh(); }; r2.appendChild(b); return [k, b]; });
@@ -821,6 +823,7 @@ export function createUI(app) {
       clearRoute.classList.toggle('hidden',!count);
       if(count)words.push(count+' queued');
       if(leads.size){const l=S().units.get([...leads][0]);if(l)words.push(leads.size>1?'Following '+leads.size+' units':'Following the '+UNITS[l.kind].label.toLowerCase());}
+      const dug = diggingText(S(), cur); digs.classList.toggle('hidden', !dug); if (dug && digs.lastChild.textContent !== dug) digs.lastChild.textContent = dug;
       words = words.filter(Boolean).join(' · '); if (note.textContent !== words) note.textContent = words;
       amv.classList.toggle('on', app.mode.kind === 'amove'); amv.setAttribute('aria-pressed', String(app.mode.kind === 'amove'));
       dis.querySelector('span').textContent = performance.now() - sure < 4000 ? 'Sure?' : 'Disband'; dis.classList.toggle('sure', performance.now() - sure < 4000);

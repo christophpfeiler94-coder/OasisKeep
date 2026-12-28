@@ -94,6 +94,8 @@ import { weatherFx, particleMode } from './fxprefs.js';
 import { createVFX } from './render-vfx.js';
 import { createFire } from './render-fire.js';
 import { pails, heaveAt } from './render-pail.js';
+import { spadework } from './render-spadework.js';
+import { SPADES, digFacing } from './spadework.js';
 import { toolMesh } from './forge.js';
 
 const SKY = 0xeed9b4; // the haze colour too: a pale, warm dust the distance fades into
@@ -638,6 +640,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   // second-wave building models: syncBuildings swaps each gray box for its model on the next frame (rec.real)
   const machines=enginePool(scene,Inst);
   const pail=pails(scene,Inst); // in the hands of those who fight a fire
+  const spades=spadework(scene,Inst,{ground:(x,z)=>duneH(x,z),fx:()=>FX,sound:(name,x,z,y)=>audio?.tool(name,x,z,y)}); // the sand the diggers move
   const yards=engineYards(scene,{model:getUnitModel,want:wantUnit,side:MI});
   const setupUnits = () => { // Tripo characters: one instanced mesh per pose frame and owner, for every kind that has arrived
     for (const kind of [...Object.keys(UNITS), ...LIVING]) {
@@ -1713,7 +1716,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     vegetation.begin(cam,animationTime,lowQ||profile==='Low');
     for (const k in uInst) { uInst[k][0].begin(); uInst[k][1].begin(); }
     earshot.begin(); drumsOn.length = 0; for (const id of selUnits) { const d = state.units.get(id); if (d?.drumming) drumsOn.push(d); }
-    eachUnitInst(_uBegin); poses.begin(); pail.begin(); ranks.begin();wagons.begin();regalia.begin();
+    eachUnitInst(_uBegin); poses.begin(); pail.begin(); spades.begin(state,clock,cam); ranks.begin();wagons.begin();regalia.begin();
     carry.begin(); for (const k in carryP) carryP[k].begin(); rings.begin(); wormRings.begin(); bars.begin(); discs.begin(); shadowBlobs.begin(); frameNo++;
     life.begin(state,animationTime,clock,camera,bRecs,atmosphere.hour.day,lowQ,lodScale);
     // the garrison of an upper keep: each man at a post along the wall-walk (in order of joining: the front walls first),
@@ -1729,7 +1732,8 @@ export function createRenderer(canvas,forceWebGL=false) {
       const under = (building || r.rolls) && walkAside(r, spot.x - u.x, spot.y - u.y, dt, def.speed * (building ? 1 : .8));
       if (!under) { r.rolls = false; stepAside(r, spot.x - u.x, spot.y - u.y, dt, round ? 14 : 6); }
       const post = postOf && u.tw ? postOf.get(u.id) : null;
-      const wantDir = under ? r.aim : post && u.anim !== 'attack' ? post[2] : spot.dir;
+      const digs = SPADES[u.kind] && u.anim === 'work' ? digFacing(state, u) : null;
+      const wantDir = digs !== null ? digs : under ? r.aim : post && u.anim !== 'attack' ? post[2] : spot.dir;
       swingTo(r, wantDir, dt, def.siege ? 4 : def.big ? 6 : def.mounted ? 9 : u.anim === 'attack' ? 19 : 13, def.siege ? 3.5 : def.mounted ? 7 : 14);
       const packedLook = UNITS[u.kind].pack && (u.packT > 0 ? u.packTo === false : !!u.packed); // unpacking still shows the wagon, packing still the engine
       const own = state.team && state.team[u.owner] === state.team[PLAYER] ? 0 : 1, um = (packedLook && uModel[u.kind + '@packed']) || (u.lt && uModel[u.kind + '@torch']) || uModel[u.kind];
@@ -1821,8 +1825,10 @@ export function createRenderer(canvas,forceWebGL=false) {
           const job = u.job && state.buildings.get(u.job), js = job && JOB_ANIM[job.type];
           if (job?.camels) poseDir = herds.leads(job, state.time + fraction * .05) ?? poseDir;
           if (def.drum) samplePose(key, um.work, (state.time + fraction) / (DRUM.beat * 4) * um.work.length); // in time with every other drum, and with its sound
-          const set = def.drum ? null : js ? !declined('anims', u.kind + '.' + js[0]) && ((js[2] && um.sets[js[0] + '@' + js[2]]) || um.sets[js[0]]) : um.work;
-          if (set) samplePose(key, set, (clock / (js ? js[1] : def.prospect ? 2.6 : def.worm ? 3.4 : 1.2) + r.phase * .13) * set.length);
+          const spade = js || !um.work ? -1 : spades.turn(u, r, um.work.length, px, py, pz, poseDir, US * um.height); // a digger's own pace, and his sand
+          if (spade >= 0) samplePose(key, um.work, spade);
+          const set = def.drum || spade >= 0 ? null : js ? !declined('anims', u.kind + '.' + js[0]) && ((js[2] && um.sets[js[0] + '@' + js[2]]) || um.sets[js[0]]) : um.work;
+          if (set) samplePose(key, set, (clock / (js ? js[1] : def.worm ? 3.4 : 1.2) + r.phase * .13) * set.length);
         } else if (an === 'fill' && um.sets.dip) samplePose(key, um.sets.dip, .5 + .5 * Math.sin((u.t + fraction) * 7.5) + .5, false); // hauls the bucket up, hand over hand
         else if (an === 'throw' && um.sets.heave) samplePose(key, um.sets.heave, heaveAt(u.t + fraction), false);
         else if ((um.mount || def.worm) && an === 'idle') {
@@ -1917,6 +1923,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         const i = rings.next(), c = charging(state, u), rs = (def.mounted ? 1.7 : 1) * (c ? 1 + .14 * Math.sin(clock * 13 + u.id) : 1.05);
         rings.put(i, px, r.h + .045, pz, 0, rs, 1, rs); followGrade(rings, i, px, r.h, pz, rs); if (c) rings.color(i, 1, .86, .22); else rings.color(i, .93, .97, 1);
       }
+      if (sel) spades.sign(u, r.x, py + .95, r.y);
       if (sel && def.drum) earshotOf(u, px, pz);
       if (sel && def.ranged) aimFrom(px, pz, unitRange(state, u, def), SIEGE_SHOT[u.kind]?.min);
       else if (drumsOn.length && !def.siege && drumsOn.some((d) => state.team[d.owner] === state.team[u.owner] && (d.x - u.x) ** 2 + (d.y - u.y) ** 2 <= DRUM.range ** 2)) { const i = rings.next(); rings.put(i, px, r.h + .035, pz, 0, .92, 1, .92); followGrade(rings, i, px, r.h, pz, .92); rings.color(i, 1, .8, .3); }
@@ -1959,7 +1966,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     fireUpdate(cf); life.end();
     for (const k in uInst) { uInst[k][0].end(); uInst[k][1].end(); }
-    eachUnitInst(_uEnd); poses.end(); pail.end(); ranks.end();wagons.end();regalia.end();
+    eachUnitInst(_uEnd); poses.end(); pail.end(); spades.end(animationTime,!!eye); ranks.end();wagons.end();regalia.end();
     carry.end(); for (const k in carryP) carryP[k].end(); rings.end(); wormRings.end(); bars.end(); discs.end(); shadowBlobs.end();
     vegetation.end();
   }
@@ -2594,7 +2601,6 @@ export function createRenderer(canvas,forceWebGL=false) {
         if (hand && hand.anim === 'work' && Math.random() < .45) FX.work(trade, hand.x, unitH(state, hand) + (trade === 'flour' ? .5 : .1), hand.y, hand.dir);
       }
       for (const u of state.units.values()) if (UNITS[u.kind].worm && u.anim === 'work') { const x = u.x + Math.cos(u.dir) * 1.5, z = u.y + Math.sin(u.dir) * 1.5; FX.work('earth', x, duneH(x, z) + .06, z, u.dir + Math.random() * 6.3); if (Math.random() < .3) FX.dust(x, duneH(x, z) + .1, z, 2, .6, .45); }
-      for (const u of state.units.values()) if (UNITS[u.kind].prospect && u.anim === 'work' && Math.random() < .4) FX.work('earth', u.x, unitH(state, u) + .08, u.y, u.dir); // sand flies where a prospector digs
       for (const b of state.buildings.values()) if (!plumes.active.has(b.id) && b.hp < b.maxHp * 0.5 && Math.random() < 0.6) { // damaged: smoke, and fire once badly hurt
         const x = b.x + 0.2 + Math.random() * (b.w - 0.4), y = (BUILDING_H[homeModel(b)] || 1) * (0.5 + Math.random() * 0.3), z = b.y + 0.2 + Math.random() * (b.h - 0.4);
         FX.smoke(x, y, z, true, 0.8 + b.w * 0.15); if (b.hp < b.maxHp * 0.25) { FX.fire(x, y - 0.1, z); FX.fire(x + 0.15, y - 0.15, z - 0.1); }
@@ -2745,7 +2751,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const units=instOf(uInst,discs,shadowBlobs,carry,carryP,bars,rings,wormRings,markers);
       eachUnitInst(I=>{if(I.n)units.push(I.mesh);});
       for(const I of poses.active)units.push(I.mesh);
-      return units.concat(life.meshes,regalia.meshes,ranks.meshes,wagons.meshes,machines.meshes);
+      return units.concat(life.meshes,regalia.meshes,ranks.meshes,wagons.meshes,machines.meshes,spades.meshes);
     }
     return [...scene.children.filter(c=>c.userData.vfx),fire,...instOf(arrows,stones,pots),...siegeView.meshes];
   }
