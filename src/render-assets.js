@@ -59,6 +59,7 @@ import { GOODS_MESHES } from '../assets/models/goods.js';
 import { NATURE_MESHES } from '../assets/models/nature.js';
 import { SLAVE, TORCH_SLAVE } from '../assets/models/slave.js';
 import { fetchAgain, again, loadAgain } from './fetch-again.js';
+import { AFAR } from './render-quality.js';
 
 // Tripo goods (assets/models/goods.js): decimated meshes with the texture baked into sRGB vertex colours.
 // wood = stacked logs, ore = iron ore node (stands in for the iron veins of iron-vein.js if they fail to load), hay = rope-tied bale (wheat).
@@ -633,7 +634,7 @@ function queueBuildingLods(type, model) {
     if (!worker) {
       worker = new Worker(new URL('./building-worker.js', import.meta.url), { type: 'module' });
       worker.onerror = failed;
-      worker.onmessage = ({ data: { type, levels, shelter } }) => {
+      worker.onmessage = ({ data: { type, levels, afar, shelter } }) => {
         const md = models[type];
         if (shelter && !md.geo.attributes._stone) { // masonry brings its shade along
           const attr = md.geo.attributes._shelter;
@@ -643,6 +644,7 @@ function queueBuildingLods(type, model) {
         const mid = levels[0] ? loGeometry(md.geo, levels[0]) : md.geo;
         const far = levels[1] && levels[1].length < mid.index.count ? loGeometry(md.geo, levels[1]) : mid;
         md.lods = [md.geo, mid, far];
+        md.afar = afar?.map(index => index.length < md.geo.index.count ? loGeometry(md.geo, index) : md.geo);
         // Reuse the compiled simplifier during a burst of construction.
         if (--pending === 0) workerIdle=setTimeout(()=>{
           if(!pending){worker?.terminate();worker=null;}
@@ -651,7 +653,7 @@ function queueBuildingLods(type, model) {
     }
     const { index, attributes: a } = model.geo;
     pending++;
-    worker.postMessage({ type, index: index.array, position: a.position.array, normal: a.normal.array, uv: a._stone ? fortPattern(model.geo) : a.uv.array, sway: a._sway?.array, tile: a._tile?.array, shade: a._stone && a._shelter.array });
+    worker.postMessage({ type, index: index.array, position: a.position.array, normal: a.normal.array, uv: a._stone ? fortPattern(model.geo) : a.uv.array, sway: a._sway?.array, tile: a._tile?.array, shade: a._stone && a._shelter.array, sizes: AFAR });
   } catch (err) { failed(err); }
 }
 

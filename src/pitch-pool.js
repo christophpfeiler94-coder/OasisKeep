@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { uniform, attribute, positionWorld, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, texture, vec2, vec3, vec4, float, mix, clamp, smoothstep,
   normalize, reflect, dot, sin, cos, fract, floor, length, max, min, dFdx, dFdy } from 'three/tsl';
-import { waves, waterNormal, viewNormal, WATER_LEVEL } from './render-water.js';
+import { waves, waterNormal, viewNormal, mirrorDrift, WATER_LEVEL } from './render-water.js';
 import { daylight, lamplight } from './light-field.js';
 import { opening } from './render-ground.js';
 
@@ -11,7 +11,7 @@ export const PITCH_LEVEL = -.05;                             // tiles below the 
 const N = 8;                                                 // squares a tile is cut into, for the rim the film climbs
 const hash = (c) => fract(sin(dot(c, vec2(127.1, 311.7))).mul(43758.5453));
 
-function surface(time, { target, reflection, normals }) {
+function surface(time, { target, reflection, normals, looks }) {
   const mat = new THREE.MeshPhysicalNodeMaterial({ metalness: 0, ior: 1.62 }), p = positionWorld.xz, V = normalize(cameraPosition.sub(positionWorld));
   const shore = attribute('shore', 'vec2'), rim = smoothstep(0, .05, shore.x), t = time.mul(.16);
   // thick as honey: long lazy swells, folded into each other
@@ -29,7 +29,7 @@ function surface(time, { target, reflection, normals }) {
   // (the mirror lies at the water's level: follow the ray up from the pitch to there)
   const still = reflect(V.negate(), vec3(0, 1, 0)), up = positionWorld.add(still.mul(float(WATER_LEVEL - PITCH_LEVEL).div(max(still.y, .12))));
   const clip = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(up, 1))), on = clip.xy.div(clip.w).mul(.5).add(.5);
-  const offset = cameraViewMatrix.mul(vec4(slope.x, 0, slope.y, 0)).xy.mul(vec2(-.16, -.24)), uv = vec2(on.x.oneMinus(), on.y.oneMinus()).add(offset);
+  const offset = cameraViewMatrix.mul(vec4(slope.x, 0, slope.y, 0)).xy.mul(vec2(-.16, -.24)), uv = vec2(on.x.oneMinus(), on.y.oneMinus()).add(offset).add(mirrorDrift(looks, up));
   const room = min(min(uv.x, uv.y), min(uv.x.oneMinus(), uv.y.oneMinus())), mirror = texture(target.texture, clamp(uv, .001, .999)).rgb;
   const over = R.xz.div(max(R.y, .3)), haze = smoothstep(.38, .74, normals.sample(over.mul(.05).add(p.mul(.021)).add(time.mul(.0012))).b.mul(.6).add(normals.sample(over.mul(.021).sub(p.mul(.013))).b.mul(.4)));
   const sky = mix(vec3(1.05, .95, .78), vec3(.27, .33, .40), smoothstep(.05, .8, R.y)).add(haze.mul(vec3(.92, .88, .80))).mul(mix(vec3(.05, .09, .19), vec3(1), daylight));
