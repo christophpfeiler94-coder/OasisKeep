@@ -249,6 +249,7 @@ async function boot() {
   }
   function loop(now) {
     requestAnimationFrame(loop);
+    if (app.measuring) { last = now; return; } // the settings finder draws its own town meanwhile (best-settings.js)
     const elapsed = Math.max(0, (now - last) / 1000);
     // Bound simulation catch-up independently from the presented frame
     // counter. Otherwise the HUD shows a minimum of 10 FPS on slow devices.

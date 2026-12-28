@@ -2,6 +2,7 @@ import { mapSVG } from './campaign-chart.js';
 import { graphicsChoice, graphicsLabel } from './graphics-api.js';
 import { AO_MODES, AA_METHODS, LIGHT_PASSES, PROFILES, RESOLUTIONS } from './render-quality.js';
 // Main menu (Stronghold Crusader-style), campaign map + briefings, pause menu, options and the in-game objective tracker.
+import { measureBest, applyBest, inUse, Stopped } from './best-settings.js';
 import { FIDELITY_TEXT, ULTRA_CHOICES, ULTRA_LABELS } from './fidelity.js';
 import { weatherFx, setWeatherFx, LIGHT, lighting, setLighting, SHUTTERS, MIRAGE, shutterMode, mirageMode, motionPrefs, PARTICLES, particleMode, setParticles } from './fxprefs.js';
 import { ACTIONS, keyOf, keyName, nameOf, norm, refuse, bind, unbind, resetKeys, keysChanged } from './keys.js';
@@ -340,7 +341,7 @@ export function createMenu(app) {
     }
     $('presetHelp').textContent=app.R.customProfile?
       'Custom settings based on '+app.R.profile+'. Select a preset to restore its defaults.':PROFILES[app.R.profile].description;
-    renderFidelity();
+    renderFidelity();renderBest();
     const sizes=app.R.cascadeSizes;
     $('oDriver').textContent='Renderer · '+graphicsLabel(graphicsChoice())+' · Using '+app.R.backend;
     $('oShadows').textContent = `Shadows · ${app.R.shadows}`+(sizes.length>1?` · ${sizes.length} cascades`:'');
@@ -355,8 +356,61 @@ export function createMenu(app) {
     $('oDetail').textContent = `Detail: ${app.R.detail}`;
     $('oNote').textContent = '';
   }
+  // Best for this computer: the first click measures, the second one sets what was found (best-settings.js).
+  let found=null,applying=false,fetching=false;                           // fetching: Ultra Fidelity is on its way
+  function renderBest(){
+    const online=app.net.playing||!!app.net.lobby,used=found&&inUse(app.R,found.best),go=$('oBest');
+    go.textContent=applying?'Setting…':!found?'Find my best settings':used?'In use':'Use '+found.best.name;
+    go.disabled=applying||!!used||online&&!found;
+    $('oBestAgain').classList.toggle('hidden',!found);$('oBestAgain').disabled=applying||online;
+    $('bestRows').classList.toggle('hidden',!found);
+    if(!found){
+      $('bestText').textContent=online?'Measuring is not possible during an online battle, as that does not wait.':
+        'Draws a large town with a battle at several settings for up to a minute, and finds the highest one that keeps 60 frames a second. Your battle waits and nothing is changed yet.';
+      return;
+    }
+    const {best,fps,enough}=found;
+    $('bestText').textContent=(enough?`Your best: ${best.name}, at about ${Math.round(fps)} frames a second in a large town with a battle.`:
+      `${best.name} suits this computer best. A large town with a battle runs at about ${Math.round(fps)} frames a second, so big battles may stutter.`)+
+      (best.resolution==='smooth'?' The sharpness keeps adapting while you play.':'');
+    $('bestRows').innerHTML='<table><tr><th>Setting</th><th>Frames a second</th><th>Smooth</th></tr>'+found.rows.map(r=>
+      `<tr><td>${esc(r.name)}</td><td>${r.failed?'–':Math.round(r.fps)}</td><td class="${r.ok?'yes':'no'}">${r.failed?'Not loaded':r.ok?'Yes':'No'}</td></tr>`).join('')+'</table>';
+  }
+  async function measureNow(){
+    if(app.measuring||fetching||applying||app.net.playing||app.net.lobby)return;
+    let why='',note='';
+    const pill=$('bestPill'),stop=()=>{why='Measuring was cancelled. Nothing was changed.';$('bestNow').textContent='Stopping…';};
+    const hush=e=>{                                                        // no key reaches the game meanwhile; Esc stops
+      if(e.key==='Escape')stop();
+      if(!e.metaKey&&!e.ctrlKey&&!(e.target===$('bestStop')&&(e.key==='Enter'||e.key===' ')))e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    $('bestNow').textContent='Preparing the test town…';$('bestStop').onclick=stop;
+    document.body.classList.add('benching');pill.classList.remove('hidden');$('bestStop').focus();
+    addEventListener('keydown',hush,true);
+    try{
+      found=await measureBest(app,{stop:()=>why||(document.hidden?'Measuring stopped because the game was in the background. Please keep it in front.':''),
+        onLook:look=>{$('bestNow').textContent=`Testing ${look.name}…`;}});
+    }catch(e){
+      note=e instanceof Stopped?e.message:'The measurement did not work here. Nothing was changed.';
+      if(!(e instanceof Stopped))console.error('[Oasis Keep] measuring the best settings',e);
+    }finally{
+      app.measuring=false;removeEventListener('keydown',hush,true);
+      document.body.classList.remove('benching');pill.classList.add('hidden');
+    }
+    renderOpts();$('oNote').textContent=note;
+    $('oBest').focus({preventScroll:true});$('bestBox').scrollIntoView({block:'start'});
+  }
+  $('oBestAgain').onclick=measureNow;
+  $('oBest').onclick=async()=>{
+    if(!found)return measureNow();
+    if(applying||fetching)return;
+    applying=fetching=true;renderOpts();
+    let why='';
+    try{why=await applyBest(app.R,found.best);}finally{applying=fetching=false;}
+    renderOpts();$('oNote').textContent=why||`${found.best.name} is set. You can still change every setting below.`;
+  };
   // High or Ultra Fidelity. The world goes on while Ultra is being fetched; the buttons wait for it.
-  let fetching=false;
   function renderFidelity(){
     const on=app.R.fidelity,blocked=app.R.ultraBlocked;
     for(const b of $('fidelityModes').children){
