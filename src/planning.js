@@ -107,7 +107,7 @@ export function navSnapshot(s){
     if(dock && s.units.has(dock.id))units.add(dock.id);
   }
   // Structured clone copies these on postMessage. Never transfer live map buffers.
-  return {map:{terrain:s.map.terrain,occ:s.map.occ,dune:s.map.dune},team:s.team,cease:s.cease,time:s.time,
+  return {map:{terrain:s.map.terrain,occ:s.map.occ,dune:s.map.dune},team:s.team,cease:s.cease,time:s.time,roster:s.roster,moats:s.moats,
     buildings,units,mil:{assault:s.mil.assault}};
 }
 export function solveBatch(world,{generation,routes,regions,plans}){

@@ -7,6 +7,7 @@ import { touchOrders } from './ui-touch.js';
 import { keyOf, isKey, anyKey, norm } from './keys.js';
 import { COMMANDS } from './ui-fray.js';
 import { BUILDINGS, UNITS, PLAYER, STORES, TOWERS, GARRISON } from './defs.js';
+import { fillsIn, FILL_HINT } from './irrigation.js';
 import { canPlace, findPath, stockpileLoss } from './core.js';
 import { queueOrder, cancelQueue, placeBuilding, removeBuilding, removeBridge, orderMove, orderAttack, setRally, stopUnits, setStance, orderAttackMove, orderBoard, setTrebTarget, orderFollow, orderBurrow, orderCrawl } from './orders.js';
 import { bestDigger, tunnelAt, canCrawl, TUNNEL } from './beasts.js';
@@ -77,6 +78,7 @@ export function attachInput(app, canvas) {
     if (!canDemolish(b)) { if (!wallsOnly) app.ui.toast(b.owner !== PLAYER ? 'That is not yours to demolish' : `The ${BUILDINGS[b.type].label.toLowerCase()} cannot be demolished`); return; }
     if (!confirmLoss(b)) return;
     if (b.type === 'canal' && b.bridge && !wallsOnly) { removeBridge(S(), b); return; } // the bridge comes off first; the canal stays
+    if (fillsIn(S(), b)) { app.ui.toast(b.refill ? 'The canal stays open' : FILL_HINT, 'info'); removeBuilding(S(), b.id); return; } // work for slaves
     removeBuilding(S(), b.id); if (app.sel.building === b.id) app.select(null, 0);
   }
   // a stockpile whose goods would not fit the others: the first click warns, a second one within 4 s demolishes
@@ -121,10 +123,11 @@ export function attachInput(app, canvas) {
   }
   function attackTarget(s,ids,foe,queued) {
     const r = (queued?enqueue(s,ids,['attack',foe.id]):orderAttack(s, ids, foe.id)) || { sent: 0, cannot: [] };
+    if (r.reason && !queued) app.ui.toast(r.reason, 'info');
     if (r.cannot.length) app.ui.toast(r.cannot.every((k) => UNITS[k].siege) ? 'Rams and siege towers cannot fight soldiers: point them at a wall or a building' : 'Some of them cannot fight', 'info');
     if (r.sent) { R.marker(foe.x+(foe.w||0)/2, foe.y+(foe.h||0)/2, 1); app.audio.ack('attack'); }
   }
-  const torchHint = (s, ids, b) => { if (!FLAMMABLE.has(b.type) && ids.every((id) => UNITS[(s.units.get(id) || {}).kind]?.torch)) app.ui.toast('Stone does not burn: send your torches against wooden buildings (houses, workshops, farms, stores)', 'info'); };
+  const torchHint = (s, ids, b) => { if (b.type !== 'canal' && !FLAMMABLE.has(b.type) && ids.every((id) => UNITS[(s.units.get(id) || {}).kind]?.torch)) app.ui.toast('Stone does not burn: send your torches against wooden buildings (houses, workshops, farms, stores)', 'info'); };
   function rightClick(e) {
     if (app.mode.kind !== 'select') { app.setMode({ kind: 'select' }); return; }
     const ids = soldiers(), s = S();
