@@ -36,7 +36,7 @@ export const MONUMENTS = {
   kalyan: { range: 11, dmg: 9, cd: 0.8, highRange: 1 }, // the muezzin's watch: arrows from the minaret; +1 range for archers on towers and walls
   madrasa: { speed: 1.35, cost: 0.7 },                // research 35% faster, 30% cheaper, and tier III without the Ark Citadel
 };
-export const PRICES = { wood: [10, 5], stone: [14, 7], iron: [30, 15], wheat: [16, 8], flour: [22, 11], tea: [26, 13], bread: [24, 12], dates: [20, 8], cheese: [20, 8], fish: [20, 8], bows: [60, 30], spears: [40, 20], swords: [100, 50], leather: [24, 12], crossbows: [90, 45], armour: [70, 35], marble: [80, 32], spice: [60, 24] };
+export const PRICES = { wood: [10, 5], stone: [14, 7], iron: [30, 15], wheat: [16, 8], flour: [22, 11], tea: [26, 13], bread: [24, 12], dates: [20, 8], cheese: [20, 8], fish: [20, 8], bows: [60, 30], spears: [40, 20], swords: [90, 45], leather: [24, 12], crossbows: [90, 45], armour: [70, 35], marble: [80, 32], spice: [60, 24] };
 
 // passable: 'all' = anyone can walk over it, 'owner' = only owner's units, undefined = blocks
 // needs: 'canal' = sand or fertile soil, no palm (irrigation canal); 'onRock' = every tile ROCK (quarry); 'onOre' = every tile an iron ore deposit (iron mine; they stand apart from the stone, see veins.js); 'onMarble' = every tile a marble deposit that a prospector has laid bare (marble.js); 'fertile' = every tile fertile; 'nearRock' = a ROCK tile within 1 of footprint; 'nearPalm' = PALM within 6; 'nearWater' = WATER within 1
@@ -136,7 +136,7 @@ export const UNITS = {
   // archer looses two, but it goes through plate (warfare.js); his coat takes a blow or two, and he is slow on his feet
   crossbowman: { label: 'Crossbowman', hp: 110, speed: 1.9, dmg: 30, range: 7, cd: 2.6, bdmg: 1, cost: { gold: 10, crossbows: 1, armour: 1 }, ranged: true, armor: 'light' },
   spearman:  { label: 'Spearman',  hp: 70,  speed: 2.4, dmg: 11, range: 1.3, cd: 1.0, bdmg: 6,  cost: { gold: 8, spears: 1 }, armor: 'light', brace: true },
-  swordsman: { label: 'Swordsman', hp: 160, speed: 1.4, dmg: 24, range: 1.3, cd: 1.2, bdmg: 12, cost: { gold: 25, swords: 1 }, armor: 'heavy', shield: true },
+  swordsman: { label: 'Swordsman', hp: 160, speed: 1.4, dmg: 24, range: 1.3, cd: 1.2, bdmg: 12, cost: { gold: 20, swords: 1 }, armor: 'heavy', shield: true },
   // heavy pike infantry (Mamluk-style halberd, lamellar armour): slow and dear, the hard counter to riders (DAMAGE_VS); a spear
   // shaft from the spearmaker plus iron for the axe head and the armour
   // field healer (Meshy hakim): no weapon; every HEAL.cd seconds he tends the most wounded friendly soldiers near him

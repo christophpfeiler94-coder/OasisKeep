@@ -13,7 +13,7 @@ import { worth } from '../tools/balance/worth.mjs';
 
 test('older battles keep their prices, chapels and rival lords, and today\'s come back', () => {
   useRules(LATEST);
-  assert.deepEqual(PRICES.swords, [100, 50]); assert.deepEqual(PRICES.dates, [20, 8]); assert.equal(ECO.chapelServes, 20);
+  assert.deepEqual(PRICES.swords, [90, 45]); assert.deepEqual(PRICES.dates, [20, 8]); assert.equal(ECO.chapelServes, 20);
   const now = newGame(4, ['easy'], { policies: [3] }), fresh = getDifficulty(now, now.ais[1]).grace;
   const old = newGame(4, ['easy'], { policies: [3], balance: false });
   assert.deepEqual(PRICES.swords, [80, 40]); assert.deepEqual(PRICES.dates, [20, 10]); assert.equal(ECO.chapelServes, 16);

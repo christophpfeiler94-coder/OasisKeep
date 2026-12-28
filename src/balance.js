@@ -17,6 +17,7 @@ const BEFORE = () => ({ // read at the first battle: by then every table is ther
     [UNITS, {
       archer: { ...UNITS.archer, cost: { gold: 12, bows: 1 } },
       crossbowman: { ...UNITS.crossbowman, hp: 75, range: 6.5, cd: 3.2, cost: { gold: 18, crossbows: 1, armour: 1 } },
+      swordsman: { ...UNITS.swordsman, cost: { gold: 25, swords: 1 } }, // his sword sells for 5 more now: he is worth what he was
       halberdier: { ...UNITS.halberdier, hp: 150 },
       warelephant: { ...UNITS.warelephant, hp: 1400 },
       ram: { ...UNITS.ram, hp: 450 },

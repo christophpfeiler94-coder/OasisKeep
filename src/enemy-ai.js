@@ -515,7 +515,7 @@ function pickTarget(state, ai) {
 // battle and does not turn back from a town that nobody defends any more.
 // Against a player the size of an army and the moment it marches stay what they were (attackTarget, D.patience), and no
 // two lords march on one player at the same time while they have other enemies.
-export const WAR = { after: 300, step: 180, odds: 1.3, haste: 0.5, least: 0.7, keep: 90, prey: 70, fresh: 120, guard: 0.12, press: 1.15, reserve: 6, strike: 40, band: 12, draft: 0.9, muster: 24, weary: 2100, wane: 600 };
+export const WAR = { after: 300, step: 180, odds: 1.3, haste: 0.5, least: 0.7, keep: 90, prey: 70, fresh: 120, guard: 0.12, press: 1.15, reserve: 6, strike: 40, band: 12, draft: 0.9, muster: 24, weary: 2100, wane: 240 };
 export const openWar = (state, ai, D = getDifficulty(state, ai)) => balanced(state) && !state.mission && state.time > D.grace + WAR.after;
 // a long war empties the villages: from WAR.weary on recruits come more and more slowly, for all lords alike, so that a won battle counts
 // (two equal lords used to refill their ranks for ever). Only among computer lords: who has a player for an enemy recruits as he always did
