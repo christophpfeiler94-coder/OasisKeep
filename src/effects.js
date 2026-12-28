@@ -118,6 +118,7 @@ export const SILENT={
   arrow:'flies through stepArrows in render.js',boulder:'flies through stepArrows in render.js',surrender:'the soldier kneels (drawFallen)',
   rout:'he turns and runs: his own feet raise the dust',board:'he climbs up',month:'the calendar',advise:'a message',story:'a message',wave:'a message',
   letter:'a message',research:'a message',storm:'the weather itself',rain:'the weather itself',snow:'the weather itself',locusts:'a message',greened:'the ground itself turns green',
+  timber:'the woodcutter view lets the palm fall and raises its dust (woodcutter-view.js)',
 };
 
 export function showEvent(c,e){const f=EFFECTS[e.type];if(!f)return false;f(c,e);return true;}
