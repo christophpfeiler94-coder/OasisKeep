@@ -40,7 +40,7 @@ export const DIFFICULTIES = {
   },
   hard: {
     id: 'hard', label: 'Hard', blurb: 'A warlord. Fast economy, big armies with siege engines, little time to prepare.',
-    prod: 1.2, match: 1.1, first: 9, step: 5, cap: 100, grace: 420, patience: 200, recruitCd: 3.8, siegeFrom: 2, garrison: 1.5, tech: 3, studyMax: 3,
+    prod: 1.2, match: 1.1, first: 12, step: 7, cap: 100, grace: 420, patience: 200, recruitCd: 3.8, siegeFrom: 2, garrison: 1.5, tech: 3, studyMax: 3,
     start: { wood: 90, stone: 50, gold: 135, food: 80, spears: 8, bows: 6 }, peasants: 9, player: {},
   },
 };
