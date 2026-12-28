@@ -16,7 +16,7 @@ export const NEEDS = [
   { key: 'market', level: 2, label: 'Market nearby', hint: 'Build a Market within 12 tiles.' },
   { key: 'bread', level: 3, share: true, label: 'Bread', hint: 'Bake more bread: a quarter of the meal, or more.' },
   { key: 'tea', level: 3, share: true, label: 'Tea', hint: 'A Chaikhana with tea serves 25 people.' },
-  { key: 'faith', level: 3, share: true, label: 'Faith', hint: 'A Chapel serves 16 people, a Cathedral 120.' },
+  { key: 'faith', level: 3, share: true, label: 'Faith', hint: 'A Chapel serves 20 people, a Cathedral 120.' },
   { key: 'comfort', level: 3, label: 'Bathhouse or garden', hint: 'Build a Garden or a watered Bathhouse within 10 tiles.' },
   { key: 'road', level: 3, label: 'Paved road', hint: 'Lay a road from the door to a market or a store.' },
   { key: 'spice', level: 3, share: true, label: 'Spice', hint: 'Train a Ramlak at the Animal Trainer, or buy spice at the market. A house uses a quarter of a load a month.' }, // since beasts.js; keep the order, a home stores its needs by number

@@ -6,6 +6,7 @@ import { declined } from './config.js';
 import { develop, developmentInfo, stageOf } from './town.js';
 import { arkCost, asksMarble } from './marble.js';
 import { DEPOTS } from './water.js';
+import { openWar } from './enemy-ai.js';
 
 function around(b,visit) {
   for (let x=b.x;x<b.x+b.w;x++) { visit(x,b.y-1); visit(x,b.y+b.h); }
@@ -79,6 +80,9 @@ export function steward(s,ai) {
     }
     if (ai.policy===2 && res.gold<260) {
       const k=['iron','stone','wood'].find(k=>res[k]>(wants?.[k]||0)+70);
+      if (k) { res[k]-=5; res.gold+=PRICES[k][1]; }
+    } else if (ai.policy!==2 && res.gold<260 && openWar(s,ai)) { // the others sell only what lies about in heaps, once the war is on
+      const k=['iron','stone','wood'].find(k=>res[k]>(wants?.[k]||0)+400);
       if (k) { res[k]-=5; res.gold+=PRICES[k][1]; }
     }
   }

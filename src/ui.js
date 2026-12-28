@@ -19,11 +19,12 @@ import { declined } from './config.js';
 // DOM HUD: top bar, build menu, panels, feed, minimap, overlays. Render agent.
 import { BUILDINGS, UNITS, RESOURCES, LATE_RESOURCES, PRICES, PLAYER, TERRAIN, MAP_W, MAP_H, MERC_COST, SIEGE_COST, FOODS, STORES, LORD_COLORS, TREBUCHET, TREB_MOUNTS, SIEGE_CREW, TREB_CREW, RESEARCH, ARK_KEEP, WEAPONS } from './defs.js';
 // what each troop is good for (the counter triangle in defs.js DAMAGE_VS)
-const UNIT_TIPS = { sandworm: 'unarmed · digs spice out of the dunes round its post by itself and brings it to the granary · right-click dunes further off to send it there, on Stand Ground it waits · Tunnel: it bores a way under walls for your men on foot. Towers, gates, rock and water stop it', prospector: 'unarmed · surveys the dunes round his post by himself and digs out the marble he finds · right-click dunes further off to send him there · on Stand Ground he waits', engineer: 'crews engines or raises ladders and digs mines at enemy walls. Choose a method, then right-click a fortification.', slave: 'digs irrigation canals near where you post him · right-click an enemy wooden building: he runs there with a torch, sets it on fire and goes on to the next', archer: 'arrows fly through light armour: beats horse archers and unarmoured men · no match for blades up close, so give him a front line', crossbowman: 'one heavy bolt at a time: goes through swordsmen, halberdiers and camel knights · slow to load, so keep spearmen in front of him', spearman: 'beats archers, riders and siege engines', swordsman: 'beats spearmen', hakim: 'heals the most wounded soldiers near him · keep him behind the line', dervish: 'whirls when friends are hurt: heals everyone around him a little and they take 15% less damage for a few seconds · unarmed', halberdier: 'stops riders and war elephants · loses to swordsmen and crossbow bolts', immortal: 'the royal guard, man for man the strongest on foot: locks shields and breaks charges · the ten thousand: when one falls, another takes his place at your barracks 40 seconds later for 30 gold and an idle peasant · needs the Ark Citadel', drummer: 'unarmed · stands and drums by himself when your soldiers within 6 tiles fight or march: they deal 20% more damage and keep their nerve · a second drum adds nothing · keep him behind the line', horsearcher: 'rides away from blades between shots · beats slow foot soldiers, loses to archers and camel knights', camelknight: 'rides down archers and horse archers · keep it away from halberds', warelephant: 'tramples formations and batters gates · arrows barely scratch it · pikes and halberds bring it down · needs the Ark Citadel', ram: 'breaks gates and walls · crew of 4 engineers', catapult: 'smashes walls from afar, or right-click soldiers to shoot at them · crew of 2 engineers', siegetower: 'foot soldiers climb over the wall it docks on, once its bridge is down (6 s) · crew of 4 engineers', trebuchet: 'out-ranges towers, smashes walls and shoots at soldiers you right-click · crew of 3 engineers' };
+const UNIT_TIPS = { sandworm: 'unarmed · digs spice out of the dunes round its post by itself and brings it to the granary · right-click dunes further off to send it there, on Stand Ground it waits · Tunnel: it bores a way under walls for your men on foot. Towers, gates, rock and water stop it', prospector: 'unarmed · surveys the dunes round his post by himself and digs out the marble he finds · right-click dunes further off to send him there · on Stand Ground he waits', engineer: 'crews engines or raises ladders and digs mines at enemy walls. Choose a method, then right-click a fortification.', slave: 'digs irrigation canals near where you post him · right-click an enemy wooden building: he runs there with a torch, sets it on fire and goes on to the next', archer: 'arrows fly through light armour: beats horse archers and unarmoured men · no match for blades up close, so give him a front line', crossbowman: 'one heavy bolt at a time: goes through the plate of swordsmen, halberdiers and Immortals · slow to load, so keep a front line between him and spears or riders', spearman: 'beats archers, riders, war elephants and siege engines · no match for plate', swordsman: 'beats spearmen, halberdiers and archers · loses to crossbow bolts and riders', hakim: 'heals the most wounded soldiers near him · keep him behind the line', dervish: 'whirls when friends are hurt: heals everyone around him a little and they take 15% less damage for a few seconds · unarmed', halberdier: 'stops riders and war elephants · loses to swordsmen and crossbow bolts', immortal: 'the royal guard, man for man the strongest on foot: locks shields and breaks charges · the ten thousand: when one falls, another takes his place at your barracks 40 seconds later for 30 gold and an idle peasant · needs the Ark Citadel', drummer: 'unarmed · stands and drums by himself when your soldiers within 6 tiles fight or march: they deal 20% more damage and keep their nerve · a second drum adds nothing · keep him behind the line', horsearcher: 'rides away from blades between shots · beats slow foot soldiers, loses to archers and camel knights', camelknight: 'rides down bowmen, horse archers and swordsmen · keep it away from spears and halberds', warelephant: 'tramples formations and batters gates · arrows barely scratch it · pikes and halberds bring it down · needs the Ark Citadel', ram: 'breaks gates and walls · crew of 4 engineers', catapult: 'smashes walls from afar, or right-click soldiers to shoot at them · crew of 2 engineers', siegetower: 'foot soldiers climb over the wall it docks on, once its bridge is down (6 s) · crew of 4 engineers', trebuchet: 'out-ranges towers, smashes walls and shoots at soldiers you right-click · crew of 3 engineers' };
 import { YARDS, heldIn } from './stores.js';
 import { keepModel } from './dimensions.js';
 import { storeCap, storeUsed, capOf, lordColor, canPlace, barred, rlvl, isHuman, buildingsOf } from './core.js';
-import { cancelQueue, soundHorn, removeBuilding, setTax, setRations, trade, recruit, setStance, setFormation, stopUnits, disband, mountTrebuchet, unloadHowdahs, setTrebTarget, orderPack, startResearch, cancelResearch, upgradeKeep, setProduct, repair, repairAll, proclaim, lightPitch, sendCaravan } from './orders.js';
+import { COMMANDS, frayBar } from './ui-fray.js';
+import { cancelQueue, removeBuilding, setTax, setRations, trade, recruit, setStance, setFormation, stopUnits, disband, mountTrebuchet, unloadHowdahs, setTrebTarget, orderPack, startResearch, cancelResearch, upgradeKeep, setProduct, repair, repairAll, proclaim, lightPitch, sendCaravan } from './orders.js';
 import * as eco from './economy.js';
 import { tradePrice, getPopularityBreakdown } from './economy.js';
 import { getWaveInfo, FORMATIONS, STANCES, RALLY_BUILDINGS, engineersOf, siegeBuilds, openPlaces, HOWDAH } from './military.js';
@@ -707,6 +708,7 @@ export function createUI(app) {
     unload: '<path d="M12 3 V15 M7 10 L12 15 L17 10" stroke="currentColor" stroke-width="2" fill="none"/><path d="M4 20 H20" stroke="currentColor" stroke-width="2"/>',
   };
   const ic = (k) => `<svg class="si si-${k}" viewBox="0 0 24 24" aria-hidden="true">${SI[k]}</svg>`;
+  const fray = frayBar(app, { toast, fillKeys });
   let combatKey = '', combatRefresh = null, battleTab='Army';
   function ownSoldiers() { const out = []; for (const id of app.sel.units) { const u = S().units.get(id); if (u && u.owner === PLAYER && isSoldier(u)) out.push(u); } return out; }
   function renderCombat() {
@@ -751,13 +753,7 @@ export function createUI(app) {
     const pk = el('button', 'ob', `${ic('unload')}<span>Set up</span>`); pk.title = 'Trebuchet: set it up to throw (it cannot move then) or pack it onto its wagon to travel. Takes 4 seconds; it also happens by itself when you order a move or an attack';
     pk.onclick = () => { const s = S(), tr = ids().map((id) => s.units.get(id)).filter((u) => u && UNITS[u.kind] && UNITS[u.kind].pack); if (!tr.length) return;
       const pack = tr.some((u) => (u.packT > 0 ? !u.packTo : !u.packed)); orderPack(s, tr.map((u) => u.id), pack); toast(pack ? 'Packing up the trebuchet' : 'Setting up the trebuchet', 'info'); refresh(); };
-    const horn = el('button', 'ob', `${ic('horn')}<span>Rally</span>`);
-    horn.title = 'Sound the horn. Restore morale and stop a rout. Each soldier can rally once per minute.';
-    horn.onclick = () => {
-      const result = soundHorn(S(), ids());
-      if (result?.ok === false) toast(result.reason);
-      refresh();
-    };
+    const cries = COMMANDS.map((c) => fray.button(c, 'ob'));
     const refill = el('button', 'ob', ic('supply') + '<span>Resupply</span>');
     refill.onclick = () => { const result = supply(S(), ids()); if (!result?.ok) toast(result?.reason); refresh(); };
     const tools = ['ladder', 'tunnel'].map(mode => {
@@ -782,7 +778,7 @@ export function createUI(app) {
     const clearRoute=el('button','ob',ic('stop')+'<span>Clear route</span>');
     clearRoute.title=fillKeys('Cancel future orders, keep marching to the current target ({unqueue})');
     clearRoute.onclick=()=>{cancelQueue(S(),ids());refresh();};
-    r4.append(amv, stop, horn, bore, follow, clearRoute, unl, pk, refill, ...tools.map(t => t.button), dis);
+    r4.append(amv, stop, ...cries, bore, follow, clearRoute, unl, pk, refill, ...tools.map(t => t.button), dis);
     const grp = el('div', 'grp'); g4.appendChild(grp);
     g1.classList.add('army'); box.append(g1, el('div', 'sep'), g2, el('div', 'sep'), g3, el('div', 'sep'), g4);
     // On touch displays each group gets its own horizontal strip. Keep the
@@ -835,10 +831,7 @@ export function createUI(app) {
         button.classList.toggle('hidden', !engineers.length);
         button.classList.toggle('on', engineers.length > 0 && engineers.every(u => u.sapper === mode));
       }
-      horn.classList.toggle('hidden', !n);
-      const wait = n ? Math.ceil(Math.min(...troops.map(u => (u.hornReady || 0) - S().time))) : 0;
-      horn.disabled = wait > 0;
-      horn.querySelector('span').textContent = wait > 0 ? `Rally ${wait}s` : 'Rally';
+      fray.dress(cries, troops);
       const st = cur.length && cur.every((u) => (u.stance || 'def') === (cur[0].stance || 'def')) ? cur[0].stance || 'def' : '';
       for (const [k, b] of stB) b.classList.toggle('on', k === st);
       const fm = cur.length && cur.every((u) => (u.form || 'square') === (cur[0].form || 'square')) ? cur[0].form || 'square' : '';
@@ -1039,7 +1032,7 @@ export function createUI(app) {
     tab = 'industry'; // a new town starts with woodcutters, not walls
     app.warnRout = 0; lastMsg = null; $('feed').innerHTML = ''; $('toasts').innerHTML = ''; live.length = 0; app.realmOpen = false;
     for (const k in cache) delete cache[k]; for (const e of Object.values(resEls)) { e.v=null; e.seen=false; if(e.late)e.chip.style.display='none'; }
-    renderTabs(); renderItems(); renderPanel(); showEnd(null); update();
+    renderTabs(); renderItems(); renderPanel(); showEnd(null); fray.reset(); update();
   }
   // a rival lord's letter (realm.js): pay or refuse
   let askKey = null;
@@ -1054,15 +1047,16 @@ export function createUI(app) {
     }
     box.querySelector('.num').textContent = fmtTime(a.until - S().time);
   }
-  function update() { renderAsk(); court.update(); updateTop(); updateItems(); pumpMessages(); expire(); if (panelRefresh) panelRefresh(); renderCombat(); renderRecruit(); atlas.draw(); }
+  function update() { renderAsk(); court.update(); updateTop(); updateItems(); pumpMessages(); expire(); if (panelRefresh) panelRefresh(); renderCombat(); renderRecruit(); fray.update(); atlas.draw(); }
   function handleEvents(events) {
+    fray.events(events);
     const broken = events.filter(e => (e.type === 'surrender' || e.type === 'rout') && e.owner === PLAYER);
     if (broken.length && S().time >= (app.warnRout || 0)) {
       app.warnRout = S().time + 8;
-      toast(broken.some(e => e.type === 'surrender') ? 'Surrounded troops surrendered' : 'Our line is breaking. Select fleeing soldiers and use Rally.', 'warn');
+      toast(broken.some(e => e.type === 'surrender') ? 'Surrounded troops surrendered' : 'Our line is breaking. Sound the horn: Rally.', 'warn');
     }
     for (let i = 0; i < events.length; i++) { const e = events[i]; if (e.type === 'wave') banner(e.owner && S().lords.length > 2 ? `${lordName(S(), e.owner)} is on the march` : e.number ? `Enemy attack ${e.number} is on the march` : 'The enemy is on the march'); else if (e.type === 'story') banner(e.text); }
   }
   renderTabs(); renderItems();
-  return { atlas, update, reset, toast, banner, handleEvents, selectionChanged, buildHotkey, selectTab, cycleTab, modeChanged: () => { syncMode(true); renderCombat(); renderRecruit(); }, setHint, showStart, showEnd, hideTip, storeTip, setFps(t) { $('fps').textContent = t; } };
+  return { atlas, fray, update, reset, toast, banner, handleEvents, selectionChanged, buildHotkey, selectTab, cycleTab, modeChanged: () => { syncMode(true); renderCombat(); renderRecruit(); }, setHint, showStart, showEnd, hideTip, storeTip, setFps(t) { $('fps').textContent = t; } };
 }

@@ -1,4 +1,5 @@
 // Saved games: the whole game state, written to the browser (IndexedDB, or localStorage where that is all there is).
+import { useRules } from './balance.js';
 import { readZip } from './zip.js';
 import { MAP_W, MAP_H, BUILDINGS, UNITS } from './defs.js';
 import { readRules } from './mods.js';
@@ -10,6 +11,7 @@ import { openBeasts, validBeasts, leftBeasts } from './beasts.js';
 import { settleDunes } from './core.js';
 import { keepStores } from './stores.js';
 import { roomy, openKeeps } from './keep-plot.js';
+import { drilled, openCries } from './cries.js';
 import { forged, fletched, openFletchers, speared, openSpears } from './research.js';
 import { bucketed, openBuckets } from './realm.js';
 import { logOrder } from './journal.js';
@@ -217,6 +219,7 @@ async function unpack(data, meta) {
     }
   }
   if(!validQueue(state)||!validDunes(state.map)||!validMarble(state)||!validBeasts(state))invalid();
+  useRules(state.roster); // an older battle keeps its numbers
   if(state.mod)state.mod=readRules(state.mod);
   state.events = [];
   // A battle from before the dunes: the wind raises them now, round every building that stands. The journal notes when.
@@ -229,6 +232,7 @@ async function unpack(data, meta) {
   if(!state.beasts&&!state.over){logOrder(state,0,['beasts']);openBeasts(state);} // from before the Animal Trainer, its Ramlaks and their spice
   if(!state.over&&leftBeasts(state)){logOrder(state,0,['retire']);retireBeasts(state);} // the Ramlak and its spice are switched off (config.js)
   if(!faced(state)&&!state.over){logOrder(state,0,['facing']);openFacing(state);} // from before the third level asked for marble
+  if(!drilled(state)&&!state.over){logOrder(state,0,['cries']);openCries(state);} // from before the battle commands
   keepStores(state); // a battle from before every store had its own goods: they are laid out now
   // Preserve navVersion. A synthetic change here makes troops retry blocked
   // routes, changing outcomes after a load. Renderer.reset invalidates caches.

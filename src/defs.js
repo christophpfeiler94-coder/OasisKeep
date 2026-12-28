@@ -36,7 +36,7 @@ export const MONUMENTS = {
   kalyan: { range: 11, dmg: 9, cd: 0.8, highRange: 1 }, // the muezzin's watch: arrows from the minaret; +1 range for archers on towers and walls
   madrasa: { speed: 1.35, cost: 0.7 },                // research 35% faster, 30% cheaper, and tier III without the Ark Citadel
 };
-export const PRICES = { wood: [10, 5], stone: [14, 7], iron: [30, 15], wheat: [16, 8], flour: [22, 11], tea: [26, 13], bread: [24, 12], dates: [20, 10], cheese: [20, 10], fish: [20, 10], bows: [60, 30], spears: [40, 20], swords: [80, 40], leather: [24, 12], crossbows: [90, 45], armour: [70, 35], marble: [80, 32], spice: [60, 24] };
+export const PRICES = { wood: [10, 5], stone: [14, 7], iron: [30, 15], wheat: [16, 8], flour: [22, 11], tea: [26, 13], bread: [24, 12], dates: [20, 8], cheese: [20, 8], fish: [20, 8], bows: [60, 30], spears: [40, 20], swords: [90, 45], leather: [24, 12], crossbows: [90, 45], armour: [70, 35], marble: [80, 32], spice: [60, 24] };
 
 // passable: 'all' = anyone can walk over it, 'owner' = only owner's units, undefined = blocks
 // needs: 'canal' = sand or fertile soil, no palm (irrigation canal); 'onRock' = every tile ROCK (quarry); 'onOre' = every tile an iron ore deposit (iron mine; they stand apart from the stone, see veins.js); 'onMarble' = every tile a marble deposit that a prospector has laid bare (marble.js); 'fertile' = every tile fertile; 'nearRock' = a ROCK tile within 1 of footprint; 'nearPalm' = PALM within 6; 'nearWater' = WATER within 1
@@ -77,7 +77,7 @@ export const BUILDINGS = {
   canal:      { label: 'Irrigation Canal', cat: 'food', w: 1, h: 1, hp: 120, cost: { gold: 2 }, needs: 'canal', passable: 'all', drag: true, desc: 'Drag out a canal from an oasis or river. Slaves (hire them at the mercenary post) dig it; once a dug canal reaches the water it fills, the sand along it turns into fertile soil over the months, and farms beside it grow faster. Reclaim the desert! Once dug, a canal cannot be crossed on foot: lay a bridge over it.' },
   bridge:     { label: 'Bridge', cat: 'food', w: 1, h: 1, hp: 300, cost: { wood: 10, stone: 4 }, needs: 'onCanal', desc: 'A sandstone footbridge laid over one of your canals. A dug canal cannot be crossed on foot - peasants and soldiers walk round it or over a bridge (enemies use your bridges too, or fill the canal in).' },
   hovel:      { label: 'Hovel',       cat: 'town',     w: 2, h: 2, hp: 200,  cost: { wood: 10 }, housing: 8, desc: 'Houses 8 more people. Grows into a House, then a Merchant\'s House, as goods and services reach it.' },
-  chapel:     { label: 'Chapel',      cat: 'town',     w: 2, h: 2, hp: 400,  cost: { stone: 15, gold: 50 }, desc: 'Faith raises popularity.' },
+  chapel:     { label: 'Chapel',      cat: 'town',     w: 2, h: 2, hp: 400,  cost: { stone: 15, gold: 50 }, desc: 'Faith for 20 people. Faith for everyone: +3 popularity.' },
   road:       { label: 'Paved Road', cat: 'town', w: 1, h: 1, hp: 100, drag: true, passable: 'all', cost: { gold: 1 }, desc: 'Connect workshops and homes to stores, markets or the keep. Porters move 35% faster on a connected road.' },
   aqueduct:   { label: 'Aqueduct', cat: 'town', w: 1, h: 1, hp: 280, drag: true, passable: 'all', cost: { stone: 2 }, desc: 'Drag stone arches from a well, reservoir, flowing canal or river. Head falls with distance. People can pass beneath the arches.' },
   reservoir:  { label: 'Cistern', cat: 'town', w: 2, h: 2, hp: 680, cost: { stone: 25, wood: 8, gold: 30 }, desc: 'A raised reservoir. Stores up to 100 measures of surplus water, renews pressure and supplies nearby districts when a line is cut.' },
@@ -88,7 +88,7 @@ export const BUILDINGS = {
   // Stronghold's inn: a keeper carries tea from the stockpile and pours it for the town; served people raise popularity
   chaikhana:  { label: 'Chaikhana',   cat: 'town',     w: 4, h: 4, hp: 300,  cost: { wood: 20, gold: 60 }, workers: 1, desc: 'A teahouse under the plane trees. The chaikhana keeper fetches tea from the stockpile; every chaikhana with tea serves 25 people and drinks 1 tea per 5 guests a month. Tea for everyone: up to +6 popularity.' },
   // great town buildings (Tripo, from Chris's ChatGPT concepts): one of each per city
-  cathedral:  { label: 'Cathedral',   cat: 'town',     w: 6, h: 6, hp: 1600, cost: { stone: 100, wood: 25, gold: 280 }, unique: true, desc: 'A great church of golden sandstone and blue tile, its bells heard across the oasis. Faith for 120 people (as many as eight chapels), and its feast days add +2 popularity on top. Trains the healers: the hakim and the whirling dervish. One per city.' },
+  cathedral:  { label: 'Cathedral',   cat: 'town',     w: 6, h: 6, hp: 1600, cost: { stone: 100, wood: 25, gold: 280 }, unique: true, desc: 'A great church of golden sandstone and blue tile, its bells heard across the oasis. Faith for 120 people (as many as six chapels), and its feast days add +2 popularity on top. Trains the healers: the hakim and the whirling dervish. One per city.' },
   university: { label: 'University',  cat: 'town',     w: 4, h: 4, hp: 1100, cost: { stone: 80, wood: 40, gold: 260 }, unique: true, needsBuilding: 'observatory', desc: 'Scholars, a library tower and an armillary sphere on the roof. They study building, crafts and trade: masonry, warehousing, weapon racks, iron tools, bookkeeping, medicine and marble roads. With a university every study in your town finishes 25% faster. +1 popularity. Needs an observatory. One per city.' },
   bathhouse:  { label: 'Bathhouse',   cat: 'town',     w: 2, h: 2, hp: 400,  cost: { stone: 20, gold: 40 }, upkeep: 5, desc: 'A hammam: +2 popularity each (up to +4). Costs 5 gold a month.' },
   market:     { label: 'Market',      cat: 'town',     w: 2, h: 2, hp: 300,  cost: { wood: 15 }, desc: 'Buy and sell goods for gold.' },
@@ -131,12 +131,12 @@ export const UNITS = {
   engineer:  { label: 'Engineer',  hp: 30,  speed: 2.2, dmg: 3,  range: 1.2, cd: 1.4, bdmg: 2,  cost: {}, engineer: true, armor: 'light' },
   // the Dune Excavator's men (prospect: true, marble.js): they look for marble under the dunes round their post and dig it free. Unarmed
   prospector: { label: 'Dune Prospector', hp: 30, speed: 2.2, dmg: 0, range: 0, cd: 1, bdmg: 0, cost: { gold: 25 }, prospect: true, armor: 'light' },
-  archer:    { label: 'Archer',    hp: 40,  speed: 2.2, dmg: 10, range: 7,   cd: 1.4, bdmg: 1,  cost: { gold: 12, bows: 1 }, ranged: true, armor: 'light' },
+  archer:    { label: 'Archer',    hp: 40,  speed: 2.2, dmg: 10, range: 7,   cd: 1.4, bdmg: 1,  cost: { gold: 8, bows: 1 }, ranged: true, armor: 'light' },
   // the crossbowman (built in code, tools/crossbowman/): a fletcher's crossbow and a tanner's goat-leather coat. One bolt in the time an
-  // archer looses two, but it goes through plate (DAMAGE_VS); a little shorter in reach, and slow on his feet
-  crossbowman: { label: 'Crossbowman', hp: 75, speed: 1.9, dmg: 30, range: 6.5, cd: 3.2, bdmg: 1, cost: { gold: 18, crossbows: 1, armour: 1 }, ranged: true, armor: 'light' },
+  // archer looses two, but it goes through plate (warfare.js); his coat takes a blow or two, and he is slow on his feet
+  crossbowman: { label: 'Crossbowman', hp: 110, speed: 1.9, dmg: 30, range: 7, cd: 2.6, bdmg: 1, cost: { gold: 10, crossbows: 1, armour: 1 }, ranged: true, armor: 'light' },
   spearman:  { label: 'Spearman',  hp: 70,  speed: 2.4, dmg: 11, range: 1.3, cd: 1.0, bdmg: 6,  cost: { gold: 8, spears: 1 }, armor: 'light', brace: true },
-  swordsman: { label: 'Swordsman', hp: 160, speed: 1.4, dmg: 24, range: 1.3, cd: 1.2, bdmg: 12, cost: { gold: 25, swords: 1 }, armor: 'heavy', shield: true },
+  swordsman: { label: 'Swordsman', hp: 160, speed: 1.4, dmg: 24, range: 1.3, cd: 1.2, bdmg: 12, cost: { gold: 20, swords: 1 }, armor: 'heavy', shield: true },
   // heavy pike infantry (Mamluk-style halberd, lamellar armour): slow and dear, the hard counter to riders (DAMAGE_VS); a spear
   // shaft from the spearmaker plus iron for the axe head and the armour
   // field healer (Meshy hakim): no weapon; every HEAL.cd seconds he tends the most wounded friendly soldiers near him
@@ -144,7 +144,7 @@ export const UNITS = {
   // around him a little and steadies them: for a few seconds they take less damage (DERVISH)
   dervish:   { label: 'Dervish',   hp: 60,  speed: 1.9, dmg: 0,  range: 0,   cd: 2.4, bdmg: 0,  cost: { gold: 50 }, healer: true, whirl: true, cathedral: true, armor: 'light' },
   hakim:     { label: 'Hakim',     hp: 45,  speed: 2.1, dmg: 0,  range: 0,   cd: 1.6, bdmg: 0,  cost: { gold: 35 }, healer: true, cathedral: true, armor: 'light' }, // trained at the cathedral (with the dervish)
-  halberdier: { label: 'Halberdier', hp: 150, speed: 1.7, dmg: 21, range: 1.8, cd: 1.4, bdmg: 8, cost: { gold: 22, spears: 1, iron: 1 }, armor: 'heavy', brace: true },
+  halberdier: { label: 'Halberdier', hp: 140, speed: 1.7, dmg: 21, range: 1.8, cd: 1.4, bdmg: 8, cost: { gold: 22, spears: 1, iron: 1 }, armor: 'heavy', brace: true },
   // the royal guard (built in code, tools/immortal/): trained at the barracks once the keep is the Ark Citadel (ark: true). A tall
   // wicker shield and a long spear: he locks shields like a swordsman and breaks charges like a spearman. Dear, and not quick.
   // renewed: true = "the ten thousand", a fallen man's place is filled again (RENEW, military.js stepRenewals)
@@ -159,16 +159,16 @@ export const UNITS = {
   // every blow also strikes the foot soldiers round its target and it tramples infantry it walks through (TRAMPLE), it
   // shoulders men aside (big: heavy in the crowd), heads for enemy gates and batters them (GATE_DMG). Arrows barely
   // scratch its hide; pikes and spears are what bring it down (DAMAGE_VS).
-  warelephant: { label: 'War Elephant', hp: 1400, speed: 1.5, dmg: 45, range: 1.7, cd: 1.6, bdmg: 30, cost: { gold: 220, iron: 10 }, armor: 'heavy', stables: true, mounted: true, ark: true, trample: true, gateRam: true, big: true },
+  warelephant: { label: 'War Elephant', hp: 1150, speed: 1.5, dmg: 45, range: 1.7, cd: 1.6, bdmg: 30, cost: { gold: 220, iron: 10 }, armor: 'heavy', stables: true, mounted: true, ark: true, trample: true, gateRam: true, big: true },
   // the Ramlak, the burrower of the Animal Trainer (worm: true, beasts.js): it digs spice near its post and bores tunnels. It does not fight
   sandworm: { label: 'Ramlak', hp: 320, speed: 2.1, dmg: 0, range: 0, cd: 1, bdmg: 0, cost: { gold: 90 }, armor: 'heavy', worm: true, mounted: true, big: true },
-  ram:       { label: 'Battering Ram', hp: 450, speed: 1.0, dmg: 0, range: 1.5, cd: 2.0, bdmg: 90, cost: {}, siege: true, armor: 'siege' },
+  ram:       { label: 'Battering Ram', hp: 560, speed: 1.0, dmg: 0, range: 1.5, cd: 2.0, bdmg: 90, cost: {}, siege: true, armor: 'siege' },
   catapult:  { label: 'Catapult', hp: 220, speed: 1.0, dmg: 0, range: 10.5, cd: 4.5, bdmg: 110, cost: {}, siege: true, ranged: true, armor: 'siege' },
   // rolls up to an enemy wall and docks (dock: true): while it stands there its owner's troops climb over that wall section
   siegetower: { label: 'Siege Tower', hp: 480, speed: 0.75, dmg: 0, range: 1.4, cd: 1, bdmg: 0, cost: {}, siege: true, dock: true, dockT: 6, armor: 'siege' },
   // counterweight trebuchet: out-ranges tower archers and catapults, slow to reload and to move, smashes stone
   // packs onto a wagon to travel and must be set up to throw (Age of Empires): pack = seconds to switch either way
-  trebuchet: { label: 'Trebuchet', hp: 220, speed: 0.6, dmg: 0, range: 15, cd: 8.5, bdmg: 140, cost: {}, siege: true, ranged: true, armor: 'siege', pack: 4 },
+  trebuchet: { label: 'Trebuchet', hp: 220, speed: 0.6, dmg: 0, range: 15, cd: 8.5, bdmg: 175, cost: {}, siege: true, ranged: true, armor: 'siege', pack: 4 },
 };
 // Since state.roster 4 warfare.js decides what a blow does; dmg above and this table remain for battles begun before it.
 // Counters (Stronghold-style triangle): damage multiplier by attacker kind and target kind (missing = 1).
@@ -194,14 +194,14 @@ export const FORT_DMG = { archer: 0, crossbowman: 0, horsearcher: 0, spearman: 0
 export const GATE_DMG = { warelephant: 1.6 };
 // the war elephant: each blow also hits enemy foot soldiers within radius of its target (splash x its damage); walking,
 // it tramples every enemy foot soldier it passes over (walk damage every walkCd seconds within walkR)
-export const TRAMPLE = { radius: 1.1, splash: 0.6, walk: 14, walkR: 1.0, walkCd: 0.8 };
+export const TRAMPLE = { radius: .9, splash: 0.4, walk: 14, walkR: 1.0, walkCd: 0.8 };
 // the keep is the objective: soldiers can hack at it, but its stone takes a while (multiplier on bdmg vs a keep)
 export const KEEP_DMG = { archer: 0, crossbowman: 0, horsearcher: 0, spearman: 0.35, swordsman: 0.5, halberdier: 0.45, immortal: 0.45, camelknight: 0.4, warelephant: 0.8, ram: 0.45, catapult: 0.6, siegetower: 0, trebuchet: 0.7 };
 // mercenary post: same troops, paid in gold only (dearer, but no weapon chain needed)
 // siege workshop: engineers are trained there for gold (and an idle peasant); engines are built for wood + gold and crewed
 // by SIEGE_CREW engineers, who climb aboard and stay with the engine (disbanding it gives them back)
-export const SIEGE_COST = { engineer: { gold: 20 }, ram: { wood: 40, gold: 60 }, catapult: { wood: 50, stone: 20, gold: 80 }, siegetower: { wood: 90, gold: 110 }, trebuchet: { wood: 90, stone: 30, gold: 120 } };
-export const MERC_COST = { archer: { gold: 40 }, spearman: { gold: 30 }, swordsman: { gold: 90 }, slave: { gold: 6 } };
+export const SIEGE_COST = { engineer: { gold: 20 }, ram: { wood: 40, gold: 60 }, catapult: { wood: 50, stone: 20, gold: 80 }, siegetower: { wood: 70, gold: 90 }, trebuchet: { wood: 90, stone: 30, gold: 120 } };
+export const MERC_COST = { archer: { gold: 50 }, spearman: { gold: 38 }, swordsman: { gold: 90 }, slave: { gold: 6 } };
 // "The ten thousand" (UNITS[k].renewed): delay seconds after an Immortal falls a recruit takes his place at the lord's barracks,
 // for this price and an idle peasant. While any of these is missing the place stays open, for at most wait seconds more
 export const RENEW = { delay: 40, wait: 120, cost: { gold: 30 } };

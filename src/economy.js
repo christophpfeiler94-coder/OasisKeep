@@ -43,14 +43,14 @@ export const ECO = {
   rationPop: [-8, -4, 0, 4],           // popularity / month by ration level
   rationLabel: ['no rations', 'half rations', 'full rations', 'double rations'],
   varietyPop: 1,                       // per extra kind of food eaten (bread, dates, cheese, fish)
-  taxGold: { '-2': -0.8, '-1': -0.4, 0: 0, 1: 1.2, 2: 2.0, 3: 2.8 },   // gold a month: taxes per working person (the idle earn nothing to tax), gifts per head
+  taxGold: { '-2': -0.8, '-1': -0.4, 0: 0, 1: 1.5, 2: 2.5, 3: 3.5 },   // gold a month: taxes per working person (the idle earn nothing to tax), gifts per head
   taxPop: { '-2': 6, '-1': 3, 0: 1, 1: -1, 2: -3, 3: -6 },
   hungerPop: -12, hungerMin: -3,       // popularity when nobody eats (in proportion to the missing rations), and for any shortage at all
   hungerStop: 0.9, starveAt: 0.5, starveShare: 0.06, // newcomers stay away below this share of the rations; below starveAt, two months running, this share of the people leave
   palmRegrow: 210,                     // seconds until a felled palm stands again
   taxLabel: { '-2': 'generous gifts', '-1': 'small gifts', 0: 'no taxes', 1: 'low taxes', 2: 'average taxes', 3: 'high taxes' },
   crowdPop: -3,                        // more people than housing
-  chapelServes: 16, faithPop: 3,       // full coverage = +3
+  chapelServes: 20, faithPop: 3,       // full coverage = +3
   cathedralServes: 120, cathedralPop: 2, // the cathedral: faith for many, and its feasts on top
   universityPop: 1,                    // the university's scholars
   wellServes: 20, waterPop: 2,         // full coverage = +2, some = +1

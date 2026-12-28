@@ -7,6 +7,7 @@ import { readySite } from './civilizations.js';
 import { sap, stepSiege, tendEngine, consumeRound } from './siege.js';
 import { advanceRun, bearingOffset, breakCheck, canCharge, gainExperience, guard, moveSpeed, rankOf, readLine, shockLine, stepReadiness, strikePower } from './tactics.js';
 import { beginAttack } from './combat.js';
+import { CRIES, charging, drilled, giveCry, holding, rivalCries } from './cries.js';
 import { atan2, cos, hypot, sin, sq } from './dmath.js';
 import { declined } from './config.js';
 // Military: soldiers of both owners, combat, sieges, enemy castle + wave AI.
@@ -98,7 +99,7 @@ function refreshTower(state, u) {
 const onTower = (state, u) => u.tw && state.buildings.has(u.tw);
 const onWall = (state, u) => u.wl && state.buildings.has(u.wl);
 const onHigh = (state, u) => onTower(state, u) || onWall(state, u);
-function clearOrders(u) { u.escort = 0; u.volley = null; u.marchSpeed = 0; u.board = 0; u.amove = false; u.kin = 0; u.tu = 0; u.ou = 0; u.ob = 0; u.blk = 0; u.alt = 0; u.pk = 0; u.path = null; u.arr = false; u.stuckT = 0; u.repT = 0; u.dirT = 0; if (u.pc || u.ps || u.pn) dropWork(u); if (u.tn) u.tn = 0; if (u.hc || u.hw) dropCell(u); }
+function clearOrders(u) { u.escort = 0; u.volley = null; u.marchSpeed = 0; u.board = 0; u.amove = false; u.kin = 0; u.tu = 0; u.ou = 0; u.ob = 0; u.blk = 0; u.alt = 0; u.pk = 0; u.path = null; u.arr = false; u.stuckT = 0; u.repT = 0; u.dirT = 0; if (u.chargeUntil) u.chargeUntil = 0; if (u.holdUntil) u.holdUntil = 0; if (u.pc || u.ps || u.pn) dropWork(u); if (u.tn) u.tn = 0; if (u.hc || u.hw) dropCell(u); }
 function holdHere(u) { clearOrders(u); u.ord = HOLD; u.hx = u.x; u.hy = u.y; }
 
 // ---------- connectivity (per owner, lazily per navVersion) ----------
@@ -313,10 +314,10 @@ function hitUnit(state, u, t, dmg, owner) {
 }
 // Arrows against units land on simulation time. Store plain data for saves and
 // lockstep, so a shot survives its archer and never transfers to another unit.
-function looseArrow(state, from, target, owner, kind, damage, source = 0, seat = -1) {
+function looseArrow(state, from, target, owner, kind, damage, source = 0, seat = -1, shock = 0) {
   const flight = Math.max(0.18, dist(from[0], from[1], target.x, target.y) / 16);
   const due = state.time + flight;
-  (state.mil.projectiles ||= []).push({ due, target: target.id, kind, owner, damage, source, from });
+  (state.mil.projectiles ||= []).push({ due, target: target.id, kind, owner, damage, source, from, ...(shock ? { shock } : null) });
   emit(state, { type: 'arrow', from, to: [target.x, target.y], target: target.id, owner, source, seat, flight, due });
 }
 
@@ -340,6 +341,7 @@ function landProjectiles(state, mil) {
       // land here, even if the archer is gone or this shot came from a save.
       if (before === t.guardUntil) emit(state, { type: 'hit', target: t.id, kind: t.kind, arrow: true,
         x: t.x, y: t.y, dx: t.x - (shot.from?.[0] ?? t.x), dy: t.y - (shot.from?.[1] ?? t.y) });
+      if (shot.shock) t.morale = Math.max(0, (t.morale ?? 85) - shot.shock);
       hitUnit(state, attacker, t, damage, shot.owner);
     }
   }
@@ -436,10 +438,12 @@ function scan(state, mil, u, def) {
   if (!def.dmg) { u.tu = 0; return; }
   if (u.lt) { u.tu = 0; return; } // a slave on his way with a torch runs past everyone
   if (u.ord === ATKU) { if (state.units.has(u.ou) && foe(state,u.owner,state.units.get(u.ou).owner)) { u.tu = u.ou; return; } }
-  if (u.ord === MOVE && (isHuman(state, u.owner) || u.scouting || u.withdrawUntil>state.time) && !u.amove) { u.tu = 0; return; } // player move orders are obeyed without distraction (attack-move fights its way)
+  if (u.ord === MOVE && (isHuman(state, u.owner) || u.scouting || u.withdrawUntil>state.time) && !u.amove && !charging(state, u) && !holding(state, u)) { u.tu = 0; return; } // player move orders are obeyed without distraction (attack-move fights its way)
   const tw = onTower(state, u);
   let R, leash = 0, melee = !def.ranged;
-  if (def.ranged) R = unitRange(state, u, def) + (u.ord === ATKB && !tw ? 4 : 0);
+  if (charging(state, u)) R = CRIES.charge.seek;
+  else if (holding(state, u)) R = unitRange(state, u, def) + CRIES.hold.step;
+  else if (def.ranged) R = unitRange(state, u, def) + (u.ord === ATKB && !tw ? 4 : 0);
   else if (tw) R = def.range;
   else if (u.ord === ATKB || u.ord === MOVE) R = AGGRO_SIEGE;
   else if (u.garr) { R = AGGRO_GARR; leash = LEASH_GARR; }
@@ -458,28 +462,47 @@ function scan(state, mil, u, def) {
 
 // how a blow lands (COMBAT): from where it comes relative to the target's facing, a rider's charge, braced pikes, shields
 function battleMult(state, u, def, t) {
-  const td = UNITS[t.kind], charging = canCharge(u);
-  u.run = 0;
+  const td = UNITS[t.kind], mounted = canCharge(u), rush = !mounted && !def.mounted && charging(state, u) && (u.run || 0) >= CRIES.charge.run;
+  u.run = 0; if (u.chargeUntil) u.chargeUntil = 0;
   let k = modern(state) ? 1 : strikePower(u) * (def.siege ? 1 : drumPower(state, u)); // modern: already in the blow (warfare.js strike)
   if (def.ranged || td.siege || onHigh(state, t) || onTower(state, u)) return k;
   const off = bearingOffset(t, u.x, u.y);
   if (off > COMBAT.rearA) k *= COMBAT.rear;
   else if (off > COMBAT.flankA) k *= COMBAT.flank;
-  if (charging) {
+  if (mounted || rush) {
     const spiked = td.brace && rlvl(state, t.owner, 'buttspikes'); // a planted spear holds against the flank too
-    const braced = td.brace && t.ord === HOLD && !t.routUntil && (t.run || 0) < 0.3 && off < (spiked ? COMBAT.rearA : COMBAT.flankA);
+    const wall = holding(state, t) && off < COMBAT.flankA;
+    const braced = wall || td.brace && t.ord === HOLD && !t.routUntil && (t.run || 0) < 0.3 && off < (spiked ? COMBAT.rearA : COMBAT.flankA);
     if (braced) {
+      if (wall) { // shields and planted feet take the run out of him, and he runs onto their blades
+        u.morale = Math.max(0, (u.morale ?? 85) - CRIES.hold.shock);
+        hitUnit(state, t, u, blow(state, t, td) * COMBAT.brace);
+        emit(state, { type: 'brace', x: u.x, y: u.y, owner: t.owner, dir: t.dir });
+        shove(state, u, t, true);
+        return guard(state, t, u.x, u.y, false, k * .5);
+      }
+      if (rush) { emit(state, { type: 'brace', x: u.x, y: u.y, owner: t.owner, dir: t.dir }); return guard(state, t, u.x, u.y, false, k); } // spears at rest only take the run out of a man on foot
       const row = t.form === 'pike' && t.cohesion;
       hitUnit(state, t, u, blow(state, t, td) * COMBAT.brace * (row ? 1.4 : 1) * (spiked ? 1 + RESEARCH.buttspikes.per : 1));
       emit(state, { type: 'brace', x: u.x, y: u.y, owner: t.owner, dir: t.dir });
       return k * (row ? 0.46 : 0.8);
     }
-    k *= COMBAT.charge * (u.form === 'wedge' && u.cohesion ? 1.2 : 1);
-    u.fatigue = Math.min(100, (u.fatigue || 0) + 12);
-    t.morale = Math.max(0, (t.morale ?? 85) - 12);
-    emit(state, { type: 'charge', x: t.x, y: t.y, owner: u.owner, dir: u.dir });
+    k *= rush ? CRIES.charge.blow : COMBAT.charge * (u.form === 'wedge' && u.cohesion ? 1.2 : 1);
+    u.fatigue = Math.min(100, (u.fatigue || 0) + (rush ? CRIES.charge.tire : 12));
+    t.morale = Math.max(0, (t.morale ?? 85) - (rush ? CRIES.charge.shock : 12));
+    emit(state, { type: 'charge', x: t.x, y: t.y, owner: u.owner, dir: u.dir, target: t.id, foot: rush });
+    if (rush || drilled(state)) shove(state, t, u, false);
   }
   return guard(state, t, u.x, u.y, false, k);
+}
+// A charge that goes home drives a man back a step and spoils his next blow; one that breaks on a held line does so to the runner.
+function shove(state, t, from, runner) {
+  const d = UNITS[t.kind], S = CRIES.charge;
+  if (d.siege || d.big || onHigh(state, t) || !runner && holding(state, t)) return;
+  const daze = runner ? CRIES.hold.daze : S.stagger; t.cd = Math.min(d.cd + daze, Math.max(0, t.cd || 0) + daze); t.staggerAt = state.time; t.volley = null;
+  const a = atan2(t.y - from.y, t.x - from.x), x = t.x + cos(a) * S.push, y = t.y + sin(a) * S.push;
+  const cx = Math.floor(t.x), cy = Math.floor(t.y), tx = Math.floor(x), ty = Math.floor(y);
+  if (tx === cx && ty === cy || (tx === cx || ty === cy) && passStep(state, t, cx, cy, tx, ty)) { t.x = x; t.y = y; }
 }
 // returns true if the unit spent its tick on the target
 function engageUnit(state, mil, u, def, t, dt) {
@@ -488,7 +511,7 @@ function engageUnit(state, mil, u, def, t, dt) {
   const level = !!onHigh(state, t) === !!onHigh(state, u);
   if (d <= R && (def.ranged || (level && lineClear(state, u, u.x, u.y, t.x, t.y)))) {
     if (def.pack && !setUp(state, u, def)) { u.path = null; u.pk = 0; if (d > 1e-4) u.dir = atan2(t.y - u.y, t.x - u.x); return true; } // in reach: set up first
-    u.path = null; u.pk = 0; beginAttack(u, t.id, canCharge(u));
+    u.path = null; u.pk = 0; beginAttack(u, t.id, canCharge(u) || charging(state, u) && (u.run || 0) >= CRIES.charge.run);
     if (d > 1e-4) u.dir = atan2(t.y - u.y, t.x - u.x);
     if (u.cd <= 0) {
       u.cd = def.cd; u.swingSide = -(u.swingSide || 1);
@@ -506,15 +529,16 @@ function engageUnit(state, mil, u, def, t, dt) {
     }
     return true;
   }
+  if (holding(state, u) && dist(t.x, t.y, ...u.holdAt) > R + CRIES.hold.step) return true; // his place is in the line
   const ordered = u.ord === ATKU && u.ou === t.id;
   if (def.ranged) {
     if (!ordered && (u.ord !== ATKB || onTower(state, u))) { u.tu = 0; return false; } // holding archers never chase
   } else {
     if (onHigh(state, t)) { if (ordered) holdHere(u); u.tu = 0; return false; }
     if (!ordered && onTower(state, u)) { u.tu = 0; return false; }
-    if (!ordered && u.ord === HOLD && (u.stance === 'hold' || u.form === 'pike' || u.form === 'shield')) { u.tu = 0; return false; }
+    if (!ordered && u.ord === HOLD && !charging(state, u) && (u.stance === 'hold' || u.form === 'pike' || u.form === 'shield')) { u.tu = 0; return false; }
     const leash = u.garr ? LEASH_GARR : u.stance === 'hold' ? 0.8 : u.stance === 'aggr' ? LEASH_HOLD * 1.6 : LEASH_HOLD;
-    if (!ordered && u.ord === HOLD && dist(t.x, t.y, u.hx, u.hy) > leash + 1) { u.tu = 0; return false; }
+    if (!ordered && u.ord === HOLD && !charging(state, u) && dist(t.x, t.y, u.hx, u.hy) > leash + 1) { u.tu = 0; return false; }
   }
   const r = goTo(state, mil, u, dt, t.x, t.y, 1000000 + t.id, true, moveSpeed(u, def));
   if (r === -1) {
@@ -960,7 +984,8 @@ function stepUnit0(state, mil, u, dt, def) {
       u.anim = 'attack'; u.dir = atan2(target.y - u.y, target.x - u.x);
       u.cd = Math.max(0, u.volley.due - state.time);
       if (state.time + 1e-8 >= u.volley.due) {
-        looseArrow(state, [u.x, u.y], target, u.owner, u.kind, 1.55 * (modern(state) ? strike(state, u, drumPower(state, u)) : def.dmg * strikePower(u) * drumPower(state, u)), u.id);
+        looseArrow(state, [u.x, u.y], target, u.owner, u.kind, (u.volley.k || 1.55) * (modern(state) ? strike(state, u, drumPower(state, u)) : def.dmg * strikePower(u) * drumPower(state, u)), u.id, -1, u.volley.k ? CRIES.volley.shock : 0);
+        if (u.volley.lead) emit(state, { type: 'salvo', x: u.x, y: u.y, owner: u.owner });
         u.didT = state.time; u.cd = def.cd; u.volley = null;
       }
       return;
@@ -971,6 +996,7 @@ function stepUnit0(state, mil, u, dt, def) {
   if (u.ord === ATKU && SIEGE_SHOT[u.kind]) { bombard(state, mil, u, def, dt); return; } // a catapult or trebuchet told to shoot at troops
   u.scanT -= dt;
   if (u.scanT <= 0) { u.scanT += SCAN_EVERY; if (u.scanT < 0) u.scanT = SCAN_EVERY; scan(state, mil, u, def); }
+  if (holding(state, u) && !u.tu) return; // feet planted, whatever he was told before
   if (def.drum && accompany(state, mil, u, def, dt)) return;
   if (def.skirmish && u.stance !== 'hold' && u.ord !== ATKB && skirmish(state, u, def, dt)) return;
   if (u.tu) {
@@ -1439,6 +1465,7 @@ export function stepMilitary(state, dt) {
   stepRenewals(state, mil);
   springTraps(state);
   const list = G.list;
+  rivalCries(state, mil, list, cryTools(state));
   G.drums.length = 0; for (const u of list) if (u.drumming) G.drums.push(u);
   for (let i = 0; i < list.length; i++) {
     const u = list[i]; if (!(u.hp > 0 && state.units.has(u.id))) continue;
@@ -1446,6 +1473,7 @@ export function stepMilitary(state, dt) {
     if (!UNITS[u.kind].siege && (u.pressure == null || u.id % 4 === mil.lineTick)) readLine(state, u, G.sold, NB);
     if (G.drums.length && !u.inspired && drummed(state, u)) u.inspired = true;
     stepReadiness(state, u, dt);
+    if (u.rushing || u.chargeUntil) u.rushing = charging(state, u);
     if (rout(state, mil, u, dt)) { u.drumming = false; continue; }
     const x0 = u.x, y0 = u.y; stepUnit(state, mil, u, dt);
     if (u.strikeTarget && u.anim !== 'attack') u.strikeTarget = 0;
@@ -1960,6 +1988,13 @@ export function orderAttackMove(state, unitIds, x, y, queued = false) {
 export const STANCES = { aggr: 'Aggressive', def: 'Defensive', hold: 'Hold ground' };
 export function setStance(state, unitIds, stance) { for (const u of militaryUnits(state, unitIds)) u.stance = stance; }
 export function setFormation(state, unitIds, form) { for (const u of militaryUnits(state, unitIds)) u.form = form; }
+// Battle commands (cries.js): 'charge', 'volley' or 'hold' for the men who know how
+const cryTools = state => ({ emit, human: o => isHuman(state, o), reach: u => unitRange(state, u, UNITS[u.kind]),
+  foe: (u, R) => nearestEnemy(state, u, R, true, !UNITS[u.kind].ranged, 0) });
+export function battleCry(state, ids, cry) {
+  ensureMil(state); buildGrid(state);
+  return giveCry(state, militaryUnits(state, ids).filter(u => u.owner === PLAYER), cry, cryTools(state));
+}
 // A war horn rallies nearby troops. Per-soldier cooldown keeps reselecting
 // a group from bypassing the cost of a long engagement.
 export function soundHorn(state, ids) {

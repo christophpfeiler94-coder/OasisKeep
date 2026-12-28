@@ -45,6 +45,7 @@ import { vegetation } from './foliage.js';
 import { createCivicView } from './render-civic.js';
 import { createSiegeView } from './render-siege.js';
 import { RAMPART, breachStage } from './siege.js';
+import { charging, holding } from './cries.js';
 import { combatMotion, enginePose, fadeKeys, fadeLead, fallPose, follow, stepAside, walkAside, idleLife, leadWalk, samplePose, still, strikePose, swingTo, through, visibleAct } from './motion.js';
 import { GAITS } from './gait.js';
 import { crown, headMatrix } from './sockets.js';
@@ -1312,7 +1313,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const flatDisc = (r) => { const g = new THREE.PlaneGeometry(r * 2, r * 2); g.rotateX(-Math.PI / 2); return g; };
   const shadowBlobs = new Inst(scene, flatDisc(0.2), new THREE.MeshBasicMaterial({ color: 0x1a1208, map: radial([[0, 0.62], [0.45, 0.42], [1, 0]]), transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 256, { order: 2 });
-  const discs = new Inst(scene, flatDisc(0.26), new THREE.MeshBasicMaterial({ map: radial([[0, 0], [0.5, 0.06], [0.74, 0.55], [0.86, 0.32], [1, 0]]), transparent: true, opacity: 0.8, depthWrite: false, fog: false,
+  const discs = new Inst(scene, flatDisc(0.26), new THREE.MeshBasicMaterial({ map: radial([[0, 0], [0.5, 0.06], [0.74, 0.74], [0.86, 0.46], [1, 0]]), transparent: true, opacity: 0.95, depthWrite: false, fog: false,
     polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 256, { color: true, order: 3 });
   function followGrade(inst,i,x,h,z,k) {
     if(h<.001 || Math.abs(duneH(x,z)-h)>.16)return;
@@ -1320,13 +1321,13 @@ export function createRenderer(canvas,forceWebGL=false) {
     inst.M[i*16+1]=(duneH(x+r,z)-duneH(x-r,z))/.44;
     inst.M[i*16+9]=(duneH(x,z+r)-duneH(x,z-r))/.44;
   }
-  const groundMark = (x, h, z, c, k = 1) => { // contact shadow + team halo, a few mm above whatever the unit stands on
+  const groundMark = (x, h, z, c, k = 1, near = 1) => { // contact shadow + team halo, a few mm above whatever the unit stands on
     const j=shadowBlobs.next();
     shadowBlobs.put(j, x, h + 0.004, z, 0, k, 1, k);
     followGrade(shadowBlobs,j,x,h,z,k);
     if(!c)return;
-    const i = discs.next(); discs.put(i, x, h + 0.006, z, 0, k, 1, k); discs.color(i, c[0], c[1], c[2]);
-    followGrade(discs,i,x,h,z,k);
+    const i = discs.next(); discs.put(i, x, h + 0.006, z, 0, k * near, 1, k * near); discs.color(i, c[0], c[1], c[2]);
+    followGrade(discs,i,x,h,z,k*near);
   };
   // the same for a beast as long as the Ramlak: ovals that lie along it, tilted with the sand under both its ends
   const WORM = { shade: [10.5, 3.6], team: [14.6, 5.2], picked: [1, 1] };
@@ -1624,7 +1625,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   }
   const _uBegin = (I) => I.begin(), _uEnd = (I) => { I.end(); I.mesh.visible = I.n > 0; };
   const poses = createPosePool(scene, Inst), key = {}, motion = {}, life1 = {}, workplace = {}, riderKey = {}, crewKey = {};
-  const fallen = [], fall = {}, fallenKey = {};
+  const fallen = [], fall = {}, fallenKey = {}, knocked = new Map(); // knocked: whom a charge hit, how hard and from where
   const regalia=crests(scene,Inst),ranks=insignia(scene,Inst),banners=standards(scene);
   const wagons=goodsWagons(scene,Inst,{scale:US,ground:(x,z)=>standH(stateSeen,x,z)||duneH(x,z),goods(res,x,y,z,yaw,size){
     const b=goodsBatch(carryP,res,x,y,z);
@@ -1659,22 +1660,26 @@ export function createRenderer(canvas,forceWebGL=false) {
     const def = UNITS[e.kind];
     if (!def || def.siege) return;
     const rec = uRecs.get(e.id);
-    if (fallen.length >= 72) fallen.shift();
-    fallen.push({ x: rec?.x ?? e.x, y: rec?.y ?? e.y, height: rec?.h, kind: e.kind,
+    const few = lowQ || profile === 'Low', hit = e.hitDir ?? e.dir ?? 0;
+    if (fallen.length >= (few ? 72 : 150)) fallen.shift();
+    const blow = knocked.get(e.id), fling = e.type === 'surrender' || def.big ? 0 : blow && clock - blow.at < .5 ? blow.k : .5;
+    fallen.push({ vx: -Math.cos(blow?.dir ?? hit) * fling, vy: -Math.sin(blow?.dir ?? hit) * fling, toss: fling > 1 ? fling : 0, ttl: e.type === 'surrender' ? 3.2 : few ? 14 : 40, x: rec?.x ?? e.x, y: rec?.y ?? e.y, height: rec?.h, kind: e.kind,
       dir: rec?.poseDir ?? rec?.dir ?? e.dir ?? 0, owner: e.owner, at: clock, mounted: !!def.mounted, regiment:rec?.regiment,
-      pose: rec?.f || 'idle', hit: e.hitDir ?? e.dir ?? 0, spin: (e.id & 1 ? 1 : -1), surrender: e.type === 'surrender' });
+      pose: rec?.f || 'idle', hit, spin: (e.id & 1 ? 1 : -1), surrender: e.type === 'surrender' });
   }
   function drawFallen(state) {
     let count = 0;
     for (const f of fallen) {
-      const age = clock - f.at, ttl = f.surrender ? 3.2 : 14;
+      const age = clock - f.at, ttl = f.ttl;
       if (age >= ttl) continue;
       fallen[count++] = f;
       const um = uModel[f.kind]; if (!um) continue;
       const own = state.team[f.owner] === state.team[PLAYER] ? 0 : 1;
-      const ground = standH(state, f.x, f.y) || duneH(f.x, f.y);
+      // the blow carries him: he slides to a stop within half a second, thrown by a charge through the air
+      const slid = 1 - Math.exp(-6 * age), x = f.x + f.vx * slid / 2.4, z = f.y + f.vy * slid / 2.4;
+      const ground = standH(state, x, z) || duneH(x, z);
       fallPose(fall, age, f.mounted, f.surrender, um.bulk);
-      const h = Math.max(ground, (f.height ?? ground) - 4.9 * age * age) + fall.lift;
+      const h = Math.max(ground, (f.height ?? ground) - 4.9 * age * age) + fall.lift + (f.toss ? Math.max(0, f.toss * 1.1 * age - 3.4 * age * age) : 0);
       const fade = Math.min(1, (ttl - age) / 1.2);
       still(fallenKey, f.pose);
       fallenKey.to = 'idle'; fallenKey.mix = Math.min(1, age / .46);
@@ -1683,9 +1688,9 @@ export function createRenderer(canvas,forceWebGL=false) {
       const worm = UNITS[f.kind].worm; // it goes slack, and the sand takes it
       const roll = worm ? 0 : f.mounted ? f.spin : -side + .1 * f.spin;
       const pitch = f.mounted ? 0 : back * fall.angle;
-      drawKey(um, fallenKey, own, f.x, h - (1 - fade) * .5 - (worm ? .012 * age + fall.lift : 0), f.y, f.dir, US, worm ? 0 : fall.twist * f.spin,
+      drawKey(um, fallenKey, own, x, h - (1 - fade) * .5 - (worm ? .012 * age + fall.lift : 0), z, f.dir, US, worm ? 0 : fall.twist * f.spin,
         f.mounted ? 0 : fall.knee, pitch, fall.angle * roll,0,0,f.regiment);
-      shadowBlobs.put(shadowBlobs.next(), f.x, ground + .005, f.y, -f.dir, 1.9 * fade, 1, fade);
+      shadowBlobs.put(shadowBlobs.next(), x, ground + .005, z, -f.dir, 1.9 * fade, 1, fade);
     }
     fallen.length = count;
   }
@@ -1905,9 +1910,13 @@ export function createRenderer(canvas,forceWebGL=false) {
       }
       const lies = def.worm ? holes.lies(u.id, clock) : 1; // its ovals open as the last of it comes out of the hole
       if (def.worm) { if (lies > 0) { oval(shadowBlobs, px, r.h + .01, pz, r.dir, WORM.shade, lies); oval(discs, px, r.h + .02, pz, r.dir, WORM.team, lies, discCol(state, u.owner)); } }
-      else if (!BIG[u.kind] || MARK[u.kind]) groundMark(px, r.h, pz, u.inside ? null : discCol(state, u.owner), MARK[u.kind] || 1);
+      else if (!BIG[u.kind] || MARK[u.kind]) groundMark(px, r.h, pz, u.inside ? null : discCol(state, u.owner), MARK[u.kind] || 1, state.time - (u.lastHit ?? -9) < 5 || u.anim === 'attack' ? (cam.dist > 18 ? 1.55 : 1.35) : 1); // a wider ring in a fight, to tell friend from foe
       const sel = selUnits.has(u.id);
       if (sel && lies > 0) { const i = def.worm ? oval(wormRings, px, r.h + .05, pz, r.dir, WORM.picked, lies) : rings.next(), ring = def.worm ? wormRings : rings; if (!def.worm) { const rs = BIG[u.kind] ? 2.6 : 1.25; rings.put(i, px, r.h + 0.04, pz, 0, rs, 1, rs);followGrade(rings,i,px,r.h,pz,rs); } if (u.routUntil) ring.color(i, 1, 0.55, 0.05); else if (u.owner === PLAYER) ring.color(i, 0.45, 1, 0.5); else ring.color(i, 1, 0.4, 0.3); }
+      if (!u.tw && !u.inside && (charging(state, u) || holding(state, u))) { // seen by both sides: a yellow ring that beats under a man who charges, a white one under one who holds the line
+        const i = rings.next(), c = charging(state, u), rs = (def.mounted ? 1.7 : 1) * (c ? 1 + .14 * Math.sin(clock * 13 + u.id) : 1.05);
+        rings.put(i, px, r.h + .045, pz, 0, rs, 1, rs); followGrade(rings, i, px, r.h, pz, rs); if (c) rings.color(i, 1, .86, .22); else rings.color(i, .93, .97, 1);
+      }
       if (sel && def.drum) earshotOf(u, px, pz);
       if (sel && def.ranged) aimFrom(px, pz, unitRange(state, u, def), SIEGE_SHOT[u.kind]?.min);
       else if (drumsOn.length && !def.siege && drumsOn.some((d) => state.team[d.owner] === state.team[u.owner] && (d.x - u.x) ** 2 + (d.y - u.y) ** 2 <= DRUM.range ** 2)) { const i = rings.next(); rings.put(i, px, r.h + .035, pz, 0, .92, 1, .92); followGrade(rings, i, px, r.h, pz, .92); rings.color(i, 1, .8, .3); }
@@ -2189,6 +2198,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         case 'destroyed': case 'demolish': siegeView.destroyed(e, bRecs.get(e.id)); break;
         case 'burrow': case 'erupt': holes.event(e, clock); break;
         case 'mine': siegeView.breakApart(e.x, e.y, e.id, 'wall', .55, 22, true); break;
+        case 'charge': if (e.target) { if (knocked.size > 200) knocked.clear(); knocked.set(e.target, { at: clock, dir: (e.dir || 0) + Math.PI, k: e.foot ? 1.3 : 2.4 }); } break;
         case 'death': case 'surrender': rememberFall(e); break;
         case 'arrow': case 'boulder': {
           if (aN >= NA || !e.from || !e.to) break;
@@ -2308,7 +2318,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     tracks.reset();
     vegetation.clear();
     for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
-    bRecs.clear(); uRecs.clear(); fallen.length = 0; siegeView.clear(); life.clear(); herds.clear(); holes.clear(); vfx.clear(); for (const a of stuck) a.at = -99; aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
+    bRecs.clear(); uRecs.clear(); fallen.length = 0; knocked.clear(); siegeView.clear(); life.clear(); herds.clear(); holes.clear(); vfx.clear(); for (const a of stuck) a.at = -99; aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
     canalSeen='';canalPaintT=0;
     selUnits = new Set(); selBuilding = 0; setGhost(null); shapeGround(state);
   }

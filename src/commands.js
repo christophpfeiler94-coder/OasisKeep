@@ -49,7 +49,7 @@ export function validOrder(cmd){
     case 'queue':return n===3&&packed(a)&&a.length>0&&validWaypoint(b);
     case 'unqueue':return n===2&&packed(a);
     case 'attack':case 'board':case 'follow':return n===3&&packed(a)&&id(b);
-    case 'sap':case 'stance':case 'form':return n===3&&packed(a)&&token(b);
+    case 'cry':case 'sap':case 'stance':case 'form':return n===3&&packed(a)&&token(b);
     case 'pack':return n===3&&packed(a)&&(b===1||b===0);
     case 'horn':case 'stop':case 'disband':case 'unload':return n===2&&packed(a);
     case 'join':return n===2&&list(a)&&a.length>1&&a.length<=16&&a.every(id);
@@ -66,7 +66,7 @@ export function validOrder(cmd){
     case 'levy':case 'trade':return n===3&&token(a)&&Number.isInteger(b)&&finite(b);
     case 'rations':case 'tax':case 'merchant':return n===2&&Number.isInteger(a)&&finite(a);
     case 'caravan':return n===4&&token(a)&&Number.isInteger(b)&&finite(b)&&token(c);
-    case 'ark':case 'repairAll':case 'proclaim':case 'bye':case 'dunes':case 'keeps':case 'fletchers':case 'spears':case 'buckets':case 'marble':case 'beasts':case 'retire':case 'facing':return n===1;
+    case 'ark':case 'repairAll':case 'proclaim':case 'bye':case 'dunes':case 'keeps':case 'fletchers':case 'spears':case 'buckets':case 'marble':case 'beasts':case 'retire':case 'facing':case 'cries':return n===1;
     case 'burrow':return n===4&&packed(a)&&xy(b,c);
     case 'crawl':return n===4&&packed(a)&&id(b)&&(c===0||c===1);
     default:return false;

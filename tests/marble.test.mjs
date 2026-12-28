@@ -150,7 +150,7 @@ test('older battles and missions without a Dune Excavator ask for none, and a sa
   recordBattle(s, { mode: 'skirmish', seed: 9, setup }); assert.equal(asksMarble(s), false); assert.equal(arkCost(s).marble, undefined);
   for (let i = 0; i < 20; i++) tick(s);
   const { state } = await importSave(await saveFile(s)); assert.ok(asksMarble(state) && asksMarble(state, 1));
-  assert.deepEqual(state.journal.orders.at(-1)[2], ['facing']); for (let i = 0; i < 20; i++) tick(state);
+  assert.ok(state.journal.orders.some(o => o[2][0] === 'facing')); for (let i = 0; i < 20; i++) tick(state);
   const film = playback(recording(state)); assert.ok(film.seek(film.duration) && film.verified); assert.ok(asksMarble(film.state));
   const m = newGame(9, ['easy'], { map: 'four-wells' }); assert.ok(asksMarble(m));
   m.allow = new Set(['market', 'ark']); assert.equal(asksMarble(m), false); assert.ok(asksMarble(m, 1));
