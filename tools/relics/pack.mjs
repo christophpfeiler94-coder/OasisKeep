@@ -1,6 +1,6 @@
 // The artifacts of the dunes, drawn by src/render-relics.js: assets/models/relic-<kind>.js and the pictures of the panel's cut-outs.
 //   node tools/relics/pack.mjs <folder with sword.glb, shield.glb ...> [kind ...]
-// The models were made in Tripo's Agentic Canvas and exported as GLB. Each is thinned to TRIANGLES, its colour, normal and
+// The models were made with Tripo's H3.5 model and extreme texture, and exported as GLB. Each is thinned to TRIANGLES, its colour, normal and
 // metal-roughness pictures go to KTX2. Needs npm i --no-save ktx2-encoder.
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression, KHRTextureBasisu } from '@gltf-transform/extensions';
