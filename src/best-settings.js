@@ -77,55 +77,60 @@ export async function applyBest(R,best){
 }
 
 export class Stopped extends Error{}
-const BATCH=10,AHEAD=2,VIEW=1300;              // frames timed together, frames under way at once, ms for each camera
-// Draws the test town with one look after another. stop() tells why to give up, if at all; onLook(look, n) before each.
+const AHEAD=2,SPAN=200,VIEW=1600;              // frames under way at once; ms timed together and ms for each camera
+// Draws the test town with one look after another. stop() tells why to give up, if at all; onLook(look) before each.
 export async function measureBest(app,{stop=()=>'',onLook=()=>{}}={}){
   const {R}=app,canvas=document.getElementById('view'),cam={...R.cam};
   const {testTown,VIEWS,leaveTown}=await import('./test-town.js');
-  const town=testTown(),breathe=()=>new Promise(go=>{const t=setTimeout(go,100);requestAnimationFrame(()=>{clearTimeout(t);go();});});
+  const town=testTown();
   const check=()=>{const why=stop();if(why)throw new Stopped(why);};
-  const draw=()=>{const t=performance.now();R.trial.draw(town);return performance.now()-t;};
   const aim=v=>Object.assign(R.cam,VIEWS[v]);
-  async function batch(n=BATCH){
-    const flight=[],t0=performance.now();let cpu=0,i=0;
-    for(;i<n&&(i<1||performance.now()-t0<400);i++){
-      cpu+=draw();flight.push(R.trial.done());
+  // The next frame is handed over before the last one is done, without a pause in between: a graphics card that gets to rest
+  // slows its clock, and then looks weaker than it is. The page stays alive, as every wait for the card lets it have its turn.
+  const flight=[];
+  async function span(){
+    const t0=performance.now();let cpu=0,n=0;
+    do{
+      check();
+      const t=performance.now();R.trial.draw(town);cpu+=performance.now()-t;n++;
+      flight.push(R.trial.done());
       if(flight.length>=AHEAD)await flight.shift();
-    }
-    await Promise.all(flight);
-    const ms=(performance.now()-t0)/i;
-    await breathe();check();
-    return {ms,cpu:cpu/i};
+    }while(performance.now()-t0<SPAN);
+    return {ms:(performance.now()-t0)/n,cpu:cpu/n};
   }
-  let looks=0;
-  async function measure(look,ratio){
-    onLook(look,++looks);await breathe();check();
-    let state='';R.trial.set(look,ratio).then(()=>{state='ready';},e=>{console.warn('[Oasis Keep] '+look.name+' could not be measured.',e);state='failed';});
-    // Until everything is there: models, surfaces, shaders. Both views in turn, as each brings its own.
-    const t0=performance.now();let calm=0,n=0;
-    while(state!=='failed'){
-      aim((n++>>1)%VIEWS.length);await batch(3);
-      calm=state&&R.trial.settled?calm+1:0;
-      const t=performance.now()-t0;
-      if(state&&(t>1200&&calm>=6||t>25000)||t>90000)break;
+  // One camera until its pace no longer changes: models, surfaces and shaders are there and the card has picked up speed.
+  async function steadyPace(ready,most){
+    const from=performance.now();let last=[];
+    while(performance.now()-from<most){
+      const {ms}=await span();
+      last=ready()?[...last,ms].slice(-6):[];
+      if(last.length>=6&&Math.max(...last)<Math.min(...last)*1.15)return;
     }
+  }
+  let fresh=true;                              // the first look also waits for the town's models
+  async function measure(look,ratio){
+    onLook(look);
+    let state='';R.trial.set(look,ratio).then(()=>{state='ready';},e=>{console.warn('[Oasis Keep] '+look.name+' could not be measured.',e);state='failed';});
+    const from=performance.now();
+    while(!state&&performance.now()-from<90000)await span();
     if(state!=='ready')return null;
     const views=[];
     for(let v=0;v<VIEWS.length;v++){
-      aim(v);await batch();
-      const seen=[],from=performance.now();
-      while(seen.length<2||performance.now()-from<VIEW)seen.push(await batch());
+      aim(v);await steadyPace(()=>R.trial.settled,fresh?30000:12000);fresh=false;
+      const seen=[],start=performance.now();
+      while(seen.length<3||performance.now()-start<VIEW)seen.push(await span());
       views.push(seen);
     }
     return judge(views);
   }
   app.measuring=true;                          // the game's own loop waits (main.js)
   try{
-    await R.trial.begin();
+    await R.trial.begin();aim(0);
     R.lightOverride('Daylight');
     return await findBest({width:canvas.clientWidth||innerWidth,height:canvas.clientHeight||innerHeight,
       density:Math.min(2,window.devicePixelRatio||1),ultra:!R.ultraBlocked,measure});
   }finally{
+    await Promise.all(flight);
     try{await R.trial.end();}finally{
       R.lightOverride(null);Object.assign(R.cam,cam);
       leaveTown(app.state);
