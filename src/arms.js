@@ -64,6 +64,13 @@ let marbleJob=null;
 export function loadMarble(ready){
   return marbleJob||=pieces('marble.bin',['marble0','marble1','marble2','block']).then(ready).catch(error=>{marbleJob=null;console.warn('Using plain rock for marble',error);});
 }
+// What fills the panniers of the pack camels, and the basket of dates in a porter's hands (tools/civic/loads.py). The origin of a load is
+// the middle of the basket's hollow. Fetched with the first camel yard, pack camel or date grove.
+export const panniers=['dates','wood','stone','marble','iron','wheat','flour','tea','spice','leather','bread','cheese','fish','swords','spears','bows','crossbows','armour'];
+let loadJob=null;
+export function loadPanniers(ready){
+  return loadJob||=pieces('loads.bin',[...panniers,'basket']).then(ready).catch(error=>{loadJob=null;console.warn('The panniers stay empty',error);});
+}
 // Calls ready(goods) once; a failed download is tried again with the next building.
 export function loadArms(ready){
   return job||=pieces('arms.bin',armsGoods).then(ready).catch(error=>{job=null;console.warn('Using the plainer arms',error);});

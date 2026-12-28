@@ -16,7 +16,8 @@ import { BUILDINGS, UNITS, SIEGE_COST, SIEGE_CREW, MERC_COST, ENEMY, PLAYER, MAP
 import { canPlace, placeBuilding, pushMsg, emit, rand, inBounds, idx, foe, foesOf, isHuman, humansOf, asHuman } from './core.js';
 import { balanced, ruleSet } from './balance.js';
 import { declined } from './config.js';
-import { enemySpawn, marchArmy, ensureMilReady, orderAttack, orderMove, lordMil, orderBoard, howdahRiders, HOWDAH } from './military.js';
+import { enemySpawn, marchArmy, ensureMilReady, orderAttack, orderMove, lordMil, orderBoard, howdahRiders, HOWDAH, moatBetween, stoppedByMoat, sendFillers } from './military.js';
+import { moated } from './moats.js';
 import { researchInfo, startResearch, arkInfo, upgradeKeep, hasArk, seatOf, studyOf, forged } from './research.js';
 import { RESEARCH } from './defs.js';
 import { say } from './realm.js';
@@ -450,7 +451,7 @@ function checkRetreat(state, ai, D) {
   const out = state.time - c.t, K = state.buildings.get(state.keepId[c.target]);
   const beaten = out > 25 && soldiers.length <= Math.ceil(c.n0 * (c.n0 >= 6 ? 0.3 : 0.5));
   // stuck: nobody has landed a blow that counts for a while (bowmen in front of a wall), or the siege drags on and the keep is not under attack
-  const idle = out > MARCH_T && state.time - Math.max(did, c.t + MARCH_T) > STALL_T, drags = out > SIEGE_MAX && !(K && state.time - (K.lastHit ?? -99) < 30);
+  const idle = out > MARCH_T && state.time - Math.max(did, c.t + MARCH_T) > STALL_T && !(c.wait > state.time), drags = out > SIEGE_MAX && !(K && state.time - (K.lastHit ?? -99) < 30);
   const broken=out>25 && !state.mission && soldiers.length && soldiers.filter(id=>{
     const u=state.units.get(id); return u.routUntil || morale(u)<30 || stamina(u)<12 && u.hp<u.maxHp*.45;
   }).length*2>=soldiers.length;
@@ -491,6 +492,29 @@ function soldierCount(state, ids) { let n = 0; for (const id of ids) { const u =
 function torchBearers(state, ai, D) {
   const mp = first(state, ai, 'mercpost'), n = Math.min(4, 2 + ai.attacks - (D.siegeFrom ?? 2)); if (!mp || n < 2) return;
   for (let have = armyIds(state, ai).filter((id) => UNITS[state.units.get(id).kind].torch).length; have < n && ai.res.gold >= 60; have++) { ai.res.gold -= MERC_COST.slave.gold; ai.home.push(enemySpawn(state, 'slave', mp).id); }
+}
+// Slaves against a canal in his army's way (moats.js): some march with it, and more follow while it stands before the water. Each
+// time these fall he sends more. They cost him what they cost you; without a mercenary post he sends peasants of his own.
+const DIGGERS = { least: 4, most: 9, every: 20, walk: 80, crews: 5 };
+function hireDiggers(state, ai, n) {
+  const post = first(state, ai, 'mercpost'), at = post || state.buildings.get(state.keepId[ai.owner]), ids = [];
+  while (ids.length < n && ai.res.gold >= MERC_COST.slave.gold && (post || ai.idle >= 1)) { ai.res.gold -= MERC_COST.slave.gold; if (!post) ai.idle--; ids.push(enemySpawn(state, 'slave', at).id); }
+  return ids;
+}
+function packDiggers(state, ai) {
+  if (!moatBetween(state, ai.owner, ai.target)) return;
+  const have = armyIds(state, ai).filter((id) => UNITS[state.units.get(id).kind].dig).length;
+  ai.home.push(...hireDiggers(state, ai, DIGGERS.least + Math.min(3, ai.attacks) - have));
+}
+function crossMoat(state, ai) {
+  if (!moated(state) || !ai.campaign || state.time < (ai.moatT || 0)) return;
+  const stop = stoppedByMoat(state, ai.owner); if (!stop) return;
+  ai.moatT = state.time + 5;
+  let n = 0; for (const u of state.units.values()) if (u.owner === ai.owner && u.wave && UNITS[u.kind].dig) n++; if (n > 1) return;
+  const c = ai.campaign; if ((c.crews || 0) >= DIGGERS.crews) return; // hopeless: the army goes home (checkRetreat)
+  c.crews = (c.crews || 0) + 1;
+  const ids = hireDiggers(state, ai, Math.min(DIGGERS.most, DIGGERS.least + c.crews)); if (!ids.length) return;
+  sendFillers(state, ids, stop); c.ids.push(...ids); ai.moatT = state.time + DIGGERS.every; c.wait = state.time + DIGGERS.walk; // the army waits for them
 }
 // whom to march on: a lord he is at war with. The player draws most of the hate (a campaign can fix the target);
 // among the rest he prefers the near and the weak.
@@ -608,7 +632,7 @@ function decideAttack(state, ai, D) {
   if (war ? chosen >= 0 : soldiers >= need || (waited > D.patience && soldiers >= Math.ceil(need * 0.6))) {
     const t = war ? chosen : pickTarget(state, ai); if (t < 0) return;
     if (isHuman(state, t)) say(state, ai, 'attack', t);
-    ai.target = t; ai.status = 'massing'; ai.massingAt = state.time + (war && ai.counter ? 4 : 15); torchBearers(state, ai, D);
+    ai.target = t; ai.status = 'massing'; ai.massingAt = state.time + (war && ai.counter ? 4 : 15); torchBearers(state, ai, D); packDiggers(state, ai);
     const who = lordName(state, ai.owner);
     if (t === PLAYER) {
       pushMsg(state, `Scouts report ${who} gathering ${soldiers} soldiers at his gate — an attack is coming!`, 'warn');
@@ -637,6 +661,7 @@ export function stepAI(state, dt) {
       if (!state.mission) patrol(state,ai,lordName(state,ai.owner));
       checkRetreat(state,ai,D);
       reinforce(state,ai,D);
+      crossMoat(state,ai);
       decideAttack(state,ai,D);
     }
     const K = state.buildings.get(state.keepId[ai.owner]); if (K.lastHit > state.time - 1 && K.hp < K.maxHp * 0.9 && !ai.hurtSaid) { ai.hurtSaid = true; say(state, ai, 'hurt'); }

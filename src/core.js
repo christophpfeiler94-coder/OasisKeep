@@ -1,3 +1,4 @@
+import { FILL, isMoat, moated } from './moats.js';
 import { houseId, houseOf, regimentOf } from './civilizations.js';
 import { recordWound, rankOf } from './tactics.js';
 import { atan2, hypot, sq } from './dmath.js';
@@ -313,7 +314,7 @@ export function freeTileNear(state, x, y, b = null) {
 }
 // take a bridge off its canal (demolished): anyone on it steps off onto the bank
 export function removeBridge(state, c) {
-  if (!c || !c.bridge) return; c.bridge = 0; state.navVersion++; state.irrVersion = (state.irrVersion || 0) + 1;
+  if (!c || !c.bridge) return; c.bridge = 0; c.bridgeHp = undefined; state.navVersion++; state.irrVersion = (state.irrVersion || 0) + 1;
   if (c.dug >= 1) evictUnits(state, c);
 }
 // anyone standing where a solid building goes up steps out to the nearest free open tile (else they would be walled in
@@ -365,9 +366,15 @@ export const rlvl = (state, owner, key) => (state.research && state.research[own
 export const roadPace = (state, owner) => 1.35 * (1 + RESEARCH.roads.per * rlvl(state, owner, 'roads'));
 export function damageBuilding(state, id, amount) {
   const b = state.buildings.get(id); if (!b) return true;
+  if (isMoat(state, b)) return false; // no weapon closes a canal
   amount*=state.mod?.damage??1;
   amount *= 1 - RESEARCH.masonry.per * rlvl(state, b.owner, 'masonry'); // masonry: tougher stone
   if (b.ark) amount *= ARK_KEEP.taken; // the Ark citadel on its mound
+  if (b.bridge && b.dug >= 1 && moated(state)) { // the blows land on the bridge, the water under it stays
+    b.bridgeHp = (b.bridgeHp ?? BUILDINGS.bridge.hp) - amount; b.lastHit = state.time;
+    if (b.bridgeHp > 0) return false;
+    removeBridge(state, b); emit(state, { type: 'destroyed', id: b.id, btype: 'bridge', owner: b.owner, x: b.x + .5, y: b.y + .5 }); return true;
+  }
   b.hp -= amount; b.lastHit = state.time;
   if (b.hp <= 0) { removeBuilding(state, id, true); return true; }
   return false;
@@ -389,7 +396,7 @@ export function removeUnit(state, id) { state.units.delete(id); }
 export function damageUnit(state, u, amount, source = null) {
   if (!state.units.has(u.id)) return true;
   if (u.ward && u.ward > state.time) amount *= 1 - DERVISH.ward; // steadied by a dervish's whirl
-  if (u.lt) amount *= TORCH_DUCK;
+  if (u.lt) amount *= TORCH_DUCK; else if (u.earth) amount *= FILL.duck;
   if (!(state.roster >= 4)) amount *= 1 - rankOf(u) * 0.045; // since then experience is a point of armour (warfare.js)
   recordWound(state, u, amount);
   u.hp -= amount; u.lastHit = state.time;
@@ -441,6 +448,7 @@ export function tileCost(state, x, y, owner, breach = false, climb = false) {
   const id = state.map.occ[i];
   if (id) {
     const b = state.buildings.get(id), p = BUILDINGS[b.type].passable;
+    if (b.type === 'canal' && isMoat(state, b)) return breach && foe(state, owner, b.owner) ? FILL.cost : 0; // nobody crosses it, allies neither; an army's slaves can fill it in
     if (b.owner === owner && (HIGH[b.type] || DOOR[b.type])) return climb ? 1 : 0;
     if (b.owner !== owner && !foe(state,owner,b.owner)) {
       if (p === 'all' || (GATES[b.type] && ally(state,owner,b.owner))) return 1;
