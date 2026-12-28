@@ -30,68 +30,6 @@ const stone = i => tints[(i * 13 + 19) % tints.length];
 
 // Stands in for a road tile while it is being placed. The laid road is render-road.js.
 export const paving = () => [block(0xa58a6b, 0, .002, 0, 1, .012, 1)];
-export function pier(lo = false) {
-  const p = [
-    block(shade, 0, -.01, 0, .32, .088, .4),
-    block(0xcf9969, 0, .078, 0, .26, .67, .33),
-    block(limestone, 0, .296, 0, .31, .035, .36),
-    block(plaster, 0, .748, 0, .37, .1, .41),
-    block(0x76634e, 0, .848, 0, .31, .022, .31)
-  ];
-  if (!lo) {
-    for (let i = 0; i < 6; i++) p.push(block(stone(i), 0, .079 + .109 * i, 0, .265, .104, .337));
-    p.push(block(limestone, 0, .077, 0, .29, .029, .38), block(umber, 0, .334, 0, .28, .015, .35));
-  }
-  return p;
-}
-// One vaulted span reaches from a node to its neighbour. An open curved
-// soffit, individually cut voussoirs and a contrasting glazed keystone.
-export function span(lo = false) {
-  const p = [], n = lo ? 7 : 13;
-  const ring = (a, r) => [.5 - r * Math.cos(a), .331 + r * Math.sin(a)];
-  const profile = [[.09, .78], [.09, .33]];
-  for (let i = 0; i <= n; i++) profile.push(ring(i * pi / n, .378));
-  profile.push([.91, .33], [.91, .78]);
-  p.push(face(plaster, profile, 0, .282));
-  if (!lo) {
-    for (let i = 0; i < n; i++) {
-      const a = i * pi / n + .009, b = (i + 1) * pi / n - .009, key = i === (n-1)/2;
-      const r = key ? .35 : .37;
-      p.push(face(key ? lapis : i % 2 ? 0xc68a55 : limestone, [ring(a, r), ring(b, r), ring(b, .438), ring(a, .438)], 0, key ? .34 : .316, .002));
-    }
-    for (const z of [-.172, .172]) p.push(diamond(gold, .5, .728, z, .044, .017));
-    for (const z of [-.148, .148]) for (const x of [.187, .813]) {
-      p.push(diamond(blue, x, .704, z, .062, .012), diamond(tile, x, .704, z * 1.045, .032, .012));
-    }
-  }
-  p.push(block(umber, .5, .768, 0, .82, .025, .32), block(limestone, .5, .793, 0, .82, .057, .373),
-    block(0x76634e, .5, .85, 0, .718, .02, .26));
-  for (const z of [-.148, .148]) {
-    p.push(block(lapis, .5, .85, z, .72, .092, .08), block(limestone, .5, .942, z, .72, .035, .09));
-    if (!lo) for (let i = 0; i < 7; i++) {
-      p.push(diamond(i % 2 ? tile : white, .5 + (i - 3) * .102, .898, z * 1.276, .045, .009));
-    }
-  }
-  return p;
-}
-export function stopEnd(lo = false) {
-  const p = [block(lapis, .155, .85, 0, .073, .092, .31), block(limestone, .155, .942, 0, .085, .035, .37)];
-  if (!lo) for (let i = -1; i < 2; i++) p.push(block(i ? tile : gold, .194, .876, .1*i, .009, .044, .044, [pi/4, 0, 0]));
-  return p;
-}
-export function chute(lo = false) {
-  const p = [block(plaster, .366, .766, 0, .49, .105, .29)];
-  for (const z of [-.147, .147]) p.push(block(lapis, .37, .863, z, .46, .085, .078), block(limestone, .37, .948, z, .46, .028, .082));
-  if (!lo) p.push(block(tile, .37, .86, 0, .45, .012, .218));
-  return p;
-}
-export function aqueductPreview() {
-  const parts = [...turn(pier(), -.5, 0), ...turn(pier(), .5, 0), ...turn(span(), -.5, 0),
-    block(0x52cfca, 0, .89, 0, 1.17, .013, .232)];
-  for (const x of [-.5,.5]) for (const a of [pi/2,-pi/2,x < 0 ? pi : 0]) parts.push(...turn(stopEnd(), x, 0, a));
-  return parts;
-}
-
 function catcher(lo) {
   const p = [block(0xc89160, 0, .042, 0, .255, 1.11, .255),
     block(limestone, 0, .6, 0, .298, .055, .298), block(lapis, 0, .655, 0, .275, .08, .275),

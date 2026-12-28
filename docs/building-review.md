@@ -1478,17 +1478,17 @@ Triangles close / mid / far: 960 / 300 / 300 → 960 / 400 / 150. Textures on th
 
 Keep: Row of arches gives a strong line on the map and people can walk under it; Turns, branches, ends and links all handled by five parts; Under about 1,100 triangles per tile with a lighter far version; Water in the channel is a real animated surface when it flows.
 
-- **P1 · authenticity · effort M · gain 3.** Round arch, alternating cream and red wedge stones and a hanging blue keystone recall Cordoba or a Roman kit. Persian and Central Asian arches are pointed and built of thin brick.  
+- **Done · P1 · authenticity · effort M · gain 3.** Round arch, alternating cream and red wedge stones and a hanging blue keystone recall Cordoba or a Roman kit. Persian and Central Asian arches are pointed and built of thin brick.  
   *Fix:* Replace the semicircle by a four-centred curve: springing 0.33, crown 0.70. Use 21 thin brick voussoirs in two close browns, keystone flush. Keep head clearance at 0.68, enough for a 0.45 tile walker.
-- **P2 · materials · effort S · gain 5.** Limestone pits and cracks are printed over everything, glazed tile included. Blue tile looks like painted concrete, and the fake block joints in the texture cross the real modelled joints.  
+- **Done · P2 · materials · effort S · gain 5.** Limestone pits and cracks are printed over everything, glazed tile included. Blue tile looks like painted concrete, and the fake block joints in the texture cross the real modelled joints.  
   *Fix:* In masonryMaterial() fade the stone colour, cracks and relief by (1 - glaze) and use the tile finish there, with 0.03-tile joints and roughness 0.25. For the stone parts use a finish without printed joints.  
   *In this codebase:* One shader edit. It also repairs the cistern, the street fittings and three landmarks, so count it once.  
   *Code:* src/building-detail.js
-- **P2 · consistency · effort S · gain 3.** Continuous navy band with diamonds along every tile makes a utility line more ornate than the houses it serves, and repeats like wallpaper over ten or more arches.  
+- **Done · P2 · consistency · effort S · gain 3.** Continuous navy band with diamonds along every tile makes a utility line more ornate than the houses it serves, and repeats like wallpaper over ten or more arches.  
   *Fix:* Plain brick parapet with lime-plastered channel as standard. Put the tile only on the ends, on corners and on every fourth pier.
 - **P2 · geometry · effort S · gain 3.** Pale see-through triangles lie on the ground between the piers where the line runs beside a dune, like broken glass. Similar pale wedges stand on the dune itself.  
   *Fix:* Find the transparent layer by switching off dune, dust and light shaft passes one by one at this camera; then fade it by depth or end it at the dune foot.
-- **P2 · silhouette · effort S · gain 2.** The channel ends as a flat block in mid-air and the link into the cistern is a plain box.  
+- **Done · P2 · silhouette · effort S · gain 2.** The channel ends as a flat block in mid-air and the link into the cistern is a plain box.  
   *Fix:* Give the end a spout 0.12 long with a small splash basin at the foot, and the link two corbels 0.06 deep under the box.
 - **P3 · geometry · effort M · gain 4.** Piers are ruler-straight boxes with razor edges and no visible courses or wear. Next to the hand-shaped hovels it looks like a prototype.  
   *Fix:* Spend it on shapes that show in play: pier faces leaning in by 3 degrees, a wider foot, courses offset by 0.01 and 5% colour variation per pier. Bevel only the coping; a small bevel elsewhere is half a pixel at default zoom.  

@@ -1,6 +1,7 @@
 import { BUILDING_H } from './dimensions.js';
 export { BUILDING_H };
-import { paving, reservoir, aqueductPreview } from './architecture.js';
+import { paving, reservoir } from './architecture.js';
+import { aqueductPreview } from './aqueduct-kit.js';
 // Procedural low-poly models (merged, vertex-coloured BufferGeometries). Render agent.
 import * as THREE from 'three';
 import { PLAYER } from './defs.js';
