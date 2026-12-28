@@ -137,5 +137,7 @@
   "marble_cut": [0.5, 0, "pbr"],
   "marble_wild": [0.85, 0, "pbr"],
   "marble_floor": [0.92, 0, "pbr"],
-  "spice": [0.94, 0, "pbr"]
+  "spice": [0.94, 0, "pbr"],
+  "date_skin": [0.36, 0, "pbr"],
+  "date_basket": [0.66, 0, "pbr"]
 }

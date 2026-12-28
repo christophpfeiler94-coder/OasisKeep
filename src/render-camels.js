@@ -7,9 +7,13 @@ import { CAMELS, ECO, heapLoads, workSpot, WORK_SPOTS } from './economy.js';
 import { wildCamels } from './wild-camels.js';
 
 const { sin, cos, PI, hypot, atan2, min, max, floor, exp, tan } = Math;
-export const camelStride = .62 * 1.06;                       // tiles in one cycle of the walk (tools/living/camels.py)
+export const camelStride = { dromedary: .50 * 1.06, packcamel: .62 * 1.06 }; // tiles in one cycle of the walk at size 1 (tools/living/camels.py)
 export const camelRing = .5;                                 // radius of the ring in the yard
-const PANNIER = [.263, .60, -.075];                          // middle of a basket's mouth: aside, up, ahead
+// The hollows of the two panniers of the pack camel, .50 up: ahead and aside of the middle, as the baskets hang on the model.
+export const PANNIERS = [[-.100, .220], [-.070, -.222]];
+const FILL = [[.95, .82], [.98, .93], [1, 1]];               // one, two or three workplace loads: how wide and how high they lie
+// How the body of the walking pack camel carries them, w the phase of the walk: up, and leaning to one side (Camel.step in tools/living/camels.py).
+const heave = w => -.010 + .007 * sin(2 * w - .5), swing = w => .045 * sin(w + .35);
 const STACK = new Set(['stone', 'wood', 'wheat', 'iron', 'marble']);
 const HEAP = [[-.33, 0], [-.11, 0], [.11, 0], [.33, 0]];     // along the wall, the second row before it or on top
 
@@ -19,14 +23,15 @@ function halter() {
   const m = new THREE.Mesh(new THREE.TubeGeometry(path, 10, .011, 5), new THREE.MeshStandardNodeMaterial({ color: 0x8b7146, roughness: 1 }));
   m.visible = false; m.frustumCulled = false; return m;
 }
-export function camels({ scene, drawKey, uModel, ground, goods, size }) {
+export function camels({ scene, drawKey, uModel, ground, goods, load, size }) {
   const wild = wildCamels(), key = {}, records = new Map(), ropes = []; let tied = 0; let frame = 0, clock = 0, shown = 0;
   const volume = new THREE.Frustum(), vp = new THREE.Matrix4(), ball = new THREE.Sphere();
   const visible = (x, y, z, r) => { ball.center.set(x, y, z); ball.radius = r; return volume.intersectsSphere(ball); };
   const pitchOf = (x, z, dir) => { const c = cos(dir) * .42, n = sin(dir) * .42; return atan2(ground(x + c, z + n) - ground(x - c, z - n), .84); };
-  function pose(model, stride, gait, seedling) {
+  function pose(kind, stride, scale, gait, seedling) { // stride: the way it has come, in tiles
+    const model = uModel[kind];
     still(key);
-    if (gait > .02) { samplePose(key, model.walk, stride / camelStride * model.walk.length); if (gait < 1) { if (key.mix > .5) key.from = key.to; key.to = 'idle'; key.mix = 1 - gait; } return; }
+    if (gait > .02) { samplePose(key, model.walk, stride / scale / camelStride[kind] * model.walk.length); if (gait < 1) { if (key.mix > .5) key.from = key.to; key.to = 'idle'; key.mix = 1 - gait; } return; }
     const f = (clock / 7.3 + seedling * .37) % 1, set = model.sets.look, k = floor(clock / 7.3 + seedling * .37) % 3; // a slow look round, then still again
     if (set?.length && f < .5) { key.to = set[k]; const u = min(1, sin(f * 2 * PI) * 1.9); key.mix = u * u * (3 - 2 * u); }
   }
@@ -43,16 +48,16 @@ export function camels({ scene, drawKey, uModel, ground, goods, size }) {
           r.dir += atan2(sin(c.dir - r.dir), cos(c.dir - r.dir)) * a;
           const model = uModel.packcamel; if (!visible(r.x, .5, r.y, 2.4)) continue; if (!model) { wantUnit('packcamel'); continue; }
           const h = ground(r.x, r.y) + (r.lift = (r.lift || 0) + ((c.floorH || 0) - (r.lift || 0)) * min(1, dt * 6)), slope = c.inside ? 0 : pitchOf(r.x, r.y, r.dir);
-          pose(model, r.stride, r.gait, id); draw('packcamel', own, r.x, r.y, r.dir, size, h, slope);
-          if (c.carrying) for (const side of [-1, 1]) for (let i = 0; i < (c.full > 1 ? 2 : 1); i++) {
-            const [u, up, w] = PANNIER, f = (w + (i ? .035 : -.03)) * size, e = side * u * size, C = cos(r.dir), S = sin(r.dir), bob = .006 * r.gait * sin(r.stride / camelStride * 4 * PI);
-            goods(c.carrying, r.x + C * f - S * e, h + (up - .135 + .035 * (c.full || 1) + i * .03 + bob) * size + tan(slope) * f, r.y + S * f + C * e, -r.dir + i * 1.3 + side * .3, .56 * size);
+          pose('packcamel', r.stride, size, r.gait, id); draw('packcamel', own, r.x, r.y, r.dir, size, h, slope);
+          if (c.carrying) {
+            const w = r.stride / size / camelStride.packcamel * 2 * PI, lean = r.gait * swing(w), up = .5 + r.gait * heave(w), [wide, high] = FILL[min(3, c.full || 1) - 1];
+            PANNIERS.forEach(([ahead, aside], i) => load(c.carrying, r.x, h, r.y, r.dir, size, -slope, ahead, up, aside - lean * .3, -lean, id + i * 2.6, wide, high));
           }
         }
         // the trainer has one more in hand: it goes round him on the rope
         if (b.train > 0 && b.camels.length < CAMELS.most && s.units.get(b.worker)?.inside === b.id) {
           const p = workSpot(b, WORK_SPOTS.camelyard), v = .42 * now, t = v / camelRing, x = p.x + cos(t) * camelRing, z = p.y + sin(t) * camelRing;
-          if (visible(x, .5, z, 2)) { if (uModel.dromedary) { pose(uModel.dromedary, v, 1, 0); draw('dromedary', 0, x, z, t + PI / 2 + .12, size * .8, ground(x, z) + p.h, 0); tie(p, x, z, t + PI / 2 + .12, v); } else wantUnit('dromedary'); }
+          if (visible(x, .5, z, 2)) { if (uModel.dromedary) { pose('dromedary', v, size * .8, 1, 0); draw('dromedary', 0, x, z, t + PI / 2 + .12, size * .8, ground(x, z) + p.h, 0); tie(p, x, z, t + PI / 2 + .12, v); } else wantUnit('dromedary'); }
         }
       } else if (b.pile || b.feed) heap(b);
     }
@@ -60,7 +65,7 @@ export function camels({ scene, drawKey, uModel, ground, goods, size }) {
   function tie(p, x, z, dir, v) {
     let m = ropes[tied]; if (!m) { ropes[tied] = m = halter(); scene.add(m); } tied++;
     const s = size * .8, a = atan2(z - p.y, x - p.x), hx = p.x + cos(a) * .13, hz = p.y + sin(a) * .13, hy = ground(hx, hz) + p.h + .47;
-    const nx = x + cos(dir) * .47 * s, nz = z + sin(dir) * .47 * s, ny = ground(nx, nz) + p.h + (.83 + .012 * sin(v / camelStride * 4 * PI)) * s, w = hypot(nx - hx, nz - hz);
+    const nx = x + cos(dir) * .46 * s, nz = z + sin(dir) * .46 * s, ny = ground(nx, nz) + p.h + (.77 + .012 * sin(v / s / camelStride.dromedary * 4 * PI)) * s, w = hypot(nx - hx, nz - hz);
     m.visible = true; m.position.set(hx, hy, hz); m.rotation.set(0, -atan2(nz - hz, nx - hx), atan2(ny - hy, w), 'YXZ'); m.scale.set(hypot(w, ny - hy), .5, 1);
   }
   function heap(b) {
@@ -85,7 +90,7 @@ export function camels({ scene, drawKey, uModel, ground, goods, size }) {
         const set = model.sets.lower, chew = model.sets.graze, t = min(c.t, max(0, c.span - c.t)) / 2.4; still(key);
         if (t < 1) { const f = t * t * (3 - 2 * t) * set.length, i = floor(f); key.from = i ? set[i - 1] : 'idle'; key.to = set[min(i, set.length - 1)]; key.mix = f - i; }
         else { const f = c.t * .55 % 2; key.from = chew[0]; key.to = chew[1]; const u = f < 1 ? f : 2 - f; key.mix = u * u * (3 - 2 * u); }
-      } else pose(model, c.stride / c.size, c.gait, c.look);
+      } else pose('dromedary', c.stride, size * c.size, c.gait, c.look);
       draw('dromedary', c.coat, c.x, c.y, c.dir, size * c.size);
     }
   }
