@@ -140,7 +140,8 @@
 [data-ui~=court] #top :is(#photoBtn,#helpBtn,#muteBtn,#menuBtn){position:relative;font-size:0}
 [data-ui~=court] #photoBtn svg{visibility:hidden}
 [data-ui~=court] :is(#photoBtn,#helpBtn,#muteBtn,#menuBtn)::before{content:'';position:absolute;inset:0;margin:auto;width:23px;height:23px}
-[data-ui~=court] :is(#photoBtn,#helpBtn,#muteBtn,#menuBtn,.mm-sound i)::before,[data-ui~=court] #muteBtn::before,[data-ui~=court] #start .mm-sound i::before,[data-ui~=court] #menu .mm-sound i::before{background-position:33.333% 0}
+[data-ui~=court] :is(#photoBtn,#helpBtn,#muteBtn,#menuBtn,.mm-sound i)::before{background:url('signs.webp') 0 0/400% 300% no-repeat}
+[data-ui~=court] #muteBtn::before,[data-ui~=court] #start .mm-sound i::before,[data-ui~=court] #menu .mm-sound i::before{background-position:33.333% 0}
 [data-ui~=court] #muteBtn[data-ktitle^="Sound off"]::before,[data-ui~=court] .mm-sound.off i::before{background-position:66.667% 0}
 [data-ui~=court] #helpBtn::before{background-position:100% 0}
 [data-ui~=court] #menuBtn::before{background-position:0 50%}
