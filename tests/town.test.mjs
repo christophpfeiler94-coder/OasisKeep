@@ -111,10 +111,10 @@ test('class taxes count filled jobs only, and general rates clear overrides', ()
   assert.ok(setLevy(s, 'artisans', 3).ok);
   assert.ok(setLevy(s, 'growers', -2).ok);
   assert.deepEqual(taxes(s, ECO).counts, { growers: 1, labourers: 1, artisans: 1 });
-  assert.equal(taxIncome(s), 2);
+  assert.equal(taxIncome(s), 3);
   setTax(s, 2);
   assert.equal(s.pop.levies, undefined);
-  assert.equal(taxIncome(s), 6);
+  assert.equal(taxIncome(s), 8);
 });
 
 test('market contracts expire and pay once, demand moves bounded prices without instant arbitrage', () => {

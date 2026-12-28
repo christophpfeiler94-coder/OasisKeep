@@ -1,5 +1,6 @@
 import { PLAYER, setPlayer } from './defs.js';
 import { applyNames, missionById } from './campaign.js';
+import { useRules } from './balance.js';
 import { playback, recording, exportReplay, timecode } from './replay.js';
 import { HZ, STEP, MAX_BYTES } from './journal.js';
 
@@ -39,7 +40,7 @@ export function replayControls(app,canvas,reset){
       started:app.started,ended:app.ended,groups:app.groups,sel:app.sel,screen:app.screen,cam:{...R.cam},
       expanded:app.ui.atlas.expanded,seat:PLAYER};
     try{viewer=playback(input);}
-    catch(e){applyNames(saved.mission?missionById(saved.mission.id):null);setPlayer(saved.seat);throw e;}
+    catch(e){applyNames(saved.mission?missionById(saved.mission.id):null);setPlayer(saved.seat);useRules(saved.state?.roster);throw e;}
     previous=saved;
     error=last='';target=null;acc=0;
     app.input.release();app.menu.hide();app.audio.reset();app.lord.reset();
@@ -58,7 +59,7 @@ export function replayControls(app,canvas,reset){
     previous=viewer=target=null;acc=0;last=error='';
     app.photo.close();app.input.release();app.audio.reset();app.lord.reset();
     document.body.classList.remove('watching');bar.classList.add('hidden');
-    setPlayer(saved.seat);applyNames(saved.mission?missionById(saved.mission.id):null);
+    setPlayer(saved.seat);applyNames(saved.mission?missionById(saved.mission.id):null);useRules(saved.state?.roster); // the prices and soldiers of his own battle again
     for(const k of ['state','mission','speed','lastSpeed','started','ended'])app[k]=saved[k];
     reset();
     Object.assign(R.cam,saved.cam);app.groups=saved.groups;
