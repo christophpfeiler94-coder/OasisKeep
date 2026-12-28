@@ -3,6 +3,8 @@
 import * as T from 'three';
 import { fetchAgain } from './fetch-again.js';
 const srgb=Float32Array.from({length:256},(_,i)=>new T.Color().setRGB(i/255,0,0,T.SRGBColorSpace).r);
+// Float32Array.from walks an iterator, ten times as slow: enough to be seen when a set arrives in the middle of a game.
+const each=(a,f)=>{const out=new Float32Array(a.length);for(let i=0;i<a.length;i++)out[i]=f(a[i]);return out;};
 export async function readWorkshop(bytes){
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   const buffer=await new Response(stream).arrayBuffer(),view=new DataView(buffer);
@@ -19,7 +21,7 @@ export async function readWorkshop(bytes){
     const Index=n<65536?Uint16Array:Uint32Array;
     if(!/^[a-zA-Z0-9_@-]{1,27}$/.test(name)||items[name]||!n||n>250000||!m||m%3||m>9*n||
       !(scale>0&&Number.isFinite(scale))||start+n*stride+m*Index.BYTES_PER_ELEMENT>buffer.byteLength)fail();
-    const pos=Float32Array.from(new Int16Array(buffer,start,n*3),x=>x/scale);
+    const pos=each(new Int16Array(buffer,start,n*3),x=>x/scale);
     const norm=new Int8Array(buffer,start+n*6,n*3);
     const paint=new Uint8Array(buffer,start+n*9,n*3);
     const finish=new Uint8Array(buffer,start+n*12,n*4);
@@ -33,9 +35,9 @@ export async function readWorkshop(bytes){
     geo.setIndex(new T.BufferAttribute(index,1));
     geo.setAttribute('position',new T.BufferAttribute(pos,3));
     // Four components are required for normalized byte attributes on WebGPU.
-    geo.setAttribute('normal',new T.BufferAttribute(Float32Array.from(norm,x=>x/127),3));
+    geo.setAttribute('normal',new T.BufferAttribute(each(norm,x=>x/127),3));
     geo.setAttribute('uv',new T.BufferAttribute(uv,2));
-    geo.setAttribute('_paint',new T.BufferAttribute(Float32Array.from(paint,x=>srgb[x]),3));
+    geo.setAttribute('_paint',new T.BufferAttribute(each(paint,x=>srgb[x]),3));
     geo.setAttribute('_finish',new T.BufferAttribute(finish,4,true));
     if(edge)geo.setAttribute('_edge',new T.BufferAttribute(edge,4,true));
     geo.computeBoundingBox();geo.computeBoundingSphere();

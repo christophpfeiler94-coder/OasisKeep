@@ -682,15 +682,23 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (!key) return null;
     const id = kind + '#' + key, look = looks.get(id), body = getUnitModel(kind);
     if (!look || look.um && look.um.body !== body) { if (look) dropLook(id); if (body && uModel[kind] && !body.gear) makeLook(id, kind, key, body); }
-    else if (uModel[id]) { look.seen = clock; worn.set(at, id); return uModel[id]; }
+    else if (!look.ready) look.sides.add(state.team && state.team[owner] === state.team[PLAYER] ? 0 : 1);
+    else { look.seen = clock; worn.set(at, id); return uModel[id]; }
     const before = looks.get(worn.get(at)); if (before) before.seen = clock; // until the new gear is ready he keeps what he has
     return uModel[worn.get(at)] || null;
   };
-  async function makeLook(id, kind, key, body) {
-    const look = { um: null, seen: clock }; looks.set(id, look);
+  // One at a time: a lord's whole army may learn at once, and between two pictures there is time for one piece of work only.
+  let outfitter = Promise.resolve();
+  function makeLook(id, kind, key, body) {
+    const look = { um: null, seen: clock, sides: new Set(), ready: false }; looks.set(id, look);
+    outfitter = outfitter.then(() => looks.get(id) === look && sewLook(look, id, kind, key, body));
+  }
+  async function sewLook(look, id, kind, key, body) {
     try {
       const um = await equip(kind, key, body); if (!um) return;
+      await new Promise(go => setTimeout(go, 0));
       await lightBodies(kind, um).catch(() => {});
+      await new Promise(go => setTimeout(go, 0));
       if (looks.get(id) !== look || !uModel[kind]) return;
       const suit = dress(kind, um, loadCompressed), made = new Set(), pair = (frames, f, mat, opts) => { const two = []; for (const o of [0, 1]) Object.defineProperty(two, o, { get() { let I = this['I' + o]; if (!I) made.add(I = this['I' + o] = new Inst(scene, frames[f], mat(o), 16, opts)); return I; } }); return two; };
       const fr = { ...uModel[kind], kind: id, nv: 1, n: Object.keys(um.frames), made, lo: null, muzzle: um.muzzle || null };
@@ -698,11 +706,32 @@ export function createRenderer(canvas,forceWebGL=false) {
       for (const f of fr.n) fr[f] = pair(um.frames, f, o => suit[o], { cast: true, receive: true });
       if (um.lo) { fr.lo = {}; for (const f in um.lo) fr.lo[f] = pair(um.lo, f, o => um.mat[o], { cast: true }); }
       look.um = um; uModel[id] = fr;
-    } catch (e) { console.warn('look', id, e); }
+    } catch (e) { console.warn('look', id, e); setTimeout(() => { if (looks.get(id) === look) looks.delete(id); }, 15000); } // a download that failed is tried again
   }
   function dropLook(id) {
     const fr = uModel[id]; looks.delete(id); delete uModel[id]; ultra?.units.drop(id);
     if (fr) for (const I of fr.made) poses.drop(I);
+  }
+  // New gear is tried on first, pose by pose and a few a frame, by men too small to be seen in the middle of the view. The soldiers
+  // keep the old until then: a hundred new batches in one frame would be felt, and Ultra leaves out what is not ready yet (pace.js).
+  function tryOn() {
+    for (const [id, look] of looks) {
+      if (!look.um || look.ready) continue;
+      const fr = uModel[id];
+      if (!look.todo) {
+        look.since = performance.now(); look.trying = []; look.todo = [];
+        for (const own of look.sides) for (const set of [['idle'], fr.walk, fr.attack].map(l => l.filter(f => fr[f]))) set.forEach((f, i) => look.todo.push([own, f, set[(i + 1) % set.length]]));
+      }
+      look.trying = look.trying.filter(t => !t.I || pacer?.on && pacer.lacks(t.I.mesh));
+      while (look.trying.length < 3 && look.todo.length) look.trying.push({ of: look.todo.shift(), I: null });
+      if (!look.trying.length || performance.now() - look.since > 6000) { look.ready = true; look.todo = look.trying = null; continue; }
+      const x = cam.x, z = cam.y, y = duneH(x, z) + .05;
+      for (const t of look.trying) {
+        const [own, f, g] = t.of, a = uPick(fr, f, own, x, y, z), [I, i] = poses.submit(a, f === g ? a : uPick(fr, g, own, x, y, z), .5);
+        I.put(i, x, y, z, 0, 1e-4, 1e-4, 1e-4); t.I = I;
+      }
+      return; // one kind after the other
+    }
   }
   const airLooks = () => { lookKeys.clear(); for (const [id, l] of looks) if (l.um && clock - l.seen > 90) dropLook(id); };
   const allUnitsIn = () => {
@@ -1887,7 +1916,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     vegetation.begin(cam,animationTime,lowQ||profile==='Low');
     for (const k in uInst) { uInst[k][0].begin(); uInst[k][1].begin(); }
     earshot.begin(); drumsOn.length = 0; for (const id of selUnits) { const d = state.units.get(id); if (d?.drumming) drumsOn.push(d); }
-    airLooks(); eachUnitInst(_uBegin); poses.begin(); pail.begin(); ranks.begin();wagons.begin();regalia.begin();
+    airLooks(); eachUnitInst(_uBegin); poses.begin(); pail.begin(); ranks.begin();wagons.begin();regalia.begin(); tryOn();
     carry.begin(); for (const k in carryP) carryP[k].begin(); rings.begin(); wormRings.begin(); bars.begin(); discs.begin(); shadowBlobs.begin(); frameNo++;
     life.begin(state,animationTime,clock,camera,bRecs,atmosphere.hour.day,lowQ,lodScale);
     // the garrison of an upper keep: each man at a post along the wall-walk (in order of joining: the front walls first),
@@ -2939,7 +2968,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       for(const I of poses.active)units.push(I.mesh);
       return units.concat(life.meshes,regalia.meshes,ranks.meshes,wagons.meshes,machines.meshes);
     }
-    return [...scene.children.filter(c=>c.userData.vfx),fire,...instOf(arrows,stones,pots,...hewn),...siegeView.meshes];
+    return [...scene.children.filter(c=>c.userData.vfx),fire,...instOf(...missiles.batches,stones,pots,...hewn),...siegeView.meshes];
   }
   const STEPS = [
     { name: 'Everything, shadows on', shadows: true },

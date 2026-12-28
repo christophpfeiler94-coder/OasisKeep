@@ -58,7 +58,7 @@ const off=(R,rest,p,i)=>{i*=3;const x=rest[i],y=rest[i+1],z=rest[i+2];return hyp
 function toLine(p,a,b){const d=sub(b,a),t=dot(sub(p,a),d)/dot(d,d),c=add(a,d,clamp(t,0,1));return [hypot(...sub(p,c)),t];}
 
 const fits=new WeakMap();
-function measure(kind,um){
+function* measure(kind,um){
   let f=fits.get(um);if(f)return f;
   const man=MEN[kind],g=um.frames.idle,rest=g.attributes.position.array,w=g.attributes._wcol,n=rest.length/3;
   const poses=[...new Set(Object.entries(um.frames).filter(([k])=>!k.includes('~')).map(e=>e[1]))].map(g=>g.attributes.position.array).filter(p=>p.length===rest.length);
@@ -66,11 +66,11 @@ function measure(kind,um){
   const [low,high]=[man.coat?man.coat.hem-.035:min(man.R[1][1],man.L[1][1])-.12,man.R[0][1]+.05],mid=(man.R[0][0]+man.L[0][0])/2;
   const near=[];for(let i=0;i<n;i++){const y=rest[i*3+1];if(y>low&&y<high&&abs(rest[i*3+2])<.2&&abs(rest[i*3]-mid)<.16&&body(i))near.push(i);}
   // A bone: the corners round it, without those that go another way in some pose.
-  const bone=(ids)=>{
+  const bone=function*(ids){
     let keep=ids;const W=()=>new Float32Array(keep.length).fill(1);
     for(let k=0;k<3&&keep.length>12;k++){
       const worst=new Float32Array(keep.length),one=W();
-      for(const p of poses){const R=carry(rest,p,keep,one);keep.forEach((i,q)=>{worst[q]=max(worst[q],off(R,rest,p,i));});}
+      for(const p of poses){const R=carry(rest,p,keep,one);keep.forEach((i,q)=>{worst[q]=max(worst[q],off(R,rest,p,i));});yield;}
       const cut=[...worst].sort((a,b)=>a-b)[floor(keep.length*.75)];keep=keep.filter((_,q)=>worst[q]<=cut);
     }
     return {ids:keep,w:W()};
@@ -79,13 +79,15 @@ function measure(kind,um){
   for(const s of ['R','L']){
     const [a,b,c]=man[s],along=(p,q,t0,t1,r)=>near.filter(i=>{const [d,t]=toLine(at(i),p,q);return d<r&&t>t0&&t<t1;});
     const side=s==='R'?1:-1;
-    arms[s]={upper:put(bone(along(a,b,.3,.92,.04).filter(i=>rest[i*3+2]*side>a[2]*side-.012))),fore:put(bone(along(b,c,.18,.9,.036)))};
+    arms[s]={upper:put(yield* bone(along(a,b,.3,.92,.04).filter(i=>rest[i*3+2]*side>a[2]*side-.012))),fore:put(yield* bone(along(b,c,.18,.9,.036)))};
   }
   const chestY=man.chest[0],trunk=near.filter(i=>{const [x,y,z]=at(i);return abs(z)<.052&&abs(y-chestY)<.05&&abs(x-mid)<.085;});
-  const chest=put(bone(trunk));
+  const chest=put(yield* bone(trunk));
   // Which corners belong to an arm? Those near it that follow it better than they follow the chest.
-  const pull=new Uint8Array(n),turns=bones.map(b=>poses.map(p=>carry(rest,p,b.ids,b.w)));
-  for(const i of near)for(const s of ['R','L']){
+  const pull=new Uint8Array(n),turns=[];
+  for(const b of bones){const t=[];for(const p of poses){t.push(carry(rest,p,b.ids,b.w));yield;}turns.push(t);}
+  let count=0;for(const i of near)for(const s of ['R','L']){
+    if(!(++count&63))yield;
     const [a,b,c]=man[s];if(min(toLine(at(i),a,b)[0],toLine(at(i),b,c)[0])>.055)continue;
     const miss=k=>{let e=0;poses.forEach((p,q)=>{e+=off(turns[k][q],rest,p,i);});return e;};
     if(min(miss(arms[s].upper),miss(arms[s].fore))<miss(chest)*.9)pull[i]=s==='R'?1:2;
@@ -100,6 +102,7 @@ function measure(kind,um){
   // The skin under the armour: triangles of the trunk, of either arm, and of the clothes on the trunk alone.
   const skins=[[],[],[],[]];
   for(let k=0;k<m;k+=3){
+    if(!(k%3072))yield;
     const t=[0,1,2].map(q=>ix?ix[k+q]:k+q);if(!seen[t[0]]||!seen[t[1]]||!seen[t[2]])continue;
     const [a,b,c]=t.map(at),e=sub(b,a),h=sub(c,a),N=cross(e,h),mine=t.map(i=>pull[i]);
     const tri=[a,e,h,N,[(a[0]+b[0]+c[0])/3,(a[1]+b[1]+c[1])/3,(a[2]+b[2]+c[2])/3],max(hypot(...e),hypot(...h))];
@@ -197,19 +200,19 @@ const range=(a,b,n)=>Array.from({length:n+1},(_,i)=>mix(a,b,i/n));
 // ---------- the coat ----------
 // The trunk as a surface: u is the angle from straight ahead (+ to the right), v the height.
 const TURN=48;
-function trunk(f){
+function* trunk(f){
   if(f.trunk)return f.trunk;
   const {coat}=f.man,H=14,y0=coat.hem-.012,y1=coat.top+.006,ys=range(y0,y1,H),mids=ys.map(y=>{
     const xs=f.near.filter(i=>!f.pull[i]&&abs(f.rest[i*3+1]-y)<.012&&abs(f.rest[i*3+2])<.04).map(i=>f.rest[i*3]).sort((a,b)=>a-b);return (xs[floor(xs.length*.08)]+xs[floor(xs.length*.8)])/2||f.mid;});
   const avg=mids.reduce((a,b)=>a+b)/(H+1),lean=mids.reduce((a,m,i)=>a+(m-avg)*(i-H/2),0)/mids.reduce((a,_,i)=>a+(i-H/2)**2,0),axis=mids.map((_,i)=>avg+lean*(i-H/2));
-  let R=[];ys.forEach((y,i)=>{for(let j=0;j<TURN;j++){const a=j/TURN*PI*2;R.push(f.cast(3,[axis[i],y,0],[cos(a),0,sin(a)],.13));}});
+  yield;let R=[];for(let i=0;i<=H;i++){const y=ys[i];yield;for(let j=0;j<TURN;j++){const a=j/TURN*PI*2;R.push(f.cast(3,[axis[i],y,0],[cos(a),0,sin(a)],.13));}}
   R=even(R,H+1,TURN,true,2,1.1);
   // Carriers on a coarser net, each with the corners of the trunk around it.
   const NU=14,NV=7,nodes=[],trunkers=f.near.filter(i=>!f.pull[i]&&f.cloth(i));
   const spot=(u,v)=>{const y=clamp((v-y0)/(y1-y0),0,1)*H,i=min(H-1,floor(y)),t=y-i,a=((u/(PI*2)*TURN)%TURN+TURN)%TURN,j=floor(a),b=a-j,r=(i,j)=>R[i*TURN+j%TURN];
     const rad=mix(mix(r(i,j),r(i,j+1),b),mix(r(i+1,j),r(i+1,j+1),b),t);return [mix(axis[i],axis[i+1],t)+cos(u)*rad,v,sin(u)*rad];};
   for(let i=0;i<=NV;i++)for(let j=0;j<NU;j++){
-    const c=spot(j/NU*PI*2,mix(y0,y1,i/NV));let ids=[],w=[],r=.03;
+    yield;const c=spot(j/NU*PI*2,mix(y0,y1,i/NV));let ids=[],w=[],r=.03;
     while(ids.length<24&&r<.09){ids=[];w=[];for(const k of trunkers){const d=hypot(...sub(f.at(k),c));if(d<r){ids.push(k);w.push((1-(d/r)**2)**2+.02);}}r*=1.25;}
     nodes.push(f.put({ids,w}));
   }
@@ -221,21 +224,21 @@ function trunk(f){
   return f.trunk={s,spot};
 }
 const raised=(s,h)=>(u,v)=>{const q=s(u,v);return {...q,p:add(q.p,q.n,h.call?h(v):h)};};
-function coat(k,f,level,L){
-  const {coat:c}=f.man,bands=level===3,s=raised(trunk(f).s,v=>.0042+.0038*step(c.belt[0],c.belt[0]-.02,v)),G=.62,F=PI*2-G; // G: half the gap in front
+function* coat(k,f,level,L){
+  const {coat:c}=f.man,bands=level===3,s=raised((yield* trunk(f)).s,v=>.0042+.0038*step(c.belt[0],c.belt[0]-.02,v)),G=.62,F=PI*2-G; // G: half the gap in front
   const wide=bands?.036:.0128,lap=1.16,girth=.47;
   const row=(a,b,top,foot)=>scales(k,s,a,b,top,foot,max(2,round((b-a)/(PI*2)*girth/wide)),L,{bands,scallop:bands?.1:.12});
   // under the arms all the way round, above them a breast on either side and the back
   const rows=bands?4:3,high=bands?4:4,h=(c.pit-c.belt[1])/rows,k1=(c.top-c.pit)/high,skirt=5,h2=(c.belt[0]-c.hem)/skirt,A=1.02,B=PI-.98;
   const foot=(a,b,y)=>bands&&k.hem(s,range(a,b,max(3,round((b-a)*5))).map(u=>[u,y]),.0017,.0009,L.rim);
-  for(let i=0;i<rows;i++){const y=c.belt[1]+h*i;row(G,F,y+h*lap,y);if(i||bands)foot(G,F,y);}
-  for(let i=0;i<high;i++){const y=c.pit+k1*i,t=(i+.5)/high,a=mix(1.24,A,step(0,.7,t)),b=mix(PI-1.2,B,step(0,.7,t));
+  for(let i=0;i<rows;i++){yield;const y=c.belt[1]+h*i;row(G,F,y+h*lap,y);if(i||bands)foot(G,F,y);}
+  for(let i=0;i<high;i++){yield;const y=c.pit+k1*i,t=(i+.5)/high,a=mix(1.24,A,step(0,.7,t)),b=mix(PI-1.2,B,step(0,.7,t));
     for(const [p,q] of [[G,a],[b,PI*2-b],[PI*2-a,F]]){row(p,q,y+k1*lap,y);foot(p,q,y);}}
-  for(let i=0;i<skirt;i++){const y=c.belt[0]-h2*(i+1),g=.42+.02*i;for(const [p,q] of [[g,PI-.05],[PI+.05,PI*2-g]]){row(p,q,y+h2*lap,y);if(i<skirt-1)foot(p,q,y);}}
+  for(let i=0;i<skirt;i++){yield;const y=c.belt[0]-h2*(i+1),g=.42+.02*i;for(const [p,q] of [[g,PI-.05],[PI+.05,PI*2-g]]){row(p,q,y+h2*lap,y);if(i<skirt-1)foot(p,q,y);}}
   // edging
   const w=[0,.008,.005,.0042][level],t=.0048,hem=(path,wd=w)=>k.hem(raised(s,.0012),path,wd,t-.0022,L.rim);
   for(const d of [1,-1]){
-    const S=u=>d>0?u:PI*2-u,v=(u0,u1,a,b,n=9)=>range(0,1,n).map(q=>[S(mix(u0,u1,q)),mix(a,b,q)]);
+    yield;const S=u=>d>0?u:PI*2-u,v=(u0,u1,a,b,n=9)=>range(0,1,n).map(q=>[S(mix(u0,u1,q)),mix(a,b,q)]);
     hem(v(G,G,c.belt[1],c.top));                                                         // beside the coat of arms
     hem(range(G,A,4).map(u=>[S(u),c.top]));
     hem([...range(0,1,8).map(q=>[S(mix(A,1.27,1-step(0,.7,1-q))),mix(c.top,c.pit,q)]),...range(1.27,PI-1.23,5).map(u=>[S(u),c.pit-.001]),...range(0,1,8).map(q=>[S(mix(B,PI-1.23,1-step(0,.7,q))),mix(c.pit,c.top,q)])]);  // round the arm
@@ -246,7 +249,7 @@ function coat(k,f,level,L){
   if(bands)for(let i=0;i<high;i++)for(const u of [G+.16,PI-.7,PI+.7,F-.16])k.boss({...s(u,c.pit+k1*(i+.5)),up:.0038},.0021,.0014,L.boss);
   // braces over the shoulders
   for(const d of [1,-1]){
-    const M=10,o=j=>[f.mid,c.top-.02,d*.047+(j-1)*.011],turn=range(.16,PI-.16,M).map(a=>[cos(a),sin(a),0]);
+    yield;const M=10,o=j=>[f.mid,c.top-.02,d*.047+(j-1)*.011],turn=range(.16,PI-.16,M).map(a=>[cos(a),sin(a),0]);
     const R=even(turn.flatMap(t=>[0,1,2].map(j=>f.cast(3,o(j),t,.12))),M+1,3,false,2,1.08),pt=(i,j)=>add(o(j),turn[i],R[i*3+j]);
     const spot=(u,v)=>{const i=min(M-1,floor(v)),t=v-i,x=clamp(u/.011+1,0,2),j=min(1,floor(x));return lerp(lerp(pt(i,j),pt(i,j+1),x-j),lerp(pt(i+1,j),pt(i+1,j+1),x-j),t);};
     const q=(u,v)=>{const p=spot(u,v),x=unit(sub(spot(.011,v),spot(-.011,v))),y=unit(sub(spot(u,min(M,v+.5)),spot(u,max(0,v-.5)))),n=unit(cross(y,x)),w=dot(n,sub(p,o(1)))<0?-1:1;
@@ -257,12 +260,12 @@ function coat(k,f,level,L){
 }
 
 // ---------- shoulder guards ----------
-function guard(k,f,side,level,L){
+function* guard(k,f,side,level,L){
   const [S,E]=f.man[side],d=side==='R'?1:-1,a=unit(sub(E,S)),bands=level===3,arm=f.arms[side].upper,skin=side==='R'?1:2;
   const o=unit(add([0,.12,d],a,-dot([0,.12,d],a))),fwd=unit(cross(a,o)),len=hypot(...sub(E,S)),reach=len*.56;
   // v below 0: over the top of the shoulder, turning about its middle; above 0 down along the arm. u: round the arm.
   const dome=1.02,NV=11,NU=11,W=1.5,ray=(u,v)=>{const lat=v<0?-v:0,c=v<0?S:add(S,a,v*reach),n=add(o.map(x=>x*cos(u)),fwd,sin(u));return [c,v<0?unit(add(n.map(x=>x*cos(lat*dome)),a,-sin(lat*dome))):n];};
-  let R=[];for(let i=0;i<=NV;i++)for(let j=0;j<=NU;j++){const [c,n]=ray(mix(-W,W,j/NU),mix(-1,1,i/NV));const r=f.cast(skin,c,n,.075,.024),b=f.cast(f.man.coat?3:0,c,n,.06);R.push(max(r,i<NV/2||(!f.man.coat&&b<r+.02)?b:0));}
+  let R=[];for(let i=0;i<=NV;i++)for(let j=0;j<=NU;j++){if(!j)yield;const [c,n]=ray(mix(-W,W,j/NU),mix(-1,1,i/NV));const r=f.cast(skin,c,n,.075,.024),b=f.cast(f.man.coat?3:0,c,n,.06);R.push(max(r,i<NV/2||(!f.man.coat&&b<r+.02)?b:0));}
   R=even(R,NV+1,NU+1,false,6,1.2);
   const spot=(u,v)=>{const y=(v+1)/2*NV,i=clamp(floor(y),0,NV-1),t=clamp(y-i,0,1),x=(u+W)/(2*W)*NU,j=clamp(floor(x),0,NU-1),b=clamp(x-j,0,1),r=(i,j)=>R[i*(NU+1)+j];
     const [c,n]=ray(u,v);return add(c,n,mix(mix(r(i,j),r(i,j+1),b),mix(r(i+1,j),r(i+1,j+1),b),t)+.0042+.003*max(0,v)**1.5);};
@@ -270,7 +273,7 @@ function guard(k,f,side,level,L){
     const w=step(-1,.1,v)*.72+.28;return {p,n,x:unit(x),y:unit(y),s:u*.04,t:v*.05,up:.004,hold:[[arm,w],[f.chest,1-w]]};};
   const rows=bands?5:6,span=v=>mix(.62,1.34,step(-1,.15,v)),edge=range(-.86,1,rows);
   for(let i=0;i<rows;i++){
-    const u=span(edge[i+1]),h=edge[i+1]-edge[i];
+    yield;const u=span(edge[i+1]),h=edge[i+1]-edge[i];
     scales(k,s,-u,u,edge[i]-h*.14*(i>0),edge[i+1],bands?3:round(u*2*.044/.0118),L,{bands,over:.0046,scallop:.1});
     if(bands){
       if(i<rows-1)k.hem(s,range(-u,u,8).map(x=>[x,edge[i+1]]),.0016,.0009,L.rim);
@@ -295,12 +298,12 @@ function guard(k,f,side,level,L){
 }
 
 // ---------- bracers ----------
-function bracer(k,f,side,level,L){
+function* bracer(k,f,side,level,L){
   const [,E,H]=f.man[side],d=side==='R'?1:-1,a=unit(sub(H,E)),len=hypot(...sub(H,E)),bone=f.arms[side].fore,skin=side==='R'?1:2;
   const up=[-.35,.35,d],o=unit(add(up,a,-dot(up,a))),fwd=unit(cross(a,o)),NV=6,NU=16,v0=.22,v1=.84;
   const out=u=>add(o.map(x=>x*cos(u)),fwd,sin(u)),mids=range(v0,v1,NV).map(v=>add(E,a,v*len));let R;
   for(let k=0;k<3;k++){
-    R=even(mids.flatMap(m=>range(0,NU-1,NU-1).map(j=>f.cast(skin,m,out(j/NU*PI*2),.036))),NV+1,NU,true,k<2?1:3,1.1);
+    yield;R=even(mids.flatMap(m=>range(0,NU-1,NU-1).map(j=>f.cast(skin,m,out(j/NU*PI*2),.036))),NV+1,NU,true,k<2?1:3,1.1);
     const calm=[...R].sort((a,b)=>a-b)[R.length>>1]*1.3;R=R.map(r=>min(r,calm));
     if(k<2){const by=mids.map((_,i)=>{let m=[0,0,0];for(let j=0;j<NU;j++)m=add(m,out(j/NU*PI*2),R[i*NU+j]/NU);return m;});by.forEach((_,i)=>{const b=lerp(lerp(by[0],by[NV],i/NV),by[NV>>1],.4);mids[i]=add(mids[i],b,.9*min(1,.012/(hypot(...b)||1)));});}
   }
@@ -346,12 +349,13 @@ function mirror(k,f,L){
 }
 
 // What a man of this kind wears at this level, or null. dress writes it for the pose p, from the corner given onwards.
-export function armourPlan(kind,level,um){
+// In small steps, so that a battle can go on in between: every yield is a place to stop for this frame.
+export function* armourSteps(kind,level,um){
   const man=MEN[kind],L=LEVELS[min(3,level)];if(!man||!L||!um.frames.idle)return null;
-  const f=measure(kind,um),k=new Smith();
-  if(man.coat)coat(k,f,level,L);
-  for(const s of ['R','L']){guard(k,f,s,level,L);if(level>1&&!man.sleeves)bracer(k,f,s,level,L);}
-  if(level>2)mirror(k,f,L);
+  const f=yield* measure(kind,um),k=new Smith();
+  if(man.coat)yield* coat(k,f,level,L);
+  for(const s of ['R','L']){yield* guard(k,f,s,level,L);if(level>1&&!man.sleeves)yield* bracer(k,f,s,level,L);}
+  yield;if(level>2)mirror(k,f,L);yield;
   const g=k.done(),P=g.attributes.position.array,N=g.attributes.normal.array,B=Uint16Array.from(k.b),W=Float32Array.from(k.w),count=k.size;
   const used=[...new Set(B)];
   return {add:[g],dress(p,n,out,from){
@@ -365,3 +369,4 @@ export function armourPlan(kind,level,um){
     }
   }};
 }
+export function armourPlan(kind,level,um){const work=armourSteps(kind,level,um);for(;;){const r=work.next();if(r.done)return r.value;}}

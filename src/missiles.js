@@ -156,7 +156,8 @@ export function createMissiles(batch,gear=()=>null){
       M[o]=tx;M[o+1]=ty;M[o+2]=tz;M[o+3]=0;M[o+4]=-sz*ty;M[o+5]=sz*tx-sx*tz;M[o+6]=sx*ty;M[o+7]=0;
       M[o+8]=sx;M[o+9]=0;M[o+10]=sz;M[o+11]=0;M[o+12]=x;M[o+13]=y;M[o+14]=z;M[o+15]=1;
     },
-    end(){for(const list of [near,far])for(const q of list)q?.end();}
+    end(){for(const list of [near,far])for(const q of list)q?.end();},
+    get batches(){return [...near,...far].filter(Boolean);}
   };
 }
 // Fine grain along the ash, turns of sinew, barbs on the vanes, tarnish on the steel.

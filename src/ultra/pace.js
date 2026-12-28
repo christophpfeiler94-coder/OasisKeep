@@ -20,6 +20,7 @@ export function createPacer(renderer,scene,eye=null){
   const direct=renderer._renderObjectDirect,shadowNodes=renderer._getShadowNodes,own=Object.hasOwn(renderer,'_getShadowNodes');
   const short=[null,null,null,null],long=[null,null,null,null,null];
   let left=BUDGET,flight=0,waiting=0,last=0,gone=0,lost=0,exact=false,covered=false,on=false,watch=null;
+  const absent=new Set();                     // left out of the last picture altogether
   // The render object as it stands, without making one or taking one apart.
   function peek(object,material,lights,pass){
     const source=renderer._currentSourceMaterial,key=source?long:short;
@@ -68,8 +69,8 @@ export function createPacer(renderer,scene,eye=null){
     if(attempt(object,material,camera,lights,group,clip,pass,seen&&!other))return;
     waiting++;watch?.(object,material,camera,pass,flight,left);
     // Behind a held picture: what would be a hole in the view if it were lifted now.
-    if(covered){if(!source&&camera===eye&&!(other&&ready(object,other,lights,pass)))gone++;return;}
-    if(!source){if(!(other&&attempt(object,other,camera,lights,group,clip,pass,seen))&&camera===eye)gone++;return;}
+    if(covered){if(!source&&camera===eye&&!(other&&ready(object,other,lights,pass))){gone++;absent.add(object);}return;}
+    if(!source){if(!(other&&attempt(object,other,camera,lights,group,clip,pass,seen))&&camera===eye){gone++;absent.add(object);}return;}
     if(!other)return;
     // In the shadow pass the engine lends the parts of the surface to one common material.
     const kept=[material.colorNode,material.depthNode,material.positionNode],n=renderer._getShadowNodes(other);
@@ -82,8 +83,8 @@ export function createPacer(renderer,scene,eye=null){
       renderer._getShadowNodes=m=>{const o=sameShape(m)&&standInOf(m);return o?renderer._getShadowNodes(o):shadowNodes.call(renderer,m);};},
     stop(){if(!on)return;on=false;delete renderer._renderObjectDirect;if(own)renderer._getShadowNodes=shadowNodes;else delete renderer._getShadowNodes;},
     // Before a frame. still: a photograph waits for everything. hidden: a held picture lies over the canvas, so more may be done at once.
-    frame(still=false,hidden=false){exact=still;covered=hidden;last=waiting;waiting=0;lost=gone;gone=0;left=hidden?BUDGET*4:BUDGET;},
-    get waiting(){return Math.max(last,waiting)+flight;},get missing(){return lost;},get on(){return on;},set watch(f){watch=f;}};
+    frame(still=false,hidden=false){absent.clear();exact=still;covered=hidden;last=waiting;waiting=0;lost=gone;gone=0;left=hidden?BUDGET*4:BUDGET;},
+    get waiting(){return Math.max(last,waiting)+flight;},get missing(){return lost;},lacks:object=>absent.has(object),get on(){return on;},set watch(f){watch=f;}};
 }
 
 // The last picture stays on the screen while the next way of drawing is made ready behind it, then fades.

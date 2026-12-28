@@ -7,7 +7,7 @@ import { toolMesh,asGear,gearTag,WATERED,EMBER } from './forge.js';
 import { finishes,finishId } from './surface-library.js';
 import { loadWorkshop } from './workshop.js';
 import { bowstring } from './unit-weapons.js';
-import { armourPlan } from './lamellar.js';
+import { armourSteps } from './lamellar.js';
 
 const {min,max,abs,hypot}=Math;
 export const BOWMEN=new Set(['archer','horsearcher']),SPEARMEN=new Set(['spearman','halberdier','immortal']),SWORDSMEN=new Set(['swordsman','camelknight']);
@@ -26,8 +26,8 @@ const levelsOf=(kind,key)=>Object.fromEntries(LINES[kind].map((k,i)=>[k,+key[i]|
 
 // ---------- the armoury ----------
 let set=null,job=null;
-export const loadArsenal=()=>job||=loadWorkshop('arsenal').then(s=>{set=Object.fromEntries(Object.entries(s).map(([k,g])=>[k,asGear(g)]));}).catch(e=>{job=null;throw e;});
-export function installArsenal(s){set=Object.fromEntries(Object.entries(s).map(([k,g])=>[k,asGear(g)]));}
+export const loadArsenal=()=>job||=loadWorkshop('arsenal').then(installArsenal).catch(e=>{job=null;throw e;});
+export function installArsenal(s){set={};for(const k in s)Object.defineProperty(set,k,{enumerable:true,configurable:true,get(){const g=asGear(s[k]);Object.defineProperty(set,k,{enumerable:true,value:g});return g;}});} // each piece when it is first asked for
 const piece=name=>set[name].clone();
 export const arsenalPiece=name=>set?.[name]||null; // missiles.js: the bolts in flight
 const STEEL=finishId(finishes.steel);
@@ -265,20 +265,21 @@ function guardPlan(L){
 const weapon=(kind,L,um)=>kind==='crossbowman'?crossbowPlan(L):kind==='immortal'?guardPlan(L):BOWMEN.has(kind)?bowPlan(kind,L):SWORDSMEN.has(kind)?bladePlan(kind,L):polePlan(kind,L,um);
 const bare={add:[],find:()=>({cut:[]}),dress(){}};
 // What is in his hands, and after it what he wears (lamellar.js).
-function plan(kind,L,um){
-  const arms=LINES[kind].some(k=>k!=='armour'&&L[k])?weapon(kind,L,um):bare,coat=L.armour?armourPlan(kind,L.armour,um):null;
+async function plan(kind,L,um){
+  const arms=LINES[kind].some(k=>k!=='armour'&&L[k])?weapon(kind,L,um):bare;let coat=null;
+  if(L.armour){await breathe();const work=armourSteps(kind,L.armour,um);for(;;){const r=work.next();if(r.done){coat=r.value;break;}await breathe();}}
   if(!coat)return arms;
   return {get add(){return [...arms.add,...coat.add];},find:(uv,p)=>arms.find(uv,p),dress(p,spot,out,from){
     arms.dress(p,spot,out,from);coat.dress(p,null,out,arms.add.reduce((n,g)=>n+g.attributes.position.count,from));
   }};
 }
 let breath=0;
-const breathe=async()=>{if(performance.now()-breath>7){await new Promise(r=>setTimeout(r,0));breath=performance.now();}};
+const breathe=async()=>{if(performance.now()-breath>5){await new Promise(r=>setTimeout(r,0));breath=performance.now();}};
 
 // The unit's set of poses with what he has learned in his hands, or null if his weapon is not to be found.
 export async function dress(kind,key,um){
   if(!set)await loadArsenal();
-  const L=levelsOf(kind,key),work=plan(kind,L,um),frames={},done=new Map();let shared=null;
+  breath=performance.now();const L=levelsOf(kind,key),work=await plan(kind,L,um),frames={},done=new Map();let shared=null;
   breath=performance.now();
   const names=Object.keys(um.frames).filter(f=>!f.includes('~'));                    // one pattern of blade for all who learned it
   for(const name of names){
