@@ -47,7 +47,7 @@ export function beat(spade, was, now) {
 export const heapSize = (n) => { const r = Math.min(.48, .15 + .07 * Math.sqrt(n)); return [r, r * .58]; };
 
 // What a man digs at this moment, for the sign over his head and the line below his portrait: null, or
-// { what: 'marble' | 'search' | 'canal', done: 0..1 }.
+// { what: 'marble' | 'search' | 'canal' | 'fill', done: 0..1 }.
 export function digging(state, u) {
   const def = UNITS[u.kind]; if (!def || u.anim !== 'work' || u.hp <= 0) return null;
   if (def.prospect && state.marble) {
@@ -55,13 +55,15 @@ export function digging(state, u) {
     if (s) return { what: 'marble', done: Math.min(1, s.dug) };
     return u.pc ? { what: 'search', done: Math.min(1, (u.pt || 0) / DIG.survey) } : null;
   }
+  const f = def.dig && !u.dg ? state.buildings.get(u.rf || u.ob) : null; // earth back into a dug canal: his lord's, or a rival's he was sent against
+  if (f?.type === 'canal' && f.dug >= 1) return { what: 'fill', done: Math.max(0, Math.min(1, f.fill || 0)) };
   const b = def.dig && u.dg ? state.buildings.get(u.dg) : null;
   return b?.type === 'canal' ? { what: 'canal', done: Math.max(0, Math.min(1, b.dug || 0)) } : null;
 }
-export const DIG_LABEL = { marble: 'Digging out marble', search: 'Searching the sand', canal: 'Digging a canal' };
+export const DIG_LABEL = { marble: 'Digging out marble', search: 'Searching the sand', canal: 'Digging a canal', fill: 'Filling in a canal' };
 // Which way he turns to dig: that is all one to the rules, so he does it where the player sees his spade, not his back. Three in a crew
-// stand at three angles. null: he does not dig.
-export const digFacing = (state, u) => digging(state, u) ? 1.57 + [-.75, .1, .85][u.id % 3] : null;
+// stand at three angles. null: he does not dig, or faces the canal he fills in.
+export const digFacing = (state, u) => { const job = digging(state, u); return job && job.what !== 'fill' ? 1.57 + [-.75, .1, .85][u.id % 3] : null; };
 // The same in words for the men chosen; '' when none of them digs.
 export function diggingText(state, men) {
   const jobs = men.map((u) => digging(state, u)).filter(Boolean); if (!jobs.length) return '';

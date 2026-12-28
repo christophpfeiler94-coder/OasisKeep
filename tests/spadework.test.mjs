@@ -6,7 +6,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { unwrapModel } from '../src/model-stream.js';
-import { SPADES, spadeKey, bladeAt, loadOn, beat, heapSize, digging, diggingText, knows } from '../src/spadework.js';
+import { SPADES, spadeKey, bladeAt, loadOn, beat, heapSize, digging, diggingText, digFacing, knows } from '../src/spadework.js';
 import { SLAVE } from '../assets/models/slave.js';
 import { arena } from './arena.mjs';
 import { spawnUnit } from '../src/core.js';
@@ -65,4 +65,13 @@ test('the sign tells what a man digs and how far he has come, and changes nothin
   assert.ok(knows(s, a) && !knows(s, foe));
   Object.assign(a, { anim: 'idle', ps: 0 }); delete a.ps; for (const u of [b, foe]) { u.anim = 'idle'; delete u.ps; delete u.pc; delete u.pt; }
   assert.equal(fingerprint(s), before);
+});
+
+test('a slave who throws earth back into a canal shows it too, and keeps facing the canal', () => {
+  const s = arena(), u = spawnUnit(s, 'slave', 0, 60, 60), canal = { id: 900, type: 'canal', dug: .5 };
+  s.buildings.set(900, canal); Object.assign(u, { anim: 'work', dg: 900 });
+  assert.deepEqual(digging(s, u), { what: 'canal', done: .5 }); assert.equal(typeof digFacing(s, u), 'number');
+  Object.assign(canal, { dug: 1, fill: .25 }); Object.assign(u, { dg: 0, rf: 900 });
+  assert.equal(diggingText(s, [u]), 'Filling in a canal · 25%'); assert.equal(digFacing(s, u), null);
+  Object.assign(u, { rf: 0, ob: 900 }); assert.equal(digging(s, u).what, 'fill');
 });
