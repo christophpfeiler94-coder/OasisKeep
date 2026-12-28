@@ -26,6 +26,8 @@ function spline(points,n){
   }
   return out;
 }
+// The grain of folded steel runs in waves.
+const warp=([u,v],a,[x,y])=>a?[u+a*(sin(y*95+x*40)+.5*sin(y*211-x*90)),v+a*sin(x*120+y*60)]:[u,v];
 // A skin over a grid of points, smooth within one material and with an edge where two meet. point(i,j) → [x,y,z]; paint(i,j) → material of a cell.
 function skin(g,rows,cols,point,paint,flip=false){
   const P=Array.from({length:rows+1},(_,i)=>Array.from({length:cols+1},(_,j)=>point(i,j))),cache=new Map();
@@ -44,7 +46,7 @@ function skin(g,rows,cols,point,paint,flip=false){
     const a=P[max(0,i-1)][j],b=P[min(rows,i+1)][j],c=P[i][j?j-1:round?cols-1:0],d=P[i][j<cols?j+1:round?1:cols];
     const u=b.map((v,k)=>v-a[k]),w=d.map((v,k)=>v-c[k]);
     let n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];const l=hypot(...n)||1;n=n.map(v=>v/l*(flip?-1:1));
-    const t=Array.isArray(m.tile)?m.tile:[m.tile,m.tile],id=g.vertex(P[i][j],n,m.long?[run[j][i]/t[0],len[i][j]/t[1]]:[len[i][j]/t[0],run[j][i]/t[1]],m,m.light??1);
+    const t=Array.isArray(m.tile)?m.tile:[m.tile,m.tile],id=g.vertex(P[i][j],n,warp(m.long?[run[j][i]/t[0],len[i][j]/t[1]]:[len[i][j]/t[0],run[j][i]/t[1]],m.wave,P[i][j]),m,m.light??1);
     own.set(key,id);return id;
   };
   for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){
@@ -209,11 +211,12 @@ const sabre3=g=>sabre(g,{length:.576,curve:.1,width:.0238,groove:finish(0x3a3230
 }});
 
 // ---------- the halberd's head, over its own haft: the socket runs from y = 0 to .1, the blade looks along +X ----------
+const folded=m=>({...m,tile:[.07,.13],wave:.09}),axeEdge=folded(keen),axePlate=folded(plate),axeSpine=folded(spine);
 function axe(g,o){
   lathe(g,[[.014,-.012],[.0155,-.006],[.0162,.0],[.0158,.098],[.017,.106],[.0128,.112]],12,iron);
   for(const y of [-.004,.104])g.ring([0,y,0],.0158,.0024,o.trim,16,5);
-  const n=16,R=o.reach,h=o.height; // web, body and a long hollow-ground edge with horns
-  for(const s of both)skin(g,n,6,(i,j)=>{const t=i/n*2-1,u=[0,.2,.44,.68,.86,.95,1][j],e=mix(.028,h*(t>0?.86:1),u**1.7),x=mix(.008,R*(1-.13*t*t),u)-(t<0?.012*t*t*u*u*-1:0);return [x,.05+t*e*(1-.0*u)-(t<0?.012*u*t*t:0),s*[.0125,.0085,.0056,.0046,.0032,.0018,.0001][j]];},(i,j)=>j>4?keen:j<2?iron:j===4?plate:spine,s>0);
+  const n=28,R=o.reach,h=o.height; // web, body and a long hollow-ground edge with horns
+  for(const s of both)skin(g,n,6,(i,j)=>{const t=i/n*2-1,u=[0,.2,.44,.68,.86,.95,1][j],e=mix(.028,h*(t>0?.86:1),u**1.7),x=mix(.008,R*(1-.13*t*t),u)-(t<0?.012*t*t*u*u*-1:0);return [x,.05+t*e*(1-.0*u)-(t<0?.012*u*t*t:0),s*[.0125,.0085,.0056,.0046,.0032,.0018,.0001][j]];},(i,j)=>j>4?axeEdge:j<2?iron:j===4?axePlate:axeSpine,s>0);
   for(const s of both){ // close the web above and below
     skin(g,6,1,(j,k)=>{const u=[0,.2,.44,.68,.86,.95,1][j],e=mix(.028,h*(s>0?.86:1),u**1.7),x=mix(.008,R*.87,u)+(s<0?.012*u*u:0),d=[.0125,.0085,.0056,.0046,.0032,.0018,.0001][j];return [x,.05+s*e-(s<0?.012*u:0),(k?-1:1)*d];},()=>spine,s<0);
   }

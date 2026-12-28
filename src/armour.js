@@ -75,7 +75,7 @@ export function armour(base){
   const metallic=id.equal(finishes.steel).or(watered);
   const swatch=sampleFinish(slice,uv());
   const {tiles,relief}=inlayNodes(),[iron,forging]=shovelNodes(),drawn=id.equal(shovelId); // drawn: the shovel, with a picture of its own
-  let paint=drawn.select(iron.rgb,glaze.select(w.rgb.mul(tiles.rgb),paintSurface(w.rgb,swatch,watered.select(2.6,1.08))));
+  let paint=drawn.select(iron.rgb,glaze.select(w.rgb.mul(tiles.rgb),paintSurface(w.rgb,swatch,watered.select(1.9,1.08))));
   if(base.userData.team){
     const mask=smoothstep(.011,.09,paint.b.sub(paint.r)).mul(smoothstep(.003,.05,paint.b.sub(paint.g)));
     paint=team.select(mix(paint,paint.bgr.mul(vec3(1.23,.52,.71)),mask),paint);
