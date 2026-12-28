@@ -465,6 +465,7 @@ each ingot are relief in the `iron_seal` layer.
 A joined storage yard has no model of its own. `src/yard-model.js` takes the stockpile apart into its loose pieces and lays them
 out again over the larger rectangle: the inner walls go, the floors meet, and the hoist, ladder and scales stand only once.
 `yardBeds` spreads the goods over all of it.
+On the second and third level it wears galleries, corner towers and one or two gates to its size, from the kit of `tools/crowns/yard.py`.
 
 ## The forge
 

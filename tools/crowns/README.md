@@ -15,6 +15,6 @@ have whole models of their own (`../stonemason`), the keep too.
   sheets made by `../kurgan/gen_honey.py` and `../ark/gen_marble.py`.
 
 `src/crowns.js` puts them into the game: a crown grows course by course with the work while the one before it is taken down, comes down in
-detail with distance and turns with its building. `CROWNED` in `src/dimensions.js` lists the buildings. A stockpile grown out of several
-yards has a shape of its own and wears none. `src/crown-stone.js` turns the walls under
+detail with distance and turns with its building. `CROWNED` in `src/dimensions.js` lists the buildings. A yard of joined
+stockpiles wears one laid out to its size: `yard.py` makes the sides, corners and gate, `src/yard-model.js` puts them together. `src/crown-stone.js` turns the walls under
 a crown to its stone. `tests/crowns.test.mjs` checks stone, plot, budget and boxes.

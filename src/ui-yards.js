@@ -46,8 +46,10 @@ export function yardPanels({ app, el, toast, thumb, ICON }) {
       const cur = S().buildings.get(b.id); if (!cur) return; const cap = Math.round(capOf(S(), cur)), all = storeCap(S(), 'stockpile');
       held.innerHTML = `<b class="num">${n(heldIn(cur))}</b> / <span class="num">${cap}</span> stored here${all > cap + 1 ? `, <span class="num">${storeUsed(S(), 'stockpile')} / ${all}</span> in all` : ''}`; goods.innerHTML = goodsLine([cur]);
       near = S().roster >= 7 && !cur.fire && !cur.development ? neighbours(S(), cur) : null;
-      join.classList.toggle('hidden', !near); apart.classList.toggle('hidden', cellsOf(cur) < 2);
+      const later = !near && S().roster >= 7 ? neighbours(S(), cur, PLAYER, true) : null; // side by side, but not alike yet
+      join.classList.toggle('hidden', !near && !later); join.classList.toggle('off', !near); apart.classList.toggle('hidden', cellsOf(cur) < 2);
       if (near) { const i = joinInfo(S(), near); join.querySelector('b').textContent = `Unify with ${near.length - 1} neighbour${near.length > 2 ? 's' : ''}`; join.querySelector('small').textContent = `One yard of ${i.plot.w} × ${i.plot.h} tiles, room for ${Math.round(i.cells * cap / cellsOf(cur))}`; }
+      else if (later) { join.querySelector('b').textContent = `Unify with ${later.length - 1} neighbour${later.length > 2 ? 's' : ''}`; join.querySelector('small').textContent = joinInfo(S(), later).reason; }
       if (cellsOf(cur) > 1) apart.querySelector('small').textContent = `Back into ${cur.cells} stockpiles, goods shared out`;
     };
   }

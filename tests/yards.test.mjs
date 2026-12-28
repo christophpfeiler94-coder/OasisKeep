@@ -10,6 +10,12 @@ import { validOrder } from '../src/commands.js';
 import { developmentInfo, develop, stepDevelopment } from '../src/town.js';
 import { decode, encode } from '../src/save.js';
 import { step } from '../src/game.js';
+import * as THREE from 'three';
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { MeshoptDecoder } from 'meshoptimizer';
+import { crownModel, yardSize } from '../src/dimensions.js';
+import { yardCrown } from '../src/yard-model.js';
 
 const field = (spots, roster = 7) => {
   const s = arena(); s.roster = roster;
@@ -91,4 +97,29 @@ test('workers bring their loads to the yard, and saves, orders of others and rep
   for (let i = 0; i < 60; i++) step(s, .05);
   assert.ok(runOrder(s, 0, ['split', ids[0]]).ok);
   assert.equal([...s.buildings.values()].filter(b => b.type === 'stockpile' && b.owner === 0).length, 4);
+});
+
+test('developed stockpiles join on every level, and neighbours of another level say why they cannot yet', () => {
+  for (const level of [2, 3]) {
+    const { s, yard, ids } = field(square); for (const b of yard) b.stage = level;
+    assert.deepEqual(neighbours(s, yard[0]), ids); assert.ok(joinStores(s, ids).ok);
+    const one = s.buildings.get(ids[0]); assert.deepEqual([one.stage, one.cells], [level, 4]); assert.equal(crownModel(one), `crown-stockpile${level}@2x2`);
+    assert.ok(splitStore(s, one.id).ok); assert.equal(crownModel(one), 'crown-stockpile' + level);
+  }
+  const { s, yard, ids } = field([[0, 0], [1, 0]]); yard[1].stage = 2;
+  assert.equal(neighbours(s, yard[0]), null); assert.deepEqual(neighbours(s, yard[0], 0, true), ids); assert.match(joinInfo(s, ids).reason, /same level/);
+});
+
+test('the galleries, towers and gates of a developed yard fit its size, however it is turned', async () => {
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }); await MeshoptDecoder.ready;
+  assert.equal(yardSize({ w: 6, h: 4, rot: 1 }), '@2x3');
+  for (const level of [2, 3]) {
+    const doc = await io.readBinary(new Uint8Array(Buffer.from((await import(`../assets/models/crown-yard${level}.js`)).default, 'base64'))), node = doc.getRoot().listNodes().find(n => n.getMesh()), prim = node.getMesh().listPrimitives()[0];
+    const kit = new THREE.BufferGeometry(), at = prim.getAttribute('POSITION'), P = [], p = []; for (let i = 0; i < at.getCount(); i++) { at.getElement(i, p); P.push(...p); }
+    kit.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); kit.setIndex([...prim.getIndices().getArray()]); kit.applyMatrix4(new THREE.Matrix4().fromArray(node.getWorldMatrix())).scale(.1, .1, .1);
+    for (const [nx, nz] of [[2, 1], [1, 4], [3, 2]]) {
+      const box = yardCrown(kit, `crown-stockpile${level}@${nx}x${nz}`).boundingBox;
+      for (const [k, n] of [['x', nx], ['z', nz]]) { assert.ok(box.min[k] < -n + .05 && box.min[k] > -n - .12, `${k} from ${box.min[k]}`); assert.ok(box.max[k] > n - .05 && box.max[k] < n + .12, `${k} to ${box.max[k]}`); }
+    }
+  }
 });

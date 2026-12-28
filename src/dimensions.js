@@ -3,13 +3,15 @@ export const keepModel = b => b.ark ? 'arkkeep' : b.stage > 1 && b.w > 3 ? 'keep
 // The Stone Mason's buildings: their second and third level stand in the stone of the keep's own (tools/stonemason/).
 export const STONEWORK = new Set(['armoury', 'barracks', 'university', 'observatory']);
 export const stoneModel = b => b.stage > 1 && STONEWORK.has(b.type) ? b.type + Math.min(3, b.stage) : b.type;
-// Every other building keeps its model and gets a crown on its second and third level (src/crowns.js, tools/crowns/). A yard of joined
-// stockpiles has a shape of its own and does without.
+// Every other building keeps its model and gets a crown on its second and third level (src/crowns.js, tools/crowns/). That of a yard
+// of joined stockpiles is laid out to its size: crown-stockpile2@3x2 (src/yard-model.js).
 export const CROWNED = new Set((
   'tower watchtower bastion greatgate stockpile woodcutter quarry ironmine excavator marblequarry camelyard granary datefarm teafarm wheatfarm goatfarm ' +
   'fishinghut mill bakery chapel garden dungeon reservoir chaikhana cathedral bathhouse market shahizinda bazaar kalyan madrasa mausoleum sultanhan ' +
   'ulughbeg fletcher tannery spearmaker blacksmith mercpost stables siegeworks').split(' '));
-const crowned = (b, level) => level > 1 && CROWNED.has(b.type) && !(b.cells > 1) ? 'crown-' + b.type + Math.min(3, level) : null;
+// How many plots of 2 x 2 tiles a joined yard is wide and deep, seen from its own front.
+export const yardSize = b => { const odd = (b.rot || 0) % 2, w = b.w / 2, h = b.h / 2; return `@${odd ? h : w}x${odd ? w : h}`; };
+const crowned = (b, level) => level > 1 && CROWNED.has(b.type) ? 'crown-' + b.type + Math.min(3, level) + (b.cells > 1 ? yardSize(b) : '') : null;
 export const crownModel = b => crowned(b, b.stage || 1);
 export const crownNext = b => b.development ? crowned(b, b.development.next) : null;
 // visual heights (tile units) used for picking, hp bars and garrison placement

@@ -2,9 +2,10 @@
 // Walls, footings, posts and drifted sand are left out where two plots meet, the floors run on into each other, a single pier
 // closes the outer wall over each joint, and the hoist, the scales and the ladder stand there once.
 import * as THREE from 'three';
+import { yardSize } from './dimensions.js';
 
 const FLOOR = 84, WEED = 58, SAND = 63, LAP = .915; // materials of tools/civic/stockpile.py; a vertex past LAP lies on the seam
-export const yardKey = (b) => { const odd = (b.rot || 0) % 2, w = b.w / 2, h = b.h / 2; return `${b.type}@${odd ? h : w}x${odd ? w : h}`; };
+export const yardKey = (b) => b.type + yardSize(b);
 const parse = (key) => key.split('@')[1].split('x').map(Number);
 
 // the separate pieces of the model (stones, posts, sleepers …), each with its own box
@@ -98,6 +99,34 @@ export function yardGeometry(base, key) {
   if (out._shelter) geo.attributes._shelter.array.fill(1);
   geo.setIndex(new THREE.BufferAttribute(new Uint32Array(index), 1)); geo.computeBoundingBox(); geo.computeBoundingSphere();
   made.set(key, geo); return geo;
+}
+// The second and third level of a joined yard: galleries along its whole back and left side, towers on its four corners and a gate in the middle
+// of the front (two where the middle is a seam), from the kit of tools/crowns/yard.py. Its sides stand 2.5 tiles further out there.
+const APART = 2.5, gatesOf = (nx) => nx % 2 ? [nx >> 1] : [nx / 2 - 1, nx / 2];
+export function yardCrown(kit, key) {
+  const [nx, nz] = parse(key), P = kit.attributes.position, I = kit.index.array, names = Object.keys(kit.attributes), sides = { back: [], left: [], gate: [], corner: [] };
+  for (let t = 0; t < I.length; t += 3) { const x = P.getX(I[t]), z = P.getZ(I[t]); (z < -2 ? sides.back : x < -2 ? sides.left : z > 2 ? sides.gate : sides.corner).push(I[t], I[t + 1], I[t + 2]); }
+  const from = [], at = [], index = [];
+  const lay = (tris, move) => { const to = new Map(); for (const v of tris) { if (!to.has(v)) { to.set(v, from.length); from.push(v); at.push(...move(P.getX(v), P.getY(v), P.getZ(v))); } index.push(to.get(v)); } };
+  // the last plot of a side ends in the tower of the corner, a little short of the edge
+  for (let i = 0; i < nx; i++) lay(sides.back, (x, y, z) => [(i === nx - 1 ? (x + 1) * .95 - 1 : x) + 2 * i - nx + 1, y, z + APART + 1 - nz]);
+  for (let j = 0; j < nz; j++) lay(sides.left, (x, y, z) => [x + APART + 1 - nx, y, (j === nz - 1 ? (z + 1) * .95 - 1 : z) + 2 * j - nz + 1]);
+  for (const i of gatesOf(nx)) lay(sides.gate, (x, y, z) => [x + 2 * i - nx + 1, y, z - APART + nz - 1]);
+  lay(sides.corner, (x, y, z) => [x + Math.sign(x) * (nx - 1), y, z + Math.sign(z) * (nz - 1)]);
+  const geo = new THREE.BufferGeometry();
+  for (const k of names) {
+    if (k === 'position') { geo.setAttribute(k, new THREE.BufferAttribute(new Float32Array(at), 3)); continue; }
+    const a = kit.attributes[k], s = a.itemSize, out = new a.array.constructor(from.length * s), step = a.isInterleavedBufferAttribute ? a.data.stride : s, off = a.offset || 0;
+    from.forEach((v, i) => { for (let q = 0; q < s; q++) out[i * s + q] = a.array[v * step + off + q]; });
+    geo.setAttribute(k, new THREE.BufferAttribute(out, s, a.normalized));
+  }
+  geo.setIndex(new THREE.BufferAttribute(new Uint32Array(index), 1)); geo.computeBoundingBox(); geo.computeBoundingSphere(); return geo;
+}
+// What they take the place of, as in crown-cuts.js: the hoist, the coping of both sides with the posts on it, the posts of the gates.
+export function yardCuts(key) {
+  const [nx, nz] = parse(key);
+  return [[-nx - .03, -nx + .54, -nz - .03, -nz + .52, .3, 1], [-nx - .03, nx + .03, -nz - .03, -nz + .08, .22, .5], [-nx - .03, -nx + .08, -nz - .03, nz + .03, .22, .5],
+    ...gatesOf(nx).flatMap((i) => [-.4, .4].map((s) => [2 * i - nx + 1 + s - .09, 2 * i - nx + 1 + s + .09, nz - .18, nz + .02, .24, .4]))];
 }
 // Where the goods of a joined yard lie: the bays of every plot, in tiles from the middle of the yard; the seams stay free to walk.
 // Every good keeps its bay, but in a plot of its own as long as there are plots, so that a big yard is one of wood here and iron there.
