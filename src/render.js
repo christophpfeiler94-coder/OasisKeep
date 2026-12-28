@@ -74,7 +74,7 @@ import { crownView } from './crowns.js';
 import { yardKey, yardBeds } from './yard-model.js';
 import { createPitch } from './pitch-pool.js';
 import { reloadOf } from './warfare.js';
-import { loadModels, loadCompressed, finishBuildings, getModel, getYard, getCrown, crownFile, getUnitModel, wantUnit, LIVING, getProp, getCarry, wantMarble, getStored, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { loadModels, loadCompressed, repaint, finishBuildings, getModel, getYard, getCrown, crownFile, getUnitModel, wantUnit, LIVING, getProp, getCarry, wantMarble, getStored, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
 import { NearLight, SunFirst } from './near-light.js';
@@ -1363,7 +1363,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const BIG = { ram: 1.25, siegetower: 1.75, trebuchet: 1.55, warelephant: 1.85, sandworm: 1.6 };
   // the war elephant's howdah: render-assets carries its seats (model units) through every pose frame of the rigged
   // elephant (um.howdah); these fixed ones (along the body, across it; floor height) only serve a model without them
-  const HOWDAH_SEATS = [[-0.15, -0.04], [-0.15, 0.08], [-0.25, 0.02]], HOWDAH_Y = 0.905;
+  const HOWDAH_SEATS = [[-0.135, -0.045], [-0.135, 0.06], [-0.22, 0.01]], HOWDAH_Y = 0.92;
   const MARK = { warelephant: 2.4 }; // big beasts still get a ground mark, scaled up // big engines: health bar height, wide ring, no ground disc, easier to click
   // trebuchet beam frames (render-assets TREB): fire 0-3 as the boulder leaves, settle 4-5, rest, then wind back 6-9 and wait cocked
   const trebFrame = (seq, since, cd) => since < 0 ? 'idle' : since < 0.32 ? seq[Math.min(3, Math.floor(since / 0.32 * 4))] : since < 0.9 ? seq[4 + Math.min(1, Math.floor((since - 0.32) / 0.58 * 2))]
@@ -1612,7 +1612,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     // without shadows the fine ones traced over the picture go too
     const finish=()=>post.setLook(next.shadows==='off'?{...ultra.look,contact:null}:ultra.look);
     if(same){if(shade!==next.shadows)finish();return;}
-    ultra=createUltra({THREE,scene,camera,renderer,Inst,poses,terrain,model:getUnitModel,loadTexture:loadCompressed,sun:()=>sun,
+    ultra=createUltra({THREE,scene,camera,renderer,Inst,poses,terrain,model:getUnitModel,loadTexture:loadCompressed,repaint,sun:()=>sun,
       groves:()=>[...Object.values(flora||{}),grovePalm,cypresses,civic.greenery].filter(g=>g instanceof GroveBatch),
       props:()=>Object.entries(flora||{}).filter(([,I])=>I instanceof ChunkInst),plumes,vfx,ground:duneH,sky:()=>skyLight},next);
     finish();
@@ -1863,7 +1863,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           drawKey(rd,riderKey,own,seat.x,seat.y,seat.z,r.dir,US,0,0,pitch*.45,roll*.45);
         }
         if (u.howdah && uModel.archer) { // archers in the war elephant's howdah: stand on its floor, turn and loose at their target
-          const am = uModel.archer, snap = (um.snap && um.snap[f]) || 0, k = US * 0.68; // a head under the dome
+          const am = uModel.archer, snap = (um.snap && um.snap[f]) || 0, k = US * 0.62; // a head under the dome
           const riders = state.mil.howdah?.[u.id]?.riders;
           // the seats of the two frames being blended, placed with the elephant's own heading, slope and lean (drawKey above)
           const deck = um.howdah, from = (deck?.[f] || deck?.idle)?.seats, to = deck?.[key.to]?.seats || from, mix = key.mix || 0;

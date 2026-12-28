@@ -18,6 +18,7 @@ export const UNIT_KINDS=new Set(['peasant','engineer','archer','crossbowman','sp
 const SHARED={'horsearcher@rider':'horsearcher','camelknight@rider':'camelknight'};
 export const PAINTED=new Set(['slave','slave@torch']);
 export const surfaceKind=kind=>UNIT_KINDS.has(kind)?kind:SHARED[kind]||null;
+export const PAINT_8K=new Set(['horsearcher','camelknight','warelephant']);   // the largest figures: at the closest zoom 4096 px of paint run out
 const ALOFT=new Set(['dove','eagle']);                    // no sand clings to what never touches the ground
 const bodyRelief=uniform(1.7);
 
@@ -96,7 +97,7 @@ export function cornerSurface(base,sheet,rest){
 }
 function positionLocalHeight(){return attribute('position','vec3').y;}
 
-export function ultraUnits({scene,Inst,model,loadTexture,poses}){
+export function ultraUnits({scene,Inst,model,loadTexture,poses,repaint,renderer}){
   const maps=new Map(),sheets=new Map(),skins=new Map(),made=new Set(),asked=new Set();
   let closed=false,busy=0;const queue=[];
   const file=name=>new URL('../../assets/ultra/units/'+name,import.meta.url).href;
@@ -110,6 +111,10 @@ export function ultraUnits({scene,Inst,model,loadTexture,poses}){
   const artwork=async kind=>{
     const pair=await Promise.all([loadTexture(file(kind+'.ktx2')),loadTexture(file(kind+'-mask.ktx2'))]);
     for(const t of pair){t.colorSpace=T.NoColorSpace;t.anisotropy=8;t.needsUpdate=true;}
+    if(PAINT_8K.has(kind)&&repaint&&(renderer?.backend?.device?.limits?.maxTextureDimension2D||0)>=8192){
+      const paint=await loadTexture(file('colour/'+kind+'.ktx2')).catch(()=>null);            // without it the figure keeps the paint of High
+      if(paint){paint.colorSpace=T.SRGBColorSpace;paint.anisotropy=8;paint.needsUpdate=true;pair.push(paint);}
+    }
     return pair;
   };
   const painted=async kind=>{const s=await corners(kind,'-skin.bin');if(!s)throw Error('no materials for '+kind);return [s,restSheet(model(kind).frames.idle)];};
@@ -131,7 +136,7 @@ export function ultraUnits({scene,Inst,model,loadTexture,poses}){
     let set=skins.get(kind);
     if(!set){
       const um=model(kind);if(!um?.mat)return null;
-      skins.set(kind,set={um,mat:um.mat.map(m=>(PAINTED.has(kind)?cornerSurface:unitSurface)(m,...pair,ALOFT.has(kind))),near:new Map(),far:new Map()});
+      skins.set(kind,set={um,mat:um.mat.map(m=>PAINTED.has(kind)?cornerSurface(m,...pair):unitSurface(pair[2]?repaint(m,pair[2]):m,pair[0],pair[1],ALOFT.has(kind))),near:new Map(),far:new Map()});
       const sheet=kind===from&&sheets.get(kind);if(sheet){const node=living(kind,sheet);for(const m of set.mat)m.positionNode=node;}
       set.mat.forEach((m,i)=>standIn(m,um.mat[i],!m.positionNode));
     }

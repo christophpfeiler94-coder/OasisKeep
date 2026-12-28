@@ -339,9 +339,10 @@ engineer triangles and 9,084 healer triangles, excluding attached gear.
 
 ## Dervish and mounted troops
 
-The same bake accepts `dervish horse camel` as additional names in both
-the extraction loop and the final command above. These refer to the
-whirling healer, horse archer and camel knight. The free camels and the
+The same bake accepts `dervish` as an additional name in both the
+extraction loop and the final command above: the whirling healer. The
+horse archer, camel knight and war elephant have new models, described
+under "Mounts with 8K artwork" below. The free camels and the
 pack camels come from `tools/living/camels.py`. Start with the pinned files on every run. Do
 not use fresh output as input. The new charts share the original face
 artwork and cloth, with fabric colour repairs on the cloak and legs.
@@ -354,8 +355,6 @@ and the distance mesh. Changes to paint alone cannot lower these values.
 | Figure | Idle before | Idle after | Peak before | Peak after |
 | --- | ---: | ---: | ---: | ---: |
 | Dervish | 1.631 | 0.015 | 12.866 | 0.942 |
-| Horse archer | 0.620 | 0.005 | 0.874 | 0.069 |
-| Camel knight | 0.728 | 0.019 | 0.954 | 0.352 |
 
 The dervish’s source clip reverses near the half turn. The renderer
 takes rotation out of the stored poses and rotates the instance once
@@ -372,6 +371,34 @@ remain available. The fingers curl as a group around the staff.
   actual instance heading between whirl keys.
 - `npm run audit:models -- artifacts/riders --only=dervish,horsearcher,camelknight --views=front,back,rear,front-attack0,front-attack7,front-walk3,far`
   renders the poses using the same rotations as the game.
+
+## Mounts with 8K artwork
+
+At the closest zoom a figure shows its artwork sharp while it has at least one texel for every pixel of the screen. Measured on all
+figures, only the big ones fell short with 2K colour: war elephant .66, horse archer .82, camel knight .90 (and the Ramlak .51, switched
+off for now). People on foot have 1.5 to 2.5 texels per pixel, so finer artwork would not show on them.
+
+The three were made anew: Nano Banana 3 pictures from four sides, then Tripo H3.5 multiview with "extreme" 8K colour. Their movements are
+worked out by the game from a plain skeleton, so H3.5's finer surface was worth more than the tidier mesh of Smart Mesh.
+
+| Figure | Triangles | Colour, normal game | Colour, Ultra | Model file |
+| --- | ---: | ---: | ---: | ---: |
+| War elephant | 89,238 | 4096 | 8192 | 4.73 MB (was 2.07) |
+| Horse archer | 28,974 | 4096 | 8192 | 4.29 MB (was 2.47) |
+| Camel knight | 34,987 | 4096 | 8192 | 4.20 MB (was 2.96) |
+
+1. `tools/mounts/unpack.mjs` unpacks Tripo's export.
+2. `python3 tools/mounts/rig.py <unpacked> <out> [units]` (numpy, scipy, Pillow) places the joints and weighs the skin. Tripo gives one closed skin
+   in which the arms are grown to the body; the tool parts them, closes the openings and rounds the inner arm.
+3. `node tools/mounts/pack.mjs <in.glb> <out.js>` writes the game file with 4K colour.
+4. The 8K colour of Ultra lies apart in `assets/ultra/units/colour/` (about 9 MB each) and is fetched when Ultra first shows the figure. A graphics
+   card that cannot hold 8192 keeps the 4K colour. The wasm encoder of `pack.mjs` breaks at this size; use Khronos KTX-Software:
+   `ktx create --format R8G8B8_SRGB --assign-tf srgb --generate-mipmap --encode basis-lz --clevel 1 --qlevel 160 in.png out.ktx2`
+
+Tripo's metal and roughness maps for these three are unusable, so `tools/ultra/unit-surfaces.py` works the surface out from the paint and
+takes only the relief from Tripo.
+
+`node tools/shot-units.mjs warelephant archer` with `VIEWS=howdah` photographs the archers in their seats.
 
 ## Goats and children
 

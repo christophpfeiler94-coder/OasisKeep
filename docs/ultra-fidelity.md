@@ -47,7 +47,8 @@ Not photographed in motion: children, loose and pack camels, engineers. Detail w
 - `node tools/fidelity/hitch.mjs` finds the longest frames while panning, zooming, meeting new units and fighting.
 - `node tools/fidelity/switch.mjs` presses the menu's buttons back and forth and compares picture, settings, memory and simulation.
 - Figure maps: `tools/ultra/export-units.mjs`, `unit-ao.py` (Blender), `unit-surfaces.py`, `pack-units.mjs` (needs `npm i --no-save ktx2-encoder`).
-  They are derived from the game's own artwork. `unit-motion.py` weighs what may move; `pack-materials.mjs` packs the scans.
+  They are derived from the game's own artwork. The war elephant, horse archer and camel knight also have 8K colour in
+  `assets/ultra/units/colour/` (see "Mounts with 8K artwork" in `asset-fidelity.md`). `unit-motion.py` weighs what may move; `pack-materials.mjs` packs the scans.
 
 ## Measurements
 
@@ -66,7 +67,8 @@ MacBook Air M3 without a fan, 2560×1440 at native resolution. Median frame in m
   measured last and warmest, so its first two rows say little. Read the table as "Ultra costs about one and a half to two and a half times High".
 - The cost is mostly per pixel: in alternating runs 1080p instead of 1440p saved 15 to 28 ms, ambient occlusion off 7 to 11 ms.
 - 60 frames a second at 1440p (16.7 ms) is not reached on this machine in either mode. A desktop graphics card has not been tried.
-- Renderer memory: 0.4 to 1.3 GB in High, 0.8 to 1.35 GB in Ultra. Ultra's own files are 84 MB, figures fetched one by one.
+- Renderer memory: 0.4 to 1.3 GB in High, 0.8 to 1.35 GB in Ultra. Ultra's own files were 84 MB then, figures fetched one by one.
+  The 8K colours of three figures came later: about 9 MB each to fetch and 43 MB each on the card. Their frame time has not been measured.
 - Real time with the smooth resolution, a settlement by the lake and a battle: 58 to 60 frames a second in a 1500×913 window; 52 and 59 on a
   dense 1470×830 screen (about 43 before). To get there Ultra may fall to .75 of the pixel ratio (.8 on a dense screen) while frames come late.
 - Longest frame before and after shaders were compiled beside the game (`src/ultra/pace.js`): pan 1467 to 233 ms, zoom 1233 to 83, new units

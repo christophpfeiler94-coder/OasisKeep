@@ -1,6 +1,6 @@
 """Surface maps of the figures for Ultra Fidelity, made from their own painted atlases.
   python3 tools/ultra/unit-surfaces.py <dir> <kind> ...
-Reads <kind>.png/.uv/.idx and <kind>-ao.png, writes <kind>-surface.png (normal x, normal y, roughness, metal).
+Reads <kind>.png/.uv/.idx and <kind>-ao.png (and <kind>-normal.png, if the original came with one), writes <kind>-surface.png (normal x, normal y, roughness, metal).
 The paint of these atlases carries the relief (stitching, scales, rings, folds) as light and shade, at 2048 px.
 Every material is told apart by its colour and texture, and gets its own depth of relief and its own polish."""
 import os, sys, numpy as np
@@ -8,9 +8,14 @@ from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 d, kinds = sys.argv[1], sys.argv[2:]
 # what the colours of an atlas stand for: grey metal, golden metal, hide of a beast (no cloth weave)
-STEEL = dict(swordsman=1, archer=1, spearman=1, crossbowman=.5, halberdier=1, immortal=.9, horsearcher=1, camelknight=1, warelephant=0, drummer=.5, engineer=.5)
+STEEL = dict(swordsman=1, archer=1, spearman=1, crossbowman=.5, halberdier=1, immortal=.9, horsearcher=1, camelknight=1, warelephant=1, drummer=.5, engineer=.5)
 GOLD = dict(immortal=1, warelephant=.85, camelknight=.55, swordsman=.6, archer=.5, spearman=.5, halberdier=.55, horsearcher=.7, drummer=.6, dervish=.4)
 SKIN = dict(peasant=2048/2304)                           # from here down (HAND_CHART in src/lod-index.js)
+# where a figure can wear steel at all (x ahead, y up, z right, in its own units), and how light it is: a dapple grey and an elephant's hide are grey too
+PLATES = dict(horsearcher=lambda x, y, z: ((x < .13) & (y > .62) & (x > -.16)) | ((x > .09) & (x < .33) & (y > .42) & (y < .635-.15*(x-.12))),
+              camelknight=lambda x, y, z: (y > .66) & (x < .0) & (x > -.19),
+              warelephant=lambda x, y, z: (x > .28) & (y > .2) & (y < .97) & (np.abs(z-.035) < np.where((y > .38) & (y < .60), .052, .13)))
+LIGHT = dict(warelephant=(.34, .44), horsearcher=(.07, .15), camelknight=(.07, .15))
 sm = lambda a, b, x: (lambda t: t*t*(3-2*t))(np.clip((x-a)/(b-a), 0, 1))
 def blur(x, s, w):                                        # a blur that reads only from painted charts
     return nd.gaussian_filter(x*w, s)/np.maximum(nd.gaussian_filter(w, s), 1e-3)
@@ -37,6 +42,12 @@ for kind in kinds:
     cloth = sm(196, 208, hue)*sm(265, 250, hue)*sm(.1, .18, blur(sat, 2, w))   # the blue of the livery, however grey its light
     neutral = sm(.36, .16, blur(sat, 2, w))*sm(.1, .2, blur(lum, 4, w))*(1-blur(cloth.astype('f4'), 3, w))
     steel = neutral*sm(.004, .02, busy)*sm(.7, .56, blur(lum, 9, w))*sm(.8, .62, blur(lum, 1.6, w))*sm(.07, .15, blur(lum, 1.6, w))*STEEL.get(kind, 0)
+    if kind in PLATES:
+        p = np.fromfile(f'{d}/{kind}.pos', '<f4').reshape(-1, 3)[idx].mean(1); on = Image.new('L', (W, H)); do = ImageDraw.Draw(on)
+        for t in idx[PLATES[kind](*p.T)].tolist(): do.polygon([tuple(uv[i]) for i in t], fill=255)
+        if kind in LIGHT: steel = neutral*sm(*LIGHT[kind], blur(lum, 5, w))*STEEL[kind]
+        steel = steel*(np.asarray(on) > 0)
+        steel = steel*sm(.15, .08, blur((r-b)/np.maximum(hi, .05), 2.5, w))    # undyed cloth is as light as steel, but warmer
     gold = sm(24, 31, hue)*sm(56, 47, hue)*sm(.48, .66, sat)*sm(.48, .68, hi)*GOLD.get(kind, 0)
     if kind == 'immortal': gold = sm(24, 30, hue)*sm(62, 52, hue)*sm(.3, .4, sat)*sm(.3, .42, hi)*sm(.12, .2, blur(lum, 5, w))
     gold = np.clip(blur(gold, 1.1, w)*1.15, 0, 1)
@@ -51,6 +62,9 @@ for kind in kinds:
     relief = 5.4*(W/2048)
     k = sm(1.2, 4.2, seam)*inside
     nx, ny = -nd.sobel(h, 1)/8*relief*k*2, -nd.sobel(h, 0)/8*relief*k*2
+    if os.path.exists(f'{d}/{kind}-normal.png'):        # the sculpted relief of a Tripo original, laid under that of the paint (1.7: bodyRelief in src/ultra/units.js)
+        t = np.asarray(Image.open(f'{d}/{kind}-normal.png').convert('RGB').resize((W, H), Image.BOX), 'f4')/127.5-1
+        nx, ny = nx*.55+t[..., 0]/1.7*inside, ny*.55-t[..., 1]/1.7*inside
     q = np.sqrt(nx*nx+ny*ny); lim = np.tanh(q/.8)*.8/np.maximum(q, 1e-5); nx *= lim; ny *= lim
     wear = np.clip(fine*7+mid*3, -.18, .18)              # rubbed bright on the ridges, dull in the hollows
     rough = .9-.05*sm(0, .2, sat)
