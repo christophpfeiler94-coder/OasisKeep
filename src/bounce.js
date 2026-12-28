@@ -3,7 +3,8 @@
 // the ground around; from each point of the mesh a sheaf of rays then gathers what those surfaces give back, over two bounces.
 // A point keeps eight numbers, one for each quarter; the renderer blends the two beside the sun (src/bounce-light.js).
 export const QUARTERS=8,FULL=.5;                 // the largest share of the open sun that a byte can hold
-const RES=60,HEIGHT=.72,SAND=.44,MASONRY=.36;    // blocks along the longest side, slope of the sun, what sand and buildings give back
+export const SAND=.44;                           // what sand gives back
+const RES=60,HEIGHT=.72,MASONRY=.36;             // blocks along the longest side, slope of the sun, what buildings give back
 const sphere=n=>Array.from({length:n},(_,i)=>{const y=(i+.5)*2/n-1,r=Math.sqrt(1-y*y),a=i*2.3999632297+.37;return [r*Math.cos(a),y,r*Math.sin(a)];});
 export const suns=Array.from({length:QUARTERS},(_,q)=>{const a=q*2*Math.PI/QUARTERS,l=Math.hypot(1,HEIGHT);return [Math.sin(a)/l,HEIGHT/l,Math.cos(a)/l];});
 const SIDES=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];

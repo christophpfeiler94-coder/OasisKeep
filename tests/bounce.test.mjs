@@ -50,5 +50,12 @@ test('blocks keep a free layer around the model',()=>{
 });
 test('masonry, which has no vertex buffer to spare, goes without',async()=>{
   const text=await readFile(new URL('../src/render-assets.js',import.meta.url),'utf8');
-  assert.match(text,/if \(!fort\) reserveBounce\(g\)/,'masonry already uses its share');
+  assert.match(text,/if \(!rampart\) reserveBounce\(g\)/,'the pieces of a wall are turned one by one');
+});
+
+test('a town wall gets more light from the sand the higher up and the shorter its shadow',async()=>{
+  const {beyond}=await import('../src/bounce-light.js');
+  assert.equal(beyond(.5,0),1);                                   // the sunny side: sand from the foot on
+  assert.ok(beyond(.2,1)<beyond(.8,1)&&beyond(.8,2)<beyond(.8,1));
+  assert.ok(beyond(.03,3)>0&&beyond(9,1)<1);
 });
