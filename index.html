@@ -204,18 +204,13 @@ table.mk tr.mkh td{text-align:center;padding-left:6px;font-size:10.5px;color:var
 #parch{position:relative;flex:1;min-height:0;display:flex;align-items:stretch;gap:6px;padding:3px 10px 18px;border-radius:7px;color:#3b2810;
   background:radial-gradient(ellipse at 50% 38%,#f4e4b8 0%,#e8cf98 55%,#cfae72 100%);
   box-shadow:inset 0 0 22px rgba(110,65,15,.55),inset 0 0 3px rgba(80,45,10,.6),0 1px 0 rgba(255,240,200,.25)}
-#subs{display:flex;flex-direction:column;justify-content:center;gap:2px;padding-right:7px;margin-right:2px;border-right:1px solid rgba(110,70,25,.35)}
-#subs .sub{width:27px;height:27px;border-radius:50%;padding:0;display:grid;place-items:center;background:radial-gradient(#f6e7c0,#d6b67a);border:2px solid #a07a3e;box-shadow:0 1px 2px rgba(60,30,0,.4)}
-#subs .sub img{width:21px;height:21px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
-#subs .sub:hover{border-color:#6e4a16}
-#subs:has(>:nth-child(5)){display:grid;grid-template-columns:repeat(2,27px);align-content:center;gap:3px}
-#subs .sub.on{border-color:#7a2f12;box-shadow:0 0 0 2px #e7b84e,0 1px 3px rgba(60,30,0,.5);background:radial-gradient(#fff3cf,#e6c47e)}
 #items{display:flex;gap:2px;align-items:flex-end;flex-wrap:nowrap;overflow:hidden}
 .item{width:88px;background:none;border:0;border-radius:8px;padding:2px 2px 0;display:flex;flex-direction:column;align-items:center;position:relative;color:#3b2810}
 .item img{width:64px;height:64px;margin-bottom:-1px;filter:drop-shadow(0 3px 2px rgba(70,40,5,.45));transition:transform .12s}
 .item span{font:600 11px/1.1 var(--serif);white-space:nowrap}
 .item .cs{display:flex;justify-content:center;flex-wrap:wrap;font-size:11px;opacity:.85}
-.item .cost{margin:0 2px}
+.item .cost{margin:0 2px}.item .cs em{font-size:10.5px;white-space:nowrap}
+.item.barred img{opacity:.45;filter:grayscale(.8)}
 .item .cost.no,#binfo .cost.no{color:#b3261a;font-weight:600}
 .item:hover img{transform:translateY(-3px);filter:drop-shadow(0 0 6px rgba(255,236,170,.95)) drop-shadow(0 3px 2px rgba(70,40,5,.45))}
 .item.on{background:radial-gradient(ellipse at 50% 60%,rgba(255,245,205,.75),rgba(255,245,205,0) 70%)}
@@ -223,12 +218,11 @@ table.mk tr.mkh td{text-align:center;padding-left:6px;font-size:10.5px;color:var
 /* What is still too dear shows its price in red. Its picture stays as clear as the others. */
 .item.on span{text-decoration:underline;text-decoration-color:#a0461c;text-underline-offset:2px}
 .item .hk{position:absolute;top:2px;left:6px;font:700 10.5px/1 system-ui,sans-serif;font-style:normal;color:#7a5220;opacity:.75;pointer-events:none}
-.item.locked{opacity:.45;filter:grayscale(.9)}.item.locked::after{content:'🔒';position:absolute;top:3px;right:6px;font-size:12px}
 #binfo{position:absolute;left:12px;right:12px;bottom:1px;display:flex;gap:10px;align-items:center;justify-content:center;font:italic 12px var(--serif);color:#4a3112;pointer-events:none;white-space:nowrap;overflow:hidden}
 #binfo b{font-style:normal;font-weight:700}
 #binfo .cs{display:inline-flex;font-style:normal}
 #tabs{display:flex;gap:6px;align-items:center;padding:4px 4px 0;flex:none}
-#tabs .g{flex:1;min-width:10px}
+#tabs .g{flex:0 0 1px;align-self:stretch;margin:2px 0;background:currentColor;opacity:.22}
 #tabs .shield{position:relative;width:40px;height:40px;border-radius:50%;padding:0;display:grid;place-items:center;
   background:radial-gradient(circle at 40% 35%,#8a6a3c,#4e3a20 70%);border:3px solid #b8893f;
   box-shadow:inset 0 2px 3px rgba(255,225,160,.35),inset 0 -3px 5px rgba(0,0,0,.45),0 2px 4px rgba(0,0,0,.5);transition:transform .1s}
@@ -238,10 +232,12 @@ table.mk tr.mkh td{text-align:center;padding-left:6px;font-size:10.5px;color:var
 #tabs .demo .sym{fill:#ffcbbd}
 #tabs .shield:hover{transform:translateY(-2px);border-color:#e3b860}
 #tabs .shield.on{border-color:#f3d27e;background:radial-gradient(circle at 40% 35%,#c99a52,#7a5426 70%);box-shadow:0 0 0 2px #6b2a10,0 0 10px rgba(243,210,126,.8),inset 0 2px 3px rgba(255,235,180,.5)}
-#tabs .shield .tk{position:absolute;bottom:-3px;right:-4px;margin:0;padding:1px 3px;border-radius:4px;background:rgba(30,20,10,.8);color:var(--gold2);opacity:.85}
+/* the name of a tab hangs under its shield and belongs to the button, so it can be clicked too */
+#tabs .shield>span{position:absolute;top:calc(100% + 4px);left:50%;transform:translateX(-50%);font:600 11.5px/1 var(--serif);white-space:nowrap;color:var(--dim)}
+#tabs .shield:hover>span,#tabs .shield.on>span{color:var(--gold2)}
+#tabs .shield.demo>span{color:#ffb59c}
 #tabs .demo{border-color:#9c4a36}
 #tabs .demo.on{border-color:#ef6a52;background:radial-gradient(circle at 40% 35%,#c4513b,#6e2014 70%);box-shadow:0 0 10px rgba(239,106,82,.8)}
-.tk{font:700 9px/1 system-ui,sans-serif;font-style:normal;opacity:.55;margin-right:4px;vertical-align:1px}
 .tipkey{font:700 10px/1 system-ui,sans-serif;padding:1px 4px;border:1px solid var(--line);border-radius:3px;margin-left:4px;opacity:.85}
 /* above the build panel (192px high, 10px off the bottom), never behind it */
 #hint{position:absolute;z-index:4;left:208px;bottom:210px;padding:6px 12px;border-radius:6px;border:1px solid var(--line);background:rgba(26,19,12,.92);font-size:13.5px;pointer-events:none;max-width:min(60vw,640px)}
@@ -570,7 +566,7 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
     <div id="mapLegend"></div>
     <div id="mapReadout"></div>
   </div>
-  <div id="build"><div id="parch"><div id="subs" class="hidden"></div>
+  <div id="build"><div id="parch">
     <button id="prevItems" class="turn hidden" aria-label="Previous buildings" aria-controls="items">‹</button>
     <div id="items"></div>
     <button id="nextItems" class="turn hidden" aria-label="More buildings" aria-controls="items">›</button>
@@ -644,7 +640,7 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
       <ul id="help-town" class="hidden">
         <li><b>Taxes</b> are paid by working people only. The idle eat but pay nothing, so give them jobs or weapons. Soldiers cost nothing to keep.</li>
         <li>A <b>hungry</b> town grows unhappy fast, nobody new moves in, and after two bad months people leave.</li>
-        <li>Reclaim the desert: drag an <b>Irrigation Canal</b> (Food tab) out from an oasis and buy <b>slaves</b> at the mercenary post to dig it. Once water reaches it, the sand along it turns green month by month, so you can plant there, and farms beside it grow faster. A dug canal is water: nobody walks across it, so lay a <b>Bridge</b> over it (Food tab) where your people need to cross. Bridges side by side join into one bigger bridge: across a wide canal they make one long, high span.</li>
+        <li>Reclaim the desert: drag an <b>Irrigation Canal</b> (Town tab) out from an oasis and buy <b>slaves</b> at the mercenary post to dig it. Once water reaches it, the sand along it turns green month by month, so you can plant there, and farms beside it grow faster. A dug canal is water: nobody walks across it, so lay a <b>Bridge</b> over it (Town tab) where your people need to cross. Bridges side by side join into one bigger bridge: across a wide canal they make one long, high span.</li>
         <li><b>Wells</b> please your people and put out <b>fires</b> within 10 tiles. Select a damaged building to <b>repair</b> it; the keep can repair everything at once.</li>
         <li><b>Gardens</b> make people happier and soldiers stronger but work slower; <b>dungeons</b> do the opposite.</li>
         <li>The <b>Market</b> trades on the spot or sends a <b>caravan</b> down the Silk Road: better prices, a longer wait and a risk of robbers.</li>
@@ -688,7 +684,7 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
           <div>Drag a box over stockpiles</div><span>Select only stockpiles (or double-click one for all its neighbours), then <b>Unify</b> them into one large yard</span>
           <div>Mouse at the edge</div><span>Scroll the map</span>
           <div><kbd>1</kbd>…<kbd>9</kbd></div><span>Pick the building with that number in the open build tab (press again to put it away)</span>
-          <div><kbd>Shift</kbd>+<kbd>1</kbd>…<kbd>6</kbd></div><span>Open a build tab: 1 Castle · 2 Industry · 3 Food · 4 Town · 5 Weapons · 6 Monuments (or <kbd data-key="tab">Tab</kbd> / <kbd>Shift</kbd>+<kbd data-key="tab">Tab</kbd>)</span>
+          <div><kbd>Shift</kbd>+<kbd>1</kbd>…<kbd>7</kbd></div><span>Open a build tab: 1 Castle · 2 Industry · 3 Food · 4 Town · 5 Army · 6 Culture · 7 Monuments (or <kbd data-key="tab">Tab</kbd> / <kbd>Shift</kbd>+<kbd data-key="tab">Tab</kbd>)</span>
           <div><kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>9</kbd></div><span>Make a group from the selected soldiers or building (e.g. your barracks) · <kbd>Alt</kbd>/<kbd>⌥</kbd>+digit selects it (twice: jump to it) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+digit adds to it</span>
           <div><kbd>Esc</kbd></div><span>Cancel tool, clear selection</span>
           <div><kbd data-key="demolish">X</kbd></div><span>Demolish tool</span>

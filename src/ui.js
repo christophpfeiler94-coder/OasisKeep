@@ -22,7 +22,7 @@ import { BUILDINGS, UNITS, RESOURCES, LATE_RESOURCES, PRICES, PLAYER, TERRAIN, M
 const UNIT_TIPS = { sandworm: 'unarmed · digs spice out of the dunes round its post by itself and brings it to the granary · right-click dunes further off to send it there, on Stand Ground it waits · Tunnel: it bores a way under walls for your men on foot. Towers, gates, rock and water stop it', prospector: 'unarmed · surveys the dunes round his post by himself and digs out the marble he finds · right-click dunes further off to send him there · on Stand Ground he waits', engineer: 'crews engines or raises ladders and digs mines at enemy walls. Choose a method, then right-click a fortification.', slave: 'digs irrigation canals near where you post him · right-click an enemy wooden building: he runs there with a torch, sets it on fire and goes on to the next', archer: 'arrows fly through light armour: beats horse archers and unarmoured men · no match for blades up close, so give him a front line', crossbowman: 'one heavy bolt at a time: goes through swordsmen, halberdiers and camel knights · slow to load, so keep spearmen in front of him', spearman: 'beats archers, riders and siege engines', swordsman: 'beats spearmen', hakim: 'heals the most wounded soldiers near him · keep him behind the line', dervish: 'whirls when friends are hurt: heals everyone around him a little and they take 15% less damage for a few seconds · unarmed', halberdier: 'stops riders and war elephants · loses to swordsmen and crossbow bolts', immortal: 'the royal guard, man for man the strongest on foot: locks shields and breaks charges · the ten thousand: when one falls, another takes his place at your barracks 40 seconds later for 30 gold and an idle peasant · needs the Ark Citadel', drummer: 'unarmed · stands and drums by himself when your soldiers within 6 tiles fight or march: they deal 20% more damage and keep their nerve · a second drum adds nothing · keep him behind the line', horsearcher: 'rides away from blades between shots · beats slow foot soldiers, loses to archers and camel knights', camelknight: 'rides down archers and horse archers · keep it away from halberds', warelephant: 'tramples formations and batters gates · arrows barely scratch it · pikes and halberds bring it down · needs the Ark Citadel', ram: 'breaks gates and walls · crew of 4 engineers', catapult: 'smashes walls from afar, or right-click soldiers to shoot at them · crew of 2 engineers', siegetower: 'foot soldiers climb over the wall it docks on, once its bridge is down (6 s) · crew of 4 engineers', trebuchet: 'out-ranges towers, smashes walls and shoots at soldiers you right-click · crew of 3 engineers' };
 import { YARDS, heldIn } from './stores.js';
 import { keepModel } from './dimensions.js';
-import { storeCap, storeUsed, capOf, lordColor, canPlace, rlvl, isHuman, buildingsOf } from './core.js';
+import { storeCap, storeUsed, capOf, lordColor, canPlace, barred, rlvl, isHuman, buildingsOf } from './core.js';
 import { cancelQueue, soundHorn, removeBuilding, setTax, setRations, trade, recruit, setStance, setFormation, stopUnits, disband, mountTrebuchet, unloadHowdahs, setTrebTarget, orderPack, startResearch, cancelResearch, upgradeKeep, setProduct, repair, repairAll, proclaim, lightPitch, sendCaravan } from './orders.js';
 import * as eco from './economy.js';
 import { tradePrice, getPopularityBreakdown } from './economy.js';
@@ -35,7 +35,7 @@ import { workshop } from './ui-workshop.js';
 import { repairInfo, damaged, wonderInfo, WONDER, ROUTES, CARAVAN_MAX, routeGold, roadOf } from './realm.js';
 import { traitOf, TRAITS } from './enemy-ai.js';
 import {
-  buildMenu, menuPlace, costEntries, affordable, missing, fmtTime, countWorkers, mood, canDemolish, unitSummary, requirementText,
+  buildMenu, menuPlace, costEntries, affordable, missing, fmtTime, countWorkers, mood, canDemolish, unitSummary, requirementText, siteText, barText,
   TAX_LABELS, RATION_LABELS, SPEEDS, isSoldier,
 } from './ui-logic.js';
 import { fillKeys, keyName } from './keys.js';
@@ -192,13 +192,11 @@ export function createUI(app) {
     for (const b of $('speed').children) { b.classList.toggle('on', +b.dataset.s === (app.net.playing ? app.net.speed : app.speed)); b.classList.toggle('hidden', app.net.playing && b.dataset.s === '4'); }
   }
 
-  // ---------- build menu (Stronghold Crusader style) ----------
-  // a parchment of building pictures above a row of round category shields; the castle and food shields open sub-groups
-  // (walls, towers, gatehouses, military, traps; farms, food processing) shown as small medallions at the left of the parchment
-  const menu = buildMenu(); let tab = 'industry'; const sub = {}, itemEls = new Map();
-  for (const c of menu) if (c.groups) sub[c.id] = c.groups[0].id;
+  // ---------- build menu ----------
+  // pictures of every building in the open category above a row of named category shields. What a campaign battle does not
+  // allow yet stays out of the menu, and so does a category with nothing to offer.
+  const menu = buildMenu(), itemEls = new Map(); let tab = 'industry';
   const catOf = (id) => menu.find((c) => c.id === id);
-  const groupOf = (c) => c.groups ? c.groups.find((g) => g.id === sub[c.id]) || c.groups[0] : null;
   // category symbols for the shields (Stronghold Crusader style: an engraved emblem, not a picture). 24x24, gold fill
   const SYM_WHEAT = '<path d="M11.3 21V10h1.4v11z"/><path d="M12 2c1.6 1.4 1.6 3.8 0 5.2-1.6-1.4-1.6-3.8 0-5.2zM7.6 4.6c2 .2 3.6 2 3.4 4.1-2-.2-3.6-2-3.4-4.1zm8.8 0c.2 2.1-1.4 3.9-3.4 4.1-.2-2.1 1.4-3.9 3.4-4.1zM6.6 9.4c2 .1 3.7 1.8 3.7 3.9-2-.1-3.7-1.8-3.7-3.9zm10.8 0c0 2.1-1.7 3.8-3.7 3.9 0-2.1 1.7-3.8 3.7-3.9zM8 14.6c1.6.4 2.9 1.6 3.2 3.2-1.6-.4-2.9-1.6-3.2-3.2zm8 0c-.3 1.6-1.6 2.8-3.2 3.2.3-1.6 1.6-2.8 3.2-3.2z"/>';
   const SYM = {
@@ -206,57 +204,55 @@ export function createUI(app) {
     industry: '<path d="M14.5 3.2c2.6-.6 5 .6 6.3 2.6-1.8-.8-3.6-.8-5 0z"/><path d="M15.2 5.4l1.4 1.4L6 17.4l-1.4-1.4z"/><path d="M3.6 6.2l3-3 2.3 2.3-.9.9 2.8 2.8-1.4 1.4L6.6 7.8l-.8.8z"/><path d="M10.6 13l1.4-1.4 7.8 7.8-1.4 1.4z"/>',
     farms: '<path d="M11.3 21V10h1.4v11z"/><path d="M12 2c1.6 1.4 1.6 3.8 0 5.2-1.6-1.4-1.6-3.8 0-5.2zM7.6 4.6c2 .2 3.6 2 3.4 4.1-2-.2-3.6-2-3.4-4.1zm8.8 0c.2 2.1-1.4 3.9-3.4 4.1-.2-2.1 1.4-3.9 3.4-4.1zM6.6 9.4c2 .1 3.7 1.8 3.7 3.9-2-.1-3.7-1.8-3.7-3.9zm10.8 0c0 2.1-1.7 3.8-3.7 3.9 0-2.1 1.7-3.8 3.7-3.9zM8 14.6c1.6.4 2.9 1.6 3.2 3.2-1.6-.4-2.9-1.6-3.2-3.2zm8 0c-.3 1.6-1.6 2.8-3.2 3.2.3-1.6 1.6-2.8 3.2-3.2z"/>',
     town: '<path d="M12 3l9 7.5-1.3 1.5L18 10.6V21h-4.5v-6h-3v6H6V10.6L4.3 12 3 10.5z"/><path d="M15.5 4h2v3.2l-2-1.7z"/>',
-    weapons: '<path d="M4 3l9.2 9.2-1.4 1.4L2.6 4.4V3z"/><path d="M20 3h1.4v1.4l-9.2 9.2-1.4-1.4z"/><path d="M5.5 14.2l1.4-1.4 4.3 4.3-1.4 1.4-1.3-1.3-2.3 2.3-1.4-1.4 2.3-2.3z"/><path d="M18.5 14.2l-1.4-1.4-4.3 4.3 1.4 1.4 1.3-1.3 2.3 2.3 1.4-1.4-2.3-2.3z"/>',
+    army: '<path d="M4 3l9.2 9.2-1.4 1.4L2.6 4.4V3z"/><path d="M20 3h1.4v1.4l-9.2 9.2-1.4-1.4z"/><path d="M5.5 14.2l1.4-1.4 4.3 4.3-1.4 1.4-1.3-1.3-2.3 2.3-1.4-1.4 2.3-2.3z"/><path d="M18.5 14.2l-1.4-1.4-4.3 4.3 1.4 1.4 1.3-1.3 2.3 2.3 1.4-1.4-2.3-2.3z"/>',
     food: SYM_WHEAT, // farms and food processing share the Food shield: the sheaf reads best
+    culture: '<path d="M2 5.2c3.4-1.3 6.6-1 9.3.9v13.2c-2.7-1.7-5.9-2-9.3-.8z"/><path d="M22 5.2c-3.4-1.3-6.6-1-9.3.9v13.2c2.7-1.7 5.9-2 9.3-.8z"/>',
     monuments: '<path d="M16.9 2.4h1.2l.7 2.2h.7v1.5h-.4L20 21h-4.6l.8-14.9h-.4V4.6h.7z"/><path d="M2.5 21v-7.6h12V21h-3.8v-3.2a2.2 2.2 0 0 0-4.4 0V21z"/><path d="M3.6 12.6c0-3.2 2.3-5.3 4.4-5.9V5.2h1v1.5c2.1.6 4.4 2.7 4.4 5.9z"/>',
     demolish: '<path d="M13.6 2.8l7.6 7.6-2.1 2.1-2.4-2.4-9.3 9.3a1.6 1.6 0 0 1-2.3-2.3l9.3-9.3-2.9-2.9z"/><path d="M2.8 12.4l4-4 1.5 1.5-4 4z"/>',
   };
   const sym = (k) => `<svg class="sym sym-${k}" viewBox="0 0 24 24" aria-hidden="true">${SYM[k] || SYM.castle}</svg>`;
-  const curItems = () => { const c = catOf(tab), g = groupOf(c); const home=houseOf(S(),PLAYER);
-    return (g?g.items:c.items).filter(k=>!BUILDINGS[k].house || home.site===k); };
+  const itemsOf = (c) => { const home = houseOf(S(), PLAYER), allow = S().allow; return c.items.filter((k) => (!BUILDINGS[k].house || home.site === k) && (!allow || allow.has(k))); };
+  const curItems = () => itemsOf(catOf(tab));
+  const openTab = (id) => { tab = id; renderTabs(); renderItems(); };
   const pic = (type) => { const u = thumbs.buildings && thumbs.buildings[type]; return u ? `<img alt="" src="${u}">` : thumb('buildings', type); };
   function renderTabs() {
     const t = $('tabs'); t.innerHTML = '';
+    if (!curItems().length) tab = (menu.find((c) => itemsOf(c).length) || menu[0]).id;
     menu.forEach((c, i) => {
-      const b = el('button', 'shield' + (c.id === tab ? ' on' : ''), `${sym(c.id)}${i < 9 ? `<i class="tk">⇧${i + 1}</i>` : ''}`);
-      b.title = c.label + (i < 9 ? ` (Shift + ${i + 1})` : ''); b.setAttribute('aria-label', c.label);
-      b.onclick = () => { tab = c.id; renderTabs(); renderItems(); };
-      b.onmouseenter = () => info(c.label); b.onmouseleave = () => info();
+      if (!itemsOf(c).length) return; // the others keep their numbers
+      const b = el('button', 'shield' + (c.id === tab ? ' on' : ''), `${sym(c.id)}<span>${c.label}</span>`), key = `Shift + ${i + 1}`;
+      b.title = `${c.label} (${key})`; b.setAttribute('aria-pressed', c.id === tab);
+      b.onclick = () => openTab(c.id);
+      b.onmouseenter = () => info(c.label, app.input?.touch ? '' : key); b.onmouseleave = () => info();
       t.appendChild(b);
     });
     t.appendChild(el('div', 'g'));
-    const d = el('button', 'shield demo', sym('demolish')); d.id = 'demoBtn'; d.dataset.ktitle = 'Demolish ({demolish})'; d.setAttribute('aria-label', 'Demolish');
+    const d = el('button', 'shield demo', sym('demolish') + '<span>Demolish</span>'); d.id = 'demoBtn'; d.dataset.ktitle = 'Demolish ({demolish})';
     d.onclick = () => app.setMode(app.mode.kind === 'demolish' ? { kind: 'select' } : { kind: 'demolish' });
     d.onmouseenter = () => info('Demolish', 'Tear down one of your buildings; drag across walls.'); d.onmouseleave = () => info(); t.appendChild(d);
-    const c = catOf(tab), sb = $('subs'); sb.innerHTML = ''; sb.classList.toggle('hidden', !c.groups);
-    if (c.groups) for (const g of c.groups) {
-      const b = el('button', 'sub' + (g.id === sub[c.id] ? ' on' : ''), pic(g.icon)); b.title = g.label; b.setAttribute('aria-label', g.label);
-      b.onclick = () => { sub[c.id] = g.id; renderTabs(); renderItems(); };
-      b.onmouseenter = () => info(g.label); b.onmouseleave = () => info(); sb.appendChild(b);
-    }
     syncMode();
   }
   function renderItems() {
     const box = $('items'); box.innerHTML = ''; itemEls.clear();
     curItems().forEach((type, i) => {
-      const d = BUILDINGS[type], locked = S().allow && !S().allow.has(type), hk = i < 9 ? `<i class="hk">${i + 1}</i>` : '';
-      const b = el('button', 'item' + (locked ? ' locked' : ''), `${hk}${pic(type)}<span>${d.label}</span><div class="cs"></div>`);
+      const d = BUILDINGS[type], hk = i < 9 ? `<i class="hk">${i + 1}</i>` : '';
+      const b = el('button', 'item', `${hk}${pic(type)}<span>${d.label}</span><div class="cs"></div>`);
       b.dataset.type = type; b.setAttribute('aria-label', d.label);
-      b.onclick = () => { if (locked) { toast(`${d.label}: not yet available in this battle`); return; } app.setMode(app.mode.kind === 'build' && app.mode.type === type ? { kind: 'select' } : { kind: 'build', type }); };
-      b.onmouseenter = () => { if(!app.input?.touch)showTip(b, type); info(d.label, '', d.cost); }; b.onmouseleave = () => { hideTip(); info(); };
+      b.onclick = () => { const bar = barred(S(), type); if (bar) { toast(bar); return; } app.setMode(app.mode.kind === 'build' && app.mode.type === type ? { kind: 'select' } : { kind: 'build', type }); };
+      b.onmouseenter = () => { if(!app.input?.touch)showTip(b, type); info(d.label, barred(S(), type) || siteText(d)); }; b.onmouseleave = () => { hideTip(); info(); };
       box.appendChild(b); itemEls.set(type, { b, cs: b.querySelector('.cs'), key: '' });
     });
     updateItems(); syncMode(); info();
   }
-  // the scroll's caption line: what the pointer is over, else the building being placed, else the open category
+  // the caption line: what the pointer is over and where it goes, else the building being placed, else what to do
   function info(title, text, cost) {
     const bi = $('binfo'); if (!bi) return;
     if (!title) {
-      const m = app.mode, c = catOf(tab), g = groupOf(c);
-      if (m.kind === 'build' && BUILDINGS[m.type]) { title = BUILDINGS[m.type].label; cost = BUILDINGS[m.type].cost; }
-      else title = g ? `${c.label} · ${g.label}` : c.label;
+      const m = app.mode, d = m.kind === 'build' && BUILDINGS[m.type];
+      if (d) { title = d.label; cost = d.cost; text = siteText(d); }
+      else text = app.input?.touch ? 'Pick a building, then tap the map' : 'Pick a building, then click the map';
     }
-    bi.innerHTML = `<b>${title}</b>${cost ? `<span class="cs">${costHTML(cost, S().res)}</span>` : text ? `<span>${text}</span>` : ''}`;
+    bi.innerHTML = `${title ? `<b>${title}</b>` : ''}${cost ? `<span class="cs">${costHTML(cost, S().res)}</span>` : ''}${text ? `<span>${text}</span>` : ''}`;
   }
   // keyboard: 1-9 pick the n-th building of the open tab (same as clicking it); Shift+1-9 or Tab / Shift+Tab switch tabs
   function buildHotkey(n) {
@@ -264,31 +260,27 @@ export function createUI(app) {
     if (!e) return false; e.b.scrollIntoView({block:'nearest',inline:'nearest'}); e.b.click(); return true;
   }
   function selectTab(n) { // Shift+1..9: open the n-th category
-    const c = menu[n - 1]; if (!c) return false; if (c.id !== tab) { tab = c.id; renderTabs(); renderItems(); } return true;
+    const c = menu[n - 1]; if (!c) return false;
+    if (!itemsOf(c).length) { toast(`${c.label}: not yet available in this battle`); return true; }
+    if (c.id !== tab) openTab(c.id); return true;
   }
   function cycleTab(dir) {
-    const i = menu.findIndex((c) => c.id === tab); tab = menu[(i + dir + menu.length) % menu.length].id; renderTabs(); renderItems();
-  }
-  // down the medallions at the left of the parchment (Caps); a tab without any hands on to the next one that has them
-  function cycleSub(dir) {
-    let c = catOf(tab);
-    if (c.groups) { const i = c.groups.indexOf(groupOf(c)), n = c.groups.length; sub[c.id] = c.groups[(i + dir + n) % n].id; }
-    else { let i = menu.indexOf(c); do i = (i + dir + menu.length) % menu.length; while (!menu[i].groups && menu[i] !== c); tab = menu[i].id; }
-    renderTabs(); renderItems();
+    const open = menu.filter((c) => c.id === tab || itemsOf(c).length), i = open.findIndex((c) => c.id === tab);
+    openTab(open[(i + dir + open.length) % open.length].id);
   }
   function updateItems() {
     const res = S().res;
     for (const [type, e] of itemEls) {
-      const d = BUILDINGS[type], ok = affordable(res, d.cost), html = costHTML(d.cost, res);
+      const d = BUILDINGS[type], ok = affordable(res, d.cost), bar = barText(d, barred(S(), type)), html = bar ? `<em>${bar}</em>` : costHTML(d.cost, res);
       if (e.key !== html) { e.key = html; e.cs.innerHTML = html; }
-      e.b.classList.toggle('off', !ok);
+      e.b.classList.toggle('off', !ok); e.b.classList.toggle('barred', !!bar);
     }
   }
   function syncMode(follow) {
     const m = app.mode;
     for (const [type, e] of itemEls) e.b.classList.toggle('on', m.kind === 'build' && m.type === type);
     const d = $('demoBtn'); if (d) d.classList.toggle('on', m.kind === 'demolish');
-    if (follow === true && m.kind === 'build') { const at = menuPlace(menu, m.type); if (at && (at[0] !== tab || (at[1] && sub[at[0]] !== at[1]))) { tab = at[0]; if (at[1]) sub[tab] = at[1]; renderTabs(); renderItems(); } }
+    if (follow === true && m.kind === 'build') { const at = menuPlace(menu, m.type); if (at && at !== tab) openTab(at); }
     if (follow === true) info();
     if(app.input?.touch){
       setHint(m.kind==='demolish'?'Tap a building to inspect it first.':m.kind==='bore'?'Tap where the Ramlak should come up.':m.kind==='amove'?'Tap a destination to march and fight.':m.kind==='follow'?'Tap the unit they should follow. Camera keeps them in view instead.':
@@ -296,9 +288,9 @@ export function createUI(app) {
     }else setHint(m.kind === 'demolish' ? 'Demolish: click one of your buildings (drag across walls). Right-click or Esc to stop.' : m.kind === 'bore' ? 'Tunnel: right-click where the Ramlak should come up. Towers, gates, rock and water block the way. Left-click or Esc to cancel.' : m.kind === 'amove' ? 'Attack-move: right-click where to march — they fight every enemy on the way. Right-click an enemy to attack him. Left-click or Esc to cancel.' : m.kind === 'follow' ? fillKeys('Follow: right-click the unit they should follow. Left-click or Esc to cancel.') : '', false);
   }
   function showTip(anchor, type) {
-    const d = BUILDINGS[type], t = $('tip'), req = requirementText(d), miss = missing(S().res, d.cost);
+    const d = BUILDINGS[type], t = $('tip'), req = requirementText(d), miss = missing(S().res, d.cost), bar = barred(S(), type);
     const hk = curItems().indexOf(type) + 1;
-    t.innerHTML = `<b>${d.label}</b>${hk > 0 && hk < 10 ? ` <kbd class="tipkey">${hk}</kbd>` : ''}<p>${d.desc || ''}</p><div>${costHTML(d.cost, S().res)}</div>${req.length ? '<ul>' + req.map((r) => `<li>${r}</li>`).join('') + '</ul>' : ''}${miss.length ? `<p class="neg">Missing: ${miss.join(', ')}</p>` : ''}`;
+    t.innerHTML = `<b>${d.label}</b>${hk > 0 && hk < 10 ? ` <kbd class="tipkey">${hk}</kbd>` : ''}<p>${d.desc || ''}</p><div>${costHTML(d.cost, S().res)}</div>${req.length ? '<ul>' + req.map((r) => `<li>${r}</li>`).join('') + '</ul>' : ''}${bar ? `<p class="neg">${bar}</p>` : miss.length ? `<p class="neg">Missing: ${miss.join(', ')}</p>` : ''}`;
     t.classList.remove('hidden');
     const r = anchor.getBoundingClientRect(), w = t.offsetWidth, hgt = t.offsetHeight;
     t.style.left = Math.max(6, Math.min(window.innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px'; t.style.top = Math.max(6, r.top - hgt - 8) + 'px';
@@ -1072,5 +1064,5 @@ export function createUI(app) {
     for (let i = 0; i < events.length; i++) { const e = events[i]; if (e.type === 'wave') banner(e.owner && S().lords.length > 2 ? `${lordName(S(), e.owner)} is on the march` : e.number ? `Enemy attack ${e.number} is on the march` : 'The enemy is on the march'); else if (e.type === 'story') banner(e.text); }
   }
   renderTabs(); renderItems();
-  return { atlas, update, reset, toast, banner, handleEvents, selectionChanged, buildHotkey, selectTab, cycleTab, cycleSub, modeChanged: () => { syncMode(true); renderCombat(); renderRecruit(); }, setHint, showStart, showEnd, hideTip, storeTip, setFps(t) { $('fps').textContent = t; } };
+  return { atlas, update, reset, toast, banner, handleEvents, selectionChanged, buildHotkey, selectTab, cycleTab, modeChanged: () => { syncMode(true); renderCombat(); renderRecruit(); }, setHint, showStart, showEnd, hideTip, storeTip, setFps(t) { $('fps').textContent = t; } };
 }
