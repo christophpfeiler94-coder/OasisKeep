@@ -29,7 +29,7 @@ function beside(s,u){ // puts him next to the nearest palm he can stand at
 
 test('the four orders are checked before anyone carries them out',()=>{
   for(const o of [['lead',4,1],['stride',4,10.5,11.25,-1.5],['hew',4,300,0],['hone','axe']])assert.ok(validOrder(o),o[0]);
-  for(const o of [['lead',4],['lead',4,3],['stride',4,NaN,1,0],['stride',4,1,1],['hew',4,99999,0],['hew',4,3,true],['hone','__proto__'],['hone',3]])assert.ok(!validOrder(o),JSON.stringify(o));
+  for(const o of [['lead',4],['lead',4,4],['stride',4,NaN,1,0],['stride',4,1,1],['hew',4,99999,0],['hew',4,3,true],['hone','__proto__'],['hone',3]])assert.ok(!validOrder(o),JSON.stringify(o));
   const {s,hut}=town(),other=[...s.units.values()].find(u=>u.owner!==PLAYER);
   assert.equal(runOrder(s,PLAYER,['lead',other.id,1]).ok,false,'not a rival\'s man');
   assert.equal(runOrder(s,PLAYER,['hone','axe']).ok,false,'nothing to spend');assert.equal(s.craft,undefined);
@@ -109,7 +109,7 @@ function carrier(){const t=town();runOrder(t.s,PLAYER,['lead',t.u.id,2]);t.c=cra
 const brought=t=>{const {s,u}=t,b=[...s.buildings.values()].find(b=>b.type==='stockpile'&&b.owner===PLAYER);[u.x,u.y]=[b.x-.3,b.y+.5];Object.assign(u.led,{x:u.x,y:u.y,t:0});step(s,.05);};
 const fellOne=t=>{const {s,u}=t,i=beside(s,u);s.map.trees[i]=1;u.led.blow=0;return runOrder(s,PLAYER,['hew',u.id,i,1]);};
 test('he carries what he felled to the stockpile himself, and only then may spend it',()=>{
-  for(const o of [['lead',4,2],['lift',4,1],['lift',4,0]])assert.ok(validOrder(o));for(const o of [['lift',4],['lift',4,2],['lead',4,3]])assert.ok(!validOrder(o));
+  for(const o of [['lead',4,2],['lead',4,3],['lift',4,1],['lift',4,0]])assert.ok(validOrder(o));for(const o of [['lift',4],['lift',4,2],['lead',4,4]])assert.ok(!validOrder(o));
   const t=carrier(),{s,u,c}=t;s.res.wood=50;const i=beside(s,u);s.map.trees[i]=24;let got=0,r;const before=s.res.wood;
   do{u.led.blow=0;r=runOrder(s,PLAYER,['hew',u.id,i,0]);assert.ok(r.ok,r.reason);got+=r.wood;assert.equal(c.wood,0);assert.equal(c.heaps.length,r.felled?1:0);}while(!r.felled);
   assert.equal(c.heaps[0].n,got);assert.equal(s.res.wood,before);
@@ -213,6 +213,15 @@ test('three palms hide heartwood, the iron mine star iron, and the smith makes a
   const most=carryMost(s),load=crewHaul(s,PLAYER,6),grow=regrowth(s,PLAYER);assert.ok(forge('frame').ok);assert.equal(carryMost(s),most*2);assert.equal(crewHaul(s,PLAYER,6),load*2);assert.equal(spare(c,'wood'),2);assert.equal(forge('frame').ok,false);
   assert.ok(forge('star').ok);assert.equal(forge('spade').ok,false,'the star iron is used up');c.found.iron=3;assert.ok(forge('spade').ok);assert.equal(regrowth(s,PLAYER),grow*2);
   s.buildings.delete(9999);const i=beside(s,u);s.map.trees[i]=24;c.run=2;u.led.blow=0;const r=runOrder(s,PLAYER,['hew',u.id,i,1]);assert.equal(r.art,'star');assert.ok(r.felled);
+});
+test('one treasure palm in twenty holds heartwood too, three pieces at most, and not in recordings from before that',()=>{
+  const fell=(lead,n,keep)=>{const {s,u,c}=carrier();if(lead===3)runOrder(s,PLAYER,['lead',u.id,3]);let hits=0;const all=palms(s);
+    for(let k=0;k<n;k++){const i=all[k%all.length];s.map.terrain[i]=TERRAIN.PALM;s.map.trees[i]=1;c.hide=[];c.gold=i+1;c.hand=null;c.wait=[];if(!keep)c.found={};const was=c.found?.wood||0;
+      const [x,y]=trunkAt(i%MAP_W,i/MAP_W|0);[u.x,u.y]=[x+.4,y];Object.assign(u.led,{x:u.x,y:u.y,blow:0,t:0});assert.ok(runOrder(s,PLAYER,['hew',u.id,i,1]).felled);
+      assert.ok(c.hand?.from==='palm'||c.wait.includes('palm'),'the cards come all the same');hits+=(c.found?.wood||0)-was;}
+    return {hits,c};};
+  const share=fell(3,4000).hits/4000;assert.ok(Math.abs(share-FINDS.gold)<.012,`${(share*100).toFixed(1)}%`);assert.equal(FINDS.gold,.05);
+  assert.equal(fell(3,600,true).c.found.wood,FINDS.most);assert.equal(fell(2,600).hits,0);
 });
 test('the iron mine gives star iron only to who has been a woodcutter, and three at most',()=>{
   const {s}=town(),mine={x:5,y:5};siftOre(s,PLAYER,mine);assert.equal(s.craft,undefined);

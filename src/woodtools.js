@@ -2,7 +2,7 @@
 // finds from which the smith makes the best tools there are. Rules only; seen in woodcutter-view.js, drawn as cards from treasure palms (woodluck.js), forged
 // at the Blacksmith (ui-woodtools.js). All of it hangs on state.craft[owner]:
 // axes: { two, dual } what he owns, arm: which he holds (absent: his first axe), tech: how many techniques he knows, rush: until when a
-// felled palm drives him on, hide: the palms with heartwood in them, found: { wood, iron } in all, tools: { star, frame, spade } forged.
+// felled palm drives him on, loot: treasure palms may hold heartwood too (absent: battles in which he stepped in before that), hide: the palms with heartwood in them, found: { wood, iron } in all, tools: { star, frame, spade } forged.
 import { hypot } from './dmath.js';
 import { PLAYER, TERRAIN, MAP_W } from './defs.js';
 import { pushMsg, rand, emit } from './core.js';
@@ -20,7 +20,8 @@ export const TECHNIQUES = [
   { label: 'Second wind', icon: 'rush', hand: 'Swing 40% faster for 6 seconds after a palm falls' },
 ];
 export const TECH = { every: 3, deep: 2, last: 6, rush: 6, quick: 1.4, crew: 0.08 };
-export const FINDS = { most: 3, far: 34, iron: 0.15 }; // so many of each in a battle; how far from him they hide; how likely a load of iron holds some
+// most: so many of each in a battle, far: how far from him they hide, gold: how likely a treasure palm holds heartwood besides its cards, iron: how likely a load of iron holds some
+export const FINDS = { most: 3, far: 34, gold: 0.05, iron: 0.15 };
 export const TOOLS = {
   star:  { label: 'Star axe', icon: 'star', pace: 0.5, hand: 'Every third clean cut in a row fells the palm at once. All woodcutters fell 50% faster.' },
   frame: { label: 'Carrying frame', icon: 'frame', times: 2, hand: 'You, your crew and the camels carry twice as much.' },
@@ -62,8 +63,12 @@ function find(state, owner, c, what, x, y, text) {
 }
 /** The palm on tile i has come down, by whichever of his men. */
 export function openPalm(state, owner, i) {
-  openGold(state, owner, i);
-  const c = state.craft?.[owner], n = c?.hide ? c.hide.indexOf(i) : -1; if (n < 0) return false;
+  const gold = openGold(state, owner, i), c = state.craft?.[owner], left = FINDS.most - (c?.found?.wood || 0);
+  if (gold && c.loot && left > 0 && rand(state) < FINDS.gold) {
+    if (c.hide) c.hide = c.hide.slice(0, left - 1); // one palm fewer hides some, so that it stays at three
+    find(state, owner, c, 'wood', i % MAP_W, (i / MAP_W) | 0, 'Heartwood! The treasure palm held a piece of rare wood.'); return true;
+  }
+  const n = c?.hide ? c.hide.indexOf(i) : -1; if (n < 0) return false;
   c.hide.splice(n, 1); find(state, owner, c, 'wood', i % MAP_W, (i / MAP_W) | 0, 'Heartwood! A palm hid a piece of rare wood.'); return true;
 }
 /** A load of ore leaves the iron mine. */
@@ -92,4 +97,4 @@ export function earn(state, c, k) { // null: not one of these
   }
   return null;
 }
-export function toolMark(c, put) { put(c.tech || 0); put(Object.keys(AXES).indexOf(c.arm)); put(c.rush || 0); for (const k in AXES) put(c.axes?.[k] || 0); for (const k in TOOLS) put(has(c, k) ? 1 : 0); put(c.found?.wood || 0); put(c.found?.iron || 0); for (const i of c.hide || []) put(i); }
+export function toolMark(c, put) { put(c.tech || 0); put(Object.keys(AXES).indexOf(c.arm)); put(c.rush || 0); for (const k in AXES) put(c.axes?.[k] || 0); for (const k in TOOLS) put(has(c, k) ? 1 : 0); put(c.found?.wood || 0); put(c.found?.iron || 0); for (const i of c.hide || []) put(i); if (c.loot) put(1); }

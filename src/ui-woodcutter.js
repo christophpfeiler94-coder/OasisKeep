@@ -159,7 +159,7 @@ export function woodcutterMode(app,canvas){
       if((c.lost||0)>m.spill){m.spill=c.lost;if(m.time>m.full){m.full=m.time+40;app.ui.toast('Your stockpile is full. The wood still counts for more help, but none of it is stored.','bad',5000);}}
     }
     if(c.cut>m.cut){float(`+${c.cut-m.cut}`,m.luck?'Lucky cut!':m.art?{wedge:'Wedge cut!',fell:'Felling cut!',star:'Star cut!'}[m.art]:m.clean?'Clean cut':'');m.cut=c.cut;m.clean=m.luck=false;m.art='';}
-    if((c.found?.wood||0)>m.found){m.found=c.found.wood;say(`Heartwood! ${m.found} of ${FINDS.most} found`,4);app.audio.ui('chime',1);m.shine=true;view.present('heartwood');}
+    if((c.found?.wood||0)>m.found){m.found=c.found.wood;say(`Heartwood! ${m.found} of ${FINDS.most} found`,4);app.audio.ui('chime',1);m.shine=true;view.present('heartwood');m.hold=m.time+2.6;} // the cards of a treasure palm wait until he has seen it
     if((c.found?.iron||0)>m.iron){m.iron=c.found.iron;say(`Star iron! ${m.iron} of ${FINDS.most} found in your mines`,4);app.audio.ui('chime',.8);view.present('star-iron');}
     if((c.level||1)>m.level){m.level=c.level;app.audio.ui('chime',1);say(`Level ${c.level}!`,1.6);}
     if((c.gold||0)!==m.gold){if(c.gold){say('A treasure palm glows nearby. Follow the arrow',3.5);app.audio.ui('chime',.7);}else if((c.wait?.includes('palm')||c.hand?.from==='palm')){m.shine=true;app.audio.ui('chime',1);}m.gold=c.gold||0;}
@@ -190,7 +190,7 @@ export function woodcutterMode(app,canvas){
     const m=man,h=craftOf(S())?.hand;
     if(deck.open){deck.frame(dt);if(!h||h.id!==deck.id){deck.hide();if(h)deck.show(h,craftOf(S()));else{app.audio.ui('equip',.4);if(m.stopped){m.stopped=false;app.setSpeed(1);}m.busy=true;lock();}paint(true);}return;}
     if(!h){m.wait=0;return;}
-    if(view.busy)return;m.wait=(m.wait||0)+dt;if(m.wait<.55)return;
+    if(view.busy||m.time<m.hold)return;m.wait=(m.wait||0)+dt;if(m.wait<.55)return;
     m.wait=0;keys.clear();touches.clear();drag=null;m.held=false;if(document.pointerLockElement===canvas)document.exitPointerLock();
     if(!app.net.playing&&app.speed){m.stopped=true;app.setSpeed(0);}deck.show(h,craftOf(S()));
   }

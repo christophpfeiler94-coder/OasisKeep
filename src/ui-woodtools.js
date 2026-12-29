@@ -14,7 +14,7 @@ export function rareTools(app, el, p) {
   let shown = '';
   function refresh() {
     const s = S(), c = craftOf(s), on = !!c?.haul, wood = on ? spare(c, 'wood') : 0, iron = on ? spare(c, 'iron') : 0;
-    const text = on ? `You have ${wood} heartwood and ${iron} star iron. One of each makes a tool. ${FINDS.most} palms hide heartwood, and your iron mines strike star iron now and then.`
+    const text = on ? `You have ${wood} heartwood and ${iron} star iron. One of each makes a tool. ${FINDS.most} palms hide heartwood, a treasure palm holds some now and then, and your iron mines strike star iron.`
       : 'Made from heartwood and star iron. Play as a woodcutter to start looking for them.';
     if (text !== shown) note.textContent = shown = text;
     for (const r of rows) {
