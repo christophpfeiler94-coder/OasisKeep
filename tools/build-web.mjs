@@ -4,6 +4,7 @@ import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
 import { unwrapModel } from '../src/model-stream.js';
+import { assetList } from './asset-list.mjs';
 import { localImports } from './serve.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url)),out=resolve(root,process.argv[2]??'dist');
@@ -31,4 +32,5 @@ for(const name of await readdir(join(out,'assets/models'))){
   await writeFile(path.slice(0,-3)+'.glb',Buffer.from(unwrapModel(text),'base64'));await rm(path);models++;
 }
 if(!models)throw Error('No models were unwrapped.');
+await writeFile(join(out,'assets/manifest.json'),JSON.stringify(await assetList(join(out,'assets'),true)));
 console.log('Built '+out+' with '+models+' models');

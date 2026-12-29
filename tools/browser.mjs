@@ -9,7 +9,7 @@ export function browser({webgpu=false}={}){
     args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-background-timer-throttling',
       ...(webgpu?['--enable-unsafe-webgpu']:[])]});
 }
-export async function testPage(ctx,url,{fast=true,tabs=false,viewport={width:1100,height:780},search=''}={}){
+export async function testPage(ctx,url,{fast=true,tabs=false,preload=false,viewport={width:1100,height:780},search=''}={}){
   const page=await ctx.newPage(),errors=[];
   page.setDefaultTimeout(20000);
   await page.setViewportSize(viewport);
@@ -25,6 +25,8 @@ export async function testPage(ctx,url,{fast=true,tabs=false,viewport={width:110
     const text=await response.text();
     await route.fulfill({response,body:text.replace('loadModels(undefined, () => buildingModelsIn(), renderer, allUnitsIn).then','Promise.resolve(false).then')});
   });
+  // The loading screen would fetch every file of the game first (src/loading.js). Tests bring what they look at.
+  if(!preload)await page.route('**/assets/manifest.json',route=>route.fulfill({status:404,body:''}));
   if(tabs)await page.route(url+'/',async route=>{
     const response=await route.fetch();
     await route.fulfill({response,body:(await response.text()).replace('<meta name="oasis-rooms" content="local">','')});

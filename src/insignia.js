@@ -2,6 +2,7 @@
 // (Seasoned), a deeper cap with a dyed horsehair tail (Veteran), a cap set with turquoise, a longer tail and two egret plumes
 // (Royal guard). Gilding, hair, feather and fleece are photographs (tools/bake-insignia.mjs); light, rain and lamps reach
 // them as they reach shields and swords, and the blue dye turns red for a rival. He faces +X, the origin is his crown.
+import { loadAgain } from './fetch-again.js';
 import * as T from 'three';
 import { attribute,cameraPosition,positionWorld,texture,uv,vec2,vec3,vec4,float,mix,normalMap,normalViewGeometry,smoothstep } from 'three/tsl';
 import { rainAmount } from './building-detail.js';
@@ -174,7 +175,7 @@ picture.mergeable=relief.mergeable=false;
 let sheet=null,ready=false,retry=0;
 export function loadInsignia(){
   if(sheet||performance.now()<retry)return sheet;
-  const get=(name,space)=>new T.TextureLoader().loadAsync(new URL('../assets/materials/'+name+'.webp',import.meta.url).href).then(t=>{
+  const get=(name,space)=>loadAgain(new T.TextureLoader(),new URL('../assets/materials/'+name+'.webp',import.meta.url).href).then(t=>{
     if(space)t.colorSpace=space;t.anisotropy=8;t.minFilter=T.LinearMipmapLinearFilter;return t;});
   return sheet=Promise.all([get('insignia',T.SRGBColorSpace),get('insignia-surface')]).then(([a,b])=>{
     picture.value.dispose();relief.value.dispose();picture.value=a;relief.value=b;ready=true;
