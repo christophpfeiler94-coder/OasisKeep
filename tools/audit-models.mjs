@@ -45,7 +45,7 @@ try{
     const {BUILDINGS,UNITS}=await import('./src/defs.js');
     const {LANDMARKS}=await import('./src/civilizations.js');
     const {surfaceMetrics}=await import('./audit-metrics.js');
-    const {masonryMaterial}=await import('./src/building-detail.js');
+    const {masonryMaterial,waterworksMaterial}=await import('./src/building-detail.js');
     const {shelterBake}=await import('./src/occlusion.js');
     const {crafted}=await import('./src/crafted.js');
     const {default:craft}=await import('./assets/models/crafted.js');
@@ -114,8 +114,12 @@ try{
       geo.setAttribute('_shelter',new T.BufferAttribute(Float32Array.from(mask,x=>x/255),1));
       add('kit',key,{geo,mat:masonry});
     }
-    for(const key of ['paving','pier','span','chute','stopEnd','reservoir','frontage','gardenPot','shadeCanopy','finial']){
+    for(const key of ['paving','frontage','gardenPot','shadeCanopy','finial']){
       if(include('kit',key))blocks(key,kit[key](false));
+    }
+    const works={...await import('./src/aqueduct-kit.js'),...await import('./src/cistern-kit.js')},{clad}=await import('./src/render-waterworks.js'),bricks=waterworksMaterial();
+    for(const key of ['pier','richPier','span','stopEnd','gate','inlet','wellLift','tankLift','intake','tap','cistern','fount','wheel','drum','jar']){
+      if(include('kit',key))add('kit',key,{geo:clad(works[key](false)),lo:clad(works[key](true)),mat:bricks});
     }
     for(const id of ['goatfarm','canal']){
       if(!A.models[id])add('buildings',id,{geo:buildingGeometry(id,0),mat:solid});
@@ -166,7 +170,7 @@ try{
     const pit=hearth().mesh;
     add('props','hearth',{geo:pit.geometry,mat:pit.material});
     if(everything){
-      const aliases={ark:'buildings-arkkeep',road:'kit-paving',aqueduct:'kit-span',reservoir:'kit-reservoir',
+      const aliases={ark:'buildings-arkkeep',road:'kit-paving',aqueduct:'kit-span',reservoir:'kit-cistern',
         bridge:'props-bridge',trebuchet:'props-trebuchet'};
       for(const id of Object.keys(BUILDINGS))if(!subjects.has('buildings-'+id)&&!subjects.has(aliases[id]))throw Error('Missing building '+id);
     }

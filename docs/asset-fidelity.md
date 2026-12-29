@@ -779,6 +779,35 @@ colour of the water. Basins that are alike share a mesh. `falls` beside `water` 
 as their floor of marble differs for a rival. For instanced buildings take `basinSheet` and one `basinWater` material, as
 `src/render-civic.js` does for reservoirs and aqueducts. The well has water in its shaft and in the pail beside it. The runnel of the date grove, the goats' trough and the vats of the tannery keep their own.
 
+## Aqueducts
+
+`src/aqueduct-kit.js` holds the masonry (brick piers, four-centred arches, a channel lined with lime) and the lifting gear, in tiles, with the
+pier at the origin and the way out along +x. Every colour there names a scan in `STUFF`. `src/waterworks.js` reads the map and says which way
+the water runs and how each pier joins its neighbours. It changes no rules; those are in `src/water.js`.
+
+| Neighbour | What is built |
+| --- | --- |
+| Oasis, river, own canal | A water wheel, one for every stretch along the water. It stands still where the canal is dry. |
+| Well | A chain of clay pots that lifts out of a sump beside the well |
+| Cistern that is fed | The channel runs over the rim and pours in. The fall gets shorter as the tank fills. |
+| Cistern that feeds the line | A chain of pots that lifts out of the tank |
+| Keep | The channel meets the wall |
+| Nothing, at the end of a fed line | A spout with a basin below |
+
+`src/render-waterworks.js` turns the wheels and chains with the clock of the cloth. `channelSheet`, `spoutFall` and `splashWater` in
+`src/render-basin.js` are the running water, the fall and its foam. `tests/waterworks.test.mjs` checks the ways of the water and the budget.
+
+With Masonry (`RESEARCH.roads`) aqueducts change stone like the town wall: travertine at level I, marble at level II. It is the same kit:
+`make(lo, level)` leaves out the parts for brick alone (`only: 1`) and adds those of the finer levels (`from`, with `band` for a row of the
+trims sheet or `skin` for a whole sheet). `stoneClad` in `src/render-waterworks.js` gives every corner its place on the keep's sheets, and
+`waterworksStone` in `src/building-detail.js` is the material, a rival's with red for blue. Wheels, drums and pots stay wood and clay.
+
+## The cistern
+
+`src/cistern-kit.js` is an open tank (hauz) in the aqueduct's brick: blind arches, a stone rim, steps down to the water, and a gauge with a
+ring for every quarter. It has no door on any level: people take water at the spout over a trough in the front (`fount`; on the upper levels
+part of `tools/crowns/reservoir.py`, places in `FOUNT`). Under a crown the tank is laid in the crown's stone with `stoneClad`.
+
 ## The peasant
 
 He is made from the rigged original (25,401 triangles, 87 joints with every finger bone, 8K colour) by `tools/peasant/make.sh`:
