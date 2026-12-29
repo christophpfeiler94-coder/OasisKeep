@@ -2,14 +2,15 @@ import { homeLevel, homeModel, isHome } from './homes.js';
 import { pushBars,drums,workStation,pushStation,crankTurn } from './siege-crew.js';
 import { wheelRadius,releasePoint,launchDelay } from './engines.js';
 import { wheelEffects } from './wheels.js';
-import { enginePool,mountScale } from './render-engines.js';
+import { enginePool, engineLines, hewnStone,mountScale } from './render-engines.js';
 import { engineYards,inHand,laneTaken,underWay } from './engine-yard.js';
 import { GroveBatch } from './grove-batches.js';
 import { treeSite, courtTrees, COURT_TREES } from './grove.js';
 import { hearth } from './hearth.js';
 import { trackField, windWay, daylight, lanternPower } from './light-field.js';
 import { stoke, hearthOf, forging } from './hearth-place.js';
-import { arrowShape, missileMaterial } from './missiles.js';
+import { createMissiles, missileLook } from './missiles.js';
+import { createNockFire } from './nock-fire.js';
 import { showEvent, boulderWeight, bucketLandings, wallOf } from './effects.js';
 import { surface } from './acoustics.js';
 import { construction } from './street-life.js';
@@ -75,7 +76,8 @@ import { crownView } from './crowns.js';
 import { yardKey, yardBeds } from './yard-model.js';
 import { createPitch } from './pitch-pool.js';
 import { reloadOf } from './warfare.js';
-import { loadModels, loadCompressed, repaint, finishBuildings, getModel, getYard, getCrown, crownFile, getUnitModel, wantUnit, LIVING, getProp, getCarry, wantMarble, getStored, wantLoads, structure, WIND, wantModel, buildUnitLods, buildPropLods } from './render-assets.js';
+import { loadModels, loadCompressed, repaint, finishBuildings, getModel, getYard, getCrown, crownFile, getUnitModel, wantUnit, LIVING, getProp, getCarry, wantMarble, getStored, wantLoads, structure, WIND, wantModel, buildUnitLods, lightBodies, buildPropLods } from './render-assets.js';
+import { arsenalPiece, dress as equip, dressed, lookKey } from './outfits.js';
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
 import { NearLight, SunFirst } from './near-light.js';
@@ -654,7 +656,11 @@ export function createRenderer(canvas,forceWebGL=false) {
   const deckOf = b => b.ark ? arkTop : raised(b)?.platform ?? keepTop;
   const postsOf = b => b.ark ? arkPosts : raised(b)?.posts;
   // second-wave building models: syncBuildings swaps each gray box for its model on the next frame (rec.real)
-  const machines=enginePool(scene,Inst);
+  const machines=enginePool(scene,Inst),workshops=new Map();
+  // what an owner's siegeworks have taught, as levels in the order of engineLines, or null
+  const engineLook=(state,owner)=>{
+    let l=workshops.get(owner);if(!l)workshops.set(owner,l=[]);let any=0;engineLines.forEach((k,i)=>{any|=l[i]=rlvl(state,owner,k)|0;});return any?l:null;
+  };
   const pail=pails(scene,Inst); // in the hands of those who fight a fire
   const spades=spadework(scene,Inst,{ground:(x,z)=>duneH(x,z),fx:()=>FX,sound:(name,x,z,y)=>audio?.tool(name,x,z,y)}); // the sand the diggers move
   const yards=engineYards(scene,{model:getUnitModel,want:wantUnit,side:MI});
@@ -669,6 +675,68 @@ export function createRenderer(canvas,forceWebGL=false) {
       if (rm) { const rr = { kind: kind + '@rider', attack: rm.attack, n: Object.keys(rm.frames) }; for (const f in rm.frames) rr[f] = [0, 1].map((o) => new Inst(scene, rm.frames[f], rm.mat[o], 64, { cast: true })); fr.mount = um.mount; uModel[kind + '@rider'] = rr; fr.rider = rr; }
     }
   };
+  // What the lord has learned shows on his men (outfits.js): '<kind>#<levels>' is a set of poses of its own beside the kind's.
+  // It is made when the first such soldier is drawn, piece by piece while the game runs, and let go once nobody has worn it for a while.
+  const looks = new Map(), lookKeys = new Map(), worn = new Map(), unitModel = kind => looks.get(kind)?.um || getUnitModel(kind);
+  const lookOf = (state, kind, owner) => {
+    if (!dressed(kind)) return null;
+    const at = kind + ':' + owner; let key = lookKeys.get(at);
+    if (key === undefined) lookKeys.set(at, key = lookKey(kind, line => rlvl(state, owner, line)));
+    if (!key) return null;
+    const id = kind + '#' + key, look = looks.get(id), body = getUnitModel(kind);
+    if (!look || look.um && look.um.body !== body) { if (look) dropLook(id); if (body && uModel[kind] && !body.gear) makeLook(id, kind, key, body); }
+    else if (!look.ready) look.sides.add(state.team && state.team[owner] === state.team[PLAYER] ? 0 : 1);
+    else { look.seen = clock; worn.set(at, id); return uModel[id]; }
+    const before = looks.get(worn.get(at)); if (before) before.seen = clock; // until the new gear is ready he keeps what he has
+    return uModel[worn.get(at)] || null;
+  };
+  // One at a time: a lord's whole army may learn at once, and between two pictures there is time for one piece of work only.
+  let outfitter = Promise.resolve();
+  function makeLook(id, kind, key, body) {
+    const look = { um: null, seen: clock, sides: new Set(), ready: false }; looks.set(id, look);
+    outfitter = outfitter.then(() => looks.get(id) === look && sewLook(look, id, kind, key, body));
+  }
+  async function sewLook(look, id, kind, key, body) {
+    try {
+      const um = await equip(kind, key, body); if (!um) return;
+      await new Promise(go => setTimeout(go, 0));
+      await lightBodies(kind, um).catch(() => {});
+      await new Promise(go => setTimeout(go, 0));
+      if (looks.get(id) !== look || !uModel[kind]) return;
+      const suit = dress(kind, um, loadCompressed), made = new Set(), pair = (frames, f, mat, opts) => { const two = []; for (const o of [0, 1]) Object.defineProperty(two, o, { get() { let I = this['I' + o]; if (!I) made.add(I = this['I' + o] = new Inst(scene, frames[f], mat(o), 16, opts)); return I; } }); return two; };
+      const fr = { ...uModel[kind], kind: id, nv: 1, n: Object.keys(um.frames), made, lo: null, muzzle: um.muzzle || null };
+      for (const f in uModel[kind]) if (f.includes('~')) delete fr[f];
+      for (const f of fr.n) fr[f] = pair(um.frames, f, o => suit[o], { cast: true, receive: true });
+      if (um.lo) { fr.lo = {}; for (const f in um.lo) fr.lo[f] = pair(um.lo, f, o => um.mat[o], { cast: true }); }
+      look.um = um; uModel[id] = fr;
+    } catch (e) { console.warn('look', id, e); setTimeout(() => { if (looks.get(id) === look) looks.delete(id); }, 15000); } // a download that failed is tried again
+  }
+  function dropLook(id) {
+    const fr = uModel[id]; looks.delete(id); delete uModel[id]; ultra?.units.drop(id);
+    if (fr) for (const I of fr.made) poses.drop(I);
+  }
+  // New gear is tried on first, pose by pose and a few a frame, by men too small to be seen in the middle of the view. The soldiers
+  // keep the old until then: a hundred new batches in one frame would be felt, and Ultra leaves out what is not ready yet (pace.js).
+  function tryOn() {
+    for (const [id, look] of looks) {
+      if (!look.um || look.ready) continue;
+      const fr = uModel[id];
+      if (!look.todo) {
+        look.since = performance.now(); look.trying = []; look.todo = [];
+        for (const own of look.sides) for (const set of [['idle'], fr.walk, fr.attack].map(l => l.filter(f => fr[f]))) set.forEach((f, i) => look.todo.push([own, f, set[(i + 1) % set.length]]));
+      }
+      look.trying = look.trying.filter(t => !t.I || pacer?.on && pacer.lacks(t.I.mesh));
+      while (look.trying.length < 3 && look.todo.length) look.trying.push({ of: look.todo.shift(), I: null });
+      if (!look.trying.length || performance.now() - look.since > 6000) { look.ready = true; look.todo = look.trying = null; continue; }
+      const x = cam.x, z = cam.y, y = duneH(x, z) + .05;
+      for (const t of look.trying) {
+        const [own, f, g] = t.of, a = uPick(fr, f, own, x, y, z), [I, i] = poses.submit(a, f === g ? a : uPick(fr, g, own, x, y, z), .5);
+        I.put(i, x, y, z, 0, 1e-4, 1e-4, 1e-4); t.I = I;
+      }
+      return; // one kind after the other
+    }
+  }
+  const airLooks = () => { lookKeys.clear(); for (const [id, l] of looks) if (l.um && clock - l.seen > 90) dropLook(id); };
   const allUnitsIn = () => {
     setupUnits();
     { // the trebuchet packed on its wagon (Age of Empires style): drawn instead of the engine while it travels
@@ -1314,7 +1382,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         const dir=b.treb.aim??(b.owner===PLAYER?0:Math.PI);
         const top=(b.type==='bastion'?bastionTop:towerTop)+.01;
         const own=state.team&&state.team[b.owner]===state.team[PLAYER]?0:1;
-        machines.put(p.gear,b,own,b.x+b.w/2,top,b.y+b.h/2,dir,.95*mountScale,0,0,since,reloadOf(state,b.owner,TREBUCHET.cd),0,0,loadedRound(state,b,since));
+        machines.put(p.gear,b,own,b.x+b.w/2,top,b.y+b.h/2,dir,.95*mountScale,0,0,since,reloadOf(state,b.owner,TREBUCHET.cd),0,0,loadedRound(state,b,since),engineLook(state,b.owner));
       }
       return;
     }
@@ -1651,7 +1719,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     if (lo && detailMode !== 'max') { const c = camera.position, dx = c.x - x, dy = c.y - y, dz = c.z - z; if (dx * dx + dy * dy + dz * dz > lodNear2 * lodScale * lodScale) return lo[own]; }
     return um[f][own];
   };
-  const eachUnitInst = (cb) => { for (const k in uModel) { const um = uModel[k]; for (const f of um.n) { cb(um[f][0]); cb(um[f][1]); } if (um.lo) for (const f in um.lo) { cb(um.lo[f][0]); cb(um.lo[f][1]); } } ultra?.units.each(cb); };
+  const eachUnitInst = (cb) => { for (const k in uModel) { const um = uModel[k]; if (um.made) { um.made.forEach(cb); continue; } for (const f of um.n) { cb(um[f][0]); cb(um[f][1]); } if (um.lo) for (const f in um.lo) { cb(um.lo[f][0]); cb(um.lo[f][1]); } } ultra?.units.each(cb); };
   // Both ways set the live values only. What the player chose for High stays stored as it was.
   function adoptQuality(q){
     lowQ=0;slowT=0;upT=0;
@@ -1691,7 +1759,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     // without shadows the fine ones traced over the picture go too
     const finish=()=>post.setLook(next.shadows==='off'?{...ultra.look,contact:null}:ultra.look);
     if(same){if(shade!==next.shadows)finish();return;}
-    ultra=createUltra({THREE,scene,camera,renderer,Inst,poses,terrain,model:getUnitModel,loadTexture:loadCompressed,repaint,sun:()=>sun,
+    ultra=createUltra({THREE,scene,camera,renderer,Inst,poses,terrain,model:unitModel,loadTexture:loadCompressed,repaint,sun:()=>sun,
       groves:()=>[...Object.values(flora||{}),grovePalm,cypresses,civic.greenery].filter(g=>g instanceof GroveBatch),
       props:()=>Object.entries(flora||{}).filter(([,I])=>I instanceof ChunkInst),plumes,vfx,ground:duneH,sky:()=>skyLight},next);
     finish();
@@ -1760,10 +1828,15 @@ export function createRenderer(canvas,forceWebGL=false) {
     if(b)b.put(b.next(),x,y-(b.geom.boundingBox?.min.y||0)*size,z,yaw,size,size,size);
   }});
   const holes=burrows({scene,drawKey,uModel,size:US,fx:()=>FX,sand:()=>terrain.duneMat,ground:(x,z)=>duneH(x,z)});
+  const LOGS=1,logPile={}; // the stockpile's own logs, under a name of their own
   const herds=camels({scene,drawKey,uModel,size:1.24,ground:(x,z)=>standH(stateSeen,x,z)||duneH(x,z),goods(res,x,y,z,yaw,size){
     const b=goodsBatch(carryP,res,x,y,z);
     if(b)b.put(b.next(),x,y-(b.geom.boundingBox?.min.y||0)*size,z,yaw,size,size,size);
     else{const i=carry.next(),c=_rc[res]||_rc.wood;carry.put(i,x,y+.05,z,yaw,size,size,size);carry.color(i,c.r,c.g,c.b);}
+  },logs(x,z,n,turn){ // felled wood on the ground, ten to a layer
+    const item=getStored('wood');if(!item)return;const b=goodsBatch(carryP,'logs',x,.1,z,false,logPile.item===item?logPile:Object.assign(logPile,item,{item,key:'logs'}));
+    const rows=Math.max(1,Math.min(6,Math.round(n/10))),low=b.geom.boundingBox?.min.y||0;
+    for(let i=0;i<rows;i++){const px=x+Math.sin(i*7.1+turn)*.012,pz=z+Math.cos(i*5.3+turn)*.012;b.put(b.next(),px,duneH(x,z)-low*LOGS+i*RISE.wood*LOGS-.006,pz,turn+(i%2)*Math.PI/2+Math.sin(i*3.7+turn)*.09,LOGS,LOGS,LOGS);}
   },load(res,x,y,z,dir,size,pitch,ahead,up,aside,lean,turn,wide,high){ // in a pannier: goes with the camel's body, uphill and from side to side
     const item=wantLoads()?.[res],b=item&&goodsBatch(carryP,res,x,y,z,false,item);
     if(!b)return;
@@ -1810,7 +1883,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const age = clock - f.at, ttl = f.ttl;
       if (age >= ttl) continue;
       fallen[count++] = f;
-      const um = uModel[f.kind]; if (!um) continue;
+      const um = lookOf(state, f.kind, f.owner) || uModel[f.kind]; if (!um) continue;
       const own = state.team[f.owner] === state.team[PLAYER] ? 0 : 1;
       // the blow carries him: he slides to a stop within half a second, thrown by a charge through the air
       const slid = 1 - Math.exp(-6 * age), x = f.x + f.vx * slid / 2.4, z = f.y + f.vy * slid / 2.4;
@@ -1851,7 +1924,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     vegetation.begin(cam,animationTime,lowQ||profile==='Low');
     for (const k in uInst) { uInst[k][0].begin(); uInst[k][1].begin(); }
     earshot.begin(); drumsOn.length = 0; for (const id of selUnits) { const d = state.units.get(id); if (d?.drumming) drumsOn.push(d); }
-    eachUnitInst(_uBegin); poses.begin(); pail.begin(); spades.begin(state,clock,cam); ranks.begin();wagons.begin();regalia.begin();
+    airLooks(); eachUnitInst(_uBegin); poses.begin(); pail.begin(); spades.begin(state,clock,cam); ranks.begin();wagons.begin();regalia.begin(); tryOn();
     carry.begin(); for (const k in carryP) carryP[k].begin(); rings.begin(); wormRings.begin(); bars.begin(); discs.begin(); shadowBlobs.begin(); frameNo++;
     life.begin(state,animationTime,clock,camera,bRecs,atmosphere.hour.day,lowQ,lodScale);
     // the garrison of an upper keep: each man at a post along the wall-walk (in order of joining: the front walls first),
@@ -1872,7 +1945,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const wantDir = digs !== null ? digs : under ? r.aim : post && u.anim !== 'attack' ? post[2] : spot.dir;
       swingTo(r, wantDir, dt, def.siege ? 4 : def.big ? 6 : def.mounted ? 9 : u.anim === 'attack' ? 19 : 13, def.siege ? 3.5 : def.mounted ? 7 : 14);
       const packedLook = UNITS[u.kind].pack && (u.packT > 0 ? u.packTo === false : !!u.packed); // unpacking still shows the wagon, packing still the engine
-      const own = state.team && state.team[u.owner] === state.team[PLAYER] ? 0 : 1, um = (packedLook && uModel[u.kind + '@packed']) || (u.lt && uModel[u.kind + '@torch']) || uModel[u.kind];
+      const own = state.team && state.team[u.owner] === state.team[PLAYER] ? 0 : 1, um = (packedLook && uModel[u.kind + '@packed']) || (u.lt && uModel[u.kind + '@torch']) || lookOf(state, u.kind, u.owner) || uModel[u.kind];
       const distance = follow(r, u.x + r.ox, u.y + r.oy, state.time, fraction, dt), pushing = def.siege && uModel.engineer?.gaits?.push;
       const cart = u.cart && um?.sets.push;
       const carrying = !cart && u.carrying && um?.sets.carry && !declined('anims', u.kind + '.carry');
@@ -1931,7 +2004,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         if(def.ranged&&u.lastLaunch!=null)since=state.time+fraction-u.lastLaunch;
         if(declined('anims',u.kind+'.attack'))since=-1;
         machines.put(um.gear,r,own,px,py,pz,r.dir,US,pitch,roll,since,cycle,r.spin,dock,
-          def.ranged?loadedRound(state,u,since):null);
+          def.ranged?loadedRound(state,u,since):null,engineLook(state,u.owner));
         drawOperators(kind,u.crew??SIEGE_CREW[u.kind],own,px,py,pz,r.dir,US,pitch,roll,since,cycle,
           r.stride,an==='walk',near&&graded,canPrint?distance:0,gait);
       }else if (um) {
@@ -1958,7 +2031,7 @@ export function createRenderer(canvas,forceWebGL=false) {
             through(key, um.between);
           }
         } else if (an === 'work') {
-          const job = u.job && state.buildings.get(u.job), js = job && JOB_ANIM[job.type];
+          const job = u.job && state.buildings.get(u.job), js = u.aid ? JOB_ANIM.woodcutter : job && JOB_ANIM[job.type];
           if (job?.camels) poseDir = herds.leads(job, state.time + fraction * .05) ?? poseDir;
           if (def.drum) samplePose(key, um.work, (state.time + fraction) / (DRUM.beat * 4) * um.work.length); // in time with every other drum, and with its sound
           const spade = js || !um.work ? -1 : spades.turn(u, r, um.work.length, px, py, pz, poseDir, US * um.height); // a digger's own pace, and his sand
@@ -1994,6 +2067,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         r.regiment=u.regiment;
         if (u.pail && u.st === 'douse' && u.step !== 'fill') pail.put(um.palms, key, px, py, pz, poseDir, US, um.height, u.pail === 2, an === 'throw' ? heaveAt(u.t + fraction) : -1);
         if (def.siege) drawCrew(u, r, px, py, pz, own, an,near && graded);
+        if (u.kind === 'archer') nockFire.held(um, key, unitModel, px, py, pz, poseDir, US, motion.lean + pitch, roll, motion.twist + life1.twist, life1.sway + motion.sway / US, u.id);
         r.f = f; r.poseDir=poseDir;
         if (um.rider) { // the rider sits on the saddle and shoots / swings from it
           const rd = um.rider, sx = um.mount.seatX * US;
@@ -2005,7 +2079,7 @@ export function createRenderer(canvas,forceWebGL=false) {
           drawKey(rd,riderKey,own,seat.x,seat.y,seat.z,r.dir,US,0,0,pitch*.45,roll*.45);
         }
         if (u.howdah && uModel.archer) { // archers in the war elephant's howdah: stand on its floor, turn and loose at their target
-          const am = uModel.archer, snap = (um.snap && um.snap[f]) || 0, k = US * 0.62; // a head under the dome
+          const am = lookOf(state, 'archer', u.owner) || uModel.archer, snap = (um.snap && um.snap[f]) || 0, k = US * 0.62; // a head under the dome
           const riders = state.mil.howdah?.[u.id]?.riders;
           // the seats of the two frames being blended, placed with the elephant's own heading, slope and lean (drawKey above)
           const deck = um.howdah, from = (deck?.[f] || deck?.idle)?.seats, to = deck?.[key.to]?.seats || from, mix = key.mix || 0;
@@ -2022,6 +2096,7 @@ export function createRenderer(canvas,forceWebGL=false) {
             // tilt each archer with the floor: the elephant's pitch and roll, turned into the archer's own facing
             const turn = aim - poseDir, c = Math.cos(turn), sn = Math.sin(turn);
             drawKey(am,riderKey,own,seat.x,seat.y,seat.z,aim,k,0,0,lean*c-roll*sn,lean*sn+roll*c);
+            nockFire.held(am, riderKey, unitModel, seat.x, seat.y, seat.z, aim, k, lean*c-roll*sn, lean*sn+roll*c, 0, 0, u.id*5+j);
           }
         }
       } else {
@@ -2168,7 +2243,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   }
 
   // ---------- effects (sprite particles, see render-vfx.js) ----------
-  const vfx = createVFX(scene, camera), FX = vfx.fx;
+  const vfx = createVFX(scene, camera), FX = vfx.fx, nockFire = createNockFire();
   const wheels = wheelEffects(cam,US,tracks,FX);
   vfx.setGround((x, z) => duneH(x, z));
   vfx.particles.setSplash(terrain.water.splash);
@@ -2191,19 +2266,13 @@ export function createRenderer(canvas,forceWebGL=false) {
   const aPassed = new Uint8Array(NA); // one audible pass per projectile, even at slow game speeds
   let aN = 0;
   const aWall = new Uint8Array(NA), aWhole = new Uint32Array(NA), aLoosed = new Uint8Array(NA); // what it strikes: 0 the ground or a man, 1 masonry, 2 timber; whose wall; the engine has let go
-  const aBurn = new Uint8Array(NA), aHeft = new Float32Array(NA), aBase = new Float32Array(NA * 3);                        // weight of a stone; where its engine stands
+  const aBurn = new Uint8Array(NA), aLook = new Uint8Array(NA), aHeft = new Float32Array(NA), aBase = new Float32Array(NA * 3);                        // weight of a stone; where its engine stands
   // Arrows left standing in the sand and the walls for a few seconds after a volley.
-  const NS = 96, stuck = Array.from({ length: NS }, () => ({ at: -99, x: 0, y: 0, z: 0, tx: 1, ty: 0, tz: 0, wall: 0, burn: 0 })); let stuckNext = 0;
+  const NS = 96, stuck = Array.from({ length: NS }, () => ({ at: -99, x: 0, y: 0, z: 0, tx: 1, ty: 0, tz: 0, wall: 0, burn: 0, look: 0 })); let stuckNext = 0;
   const STAY = 11, BURNS = 4.5; // seconds a stray arrow stays, and how long the tow of a burning one lasts
-  function stickArrow(x, y, z, tx, ty, tz, wall, burn = 0) {
-    const a = stuck[stuckNext++ % (lowQ ? NS >> 2 : NS)]; const w = () => (Math.random() - .5) * .22, deep = .03 + Math.random() * .06; tx += w(); ty += w(); tz += w(); const l = Math.hypot(tx, ty, tz) || 1; tx /= l; ty /= l; tz /= l; // no two stand alike
-    a.at = clock; a.x = x + tx * deep; a.y = y + ty * deep; a.z = z + tz * deep; a.tx = tx; a.ty = ty; a.tz = tz; a.wall = wall; a.burn = burn;
-  }
-  function putArrow(x, y, z, tx, ty, tz) {
-    let sx = -tz, sz = tx; const sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl; // side = tangent x up (normalised), up' = side x tangent
-    const ux = -sz * ty, uy = sz * tx - sx * tz, uz = sx * ty, j = arrows.next(), M = arrows.M, o = j * 16;
-    M[o] = tx; M[o + 1] = ty; M[o + 2] = tz; M[o + 3] = 0; M[o + 4] = ux; M[o + 5] = uy; M[o + 6] = uz; M[o + 7] = 0;
-    M[o + 8] = sx; M[o + 9] = 0; M[o + 10] = sz; M[o + 11] = 0; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1;
+  function stickArrow(x, y, z, tx, ty, tz, wall, burn = 0, look = 0) {
+    const a = stuck[stuckNext++ % (lowQ ? NS >> 2 : NS)]; const w = () => (Math.random() - .5) * .22, deep = (.03 + Math.random() * .06) * (look & 4 ? .4 : 1); tx += w(); ty += w(); tz += w(); const l = Math.hypot(tx, ty, tz) || 1; tx /= l; ty /= l; tz /= l; // no two stand alike
+    a.at = clock; a.x = x + tx * deep; a.y = y + ty * deep; a.z = z + tz * deep; a.tx = tx; a.ty = ty; a.tz = tz; a.wall = wall; a.burn = burn; a.look = look;
   }
   // Shots at a building are aimed at its middle: where do they meet the wall? {x, z, b} or null for open ground.
   const facing = { x: 0, z: 0, b: null };
@@ -2214,13 +2283,19 @@ export function createRenderer(canvas,forceWebGL=false) {
     while (s < Math.min(l - .3, 5) && at(tx - dx * s, tz - dz * s) === id) s += .06;
     facing.x = tx - dx * s; facing.z = tz - dz * s; facing.b = b; return facing;
   }
-  const arrowMat = missileMaterial(), arrowNear = new Inst(scene, arrowShape(), arrowMat, 64, { cast: true }), arrowFar = new Inst(scene, arrowShape(true), arrowMat, NA + NS, {});
-  let arrows = arrowFar; // the plain shape from high up
+  const missiles = createMissiles((geo, mat, far) => new Inst(scene, geo, mat, 64, far ? {} : { cast: true }), arsenalPiece); // near: whole; from high up: a few plates
   let stones = new Inst(scene, new THREE.IcosahedronGeometry(0.13, 0), new THREE.MeshLambertMaterial({ color: 0x8d867b, flatShading: true }), 32, { cast: true });
+  const hewn=[],aHewn=new Uint8Array(NA); // cut round, by level of 'boulders'
+  function roundStones(level){
+    if(hewn[level])return hewn[level];
+    const gear=getUnitModel('catapult')?.gear||getUnitModel('trebuchet')?.gear,g=gear?.joinery&&hewnStone(gear,level);
+    if(g){hewn[level]=new Inst(scene,g[0],g[1],32,{cast:true,receive:true});hewn[level].begin();}
+    return hewn[level];
+  }
   let pots = null; // naphtha pots (research): the Tripo jar, tumbling and on fire
   let trailT = 0;
   function stepArrows(state, dt, fraction) {
-    arrowNear.begin(); arrowFar.begin(); arrows = cam.dist < 13 && !lowQ ? arrowNear : arrowFar; stones.begin(); if (pots) pots.begin(); trailT += dt; const trail = trailT > 0.05; if (trail) trailT = 0;
+    missiles.begin(cam.dist < 13 && !lowQ); stones.begin(); for (const S of hewn) S?.begin(); if (pots) pots.begin(); trailT += dt; const trail = trailT > 0.05; if (trail) trailT = 0;
     for (let i = 0; i < aN;) {
       if (aDue[i]) {
         const target = state.units.get(aTarget[i]);
@@ -2252,10 +2327,10 @@ export function createRenderer(canvas,forceWebGL=false) {
           if(!aTarget[i])audio?.arrowLand(ax,az,ay,on);
           FX.arrowLand(ax, wall ? ay : dy, az, aTarget[i] ? 'body' : on, ux, uz);
           if (aBurn[i] && (aTarget[i] || on!=='water')) FX.fireArrowLand(ax, wall || aTarget[i] ? ay : dy, az, ux, uz);
-          if (wall) stickArrow(ax, ay, az, ux / len, -pitch / len, uz / len, aWhole[i], aBurn[i]);
+          if (wall) stickArrow(ax, ay, az, ux / len, -pitch / len, uz / len, aWhole[i], aBurn[i], aLook[i]);
           else if (on !== 'water' && on !== 'stone' && (!aTarget[i] || Math.random() < .3)) { // some pass the man by and stand in the sand behind him
             const past = aTarget[i] ? .25 + Math.random() * .5 : 0, off = aTarget[i] ? (Math.random() - .5) * .7 : 0, x = ax + ux * past - uz * off, z = az + uz * past + ux * off, steep = .75 + Math.random() * .5, m = Math.hypot(1, steep);
-            if (!state.map.occ[(z | 0) * MAP_W + (x | 0)]) stickArrow(x, duneH(x, z), z, ux / m, -steep / m, uz / m, 0, aBurn[i]);
+            if (!state.map.occ[(z | 0) * MAP_W + (x | 0)]) stickArrow(x, duneH(x, z), z, ux / m, -steep / m, uz / m, 0, aBurn[i], aLook[i]);
           }
         }
         const l = --aN;
@@ -2265,9 +2340,9 @@ export function createRenderer(canvas,forceWebGL=false) {
             aTo[i * 3 + k] = aTo[l * 3 + k];
             aBase[i * 3 + k] = aBase[l * 3 + k];
           }
-          aT[i] = aT[l]; aDur[i] = aDur[l]; aHeft[i] = aHeft[l]; aBurn[i] = aBurn[l];
+          aT[i] = aT[l]; aDur[i] = aDur[l]; aHeft[i] = aHeft[l]; aBurn[i] = aBurn[l]; aLook[i] = aLook[l];
           aLoosed[i] = aLoosed[l]; aPassed[i] = aPassed[l]; aWhole[i] = aWhole[l];
-          aKind[i] = aKind[l]; aWall[i] = aWall[l]; aTarget[i] = aTarget[l]; aDue[i] = aDue[l]; aScale[i] = aScale[l];
+          aKind[i] = aKind[l]; aHewn[i] = aHewn[l]; aWall[i] = aWall[l]; aTarget[i] = aTarget[l]; aDue[i] = aDue[l]; aScale[i] = aScale[l];
         }
         continue;
       }
@@ -2297,23 +2372,23 @@ export function createRenderer(canvas,forceWebGL=false) {
         i++;continue;
       }
       if (aKind[i]) {
-        const j=stones.next();stones.put(j,x,y,z,t*9,size,size,size);
+        const S=aHewn[i]&&roundStones(aHewn[i])||stones,j=S.next();S.put(j,x,y,z,t*9,size,size,size);
         // Keep burning shots recognisable while the jar mesh is loading.
         if(aKind[i]===2)FX.fuse(x,y+.13,z,tx,ty,tz,t*11,trail,aHeft[i]);
         else if(trail)FX.boulderTrail(x,y,z,aHeft[i]);
         i++;continue;
       }
-      putArrow(x, y, z, tx, ty, tz);
+      missiles.put(aLook[i], x, y, z, tx, ty, tz);
       if (aBurn[i]) FX.fireArrow(x, y, z, tx, ty, tz, trail); else FX.streak(x - tx * 0.62, y - ty * 0.62, z - tz * 0.62, tx, ty, tz);
       i++;
     }
     for (const a of stuck) {
       const age = clock - a.at; if (age >= STAY || a.wall && !state.buildings.has(a.wall)) continue;
       const gone = Math.max(0, age - STAY + 1.5) * .3; // at last the sand has them
-      putArrow(a.x + a.tx * gone, a.y + a.ty * gone, a.z + a.tz * gone, a.tx, a.ty, a.tz);
+      missiles.put(a.look, a.x + a.tx * gone, a.y + a.ty * gone, a.z + a.tz * gone, a.tx, a.ty, a.tz);
       if (trail && a.burn && age < BURNS) FX.arrowBurns(a.x - a.tx * .16, a.y - a.ty * .16, a.z - a.tz * .16, 1 - age / BURNS);
     }
-    arrowNear.end(); arrowFar.end(); stones.end(); if (pots) pots.end();
+    missiles.end(); stones.end(); for (const S of hewn) S?.end(); if (pots) pots.end();
   }
   // order markers (shrinking rings)
   const NM = 24, mk = new Float32Array(NM * 5); let mN = 0; // x,y,t,r,g/b packed: x,y,t,kind
@@ -2356,18 +2431,19 @@ export function createRenderer(canvas,forceWebGL=false) {
         case 'death': case 'surrender': rememberFall(e); break;
         case 'arrow': case 'boulder': {
           if (aN >= NA || !e.from || !e.to) break;
-          const i = aN++, d = Math.hypot(e.to[0] - e.from[0], e.to[1] - e.from[1]); aKind[i] = e.type !== 'boulder' ? 0 : rlvl(state, e.owner, 'naphtha') ? 2 : 1;
+          const i = aN++, d = Math.hypot(e.to[0] - e.from[0], e.to[1] - e.from[1]); aKind[i] = e.type !== 'boulder' ? 0 : rlvl(state, e.owner, 'naphtha') ? 2 : 1; aHewn[i] = aKind[i] ? rlvl(state, e.owner, 'boulders') : 0;
           aFrom[i * 3] = e.from[0]; aFrom[i * 3 + 1] = standH(state, e.from[0], e.from[1]) + 0.45; aFrom[i * 3 + 2] = e.from[1];
           aTo[i * 3] = e.to[0]; aTo[i * 3 + 1] = standH(state, e.to[0], e.to[1]) + 0.3; aTo[i * 3 + 2] = e.to[1];
           aTarget[i] = e.target || 0; aDue[i] = e.due || 0; aScale[i]=1; aLoosed[i] = aPassed[i] = 0; aHeft[i] = boulderWeight(state, e);
           aT[i] = 0; aDur[i] = e.flight || (aKind[i] ? Math.max(0.6, d / 7) : Math.max(0.18, d / 16));
           const shooter = state.units.get(e.source);
           aBurn[i] = !aKind[i] && shooter?.kind === 'archer' && rlvl(state, shooter.owner, 'firearrows') ? 1 : 0;
+          aLook[i] = missileLook(rlvl(state, e.owner ?? shooter?.owner, 'arrows'), shooter?.kind === 'crossbowman', aBurn[i]);
           if (!aKind[i] && shooter) {
             const seat = HOWDAH_SEATS[e.seat];
             const h = seat ? HOWDAH_Y + 0.31 : shooter.kind === 'horsearcher' ? 0.78 : 0.48;
             aFrom[i * 3 + 1] = unitH(state, shooter) + h * US;
-            const head = !seat && uModel[shooter.kind]?.muzzle, view = uRecs.get(shooter.id);
+            const head = !seat && (lookOf(state, shooter.kind, shooter.owner) || uModel[shooter.kind])?.muzzle, view = uRecs.get(shooter.id);
             if (head) { // from the head of the drawn arrow, so it leaves the bow and not his belt
               const c = Math.cos(shooter.dir) * US, s = Math.sin(shooter.dir) * US;
               if (!shooter.tw && view) { aFrom[i * 3] = view.x; aFrom[i * 3 + 2] = view.y; }
@@ -2756,6 +2832,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       } }
     holes.frame(state, dt, clock);
     stepArrows(state, dt, Math.min(.0499,fraction));
+    nockFire.draw(FX, cam, clock, Math.max(.12, 1 - daylight.value), reducedMotion());
     if (!lowQ && profile !== 'Low') { const dark = Math.max(.07, 1 - daylight.value); for (const p of burning) FX.glow(p.x, p.z, p.width * 4.2, p.amount * dark * .3 * (1 + .1 * Math.sin(clock * 11 + p.seed) + .07 * Math.sin(clock * 23))); }
     shown.buckets.step(dt,audio,cam);
     vfx.step(dt, scene.fog, sun, skyLight); stepMarkers(perfDt);
@@ -2903,7 +2980,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       for(const I of poses.active)units.push(I.mesh);
       return units.concat(life.meshes,regalia.meshes,ranks.meshes,wagons.meshes,machines.meshes,spades.meshes);
     }
-    return [...scene.children.filter(c=>c.userData.vfx),fire,...instOf(arrows,stones,pots),...siegeView.meshes];
+    return [...scene.children.filter(c=>c.userData.vfx),fire,...instOf(...missiles.batches,stones,pots,...hewn),...siegeView.meshes];
   }
   const STEPS = [
     { name: 'Everything, shadows on', shadows: true },
@@ -2957,7 +3034,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     /** Golden light around some men: they have learned something. */
     praise(units){for(const u of units)FX.promoted(u.x,duneH(u.x,u.y),u.y);},
     aimEye(){if(eye)applyCamera();}, // before the arms are laid to it
-    hideUnit(id){unseen=id||0;}, palmAt, footing:(state,x,y)=>standH(state,x,y)||duneH(x,y),
+    hideUnit(id){unseen=id||0;}, palmAt, bundle:()=>getCarry('wood'), footing:(state,x,y)=>standH(state,x,y)||duneH(x,y),
     ownStump(i){if(i!=null)ownStumps.add(i);else if(ownStumps.size){ownStumps.clear();floraBuildings=-1;}},
     keepPalm(state,i){if(i==null){if(wholePalms.size)floraBuildings=-1;wholePalms.clear();}else if(!wholePalms.has(i))wholePalms.set(i,state.map.trees[i]);},
     /** The arms, the axe and the cut of the first-person woodcutter, fetched when somebody first steps into one. */

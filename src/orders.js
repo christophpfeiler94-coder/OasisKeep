@@ -84,7 +84,7 @@ const RUN = {
   dig(s, l, x, y) { return mil.orderDig(s, mine(s, l), num(x), num(y)); },
   crawl(s, l, id, end) { return mil.crawl(s, mine(s, l), id | 0, end | 0); },
   lead(s, id, on) { return craft.lead(s, id, on); }, stride(s, id, x, y, dir) { craft.stride(s, id, x, y, dir); },
-  hew(s, id, i, clean) { return craft.hew(s, id, i, clean); }, hone(s, k) { return craft.hone(s, k); },
+  hew(s, id, i, clean) { return craft.hew(s, id, i, clean); }, hone(s, k) { return craft.hone(s, k); }, lift(s, id, on) { return craft.lift(s, id, on); },
   dunes(s) { core.settleDunes(s); }, // only in a journal: a save from before the dunes was opened here (save.js)
   tax(s, n) { eco.setTax(s, n); }, rations(s, n) { eco.setRations(s, n); },
   trade(s, r, n) { return eco.trade(s, r, n); },
@@ -145,10 +145,11 @@ export const orderCrawl = (s, ids, id, end) => go(s,['crawl', pack(ids), id, end
 export const orderFollow = (s, ids, t) => go(s,['follow', pack(ids), t], OK, () => mil.orderFollow(s, ids, t));
 export const setSapper = (s, ids, mode) => go(s,['sap', pack(ids), mode], OK, () => siege.setSapper(s, ids, mode));
 export const defend = (s, id, action) => go(s,['defend', id, action], OK, () => siege.defensiveOrder(s, house(s, id), action));
-export const leadCutter = (s, id, on) => go(s,['lead', id, on ? 1 : 0], OK, () => craft.lead(s, id, on ? 1 : 0));
+export const leadCutter = (s, id, on) => go(s,['lead', id, on ? 3 : 0], OK, () => craft.lead(s, id, on ? 3 : 0)); // 1: from before he carried the wood himself, 2: before treasure palms could hold heartwood
 const r3 = (v) => Math.round(v * 1000) / 1000;
 export const strideTo = (s, id, x, y, dir) => { const o = ['stride', id, r3(x), r3(y), r3(dir)]; return go(s,o, OK, () => craft.stride(s, ...o.slice(1))); };
 export const hewPalm = (s, id, i, clean) => go(s,['hew', id, i, clean ? 1 : 0], OK, () => craft.hew(s, id, i, clean ? 1 : 0));
+export const liftWood = (s, id, on) => go(s,['lift', id, on ? 1 : 0], OK, () => craft.lift(s, id, on ? 1 : 0));
 export const honeSkill = (s, k) => go(s,['hone', k], OK, () => craft.hone(s, k));
 export const supply = (s, ids) => go(s,['supply', ids], OK, () => siege.supplySelected(s, ids));
 export const battleCry = (s, ids, k) => go(s,['cry', pack(ids), k], OK, () => mil.battleCry(s, ids, k));

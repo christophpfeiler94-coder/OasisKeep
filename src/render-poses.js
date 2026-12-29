@@ -113,7 +113,12 @@ export function createPosePool(scene, Inst) {
       batch.geom.attributes._pose.needsUpdate = true;
     }
   }
-  return { begin, submit, end, active };
+  // An instance and the blends that start from it leave for good.
+  function drop(I) {
+    for (const b of I.transitions?.values() || []) if (b) { active.delete(b); scene.remove(b.mesh); b.geom.dispose(); b.mesh.dispose(); }
+    scene.remove(I.mesh); I.mesh.dispose(); I.geom.dispose();
+  }
+  return { begin, submit, end, active, drop };
 }
 
 // Roll and pitch about the feet after the instance's heading. The body and
