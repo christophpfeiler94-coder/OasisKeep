@@ -123,7 +123,7 @@ Ordered by what a fix gives at play distance for each millisecond. Costs are **e
 - **Measured:** Cinematic against High differs by 3.1 to 5.4 of 255 per pixel in seven views; Ultra Fidelity by 17.9 to 30.2.
 - **Seen:** Cinematic's palms look like broad-leaved plants. High and Ultra show the right feathery crowns.
 - **Cause:** screen-space GI and full-resolution occlusion cost much and are nearly invisible under this light. The palms' leaves are cut
-  out with the help of MSAA (`alphaToCoverage`). Cinematic draws with SMAA and without MSAA, so nothing cuts them and each leaf card shows whole.
+  out with the help of MSAA (`alphaToCoverage`). Cinematic draws with SMAA and without MSAA, so the leaf cards are cut far too generously or, on the borrowed plants, not at all.
   Grass and reeds suffer too, and by the code so does every other choice of anti-aliasing. Seen again in the cloud with WebGL.
 - **Fix:** one ladder of settings (see below). The palm fault is a repair and should come first.
 - **Cost:** saves time. **Undo:** old settings still load. **Priority:** critical. **Effort:** small for the palms, medium for the ladder.
