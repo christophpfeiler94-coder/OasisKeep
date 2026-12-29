@@ -1,7 +1,7 @@
 # The keep, and the first Ark Citadel
 
-The Ark Citadel in the game is now the marble one of [`../ark`](../ark/README.md). This folder still makes the walls of the level 1
-keep (`gen_masonry.py`, `keep_dress.py`) and the textures the shared set takes from here; `build.py` is the sandstone citadel that
+The Ark Citadel in the game is now the marble one of [`../ark`](../ark/README.md). The level 1 keep comes from
+[`../civic`](../civic/README.md) (`keep.py`). This folder still makes the textures the shared set takes from here; `build.py` is the sandstone citadel that
 came before, kept for reference and built only with `OLD=1 ./build-game.sh`, into `game/`.
 
 Chris's Oasis Keep citadel, modelled procedurally in Blender (bpy) from his concept sheets: battered sandstone
@@ -25,7 +25,7 @@ channels, date palms and cypresses.
 
 - `gen_masonry.py`, `stones.jpg` – the walls of the keep and the citadel. The keep's old stonework was repainted in high detail
   by Nano Banana 3 (`stones.jpg`); the script cuts out its good stones and lays them into two walls that repeat without seams.
-- `keep_dress.py` – puts that masonry on the level 1 keep, whose gate, banners, domes and timber keep their own paint.
+- `keep_dress.py` – put that masonry on the old level 1 keep. The game's level 1 keep now comes from `tools/civic/keep.py`.
 - `keep_unroll.py`, `keep_stone.py` – the earlier stone, quilted from the keep's texture. No longer used.
 
 Both models draw their materials from the shared set described in `../civic/README.md`.

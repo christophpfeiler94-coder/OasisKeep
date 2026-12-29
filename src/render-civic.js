@@ -179,7 +179,8 @@ export function createCivicView(scene, ChunkInst, clock) {
     if(decorated){ // the Timurids have none: their blue domed posts were not liked
       const size=b.type==='keep'?1.05:.84;
       const inset=b.type==='keep'?.22:.092;
-      if(house!=='timurid')for(const u of [-1,1])side(house,u*(w/2-inset),0,d/2-inset*.48,0,size,size*(1+(stage-1)*.116),size);
+      const gate=b.type==='keep'&&b.w===3; // between its gate and its round towers
+      if(house!=='timurid')for(const u of [-1,1])side(house,u*(gate?.63:w/2-inset),0,gate?1.40:d/2-inset*.48,0,size,size*(1+(stage-1)*.116),size);
     }
     if (stage > 1) {
       for (let k=0;k<4;k++) {

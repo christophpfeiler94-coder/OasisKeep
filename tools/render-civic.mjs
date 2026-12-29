@@ -71,7 +71,8 @@ s.map.trees.fill(0);delete s.map.rise;delete s.map.dune;
     const solid=m=>m.isMesh||m.isPoints||m.isLine||m.isSprite;
     const meshes=x=>!x?[]:x.meshes?x.meshes:x.mesh?[x.mesh]:Object.values(x).flatMap(meshes);
     // builders' dust, wild plants and goods strewn about, street lamps and passers-by: in the game, but not in the picture
-    const passing=herd=>new Set([...scene.children.filter(m=>m.name==='Effects'),...meshes(R._dbg.flora),
+    const litter=()=>{const all=[];scene.traverse(m=>{if(m.name==='Ultra ground cover')m.traverse(k=>all.push(k));});return all;}; // stones and twigs on the sand
+    const passing=herd=>new Set([...scene.children.filter(m=>m.name==='Effects'),...litter(),...meshes(R._dbg.flora),
       ...['lamp','glass','halo'].flatMap(k=>meshes(R._dbg.atmosphere[k])),...herd?[]:[...R._dbg.life.meshes,...[...R._dbg.poses.active].flatMap(meshes)]]);
     const drawn=()=>{ // the desert is laid out anew whenever the map changes, so meshes are told apart by shape as well
       const all=new Map(),shapes=new Set();

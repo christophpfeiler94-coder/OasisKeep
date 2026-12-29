@@ -928,6 +928,13 @@ materials have numbers from 200 up, and everything that is not marble comes from
 | --- | --- | --- |
 | `relief`, `islimi` (height maps of the tree panels and the vines) | generated for this game with ElevenLabs (Nano Banana 3) | project's own |
 
+## The keep's first level
+
+A tower house of 2,700 single stones, made in Blender (`tools/civic/keep.py`, see `tools/civic/README.md`): four round towers with lookouts, a gate
+under the town's banner, the steward's stall, an oriel, a vine, and a court on the roof among the bowmen. 104,000 triangles near, fewer from a
+distance. Its fires and windows are lit after dark. The garrison stands behind the merlons at the posts in `SPECS.keep`. The posts of a dynasty
+stand between its gate and its towers (`src/render-civic.js`). `TIME=177 node tools/shot-building.mjs keep` photographs it by night.
+
 ## The keep's second level
 
 A travertine keep in the stone of the roads' second level, Masonry I, on 5 x 5 tiles (`src/keep-plot.js`). `tools/kurgan/keep2.py` is
