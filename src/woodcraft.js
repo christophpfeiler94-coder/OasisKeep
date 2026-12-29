@@ -26,6 +26,7 @@ export const CRAFT = {
   reach: 0.44,        // from him to the middle of the trunk
   swing: 0.95,        // seconds from one blow to the next, with the first axe
   carry: 30, more: 6,  // wood on his own shoulder, and more with each level of a broad back
+  through: 10,        // the widest house he can have walked through
   laden: 0.8,         // how he walks under it
   hand: 1.0,          // how near a heap must lie to be taken up, and the stockpile to be reached
   clean: 1.5,         // a blow on the mark goes this much deeper
@@ -156,6 +157,11 @@ export function stride(state, id, x, y, dir) {
   const u = woodcutter(state, id); if (!u?.led) return;
   const d = hypot(x - u.x, y - u.y), far = d > 3 ? 3 / d : 1; // never further than a few steps at once
   u.led.x = u.x + (x - u.x) * far; u.led.y = u.y + (y - u.y) * far; u.led.dir = dir; u.led.t = 0;
+}
+/** He has walked through a house and come out on another side. The battle does not know its rooms: it has let him wait before the door, and now he is where the player is. */
+export function through(state, id, x, y) {
+  const u = woodcutter(state, id); if (!u?.led || hypot(x - u.x, y - u.y) > CRAFT.through || !(tileCost(state, Math.floor(x), Math.floor(y), PLAYER) > 0)) return;
+  u.x = u.led.x = x; u.y = u.led.y = y; u.led.t = 0;
 }
 /** One blow at the palm on tile i. clean: the edge met the mark. Answers how much wood it gave and whether the palm came down. */
 export function hew(state, id, i, clean) {

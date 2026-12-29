@@ -12,7 +12,7 @@ import { construction } from './street-life.js';
 import { PLANS, walkPlan } from './interior-plans.js';
 import { furnish } from './interior-rooms.js';
 import { BOXES, DOORS, LAMPS, OPENINGS, bareOf, indoors as inRoomLight, leafOf, room as light, roomMaterial, shellOf } from './interior-light.js';
-import { BODY, RISE, columnsOf, fromDoor, indoors, intoHouse, outOfHouse, outward, roomFree, standing } from './house-walk.js';
+import { BODY, RISE, columnsOf, fromDoor, inRoom, indoors, intoHouse, outOfHouse, outward, roomFree, standing } from './house-walk.js';
 
 const TURN=Math.PI/2,SHUT=new Set(['wall','palisade','canal','road','aqueduct','reservoir','stairs','pitch','gatehouse','greatgate','tower','watchtower','bastion','bridge','stockpile']);
 const V=(x,y,z)=>new T.Vector3(x,y,z),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),SWING=1.75,clear=(state,x,y)=>tileCost(state,x,y,PLAYER)>0;
@@ -22,19 +22,19 @@ export const planOf=(b,model)=>PLANS[crownModel(b)]||PLANS[model]||null;
 
 /** What the light does in a room: how much comes in, what the walls throw on, how wide the eye opens. All of it in the building's own frame. */
 export function reckon({openings,lamps,size},{sunWay,sun,sky,shade}){
-  const [w,h,d]=size,walls=2*(w*h+h*d+w*d),bounce=.46,sum=[0,0,0],elev=Math.max(0,sunWay[1]),out=sky.map((s,i)=>.5*s+.32*(sun[i]*elev+s));
+  const [w,h,d]=size,walls=2*(w*h+h*d+w*d),bounce=.52,sum=[0,0,0],elev=Math.max(0,sunWay[1]),out=sky.map((s,i)=>(.5*s+.45*(sun[i]*elev+s))*1.9);
   for(const o of openings){
     const area=(o.shape===3?Math.PI:4)*o.hu*o.hv*(o.shape===2?.5:1)*(o.open??1),face=Math.max(0,o.way[0]*sunWay[0]+o.way[1]*sunWay[1]+o.way[2]*sunWay[2])*(shade?.(o)??1);
     for(let i=0;i<3;i++)sum[i]+=area*(out[i]+sun[i]*face);
   }
   for(const l of lamps)for(let i=0;i<3;i++)sum[i]+=l.colour[i]*4*Math.PI*.8;
   const mean=sum.map(v=>v/walls),fill=mean.map((v,i)=>v*bounce/(1-bounce)*[1.06,1,.9][i]),lum=.3*(mean[0]+fill[0])+.59*(mean[1]+fill[1])+.11*(mean[2]+fill[2]);
-  return {out,fill,gain:clamp(1.6/(lum+.05),1.3,8)};
+  return {out,fill,gain:clamp(2.1/(lum+.05),1.3,9)};
 }
 
 export function createInteriors({scene,camera,records,crowns,sun,sky,assets,loadRelic}){
   const surface=roomMaterial(),grids=new WeakMap(),group=new T.Group();group.name='interior';scene.add(group);
-  let active=null,within=false,adapt=1,last=null;
+  let active=null,within=false,first=null,adapt=1,last=null;
   const swap=new Map();                                                    // mesh -> the surface it had
   const m4=new T.Matrix4(),m3=new T.Matrix3(),v3=V(0,0,0);
 
@@ -55,18 +55,15 @@ export function createInteriors({scene,camera,records,crowns,sun,sky,assets,load
     g.done=!g.work.length;return g;
   }
   // ---------- the room ----------
-  function leafGeometry(geo,d,side){
-    const P=geo.attributes.position,I=geo.index,n=I?I.count:P.count,keep=[],s=d.face===2?-1:1,x0=side>0?d.x-.003:d.x-d.half-.01,x1=side<0?d.x+.003:d.x+d.half+.01;
-    for(let t=0;t<n;t+=3){
-      const ids=[0,1,2].map(j=>I?I.getX(t+j):t+j),x=ids.map(i=>P.getX(i)),y=ids.map(i=>P.getY(i)),z=ids.map(i=>P.getZ(i));
-      if(Math.max(...x)<x0||Math.min(...x)>x1||Math.max(...y)<d.y0-.01||Math.min(...y)>d.y1+.01)continue;const zz=z.map(v=>(d.z-v)*s);if(Math.max(...zz)<-.03||Math.min(...zz)>.14+Math.abs(d.z-(d.leaf??d.z)))continue;
-      keep.push(...ids);
-    }
+  function leafGeometry(geo,d,side){                                        // the triangles that reach into the hole of the door
+    const P=geo.attributes.position,I=geo.index,n=I?I.count:P.count,keep=[],s=d.face===2?-1:1,x0=side>0?d.x-.003:d.x-d.half-.01,x1=side<0?d.x+.003:d.x+d.half+.01,y0=d.y0-.01,y1=d.y1+.01,deep=.14+Math.abs(d.z-d.leaf);
+    const out=(get,a,b,c,lo,hi)=>{const p=P[get](a),q=P[get](b),r=P[get](c);return p<lo&&q<lo&&r<lo||p>hi&&q>hi&&r>hi;},z0=s>0?d.z-deep:d.z-.03,z1=s>0?d.z+.03:d.z+deep;
+    for(let t=0;t<n;t+=3){const a=I?I.getX(t):t,b=I?I.getX(t+1):t+1,c=I?I.getX(t+2):t+2;if(!out('getX',a,b,c,x0,x1)&&!out('getY',a,b,c,y0,y1)&&!out('getZ',a,b,c,z0,z1))keep.push(a,b,c);}
     if(!keep.length)return null;const g=new T.BufferGeometry();for(const k in geo.attributes)g.setAttribute(k,geo.attributes[k]);g.setIndex(keep);g.boundingSphere=geo.boundingSphere;g.boundingBox=geo.boundingBox;return g;
   }
   function build(b,plan){
-    const kit=furnish(plan,b.id*7+b.x*13+b.y),root=new T.Group(),mesh=new T.Mesh(kit.geometry(),surface),a={b,plan,kit,root,mesh,walk:walkPlan(plan),leaves:[],swing:plan.doors.map(d=>d.leaf===null&&!d.cloth?1:0),want:false,gone:false,shade:new Map()};
-    root.position.set(b.x+b.w/2,0,b.y+b.h/2);root.rotation.y=(b.rot||0)*TURN;mesh.matrixAutoUpdate=false;mesh.renderOrder=2;root.add(mesh);root.visible=false;
+    const kit=furnish(plan,b.id*7+b.x*13+b.y),root=new T.Group(),mesh=new T.Mesh(kit.geometry(),surface),a={b,plan,kit,root,mesh,walk:walkPlan(plan),leaves:[],swing:plan.doors.map(d=>d.leaf===null?1:0),late:[],age:0,gone:false,shade:new Map()};
+    root.position.set(b.x+b.w/2,0,b.y+b.h/2);root.rotation.y=(b.rot||0)*TURN;mesh.matrixAutoUpdate=false;mesh.renderOrder=-10;root.add(mesh);
     const floor=kit.floorAt,body=k=>k.boxes.filter(q=>q[1]<floor+.46&&q[4]>floor+.055&&q[3]-q[0]>.004&&q[5]-q[2]>.004).map(q=>[q[0],q[2],q[3],q[5]]);
     a.walk.boxes=body(kit);a.walk.floor=floor;
     const doors=plan.doors.map(d=>{const [nx,nz]=outward(d.face);return {at:[d.x,(d.y0+d.y1)/2,d.z],way:[nx,0,nz],hu:d.half,hv:(d.y1-d.y0)/2,shape:d.arch?1:0,open:0,door:d};});
@@ -77,7 +74,7 @@ export function createInteriors({scene,camera,records,crowns,sun,sky,assets,load
     // things from the town
     for(const {name,m} of kit.props){
       const [kind,key]=name.includes(':')?name.split(':'):['axe',name];
-      const add=(geo,mat,own=null)=>{if(a.gone||!geo)return;const o=new T.Mesh(geo,Array.isArray(mat)?mat.map(inRoomLight):inRoomLight(mat));o.matrixAutoUpdate=false;o.matrix.copy(m);if(own)o.matrix.multiply(own);root.add(o);};
+      const add=(geo,mat,own=null)=>{if(a.gone||!geo)return;const o=new T.Mesh(geo,Array.isArray(mat)?mat.map(inRoomLight):inRoomLight(mat));o.matrixAutoUpdate=false;o.visible=false;o.renderOrder=-9;a.late.push(o);o.matrix.copy(m);if(own)o.matrix.multiply(own);root.add(o);};
       if(kind==='relic')loadRelic(key).then(s=>{const r=s.scene||s;r.updateMatrixWorld?.(true);r.traverse?.(o=>{if(o.isMesh)add(o.geometry,o.material,o.matrixWorld);});}).catch(()=>{});
       else{const q=kind==='prop'?assets.getProp(key):kind==='store'?assets.getStored(key):kind==='carry'?assets.getCarry(key):null;if(q){const mat=q.mat?.length&&Array.isArray(q.mat)&&!q.geo.groups?.length?q.mat[0]:q.mat;add(q.mid||q.geo,mat);}}
     }
@@ -138,19 +135,22 @@ export function createInteriors({scene,camera,records,crowns,sun,sky,assets,load
     const L=sun(),way=v3.copy(L.position).sub(L.target.position).normalize().applyMatrix3(R.turn.value).toArray();
     const beam=[L.color.r,L.color.g,L.color.b].map(c=>c*L.intensity),skyline=[sky.color.r,sky.color.g,sky.color.b].map(c=>c*sky.intensity*1.5);
     const key=way.map(v=>v.toFixed(2)).join();if(a.sunKey!==key){a.sunKey=key;for(const o of a.openings)a.shade.set(o,shade(a,o,way,state));}
-    a.doors.forEach((o,i)=>{const d=o.door;o.open=d.leaf===null&&!d.cloth?1:a.swing[i];o.hu=d.cloth?Math.max(.004,d.half*a.swing[i]):d.half;});
-    const burn=1-.5*daylight.value,lamps=a.lamps.map(l=>({...l,colour:l.colour.map(c=>c*burn)}));
+    a.doors.forEach((o,i)=>{const d=o.door;o.open=d.leaf===null?1:a.swing[i];});
+    const burn=1-.65*daylight.value,lamps=a.lamps.map(l=>({...l,colour:l.colour.map(c=>c*burn)}));
     const r=reckon({openings:a.openings,lamps,size:a.size},{sunWay:way,sun:beam,sky:skyline,shade:o=>a.shade.get(o)});
     const [x0,x1,z0,z1]=a.plan.room;R.low.value.set(x0,a.kit.floorAt,z0);R.high.value.set(x1,a.kit.high,z1);R.inside.value=within?1:0;R.doors.value=Math.min(DOORS,a.doors.length);R.openings.value=a.openings.length;
-    a.openings.forEach((o,i)=>{const d=o.door;R.at.array[i].set(...o.at,o.hu);R.way.array[i].set(...o.way,o.hv);R.kind.array[i].set(o.shape,o.open,a.shade.get(o),d&&(d.leaf!==null||d.cloth)&&opened?Math.abs(d.z-(d.face===2?z0:z1))+.03:0);});
+    a.openings.forEach((o,i)=>{const d=o.door;R.at.array[i].set(...o.at,o.hu);R.way.array[i].set(...o.way,o.hv);R.kind.array[i].set(o.shape,o.open,a.shade.get(o),d&&d.leaf!==null&&opened?Math.abs(d.z-(d.face===2?z0:z1))+.03:0);});
     R.boxes.value=a.shadows.length;a.shadows.forEach((q,i)=>{R.lo.array[i].set(q[0],q[1],q[2],0);R.hi.array[i].set(q[3],q[4],q[5],0);});
     R.lamps.value=a.lamps.length;lamps.forEach((l,i)=>{R.lamp.array[i].set(...l.at,l.size);R.glow.array[i].set(...l.colour,l.flicker);});
     const first=a.plan.doors[0];R.boards.value=Math.abs(first.z-(first.leaf??first.z))+.024;R.sun.value.fromArray(way);R.beam.value.setRGB(...beam);R.outside.value.setRGB(...r.out);R.fill.value.setRGB(...r.fill);
     const want=within?r.gain:Math.min(r.gain,1.7);adapt+=(want-adapt)*Math.min(1,dt*(want>adapt?2.2:4));R.gain.value=adapt;a.reckoned=r;
   }
   return {
+    /** Draws the surface of all rooms once, while the curtain is still down. */
+    prepare(){const kit=new Kit({x0:0,x1:1,z0:0,z1:1});kit.block(.001,.001,.001,M.wood,0,-9,0,0,0,0,0);const o=new T.Mesh(kit.geometry(),surface);o.frustumCulled=false;group.add(o);first=o;},
     /** x,y: where the player stands; null when nobody looks out of a man's eyes any more. */
     frame(state,at,dt){
+      if(first?.userData.shown){group.remove(first);first=null;}else if(first)first.userData.shown=1;
       if(state!==last){release(active);active=null;last=state;}
       if(!at){if(active){release(active);active=null;}within=false;return;}
       let best=null,bd=3.4,cx=Math.floor(at.x),cy=Math.floor(at.y);const seen=new Set();
@@ -165,12 +165,13 @@ export function createInteriors({scene,camera,records,crowns,sun,sky,assets,load
       const a=active;if(!a)return;
       const [x,z]=intoHouse(a.b,at.x,at.y);within=indoors(a.walk,x,z);let opened=within;
       a.plan.doors.forEach((d,i)=>{
-        if(d.leaf===null&&!d.cloth){opened=true;return;}
+        if(d.leaf===null){opened=true;return;}
         const [u,v]=fromDoor(a.walk.doors[i],x,z),near=Math.hypot(u,v)<(a.swing[i]>0?1.35:1.05)&&(v>-.75||a.swing[i]>0),was=a.swing[i];
         a.swing[i]=clamp(was+(near?dt/.75:-dt/.9),0,1);if(!was&&a.swing[i]||was===1&&a.swing[i]<1)a.heard=(a.heard||0)+1;if(a.swing[i]>0)opened=true;
       });
-      a.root.visible=opened;for(const l of a.leaves){const s=a.swing[l.i],e=s*s*(3-2*s);l.pivot.rotation.y=l.turn*e*SWING;l.leaf.visible=true;}
-      dress(a,opened);light_(a,state,dt,opened);
+      // Behind the closed door everything is drawn already, one thing more in every frame: so nothing is left to do when it opens.
+      a.age++;{const o=a.late.pop();if(o)o.visible=true;}if(within)while(a.late.length)a.late.pop().visible=true;a.leaves.forEach((l,i)=>{l.pivot.visible=opened||a.age>8+i*3;});for(const l of a.leaves){const s=a.swing[l.i],e=s*s*(3-2*s);l.pivot.rotation.y=l.turn*e*SWING;}
+      dress(a,opened||a.age>4);light_(a,state,dt,opened);
     },
     /** One step of the player. Null where the open country begins and the rules of the battle hold (woodcraft.js pace). */
     walk(state,x,y,dx,dy,feet){
@@ -182,7 +183,7 @@ export function createInteriors({scene,camera,records,crowns,sun,sky,assets,load
         const [u,v]=intoHouse(b,px,py);
         if(a){
           if(indoors(a.walk,u,v)||a.walk.doors.some((d,i)=>{const [p,q]=fromDoor(d,u,v);return Math.abs(p)<d.half&&q>-.02&&q<.2&&open(i)>.55;})){
-            if(!roomFree(a.walk,u,v,open))return null;let h=a.walk.floor;for(const r of a.kit.raised)if(u>r.x0&&u<r.x1&&v>r.z0&&v<r.z1)h+=r.h*clamp((r.z1-v)/.12,0,1);return {h,roof:Infinity};
+            if(!roomFree(a.walk,u,v,open))return null;let h=a.walk.floor;const gate=inRoom(a.walk.room,u,v,-.02)?null:a.walk.doors.find(d=>{const [p,q]=fromDoor(d,u,v);return Math.abs(p)<=d.half&&q<.2;});for(const r of a.kit.raised)if(u>r.x0&&u<r.x1&&v>r.z0&&v<r.z1)h+=r.h*clamp((r.z1-v)/.12,0,1);return {h,roof:gate?gate.roof:a.walk.floor+a.plan.h};
           }
         }
         for(const [i,j] of [[BODY,0],[-BODY,0],[0,BODY],[0,-BODY]]){const tx=Math.floor(px+i),ty=Math.floor(py+j),id=state.map.occ[ty*MAP_W+tx];if(id&&id!==b.id||!id&&!clear(state,tx,ty))return null;}

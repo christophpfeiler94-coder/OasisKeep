@@ -14,6 +14,7 @@ export const M={
   linen:of('linen'),leather:of('leather',[1.5,1.4,1.3],{polish:.2}),rope:of('rope'),stone:of('limestone'),ashlar:of('ashlar'),brick:of('brick'),thatch:of('thatch'),soot:of('adobe',[.12,.10,.09]),
   flame:of('linen',[1,1,1],{pattern:'flame'}),ember:of('linen',[1,1,1],{pattern:'ember'}),pane:of('linen',[1,1,1],{pattern:'pane'}),water:of('linen',[1,1,1],{pattern:'water'}),
 };
+export const marble=(r=1,g=1,b=1,polish=.5)=>of('linen',[r,g,b],{pattern:'marble',polish});
 export const cloth=(r,g,b)=>of('linen',[r,g,b],{pattern:'cloth'});
 export const carpet=(r,g,b)=>of('linen',[r,g,b],{pattern:'carpet'});
 export const tiles=(r=1,g=1,b=1)=>of('linen',[r,g,b],{pattern:'tiles',polish:.6});
@@ -33,7 +34,7 @@ export class Kit {
   on(side,a,fn,off=0){const r=this.room,[x,z,yaw]=side===0?[a,r.z1-off,Math.PI]:side===1?[r.x1-off,a,-Math.PI/2]:side===2?[a,r.z0+off,0]:[r.x0+off,a,Math.PI/2];return this.put(x,0,z,yaw,fn);}
   solid(geo,mat,x=0,y=0,z=0,rx=0,ry=0,rz=0,scale=1){
     const m=new T.Matrix4().compose(V(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz,'YXZ')),scale.isVector3?scale:V(scale,scale,scale)).premultiply(this.at),n=new T.Matrix3().getNormalMatrix(m);
-    const P=geo.attributes.position,N=geo.attributes.normal,I=geo.index,count=I?I.count:P.count,p=V(0,0,0),q=V(0,0,0),k=scale.isVector3?1:scale,shift=mat.pattern===PATTERN.plain||mat.pattern===PATTERN.cloth?[this.rnd()*3,this.rnd()*3,this.rnd()*3]:[0,0,0,this.rnd()*9];
+    const P=geo.attributes.position,N=geo.attributes.normal,I=geo.index,count=I?I.count:P.count,p=V(0,0,0),q=V(0,0,0),k=scale.isVector3?1:scale,shift=mat.pattern===PATTERN.plain||mat.pattern>=PATTERN.cloth?[this.rnd()*3,this.rnd()*3,this.rnd()*3]:[0,0,0,this.rnd()*9];
     for(let i=0;i<count;i++){
       const v=I?I.getX(i):i;p.fromBufferAttribute(P,v);q.fromBufferAttribute(N,v);
       if(mat.pattern===PATTERN.flame){this.own.push(p.x,p.y,p.z);this.grain.push(k,shift[3],0);}else{this.own.push(p.x*k+shift[0],p.y*k+shift[1],p.z*k+shift[2]);this.grain.push(q.x,q.y,q.z);}p.applyMatrix4(m);q.applyMatrix3(n).normalize();
@@ -47,14 +48,14 @@ export class Kit {
     for(let i=1;i<w.length-1;i++)for(const j of [0,i,i+1]){const p=w[j],o=own?own[j]:p;this.pos.push(p.x,p.y,p.z);this.nor.push(n.x,n.y,n.z);this.own.push(o.x,o.y,o.z);const g=grain||n;this.grain.push(g.x,g.y,g.z);this.make.push(mat.id,mat.pattern,mat.polish,mat.lie);this.dye.push(...mat.dye);}
     return this;
   }
-  block(w,h,d,mat,x=0,y=0,z=0,rx=0,ry=0,rz=0,soft=.004){soft=Math.min(soft,w*.3,h*.3,d*.3);return this.solid(kept(['b',w,h,d,soft].map(v=>v.toFixed?.(3)??v).join(),()=>new RoundedBoxGeometry(w,h,d,1,soft)),mat,x,y+h/2,z,rx,ry,rz);}
+  block(w,h,d,mat,x=0,y=0,z=0,rx=0,ry=0,rz=0,soft=.004){if(soft<.002)return this.solid(kept(['c',w,h,d].map(v=>v.toFixed?.(4)??v).join(),()=>new T.BoxGeometry(w,h,d)),mat,x,y+h/2,z,rx,ry,rz);soft=Math.min(soft,w*.3,h*.3,d*.3);return this.solid(kept(['b',w,h,d,soft].map(v=>v.toFixed?.(3)??v).join(),()=>new RoundedBoxGeometry(w,h,d,1,soft)),mat,x,y+h/2,z,rx,ry,rz);}
   rod(r,len,mat,x,y,z,rx=0,ry=0,rz=0,r2=r,sides=10){return this.solid(kept(['r',r3(r),r3(r2),r3(len),sides].join(),()=>new T.CylinderGeometry(r2,r,len,sides,1)),mat,x,y,z,rx,ry,rz);}
   /** A rod from one place to another. */
   span(a,b,r,mat,sides=8){const d=b.clone().sub(a),l=d.length(),q=new T.Quaternion().setFromUnitVectors(V(0,1,0),d.normalize()),e=new T.Euler().setFromQuaternion(q,'YXZ'),c=a.clone().add(b).multiplyScalar(.5);return this.solid(kept(['r',r3(r),r3(r),r3(l),sides].join(),()=>new T.CylinderGeometry(r,r,l,sides,1)),mat,c.x,c.y,c.z,e.x,e.y,e.z);}
   /** Turned on the wheel: pairs of radius and height. */
   turned(outline,mat,x=0,y=0,z=0,{sides=20,rx=0,ry=0,rz=0,scale=1,smooth=0}={}){return this.solid(kept('l'+sides+smooth+outline.join(),()=>{let p=outline.map(([r,h])=>new T.Vector2(Math.max(r,1e-4),h));if(smooth)p=new T.SplineCurve(p).getPoints(outline.length*smooth).map(q=>q.set(Math.max(q.x,1e-4),q.y));return new T.LatheGeometry(p,sides);}),mat,x,y,z,rx,ry,rz,scale);}
   ball(r,mat,x,y,z,squash=1){return this.solid(kept('s'+r3(r),()=>new T.SphereGeometry(r,14,10)),mat,x,y,z,0,this.rnd()*6,0,squash===1?1:V(1,squash,1));}
-  ring(r,t,mat,x,y,z,rx=0,ry=0,rz=0){return this.solid(kept('t'+r3(r)+'/'+r3(t),()=>new T.TorusGeometry(r,t,8,32)),mat,x,y,z,rx,ry,rz);}
+  ring(r,t,mat,x,y,z,rx=0,ry=0,rz=0,arc=TAU){return this.solid(kept('t'+r3(r)+'/'+r3(t)+'/'+r3(arc),()=>new T.TorusGeometry(r,t,8,32,arc)),mat,x,y,z,rx,ry,rz);}
   /** A soft cushion or a full sack. */
   pillow(w,h,d,mat,x=0,y=0,z=0,rx=0,ry=0,rz=0){
     return this.solid(kept(['p',w,h,d].join(),()=>{const g=new T.BoxGeometry(w,h,d,8,4,8),P=g.attributes.position;for(let i=0;i<P.count;i++){const u=P.getX(i)/w*2,v=P.getZ(i)/d*2,e=Math.sqrt(Math.max(0,(1-u**4)*(1-v**4)));P.setY(i,P.getY(i)*(.22+.78*e));P.setX(i,P.getX(i)*(1-.05*(1-v*v)));P.setZ(i,P.getZ(i)*(1-.05*(1-u*u)));}g.computeVertexNormals();return g;}),mat,x,y+h/2,z,rx,ry,rz);

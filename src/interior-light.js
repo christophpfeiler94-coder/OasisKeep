@@ -5,11 +5,11 @@
 // Everything here is in the building's own frame, in tiles.
 import * as T from 'three';
 import { Fn, If, Loop, attribute, bool, cameraPosition, cameraViewMatrix, clamp, dot, exp, float, floor, fract, int, length, materialColor, max, min, mix, mx_noise_float, normalize, normalView,
-  positionGeometry, positionLocal, positionWorld, pow, reflect, screenCoordinate, sin, smoothstep, uniform, uniformArray, varying, vec2, vec3, vec4, mat3 } from 'three/tsl';
+  positionGeometry, positionLocal, positionWorld, pow, reflect, sin, smoothstep, uniform, uniformArray, varying, vec2, vec3, vec4, mat3 } from 'three/tsl';
 import { flameTime } from './light-field.js';
 import { scanned } from './scan-library.js';
 
-export const OPENINGS=8,BOXES=40,LAMPS=7,DOORS=2;
+export const OPENINGS=10,BOXES=24,LAMPS=6,DOORS=2;
 // All lists share one buffer: a surface may only bind a dozen.
 const table=uniformArray(Array.from({length:OPENINGS*3+BOXES*2+LAMPS*2},()=>new T.Vector4()),'vec4');
 const list=(from,step,n)=>({element:i=>table.element(int(i).mul(step).add(from)),array:Array.from({length:n},(_,i)=>table.array[from+i*step])});
@@ -93,7 +93,7 @@ const apart=Fn(([p,own])=>{
 });
 const nooks=Fn(([p,n])=>{
   const dim=float(1).toVar();
-  for(const [h,k] of [[.022,.24],[.065,.30],[.16,.26]])dim.subAssign(float(h).sub(apart(p.add(n.mul(h)),p)).div(h).clamp(0,1).mul(k));
+  for(const [h,k] of [[.034,.38],[.13,.42]])dim.subAssign(float(h).sub(apart(p.add(n.mul(h)),p)).div(h).clamp(0,1).mul(k));
   return max(dim,.22);
 });
 const sunAt=Fn(([p,soft])=>{ // what of the sun comes to a place, through all openings
@@ -118,14 +118,15 @@ const lightOn=Fn(([p,n,albedo,rough,metal,occluded])=>{
     e.addAssign(R.outside.mul(k.y).mul(area).mul(from).mul(on).div(r2.mul(PI).add(area)));
     // the bright opening once more, as a mirror image on what is smooth
     const toward=dot(back,w.xyz);
-    If(toward.greaterThan(.02),()=>{
+    If(toward.greaterThan(.02).and(rough.lessThan(.62)),()=>{
       const t=dot(d,w.xyz).div(toward),q=p.add(back.mul(t)).sub(a.xyz),blur=t.mul(hard).mul(1.5).add(.004);
       shine.addAssign(R.outside.div(PI).mul(k.y).mul(t.greaterThan(0).select(gap(k.x,flat(q,w.xyz),rise(q,w.xyz),a.w,w.w,blur),0)).mul(a.w.mul(w.w).div(a.w.add(blur).mul(w.w.add(blur)))));
     });
   });
   Loop(R.lamps,({i})=>{
     const a=R.lamp.element(i),c=R.glow.element(i),d=a.xyz.sub(p),r=length(d),dir=d.div(r.max(1e-4)),lit=dot(n,dir).mul(.86).add(.14).max(0);
-    const power=c.xyz.mul(waver(c.w,i)).div(r.mul(r).add(a.w.mul(a.w))),clear=free(p.add(n.mul(.006)),dir,r.sub(a.w.mul(1.6)).max(.01)).mul(.88).add(.12).toVar();
+    const power=c.xyz.mul(waver(c.w,i)).div(r.mul(r).add(a.w.mul(a.w))),clear=float(1).toVar(),dark=float(.88).sub(a.w.mul(1.2)).max(.4);
+    If(lit.greaterThan(.02).and(power.x.mul(R.gain).greaterThan(.06)),()=>{clear.assign(free(p.add(n.mul(.006)),dir,r.sub(a.w.mul(1.6)).max(.01)).mul(dark).add(dark.oneMinus()));});
     e.addAssign(power.mul(lit).mul(clear));
     shine.addAssign(power.mul(pow(dot(back,dir).max(0),float(2).div(hard.mul(hard).max(.002)).min(400))).mul(clear).mul(float(.35).div(hard.max(.05))));
   });
@@ -139,19 +140,24 @@ const lightOn=Fn(([p,n,albedo,rough,metal,occluded])=>{
   const f0=mix(vec3(.04),albedo,metal),skim=pow(dot(n,view).max(0).oneMinus(),5).mul(rough.oneMinus()),mirror=f0.add(f0.oneMinus().mul(skim).mul(.7));
   return e.mul(albedo).mul(metal.oneMinus()).div(PI).add(shine.add(R.fill.mul(dim).mul(.55).div(PI)).mul(mirror).mul(dim)).mul(R.gain);
 });
-/** Sunlight that hangs in the dust between the eye and a place. */
+/** Sunlight that hangs in the dust between the eye and a place: how far the look runs through the slanting beam behind each opening. */
 const shafts=Fn(([p])=>{
   const sum=float(0).toVar();
   If(R.beam.r.greaterThan(.001),()=>{
-    const run=p.sub(R.eye),far=length(run),dir=run.div(far.max(1e-4)),n=safe(dir),a=R.low.sub(R.eye).div(n),b=R.high.sub(R.eye).div(n),lo=min(a,b),t0=max(max(lo.x,max(lo.y,lo.z)),0),span=far.sub(t0).max(0);
-    const jitter=fract(sin(dot(floor(screenCoordinate.xy),vec2(12.9898,78.233))).mul(43758.5453));
-    Loop(12,({i})=>{
-      const q=R.eye.add(dir.mul(t0.add(span.mul(float(i).add(jitter).div(12)))));
-      sum.addAssign(sunAt(q,.012).mul(mx_noise_float(q.mul(9).add(vec3(0,flameTime.mul(.05),flameTime.mul(.03)))).mul(.45).add(.75)));
+    const run=p.sub(R.eye),far=length(run),dir=safe(run.div(far.max(1e-4))),a=R.low.sub(R.eye).div(dir),b=R.high.sub(R.eye).div(dir),lo=min(a,b),t0=max(max(lo.x,max(lo.y,lo.z)),0);
+    Loop(R.openings,({i})=>{
+      const o=R.at.element(i),w=R.way.element(i),k=R.kind.element(i),toward=dot(R.sun,w.xyz);
+      If(k.z.greaterThan(.01).and(toward.greaterThan(.03)),()=>{
+        const spot=q=>{const h=q.add(R.sun.mul(dot(o.xyz.sub(q),w.xyz).div(toward))).sub(o.xyz);return vec2(flat(h,w.xyz),rise(h,w.xyz));};
+        const q0=spot(R.eye),q1=spot(R.eye.add(dir)).sub(q0).add(vec2(1.3e-5,1.7e-5)),half=vec2(o.w,w.w).mul(k.x.greaterThan(2.5).select(.89,1)),c=half.negate().sub(q0).div(q1),d=half.sub(q0).div(q1),n=min(c,d),f=max(c,d);
+        const on=max(max(n.x,n.y),t0),off=min(min(f.x,f.y),far),deep=off.sub(on).max(0),mid=R.eye.add(dir.mul(on.add(off).mul(.5)));
+        If(deep.greaterThan(0),()=>{const dust=mx_noise_float(mid.mul(7).add(vec3(0,flameTime.mul(.05),flameTime.mul(.03)))).mul(.4).add(.8);
+        sum.addAssign(deep.div(deep.mul(.6).add(1)).mul(k.y).mul(k.z).mul(k.x.greaterThan(1.5).and(k.x.lessThan(2.5)).select(.5,1)).mul(dust));});
+      });
     });
-    sum.mulAssign(span.div(12).mul(pow(dot(dir,R.sun).mul(.5).add(.5),3).mul(1.6).add(.35)));
+    sum.mulAssign(pow(dot(normalize(run),R.sun).mul(.5).add(.5),3).mul(1.6).add(.35));
   });
-  return R.beam.mul(sum).mul(R.haze).mul(.055).mul(R.gain);
+  return R.beam.mul(sum).mul(R.haze).mul(.05).mul(R.gain);
 });
 
 const turned=n=>R.turn.mul(cameraViewMatrix.transpose().mul(vec4(n,0)).xyz).normalize(); // from the eye's space into the building's
@@ -160,7 +166,7 @@ function finish(m,rgb,p){m.colorNode=vec4(rgb.add(shafts(p)),1);m.fog=false;retu
 // ---------- the room itself: scans, tiles, carpets, panes and flames in one surface ----------
 // What a piece is made of comes with its corners: make = scan, pattern, polish, way of the grain; dye = its colour; own = its place
 // and grain = its outward side before it was put where it stands.
-export const PATTERN={plain:0,carpet:1,tiles:2,pane:3,flame:4,water:5,ember:6,cloth:7};
+export const PATTERN={plain:0,carpet:1,tiles:2,pane:3,flame:4,water:5,ember:6,cloth:7,marble:8};
 export function roomMaterial(){
   const m=new T.MeshBasicNodeMaterial(),make=varying(attribute('_make','vec4')),dye=varying(attribute('_dye','vec3')),own=varying(attribute('_own','vec3')),grain=varying(attribute('_grain','vec3'));
   const id=make.x.add(.5),pattern=floor(make.y.add(.5)),polish=make.z,lie=make.w,p=placed;
@@ -189,17 +195,19 @@ export function roomMaterial(){
     const joint=min(min(star.sub(.35).abs(),star.sub(.24).abs()),star.sub(.095).abs());
     return o.mul(tone).mul(dye).mul(smoothstep(.0,.014,joint).mul(.55).add(.45));
   });
-  const outward=normalView,N=turned(mix(s.normal(float(1),outward),outward,is(1).or(is(2)).or(is(5)).select(.8,polish.max(.35).clamp(0,1).mul(.7))));
+  const outward=normalView,N=turned(mix(s.normal(float(1),outward),outward,is(1).or(is(2)).or(is(5)).or(is(8)).select(1,polish.max(.35).clamp(0,1).mul(.7))));
   const raw=attribute('_make','vec4').y,tip=attribute('_own','vec3').y,seed=attribute('_grain','vec3'),beat=flameTime.add(seed.y);
   m.positionNode=positionLocal.add(vec3(sin(beat.mul(7.1)).add(sin(beat.mul(12.7))),0,sin(beat.mul(8.3).add(2)).add(sin(beat.mul(15.1)))).mul(seed.x).mul(tip.mul(tip)).mul(raw.greaterThan(3.5).and(raw.lessThan(4.5)).select(.055,0)));
   const body=Fn(()=>{
     seen(p).not().discard();
     const out=vec3(0).toVar();
     If(is(3),()=>{ // the bright day behind a lattice
-      out.assign(R.outside.div(PI).mul(vec3(1.02,1.05,1.12)).mul(own.y.mul(2.2).add(.95).clamp(.5,1.7)).mul(R.gain.min(1.7)));
+      out.assign(R.outside.div(PI*1.9).mul(vec3(1.02,1.05,1.12)).mul(own.y.mul(2.2).add(.95).clamp(.5,1.7)).mul(R.gain.min(1.7)));
     }).ElseIf(is(4),()=>{ // a flame: own.y runs up it
-      const up=own.y,core=normalView.z.abs(),hot=smoothstep(.25,.95,core.sub(up.mul(.45)));
-      out.assign(mix(vec3(1.5,.27,.025),vec3(4.4,2.5,.85),hot).mul(waver(float(.16),grain.y)).mul(smoothstep(0,.2,up).mul(.6).add(.4)).mul(dye));
+      const up=own.y,core=normalView.z.abs(),lick=mx_noise_float(vec3(own.x.mul(5),up.mul(3.4).sub(flameTime.mul(2.9)),own.z.mul(5).add(grain.y.mul(3)))),big=smoothstep(.035,.07,grain.x);
+      core.lessThan(mix(float(0),up.mul(.62).add(lick.mul(.75)).add(.08),big)).discard();
+      const hot=smoothstep(.2,1,core.sub(up.mul(.5)).add(lick.mul(.35)));
+      out.assign(mix(vec3(1.35,.20,.018),vec3(4.4,2.4,.75),hot).mul(waver(float(.16),grain.y)).mul(smoothstep(0,.2,up).mul(.6).add(.4)).mul(dye));
     }).ElseIf(is(6),()=>{ // embers
       const glow=smoothstep(.35,.75,mx_noise_float(own.mul(38).add(vec3(0,flameTime.mul(.25),0))).mul(.5).add(.5)).mul(waver(float(.18),3));
       out.assign(vec3(.012,.009,.008).add(vec3(2.6,.48,.05).mul(glow)));
@@ -207,6 +215,10 @@ export function roomMaterial(){
       const rgb=s.rgb.mul(dye).toVar(),rough=s.rough.toVar(),dim=smoothstep(.1,.6,s.height).mul(.35).add(.65).toVar();
       If(is(1),()=>{rgb.assign(carpet());rough.assign(.95);dim.assign(1);}).ElseIf(is(2),()=>{rgb.assign(tiles());rough.assign(.2);dim.assign(1);})
         .ElseIf(is(7),()=>{rgb.assign(dye.mul(s.height.mul(.6).add(.62)));rough.assign(.92);})
+        .ElseIf(is(8),()=>{ // marble: veins, and on a floor the joints of its slabs
+          const q=own.mul(5),v=mx_noise_float(q.add(mx_noise_float(q.mul(2.3)).mul(1.1))).abs(),fine=mx_noise_float(q.mul(4.1).add(9)).abs(),slab=own.xz.div(.36),e=fract(slab).sub(.5).abs(),tone=fract(sin(dot(floor(slab),vec2(12.9,78.2))).mul(437.5)).mul(.16).add(.86),lies=grain.y.greaterThan(.9);
+          const joint=smoothstep(.492,.496,max(e.x,e.y)).mul(lies.select(.55,0));
+          rgb.assign(dye.mul(vec3(.60,.565,.51)).mul(smoothstep(0,.22,v).mul(.15).add(.85)).mul(smoothstep(0,.12,fine).mul(.07).add(.93)).mul(mx_noise_float(q.mul(.5)).mul(.09).add(.97)).mul(lies.select(tone,1)).mul(joint.oneMinus()));rough.assign(.42);dim.assign(1);})
         .ElseIf(is(5),()=>{const w=mx_noise_float(vec3(own.xz.mul(16),flameTime.mul(.6))).mul(.5).add(.5);rgb.assign(mix(vec3(.012,.085,.09),vec3(.05,.24,.22),w));rough.assign(.12);dim.assign(1);});
       rough.assign(mix(rough,rough.mul(.32).add(.04),polish.clamp(0,1)));
       const n=N.toVar();If(is(5),()=>{const g=vec3(own.xz.mul(22),flameTime.mul(.9));n.assign(normalize(vec3(mx_noise_float(g).mul(.11),1,mx_noise_float(g.add(7.3)).mul(.11))));});

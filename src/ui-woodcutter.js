@@ -10,7 +10,7 @@ import { AXES, FINDS, TECHNIQUES, TOOLS, charged, has, rushing, spare } from './
 import { AXE_NAMES, axeStep, cardText, needFor, POWERS } from './woodluck.js';
 import { woodCards } from './ui-woodcards.js';
 import { LIGHT } from './woodcutter-fx.js';
-import { hewPalm, honeSkill, liftWood, leadCutter, strideTo } from './orders.js';
+import { hewPalm, honeSkill, liftWood, leadCutter, stepThrough, strideTo } from './orders.js';
 import { isKey, keyName, norm } from './keys.js';
 
 const TAU=Math.PI*2,EYE=.535,NAMES=Object.keys(POWERS);
@@ -31,7 +31,7 @@ export function crewGains(state){
 
 export function woodcutterMode(app,canvas){
   const R=app.R,hud=$('cutter'),shop=$('cutterShop'),count=$('cutterWood'),goal=$('cutterGoal'),prompt=$('cutterPrompt'),floats=$('cutterFloats'),cross=$('cutterCross'),bearing=$('cutterWay'),chain=$('cutterRun'),task=$('cutterTask'),keys=new Set();
-  let man=null,view=null,busy=0;       // man: everything of this visit
+  let man=null,view=null,houses=null,busy=0;       // man: everything of this visit
   const S=()=>app.state,palmAt=i=>S().map.terrain[i]===TERRAIN.PALM&&S().map.trees[i]>0;
   const reduced=matchMedia('(prefers-reduced-motion:reduce)');
 
@@ -53,7 +53,7 @@ export function woodcutterMode(app,canvas){
     const turn=++busy,state=S(),u=readyCutter(state,b),veil=$('cutterVeil');
     veil.classList.add('on');app.input.release();app.ui.hideTip();
     try{
-      view=await R.cutter();
+      view=await R.cutter();houses||=await R.interiors().catch(e=>{console.warn('[Oasis Keep] rooms',e);return null;});houses?.prepare(); // without them the doors stay shut
       await new Promise(done=>setTimeout(done,reduced.matches?0:260));
       if(turn!==busy||S()!==state||state.over||app.overlayOpen())return;
       const r=leadCutter(state,u.id,true);if(!r.ok){app.ui.toast(r.reason||'He cannot follow you now.');return;}
@@ -61,7 +61,7 @@ export function woodcutterMode(app,canvas){
       if(turn!==busy||S()!==state||!state.units.get(u.id)?.led)return;
       const c=craftOf(state),near=nearest(u.x,u.y),yaw=near?Math.atan2(-(near.x-u.x),-(near.y-u.y)):-(u.dir||0)-Math.PI/2;
       man={id:u.id,state,x:u.x,y:u.y,yaw,pitch:.12,eye:{x:u.x,y:u.y,h:EYE,yaw,pitch:.12,fov:64,near:.035},cam:{...R.cam},map:app.ui.atlas.expanded,speed:app.speed,task:c.task||0,gains:crewGains(state),gold:c.gold||0,level:c.level||1,found:c.found?.wood||0,iron:c.found?.iron||0,until:0,
-        cut:c.cut,home:c.home||0,own:c.own||0,spill:c.lost||0,help:c.help||0,wood:c.wood,shown:c.wood,held:false,walk:0,stride:0,sent:0,beat:0,target:null,palms:new Map(),cuts:new Map(),mark:null,time:0,foot:0,full:0,way:0,lost:0,jolt:0};
+        cut:c.cut,home:c.home||0,own:c.own||0,spill:c.lost||0,help:c.help||0,wood:c.wood,shown:c.wood,held:false,walk:0,stride:0,sent:0,beat:0,target:null,palms:new Map(),cuts:new Map(),mark:null,time:0,foot:0,stoop:0,full:0,out:{x:u.x,y:u.y},house:null,rooms:new Set(),way:0,lost:0,jolt:0};
       if(!app.net.playing)app.setSpeed(1);
       app.setMode({kind:'select'});app.select(null,0,true);app.ui.atlas.toggle(false);R.setOverlay(null);R.hideUnit(u.id);R.setEye(man.eye);
       await Promise.race([takeAxe(c),new Promise(done=>setTimeout(done,2500))]);if(turn!==busy||S()!==state)return; // the plain axe, if his own takes longer
@@ -252,17 +252,21 @@ export function woodcutterMode(app,canvas){
     const turn=held('rotL')-held('rotR');if(turn)m.yaw+=turn*dt*2.2;
     const n=Math.hypot(f,r);if(n>1){f/=n;r/=n;}
     const sin=Math.sin(m.yaw),cos=Math.cos(m.yaw),slow=view.busy?.45:1,wx=m.x,wy=m.y;
-    if(n>.05)[m.x,m.y]=pace(s,m.x,m.y,(r*cos-f*sin)*speed*slow*dt,(-r*sin-f*cos)*speed*slow*dt,PLAYER);
-    room();
+    const sx=n>.05?(r*cos-f*sin)*speed*slow*dt:0,sy=n>.05?(-r*sin-f*cos)*speed*slow*dt:0,step=houses?.walk(s,m.x,m.y,sx,sy,m.foot); // over a yard and into a house, or null
+    if(step){m.x=step.x;m.y=step.y;}else{if(n>.05)[m.x,m.y]=pace(s,m.x,m.y,sx,sy,PLAYER);room();}
     const went=Math.hypot(m.x-wx,m.y-wy)/Math.max(dt,1e-3)/speed;m.walk+=((n>.05?Math.min(1,went*1.2):0)-m.walk)*Math.min(1,dt*9);
     const before=m.stride;m.stride+=went*speed*dt*1.35;if(Math.floor(m.stride*2)!==Math.floor(before*2)&&m.walk>.3)app.audio.ui('step',.35);
     // the man in the battle follows; if something holds him, the player comes back to him
-    m.sent+=dt;const moved=Math.hypot(m.x-u.led.x,m.y-u.led.y);
-    if((moved>.02&&m.sent>.2)||m.sent>2&&!m.stopped){m.sent=0;strideTo(s,m.id,m.x,m.y,Math.atan2(-cos,-sin));}
-    const apart=Math.hypot(m.x-u.x,m.y-u.y);m.lost=apart>1?m.lost+dt:0;if(m.lost>1.2||apart>3){m.x=u.x;m.y=u.y;m.lost=0;}
-    const ground=R.footing(s,m.x,m.y);m.foot+=(ground-m.foot)*Math.min(1,dt*10);
+    // on a plot he waits where the player left the open ground
+    const at=m.out;if(!step){if(m.house&&Math.hypot(m.x-u.x,m.y-u.y)>.7){stepThrough(s,m.id,m.x,m.y);m.over=m.time+1.5;}at.x=m.x;at.y=m.y;}m.house=step?.b||null;
+    m.sent+=dt;const moved=Math.hypot(at.x-u.led.x,at.y-u.led.y);
+    if((moved>.02&&m.sent>.2)||m.sent>2&&!m.stopped){m.sent=0;strideTo(s,m.id,at.x,at.y,Math.atan2(-cos,-sin));}
+    const apart=m.time<m.over?0:Math.hypot(at.x-u.x,at.y-u.y);m.lost=apart>1?m.lost+dt:0;if(m.lost>1.2||apart>3){m.x=at.x=u.x;m.y=at.y=u.y;m.lost=0;m.house=null;}
+    const ground=step?step.h:R.footing(s,m.x,m.y);m.foot+=(ground-m.foot)*Math.min(1,dt*10);
+    const low=Math.max(0,EYE+m.foot+.05-(step?.roof??Infinity));m.stoop+=(low-m.stoop)*Math.min(1,dt*(low>m.stoop?14:7)); // he ducks under a low lintel
+    enter();
     m.jolt=Math.max(0,m.jolt-dt*5);const jolt=reduced.matches?0:Math.sin(m.jolt*9)*m.jolt*.009;
-    e.x=m.x;e.y=m.y;e.yaw=m.yaw;e.pitch=m.pitch+jolt;e.h=EYE+m.foot+(reduced.matches?0:Math.abs(Math.sin(m.stride*TAU))*.010*m.walk);
+    e.x=m.x;e.y=m.y;e.yaw=m.yaw;e.pitch=m.pitch+jolt;e.h=EYE+m.foot-m.stoop+(reduced.matches?0:Math.abs(Math.sin(m.stride*TAU))*.010*m.walk);
     harvest();aim();offer(dt);
     const t=m.target;
     const press=!deck.open&&m.held||keys.has(' ')||[...touches.values()].some(q=>q.chop),heap=m.heap=!m.load&&craftOf(s)?.haul?heapNear(craftOf(s),m.x,m.y):null;
@@ -276,6 +280,10 @@ export function woodcutterMode(app,canvas){
     cross.classList.toggle('on',!!live?.on);
     m.beat+=dt;if(m.beat>.12){m.beat=0;note(live);}
     paint();
+  }
+  function enter(){ // the doors are heard, and the first time he sets foot in a room he is told where he is
+    const m=man;if(houses?.doors()){app.audio.ui('pulley',.35);app.audio.ui('joint',.3);}
+    const a=houses?.within;if(a&&!m.rooms.has(a.b.id)){m.rooms.add(a.b.id);const t=a.plan.name;say(t[0].toUpperCase()+t.slice(1),2.6);}
   }
   function take(on){
     const r=liftWood(S(),man.id,on);if(r?.ok===false){if(r.reason==='full')say('More than this he cannot carry');return;}
