@@ -85,7 +85,7 @@ What brought the walled castle from 33 to about 59 frames a second and the lake 
   another one in full. The finished picture is made opaque in `render-post.js` instead, also for the plants High borrows (`src/growth.js`). High's older
   plants blend only while that is not so, on Low and Medium (`sealLeaves`).
 - **Far levels** (`afar` in `building-worker.js`, `AFAR` in `render-quality.js`): with four samples a pixel each of several triangles in it is shaded.
-  High takes them too, whenever they are lighter than its own levels: at most a pixel changes.
+  They take over at 190 pixels. Tried earlier, or on High, the gate's domes and flags and the keep's friezes smeared and its walls grew dark.
   Not for buildings with one painted sheet, such as the keep: pieces joined across its seams show the wrong part of the sheet.
   Goods in store have a fourth level; run `tools/tiny-goods.mjs` after `pack-goods.mjs`.
 - **Ground cover** is one draw for each kind and density and holds only what can grow in the cells in view. From 15 tiles on a blade is straight.

@@ -1105,7 +1105,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     const view = camera.matrixWorldInverse.elements, focal = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
     const depth = -(view[2] * pos.x + view[6] * md.height * 0.5 + view[10] * pos.z + view[14]);
     const wide = md.extent * focal / Math.max(0.1, depth);
-    was.level = buildingLevel(wide * quality.lod, was.level < 0 ? undefined : was.level); was.afar = md.afar ? afarLevel(wide, was.afar) : 0;
+    was.level = buildingLevel(wide * quality.lod, was.level < 0 ? undefined : was.level); was.afar = ultra && md.afar ? afarLevel(wide, was.afar) : 0;
     return lighter(md, was.level, was.afar);
   }
   function updateBuildingLods() {
@@ -1120,7 +1120,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       const depth = -(view[2] * pos.x + view[6] * md.height * 0.5 + view[10] * pos.z + view[14]);
       const wide = md.extent * focal / Math.max(0.1, depth);
       const level = detailMode === 'max' ? 0 : buildingLevel(wide * quality.lod, rec.level);
-      const afar = md.afar && detailMode !== 'max' ? afarLevel(wide, rec.afar) : 0;
+      const afar = ultra && detailMode !== 'max' && md.afar ? afarLevel(wide, rec.afar) : 0;
       if (level === rec.level && afar === (rec.afar || 0) && rec.lodDamage === rec.damage && rec.lodSource===md.lods) continue;
       rec.lodSource=md.lods;
       rec.lodDamage = rec.damage;

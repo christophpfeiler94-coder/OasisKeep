@@ -69,7 +69,7 @@ test('a table goes to the graphics card when it changed, and only then',()=>{
 });
 
 test('a building gets simpler with its size on the screen and does not flicker between two levels',()=>{
-  assert.deepEqual([1200,700,300,150,80,30].map(p=>afarLevel(p)),[0,1,2,3,4,5]);
+  assert.deepEqual([900,300,150,80,30].map(p=>afarLevel(p)),[0,0,1,2,3]);
   for(const edge of AFAR){
     const near=afarLevel(edge*1.05),far=afarLevel(edge*.85,near);
     assert.equal(far,near+1);
