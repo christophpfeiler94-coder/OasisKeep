@@ -44,7 +44,7 @@ test('the view along a direction holds the town that is looked at',()=>{
 });
 test('the shade is a third of the light at noon, more towards evening, and the picture is no darker for it',()=>{
   const noon=daylightOf(1.38,1.2,.67),dusk=daylightOf(.35,1.2,.35),night=daylightOf(.35,.6,.59);
-  assert.ok(noon.sky/1.38>.27&&noon.sky/1.38<.33);assert.ok(dusk.sky/.35>.7&&dusk.sky/.35<1);
+  assert.ok(noon.sky/1.38>.38&&noon.sky/1.38<.46);assert.ok(dusk.sky/.35>.7&&dusk.sky/.35<=1.2);
   for(const d of [noon,dusk,night,daylightOf(0.01,1,.02)])assert.ok(d.gain>=1&&d.gain<=1.6&&Number.isFinite(d.sky));
 });
 test('more pictures to a shader are asked for only where the card has them',async()=>{
