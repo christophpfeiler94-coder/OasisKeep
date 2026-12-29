@@ -56,6 +56,10 @@ export function backlight(thickness,thin=false) {
     .mul(transmission).mul(sap).mul(mix(.13,1,smoothstep(.04,.77,thickness)));
 }
 
+// Leaves are cut out of cards. With several samples a pixel (MSAA) the soft rim of a leaf covers some of them. With one sample it would
+// all be drawn and the leaf come out broad: then the card is cut at the middle of the rim. 0 with MSAA, 1 without (render-post.js).
+export const hardCut=uniform(0);
+
 // Alpha to coverage needs the leaf's alpha in the shader's output, but the
 // canvas must stay opaque: a stored alpha below one lets the page's sand
 // colour through as a pale rim round every frond. Keep the alpha already there.

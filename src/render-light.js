@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Fn, dot, mix, positionWorld, normalWorldGeometry, positionGeometry, positionLocal, materialColor, attribute, vec3, vec4, sin, cos, smoothstep } from 'three/tsl';
-import { backlight, pushBlades, bladeNormal, sealEdges } from './foliage.js';
+import { backlight, pushBlades, bladeNormal, sealEdges, hardCut } from './foliage.js';
 import { LIGHT, lighting, skyAt, weatherFx, moisture, risingHeat } from './fxprefs.js';
 import { hotAir } from './render-exposure.js';
 import { seasonIndex } from './town.js';
@@ -61,7 +61,7 @@ export function plantMaterial(name, source, geo, tick) {
     alphaToCoverage:source.alphaTest>0,side:source.alphaTest>0?THREE.DoubleSide:source.side,
     normalMap:source.normalMap, normalScale:source.normalScale,
   });
-  if(mat.alphaToCoverage)sealEdges(mat);
+  if(mat.alphaToCoverage){sealEdges(mat);mat.alphaTestNode=hardCut.mul(.2).add(source.alphaTest);}
   // Sunlit blades should sit in the same value range as the grass underneath.
   if(source.map && grass)mat.color.multiply(new THREE.Color(.39,.46,.39));
   else mat.color.multiply(new THREE.Color(.94,1.04,.89));
