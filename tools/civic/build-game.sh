@@ -50,7 +50,7 @@ for n in ${@:-cathedral university barracks tannery armoury camelyard chaikhana 
     continue
   fi
   if [ $n = keep ]; then # the colour of every stone, rain, soot and trodden flags (keep_wash.py) and, in the alpha, the light of its fires, lanterns and windows after dark
-    TILED=1 PACK=1 CELL=5 SMOOTH=1 WASH=keep_wash.py GLOW=${GLOW:-96} GLOWMAX=.5 GLOWRES=768 python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n ${RES:-1536} | grep BAKE
+    BELOW=.9 TILED=1 PACK=1 CELL=5 SMOOTH=1 WASH=keep_wash.py GLOW=${GLOW:-96} GLOWMAX=.5 GLOWRES=768 python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n ${RES:-1536} | grep BAKE
     TILED=1 NORMALS=8 GRID=512 BITS=14,12 SHEET=game/$n/basecolor.png node ../pack-building.mjs game/$n/${n}_plain.glb ../../assets/models/$n.js 110
     continue
   fi
