@@ -949,6 +949,13 @@ under the town's banner, the steward's stall, an oriel, a vine, and a court on t
 distance. Its fires and windows are lit after dark. The garrison stands behind the merlons at the posts in `SPECS.keep`. The posts of a dynasty
 stand between its gate and its towers (`src/render-civic.js`). `TIME=177 node tools/shot-building.mjs keep` photographs it by night.
 
+## The great flag over a keep
+
+`src/keep-flag.js` makes the flag of a dynasty or of a campaign's honour. `silk.js` moves a coarse net, `drape` lays a finer cloth through it,
+gathered between the rings and with a gold fringe. The drawing (`damask`, or `src/standard-art.js`) gives colour only; `needlework` tells embroidery
+from ground in it and raises stitches, hems and seams. The weave is the figures' scanned wool (`cloth.js`); timber, bronze, rope and stone of the
+mast are the town's scans. With the sun behind it the field glows. All keeps share one mast.
+
 ## The keep's second level
 
 A travertine keep in the stone of the roads' second level, Masonry I, on 5 x 5 tiles (`src/keep-plot.js`). `tools/kurgan/keep2.py` is
