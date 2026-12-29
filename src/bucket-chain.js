@@ -6,7 +6,8 @@
 // his hand and 2 for a full one, u.duty what he left.
 import { hypot } from './dmath.js';
 import { MAP_W, PLAYER } from './defs.js';
-import { emit, findPath, isHuman, spawnUnit, tileCost } from './core.js';
+import { emit, idx, inBounds, isHuman, spawnUnit, tileCost } from './core.js';
+import { components } from './planning.js';
 import { FIRE, bucketed, gap, quench } from './realm.js';
 import { campSafe, enemyNear, face, keepDoor, leave, setSt, spawnPoint, travel } from './economy.js';
 
@@ -14,6 +15,24 @@ const midX = b => b.x + b.w / 2, midY = b => b.y + b.h / 2;
 const off = (x, y, b) => hypot(midX(b) - x, midY(b) - y);
 // what a worker can be called away from; not from behind his wagon, nor from the camels
 const FREE = new Set(['start', 'work', 'bring', 'haul', 'heap']);
+
+// Which tiles of the map hang together for the people of one lord, drawn once a tick at most. It answers whether there is a way
+// at all; looking for the way itself goes over the whole map when there is none, for every fire and every well.
+const joined = new WeakMap();
+function regions(state, own) {
+  let r = joined.get(state);
+  if (!r || r.time !== state.time || r.nav !== state.navVersion) joined.set(state, r = { time: state.time, nav: state.navVersion, of: [] });
+  return r.of[own] ||= components(state, own, false);
+}
+// can people walk from the tile (x, y) to a tile that touches b?
+function leads(state, own, x, y, b) {
+  const map = regions(state, own), here = map[idx(x, y)];
+  for (let j = b.y - 1; j <= b.y + b.h; j++) for (let i = b.x - 1; i <= b.x + b.w; i++) {
+    if (i >= b.x && i < b.x + b.w && j >= b.y && j < b.y + b.h) continue;
+    if (inBounds(i, j) && map[idx(i, j)] === here) return here > 0;
+  }
+  return false;
+}
 
 // The wells from which people can walk to b, the nearest few. Asked again when something was built or lost.
 function wellsFor(state, own, b) {
@@ -25,7 +44,7 @@ function wellsFor(state, own, b) {
     f.nav = state.navVersion; f.wells = [];
     for (const w of near.slice(0, 4)) {
       const from = standBy(state, own, w, midX(b), midY(b));
-      if (from && findPath(state, from[0] + .5, from[1] + .5, b.x, b.y, { owner: own, building: b })) f.wells.push(w.id);
+      if (from && leads(state, own, from[0], from[1], b)) f.wells.push(w.id);
     }
   }
   return f.wells;
