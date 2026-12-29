@@ -2,9 +2,7 @@ import { reserveBounce, fillBounce } from './bounce-light.js';
 import { homeModel } from './homes.js';
 import { loadJoinery } from './render-joinery.js';
 import { fitDervish,whirlAngle } from './dervish.js';
-import { fitHandle, smithStrike, smithWork } from './polearm.js';
 import { loadForge,toolMesh } from './forge.js';
-import { pushGrip,gripTarget } from './siege-crew.js';
 import { rigPlans } from './engines.js';
 import { fieldEngine,mountedEngine } from './render-engines.js';
 import { precincts } from './precincts.js';
@@ -54,7 +52,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { addWeapons, weaponMesh, place, TORCH } from './unit-weapons.js';
+import { addWeapons, place, TORCH } from './unit-weapons.js';
 import { HANDS } from '../assets/models/hands.js';
 import { armBender, pushPoses, labourPoses } from './porter.js';
 import { LABOUR } from './workmates.js';
@@ -230,7 +228,7 @@ const UNIT_SPECS = {
   spearman:  { file: 'spearman',  height: 0.62, crownWidth: .05, thin: true },
   // also = the same man in a second set of frames, named torch_<frame> in his file: he runs with a torch as 'slave@torch'
   slave:     { file: 'slave',     height: 0.6, thin: true, also: 'torch', coat: [1.04, .87, .875] },
-  swordsman: { file: 'swordsman', height: 0.64 },
+  swordsman: { file: 'swordsman', height: 0.64, thin: true },
   // siege engines: one static Tripo mesh each, sized by length along their facing (+X after yaw)
   ram:       { file: 'ram',       length: 1.25, yaw: Math.PI / 2, static: true, // Tripo mesh points its ram along +Z
     rig: { sync: 'swing', spokes: 6, parts: [ // log hangs on two chains from the roof beam; wheels turn about X (forward = +Z)
@@ -260,16 +258,11 @@ const UNIT_SPECS = {
   // Smart Rig (no animation library for it): prepareMount poses the skeleton procedurally (gaits, idle fidget, the rider's
   // attack) and bakes each pose by CPU skinning. The rider's weapon (a Tripo bow / sword from weapons.js) rides on a bone.
   // length = nose to tail in sim units (before US); the models face +Z
-  // Meshy engineer (Chris rigged it, Mixamo skeleton, faces +Z): frames baked from its clips at load (prepareHuman) — walk,
-  // idle, the heavy hammer swing as his work loop — plus a one-handed melee swing posed here, a hammer in his right hand.
-  // box = the source model's bounds (to map Meshy-space points into the quantized mesh)
-  engineer: { file: 'engineer', height:.6, human:{
-    box:[[-.45856,0,-.17947],[.45856,1.7,.17947]],idle:'Idle_9',walk:'Walking'} },
-  // Meshy halberdier (Chris rigged it, Mixamo skeleton, faces +Z): no idle clip — the bind pose with the arms brought down, the
-  // halberd (weapons.js, built in Blender) upright beside him, butt on the ground; the walk keeps his right fist on the shaft;
-  // the heavy two-handed swing is his attack, the shaft along the forearms and the axe blade leading the cut
-  halberdier: { file: 'halberdier', height: 0.65, human: { box: [[-0.44748, 0, -0.19165], [0.44748, 1.7, 0.19165]], walk: 'Walking', attack: 'Heavy_Hammer_Swing',
-    attackAt: [0.42, 0.52, 0.6, 0.66, 0.72, 0.78, 0.84, 0.92], tool: 'halberd', toolScale: 1.7, lean: 0.04 } },
+  // the engineer: his crew poses hold the bars and cranks of siege-crew.js, and there his hammer is put away
+  engineer: { file: 'engineer', height: .6, thin: true },
+  halberdier: { file: 'halberdier', height: 0.65, thin: true },
+  // the hakim, a field healer without a weapon: his heal plays as his 'attack' set
+  hakim: { file: 'hakim', height: 0.6, thin: true },
   // The Immortal, built in code (tools/immortal/): pose frames with his spear, wicker shield, quiver and scale corslet already in
   // them. authored = placed by the file itself (feet at 0, the man 1.0 tall), so a long spear neither shrinks nor shifts him.
   // guard0 is the shield wall, knees bent behind a grounded shield (render.js)
@@ -299,13 +292,11 @@ const UNIT_SPECS = {
   // the children of the town: walk, run and a pass with the foot (kick0-7)
   boy: { file: 'boy', height: 0.46, authored: true, tone: [1.3, 1.17, 1.0] },
   girl: { file: 'girl', height: 0.45, authored: true, tone: [1.38, 1.27, 1.12] },
-  // Meshy hakim (Chris rigged it): a field healer, no weapon; his heal is the charged spell cast (render plays it as his 'attack' set)
   // Tripo Sufi dervish (Claude rigged it in Blender with Mixamo bone names and four skirt bones; clips 'Walking' and 'Whirl'):
   // a carved staff planted beside him at rest and on the walk, raised in his right hand while he whirls (his heal, act = Whirl,
   // one full turn per actT seconds); the robe flares as he turns. box = the model's own bounds (1.0 tall)
   dervish: { file: 'dervish', height: 0.66, human: { box: [[-0.275, 0, -0.16], [0.275, 1.0, 0.16]], walk: 'Walking', act: 'Whirl', actT: 1.2,
-    actAt: [0, 1 / 12, 2 / 12, 3 / 12, 4 / 12, 5 / 12, 6 / 12, 7 / 12, 8 / 12, 9 / 12, 10 / 12, 11 / 12], tool: 'staff', toolScale: 1, lean: 0.03, slide: 0.3 } },
-  hakim: { file: 'hakim', height: 0.6, human: { box: [[-0.4962, 0, -0.19765], [0.4962, 1.7, 0.19765]], walk: 'Walking', act: 'Charged_Spell_Cast', actAt: [0.85, 0.93, 0.3, 0.42, 0.55, 0.7], bare: true } },
+    actAt: [0, 1 / 12, 2 / 12, 3 / 12, 4 / 12, 5 / 12, 6 / 12, 7 / 12, 8 / 12, 9 / 12, 10 / 12, 11 / 12], lean: 0.03, slide: 0.3 } },
   horsearcher: { file: 'horse', mount: { length: 1.0, rig: 'horse', weapon: 'bow' } },
   camelknight: { file: 'camel', mount: { length: 0.9, rig: 'camel', weapon: 'gilded' } },
   // Tripo H3.5 war elephant, skeleton from tools/mounts/rig.py: the howdah rides on the body bone, the mahout on the neck.
@@ -920,15 +911,6 @@ function prepareMount(kind, gltf) {
 }
 // ---------- rigged humans (Meshy + Mixamo skeleton) ----------
 // a plain hammer: handle along +Y from the grip, head across X at the top; its colour rides in _wcol (weaponShader)
-function hammerGeo() {
-  const forged=toolMesh('engineerHammer');
-  if(forged)return forged.toNonIndexed();
-  const parts = [[new THREE.BoxGeometry(0.03, 0.36, 0.03).translate(0, 0.09, 0), [0.42, 0.27, 0.14]], [new THREE.BoxGeometry(0.15, 0.055, 0.06).translate(0.015, 0.265, 0), [0.2, 0.2, 0.22]],
-    [new THREE.BoxGeometry(0.036, 0.05, 0.036).translate(0, -0.09, 0), [0.3, 0.19, 0.1]]];
-  const gs = parts.map(([g, c]) => { g = g.toNonIndexed(); const n = g.attributes.position.count, w = new Float32Array(n * 4), uv = new Float32Array(n * 2).fill(0.5);
-    for (let i = 0; i < n; i++) w.set([c[0], c[1], c[2], 1], i * 4); g.setAttribute('_wcol', new THREE.BufferAttribute(w, 4)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.deleteAttribute('normal'); return g; });
-  return mergeGeometries(gs, false);
-}
 // the dervish's staff: grip at the origin, shaft along +Y (butt 0.56 below the grip), a brass knob and a turquoise band on top
 function staffGeo() {
   const forged=toolMesh('staff');
@@ -948,27 +930,21 @@ function prepareHuman(kind, gltf) {
   // no skeleton.pose(): Meshy/Mixamo rigs bind ~15% larger than the rest pose their clips animate from, so bake everything
   // (idle without a clip included) from the rest pose the file loads in
   scene.updateMatrixWorld(true); sk.skeleton.update();
-  const whirl=kind==='dervish';
-  const fitted=whirl?fitDervish(sk):null,skin=fitted?.skin||sk;
+  const fitted=fitDervish(sk),skin=fitted.skin;
   const hip0 = hips.position.clone(), q0 = new Map(); for (const b of sk.skeleton.bones) q0.set(b, b.quaternion.clone());
   // Meshy-space points -> the quantized mesh space the skinning comes out in (see prepareMount)
   const qb = new THREE.Box3(); for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); sk.applyBoneTransform(i, v); qb.expandByPoint(v.applyMatrix4(sk.matrixWorld)); }
   const [rmin,rmax]=H.box,qs=(qb.max.y-qb.min.y)/(rmax[1]-rmin[1]);
   const hand=bones.RightHand;
-  const pole=!!H.tool;
-  const held=H.bare?null:H.tool==='staff'?staffGeo():pole?weaponMesh(H.tool):hammerGeo();
-  const tool=held?.index?held.toNonIndexed():held;
-  const scale=(pole?H.toolScale:1)*qs;
-  const m=tool?.attributes.position.count||0;
-  if(tool){tool.scale(scale,scale,scale);tool.computeBoundingBox();}
+  const held=staffGeo(),tool=held.index?held.toNonIndexed():held,m=tool.attributes.position.count;
+  tool.scale(qs,qs,qs);tool.computeBoundingBox();
   const N = n + m, uv = new Float32Array(N * 2), wcol = new Float32Array(N * 4);
   const su = src.attributes.uv; for (let i = 0; i < n; i++) { uv[i * 2] = su.getX(i); uv[i * 2 + 1] = su.getY(i); }
-  if(m){uv.set(tool.attributes.uv.array,n*2);wcol.set(tool.attributes._wcol.array,n*4);}
+  uv.set(tool.attributes.uv.array,n*2);wcol.set(tool.attributes._wcol.array,n*4);
   const bi = src.index.array, idx = new Uint32Array(bi.length + m); idx.set(bi); for (let k = 0; k < m; k++) idx[bi.length + k] = n + k;
   const uvA = new THREE.BufferAttribute(uv, 2), wcA = new THREE.BufferAttribute(wcol, 4), ixA = new THREE.BufferAttribute(idx, 1);
   const mixer = new THREE.AnimationMixer(scene), clip = (nm) => gltf.animations.find((c) => c.name === nm);
-  const tq = new THREE.Quaternion(), pq = new THREE.Quaternion();
-  const turn = (name, axis, ang) => { const b = bones[name]; if (!b || !ang) return; b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(pq); tq.setFromAxisAngle(axis, ang); b.quaternion.premultiply(pq).premultiply(tq).premultiply(pq.invert()); };
+  const pq = new THREE.Quaternion();
   const hl = new THREE.Vector3(), hr = new THREE.Vector3(), tmp = new THREE.Vector3();
   const gripAt = (h, f, out) => out.setFromMatrixPosition(h.matrixWorld).lerp(tmp.setFromMatrixPosition(f.matrixWorld), 0.6);
   const bp = new THREE.Vector3(), cp = new THREE.Vector3(), rq = new THREE.Quaternion();
@@ -977,29 +953,7 @@ function prepareHuman(kind, gltf) {
     bp.setFromMatrixPosition(b.matrixWorld); cp.setFromMatrixPosition(c.matrixWorld); rq.setFromUnitVectors(cp.sub(bp).normalize(), dir.clone().normalize());
     b.parent.getWorldQuaternion(pq); b.quaternion.premultiply(pq).premultiply(rq).premultiply(pq.invert());
   };
-  // two-bone IK: put a hand on a world point, the elbow bent toward `pole` (an arm a bit short just reaches toward it)
-  const ws = (nm) => new THREE.Vector3().setFromMatrixPosition(bones[nm].matrixWorld);
-  const reach = (side, target, poleDir) => {
-    scene.updateMatrixWorld(true);
-    const S = ws(side + 'Arm'), a = S.distanceTo(ws(side + 'ForeArm')), b = ws(side + 'ForeArm').distanceTo(ws(side + 'Hand'));
-    const to = target.clone().sub(S), D = Math.min(a + b - 1e-4, Math.max(Math.abs(a - b) + 1e-4, to.length())), u = to.normalize();
-    const ca = (a * a + D * D - b * b) / (2 * a * D), sa = Math.sqrt(Math.max(0, 1 - ca * ca));
-    const p = poleDir.clone().sub(u.clone().multiplyScalar(poleDir.dot(u))).normalize();
-    const E = S.clone().addScaledVector(u, a * ca).addScaledVector(p, a * sa);
-    aim(side + 'Arm', side + 'ForeArm', E.clone().sub(S)); scene.updateMatrixWorld(true);
-    aim(side + 'ForeArm', side + 'Hand', S.clone().addScaledVector(u, D).sub(ws(side + 'ForeArm')));
-  };
-  // The same for a leg. The sole keeps the slant it has in the rest pose.
-  const step = (side, ankle, rest) => {
-    scene.updateMatrixWorld(true);
-    const S = ws(side + 'UpLeg'), a = S.distanceTo(ws(side + 'Leg')), b = ws(side + 'Leg').distanceTo(ws(side + 'Foot'));
-    const to = ankle.clone().sub(S), D = Math.min(a + b - 1e-4, to.length()), u = to.normalize(), ca = (a * a + D * D - b * b) / (2 * a * D);
-    const p = new THREE.Vector3(side === 'Left' ? .25 : -.25, 0, 1); p.addScaledVector(u, -p.dot(u)).normalize();
-    aim(side + 'UpLeg', side + 'Leg', u.clone().multiplyScalar(ca).addScaledVector(p, Math.sqrt(Math.max(0, 1 - ca * ca)))); scene.updateMatrixWorld(true);
-    aim(side + 'Leg', side + 'Foot', S.addScaledVector(u, D).sub(ws(side + 'Leg'))); scene.updateMatrixWorld(true);
-    const foot = bones[side + 'Foot']; foot.quaternion.copy(foot.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(rest));
-  };
-  const bake = (c, t, fn, twoHand, noTool) => {
+  const bake = (c, t, fn, carried) => {
     mixer.stopAllAction(); for (const b of sk.skeleton.bones) b.quaternion.copy(q0.get(b)); hips.position.copy(hip0);
     if (c) { const a = mixer.clipAction(c); a.reset().play(); mixer.setTime(t); }
     hips.position.x = hip0.x; hips.position.z = hip0.z; // in place: the sim moves him
@@ -1007,180 +961,33 @@ function prepareHuman(kind, gltf) {
     scene.updateMatrixWorld(true); sk.skeleton.update();
     const pos = new Float32Array(N * 3);
     for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); skin.applyBoneTransform(i, v); v.applyMatrix4(sk.matrixWorld); pos.set([v.x, v.y, v.z], i * 3); }
-    let dy = 0; // polearm men have no idle clip to match the walk's hip height: stand every frame on its lowest foot
-    if (pole || H.bare) { let lo = Infinity; for (let i = 0; i < n; i++) lo = Math.min(lo, pos[i * 3 + 1]); dy = qb.min.y - lo; for (let i = 0; i < n; i++) pos[i * 3 + 1] += dy; }
-    let contact;
-    if(tool&&!noTool){
-      gripAt(hand,bones.RightHandMiddle1,hr);hr.y+=dy;
-      const origin=hr.clone();
-      let up,side;
-      if(twoHand==='carry'){
-        up=new THREE.Vector3(0,1,H.lean||0).normalize();
-        if(fitted){
-          hl.setFromMatrixPosition(bones.RightForeArm.matrixWorld);hl.y+=dy;
-          fitted.grip(pos,dy,up,hl,hr);origin.copy(hr);
-        }
-        const lift=(fn?.lift||0)*qs;
-        origin.addScaledVector(up,-tool.boundingBox.min.y-(hr.y-qb.min.y-lift)/up.y);
-        side=new THREE.Vector3(0,0,1);
-      }else if(fn?.dir){
-        up=fn.dir;
-        origin.addScaledVector(up,(pole?.48:.016)*qs);
-        side=new THREE.Vector3(0,-up.z,up.y);
-      }else if(pole){
-        hl.setFromMatrixPosition(bones.RightForeArm.matrixWorld);hl.y+=dy;
-        up=hr.clone().sub(hl).normalize();
-        if(fitted){
-          up.set(.025,1,.26).normalize();
-          fitted.grip(pos,dy,up,hl,hr);origin.copy(hr);
-        }
-        origin.addScaledVector(up,(H.slide||0)*qs);
-        side=new THREE.Vector3(1,0,0).cross(up);
-        if(side.lengthSq()<1e-4)side.set(0,0,1);
-      }else{
-        // During the walk keep the head clear of the legs.
-        up=new THREE.Vector3(-.25,-.68,1).normalize();
-        side=new THREE.Vector3(0,1,0);
-      }
-      const tp=place(tool.clone(),origin,up,side).attributes.position;
-      pos.set(tp.array,n*3);
-      if(fn?.spacing){
-        gripAt(bones.LeftHand,bones.LeftHandMiddle1,hl);hl.y+=dy;
-        contact=hr.clone().addScaledVector(up,fn.spacing).distanceTo(hl)/qs;
-      }
-    }else if(m){
-      hr.setFromMatrixPosition(hand.matrixWorld);
-      for(let i=0;i<m;i++)pos.set([hr.x,hr.y,hr.z],(n+i)*3);
-    }
+    // no idle clip matches the walk's hip height: stand every frame on its lowest foot
+    let lo = Infinity; for (let i = 0; i < n; i++) lo = Math.min(lo, pos[i * 3 + 1]);
+    const dy = qb.min.y - lo; for (let i = 0; i < n; i++) pos[i * 3 + 1] += dy;
+    gripAt(hand,bones.RightHandMiddle1,hr);hr.y+=dy;
+    hl.setFromMatrixPosition(bones.RightForeArm.matrixWorld);hl.y+=dy;
+    const up=(carried?new THREE.Vector3(0,1,H.lean):new THREE.Vector3(.025,1,.26)).normalize(),side=new THREE.Vector3(0,0,1);
+    fitted.grip(pos,dy,up,hl,hr);
+    const origin=hr.clone();
+    if(carried)origin.addScaledVector(up,-tool.boundingBox.min.y-(hr.y-qb.min.y-(fn?.lift||0)*qs)/up.y);
+    else{origin.addScaledVector(up,H.slide*qs);side.set(1,0,0).cross(up);}
+    pos.set(place(tool.clone(),origin,up,side).attributes.position.array,n*3);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', uvA); g.setAttribute('_wcol', wcA); g.setIndex(ixA); g.computeVertexNormals();
-    if(contact!==undefined)g.userData.handleGap=contact;
     return g;
   };
-  const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
-  const idleC = clip(H.idle), walkC = clip(H.walk);
-  let raw;
-  if (pole) { // polearm infantry: no idle clip, so the bind pose with the arms brought down; the walk keeps the right arm on the shaft
-    const carryArm = () => { aim('RightArm', 'RightForeArm', new THREE.Vector3(-0.22, -1, 0.06)); aim('RightForeArm', 'RightHand', new THREE.Vector3(-0.05, 0.3, 1)); };
-    const restArm = () => { aim('LeftArm', 'LeftForeArm', new THREE.Vector3(0.18, -1, 0.02)); aim('LeftForeArm', 'LeftHand', new THREE.Vector3(0.08, -1, 0.25)); };
-    const idleFn = () => { carryArm(); restArm(); };
-    raw = { idle: bake(idleC, 0, idleFn, 'carry') };
-    if (walkC) for (let i = 0; i < 8; i++) { const f = () => carryArm(); f.lift = 0.04; raw['walk' + i] = bake(walkC, (walkC.duration * i) / 8, f, 'carry'); }
-    const actC = H.act && clip(H.act);
-    if (actC) H.actAt.forEach((f,i)=>{
-      const pose=bake(actC,actC.duration*f,whirl?()=>hips.quaternion.copy(q0.get(hips)):null,true);
-      if(whirl)pose.userData.turn=whirlAngle(f,1);
-      raw['attack'+i]=pose;
-    });
-    const P = (x, y, z) => new THREE.Vector3(x, y, z);
-    for (const b of sk.skeleton.bones) b.quaternion.copy(q0.get(b)); hips.position.copy(hip0); scene.updateMatrixWorld(true);
-    const wq = (nm) => bones[nm].getWorldQuaternion(new THREE.Quaternion()), stance = { hips: ws('Hips'), Left: ws('LeftFoot'), Right: ws('RightFoot'), LeftQ: wq('LeftFoot'), RightQ: wq('RightFoot') };
-    if (!actC)
-    // the attack, posed: frame 0 is the moment of the hit (render.js plays the set once per cooldown from the blow) —
-    // thrust home, hold, draw back to guard, wind back for the next thrust. [lean, right upper arm, right forearm, left upper arm, left forearm, twist]
-    // [lean, twist, right fist from the right shoulder (raw metres: +X his left, +Y up, +Z ahead), shaft direction, hips ahead, hips down]
-    [[0.36, 0.24, P(0.06, -0.18, 0.5), P(0.04, -0.1, 1), .15, .13],    // thrust home
-     [0.32, 0.22, P(0.05, -0.2, 0.45), P(0.04, -0.09, 1), .13, .125],  // hold
-     [0.14, 0.05, P(0.02, -0.3, 0.18), P(0.06, 0.02, 1), .05, .085],   // draw back
-     [0.06, -0.08, P(0, -0.36, 0.06), P(0.08, 0.14, 1), -.01, .07],    // guard
-     [0.0, -0.22, P(-0.04, -0.33, -0.15), P(0.1, 0.16, 1), -.07, .08],  // wind back
-     [-0.04, -0.3, P(-0.05, -0.32, -0.22), P(0.1, 0.14, 1), -.09, .095]] // coiled
-      .forEach(([lean, tw, rOff, dir, ahead, sink], i) => {
-        const f = () => {
-          // Feet planted in a long guard, left foot leading; the hips carry his weight into the thrust and back out of it.
-          const at = stance.hips.clone().add(P(0, -sink * qs, ahead * qs)); hips.position.copy(hips.parent.worldToLocal(at)); turn('Hips', Y, -.22 + tw * .3);
-          step('Left', stance.Left.clone().add(P(.02, 0, .3).multiplyScalar(qs)), stance.LeftQ); step('Right', stance.Right.clone().add(P(-.06, 0, -.25).multiplyScalar(qs)), stance.RightQ);
-          turn('Spine', X, lean * 0.6); turn('Spine1', X, lean * 0.4); turn('Spine1', Y, tw); scene.updateMatrixWorld(true);
-          const goal=ws('RightArm').addScaledVector(rOff,qs);
-          // Keep the butt on the outside of the coat in the wind-up.
-          f.spacing=.328*qs;
-          f.dir=fitHandle(ws,reach,aim,goal,dir,f.spacing);
-        };
-        raw['attack'+i]=bake(null,0,f,'thrust');
-      });
-  } else if (H.bare) { // empty-handed (the hakim): bind pose with the arms down for idle, the walk, a clip as his act (heal)
-    const restArms = () => { aim('RightArm', 'RightForeArm', new THREE.Vector3(-0.18, -1, 0.02)); aim('RightForeArm', 'RightHand', new THREE.Vector3(-0.08, -1, 0.25)); aim('LeftArm', 'LeftForeArm', new THREE.Vector3(0.18, -1, 0.02)); aim('LeftForeArm', 'LeftHand', new THREE.Vector3(0.08, -1, 0.25)); };
-    raw = { idle: bake(idleC, 0, idleC ? null : restArms) };
-    const actC = clip(H.act); if (actC) (H.actAt || [0.2, 0.35, 0.5, 0.65, 0.8, 0.95]).forEach((f, i) => { raw['attack' + i] = bake(actC, actC.duration * f); });
-  } else raw = { idle: bake(idleC, 0) };
-  if (!pole && walkC) for (let i = 0; i < 8; i++) raw['walk' + i] = bake(walkC, (walkC.duration * i) / 8);
-  if(kind==='engineer'){
-    const swing=(pose,pair)=>{
-      const [x,y,z,angle,lean,twist]=pose;
-      const f=()=>{
-        turn('Spine',X,.59*lean);turn('Spine1',X,.41*lean);
-        turn('Spine1',Y,twist);turn('Neck',X,-.48*lean);
-        scene.updateMatrixWorld(true);
-        const mid=ws('RightArm').lerp(ws('LeftArm'),.5);
-        const goal=mid.addScaledVector(new THREE.Vector3(x,y,z),qs);
-        const axis=new THREE.Vector3(.13,Math.cos(angle),Math.sin(angle));
-        f.spacing=pair?.127*qs:0;
-        f.dir=fitHandle(ws,reach,aim,goal,axis,f.spacing);
-        if(!pair){
-          aim('LeftArm','LeftForeArm',new THREE.Vector3(.43,-1,-.28));
-          aim('LeftForeArm','LeftHand',new THREE.Vector3(-.12,-.57,.61));
-        }
-      };
-      return bake(idleC,0,f,true);
-    };
-    smithStrike.forEach((pose,i)=>{raw['attack'+i]=swing(pose,false);});
-    smithWork.forEach((pose,i)=>{raw['work'+i]=swing(pose,true);});
-  }
-  if(kind==='engineer'&&walkC){
-    // Solve the arms in bind coordinates, keeping the contacts fixed
-    // while the legs and shoulders go through the walk cycle. Measure
-    // the floor in each pose before doing IK, just like snapToGround.
-    const box=new THREE.Box3(),body=raw.idle.attributes.position;
-    for(let i=0;i<n;i++)box.expandByPoint(v.fromBufferAttribute(body,i));
-    const centre=box.getCenter(new THREE.Vector3()),size=(box.max.y-box.min.y)/spec.height;
-    const floor=()=>{
-      scene.updateMatrixWorld(true);sk.skeleton.update();
-      let y=Infinity;
-      for(let i=0;i<n;i++){
-        v.fromBufferAttribute(src.attributes.position,i);
-        sk.applyBoneTransform(i,v);y=Math.min(y,v.applyMatrix4(sk.matrixWorld).y);
-      }
-      return y;
-    };
-    const contact=(side,step)=>{
-      const sign=side==='Right'?1:-1;
-      const [x,y,z]=step==null?[pushGrip.forward,pushGrip.height,sign*pushGrip.span]:gripTarget(step);
-      const target=new THREE.Vector3(centre.x-z*size,sole+y*size,centre.z+x*size);
-      const joint=side+'Hand',finger=joint+'Middle1';
-      const reachAxis=new THREE.Vector3(0,-.34,1).normalize();
-      const fingerLength=ws(joint).distanceTo(ws(finger));
-      target.addScaledVector(reachAxis,-.6*fingerLength);
-      reach(side,target,new THREE.Vector3(-sign*.78,-1,-.28));
-      aim(joint,finger,reachAxis);
-    };
-    let sole;
-    const pose=(clip,time,step)=>{
-      const g=bake(clip,time,()=>{
-        turn('Spine',X,step==null?.346:.348+.135*(1-Math.sin(step*2*Math.PI)));
-        turn('Spine1',X,.105);
-        turn('Neck',X,-.22);
-        sole=floor();
-        contact('Right',step);
-        if(step==null)contact('Left',step);
-        else{
-          aim('LeftArm','LeftForeArm',new THREE.Vector3(.26,-1,-.12));
-          aim('LeftForeArm','LeftHand',new THREE.Vector3(-.2,-.53,.39));
-        }
-      },false,true);
-      // Retain measured contact locations for rig diagnostics, independent
-      // of the GLB's object scale or the chosen camera.
-      g.userData.hands=(step==null?['Right','Left']:['Right']).map(side=>{
-        const p=gripAt(bones[side+'Hand'],bones[side+'HandMiddle1'],hr);
-        return [(p.z-centre.z)/size,(p.y-sole)/size,(centre.x-p.x)/size];
-      });
-      return g;
-    };
-    raw.brace=pose(idleC,0,null);
-    for(let i=0;i<8;i++)raw['push'+i]=pose(walkC,walkC.duration*i/8,null);
-    for(let i=0;i<12;i++)raw['winch'+i]=pose(idleC,0,i/12);
-  }
+  const walkC = clip(H.walk), actC = clip(H.act);
+  // no idle clip, so the bind pose with the arms brought down; the walk keeps the right arm on the staff
+  const carryArm = () => { aim('RightArm', 'RightForeArm', new THREE.Vector3(-0.22, -1, 0.06)); aim('RightForeArm', 'RightHand', new THREE.Vector3(-0.05, 0.3, 1)); };
+  const restArm = () => { aim('LeftArm', 'LeftForeArm', new THREE.Vector3(0.18, -1, 0.02)); aim('LeftForeArm', 'LeftHand', new THREE.Vector3(0.08, -1, 0.25)); };
+  const raw = { idle: bake(null, 0, () => { carryArm(); restArm(); }, true) }, stride = () => carryArm(); stride.lift = 0.04;
+  for (let i = 0; i < 8; i++) raw['walk' + i] = bake(walkC, (walkC.duration * i) / 8, stride, true);
+  H.actAt.forEach((f, i) => {
+    raw['attack' + i] = bake(actC, actC.duration * f, () => hips.quaternion.copy(q0.get(hips)), false);
+    raw['attack' + i].userData.turn = whirlAngle(f, 1);
+  });
   mixer.stopAllAction(); for (const b of sk.skeleton.bones) b.quaternion.copy(q0.get(b)); hips.position.copy(hip0);
   for (const f in raw) raw[f].rotateY(Math.PI / 2); // faces +Z -> the sim's +X
-  // size and centre from the body alone: a 2.2 m halberd must not shrink the man carrying it
+  // size and centre from the body alone: the staff must not shrink the man carrying it
   const idle = raw.idle, bb = new THREE.Box3(), ip = idle.attributes.position; for (let i = 0; i < n; i++) bb.expandByPoint(v.fromBufferAttribute(ip, i));
   const ctr = bb.getCenter(new THREE.Vector3()), k = spec.height / (bb.max.y - bb.min.y);
   const frames = {}; for (const f in raw) { const g = raw[f]; g.translate(-ctr.x, -bb.min.y, -ctr.z); g.scale(k, k, k); g.computeBoundingSphere(); frames[f] = g; }
@@ -1189,8 +996,7 @@ function prepareHuman(kind, gltf) {
   if (base.map) { base.map.colorSpace = THREE.SRGBColorSpace; base.map.anisotropy = ANISO; }
   const enemy = base.clone(); if (base.map) teamSwap(enemy);
   weaponShader(base); weaponShader(enemy);
-  const work = group('work');
-  units[kind] = { sync: null, nv: 1, frames, mat: [base, enemy], height: spec.height, walk: group('walk'), attack: group('attack'), attackT: H.actT, work: work.length ? work : ['idle'], sets: { work, build: work, push: group('push'),winch:group('winch') } };
+  units[kind] = { sync: null, nv: 1, frames, mat: [base, enemy], height: spec.height, walk: group('walk'), attack: group('attack'), attackT: H.actT, work: ['idle'], sets: {} };
 }
 // Feet on the ground in every pose. All frames of a unit were placed by the idle pose's lowest point, but a captured walk
 // or swing lifts or drops the body (up to ~7% of its height), so in those frames the feet hovered or sank. Each frame is
@@ -1325,6 +1131,11 @@ function prepareUnit(kind, gltf, like = null) { // like = the measure of the sam
   if (spec.authored) { ctr.set(0, 0, 0); bb.min.y = 0; }
   if (like) { ctr.copy(like.ctr); bb.min.y = like.floor; }
   idle.userData.crownWidth = spec.crownWidth || (spec.authored ? .1 : 0); // sockets.js: the spear tip beside him, or on his back, is not his helmet
+  if (kind === 'engineer') for (const f in raw) { // what his fists are closed on, the right one first: a push bar or a crank (siege-crew.js)
+    const g = HANDS.engineer[f]?.G; if (!g) continue;
+    raw[f].userData.hands = [];
+    for (let i = 0; i < g.length; i += 3) raw[f].userData.hands.push([(g[i + 2] - ctr.x) * k, (g[i + 1] - bb.min.y) * k, (-g[i] - ctr.z) * k]);
+  }
   const palms = kind === 'peasant' && bodyBox ? palmsOf(raw, HANDS.peasant, ctr, bb.min.y, k) : null;
   const frames = {}, done = new Set();
   for (const f in raw) {
@@ -1349,6 +1160,7 @@ function prepareUnit(kind, gltf, like = null) { // like = the measure of the sam
   // every other <name><n> run is a job animation set (chop, mine, pick, harvest, craft, lift, carry ...)
   const sets = {};
   for (const n of Object.keys(frames)) { const m = /^([a-z@]+)\d+$/.exec(n); if (m && !sets[m[1]]) sets[m[1]] = group(m[1]); } // job sets, and job@tool sets with the tool in hand
+  if (work.length) sets.build = sets.build || work;
   const fallbackWork = work.length ? work : sets.craft || (attack.length ? attack : ['idle']);
   units[kind] = { palms, sync: spec.rig ? spec.rig.sync : null, nv, frames, mat: [base, enemy], height: spec.height, walk: walk.length ? walk : ['idle'], attack: attack.length ? attack : spec.also ? work : ['idle'], work: fallbackWork, sets };
   if (like) units[kind].flame = flameOf(frames, HANDS[kind].idle, ctr, like.floor, k);

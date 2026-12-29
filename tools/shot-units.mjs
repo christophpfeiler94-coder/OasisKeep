@@ -1,5 +1,5 @@
 // Photograph soldiers in the real renderer: SHOTS=dir node tools/shot-units.mjs immortal swordsman halberdier spearman
-// The first kind is the star. VIEWS=close,line,normal,both,attack,march,back,wall,ranks,ranksnear,ranksback,ranksfight,houses,panel picks the scenes; PREFIX names the files. DPR=3 CLIP=x,y,width,height photographs a detail, CAM=x,y,distance,yaw,pitch looks from elsewhere. PACKED=1 loads the trebuchet on its wagon.
+// The first kind is the star. VIEWS=close,line,normal,both,attack,march,back,wall,ranks,ranksnear,ranksback,ranksfight,houses,panel picks the scenes; PREFIX names the files. DPR=3 CLIP=x,y,width,height photographs a detail, CAM=x,y,distance,yaw,pitch looks from elsewhere. PACKED=1 loads the trebuchet on its wagon. LEARN=armour:3,blades:2 shows what both armies have learned.
 import { hostGame } from './serve.mjs';
 import { browser, testPage } from './browser.mjs';
 const kinds=process.argv.slice(2),views=(process.env.VIEWS||'close,line,normal,both,attack,march,back,wall,panel').split(',');
@@ -12,14 +12,14 @@ try{
   await page.evaluate(async()=>{window.assets=await import('./src/render-assets.js');});
   await page.waitForFunction(k=>assets.modelsReady()&&k.every(x=>{assets.wantUnit(x);return assets.getUnitModel(x);}),kinds);
   await page.evaluate(()=>assets.finishBuildings(new Map(),false)); // the second wave is drawn once all of it is in
-  await page.evaluate(async PACK=>{
+  await page.evaluate(async([PACK,LEARN])=>{
     const {app}=window,s=app.state,R=app.R;const {TERRAIN}=await import('./src/defs.js');
-    window.core=await import('./src/core.js');app.start();window.packed=PACK;
+    window.core=await import('./src/core.js');app.start();window.packed=PACK;for(const [k,v] of LEARN)for(const o of [0,1])((s.research||={})[o]||={})[k]=v;
     s.map.terrain.fill(TERRAIN.SAND);s.map.trees.fill(0);s.map.ore.fill(0);delete s.map.rise;delete s.map.dune;s.units.clear();s.navVersion++;s.mapVersion++;s.time=30;s.fires=[];
     R.setProfile('High');R.setResolution('native');R.setShadows('on');
     window.put=(kind,own,x,y,dir,o={})=>{const u=core.spawnUnit(s,kind,own,x,y);Object.assign(u,{dir,ord:0,hx:x,hy:y},packed?{packed:true}:{},o);return u;};
     window.shot=(x,z,d,yaw,pitch)=>{Object.assign(R.cam,{x,y:z,dist:d,yaw,pitch});R.frame(s,.0001,0);R.frame(s,.0001,0);};
-  },!!process.env.PACKED);
+  },[!!process.env.PACKED,(process.env.LEARN||'').split(',').filter(Boolean).map(q=>q.split(':')).map(([k,v])=>[k,+v])]);
   await page.evaluate(async()=>{await (await import('./src/insignia.js')).loadInsignia();});
   // ULTRA=1: the surfaces of Ultra Fidelity on the figures, where no graphics card can run the mode itself
   if(process.env.ULTRA)await page.evaluate(async kinds=>{
@@ -66,7 +66,7 @@ try{
     }
     await canvas();const [set,look]=scenes[v],cam=process.env.CAM?process.env.CAM.split(',').map(Number):look;
     await page.evaluate(([src,k,o])=>{app.state.units.clear();(0,eval)('('+src+')')(k,o);},[set.toString(),star,others]);
-    await page.evaluate(a=>shot(...a),cam);await page.waitForTimeout(1200);await page.evaluate(a=>shot(...a),cam);
+    await page.evaluate(a=>shot(...a),cam);await page.waitForTimeout(process.env.LEARN?9000:1200);await page.evaluate(a=>shot(...a),cam);
     await page.screenshot({path:name(v),...(process.env.CLIP?{clip:Object.fromEntries(process.env.CLIP.split(',').map((n,i)=>[['x','y','width','height'][i],+n]))}:{})});console.log(v);
   }
   if(errors.length)console.log('errors',errors.slice(0,5));

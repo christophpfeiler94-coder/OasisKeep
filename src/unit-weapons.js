@@ -5,7 +5,6 @@
 // merged into each frame so the instanced unit meshes stay one draw call per frame.
 // The original swatches are retained to recover if the equipment file is missing.
 import { gearTag,toolMesh } from './forge.js';
-import { fitCuirass } from './cuirass.js';
 import { finishId,finishes } from './surface-library.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -43,9 +42,9 @@ export const weaponMesh = (name) => tripoMesh(name, [0.5, 0.5]);
 const TEX = {
   archer:    { steel: [0.4072, 0.2822], dark: [0.0771, 0.3076], wood: [0.6162, 0.9814], leather: [0.6787, 0.8271] },
   spearman:  { steel: [0.3662, 0.8252], dark: [0.8467, 0.0303], wood: [0.4287, 0.9287], leather: [0.9111, 0.8799] },
-  swordsman: { steel: [0.5732, 0.8701], dark: [0.3623, 0.7178], wood: [0.8115, 0.3389], leather: [0.6572, 0.3799] },
+  swordsman: { steel: [0.7876, 0.0015], dark: [0.2349, 0.8179], wood: [0.1938, 0.9995], leather: [0.6392, 0.9438] },
   peasant:   { steel: [0.9102, 0.9436], dark: [0.9102, 0.9436], wood: [0.9268, 0.9436], leather: [0.9434, 0.9436], straw: [0.9600, 0.9436], bread: [0.9766, 0.9436] }, // painted on by tools/peasant/paint.py
-  slave: {}, 'slave@torch': {}, prospector: {}, // what they hold has colours of its own
+  slave: {}, 'slave@torch': {}, prospector: {}, halberdier: {}, engineer: {}, // what they hold has colours of its own
 };
 
 const V = (a, i) => new THREE.Vector3(a[i], a[i + 1], a[i + 2]);
@@ -147,10 +146,13 @@ export function bowstring(nock,tip,side,scale=1){
   return place(line,nock,segment,side);
 }
 const tmp = new THREE.Vector3();
-// What a slave or a prospector carries is named by his pose outright: the middle of the grip, the way it points and its side.
+// What these men carry is named by the pose outright: the middle of the grip, the way it points and its side. An engineer with
+// both hands on an engine has put his hammer away: no direction, and it shrinks to nothing in his fist.
 const shaft = (r, from, to, colour, tip = r) => chasedMetal(new THREE.CylinderGeometry(tip, r, to - from, 7, 1).translate(0, (from + to) / 2, 0), colour);
 const HELD = {
   slave: () => [toolMesh('shovel')],
+  halberdier: () => [weaponMesh('halberd')],
+  engineer: () => { const g = toolMesh('engineerHammer'); return (g ? [g] : [chasedMetal(B(.03, .36, .03).translate(0, .09, 0), 0xad8d67), chasedMetal(B(.15, .055, .06).translate(.015, .265, 0), 0x7c7c81)]).map((p) => p.scale(.588, .588, .588)); },
   prospector: () => [toolMesh('shovel').scale(1, 1.055, 1)],
   'slave@torch': () => [shaft(.0095, -.075, .125, 0x6b4a2c), shaft(.017, .095, .15, 0x4a3524, .021), shaft(.021, .15, .168, 0x2a1d14, .012)], // the wrapped, charred head; the flame stands on it (TORCH)
 };
@@ -159,14 +161,9 @@ function frameWeapons(kind, name, R, L, c, wpn, h) {
   const out = [];
   if (HELD[kind]) return HELD[kind]().map((p) => place(p, V(h.T, 0), V(h.T, 3), V(h.T, 6)));
   if (kind === 'swordsman') {
-    const g = R.p.clone().lerp(R.f, 0.85).addScaledVector(R.z, 0.018);
-    let up = R.x.clone(); // blade leaves the fist on the thumb side
-    if (!/^attack/.test(name)) up.addScaledVector(R.y, 0.35); // relaxed: tip drops a little toward the fingers
-    if (name === 'idle') { up.normalize(); up.x -= .5; up.y -= .42; } // at rest it hangs lower and swings out, so that the guard clears the pouch at his hip. Not on the march: gait.js lifts low gear piece by piece
     const tm = wpn && tripoMesh(wpn, c.steel);
-    for (const p of tm ? [tm] : sword(c)) out.push(place(p, g, up, R.y.clone().negate()));
-    const sc = L.p.clone().lerp(L.a, 0.35).addScaledVector(L.z, -0.05); // strapped to the outside of the forearm
-    for (const p of shield(c)) out.push(place(p, sc, L.z.clone().negate(), L.p.clone().sub(L.a)));
+    for (const p of tm ? [tm] : sword(c)) out.push(place(p, V(h.T, 0), V(h.T, 3), V(h.T, 6)));
+    for (const p of shield(c)) out.push(place(p, V(h.B, 0), V(h.B, 3), V(h.B, 6))); // strapped to the outside of the forearm
   } else if (kind === 'spearman') {
     const g = R.p.clone().lerp(R.f, 0.85).addScaledVector(R.z, 0.016);
     let up;
@@ -339,7 +336,6 @@ export function addWeapons(kind, raw, hands) {
     for(const name in raw)withWcol(raw[name]);
     return;
   }
-  if(kind==='swordsman')fitCuirass(raw);
   const variants = WEAPON_VARIANTS[kind] || [null];
   if (kind === 'archer' && raw.attack5 && H.attack5) raw.nocked = raw.attack5.clone();
   for (const name of Object.keys(raw)) {

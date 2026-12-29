@@ -69,17 +69,7 @@ const checks={
   [(x,y,z)=>y>.18&&y<.71&&z<-.39+.19*y&&Math.abs(x)<.248-.14*y,(r,g,b)=>b>r+6&&b>g],
   [(x,y,z)=>y<-.31&&y>-.83&&z>-.64,(r,g,b)=>r>b+8]],
  horse:[
-  [(x,y,z)=>y<-.45&&y>-.86&&z>-.61,(r,g,b)=>r>b+4]],
- engineer:[
-  [(x,y,z)=>y<.075&&y>-.34&&z<-.09&&Math.abs(x)<.197,flax],
-  [(x,y,z)=>z<-.086&&y>.295&&y<.46&&Math.abs(x-.58*(y-.345))<.055,blue],
-  [(x,y,z)=>x<-.10&&y<-.52&&y>-.68,(r,g,b)=>r<165&&r>64&&r>b],
-  [(x,y,z)=>z>.12&&y<-.20&&y>-.325&&Math.abs(x)<.15,(r,g,b)=>r<169&&r>b+18]],
- hakim:[
-  [(x,y,z)=>z<-.098&&Math.abs(x)<.16&&y<.09&&y>-.48,blue],
-  [(x,y,z)=>z>.055&&z<.117&&Math.abs(x)>.18&&y>-.45&&y<-.355,blue],
-  [(x,y,z)=>z<-.19&&Math.abs(x)<.10&&y<-.53&&y>-.57,(r,g,b)=>r>b+38&&r>135],
-  [(x,y,z)=>z>.05&&z<.12&&Math.abs(x)<.11&&y>-.51&&y<-.365,flax]]
+  [(x,y,z)=>y<-.45&&y>-.86&&z>-.61,(r,g,b)=>r>b+4]]
 };
 
 // Fingerprints of the independent Three.js decode of the GLBs at 70d842e.
@@ -99,16 +89,6 @@ const originals={
     triangles:34987,vertices:25534,bones:27,size:4096,clips:0,
     geometry:'44e95472087f225d536bb6e008753c39be9ff17c88c5499caf4765e830022f07',
     rig:'669f93f597ca17ce980a42fe005fdf5b1f47de233b43983946ee0674eadeda59'
-  },
-  engineer:{
-    triangles:12566,vertices:21202,clips:5,
-    geometry:'f921618d37fc81efc24171c819e3ed337500c132cbc868395c49d949c41b2912',
-    rig:'035341b63fad11c31d47ddf05f8d2ee19d9ad2ddcac9b1c6edc325b2a3164ade'
-  },
-  hakim:{
-    triangles:9084,vertices:11744,clips:2,
-    geometry:'a1377cfec5ebdeaa3ce2ce03367945d6d6b78c2c95c4a16b5153cd75b7dcb68c',
-    rig:'66b4280f7e4034aa15c9752756f40784d95aa63aa27f9d9a8291e916e25682ea'
   }
 };
 for(const [kind,expected] of Object.entries(originals)){
@@ -135,9 +115,7 @@ for(const [kind,expected] of Object.entries(originals)){
     const result=await inspect(sk.geometry,images[0],checks[kind]);
     for(const [i,[count,bad]] of result.entries()){
       assert.ok(count>=100,'missing fabric samples in '+kind+' panel '+i);
-      // The floral band alternates painted gold and indigo thread.
-      if(kind==='hakim'&&i===2)assert.ok(bad/count>.25&&bad/count<.75);
-      else assert.ok(bad/count<.002,kind+' panel '+i+' has '+bad+' stray colours in '+count+' samples');
+      assert.ok(bad/count<.002,kind+' panel '+i+' has '+bad+' stray colours in '+count+' samples');
     }
   });
 }

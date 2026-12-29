@@ -238,18 +238,18 @@ function poleMesh(L,foot,tip,thick,halberd,guard=false){ // guard: an Immortal, 
 }
 const mix=(a,b,t)=>a+(b-a)*t;
 function polePlan(kind,L,um){
-  const old=toolMesh(kind==='halberdier'?'halberd':'gilded_spear'),mesh=kind==='halberdier'?old.toNonIndexed():old;
-  const box=new T.Box3().setFromBufferAttribute(mesh.attributes.position);
+  const old=toolMesh(kind==='halberdier'?'halberd':'gilded_spear');
+  const box=new T.Box3().setFromBufferAttribute(old.attributes.position);
   let add=null;
   const make=size=>poleMesh(L,box.min.y*size,box.max.y*size,1,kind==='halberdier');
   // Only the smith has been at work: the spear stays, its steel is his.
   if(!L.spearheads&&!L.shafts&&!L.buttspikes&&kind==='spearman')add=temper(old.clone(),L.blades,true);
   const own=!!add,H=um.height;
   return {get add(){return [add];},find(uv,p){
-    const b=blockOf(uv,mesh);if(b<0)return null;
-    if(!add)add=make(placeOf(p,b,mesh).size/H);
-    return {b,cut:[[b,mesh.attributes.position.count]]};
-  },dress(p,spot,out,from){const f=placeOf(p,spot.b,mesh);lay(out,from,add,f,own?f.size:H);}};
+    const b=blockOf(uv,old);if(b<0)return null;
+    if(!add)add=make(placeOf(p,b,old).size/H);
+    return {b,cut:[[b,old.attributes.position.count]]};
+  },dress(p,spot,out,from){const f=placeOf(p,spot.b,old);lay(out,from,add,f,own?f.size:H);}};
 }
 
 // The Immortal's spear is part of his figure (tools/immortal/build.py): ball and shaft tell how he holds it.

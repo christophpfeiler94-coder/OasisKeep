@@ -7,7 +7,6 @@ import { sourceUnit } from '../tools/source-unit.mjs';
 import { surfaceMetrics } from '../tools/surface-metrics.mjs';
 import { asGear,gearTag,installForge,toolMesh } from '../src/forge.js';
 import { readWorkshop } from '../src/workshop.js';
-import { fitCuirass } from '../src/cuirass.js';
 import { addWeapons,PEASANT_TOOLS,WEAPON_VARIANTS } from '../src/unit-weapons.js';
 import { compatible } from '../src/render-poses.js';
 import { fitWalk } from '../src/gait.js';
@@ -35,28 +34,6 @@ test('equipment has complete charts, stable per-face layers and packed roughness
   const a=toolMesh('gilded'),b=toolMesh('gilded');
   a.translate(1,2,3);
   assert.notEqual(a.attributes.position.getX(0),b.attributes.position.getX(0));
-});
-
-test('backplate removes the fused shield and keeps the replacement rigid across all 15 poses',async()=>{
-  const {raw}=await sourceUnit('swordsman');
-  assert.equal(fitCuirass(raw),true);
-  const plate=toolMesh('cuirass'),n=plate.attributes.position.count;
-  const diagonal=(attr,i,j)=>new Vector3().fromBufferAttribute(attr,i).distanceTo(
-    new Vector3().fromBufferAttribute(attr,j));
-  for(const [name,g] of Object.entries(raw)){
-    const {position:p}=g.attributes;
-    assert.equal(g.index.count,13848-315*3+37*3+plate.index.count,name);
-    assert.ok(compatible(raw.idle,g),name);
-    for(let i=0;i<n;i+=121){
-      const other=n-1-i;
-      assert.ok(Math.abs(diagonal(plate.attributes.position,i,other)
-        -diagonal(p,p.count-n+i,p.count-n+other))<1e-6,name);
-    }
-    const m=surfaceMetrics(g,2048);
-    assert.equal(m.invalid,0,name);
-    assert.equal(m.flat,0,name);
-  }
-  assert.equal(fitCuirass(raw),false);
 });
 
 test('weapon changes preserve the animation UV order through attacks and bow release',async()=>{

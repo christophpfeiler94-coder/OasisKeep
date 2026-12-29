@@ -11,7 +11,7 @@ import { glossySky } from './render-reflections.js';
 import { threads, loadCloth, WOOL, LINEN, TILE } from './cloth.js';
 
 export const bodyRelief=uniform(1.7);
-export const DRESSED={archer:'archer',spearman:'spearman',slave:'slave','slave@torch':'slave'};
+export const DRESSED={archer:'archer',spearman:'spearman',slave:'slave','slave@torch':'slave',swordsman:'swordsman',halberdier:'halberdier',engineer:'engineer',hakim:'hakim'};
 const METRES=2.82;                                       // of a unit of length, by a man of 1.75 m
 // How many metres of cloth one width of the paint covers: the middle value over the body, without what he carries.
 export function clothSpan(geo){

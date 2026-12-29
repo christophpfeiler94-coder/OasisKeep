@@ -3,7 +3,7 @@
 // Beside them those scripts want <unit>.png (the 2K paint) and <unit>-normal.png (Tripo's relief), see make.sh.
 import { NodeIO } from '@gltf-transform/core';import { ALL_EXTENSIONS } from '@gltf-transform/extensions';import { dequantize } from '@gltf-transform/functions';
 import { MeshoptDecoder } from 'meshoptimizer';import fs from 'node:fs';
-const HEIGHT={archer:.62,spearman:.62,slave:.6},[dir,...units]=process.argv.slice(2);await MeshoptDecoder.ready;
+const HEIGHT={archer:.62,spearman:.62,slave:.6,swordsman:.64,halberdier:.65,engineer:.6,hakim:.6},[dir,...units]=process.argv.slice(2);await MeshoptDecoder.ready;
 const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.decoder':MeshoptDecoder});
 for(const unit of units.length?units:Object.keys(HEIGHT)){
   const text=fs.readFileSync(new URL(`../../assets/models/${unit}.js`,import.meta.url),'utf8'),doc=await io.readBinary(new Uint8Array(Buffer.from(/["'`]([A-Za-z0-9+/=]{1000,})["'`]/.exec(text)[1],'base64')));
