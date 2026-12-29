@@ -4,7 +4,7 @@
 import * as T from 'three';
 import { attribute, texture, uv, vec2, vec3, vec4, float, mix, smoothstep, sin, cos, dot, fract, floor, mod, normalize, varying, normalMap, select, Fn,
   positionLocal, positionGeometry, positionWorld, cameraPosition, normalView, normalWorldGeometry, faceDirection, cameraViewMatrix, screenCoordinate, interleavedGradientNoise } from 'three/tsl';
-import { pushBlades, sap } from '../foliage.js';
+import { pushBlades, sap, hardCut } from '../foliage.js';
 import { localLight, lamplight, windForce, windWay, daylight } from '../light-field.js';
 import { rainAmount } from '../building-detail.js';
 import { lightDirection } from '../render-water.js';
@@ -61,7 +61,7 @@ export function floraMaterial({kind,sheet,paint,relief,tick,noise,far=false,crop
   const fade=grove.x,grain=interleavedGradientNoise(screenCoordinate.xy);
   const standing=fade.equal(0).or(fade.greaterThan(0).select(grain.lessThan(fade),grain.greaterThanEqual(fade.negate())));
   // From afar leaflets are thinner than a pixel: their cover goes to the samples of the pixel instead of being cut hard.
-  mat.maskNode=standing.and(alpha.greaterThan(.1));mat.maskShadowNode=standing.and(alpha.greaterThan(.34));
+  mat.maskNode=standing.and(alpha.greaterThan(hardCut.mul(.35).add(.1)));mat.maskShadowNode=standing.and(alpha.greaterThan(.34));
   // Leaves are lit as part of a rounded crown, whichever side of them is seen; bark keeps its own relief.
   const crownwards=normalize(normalView.mul(faceDirection)),leafy=leaf.mul(old.oneMinus()).max(kind==='cypress'?old:float(0));
   if(far||small)mat.normalNode=small?crownwards:normalize(mix(normalView,crownwards,leafy));
