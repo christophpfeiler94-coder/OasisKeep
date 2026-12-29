@@ -13,6 +13,9 @@ SMOOTH=1 (or an angle, 66) writes normals into the model that round off its curv
 meet there at less than that angle, the bigger ones counting more, whatever seams of the pattern run between them. Pack with NORMALS=8 and set
 `normals: true` in SPECS (src/render-assets.js), else the game computes its own, hard at every seam.
 LEAFY=1 lets leaves take their light from the crown they sit on instead of each its own way (with SMOOTH).
+BELOW=.9 also keeps what only shows from below (0 to 1, how steeply one may look up): for buildings people walk up to in the woodcutter's
+view. Without it the undersides of corbels, ledges and lintels are missing there and the sky shows through.
+An object named Core (keep.py) is the solid behind loose stones: it stays whole, however little of it shows, and takes little of the sheet.
 Faces nothing can see are dropped, so they cost neither triangles nor atlas. Vegetation shares small wrapped tiles."""
 import bpy, bmesh, math, os, sys, time, random
 import numpy as np, cv2
@@ -26,7 +29,7 @@ for o in list(sc.objects):
     if o not in obs: bpy.data.objects.remove(o)
 bpy.ops.object.select_all(action='DESELECT')
 for o in obs:
-    o.data = o.data.copy(); a = o.data.attributes.new('node', 'INT', 'FACE'); a.data.foreach_set('value', [nodes.index(o.get('node', name))] * len(o.data.polygons))
+    o.data = o.data.copy(); a = o.data.attributes.new('node', 'INT', 'FACE'); a.data.foreach_set('value', [nodes.index(o.get('node', name))] * len(o.data.polygons)); a = o.data.attributes.new('solid', 'INT', 'FACE'); a.data.foreach_set('value', [int(o.name == 'Core')] * len(o.data.polygons))
     for u in list(o.data.uv_layers)[1:]: o.data.uv_layers.remove(u)
     o.data.uv_layers[0].name = 'UVMap'; o.select_set(True)
 bpy.context.view_layer.objects.active = obs[0]
@@ -35,13 +38,13 @@ G = bpy.context.active_object; me = G.data
 # ---- drop what can't be seen
 CELL = float(os.environ.get('CELL', 0)); TILED = os.environ.get('TILED') == '1'
 if CELL:
-    bm = bmesh.new(); bm.from_mesh(me); uvl = bm.loops.layers.uv.active; nl = bm.faces.layers.int['node']; big = [f for f in bm.faces if len(f.verts) == 4 and f.calc_area() > 2.2 * CELL * CELL]
+    bm = bmesh.new(); bm.from_mesh(me); uvl = bm.loops.layers.uv.active; nl = bm.faces.layers.int['node']; sl = bm.faces.layers.int['solid']; big = [f for f in bm.faces if len(f.verts) == 4 and f.calc_area() > 2.2 * CELL * CELL]
     for f in big:
         P = [l.vert.co.copy() for l in f.loops]; U = [l[uvl].uv.copy() for l in f.loops]; n = max(1, round(max((P[1] - P[0]).length, (P[2] - P[3]).length) / CELL)); m = max(1, round(max((P[3] - P[0]).length, (P[2] - P[1]).length) / CELL))
         q = lambda A, i, j: A[0].lerp(A[1], i / n).lerp(A[3].lerp(A[2], i / n), j / m); V_ = [[bm.verts.new(q(P, i, j)) for j in range(m + 1)] for i in range(n + 1)]
         for i in range(n):
             for j in range(m):
-                k = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]; h = bm.faces.new([V_[a][b_] for a, b_ in k]); h.material_index = f.material_index; h[nl] = f[nl]; h.smooth = f.smooth
+                k = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]; h = bm.faces.new([V_[a][b_] for a, b_ in k]); h.material_index = f.material_index; h[nl] = f[nl]; h[sl] = f[sl]; h.smooth = f.smooth
                 for l, (a, b_) in zip(h.loops, k): l[uvl].uv = q(U, a, b_)
     bmesh.ops.delete(bm, geom=big, context='FACES'); bm.normal_update(); bm.to_mesh(me); bm.free(); log('cut', len(big), 'big faces')
 SMOOTH = float(os.environ.get('SMOOTH', 0)); SMOOTH = 66 if SMOOTH == 1 else SMOOTH
@@ -65,9 +68,9 @@ if SMOOTH and os.environ.get('LEAFY') == '1':                           # away f
         n = out + .35 * fn[f] * np.sign(fn[f] @ out.mean(0) or 1); N_[c] = n / np.linalg.norm(n, axis=1)[:, None]
     me.attributes['round'].data.foreach_set('vector', N_.ravel()); log('leaves', len(leaf))
 bm = bmesh.new(); bm.from_mesh(me); bvh = BVHTree.FromBMesh(bm); random.seed(1)
-STEP = max(G.dimensions) / 50; dirs = []
-for i in range(180):
-    z = 1 - 1.02 * (i + .5) / 180; r = math.sqrt(max(0, 1 - z * z)); a = i * 2.399963; dirs.append(Vector((r * math.cos(a), r * math.sin(a), max(z, .01))).normalized())
+STEP = max(G.dimensions) / 50; dirs = []; BELOW = float(os.environ.get('BELOW', 0))
+for i in range(round(180 * (1 + BELOW))):
+    z = 1 - (1.02 + BELOW) * (i + .5) / round(180 * (1 + BELOW)); r = math.sqrt(max(0, 1 - z * z)); a = i * 2.399963; dirs.append(Vector((r * math.cos(a), r * math.sin(a), max(z, .01) if not BELOW else z)).normalized())
 def seen(f):
     n = f.normal; c = f.calc_center_median(); k = len(f.verts); pts = [c.lerp(v.co, .985) for v in f.verts] + [c]       # sample big faces densely: a wall seen through one arch must stay
     for i in range(k):
@@ -75,11 +78,11 @@ def seen(f):
         pts += [c.lerp(a.lerp(b_, (v + .5) / m), .985 * (u + 1) / m) for u in range(m - 1, -1, -1) for v in range(m)]
     for p in pts:
         for d in dirs:
-            if d.dot(n) > .02 and bvh.ray_cast(p + n * .004, d)[0] is None: return True
+            if d.dot(n) > .02 and (d.z >= 0 or p.z > -3 * d.z) and bvh.ray_cast(p + n * .004, d)[0] is None: return True      # looked at from below: by someone who stands on the ground
     return False
 import multiprocessing as mp                                           # every face by itself: shared out among the processors
-bm.faces.ensure_lookup_table(); n0 = len(bm.faces); JOBS = mp.cpu_count() if hasattr(os, 'fork') and n0 > 20000 else 1
-hidden = lambda job: [i for i in range(job, n0, JOBS) if not seen(bm.faces[i])]
+bm.faces.ensure_lookup_table(); core = bm.faces.layers.int['solid']; n0 = len(bm.faces); JOBS = mp.cpu_count() if hasattr(os, 'fork') and n0 > 20000 else 1
+hidden = lambda job: [i for i in range(job, n0, JOBS) if not bm.faces[i][core] and not seen(bm.faces[i])]
 def work(job, out): out.put(hidden(job))
 if JOBS > 1:
     ctx = mp.get_context('fork'); box_ = ctx.SimpleQueue(); crew = [ctx.Process(target=work, args=(j, box_)) for j in range(JOBS)]; [c.start() for c in crew]; gone = sorted(sum((box_.get() for _ in crew), [])); [c.join() for c in crew]
@@ -97,7 +100,13 @@ for f in bm.faces:
     for l in f.loops: l[at_].uv = (0, 0)                          # plants stay out of the packing
 bmesh.update_edit_mesh(me)
 bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0009, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
-if os.environ.get('PACK') == '1': bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='ADD', margin=.0007, shape_method='CONCAVE'); log('packed')
+def small_core(k=.3):                                                   # hardly seen, so it need not take the sheet from the rest
+    bm = bmesh.from_edit_mesh(me); q, s = bm.loops.layers.uv['atlas'], bm.faces.layers.int['solid']
+    for f in bm.faces:
+        if f[s]:
+            for l in f.loops: l[q].uv = l[q].uv * k
+    bmesh.update_edit_mesh(me)
+if os.environ.get('PACK') == '1': bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); small_core(); bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='ADD', margin=.0007, shape_method='CONCAVE'); log('packed')
 bm = bmesh.from_edit_mesh(me); dst = bm.loops.layers.uv['atlas']; rat = []
 for f in bm.faces:
     if f.material_index in veg: continue
@@ -202,6 +211,6 @@ me.materials.clear(); me.materials.append(m); me.polygons.foreach_set('material_
 ids = [a.value for a in me.attributes['node'].data]; outobs = []
 for i, n in enumerate(nodes):
     o = G.copy(); o.data = me.copy(); sc.collection.objects.link(o); bm = bmesh.new(); bm.from_mesh(o.data); bm.faces.ensure_lookup_table()
-    bmesh.ops.delete(bm, geom=[f for f in bm.faces if ids[f.index] != i], context='FACES'); bm.to_mesh(o.data); bm.free(); o.data.attributes.remove(o.data.attributes['node']); outobs.append(o)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if ids[f.index] != i], context='FACES'); bm.to_mesh(o.data); bm.free(); [o.data.attributes.remove(o.data.attributes[k]) for k in ('node', 'solid')]; outobs.append(o)
     if SMOOTH: lay_on(o.data, rounded(o.data, True))
 bpy.data.objects.remove(G); export(outobs)
