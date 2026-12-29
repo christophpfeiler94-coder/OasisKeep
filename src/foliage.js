@@ -63,8 +63,16 @@ export const hardCut=uniform(0);
 // Alpha to coverage needs the leaf's alpha in the shader's output, but the
 // canvas must stay opaque: a stored alpha below one lets the page's sand
 // colour through as a pale rim round every frond. Keep the alpha already there.
+// Where the finished picture is closed as a whole (render-post.js) they need no blending: with it, a graphics chip that draws in tiles
+// shades every leaf behind another in full.
+const sealed=new Set();let sealing=true;
+export function sealLeaves(on){
+  if(on===sealing)return;
+  sealing=on;for(const mat of sealed)mat.blending=on?THREE.CustomBlending:THREE.NormalBlending;
+}
 export function sealEdges(mat){
-  mat.blending=THREE.CustomBlending;
+  sealed.add(mat);mat.addEventListener('dispose',()=>sealed.delete(mat));
+  mat.blending=sealing?THREE.CustomBlending:THREE.NormalBlending;
   mat.blendSrc=THREE.OneFactor;mat.blendDst=THREE.ZeroFactor;
   mat.blendSrcAlpha=THREE.ZeroFactor;mat.blendDstAlpha=THREE.OneFactor;
   return mat;

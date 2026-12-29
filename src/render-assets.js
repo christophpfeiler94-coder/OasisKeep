@@ -11,7 +11,7 @@ import { loadSurfaces } from './render-surfaces.js';
 import { loadRoad } from './render-road.js';
 import { loadWorkshop } from './workshop.js';
 import { workshopItem,loadInlay } from './render-workshop.js';
-import { simplifyIndex, simplifyFigure, HAND_CHART } from './lod-index.js';
+import { simplifyIndex, figureBodies, posArray, HAND_CHART } from './lod-index.js';
 import { ironVeins } from './iron-vein.js';
 import { loadGrove } from './render-grove.js';
 import { createObservatory, observatoryInstruments, fitObservatory, fitTimurid } from './observatory.js';
@@ -1394,28 +1394,56 @@ function loGeometry(g, idx) { // shares every vertex attribute with g; only the 
   if (g.userData.flush) lg.userData.flush = g.userData.flush;
   return lg;
 }
-function lighten(S, kind, u) {
-  const byIndex = new Map(), byGeo = new Map(), lo = {}; let from = 0, to = 0;
+// The work goes to a worker (figure-worker.js); without one it is done here, between the frames.
+let figures = null, figuresIdle, asked = 0; const waiting = new Map();
+async function thinBody(body) {
+  if (figures !== false) try {
+    clearTimeout(figuresIdle);
+    if (!figures) {
+      const w = figures = new Worker(new URL('./figure-worker.js', import.meta.url), { type: 'module' });
+      w.onmessage = ({ data }) => {
+        waiting.get(data.id)?.(data); waiting.delete(data.id);
+        if (!waiting.size) figuresIdle = setTimeout(() => { if (figures === w) { w.terminate(); figures = null; } }, 20000);
+      };
+      w.onerror = (e) => { console.warn('Lighter soldiers are made without a worker', e.message || ''); w.terminate(); figures = false; for (const go of waiting.values()) go(null); waiting.clear(); };
+    }
+    const id = ++asked, made = await new Promise((go) => { waiting.set(id, go); figures.postMessage({ id, body }); });
+    if (made?.lo !== undefined) return made;
+  } catch { figures = false; }
+  const S = await simplifier(), made = figureBodies(S, body); await breathe(); return made;
+}
+const flat = (a, k) => { const out = new Float32Array(a.count * k); for (let i = 0; i < a.count; i++) { out[i * k] = a.getX(i); out[i * k + 1] = a.getY(i); if (k > 2) out[i * k + 2] = a.getZ(i); } return out; };
+async function lighten(kind, u) {
+  const byIndex = new Map(), byGeo = new Map(), jobs = [], lo = {}, mid = {}, sum = [0, 0, 0], own = u.frames.idle?.attributes.position.count;
+  for (const f in u.frames) {
+    const g = u.frames[f]; if (!g.index || byIndex.has(g.index)) continue;
+    const { uv, color } = g.attributes, body = { index: g.index.array, position: posArray(g), uv: uv && flat(uv, 2), color: !uv && color && flat(color, 3) };
+    if (kind === 'peasant' && uv) body.hand = Uint8Array.from({ length: uv.count }, (_, i) => +(i < own && body.uv[2 * i + 1] > HAND_CHART));
+    const job = thinBody(body); jobs.push(job); byIndex.set(g.index, job);
+    await jobs[jobs.length - 9]; await breathe(); // a few at a time: a peasant has over two hundred poses
+  }
   for (const f in u.frames) {
     const g = u.frames[f]; if (!g.index) continue;
-    let lg = byGeo.get(g);
-    if (lg === undefined) {
-      let idx = byIndex.get(g.index);
-      if (idx === undefined) { idx = kind === 'peasant' && g.attributes.uv ? simplifyFigure(S, g, 0.22, 0.0125, 1400, (i) => i < u.frames.idle.attributes.position.count && g.attributes.uv.getY(i) > HAND_CHART) : simplifyIndex(S, g, 0.22, 0.0125, 1400); byIndex.set(g.index, idx); if (idx) { from += g.index.count / 3; to += idx.length / 3; } }
-      lg = idx ? loGeometry(g, idx) : null; byGeo.set(g, lg);
+    let two = byGeo.get(g);
+    if (!two) {
+      const b = await byIndex.get(g.index); byGeo.set(g, two = { lo: b.lo && loGeometry(g, b.lo), mid: b.mid && loGeometry(g, b.mid) });
+      if (b.lo && !b.seen) { b.seen = true; sum[0] += g.index.count / 3; sum[1] += b.lo.length / 3; sum[2] += (b.mid || b.lo).length / 3; }
+      await breathe();
     }
-    if (lg) lo[f] = lg;
+    if (two.lo) lo[f] = two.lo; if (two.mid) mid[f] = two.mid;
   }
-  u.lo = lo; if (from) LOD_STATS[kind] = [from, to];
+  u.lo = lo; u.mid = mid; if (sum[0]) LOD_STATS[kind] = sum;
 }
 // The same for a set of poses with other weapons in hand (outfits.js).
-export async function lightBodies(kind, u) { lighten(await simplifier(), kind, u); }
-export async function buildUnitLods() {
-  const S = await simplifier(); workT = performance.now();
+export const lightBodies = (kind, u) => lighten(kind, u);
+export async function buildUnitLods(done) { // done(kind): these men have theirs
+  workT = performance.now();
   for (const kind in units) {
-    const u = units[kind]; if (u.lo) continue;
-    lighten(S, kind, u);
-    await breathe(); // the game keeps running while this works
+    const u = units[kind]; if (u.lo || u.thinning) continue;
+    u.thinning = true; // it pauses for the game's frames, and may be called again meanwhile
+    try { await lighten(kind, u); } finally { u.thinning = false; }
+    done?.(kind);
+    await breathe();
   }
   return LOD_STATS;
 }

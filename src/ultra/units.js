@@ -42,7 +42,7 @@ export function ultraUnits({scene,Inst,model,loadTexture,poses,repaint,renderer}
     }
   };
   // The kind's own instance for this pose, or null while its maps are still on the way.
-  function pick(look,frame,own,far){
+  function pick(look,frame,own,level){                  // level: 0 near, 1 the body in between, 2 far
     const kind=look.split('#')[0],from=surfaceKind(kind);if(!from)return null;
     const pair=maps.get(from);
     if(pair===undefined){if(!asked.has(from)){asked.add(from);queue.push(from);next();}return null;}
@@ -51,20 +51,21 @@ export function ultraUnits({scene,Inst,model,loadTexture,poses,repaint,renderer}
     if(!set){
       const um=model(kind);if(!um?.mat)return null;
       const span=BEASTS.has(from)?0:clothSpan(um.frames.idle||Object.values(um.frames)[0]);if(span)loadCloth();
-      skins.set(kind,set={um,mat:um.mat.map(m=>unitSurface(pair[2]?repaint(m,pair[2]):m,pair[0],pair[1],ALOFT.has(kind),span)),near:new Map(),far:new Map()});
+      skins.set(kind,set={um,mat:um.mat.map(m=>unitSurface(pair[2]?repaint(m,pair[2]):m,pair[0],pair[1],ALOFT.has(kind),span)),at:[new Map(),new Map(),new Map()]});
       const sheet=!kind.endsWith('@rider')&&sheets.get(from);if(sheet){const node=living(kind,sheet);for(const m of set.mat)m.positionNode=node;}
       set.mat.forEach((m,i)=>standIn(m,um.mat[i],!m.positionNode));
     }
     let worn=set;
-    if(look!==kind&&!(worn=worns.get(look))){const um=model(look);if(!um?.frames)return null;worns.set(look,worn={um,near:new Map(),far:new Map()});}
-    const store=far?worn.far:worn.near,geom=(far?worn.um.lo:worn.um.frames)?.[frame];if(!geom)return null;
+    if(look!==kind&&!(worn=worns.get(look))){const um=model(look);if(!um?.frames)return null;worns.set(look,worn={um,at:[new Map(),new Map(),new Map()]});}
+    if(level===1&&!worn.um.mid?.[frame])level=0;
+    const store=worn.at[level],geom=[worn.um.frames,worn.um.mid,worn.um.lo][level]?.[frame];if(!geom)return null;
     let two=store.get(frame);if(!two)store.set(frame,two=[null,null]);
     if(!two[own]){two[own]=new Inst(scene,geom,set.mat[own],16,{cast:true,receive:true});made.add(two[own]);}
     return two[own];
   }
   function drop(look){
     const worn=worns.get(look);if(!worn)return;worns.delete(look);
-    for(const store of [worn.near,worn.far])for(const two of store.values())for(const I of two)if(I){made.delete(I);poses.drop(I);}
+    for(const store of worn.at)for(const two of store.values())for(const I of two)if(I){made.delete(I);poses.drop(I);}
   }
   function dispose(){
     closed=true;

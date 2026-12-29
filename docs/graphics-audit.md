@@ -256,6 +256,18 @@ Each stage ends with pictures of the fixed views, times on the Mac and your appr
 | A limit for texture memory | `render-assets.js` | does not grow over ten scene changes | |
 | One ladder of settings | `render-quality.js`, `fidelity.js`, `menu.js` | old choices still load | 0 |
 
+**Outcome, 29 December 2026** (you chose "Repairs and speed only"; MacBook Air M3, 2560x1440, old and new in turns):
+
+- Ultra is 3 to 5 ms faster (three pairs of runs). High gains little: 1 to 3 ms in two pairs, between 2 ms faster and 1 ms slower in the last. Most of it comes from the ambient shading, which
+  now reads depth from a copy with one sample a pixel (`flat-depth.js`), and not from fewer triangles.
+- Soldiers have a middle level and get all their lighter bodies from a worker (`figure-worker.js`): the lake town
+  settles after loading as early as before or a second earlier.
+- Far models for heavy buildings were tried and taken back on High: they keep the shape but smear paint and soft shade. Ultra had the same fault on
+  the great gate and now uses them only below 190 pixels.
+- Texture memory does not grow without end: after one round through the scenes it stays where it is, so there is no limit to build.
+- TAAU no longer drops frames, and saves 4 to 12 ms, but dissolves moving soldiers into dots and blurs palms. It stays an option and is not recommended.
+- Tools for the next round: `tools/fidelity/census.mjs` (what is drawn), `dials.mjs` (what each part costs), `memory.mjs`, `levels.mjs`.
+
 ### Stage B: the picture at play height (weaknesses 1, 2, 3, 5)
 
 Colour and light first, because every later choice depends on it. Then the ground, the feet of buildings, the discs.

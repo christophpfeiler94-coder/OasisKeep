@@ -126,3 +126,14 @@ export function news(there,buffer,data){
   else there.set(buffer,now.slice());
   return true;
 }
+// WebGPU promises 16 pictures to a shader and 16 values from corner to pixel, and only as many as were asked for may be used. The richest
+// surfaces of Ultra Fidelity take 17 pictures, and with the motion that TAA and TAAU need some surfaces hand over 17 values.
+// Asked for is what the card has, up to 32; where it has no more than 16, everything stays as it was.
+export async function roomForShaders(backend,gpu=globalThis.navigator?.gpu,most=32){
+  const p=backend?.parameters;if(!gpu||!p)return;
+  try{
+    const adapter=await gpu.requestAdapter({powerPreference:p.powerPreference,featureLevel:'compatibility'}),ask={};
+    for(const k of ['maxSampledTexturesPerShaderStage','maxInterStageShaderVariables']){const n=Math.min(most,adapter?.limits[k]||0);if(n>16)ask[k]=n;}
+    p.requiredLimits={...p.requiredLimits,...ask};
+  }catch{/* without a card the renderer finds its own way */}
+}

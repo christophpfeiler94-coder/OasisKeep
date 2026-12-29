@@ -69,7 +69,7 @@ test('a table goes to the graphics card when it changed, and only then',()=>{
 });
 
 test('a building gets simpler with its size on the screen and does not flicker between two levels',()=>{
-  assert.deepEqual([900,300,150,80,30].map(p=>afarLevel(p)),[0,1,2,3,4]);
+  assert.deepEqual([900,300,150,80,30].map(p=>afarLevel(p)),[0,0,1,2,3]);
   for(const edge of AFAR){
     const near=afarLevel(edge*1.05),far=afarLevel(edge*.85,near);
     assert.equal(far,near+1);
@@ -144,4 +144,22 @@ test('shadows are drawn less often only while the processor is late, and that do
   const lights=[0,1].map(()=>({shadow:{needsUpdate:false}})),c=Object.assign(Object.create(SunCascades.prototype),{lights,main:{aspect:1,fov:36},sizes:[1,1]});
   const drawn=spare=>{c.frame(30,false,0,spare);const n=[0,0];let most=0;for(let b=0;b<8;b++){c.frame(30,false,b,spare);const now=lights.map(l=>+l.shadow.needsUpdate);now.forEach((x,i)=>n[i]+=x);most=Math.max(most,now[0]+now[1]);}return [...n,most];};
   assert.deepEqual(drawn(false),[4,2,1]);assert.deepEqual(drawn(true),[2,1,1]);
+});
+
+test('the renderer asks for as much room in a shader as the card has, and leaves cards with the promised 16 alone',async()=>{
+  const {roomForShaders}=await import('../src/sight.js');
+  const card=n=>({requestAdapter:async()=>n&&{limits:{maxSampledTexturesPerShaderStage:n,maxInterStageShaderVariables:28}}});
+  const ask=async gpu=>{const b={parameters:{requiredLimits:{}}};await roomForShaders(b,gpu);return b.parameters.requiredLimits.maxSampledTexturesPerShaderStage;};
+  assert.equal(await ask(card(48)),32);assert.equal(await ask(card(17)),17);
+  assert.equal(await ask(card(16)),undefined);assert.equal(await ask(card(0)),undefined);
+  assert.equal(await ask({requestAdapter:async()=>{throw Error('no');}}),undefined);
+  const b={parameters:{}};await roomForShaders(b,card(16));assert.deepEqual(b.parameters.requiredLimits,{maxInterStageShaderVariables:28});
+  await roomForShaders({},null);
+});
+test('the older leaves blend only while the picture is not closed as a whole',async()=>{
+  const {sealEdges,sealLeaves}=await import('../src/foliage.js');
+  const a=sealEdges(new THREE.MeshBasicMaterial({alphaToCoverage:true}));assert.equal(a.blending,THREE.CustomBlending);
+  sealLeaves(false);assert.equal(a.blending,THREE.NormalBlending);assert.equal(a.transparent,false);
+  assert.equal(sealEdges(new THREE.MeshBasicMaterial()).blending,THREE.NormalBlending);
+  sealLeaves(true);assert.equal(a.blending,THREE.CustomBlending);
 });

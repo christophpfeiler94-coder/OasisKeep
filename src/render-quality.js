@@ -8,7 +8,8 @@ export function buildingLevel(pixels, previous = 0) {
 
 // Ultra's own levels, by how many pixels wide the building is drawn at most (src/building-worker.js makes them): 1 is the first of
 // them, 0 none. A building keeps its level a little past the border, so that it does not flicker between two.
-export const AFAR=[500,190,110,60];
+// They keep the shape, not the paint and the soft shade between corners: above 190 pixels domes, flags and friezes are seen to smear.
+export const AFAR=[190,110,60];
 export function afarLevel(pixels, previous = 0) {
   for(let i=AFAR.length-1;i>=0;i--)if(pixels<AFAR[i]*(previous>i?1:.92))return i+1;
   return 0;

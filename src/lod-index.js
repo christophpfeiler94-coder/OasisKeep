@@ -11,7 +11,7 @@ export function textureSeams(weld,at) {
   return locks;
 }
 
-function posArray(g) {
+export function posArray(g) {
   const p=g.attributes.position;
   if(!p.isInterleavedBufferAttribute&&p.array instanceof Float32Array)return p.array;
   const data=new Float32Array(p.count*3);
@@ -62,4 +62,17 @@ export function simplifyFigure(S,g,ratio,err,minTris,hand,{share=240,fine=.0026}
   const [light]=S.simplify(Uint32Array.from(skin),posArray(g),3,share*3,fine,['LockBorder']);
   const out=new Uint32Array(body.length+light.length);out.set(body);out.set(light,body.length);
   return out;
+}
+
+// Two lighter bodies of a figure from plain arrays: {index, position, uv or color, hand: 1 for every corner of a hand painted from its own
+// chart}. lo for far off, about a fifth of the triangles; mid for the few steps where he is large on the screen but not looked at
+// closely: there no point strays by more than about a pixel. Either is null where it would not save enough.
+export function figureBodies(S,{index,position,uv,color,hand}) {
+  const of=(array,k)=>({count:array.length/k,array,getX:i=>array[i*k],getY:i=>array[i*k+1],getZ:i=>array[i*k+2]});
+  const g={index:{array:index},attributes:{position:of(position,3),uv:uv&&of(uv,2),color:color&&of(color,3)}};
+  const body=(ratio,err,least,fingers)=>hand?simplifyFigure(S,g,ratio,err,least,i=>hand[i],fingers):simplifyIndex(S,g,ratio,err,least);
+  let lo=body(.22,.0125,1400);
+  const mid=lo&&body(.45,.004,3600,{share:700,fine:.0012});
+  if(mid&&mid.length<=lo.length)lo=mid;                         // much sewn mail: the far body came out heavier than this one
+  return {lo,mid};
 }
