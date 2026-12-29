@@ -12,6 +12,7 @@ await lab.page.evaluate(async mode=>{
     ()=>{const g=post.gtao;if(k==='samples')g.samples.value=was;else {delete g.resolutionScale;g.resolutionScale=.5;}}];};
   let ao,frame;
   window.dials={
+    storeSamples:[()=>{post.thrift.samples=false;post.release();},()=>{post.thrift.samples=true;post.release();}],deepDepth:[()=>{post.thrift.depth=false;post.release();},()=>{post.thrift.depth=true;post.release();}],
     ao:[()=>{ao=R.ao;R.setAO('Off');},()=>R.setAO(ao)],ao5:gtao('samples',5),ao40:gtao('scale',.4),
     ...(look?{contact:[()=>set(l=>{l.contact=null;}),()=>set(()=>{})],contact35:contact(n=>{n.resolutionScale=.35;}),contactQ2:contact(n=>{n.quality.value=.2;}),
       glow:[()=>set(l=>{l.glow=null;}),()=>set(()=>{})]}:{}),
