@@ -4,7 +4,7 @@ import { abs, attribute, texture, int, float, vec2, vec3, mix, select, smoothste
 import { materialSheet } from './material-sheets.js';
 import { readPack, joinLayers, civicPaint, civicNormal, civicRoughness, civicMetal } from './civic-materials.js';
 import { roofSnow, snowTint } from './render-snow.js';
-import { buildingLight } from './bounce-light.js';
+import { buildingLight, rampartLight } from './bounce-light.js';
 import { lamplight, cloudField, lanternPower, flameTime } from './light-field.js';
 import { glossySky } from './render-reflections.js';
 import { fetchAgain } from './fetch-again.js';
@@ -135,7 +135,7 @@ function dress(mat,weather){
   mat.roughnessNode=mix(mix(rough,float(.92),f.sand.mul(m.own)),float(.82),snow).pow2().pow2().add(turns).pow(.25).clamp(.14,.98);
   mat.metalnessNode=mix(civicMetal.mul(.85),f.sand.oneMinus().mul(metal),m.own).mul(snow.oneMinus()).mul(lit.oneMinus());
   const shine=lit.mul(mix(float(1),smoothstep(.10,.32,m.s.a).oneMinus(),m.own));      // behind a pierced screen only the holes
-  const {sky,bounce,near}=buildingLight(),beat=flameTime.mul(5.1).add(positionWorld.x.mul(3)).sin().mul(.035).add(flameTime.mul(2.3).add(positionWorld.z.mul(2)).sin().mul(.05)).add(1);
+  const {sky,bounce,near}=mat.userData.rampart?rampartLight(shelter):buildingLight(),beat=flameTime.mul(5.1).add(positionWorld.x.mul(3)).sin().mul(.035).add(flameTime.mul(2.3).add(positionWorld.z.mul(2)).sin().mul(.05)).add(1);
   const thrown=vec3(1,.50,.17).mul(light.mul(light)).mul(1.5).add(vec3(1.0,.56,.20).mul(shine).mul(2.1)).mul(lanternPower).mul(beat);
   mat.emissiveNode=lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(shelter).add(near).mul(rgb)).add(thrown.mul(rgb.add(shine.mul(.35))));
   mat.aoNode=sky.mul(shelter).mul(mix(float(1),f.cavity,m.own));

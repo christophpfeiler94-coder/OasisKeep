@@ -551,6 +551,7 @@ async function prepare(type, gltf) {
   else if (spec.fit) { sx = sz = spec.fit / Math.max(size.x, size.z); sy = spec.top ? spec.top / size.y : sx; }
   else { sx = spec.length / size.x; sy = sx * spec.ym; sz = sx * spec.zm; }
   const fort = !!geo.attributes._stone; // masonry: brings its own normals and shade
+  const rampart = fort || !!spec.slots; // the pieces of a wall are turned one by one: their light is a sum of its own (rampartLight)
   geo.scale(sx, sy, sz); geo.computeBoundingBox(); if (!fort && !spec.normals) geo.computeVertexNormals(); // normals: true keeps the rounded ones of the model (SMOOTH in tools/bake-building.py)
   const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); if (['armoury', 'tannery', 'barracks'].includes(type.replace(/\d$/, ''))) loadArms(goods => { arms = goods; }); if (type === 'stockpile' || type === 'granary') loadStores(goods => { stores = goods; }); if (type === 'marblequarry') wantMarble(); if (type === 'camelyard' || type === 'datefarm') wantLoads(); }
   if (spec.marble) { await SETS[spec.marble].preview(); SETS[spec.marble].detail(); }
@@ -571,7 +572,7 @@ async function prepare(type, gltf) {
   // Reserve it before preparing any draw, then the worker fills it in place.
   for (const g of [geo, ...parts.map(p => p.geo)]) {
     if (!g.attributes._shelter) g.setAttribute('_shelter', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1));
-    if (!fort) reserveBounce(g);
+    if (!rampart) reserveBounce(g);
   }
   const kit = fort ? splitPieces(geo) : spec.slots ? splitSlots(geo) : null;
   const base = new THREE.MeshStandardNodeMaterial({ map: src.map || null, color: 0xffffff });
@@ -583,6 +584,7 @@ async function prepare(type, gltf) {
     base.userData.tiled = tiled;
     base.userData.fort = fort;
     base.userData.marble = spec.marble;
+    base.userData.rampart = rampart;
     if (scans) base.userData.scans = true;
     if (guide) base.userData.guide = true; // a copy of a material takes only plain data along
     base.userData.cloth = !!geo.attributes._sway;
@@ -615,7 +617,7 @@ async function prepare(type, gltf) {
     posts: spec.posts || spec.walk ? (spec.posts || wallPosts(spec.walk, spec.gate || 0, spec.step)).map(([x, z, d]) => [(x - ctr.x) * sx, (z - ctr.z) * sz, d]) : null,
     parts, smoke, extent: Math.max(extent.x, extent.y, extent.z), floor: spec.floor, kerb: spec.kerb, kit };
   if (geo.index && geo.index.count > 24000 && geo.attributes.uv) queueBuildingLods(type, model);
-  if (geo.index && !fort) queueBounce(type, model);
+  if (geo.index && !rampart) queueBounce(type, model);
 }
 
 // The light that sand and walls throw into its shade (src/bounce.js), on a worker of its own so that no far level waits for it.

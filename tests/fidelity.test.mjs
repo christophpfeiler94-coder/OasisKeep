@@ -61,3 +61,9 @@ test('the glow of Ultra is given no more than a few times white, or a glint of t
   const {ultraLook}=await import('../src/ultra/look.js'),{glow}=ultraLook({sun(){},effects:'high'});
   assert.ok(glow.limit>glow.threshold&&glow.limit<=10);
 });
+
+test('a wall that the sun only grazes takes no fine contact shadow, or it shades itself in specks',async()=>{
+  const {GRAZING,LIFT}=await import('../src/ultra/contact.js'),{skyAt}=await import('../src/fxprefs.js');
+  assert.ok(GRAZING[0]>0&&LIFT>=1);
+  for(let time=0;time<360;time+=5){const {height}=skyAt(time,'Cycle');assert.ok(height/Math.hypot(1,height)>GRAZING[1],`flat ground keeps its contact shadows at ${time}`);}
+});

@@ -1,7 +1,7 @@
 // The finish of the Ultra picture: a film curve with open shadows and a long shoulder, cool shade against warm light, contact
 // shadows traced along the sun over the depth buffer, and a faint glow on what is truly bright.
 import { Fn, vec2, vec3, vec4, float, uniform, dot, mix, max, pow, exp, log2, clamp, smoothstep, screenUV, screenCoordinate, interleavedGradientNoise, saturation } from 'three/tsl';
-import { sss } from 'three/addons/tsl/display/SSSNode.js';
+import { contact } from './contact.js';
 
 export const dials={exposure:uniform(1.16),contrast:uniform(1.13),colour:uniform(.9),contact:uniform(.5)};
 const luma=vec3(.2126,.7152,.0722);
@@ -24,7 +24,7 @@ export const ultraGrade=Fn(([c])=>{
   return vec4(max(out.mul(mix(float(1),float(.88),vignette)).add(dither.mul(out.sqrt())),vec3(0)),c.a);
 });
 export function contactShadow(depth,camera,sun){
-  const node=sss(depth,camera,sun);
+  const node=contact(depth,camera,sun);
   node.maxDistance.value=.2;node.thickness.value=.04;node.shadowIntensity.value=1;node.quality.value=.4;node.resolutionScale=.46;
   return node;
 }
