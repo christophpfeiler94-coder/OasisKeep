@@ -147,7 +147,7 @@ export function createLighting(scene, sun, sky, Inst, ChunkInst) {
       }
       const n = road ? 1 : b.w>2 ? 2 : 1;
       for (let i=0;i<n;i++) {
-        const u=(i?-1:1)*(road ? .368:Math.min(b.w*.33,.79)), z0=road ? .364:b.h/2+.076;
+        const u=(i?-1:1)*(road ? .368:b.type==='market' ? .95:Math.min(b.w*.33,.79)), z0=road ? .364:b.h/2+.076;
         const x=b.x+b.w*.5+u*c+z0*v, z=b.y+b.h*.5+z0*c-u*v;
         const height = road ? .87 : b.w>=3 ? 1.18 : .92;
         if (points.some(p=>(p.x-x)**2+(p.z-z)**2<.24)) continue;

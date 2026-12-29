@@ -7,8 +7,8 @@ address shows the old paint, for comparing; only the walls and towers have no su
 | Family | Pieces | Where the scans are named |
 |---|---|---|
 | Fortress stone | walls, towers, gates, stairs, bridge | `src/fort-stone.js` |
-| Shared civic layers | homes (three levels), keep, armoury, barracks, blacksmith, Animal Trainer (`camelyard`), cathedral, tea house, date grove, fletcher, garden, goat farm, granary, iron mine, quarry, siege workshop, spearmaker, stockpile, tannery, university, woodcutter, mill, bakery, wheat farm | `CIVIC` |
-| One painted sheet each | well, bathhouse, chapel, dungeon, fishing hut, market, mercenary post, stables, tea farm | `SCANNED` and a guide sheet |
+| Shared civic layers | homes (three levels), keep, armoury, barracks, blacksmith, Animal Trainer (`camelyard`), cathedral, tea house, date grove, fletcher, garden, goat farm, granary, iron mine, quarry, siege workshop, spearmaker, stockpile, tannery, university, woodcutter, mill, bakery, wheat farm, market | `CIVIC` |
+| One painted sheet each | well, bathhouse, chapel, dungeon, fishing hut, mercenary post, stables, tea farm | `SCANNED` and a guide sheet |
 | Landmarks | Samanid mausoleum, Sultan Han, Ulugh Beg's observatory | `LANDMARK` |
 | Workshop kit | bazaar, madrasa, crates, sacks, pots, baskets, carried goods | `FINISH` |
 | Observatory | walls, doors and lattices | `arcadeSurface` |
@@ -103,7 +103,7 @@ Pictures and load: `SHOTS=dir node tools/shot-materials.mjs [name ...]`, `BENCH=
 ## Load
 
 One view, software renderer (no graphics card), 1000 x 750, High, 2026-12-26. First the seven trial pieces, against the version before them;
-then market, chapel, mill, spear maker, siege workshop (both rebuilt since, on the shared layers), bazaar, madrasa, stables, mercenary post
+then market, chapel, mill, spear maker, siege workshop (both rebuilt since, on the shared layers, as is the market), bazaar, madrasa, stables, mercenary post
 and bathhouse, against `?scans=off`:
 
 | | Seven, before | After | Ten, before | After |

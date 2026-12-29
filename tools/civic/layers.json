@@ -139,5 +139,7 @@
   "marble_floor": [0.92, 0, "pbr"],
   "spice": [0.94, 0, "pbr"],
   "date_skin": [0.36, 0, "pbr"],
-  "date_basket": [0.66, 0, "pbr"]
+  "date_basket": [0.66, 0, "pbr"],
+  "bazaar_awning": [0.94, 0, "pbr"],
+  "bazaar_wares": [0.6, 0, "pbr"]
 }

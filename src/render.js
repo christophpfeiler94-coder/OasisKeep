@@ -26,7 +26,7 @@ import { fitPart } from './precincts.js';
 import { newHoist, haul, hang } from './hoist.js';
 import { relicView } from './render-relics.js';
 import { prospectorsOf } from './marble.js';
-import { newWell, drawWater, hangSkin, driveTool, SAW_CUT } from './workmates.js';
+import { newWell, drawWater, hangSkin, driveTool, weighing, SAW_CUT } from './workmates.js';
 import { loadSurfaces } from './render-surfaces.js';
 import { opening } from './render-ground.js';
 import { loadInlay } from './render-workshop.js';
@@ -506,7 +506,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     [['bzpot', 0, 0, 0, 0, 1.15], ['bzpot', 0.22, 0.07, 0, 1, 0.85], ['bzpot', -0.2, 0.08, 0, 2, 0.95], ['bzbasket', 0.02, 0.24, 0, 0, 0.95]],
     [['bzsack', 0, 0, 0, 0, 1.05], ['bzsack', 0.2, 0.06, 0, 1.4, 0.9], ['bzbasket', -0.22, 0.1, 0, 0, 1.05], ['bzpot', -0.06, 0.22, 0, 0, 0.75]],
   ];
-  const GOODS_AT = { market: 4, bazaar: 8, keep: 4 }; // how many sets stand round each (none at the granary: what lies there is what is in store)
+  const GOODS_AT = { market: 2, bazaar: 8, keep: 4 }; // how many sets stand round each (none at the granary: what lies there is what is in store)
   function dressScenery(state, at) {
     const occ = state.map.occ, put = (n, x, y, z, yaw, s, sy = s, sz = s) => { const I = flora[n]; if (I && !declined('props', n)) I.put(I.next(), x, y, z, yaw, s, sy, sz); };
     const free = (x, y) => { const q = at(x, y); return (q === TERRAIN.SAND || q === TERRAIN.FERTILE) && !occ[y * MAP_W + x]; };
@@ -524,6 +524,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       const w = b.w || BUILDINGS[b.type].w, h = b.h || BUILDINGS[b.type].h, spots = [];
       for (let k = 0; k < w; k++) { spots.push([b.x + k + 0.5, b.y - 0.3, Math.PI, b.x + k, b.y - 1], [b.x + k + 0.5, b.y + h + 0.3, 0, b.x + k, b.y + h]); }
       for (let k = 0; k < h; k++) { spots.push([b.x - 0.3, b.y + k + 0.5, -Math.PI / 2, b.x - 1, b.y + k], [b.x + w + 0.3, b.y + k + 0.5, Math.PI / 2, b.x + w, b.y + k]); }
+      if (b.type === 'market') { const r = (b.rot || 0) * Math.PI / 2; for (let k = spots.length; k--;) if (Math.cos(spots[k][2] - r) > .5) spots.splice(k, 1); } // the mouth of its lane stays open
       const key = (p) => hash(p[3] * 3 + 11, p[4] * 7 + 5), pick = spots.sort((p, q) => key(p) - key(q)).slice(0, n); // fixed spots, so a new neighbour hides one set instead of shuffling them all
       pick.forEach(([x, z, yaw, tx, ty], i) => {
         if (!free(tx, ty)) return; const c = Math.cos(yaw), s = Math.sin(yaw);
@@ -1227,7 +1228,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       const order = b.type === 'siegeworks' && inHand(state, b.id);
       const at = b.type === 'excavator' ? prospectorsOf(state, b.owner) > 0 : order ? underWay(order) : b.owner !== PLAYER || hand?.anim === 'work'; // the hands on the wheel, the cart being pushed
       const busy = b.owner !== PLAYER ? true : def.workers ? !!hand : true; // enemy and worker-less buildings always run
-      const lamps = b.type === 'ironmine', evening = b.type === 'garden' || rec.mk === 'keep', burns = lamps || evening || b.type === 'blacksmith' || b.type === 'spearmaker' || b.type === 'siegeworks' || b.type === 'bakery', lit = lamps ? busy : at; // the coals of the forge; the lamps in the mine burn while it has a miner, those of a garden and of the first keep after dark
+      const lamps = b.type === 'ironmine', evening = b.type === 'garden' || b.type === 'market' || rec.mk === 'keep', burns = lamps || evening || b.type === 'blacksmith' || b.type === 'spearmaker' || b.type === 'siegeworks' || b.type === 'bakery', lit = lamps ? busy : at; // the coals of the forge; the lamps in the mine burn while it has a miner, those of a garden, a market and of the first keep after dark
       const fire = burns ? rec.mesh.userData.heat = evening ? lanternPower.value : stoke(rec.mesh.userData.heat ?? (lit ? 1 : 0), lit, busy, dt) : 0;
       rec.staffed = busy; rec.at = at; // for those who lend a hand: workmates.js
       for (const p of rec.parts) {
@@ -1287,6 +1288,10 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
         } else if (sp.motion === 'keel') { // the sills of the next engine, until the one on order takes their place
           if (underWay(order)) rec.lane = 2.6; else if (rec.lane && !laneTaken(state, b)) rec.lane = Math.max(0, rec.lane - dt);
           m.visible = !rec.lane; // and until the finished one is out of the way
+        } else if (sp.motion === 'weigh') { // the public scales: the beam tips, a pan at either end goes with it and swings a little
+          const a = weighing(state.time + hash(b.x, b.y) * 50);
+          if (!sp.side) m.quaternion.setFromAxisAngle(sp.axis, a);
+          else { m.position.copy(sp.pivot); m.position.y -= sp.side * sp.arm * Math.sin(a); m.quaternion.setFromAxisAngle(sp.axis, .05 * Math.sin(state.time * 1.7 + sp.side)); }
         } else if (sp.motion === 'ring') { // the bell rings for a few seconds every half minute
           p.t += dt; const c = p.t % 30, env = c < 6 ? Math.sin(Math.PI * c / 6) : 0;
           m.quaternion.setFromAxisAngle(sp.axis, sp.amp * env * Math.sin(p.t * sp.speed));

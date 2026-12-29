@@ -21,7 +21,7 @@ export function swayRegions(position,regions,tile=null){
   }
   return out;
 }
-const AWNING=69; // in tools/civic/layers.json
+const PENNANT=29,AWNING=69,BAZAAR=141,WARES=142; // in tools/civic/layers.json
 const canvas=(box,held,free)=>[{ kind: 2, box, dir: [0, 1, 0], ramp: [2, held, free], arch: true, layer: AWNING }];
 export const CLOTH={
   mill: canvas([-9.6, 3.9, -.9, -2.9, 6.6, 6.7], 6.45, -.7), // the awning over the sacks
@@ -74,6 +74,13 @@ export const CLOTH={
     { kind: 1, box: [-9.6, 2.7, 8.5, -4.7, 3.42, 8.9], dir: [0, 0, 1], ramp: [1, 3.42, 2.8] },
     { kind: 2, box: [-9.6, 3.1, 5.0, -4.7, 4.6, 8.65], dir: [0, 1, 0], ramp: [2, 8.55, 5.1], arch: true },
     { kind: 1, box: [-4.2, 4.6, 8.7, -2.65, 7.4, 8.85], dir: [0, 0, 1], ramp: [1, 7.38, 4.75] }],
+  market: [ // the awnings of the fruit stall and of the cloth shop with their scallops, the valance of the parasol, cloth for sale, the pennants
+    ...[[-9.2, -3.8, 5.9, 6.85, 6.3, 6.7], [-9.2, -2.9, 6.2, 7.04, -1.6, -1.2]].map(([x0, x1, y0, y1, z0, z1]) => ({ kind: 1, box: [x0, y0, z0, x1, y1, z1], dir: [0, 0, 1], ramp: [1, y1, y0 + .1], layer: BAZAAR })),
+    ...[[-9.2, -3.8, 5.8, 8.1, 1.85, 6.5], [-9.2, -2.9, 6.3, 8.1, -3.95, -1.4]].map(([x0, x1, y0, y1, z0, z1]) => ({ kind: 2, box: [x0, y0, z0, x1, y1, z1], dir: [0, 1, 0], ramp: [2, z1 - .15, z0 + .1], arch: true, layer: BAZAAR })),
+    { kind: 1, box: [3.0, 5.9, -.8, 10, 6.82, 6.3], dir: [0, 0, 1], ramp: [1, 6.9, 6.1], layer: AWNING },
+    ...[-8.35, -3.45].map(x => ({ kind: 1, box: [x - .5, 2.4, -3.75, x + .5, 6.7, -3.2], dir: [0, 0, 1], ramp: [1, 6.7, 2.7], layer: WARES })),
+    ...[-7.85, -4.72].map(z => ({ kind: 1, box: [-9.4, 2.7, z - .7, -8.95, 6.58, z + .7], dir: [1, 0, 0], ramp: [1, 6.6, 2.9], layer: WARES })),
+    ...[[-2.95, -4.85], [2.25, 4.15]].map(([a, b]) => ({ kind: 0, box: [Math.min(a, b) - .1, 7.4, 8.7, Math.max(a, b) + .1, 9.1, 9.3], dir: [0, 0, 1], ramp: [0, a, b], layer: PENNANT }))],
   garden: [ // the curtains of the kushk, tied to its columns; below the cord they hang free
     ...[-1, 1].flatMap(s => [[3.4, 4.62], [2.28, 3.4]].map(([a, b]) => ({ kind: 1, box: [Math.min(s * a, s * b), 3.39, -5.3, Math.max(s * a, s * b), 5.36, -4.75], dir: [0, 0, 1], ramp: [1, 5.36, 3.4] }))),
     ...[-1, 1].map(s => ({ kind: 1, box: [s * 5.05 - .2, 3.39, -8.23, s * 5.05 + .2, 5.36, -7.2], dir: [1, 0, 0], ramp: [1, 5.36, 3.4] }))],

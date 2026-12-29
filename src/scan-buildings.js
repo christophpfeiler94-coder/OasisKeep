@@ -13,13 +13,13 @@ import { fixedTable } from './fixed-table.js';
 export const SCANNED={
   well:{lend:0,damp:[[-.03,.16,0,.42],[.34,.08,.1,.22]]},
   hovel:{soot:[[.59,.26,.44,.24]]},
-  bathhouse:{},chapel:{},dungeon:{},fishinghut:{},market:{},mercpost:{},stables:{},teafarm:{},
+  bathhouse:{},chapel:{},dungeon:{},fishinghut:{},mercpost:{},stables:{},teafarm:{},
 };
 // ?scans=off shows the paint as it was, for comparing the two.
 export const scansOn=!(typeof location!=='undefined'&&new URLSearchParams(location.search).get('scans')==='off');
 const guides=new Map();
 // These are built of the shared civic layers and need no guide: CIVIC below says which scan takes the place of which layer.
-const TILED=new Set('bakery hovel keep armoury barracks blacksmith camelyard cathedral chaikhana datefarm excavator fletcher garden goatfarm granary ironmine marblequarry mill quarry siegeworks spearmaker stockpile tannery university wheatfarm woodcutter'.split(' '));
+const TILED=new Set('bakery hovel keep armoury barracks blacksmith camelyard cathedral chaikhana datefarm excavator fletcher garden goatfarm granary ironmine marblequarry market mill quarry siegeworks spearmaker stockpile tannery university wheatfarm woodcutter'.split(' '));
 export const civicScans=type=>scansOn&&TILED.has(type);
 export async function loadGuide(type){
   if(!scansOn||!Object.hasOwn(SCANNED,type)||civicScans(type))return false;

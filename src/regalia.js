@@ -4,8 +4,7 @@ import { block,round,turn,diamond } from './architecture.js';
 import { windForce } from './light-field.js';
 import { LORD_COLORS, PLAYER } from './defs.js';
 import { standardId } from './campaign.js';
-import { campaignStandard } from './standard-art.js';
-import { silk } from './silk.js';
+import { keepFlag } from './keep-flag.js';
 import { HOUSES } from './civilizations.js';
 import { builder,feather,insigniaMaterial,insigniaReady,loadInsignia,looks } from './insignia.js';
 import { helmetProfile } from './helmet-fit.js';
@@ -133,91 +132,6 @@ export function dynasticPier(house,lo){
   return p;
 }
 
-// The hoist stripe follows the player's colour. The field, border and
-// geometric emblems identify the dynasty even in an alliance.
-function damask(house,stripe,achievement){
-  if(achievement)return fabric(campaignStandard(achievement,stripe));
-  const c=document.createElement('canvas');c.width=768;c.height=456;
-  const g=c.getContext('2d');
-  const field={samanid:'#862a23',seljuk:'#0c5148',timurid:'#153c78'}[house];
-  g.fillStyle=field;g.fillRect(0,0,c.width,c.height);
-  g.fillStyle=stripe;g.fillRect(0,0,85,456);
-  g.fillStyle=HOUSES[house].colour;
-  for(let i=0;i<2;i++){
-    const edge=i?17:9;
-    g.strokeStyle=i?'#bb883e':'#f4d582';g.lineWidth=i?3:6;
-    g.strokeRect(70+edge,edge,698-edge*2,456-edge*2);
-  }
-  g.save();
-  g.translate(420,228);
-  const star=(x,y,n,r,t,colour,spin=0)=>{
-    g.beginPath();
-    for(let i=0;i<2*n;i++){
-      const a=pi*i/n+spin,w=i%2?t:r;
-      g.lineTo(x+Math.cos(a)*w,y+Math.sin(a)*w);
-    }
-    g.closePath();g.fillStyle=colour;g.fill();
-  };
-  const gild='#f9cf63',cream='#ffedb9';
-  for(let i=-6;i<=6;i++)for(const y of [-174,174]){
-    star(i*48,y,4,17,7,i%2?gild:cream);
-  }
-  for(const x of [-275,275])for(let i=-2;i<=2;i++)star(x,i*59,8,18,9,cream,pi/8);
-  if(house==='samanid'){
-    for(let j=0;j<8;j++){
-      g.save();g.rotate(j*pi/4);
-      g.fillStyle=j%2?cream:gild;g.beginPath();g.moveTo(-26,-44);
-      g.lineTo(-34,-111);g.lineTo(0,-153);g.lineTo(34,-111);g.lineTo(26,-44);
-      g.lineTo(0,-61);g.fill();g.restore();
-    }
-    star(0,0,8,58,40,gild);star(0,0,8,32,14,field);
-  }else if(house==='seljuk'){
-    star(0,0,8,166,88,gild,pi/8);star(0,0,8,136,68,field,pi/8);
-    star(0,0,8,103,71,cream);star(0,0,8,72,48,'#249f8a');star(0,0,8,49,28,gild);
-  }else{
-    for(const [x,y] of [[0,-75],[-81,63],[81,63]]){
-      for(const size of [69,48]){
-        g.beginPath();g.fillStyle=size===69?gild:field;g.arc(x,y,size,0,2*pi);g.fill();
-      }
-      star(x,y,8,31,13,'#6be8da');
-    }
-  }
-  g.restore();
-  g.fillStyle='#ffde9922';
-  for(let i=0;i<c.width;i+=3)g.fillRect(i,0,1,c.height);
-  g.fillStyle='#301b1624';
-  for(let i=0;i<c.height;i+=2)g.fillRect(0,i,c.width,1);
-  return fabric(c);
-}
-function fabric(c){
-  const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;
-  return tex;
-}
-function standard(house,colour,achievement){
-  const cloth=silk(),{cols,rows,points}=cloth;
-  const geo=new T.PlaneGeometry(1,1,cols,rows);
-  geo.setAttribute('position',new T.BufferAttribute(points,3).setUsage(T.DynamicDrawUsage));
-  geo.boundingSphere=new T.Sphere(new T.Vector3(.5,-.4,0),1.42);
-  const mat=new T.MeshPhysicalMaterial({
-    roughness:.74,metalness:.035,sheen:.46,sheenColor:0xffe6c6,sheenRoughness:.65,
-    map:damask(house,colour,achievement),side:T.DoubleSide
-  });
-  const group=new T.Group(),banner=new T.Mesh(geo,mat);
-  const shaft=merge([round(0x57311d,0,-.99,0,.033,2.57,9,.022),
-    round(0x855e36,0,-.98,0,.13,.185,8,.106),round(gold,0,-.798,0,.109,.032,8),
-    round(0x936331,0,-.766,0,.103,.119,8,.043),round(gold,0,-.654,0,.048,.045,10),
-    round(gold,0,1.455,0,.047,.155,9),
-    round(gold,0,1.595,0,.068,.142,8,.004),
-    round(gold,0,.72,0,.05,.058,9)]);
-  const pole=new T.Mesh(shaft,new T.MeshStandardMaterial({vertexColors:true,metalness:.58,roughness:.43}));
-  pole.castShadow=banner.castShadow=banner.receiveShadow=true;
-  banner.position.set(.017,1.493,0);
-  group.add(pole,banner);
-  return {group,cloth,banner,achievement,dispose(){
-    group.removeFromParent();geo.dispose();shaft.dispose();
-    mat.map.dispose();mat.dispose();pole.material.dispose();
-  }};
-}
 export function standards(scene){
   const flags=new Map();
   let world=null;
@@ -241,19 +155,16 @@ export function standards(scene){
       const d2=(x-cam.x)**2+(z-cam.y)**2;
       if(d2>(cam.dist+48)**2)continue;
       if(!flag){
-        flag=standard(lord.house,s.colors?.[o]||LORD_COLORS[o],achievement);
+        flag=keepFlag(lord.house,s.colors?.[o]||LORD_COLORS[o],achievement);
         flags.set(o,flag);scene.add(flag.group);
-        flag.cloth.advance(.1,1,o*1.1);flag.banner.geometry.computeVertexNormals();
+        flag.advance(.1,1,o*1.1);
       }
       const flagAt=spot(keep);
       if(flagAt)flag.group.position.set(x+flagAt[0],flagAt[1]+.94,z+flagAt[2]);
       else flag.group.position.set(x-.46,deck(keep)+.94,z-.37);
       flag.group.rotation.y=-.23;
       if(low && (d2>900||cam.dist>50))continue;
-      if(flag.cloth.advance(dt,windForce.value,o*1.1)){
-        flag.banner.geometry.attributes.position.needsUpdate=true;
-        flag.banner.geometry.computeVertexNormals();
-      }
+      flag.advance(dt,windForce.value,o*1.1);
     }
   }
   return {frame,get meshes(){return [...flags.values()].map(q=>q.group);}};

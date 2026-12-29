@@ -749,6 +749,20 @@ the new layer adds 0.3 MB to the shared set, and the painted sheet's guide is go
 `src/render-basin.js` and moves, the curtains sway below their cords, and lanterns, niches and oil lamps come up with the street lamps.
 `tests/garden.test.mjs` checks the plot, the budget at all distances, the cloth, the water against its stone, the falls and the trees.
 
+## The market
+
+The market (`market`) is built by `tools/civic/market.py` on the shared materials, with two of its own drawn in code by
+`tools/civic/gen_bazaar.py`: striped linen for the awnings, and a sheet of silks, block prints, Rishtan plates, fruit, nuts, chilli and tea. A lane
+leads from the street to a tall gate with the town's palm between two open shops, carpets and silk on the left, lamps, copper and china on the
+right. In front stand the fruit stall under its awning, the spice merchant under a parasol, a potter's spread and the public scales. A cat sleeps
+on the carpets.
+
+It has 64,400 triangles near (47,500 before) and the model file is 2.4 MB (4.3 MB before); `tests/market.test.mjs` prints and limits the two
+levels for further away. The wind moves the awnings, the hanging silks and the pennants, some thirty lanterns come up with the street lamps, and
+the beam of the scales tips whenever something is laid in a pan (`weighing` in `src/workmates.js`). The two merchants come out in the morning and
+go in at night; customers and a child walk the lane by day (`ROUTES.market`). On levels two and three the same market stands under the trading
+dome; `tools/crowns/market.py` names what the dome takes away.
+
 ## Water in buildings
 
 `src/render-basin.js` puts the water of the oasis into tanks, pools, troughs, fountains and wells: the same waves and capillaries, the bending
@@ -934,6 +948,13 @@ A tower house of 2,700 single stones, made in Blender (`tools/civic/keep.py`, se
 under the town's banner, the steward's stall, an oriel, a vine, and a court on the roof among the bowmen. 104,000 triangles near, fewer from a
 distance. Its fires and windows are lit after dark. The garrison stands behind the merlons at the posts in `SPECS.keep`. The posts of a dynasty
 stand between its gate and its towers (`src/render-civic.js`). `TIME=177 node tools/shot-building.mjs keep` photographs it by night.
+
+## The great flag over a keep
+
+`src/keep-flag.js` makes the flag of a dynasty or of a campaign's honour. `silk.js` moves a coarse net, `drape` lays a finer cloth through it,
+gathered between the rings and with a gold fringe. The drawing (`damask`, or `src/standard-art.js`) gives colour only; `needlework` tells embroidery
+from ground in it and raises stitches, hems and seams. The weave is the figures' scanned wool (`cloth.js`); timber, bronze, rope and stone of the
+mast are the town's scans. With the sun behind it the field glows. All keeps share one mast.
 
 ## The keep's second level
 
