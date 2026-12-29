@@ -52,6 +52,21 @@ A Ramlak bores tunnels up to 40 tiles long, at 0.75 tiles a second, under walls 
 
 Marble is what the third level is made of. A building asks for it when it rises from level 2 to level 3: as many as its width and height in tiles together, so 4 for a market, 6 for a barracks and 8 for a university, on top of the wood, stone and gold. A storage yard pays for each of its stockpiles. The Ark Citadel, the third level of the keep, takes 40. Level 2 needs none, and homes still rise by themselves, without marble. Computer lords don't prospect: they buy their marble at their own market for the same gold. Missions without a Dune Excavator don't ask for marble, nor do the computer lords of a campaign. Older recordings play as they did; an older save asks for marble once it is opened, and what is already built stays (`asksMarble` in `src/marble.js`).
 
+**Artifacts** (`src/relics.js`, from `state.roster` 20 on). One artifact lies under the dunes near every lord, at least 12 tiles from any keep, and two more anywhere: 4 in a battle of two, 6 in a battle of four, each of a different kind out of eight. The Dune Excavator teaches Artifact Lore (150 gold, 45 seconds). From then on a lord's prospectors look for artifacts as well when they survey the sand, and sand they had searched before is searched again. Whoever comes upon one digs it out, 40 seconds for one man and less for up to three, before any marble. Its lord holds it at once, and it helps his whole realm:
+
+| Artifact | Effect |
+| --- | --- |
+| Sword of Rostam | soldiers deal 20% more damage |
+| Shield of Khwarezm | soldiers have 4 more armour |
+| Horn of the Steppe | troops march 15% faster |
+| Cup of Jamshid | soldiers not hit for 8 seconds win back 1% of their health a second |
+| Sickle of Anahita | farms, fishing huts, mills and bakeries work 30% faster |
+| Hammer of Kaveh | woodcutters, quarries, mines and weapon makers work 25% faster |
+| Golden Camel of Merv | the market buys 10% cheaper and sells for 10% more |
+| Astrolabe of Samarkand | studies and upgrades are finished 35% faster |
+
+Nobody holds more than one. What a lord's men dig out beyond that lies where it was found, and he may exchange it for the one he holds in the panel of the Dune Excavator, once every 4 minutes; the old one then lies there. Another lord whose men know the lore and come by takes a bare one along if he holds none. Computer lords send out no prospectors and hold no artifacts. Older recordings play as they did; an older save and every mission get their artifacts when they are opened, but a mission without a Dune Excavator has nobody to find them.
+
 A meeting point can lie on a building. Set on the keep, the Ark Citadel, a tower or a wall, it sends new foot soldiers inside or up as long as there is a free place and a way in. Riders, engines and those who find it full gather at its foot.
 
 The stockpile and the granary show what is really in store. One pile stands for 10 units of a kind. Every store holds what was brought to that very one: workers deliver to the nearest store with room and fetch from the nearest that has the good. Building costs, trade and meals come out of the fullest store, and bought goods go where their like lies. Point at a store to read what is in it and in all of its kind.

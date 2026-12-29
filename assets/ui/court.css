@@ -119,7 +119,7 @@
 [data-ui~=court] #res .chip svg{filter:drop-shadow(0 1px 1px #000c)}
 [data-ui~=court] .chip.flash{animation:courtFlash .5s}
 @keyframes courtFlash{0%{filter:brightness(1.9)}100%{filter:none}}
-[data-ui~=court] #moodBtn{background:var(--recess);border-color:#a47a3b7a;border-radius:2px;box-shadow:inset 0 2px 4px #000b}
+[data-ui~=court] #moodBtn,[data-ui~=court] #relicBtn{background:var(--recess);border-color:#a47a3b7a;border-radius:2px;box-shadow:inset 0 2px 4px #000b}
 [data-ui~=court] #top :is(#speed button,#photoBtn,#helpBtn,#muteBtn,#menuBtn,#envoyBtn),
 [data-ui~=court] :is(.btn,#mapTabs button,#photoTools button,#replayBar button,#replayBar select,#touchBar button,#graphicsPresets button,.soundstage button,#optTabs button,#helpTabs button,.ghostbtn,#showRecord,.record-flags button,.campsw button){
   background:var(--lapis);border:1px solid #a67c3e;border-radius:3px;box-shadow:var(--bevel)}

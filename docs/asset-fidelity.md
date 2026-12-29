@@ -429,8 +429,8 @@ that is still more than one texel per pixel.
 - `VIEWS=dig,torch node tools/shot-units.mjs slave` photographs him at work.
 - **Cloth.** Tripo paints cloth flat, so its material comes from scans: dyed cloth (blue in the paint, red for a rival) is the wool twill Poly
   Haven `poly_wool_herringbone`, undyed cloth is `rough_linen` (both CC0), made into `assets/materials/cloth-surface.webp` by
-  `tools/foot/cloth.py`. `src/cloth.js` holds the threads, `src/figure-surface.js` the whole surface of a figure. The three wear it in High
-  too (`DRESSED`), with maps of 1024 px in `assets/units/`; in Ultra every clothed figure has it. A repeat covers .62 m instead of the
+  `tools/foot/cloth.py`. `src/cloth.js` holds the threads, `src/figure-surface.js` the whole surface of a figure. Every clothed figure
+  wears it, in High with maps of half the size in `assets/units/` (`tools/ultra/halve-units.mjs` takes them out of Ultra's). A repeat covers .62 m instead of the
   true .27, since true threads are finer than a pixel at the closest zoom. `ULTRA=1 node tools/shot-units.mjs …` shows the surfaces of
   Ultra where the mode itself cannot run.
 - The shovel of the slave, the miner and the prospector is one mesh, `src/shovel.js`. `tools/shovel/source.jpg` is a Nano Banana 3 picture of its
@@ -1020,3 +1020,10 @@ was before the repair (commit `d325f52`), so do not run one on its own result.
 The trench and the killing pit reach below the ground (`sunk` in `render-assets.js`). `render-ground.js` keeps the shape of the
 opening in the blue channel of the footprint atlas, and the ground and the dune sand are left out there. Whoever walks in a
 trench stands .12 below the ground.
+
+## The artifacts of the dunes
+
+The eight artifacts (`src/render-relics.js`, rules in `src/relics.js`) are Tripo H3.5 models from text with "extreme" texture, one take each, two
+for the sword. `tools/relics/pack.mjs` thins the exports from 0.5 to 2 million triangles to 14,000. It counts the normals while thinning,
+or smooth metal looks shattered. `tools/relics/pictures.mjs` takes the pictures in the panel from the packed models. In the game the metal is
+drawn at 60 percent with a sky to mirror, because pure metal goes black over sand. Each file is loaded when its artifact first shows.

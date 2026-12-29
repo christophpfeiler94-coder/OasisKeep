@@ -1,31 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { meadowNormals } from '../tools/grass.mjs';
 import { meadow } from '../src/meadow.js';
+import { TERRAIN_LAYERS } from '../src/render-quality.js';
 import { MAP_W as W,MAP_H as H,TERRAIN } from '../src/defs.js';
 import { PerspectiveCamera } from 'three';
 
-test('close grass is losslessly packed from the complete ref_grass.jpg tile',async()=>{
-  const read=path=>readFile(new URL('../'+path,import.meta.url));
-  const tile=await read('tools/sources/clover/ref_grass.jpg');
-  const metadata=JSON.parse(await read('assets/materials/grass.json'));
-  assert.equal(metadata.source,'ref_grass.jpg');assert.equal(metadata.lossless,true);
-  assert.equal(createHash('sha256').update(tile).digest('hex'),metadata.sha256);
-  const a=await sharp(tile).raw().toBuffer(),b=await sharp(await read('assets/materials/grass.webp')).raw().toBuffer();
-  assert.equal(a.length,512*512*3);assert.ok(a.equals(b));
-  // Seam gradients should be comparable to the ones inside the photograph.
-  const n=metadata.size;
-  for(const axis of [0,1]){
-    let edges=0,all=0;
-    for(let i=0;i<n;i++)for(let j=0;j<n;j++)for(let k=0;k<3;k++){
-      const left=(i+n-1)%n;
-      const diff=Math.abs(b[(axis?i*n+j:j*n+i)*3+k]-b[(axis?left*n+j:j*n+left)*3+k]);
-      all+=diff;if(!i)edges+=diff;
+test('every kind of ground is a photographed CC0 surface that repeats without a seam',async()=>{
+  const read=path=>readFile(new URL('../'+path,import.meta.url)),plan=JSON.parse(await read('tools/scans/ground.json')),known=JSON.parse(await read('tools/scans/ground-sources.json'));
+  assert.deepEqual(Object.keys(plan).sort(),[...TERRAIN_LAYERS].sort());
+  for(const f of Object.values(known)){assert.match(f.sha256,/^[0-9a-f]{64}$/);assert.match(f.url,/^https:\/\/(dl\.polyhaven\.org|ambientcg\.com)\//);}
+  for(const [name,{scan,size}] of Object.entries(plan)){
+    const info=JSON.parse(await read(`assets/materials/${name}.json`)),id=scan.split(':')[1];
+    assert.equal(info.license,'CC0');assert.ok(info.credit.endsWith(id));assert.ok(Object.keys(known).some(k=>k.startsWith(id+'/')),name);
+    const full=await sharp(await read(`assets/materials/${name}.webp`)).metadata();assert.deepEqual([full.width,full.height],[size,size]);
+    const slope=await sharp(await read(`assets/materials/${name}-surface.webp`)).metadata();assert.deepEqual([slope.width,slope.channels],[512,4]);
+    const {data:b,info:{width:n}}=await sharp(await read(`assets/materials/${name}-small.webp`)).raw().toBuffer({resolveWithObject:true});
+    for(const axis of [0,1]){
+      let edges=0,all=0;
+      for(let i=0;i<n;i++)for(let j=0;j<n;j++)for(let k=0;k<3;k++){
+        const left=(i+n-1)%n,diff=Math.abs(b[(axis?i*n+j:j*n+i)*3+k]-b[(axis?left*n+j:j*n+left)*3+k]);
+        all+=diff;if(!i)edges+=diff;
+      }
+      assert.ok(edges*n/all<1.6,`${name} shows a seam (${(edges*n/all).toFixed(2)})`);
     }
-    assert.ok(edges*n/all<1.12);
   }
 });
 test('clover slope, roughness and cavity data wrap with the blades',()=>{

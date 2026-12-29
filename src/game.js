@@ -9,6 +9,7 @@ import { initAI, stepAI, DEFAULT_DIFFICULTY, lordName } from './enemy-ai.js';
 import { PLAYER } from './defs.js';
 import { stepResearch } from './research.js';
 import { layMarble } from './marble.js';
+import { layRelics, RELICS } from './relics.js';
 import { layBeasts } from './beasts.js';
 import { stepRealm, scheduledWeather } from './realm.js';
 import { useRules, LATEST } from './balance.js';
@@ -17,13 +18,13 @@ import { useRules, LATEST } from './balance.js';
 // opts: { map, teams } — map id from maps.js; teams per owner (default: every rival allied against you)
 export function newGame(seed, difficulty = DEFAULT_DIFFICULTY, opts = {}) {
   const diffs = Array.isArray(difficulty) ? difficulty : [difficulty];
-  const roster = opts.veins === false ? 10 : opts.beasts === false ? 13 : opts.balance === false ? 15 : opts.scarce === false || opts.mission ? 17 : opts.moats === false ? 18 : LATEST; useRules(roster); // the numbers are in place before the first castle stands
+  const roster = opts.veins === false ? 10 : opts.beasts === false ? 13 : opts.balance === false ? 15 : opts.scarce === false || opts.mission ? 17 : opts.moats === false ? 18 : opts.relics === false ? 19 : LATEST; useRules(roster); // the numbers are in place before the first castle stands
   const s = createGame(seed, { map: opts.map, chart: opts.chart, houses:opts.houses, lords: opts.humans ? opts.humans.length + diffs.length : diffs.length + 1, teams: opts.teams, humans: opts.humans, me: opts.me, dunes: opts.dunes, veins: opts.veins, even: roster >= 16 && !opts.mission });
-  s.roster = roster; // rival lords train Immortals and war drummers too (1), crossbowmen (2), and study goods wagons (3); attack and armour types (4, warfare.js), pack camels and rally flags on buildings (5), workers who mind what lies in which store (6), and soldiers' upgrades at the blacksmith, engines' at the siege workshop, and stockpiles that can be joined (7), a second keep on 5x5 tiles (8), siege engines that roll out of the workshop's lane (9), upgrades for bowmen at the fletcher (10), iron in outcrops of its own, where no quarry can stand (11, veins.js), people who run to the well for buckets when a building burns (12, bucket-chain.js), upgrades for spears at the spearmaker (13), the Animal Trainer with its Ramlaks, their spice and their tunnels (14, beasts.js), a third level that asks for marble (15, marble.js), rival lords who bring a war to its end with the numbers of balance.js (16), rival lords who give battle commands (17, cries.js), a poorer start (18), canals nobody crosses and only slaves fill in (19, moats.js; missions learn it in main.js): absent or lower (from the start: a campaign places its first buildings under these rules) in battles saved or recorded before these existed, which play on as they were
+  s.roster = roster; // rival lords train Immortals and war drummers too (1), crossbowmen (2), and study goods wagons (3); attack and armour types (4, warfare.js), pack camels and rally flags on buildings (5), workers who mind what lies in which store (6), and soldiers' upgrades at the blacksmith, engines' at the siege workshop, and stockpiles that can be joined (7), a second keep on 5x5 tiles (8), siege engines that roll out of the workshop's lane (9), upgrades for bowmen at the fletcher (10), iron in outcrops of its own, where no quarry can stand (11, veins.js), people who run to the well for buckets when a building burns (12, bucket-chain.js), upgrades for spears at the spearmaker (13), the Animal Trainer with its Ramlaks, their spice and their tunnels (14, beasts.js), a third level that asks for marble (15, marble.js), rival lords who bring a war to its end with the numbers of balance.js (16), rival lords who give battle commands (17, cries.js), a poorer start (18), canals nobody crosses and only slaves fill in (19, moats.js; missions learn it in main.js), artifacts under the dunes (20, relics.js; likewise): absent or lower (from the start: a campaign places its first buildings under these rules) in battles saved or recorded before these existed, which play on as they were
   s.diff = diffs[0]; s.lordNames = opts.names || null;
   s.opts = opts.rules ? { ...opts.rules } : null; // skirmish rules: { wonder: monument victory, desert: storms, locusts, rain }
   if(opts.mod&&!s.humans)s.mod=readRules(opts.mod);
-  initEconomy(s); initAI(s, diffs, opts.policies); initMilitary(s); layMarble(s); if (opts.beasts !== false) layBeasts(s);
+  initEconomy(s); initAI(s, diffs, opts.policies); initMilitary(s); layMarble(s); if (roster >= 20) layRelics(s); if (opts.beasts !== false) layBeasts(s);
   if(s.mod)for(const l of s.lords){
     const ai=s.ais[l.owner],stores=ai?ai.res:s.res;
     for (const [k,v] of Object.entries(s.mod.supplies||{})){
@@ -78,5 +79,7 @@ export function fingerprint(state) {
   for (const o of humansOf(state)) { const p = o === PLAYER ? state : state.purse[o]; for (const r in p.res) add(p.res[r]); add(p.pop.idle); add(p.pop.popularity); }
   for (const ai of state.ais || []) if (ai) for (const r in ai.res) add(ai.res[r]);
   for (const t of state.tunnels || []) { add(t.id); add(t.dug); add(t.until); add(t.worm ? t.worm.hp : 0); for (const m of t.men) { add(m.u.id); add(m.u.hp); add(m.at); } }
+  if (state.relics) state.relics.sites.forEach((s, i) => { if (s.seen || s.gone) { add(i + 1); add(s.dug); add(s.seen); add(s.gone ? 1 : 0); add(Object.keys(RELICS).indexOf(s.kind)); } }); // nobody knows of the others yet
+  for (const o in state.relics?.held) { add(+o); add(Object.keys(RELICS).indexOf(state.relics.held[o])); }
   return h >>> 0;
 }

@@ -82,7 +82,7 @@ MacBook Air M3 without a fan, 2560×1440 at native resolution. Median frame in m
 What brought the walled castle from 33 to about 59 frames a second and the lake from 50 to 60 (same Mac and window, cool to warm):
 
 - **Leaves do not blend** (`flora.js`). `sealEdges()` kept the canvas opaque by blending. A chip that draws in tiles then shades every leaf behind
-  another one in full. The finished picture is made opaque in `render-post.js` instead. High still blends.
+  another one in full. The finished picture is made opaque in `render-post.js` instead, also for the plants High borrows (`src/growth.js`). High's own plants still blend.
 - **Far levels** (`afar` in `building-worker.js`, `AFAR` in `render-quality.js`): with four samples a pixel each of several triangles in it is shaded.
   Not for buildings with one painted sheet, such as the keep: pieces joined across its seams show the wrong part of the sheet.
   Goods in store have a fourth level; run `tools/tiny-goods.mjs` after `pack-goods.mjs`.

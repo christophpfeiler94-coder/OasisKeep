@@ -18,6 +18,7 @@ import { meadow } from './meadow.js';
 import { impactRig, hitStop, reducedMotion } from './feedback.js';
 import { fitPart } from './precincts.js';
 import { newHoist, haul, hang } from './hoist.js';
+import { relicView } from './render-relics.js';
 import { prospectorsOf } from './marble.js';
 import { newWell, drawWater, hangSkin, driveTool, SAW_CUT } from './workmates.js';
 import { loadSurfaces } from './render-surfaces.js';
@@ -76,7 +77,7 @@ import { crownView } from './crowns.js';
 import { yardKey, yardBeds } from './yard-model.js';
 import { createPitch } from './pitch-pool.js';
 import { reloadOf } from './warfare.js';
-import { loadModels, loadCompressed, repaint, finishBuildings, getModel, getYard, getCrown, crownFile, getUnitModel, wantUnit, LIVING, getProp, getCarry, wantMarble, getStored, wantLoads, structure, WIND, wantModel, buildUnitLods, lightBodies, buildPropLods } from './render-assets.js';
+import { loadModels, loadCompressed, loadRelic, repaint, finishBuildings, getModel, getYard, getCrown, crownFile, getUnitModel, wantUnit, LIVING, getProp, getCarry, wantMarble, getStored, wantLoads, structure, WIND, wantModel, buildUnitLods, lightBodies, buildPropLods } from './render-assets.js';
 import { arsenalPiece, dress as equip, dressed, lookKey } from './outfits.js';
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
@@ -84,6 +85,7 @@ import { NearLight, SunFirst } from './near-light.js';
 import { aside } from './image-decode.js';
 import { again } from './fetch-again.js';
 import { createPacer, holdPicture } from './ultra/pace.js';
+import { createGrowth, GROWTH } from './growth.js';
 import { SightPipeline, wholeBlocks } from './sight.js';
 import { SunCascades } from './cascades.js';
 import { createShore } from './render-shore.js';
@@ -663,6 +665,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   };
   const pail=pails(scene,Inst); // in the hands of those who fight a fire
   const spades=spadework(scene,Inst,{ground:(x,z)=>duneH(x,z),fx:()=>FX,sound:(name,x,z,y)=>audio?.tool(name,x,z,y)}); // the sand the diggers move
+  const relics=relicView(scene,{camera,load:loadRelic,ground:(x,z)=>duneH(x,z)}); // artifacts coming out of the sand
   const yards=engineYards(scene,{model:getUnitModel,want:wantUnit,side:MI});
   const setupUnits = () => { // Tripo characters: one instanced mesh per pose frame and owner, for every kind that has arrived
     for (const kind of [...Object.keys(UNITS), ...LIVING]) {
@@ -672,7 +675,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const fr = { kind, palms: um.palms, height: um.height, sync: um.sync, attackT: um.attackT, nv: um.nv || 1, walk: um.walk, attack: um.attack, work: um.work, sets: um.sets || {}, mount: um.mount || null, snap: um.snap || null, howdah: um.howdah || null, gaits: um.gaits || null, muzzle: um.muzzle || null, bulk: um.bulk, between: um.between || null, n: Object.keys(um.frames) }; for (const f in um.frames) fr[f] = [0, 1].map((o) => new Inst(scene, um.frames[f], worn[o], 64, { cast: true, receive: true }));
       uModel[kind] = fr; if (kind === 'peasant') pail.fit(toolMesh('bucket'), um.mat[0]);
       const rm = um.mount && getUnitModel(kind + '@rider'); // mounted kinds: the soldier riding it, drawn on the saddle
-      if (rm) { const rr = { kind: kind + '@rider', attack: rm.attack, n: Object.keys(rm.frames) }; for (const f in rm.frames) rr[f] = [0, 1].map((o) => new Inst(scene, rm.frames[f], rm.mat[o], 64, { cast: true })); fr.mount = um.mount; uModel[kind + '@rider'] = rr; fr.rider = rr; }
+      if (rm) { const worn = dress(kind + '@rider', rm, loadCompressed), rr = { kind: kind + '@rider', attack: rm.attack, n: Object.keys(rm.frames) }; for (const f in rm.frames) rr[f] = [0, 1].map((o) => new Inst(scene, rm.frames[f], worn[o], 64, { cast: true })); fr.mount = um.mount; uModel[kind + '@rider'] = rr; fr.rider = rr; }
     }
   };
   // What the lord has learned shows on his men (outfits.js): '<kind>#<levels>' is a set of poses of its own beside the kind's.
@@ -1746,13 +1749,16 @@ export function createRenderer(canvas,forceWebGL=false) {
     if(t>400&&curtain.calm>3||t>6000){curtain.lift?.();curtain=null;if(!ultra)pacer.stop();}
   }
   function paceShot(){if(curtain?.ask){try{curtain.lift=holdPicture(renderer.domElement);}catch{/* the picture may blink instead */}const go=curtain.ask;curtain.ask=null;go();}}
+  const allGroves=()=>[...Object.values(flora||{}),grovePalm,cypresses,civic.greenery].filter(g=>g instanceof GroveBatch);
+  const growth=createGrowth({scene,terrain,groves:allGroves});
+  const wantGrowth=()=>growth.want(kept||lowQ||!flora?null:GROWTH[profile]||null);
   async function enterUltra(next){
     await initialModels;
     const {createUltra}=await again(()=>import('./ultra/index.js'));
     await drawCurtain();pacer?.start();
     const same=ultra&&['vegetation','effects'].every(k=>tuned[k]===next[k]);  // the rest are dials of the renderer
     if(ultra&&!same){post.setLook(null);ultra.stop();ultra=null;}
-    kept||={profile,quality,resMode,shadowMode,aoMode,gradeOn,detailMode,aa,lightPass};
+    kept||={profile,quality,resMode,shadowMode,aoMode,gradeOn,detailMode,aa,lightPass};wantGrowth();
     const shade=tuned?.shadows;tuned=next;
     const q=ultraQuality(next);
     adoptQuality({profile:'Ultra',quality:q,resMode:q.resolution,shadowMode:q.shadows,aoMode:q.ao,gradeOn:true,detailMode:'auto',aa:'Auto',lightPass:'Auto'});
@@ -1760,7 +1766,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     const finish=()=>post.setLook(next.shadows==='off'?{...ultra.look,contact:null}:ultra.look);
     if(same){if(shade!==next.shadows)finish();return;}
     ultra=createUltra({THREE,scene,camera,renderer,Inst,poses,terrain,model:unitModel,loadTexture:loadCompressed,repaint,sun:()=>sun,
-      groves:()=>[...Object.values(flora||{}),grovePalm,cypresses,civic.greenery].filter(g=>g instanceof GroveBatch),
+      groves:allGroves,
       props:()=>Object.entries(flora||{}).filter(([,I])=>I instanceof ChunkInst),plumes,vfx,ground:duneH,sky:()=>skyLight},next);
     finish();
   }
@@ -2177,7 +2183,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     fireUpdate(cf); life.end();
     for (const k in uInst) { uInst[k][0].end(); uInst[k][1].end(); }
-    eachUnitInst(_uEnd); poses.end(); pail.end(); spades.end(animationTime,!!eye); ranks.end();wagons.end();regalia.end();
+    eachUnitInst(_uEnd); poses.end(); pail.end(); spades.end(animationTime,!!eye); relics.frame(state,clock,!!eye); ranks.end();wagons.end();regalia.end();
     carry.end(); for (const k in carryP) carryP[k].end(); rings.end(); wormRings.end(); bars.end(); discs.end(); shadowBlobs.end();
     vegetation.end();
   }
@@ -2426,6 +2432,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         // what the scene itself does (the effects of every event: effects.js)
         case 'destroyed': case 'demolish': siegeView.destroyed(e, bRecs.get(e.id)); break;
         case 'burrow': case 'erupt': holes.event(e, clock); break;
+        case 'relic': relics.event(e, clock); break;
         case 'mine': siegeView.breakApart(e.x, e.y, e.id, 'wall', .55, 22, true); break;
         case 'charge': if (e.target) { if (knocked.size > 200) knocked.clear(); knocked.set(e.target, { at: clock, dir: (e.dir || 0) + Math.PI, k: e.foot ? 1.3 : 2.4 }); } break;
         case 'death': case 'surrender': rememberFall(e); break;
@@ -2758,6 +2765,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     siegeView.frame(state,dt,plumes.active,audio);
     atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ,profile,sun,burning);
     ultra?.light(sun,skyLight,atmosphere.globe,atmosphere.hour);
+    wantGrowth();growth.frame(state,cam,camera,lodScale);post.close(growth.on);
     ultra?.frame(state,cam,camera,lodScale,{*values(){yield* bRecs.values();yield* crowns.records();yield* bridges.records();}},wallGrowth?null:Object.assign({},...allWalls().map((kit,i)=>Object.fromEntries(Object.entries(kit).map(([k,v])=>[k+i,v])))),machines.batches);
     banners.frame(state,dt,cam,lowQ||profile==='Low',deckOf,k=>k.ark?arkFlag:raised(k)?.standard);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
@@ -2767,7 +2775,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     syncUnits(state, perfDt, Math.min(.0499, fraction), dt);
     machines.end(); yards.frame(state,dt>0?seatTimber:null);
     tracks.frame(state,cam,dt,lowQ||profile==='Low');
-    flowers?.frame(camera,lodScale,!lowQ&&profile!=='Low');
+    flowers?.frame(camera,lodScale,!lowQ&&profile!=='Low'&&!growth.on);
     const maximum=detailMode==='max',compact=!maximum&&(lowQ||profile==='Low');
     const treePixels=projectedHeight*(maximum?1.65:quality.lod);
     for(const batch of [palCore,palArm,bridgeI]){
