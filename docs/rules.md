@@ -65,7 +65,7 @@ Marble is what the third level is made of. A building asks for it when it rises 
 | Golden Camel of Merv | the market buys 10% cheaper and sells for 10% more |
 | Astrolabe of Samarkand | studies and upgrades are finished 35% faster |
 
-Nobody holds more than one. What a lord's men dig out beyond that lies where it was found, and he may exchange it for the one he holds in the panel of the Dune Excavator, once every 4 minutes; the old one then lies there. Another lord whose men know the lore and come by takes a bare one along if he holds none. Computer lords send out no prospectors and hold no artifacts. Older recordings play as they did; an older save and every mission get their artifacts when they are opened, but a mission without a Dune Excavator has nobody to find them.
+Nobody holds more than one. A card shows each find for about 3 seconds. What a lord's men dig out beyond the first lies where it was found; the panel of the Dune Excavator lists all of them, and he may choose another one there once every 4 minutes. The one he gives up then lies in its place. Another lord whose men know the lore and come by takes a bare one along if he holds none. Computer lords send out no prospectors and hold no artifacts. Older recordings play as they did; an older save and every mission get their artifacts when they are opened, but a mission without a Dune Excavator has nobody to find them.
 
 A meeting point can lie on a building. Set on the keep, the Ark Citadel, a tower or a wall, it sends new foot soldiers inside or up as long as there is a free place and a way in. Riders, engines and those who find it full gather at its foot.
 

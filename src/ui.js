@@ -1053,7 +1053,7 @@ export function createUI(app) {
     tab = 'industry'; // a new town starts with woodcutters, not walls
     app.warnRout = 0; lastMsg = null; $('feed').innerHTML = ''; $('toasts').innerHTML = ''; live.length = 0; app.realmOpen = false;
     for (const k in cache) delete cache[k]; for (const e of Object.values(resEls)) { e.v=null; e.seen=false; if(e.late)e.chip.style.display='none'; }
-    renderTabs(); renderItems(); renderPanel(); showEnd(null); fray.reset(); update();
+    renderTabs(); renderItems(); renderPanel(); showEnd(null); fray.reset(); relics.reset(); update();
   }
   // a rival lord's letter (realm.js): pay or refuse
   let askKey = null;
@@ -1070,7 +1070,7 @@ export function createUI(app) {
   }
   function update() { renderAsk(); court.update(); updateTop(); updateItems(); pumpMessages(); expire(); if (panelRefresh) panelRefresh(); renderCombat(); renderRecruit(); fray.update(); atlas.draw(); }
   function handleEvents(events) {
-    fray.events(events);
+    fray.events(events); relics.events(events);
     const broken = events.filter(e => (e.type === 'surrender' || e.type === 'rout') && e.owner === PLAYER);
     if (broken.length && S().time >= (app.warnRout || 0)) {
       app.warnRout = S().time + 8;
