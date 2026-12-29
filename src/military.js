@@ -1,3 +1,4 @@
+import { isRoad } from './paving.js';
 import { FILL, isMoat, moated } from './moats.js';
 import { launchDelay } from './engines.js';
 import { advanceOrders, dropOrders } from './waypoints.js';
@@ -60,7 +61,7 @@ const sandPace = (state, u, dx, dy) => roadStep(state, u) * (state.map.dune && !
 function roadStep(state, u) {
   const swift = 1 + relicPower(state, u.owner, 'march'), n = rlvl(state, u.owner, 'roads'); if (!n) return swift; // the horn (relics.js)
   const b = state.buildings.get(state.map.occ[idx(Math.floor(u.x), Math.floor(u.y))]);
-  return b?.type === 'road' && b.owner === u.owner ? (1 + RESEARCH.roads.march * n) * swift : swift;
+  return isRoad(b) && b.owner === u.owner ? (1 + RESEARCH.roads.march * n) * swift : swift;
 }
 const passStep = (state, u, ax, ay, bx, by) => { const c = climbs(u); return walk(state, bx, by, u.owner, c) && (!c || canClimb(state, ax, ay, bx, by, u.owner)); };
 

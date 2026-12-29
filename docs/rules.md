@@ -98,6 +98,15 @@ Battles saved or recorded before this change keep the old houses and rules. When
 
 The editor names each resource, unit and workplace. Export a file after changing a value to see its key. See [the full list](../src/mods.js) for spelling. Unspecified multipliers default to one.
 
+# Aqueducts over streets
+
+An aqueduct can be drawn across a paved road, and a road can be laid beneath an aqueduct, for the usual price of each (`src/paving.js`). The street stays linked, people and wagons walk through, and the water runs on above them. Both must belong to the same lord.
+
+- **One or two lanes** are crossed on wide arches. A pier stands between the two lanes, none in a lane.
+- **Along a street, at bends and over wider ones** four legs at the corners of each tile carry the channel.
+- **Room beneath**: every arch clears a man with his spear upright. Riders and war elephants are taller.
+- **Demolishing** takes the aqueduct first and leaves the street. The same happens when an enemy breaks it down.
+
 # Canals nobody crosses
 
 Slaves dig a canal out tile by tile. Until a tile is dug out everybody walks over it. From then on nobody does: not your people, not your soldiers, not an ally, not an enemy (`src/moats.js`). They go round it or over a bridge.

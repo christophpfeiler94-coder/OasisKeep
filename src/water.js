@@ -1,6 +1,7 @@
 // One pressure field per owner. The field stores delivered head as a percent.
 // Adjacent hydraulic structures share capacity. Disconnected reservoirs draw
 // down their own finite reserves, never the water elsewhere in the town.
+import { isRoad } from './paving.js';
 import { BUILDINGS, MAP_W, MAP_H, MONTH_SECONDS, PLAYER, TERRAIN } from './defs.js';
 import { idx, inBounds, isHuman, purseOf, rlvl, tileCost } from './core.js';
 import { HOME, homeLevel, isHome } from './homes.js';
@@ -32,7 +33,7 @@ function roads(state, buildings, owner) {
   function link(i) {
     const b = state.buildings.get(occ[i]);
     if (b?.owner !== owner || seen.has(b.id)) return;
-    if (b.type !== 'road' && !b.bridge && b.type !== 'gatehouse' && b.type !== 'greatgate') return;
+    if (!isRoad(b) && !b.bridge && b.type !== 'gatehouse' && b.type !== 'greatgate') return;
     seen.add(b.id); queue.push(b); b.lane = lane;
   }
   let lane = 0, i = 0; // one number for each network of joined paving
@@ -43,14 +44,14 @@ function roads(state, buildings, owner) {
   if (seen.size) state.roadOwners[owner] = true;
   for (const b of buildings) {
     b.road = seen.has(b.id);
-    if (!b.road && b.type !== 'road') around(b, i => { if (seen.has(occ[i])) b.road = true; });
+    if (!b.road && !isRoad(b)) around(b, i => { if (seen.has(occ[i])) b.road = true; });
   }
 }
 
 // Does one unbroken stretch of paving touch both buildings?
 export function pavedBetween(state, a, b) {
   const lanes = new Set(), occ = state.map.occ;
-  const lane = i => { const r = state.buildings.get(occ[i]); return r?.type === 'road' && r.road && r.owner === a.owner ? r.lane : 0; };
+  const lane = i => { const r = state.buildings.get(occ[i]); return isRoad(r) && r.road && r.owner === a.owner ? r.lane : 0; };
   around(a, i => { const n = lane(i); if (n) lanes.add(n); });
   let joined = false;
   if (lanes.size) around(b, i => { if (lanes.has(lane(i))) joined = true; });
@@ -60,7 +61,7 @@ export function pavedBetween(state, a, b) {
 export function wagonBay(state, b) {
   const occ = state.map.occ, cx = b.x + b.w / 2, front = b.y + b.h; let best = null, bd = 1e9;
   around(b, i => {
-    const r = state.buildings.get(occ[i]); if (r?.type !== 'road' || !r.road || r.owner !== b.owner) return;
+    const r = state.buildings.get(occ[i]); if (!isRoad(r) || !r.road || r.owner !== b.owner) return;
     const d = Math.abs(r.x + .5 - cx) + 2 * Math.abs(r.y - front);
     if (d < bd) { bd = d; best = r; }
   });
@@ -222,7 +223,7 @@ export function roadNear(state, x, y, w, h, owner = PLAYER) {
   let access = false;
   around({ x, y, w, h }, tile => {
     const b = state.buildings.get(state.map.occ[tile]);
-    if (b?.owner === owner && b.road && (b.type === 'road' || b.bridge || b.type === 'gatehouse' || b.type === 'greatgate')) access = true;
+    if (b?.owner === owner && b.road && (isRoad(b) || b.bridge || b.type === 'gatehouse' || b.type === 'greatgate')) access = true;
   });
   return access;
 }

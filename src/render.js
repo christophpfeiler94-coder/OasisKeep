@@ -1,3 +1,4 @@
+import { isRoad } from './paving.js';
 import { homeLevel, homeModel, isHome } from './homes.js';
 import { pushBars,drums,workStation,pushStation,crankTurn } from './siege-crew.js';
 import { wheelRadius,releasePoint,launchDelay } from './engines.js';
@@ -1687,7 +1688,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     const tx = x | 0, ty = y | 0; if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return 0;
     const id = state.map.occ[ty * MAP_W + tx]; if (!id) return bridgeHAt(x, y);
     const b = state.buildings.get(id); if (!b) return 0;
-    if (b.type === 'road') return .026;
+    if (isRoad(b)) return .026;
     if (b.type === 'pitch') return wadeH(state, x, y);
     if (b.type === 'tower') return towerTop;
     if (b.type === 'watchtower') return watchTop;
@@ -1704,7 +1705,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
   function unitH(state, u) { const h = unitH0(state, u); return Math.abs(h) > 0.001 ? h : duneH(u.x, u.y); } // on the ground: over any dune
   function unitH0(state, u) { // military marks garrisoned units with u.tw = tower id
     if (u.tw) { const b = state.buildings.get(u.tw); if (b) return b.type === 'watchtower' ? watchTop : b.type === 'bastion' ? bastionTop : b.type === 'keep' ? deckOf(b) : towerTop; }
-    if (u.kind === 'peasant') { if (u.floorH) return u.floorH; const b = state.buildings.get(state.map.occ[(u.y | 0) * MAP_W + (u.x | 0)]); return b?.type === 'road' ? .026 : b?.type === 'pitch' ? wadeH(state, u.x, u.y) : b && !(b.type === 'canal' && b.bridge) ? 0 : bridgeHAt(u.x, u.y); } // a workshop floor or jetty, or a bridge and its ramps
+    if (u.kind === 'peasant') { if (u.floorH) return u.floorH; const b = state.buildings.get(state.map.occ[(u.y | 0) * MAP_W + (u.x | 0)]); return isRoad(b) ? .026 : b?.type === 'pitch' ? wadeH(state, u.x, u.y) : b && !(b.type === 'canal' && b.bridge) ? 0 : bridgeHAt(u.x, u.y); } // a workshop floor or jetty, or a bridge and its ramps
     return UNITS[u.kind] && UNITS[u.kind].siege ? 0 : standH(state, u.x, u.y);
   }
   // ---------- campfire ----------

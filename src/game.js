@@ -66,7 +66,7 @@ function run(state, tag, f, dt) {
 function fall(state, L) {
   if (L.owner === PLAYER) pushMsg(state, 'Your keep has fallen. You can watch the battle or leave it.', 'bad'); else pushMsg(state, `${lordName(state, L.owner)} has fallen! His keep lies in ruins and his men scatter.`, foe(state, PLAYER, L.owner) ? 'good' : 'bad');
   for (const u of [...state.units.values()]) if (u.owner === L.owner) { state.units.delete(u.id); emit(state, { type: 'death', id: u.id, kind: u.kind, owner: u.owner, x: u.x, y: u.y }); }
-  for (const b of [...state.buildings.values()]) if (b.owner === L.owner) removeBuilding(state, b.id, true);
+  for (const b of [...state.buildings.values()]) if (b.owner === L.owner) { b.paved = 0; removeBuilding(state, b.id, true); }
   if (state.ais && state.ais[L.owner]) state.ais[L.owner].dead = true;
 }
 // a fingerprint of everything that must be the same on every player's computer (net.js compares it every few seconds)
