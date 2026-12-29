@@ -8,7 +8,7 @@
 // All points share a direction, so the picture has no grain at any time, it only gets softer and truer.
 import * as THREE from 'three/webgpu';
 import { Fn, If, Loop, Break, mrt, output, uniform, texture, screenUV, vec2, vec3, vec4, float, int, mix, dot, max, normalWorld, diffuseColor,
-  metalness, positionView, getViewPosition } from 'three/tsl';
+  metalness, ambientOcclusion, screenCoordinate, interleavedGradientNoise, positionView, getViewPosition } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { photoLens } from './render-lens.js';
 import { apertureScale } from './optics.js';
@@ -22,9 +22,14 @@ const takesLight=builder=>{
   return !!(m.isMeshStandardMaterial||m.isMeshPhysicalMaterial||m.isMeshStandardNodeMaterial||m.isMeshPhysicalNodeMaterial||
     m.lights||m.isMeshLambertMaterial||m.isMeshPhongMaterial)&&builder.geometry.hasAttribute('normal');
 };
+// Leaves hand their edges to the samples of a pixel. Here a pixel has one, so each sample keeps a leaf or drops it, as often as it covers.
+const turn=uniform(0),chance=interleavedGradientNoise(screenCoordinate.xy).add(turn).fract();
+const thin=(builder,alpha)=>{if(builder.material.alphaToCoverage)alpha.lessThanEqual(chance).discard();};
+// Joints and folds too fine for the models are painted into the materials. Half of that shade holds: the rest is found by looking.
+const cavity=m=>m.aoNode?ambientOcclusion.mul(.5).add(.5):float(1);
 const metallic=m=>m.isMeshStandardMaterial||m.isMeshStandardNodeMaterial;
 
-export function createDarkroom({renderer,scene,camera,layer=1536}){
+export function createDarkroom({renderer,scene,camera,layer=2048}){
   const own=[],keep=x=>{own.push(x);return x;};
   const half={type:THREE.HalfFloatType,format:THREE.RGBAFormat,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,samples:0};
   // ---- the view
@@ -33,7 +38,10 @@ export function createDarkroom({renderer,scene,camera,layer=1536}){
   view.depthTexture=new THREE.DepthTexture(4,4,THREE.FloatType);
   const seen=mrt({output,
     // How much of the light that falls on it a point sends to the eye. Haze before it takes its share.
-    paint:Fn(b=>takesLight(b)?vec4(diffuseColor.rgb.mul(metallic(b.material)?metalness.oneMinus():1).mul(airShare().oneMinus()),diffuseColor.a):vec4(0,0,0,diffuseColor.a))(),
+    paint:Fn(b=>{
+      thin(b,diffuseColor.a);
+      return takesLight(b)?vec4(diffuseColor.rgb.mul(metallic(b.material)?metalness.oneMinus():1).mul(airShare().oneMinus()).mul(cavity(b.material)),diffuseColor.a):vec4(0,0,0,diffuseColor.a);
+    })(),
     facing:Fn(b=>takesLight(b)?vec4(normalWorld,diffuseColor.a):vec4(0))()});
   for(const n of ['paint','facing'])seen.setBlendMode(n,new THREE.BlendMode(THREE.MaterialBlending));
   // ---- the town along one direction
@@ -45,7 +53,8 @@ export function createDarkroom({renderer,scene,camera,layer=1536}){
   const away=keep(new THREE.RenderTarget(layer,layer,{...half,format:THREE.RedFormat,type:THREE.FloatType,depth:LAYERS*2,depthBuffer:false}));
   const before=texture(front.texture),deeper=uniform(0);
   const passed=mrt({
-    output:Fn(()=>{
+    output:Fn(b=>{
+      thin(b,diffuseColor.a);
       positionView.z.negate().lessThanEqual(before.sample(screenUV).r.add(.004).mul(deeper)).discard();
       return vec4(output.rgb.clamp(0,6),1);                    // a mirrored sun would leave spots of light
     })(),
@@ -166,7 +175,7 @@ export function createDarkroom({renderer,scene,camera,layer=1536}){
     step(){
       const {shot}=this,i=this.done,r=reach(shot.focus.dist)*(.9+.2*((i*.618034)%1));
       renderer._nodes.nodeFrame.update();
-      d.fromArray(skyward(i));along.value.copy(d);shot.sun(i,sunward);shot.sky(d,sky.value);shot.ground(ground.value);
+      d.fromArray(skyward(i));along.value.copy(d);turn.value=i*.618034%1;shot.sun(i,sunward);shot.sky(d,sky.value);shot.ground(ground.value);
       scene.updateMatrixWorld();
       shot.mood('town');walk(0,shot.focus,r,at);walk(1,shot.focus,r,at);
       this.snap(i);

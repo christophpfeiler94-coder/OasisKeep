@@ -1,5 +1,5 @@
 // Develops photographs of the staged scenes (src/darkroom.js) beside the same view of the game: node tools/fidelity/photo.mjs [view ...]
-// SHOTS=dir, SIZE=1920x1080, SAMPLES=n (all when left out), LAYER=1536, API=webgpu|webgl, MODE=high|ultra, PROFILE=High, LENS='{"focus":"Centre"}',
+// SHOTS=dir, SIZE=1920x1080, SAMPLES=n (all when left out), LAYER=2048, API=webgpu|webgl, MODE=high|ultra, PROFILE=High, LENS='{"focus":"Centre"}',
 // EYE='{"x":60,"y":66,"h":2,"yaw":0,"pitch":0.1,"fov":45}' for a camera of its own.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import sharp from 'sharp';
@@ -27,7 +27,7 @@ try{
       const blob=await lab.R.develop(lab.app.state,size,job,done=>{first||=performance.now()-t0;n=done;if(done>=most)job.stop=true;});
       const ms=performance.now()-t0;
       return {n,first,ms,png:await new Promise(go=>{const f=new FileReader();f.onload=()=>go(f.result);f.readAsDataURL(blob);})};
-    },[[width,height],+E.LAYER||1536,+E.SAMPLES||1e9]);
+    },[[width,height],+E.LAYER||2048,+E.SAMPLES||1e9]);
     writeFileSync(`${out}/${v}-photo.png`,Buffer.from(r.png.split(',')[1],'base64'));
     await sharp({create:{width:width*2+12,height,channels:3,background:'#fff'}}).composite([{input:`${out}/${v}-game.png`,left:0,top:0},{input:`${out}/${v}-photo.png`,left:width+12,top:0}])
       .jpeg({quality:88}).toFile(`${out}/${v}-pair.jpg`);

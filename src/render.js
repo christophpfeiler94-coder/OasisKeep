@@ -369,10 +369,12 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
   // full models, and an 8192 px shadow map where the GPU allows it: 4x the shadow texels). Chosen in Options, kept here.
   let detailMode = 'auto'; try { if (localStorage.getItem('oasiskeep.detail') === 'max') detailMode = 'max'; } catch (e) { /* storage blocked */ }
   const SHADOW_MAX = 8192;
-  let developing=null;                                                    // a picture in the darkroom (develop() below): the town on the screen waits
+  let afterwards=false,developing=null;                                                    // a picture in the darkroom (develop() below): the town on the screen waits
   function applyDetail() {
     const sizes=developing||detailMode==='max'?[]:tuned?ultraCascades(tuned):cascadePixels(profile);
-    if((cascades?.sizes||[]).join()!==sizes.join()){
+    const sz = detailMode === 'max' ? SHADOW_MAX : quality.shadowSize;
+    // A photograph needs one map in place of cascades or a small one. The light goes with it: standing things would hold on to the old map.
+    if((cascades?.sizes||[]).join()!==sizes.join()||(developing||afterwards)&&sun.shadow.mapSize.x!==sz){
       // Lights own the compiled shadow node. Switch lights only at a change
       // of cascade count, keeping the live target and direction.
       const old=sun;
@@ -391,7 +393,6 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       // Three treats even null as a custom shadow expression.
       if(cascades)sun.shadow.shadowNode=cascades;
     }
-    const sz = detailMode === 'max' ? SHADOW_MAX : quality.shadowSize;
     if (sun.shadow.mapSize.x === sz) return;
     // Three's ShadowNode owns its render target and resizes it on update.
     sun.shadow.mapSize.set(sz, sz);
@@ -1795,8 +1796,8 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       const {createDarkroom}=await again(()=>import('./darkroom.js'));
       await photo.gather();
       if(job.drop)return null;
-      const best={...PROFILES[profile==='Low'||profile==='Medium'||profile==='Auto'?'High':profile],lod:2,shadowSize:Math.min(8192,renderer.backend.device?.limits?.maxTextureDimension2D||4096),mirror:2048,reflectTo:90};
-      adoptQuality({...was,profile:kept?profile:'High',quality:best,shadowMode:'on',aoMode:'Off'});
+      const look=profile==='Low'||profile==='Medium'||profile==='Auto'?'High':profile;
+      adoptQuality({...was,profile:look,quality:{...PROFILES[look],lod:2,shadowSize:4096,mirror:2048,reflectTo:90},detailMode:'auto',shadowMode:'on',aoMode:'Off'});
       // The finer models and plants arrive over some frames.
       const until=performance.now()+12000,least=performance.now()+1500;
       for(let calm=0;performance.now()<until&&(calm<8||performance.now()<least);){
@@ -1817,7 +1818,8 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
         sun(i,sunward){sun.position.fromArray(sunward(base.toArray(),i)).multiplyScalar(far).add(sun.target.position);sun.shadow.needsUpdate=true;},
         sky(d,to){
           globe.sh.getAt(d,sh);tone.copy(skyLight.groundColor).lerp(skyLight.color,d.y*.5+.5).multiplyScalar(ambient.sky/Math.PI);
-          to.set(Math.max(0,sh.x)*ambient.globe+tone.r,Math.max(0,sh.y)*ambient.globe+tone.g,Math.max(0,sh.z)*ambient.globe+tone.b);
+          // The game lets its sky through to open ground by about this much, after all it takes off for corners.
+          to.set(Math.max(0,sh.x)*ambient.globe+tone.r,Math.max(0,sh.y)*ambient.globe+tone.g,Math.max(0,sh.z)*ambient.globe+tone.b).multiplyScalar(.7);
         },
         ground(to){                                                       // sand in the sun, for what lies beyond the part of the town that is looked at
           const s=sun.intensity*base.y/far/Math.PI;tone.copy(sun.color).multiplyScalar(s);lower.copy(skyLight.color).multiplyScalar(ambient.sky/Math.PI);
@@ -1844,7 +1846,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       return out;
     }finally{
       air?.();if('sky' in ambient){skyLight.intensity=ambient.sky;atmosphere.globe.intensity=ambient.globe;bounceDials.near.value=ambient.near;irradiancePower.value=ambient.probes;}
-      room?.dispose();developing=null;adoptQuality(was);lowQ=lamps;if(lowQ)applyShadows(false);
+      room?.dispose();developing=null;afterwards=true;adoptQuality(was);afterwards=false;lowQ=lamps;if(lowQ)applyShadows(false);
       renderer.setDrawingBufferSize(vw,vh,pixelRatio);
     }
   }
