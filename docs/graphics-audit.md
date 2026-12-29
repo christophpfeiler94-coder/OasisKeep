@@ -258,9 +258,10 @@ Each stage ends with pictures of the fixed views, times on the Mac and your appr
 
 **Outcome, 29 December 2026** (you chose "Repairs and speed only"; MacBook Air M3, 2560x1440, old and new in turns):
 
-- Faster by 1 to 3 ms on High in the battle, castle, grove and close city, by 3 to 5 ms in Ultra. Most of it comes from the ambient shading, which
+- Ultra is 3 to 5 ms faster (three pairs of runs). High gains little: 1 to 3 ms in two pairs, between 2 ms faster and 1 ms slower in the last. Most of it comes from the ambient shading, which
   now reads depth from a copy with one sample a pixel (`flat-depth.js`), and not from fewer triangles.
-- Soldiers have a middle level and get all their lighter bodies from a worker (`figure-worker.js`).
+- Soldiers have a middle level and get all their lighter bodies from a worker (`figure-worker.js`): the lake town
+  settles after loading as early as before or a second earlier.
 - Far models for heavy buildings were tried and taken back on High: they keep the shape but smear paint and soft shade. Ultra had the same fault on
   the great gate and now uses them only below 190 pixels.
 - Texture memory does not grow without end: after one round through the scenes it stays where it is, so there is no limit to build.
