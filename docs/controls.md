@@ -73,6 +73,8 @@ All your woodcutters gain from what you learn until the battle ends. On a touchs
 
 Press **P** or use the camera button. Drag to turn, pinch to fly, and slide two fingers to move sideways or change height. Double tap the view to hide or restore the controls. With a mouse, right-drag to pan and use the wheel to fly. Press **H** to hide the controls, **Enter** to save and **Esc** to leave.
 
+**Save PNG** keeps the view as you see it. **Photograph** makes one picture with true light: soft shadows, light thrown back by sand and walls, and a real depth of field when you choose a focus. It takes some minutes and you can watch it grow. **Save now** keeps it before it is finished, **Esc** gives it up. The finished picture is saved and stays on the screen until you click it.
+
 Photo mode pauses offline play. Online battles continue while the camera is open.
 
 ## Campaign honours

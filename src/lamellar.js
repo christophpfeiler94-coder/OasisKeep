@@ -14,15 +14,16 @@ const lerp=(a,b,t)=>[mix(a[0],b[0],t),mix(a[1],b[1],t),mix(a[2],b[2],t)];
 
 // ---------- the men ----------
 // Shoulder, elbow and wrist of the right (+z) and the left arm as they stand, +x ahead. These only say where to look: what is
-// fitted is measured on the body. chest: height and radius of the mirror plate. coat: belt (lower, upper edge), armpit, collar, hem.
+// fitted is measured on the body. chest: height and radius of the mirror plate. plates: how much further
+// off a shoulder guard sits on a man who has plates there already. coat: belt (lower, upper edge), armpit, collar, hem.
 const MEN={
   archer:{R:[[-.012,.486,.083],[-.043,.392,.118],[-.004,.29,.13]],L:[[-.02,.486,-.083],[-.062,.409,-.093],[.04,.365,-.109]],chest:[.432,.03],
     coat:{belt:[.341,.361],pit:.408,top:.468,hem:.262}},
   spearman:{R:[[-.02,.486,.083],[-.037,.409,.118],[.062,.378,.136]],L:[[-.012,.486,-.083],[-.03,.385,-.11],[.015,.305,-.118]],chest:[.432,.03],
     coat:{belt:[.345,.365],pit:.408,top:.468,hem:.262}},
   crossbowman:{R:[[-.02,.475,.085],[-.01,.4,.118],[.07,.362,.07]],L:[[-.02,.475,-.08],[.035,.428,-.09],[.115,.445,-.02]],chest:[.445,.027],sleeves:true},
-  swordsman:{R:[[-.02,.49,.083],[-.019,.42,.09],[-.012,.34,.092]],L:[[-.02,.49,-.083],[.004,.42,-.085],[.006,.345,-.09]],chest:[.435,.029]},
-  halberdier:{R:[[-.05,.485,.075],[-.045,.405,.085],[.04,.44,.075]],L:[[-.05,.485,-.075],[-.045,.4,-.088],[-.012,.325,-.08]],chest:[.445,.027]},
+  swordsman:{R:[[-.016,.489,.069],[-.05,.412,.133],[-.002,.321,.12]],L:[[-.016,.489,-.075],[.037,.423,-.137],[.009,.317,-.095]],chest:[.435,.029],plates:.0045},
+  halberdier:{R:[[-.028,.497,.067],[-.052,.424,.138],[.062,.428,.141]],L:[[-.028,.497,-.079],[-.023,.393,-.124],[.012,.282,-.141]],chest:[.432,.028],plates:.0045},
   immortal:{R:[[-.005,.505,.08],[-.015,.43,.12],[.04,.415,.15]],L:[[0,.505,-.075],[0,.44,-.13],[.07,.41,-.11]],chest:[.45,.03],sleeves:true},
   horsearcher:{R:[[-.036,.795,.08],[-.02,.7,.097],[.06,.662,.07]],L:[[-.036,.795,-.08],[-.022,.703,-.105],[.06,.68,-.101]],chest:[.765,.027]},
   camelknight:{R:[[-.114,.9,.088],[-.108,.795,.115],[-.024,.763,.086]],L:[[-.114,.9,-.088],[-.108,.8,-.1],[-.03,.775,-.07]],chest:[.862,.028]},
@@ -268,7 +269,7 @@ function* guard(k,f,side,level,L){
   let R=[];for(let i=0;i<=NV;i++)for(let j=0;j<=NU;j++){if(!j)yield;const [c,n]=ray(mix(-W,W,j/NU),mix(-1,1,i/NV));const r=f.cast(skin,c,n,.075,.024),b=f.cast(f.man.coat?3:0,c,n,.06);R.push(max(r,i<NV/2||(!f.man.coat&&b<r+.02)?b:0));}
   R=even(R,NV+1,NU+1,false,6,1.2);
   const spot=(u,v)=>{const y=(v+1)/2*NV,i=clamp(floor(y),0,NV-1),t=clamp(y-i,0,1),x=(u+W)/(2*W)*NU,j=clamp(floor(x),0,NU-1),b=clamp(x-j,0,1),r=(i,j)=>R[i*(NU+1)+j];
-    const [c,n]=ray(u,v);return add(c,n,mix(mix(r(i,j),r(i,j+1),b),mix(r(i+1,j),r(i+1,j+1),b),t)+.0042+.003*max(0,v)**1.5);};
+    const [c,n]=ray(u,v);return add(c,n,mix(mix(r(i,j),r(i,j+1),b),mix(r(i+1,j),r(i+1,j+1),b),t)+.0042+(f.man.plates||0)*mix(-.35,1,step(-1,.1,v))+.003*max(0,v)**1.5);};
   const s=(u,v)=>{const p=spot(u,v),x=sub(spot(u+.05,v),spot(u-.05,v)),y=sub(spot(u,min(1,v+.05)),spot(u,max(-1,v-.05)));let n=unit(cross(y,x));if(dot(n,ray(u,v)[1])<0)n=n.map(q=>-q);
     const w=step(-1,.1,v)*.72+.28;return {p,n,x:unit(x),y:unit(y),s:u*.04,t:v*.05,up:.004,hold:[[arm,w],[f.chest,1-w]]};};
   const rows=bands?5:6,span=v=>mix(.62,1.34,step(-1,.15,v)),edge=range(-.86,1,rows);

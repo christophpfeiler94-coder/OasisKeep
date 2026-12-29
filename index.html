@@ -605,6 +605,7 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
 <div id="selbox" class="hidden"></div>
 <div id="lord" class="hidden"><button class="face" id="lordFace" aria-label="Hear the lord speak"><span class="disc"><video id="lordVid" playsinline preload="auto"></video></span><img class="frame" id="lordFrame" alt=""><span class="hint">Hear the lord</span></button><p class="sub" id="lordSub" aria-live="polite"></p></div>
 <div id="photoGuides" class="hidden" aria-hidden="true"></div>
+<img id="photoPrint" alt="The photograph" title="Click to go back to the camera" hidden>
 <section id="photoTools" role="region" aria-label="Photo controls" class="pnl hidden">
   <header><h2>Photo mode</h2><span id="photoPlay"></span>
     <select id="lensStyles" aria-label="Photographic style"></select>
@@ -617,9 +618,11 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
     <label>Light<select id="photoLight"><option value="">As in game</option><option>Daylight</option><option>Sunset</option><option>Moonlight</option></select></label>
     <label>Lens <output id="fovOut" for="photoFov">36°</output><input type="range" min="18" max="74" value="36" id="photoFov"></label>
     <label>Picture<select id="photoSize"><option value="screen">Screen</option><option value="hd">1920 × 1080</option><option value="qhd">2560 × 1440</option><option value="uhd">3840 × 2160</option></select></label>
-    <button id="photoSave">Save PNG</button>
+    <button id="photoSave" title="The view as you see it now (Enter)">Save PNG</button>
+    <button id="photoDevelop" title="One picture with true light and soft shadows, calculated over some minutes">Photograph</button>
     <button id="photoHide" title="Show or hide controls (H)">Hide</button>
   </div>
+  <progress id="photoGrow" max="1" value="0" aria-label="Photograph" hidden></progress>
   <p id="photoInfo" aria-live="polite"></p>
 </section>
 <div id="cutterVeil" aria-hidden="true"></div>

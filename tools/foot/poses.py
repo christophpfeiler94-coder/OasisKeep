@@ -38,3 +38,53 @@ def swing(f, n, tr):
 def torch(f, n, old, tr):
     g = tr.to('RHand', n, tr.t['pts']['RHand']); d = norm(np.array(old['tip'])-g); f.hold('R', g, d, [1, .2, 0], [-.6, -.5, -1], free=50); f.tool = np.r_[g, d, [1, 0, 0]]; swing(f, n, tr)
 POSES.update(slave=slave, torch=torch)
+# ---- the men with new bodies since 29 December: swordsman, halberdier, engineer, hakim. tracks.json has their former arms too: wrist, knuckle,
+# elbow, shoulder, then the hand's thumb side, fingers and palm; and what they held: its grip, the way it points, its side.
+def arm(tr, n, S): return np.array(tr.t['arms'][n][S], float).reshape(7, 3)
+def bend(a): p = a[2]-(a[3]+a[0])/2; return p if np.linalg.norm(p) > .012 else np.array([0, 0, -1.])
+def follow(f, tr, n, S, out=0., up=0., ahead=0.):  # an empty arm swings as it did, longer or shorter as his own is
+    g, a, J = 1 if S == 'L' else -1, arm(tr, n, S), f.b.J; ln = lambda *p: sum(np.linalg.norm(q-r) for q, r in zip(p, p[1:])); k = ln(J[S+'s'], J[S+'e'], J[S+'w'])/ln(a[3], a[2], a[0])
+    return f.at('Chest', J[S+'s'])+(a[0]-a[3])*k+[g*out, up, ahead], bend(a)+[g*.03, 0, -.02]
+def gear(f, at, up, side): f.tool = np.r_[at, norm(up), side]
+def halberdier(f, n, old, tr):
+    t = np.array(tr.t['tool'][n]).reshape(3, 3); u = norm(t[1])
+    if n.startswith('attack'):  # one fist drives it, the other guides it, as far apart as the shaft allows
+        t[0] += [-.01, -.075, 0]; g = t[0]-u*.282; f.hold('R', g, u, [1, .2, 0], [-.6, -.6, -.6], free=90); f.hold('L', g+u*.215, u, [-.5, .9, 0], [.5, -1, -.1], free=60); gear(f, t[0], u, t[2])
+    else:
+        t[0] += [-.082, 0, .012]; m = arm(tr, n, 'R')[:2].mean(0); g = t[0]+u*((m-t[0]) @ u-.015); f.hold('R', g, u, [1, 0, .25], [-.5, -.4, -1], free=40); gear(f, *t); w, p = follow(f, tr, n, 'L', .055); f.hang('L', w, p)
+MID, TALL = (-.0060, -.0047), .99912   # of the engineer at rest: the middle and the height of his figure
+def engineer(f, n, old, tr):
+    if n in tr.t['tool']:
+        t = np.array(tr.t['tool'][n]).reshape(3, 3); u = norm(t[1]); swing_ = n[:4] in ('atta', 'work')
+        if not swing_: t[0] += [-.040, 0, .012]
+        for _ in range(4):   # his arms are shorter than they were: the hammer comes nearer until both hands reach it
+            f.hold('R', t[0]-u*.0094, u, [1, 0, .2] if not swing_ else [1, .3, -.2], [-.8, -.8, -.5], free=60 if not swing_ else 150)
+            if n.startswith('work'): f.hold('L', t[0]+u*.056, u, [-1, .3, -.2], [.8, -.8, -.5], free=150)
+            far = max((f.shrug[S], S) for S in ('LR' if n.startswith('work') else 'R'))
+            if far[0] < .016: break
+            t[0] = t[0]+norm(f.at('Chest', f.b.J[far[1]+'s'])-t[0])*(far[0]-.010)
+        gear(f, *t)
+        if not n.startswith('work'): w, p = follow(f, tr, n, 'L', .05); f.hang('L', w, p)
+    else:   # hands on the bar or the winch (src/siege-crew.js, in tiles: he is .6 tall)
+        for S in 'LR': w, p = follow(f, tr, n, S, .05) if S == 'L' else (f.at('Chest', f.b.J['Rs'])-[.05, .2, 0], X); f.hang(S, w, p)
+        f.floor = f.pose()[:, 1].min()   # the game sets every pose down on its lowest point
+        for S, g in (('R', -1), ('L', 1)):
+            if n.startswith('winch') and S == 'L': w, p = follow(f, tr, n, 'L', .05); f.hang('L', w, p); continue
+            a = 2*np.pi*int(n[5:] or 0)/12 if n.startswith('winch') else 0
+            at = np.array([-(.06+.073*np.cos(a)), .393+.073*np.sin(a), .132] if n.startswith('winch') else [g*.069, .407, .178])*TALL/.6+[MID[0], f.floor, MID[1]]
+            f.hold(S, at, [-g, 0, 0], [0, -.6, 1], [g*.8, -1, -.3], free=70); f.bar = getattr(f, 'bar', {}); f.bar[S] = at
+        f.tool = np.r_[f.grip['R'], np.zeros(6)]
+def hakim(f, n, old, tr):
+    for S in 'LR':
+        w, p = follow(f, tr, n, S, .05 if not n.startswith('attack') else .0)
+        if n.startswith('attack'): a = arm(tr, n, S); f._arm(S, w, a[4:].T @ f.b.hand0(S).T, p, 0)
+        else: f.hang(S, w, p)
+def swordsman(f, n, old, tr):
+    R, L = (np.array(old[S], float).reshape(6, 3) for S in 'RL'); fight = n.startswith('attack'); g = R[0]*.15+R[1]*.85+R[5]*.018; u = R[3]+(0 if fight else R[4]*.35); u = norm(u)
+    if n == 'idle': u = norm(u-[.5, .42, 0])
+    if not fight: g = g+[-.05, 0, .012]
+    if n.startswith('walk'): u = norm(u*.45+norm([-.22, -.42, 1]))   # on the march the point stays low and ahead
+    f.hold('R', g, u, R[5], [-.8, -.8, -.6] if not fight else R[2]-(R[0]+f.at('Chest', f.b.J['Rs']))/2, free=40); gear(f, f.grip['R'], u, -f.H['R'][2][:, 1])
+    w = L[0]+([.035, 0, .01] if not fight else [0, 0, 0]); f._arm('L', w, None, L[2]-(L[0]+f.at('Chest', f.b.J['Ls']))/2+[.02, 0, 0], .55)
+    w, e, H = f.H['L']; ax = norm(w-e); out = -(L[5]-ax*(L[5] @ ax)); out = norm(out); f.back = np.r_[w*.62+e*.38+out*.052, out, ax]
+POSES.update(halberdier=halberdier, engineer=engineer, hakim=hakim, swordsman=swordsman)

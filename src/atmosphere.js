@@ -40,18 +40,27 @@ const phase=mu=>{
   const mie=float(.5775).div(max(.1225,float(1.4225).sub(mu.mul(1.3))).pow(1.5));
   return rayleigh.add(solar.mul(mie.mul(.119)));
 };
+// How much of what lies behind the air is hidden by it. aerial() below adds the colour of that air.
+export const airShare=Fn(()=>{
+  const altitude=positionWorld.y.max(0).add(cameraPosition.y.max(0)).mul(.5);
+  const low=exp(altitude.mul(-.108)),range=positionWorld.sub(cameraPosition).length();
+  const extinction=exp(max(0,range.sub(5)).mul(low.mul(.82).add(.18)).mul(density).negate()).oneMinus().min(.32);
+  return mix(extinction,float(1),smoothstep(bounds.x,bounds.y,positionView.z.negate()));
+});
+// Without air, for a look at the town from far outside (src/darkroom.js). Returns what puts it back.
+export function clearAir(){
+  const was=[density.value,bounds.value.clone()];
+  density.value=0;bounds.value.set(1e5,2e5);
+  return ()=>{density.value=was[0];bounds.value.copy(was[1]);};
+}
 export function aerial(){
-  const delta=positionWorld.sub(cameraPosition),range=delta.length();
+  const delta=positionWorld.sub(cameraPosition);
   const ray=normalize(delta);
   const air=Fn(()=>{
     const tint=mist.toVar();
     const mu=clamp(dot(ray,direction),-1,1);
     const depth=positionView.z.negate();
-    const altitude=positionWorld.y.max(0).add(cameraPosition.y.max(0)).mul(.5);
-    const low=exp(altitude.mul(-.108));
-    const distance=max(0,range.sub(5)).mul(low.mul(.82).add(.18));
-    const extinction=exp(distance.mul(density).negate()).oneMinus().min(.32);
-    const factor=mix(extinction,float(1),smoothstep(bounds.x,bounds.y,depth));
+    const factor=airShare();
     tint.addAssign(phase(mu).mul(scatter.mul(3.2)));
     If(shafts.greaterThan(.5).and(mu.greaterThan(.43)).and(depth.greaterThan(6)),()=>{
       const sunlit=float(0).toVar();
