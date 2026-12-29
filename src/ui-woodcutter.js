@@ -7,7 +7,7 @@ import { blowOf, carryMost, crewLoad, crewPace, growGain, heapNear, ladenPace, s
 import { HELP } from './woodcrew.js';
 import { pic } from './wood-icons.js';
 import { AXES, FINDS, TECHNIQUES, TOOLS, charged, has, rushing, spare } from './woodtools.js';
-import { needFor, POWERS } from './woodluck.js';
+import { AXE_NAMES, axeStep, cardText, needFor, POWERS } from './woodluck.js';
 import { woodCards } from './ui-woodcards.js';
 import { LIGHT } from './woodcutter-fx.js';
 import { hewPalm, honeSkill, liftWood, leadCutter, strideTo } from './orders.js';
@@ -182,15 +182,15 @@ export function woodcutterMode(app,canvas){
   // ---------- the bench: what he has become ----------
   const chips=NAMES.map(k=>{const d=POWERS[k],e=document.createElement('span');e.className='power';e.innerHTML=`${pic(d.icon)}<b></b><i></i>`;e.title=d.label;shop.append(e);return {k,d,e,n:e.querySelector('b'),bar:e.querySelector('i')};});
   const deck=woodCards({sound:(n,v)=>app.audio.ui(n,v),act(token,hand){
-    const s=S(),c=craftOf(s),q=token.startsWith('card')?hand.cards[+token.slice(4)]:null,name=q&&(q.k==='tech'?TECHNIQUES[c.tech||0]?.label:(POWERS[q.k]||AXES[q.k]).label),r=honeSkill(s,token);if(!r.ok){say(r.reason);return false;}
+    const s=S(),c=craftOf(s),q=token.startsWith('card')?hand.cards[+token.slice(4)]:null,name=q&&cardText(c,q).label,r=honeSkill(s,token);if(!r.ok){say(r.reason);return false;}
     if(q){app.audio.ui('chime',.7);say(POWERS[q.k]&&!POWERS[q.k].crew?name:`${name}, for you and all your woodcutters`,2.4);}return true;
   }});
   // The cards come up when his blow is done and the palm is on its way down. The battle waits meanwhile, but for one with others online.
   function offer(dt){
     const m=man,h=craftOf(S())?.hand;
-    if(deck.open){deck.frame(dt);if(!h||h.id!==deck.id){deck.hide();if(h)deck.show(h,craftOf(S()));else{app.audio.ui('equip',.4);if(m.stopped){m.stopped=false;app.setSpeed(1);}m.busy=true;lock();}paint(true);}return;}
+    if(deck.open){if(!h||h.id!==deck.id){deck.hide();if(h)deck.show(h,craftOf(S()));else{app.audio.ui('equip',.4);if(m.stopped){m.stopped=false;app.setSpeed(1);}m.busy=true;lock();}paint(true);}return;}
     if(!h){m.wait=0;return;}
-    if(view.busy||m.time<m.hold)return;m.wait=(m.wait||0)+dt;if(m.wait<.55)return;
+    if(view.busy||m.time<m.hold)return;m.wait=(m.wait||0)+dt;if(m.wait<.12)return;
     m.wait=0;keys.clear();touches.clear();drag=null;m.held=false;if(document.pointerLockElement===canvas)document.exitPointerLock();
     if(!app.net.playing&&app.speed){m.stopped=true;app.setSpeed(0);}deck.show(h,craftOf(S()));
   }
@@ -224,7 +224,7 @@ export function woodcutterMode(app,canvas){
     const f=c.found||{},made=Object.keys(TOOLS).filter(k=>has(c,k)),ready=spare(c,'wood')>0&&spare(c,'iron')>0;
     finds.innerHTML=`${pic("heartwood")} Heartwood <b>${f.wood||0}/${FINDS.most}</b> &nbsp; ${pic("iron")} Star iron <b>${f.iron||0}/${FINDS.most}</b><br>${made.map(k=>pic(TOOLS[k].icon)+' '+TOOLS[k].label).join(' &nbsp; ')}${made.length?'<br>':''}${ready?'<b>Your Blacksmith can forge a rare tool.</b>':made.length===Object.keys(TOOLS).length?'':'Three palms hide heartwood, iron mines strike star iron.'}`;
   }
-  let painted='';const tierOf=c=>Math.min(5,Math.ceil((c.lv.axe||0)/4));
+  let painted='';const tierOf=c=>axeStep(c.lv.axe||0);
   function paint(force){
     const m=man,s=S(),c=craftOf(s);if(!m||!c)return;
     const key=[c.wood,c.cut,c.run,c.task,c.got,c.way,c.help,c.tech,c.arm,c.level,c.xp,c.dealt,Object.keys(c.axes||{}).length,c.found?.wood,c.found?.iron,Object.keys(c.tools||{}).length].join()+'/'+NAMES.map(k=>c.lv[k]||0).join();if(!force&&key===painted)return;painted=key;
@@ -233,7 +233,7 @@ export function woodcutterMode(app,canvas){
     const row=c.run||0,more=streakBonus(row),t=taskOf(s);chain.hidden=row<2;chain.classList.toggle('charged',charged(c));chain.innerHTML=`<b>${row}</b> clean in a row${more?`<i>+${more} wood a blow</i>`:''}`;
     task.innerHTML=t?`<span>Goal ${(c.task||0)+1} of ${TASKS.length}<b>${t.text}</b></span><em>${t.got} / ${t.n}</em><i style="transform:scaleX(${t.got/t.n})"></i>`:c.way?`<span>Master woodcutter<b>${pic(MASTERY[c.way].icon)} ${MASTERY[c.way].label}</b></span>`:'<span>Master woodcutter<b>Choose one for your crew</b></span>';
     ways.hidden=!mastered(s)||!!c.way;
-    for(const p of chips){const n=c.lv[p.k]||0;p.e.classList.toggle('on',n>0);p.n.textContent=n||'';p.bar.style.transform=`scaleX(${n/p.d.most})`;p.e.title=n?`${p.d.label}: ${p.d.hand(n,1)}${p.d.all(n,0)?'. '+p.d.all(n,0):''}`:p.d.from==='palm'?`${p.d.label}: from treasure palms`:`${p.d.label}: from new levels`;}
+    for(const p of chips){const n=c.lv[p.k]||0;p.e.classList.toggle('on',n>0);p.n.textContent=n||'';p.bar.style.transform=`scaleX(${n/p.d.most})`;p.e.title=n?`${p.k==='axe'?AXE_NAMES[axeStep(n)]:p.d.label}: ${p.d.hand(n,1)}${p.d.all(n,0)?'. '+p.d.all(n,0):''}`:p.d.from==='palm'?`${p.d.label}: from treasure palms`:`${p.d.label}: from new levels`;}
     $('cutterTech').innerHTML=(c.tech||0)?TECHNIQUES.slice(0,c.tech).map(t=>pic(t.icon)+' '+t.label).join('   '):'';
     takeAxe(c);
   }

@@ -30,22 +30,25 @@ export const POWERS = {
   shout: { from: 'level', label: 'Foreman', icon: 'shout', most: 12, crew: 0.07, hand: () => 'Your people work harder when you lead them', all: (n) => `Woodcutters fell ${n * 7}% faster` },
   sense: { from: 'level', label: 'Treasure sense', icon: 'sense', most: 12, per: 0.1, hand: (n) => `Treasure palms appear ${n * 10}% sooner`, all: () => '' },
   touch: { from: 'level', label: 'Golden touch', icon: 'touch', most: 12, per: 0.5, hand: (n) => `Lucky marks give ${n * 50}% of a blow more wood`, all: () => '' },
-  axe:   { from: 'palm', label: 'Better axe', icon: 'axe', most: 20, per: 0.15, crew: 0.04, hand: (n) => `Your axe bites ${n * 15}% deeper`, all: (n) => `Woodcutters fell ${n * 4}% faster` },
+  axe:   { from: 'palm', label: 'Axe', icon: 'axe', most: 20, per: 0.15, crew: 0.04, hand: (n) => `Every axe you hold bites ${n * 15}% deeper`, all: (n) => `Woodcutters fell ${n * 4}% faster` },
   grip:  { from: 'palm', label: 'Better grip', icon: 'grip', most: 12, per: 0.08, hand: (n) => `Clean cuts go another ${n * 8}% deeper`, all: () => '' },
   charm: { from: 'palm', label: 'Lucky charm', icon: 'charm', most: 12, per: 0.01, luck: 0.05, hand: (n) => `Lucky marks come ${Math.round(n / 0.12)}% more often, and cards are more often rare`, all: () => '' },
 };
+// His ordinary axe has six shapes (woodcutter-axes.js, one0 to one5), each with a name. Four units bring the next one.
+export const AXE_NAMES = ['Old Splinter', 'Sandbiter', 'Palm Cleaver', 'Dune Splitter', 'Damascus Serpent', 'Crown of the Oasis'];
+export const axeStep = (n) => Math.min(AXE_NAMES.length - 1, Math.ceil(n / 4));
 // Cards there is only one of, each of a rarity of its own.
 const SINGLE = { two: 2, dual: 3 }, STUDY = [1, 2, 3];
 export const units = (c, k) => c?.lv?.[k] || 0;
 export const needFor = (level) => { let n = LEVEL.first; for (let i = 1; i < level; i++) n *= LEVEL.grow; return Math.round(n); };
 /** How many units this card would add. */
 export const cardUnits = (c, card) => POWERS[card.k] ? Math.min(RARITY[card.r].units, POWERS[card.k].most - units(c, card.k)) : 0;
-/** What stands on a card. */
+/** What stands on a card. fresh: it brings something he does not have yet. */
 export function cardText(c, card) {
   const { k } = card, p = POWERS[k];
-  if (p) { const n = cardUnits(c, card), was = units(c, k); return { label: p.label, icon: p.icon, was, to: was + n, most: p.most, kind: was ? `${was} of ${p.most}, then ${was + n}` : 'New', hand: p.hand(n, was), all: p.all(n, was) }; }
-  if (k === 'tech') { const t = TECHNIQUES[c.tech || 0] || TECHNIQUES.at(-1); return { label: t.label, icon: t.icon, kind: 'New technique', hand: t.hand, all: 'Woodcutters fell 8% faster' }; }
-  return { label: AXES[k].label, icon: AXES[k].icon, kind: 'New axe', hand: AXES[k].hand, all: 'Woodcutters fell 10% faster' };
+  if (p) { const n = cardUnits(c, card), was = units(c, k), step = axeStep(was + n), axe = k === 'axe'; return { label: axe ? AXE_NAMES[step] : p.label, icon: p.icon, fresh: axe ? step > axeStep(was) : !was, was, to: was + n, most: p.most, kind: axe && step > axeStep(was) ? 'New axe' : was ? `Rank ${was} to ${was + n} of ${p.most}` : 'New skill', hand: p.hand(n, was), all: p.all(n, was) }; }
+  if (k === 'tech') { const t = TECHNIQUES[c.tech || 0] || TECHNIQUES.at(-1); return { label: t.label, icon: t.icon, fresh: true, kind: 'New technique', hand: t.hand, all: 'Woodcutters fell 8% faster' }; }
+  return { label: AXES[k].label, icon: AXES[k].icon, fresh: true, kind: 'New axe', hand: AXES[k].hand, all: 'Woodcutters fell 10% faster' };
 }
 
 // ---------- the raffle ----------
