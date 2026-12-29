@@ -10,6 +10,7 @@ import * as THREE from 'three/webgpu';
 import { Fn, If, Loop, Break, mrt, output, uniform, texture, screenUV, vec2, vec3, vec4, float, int, mix, dot, max, normalWorld, diffuseColor,
   metalness, ambientOcclusion, screenCoordinate, interleavedGradientNoise, positionView, getViewPosition } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import * as foliage from './foliage.js';
 import { photoLens } from './render-lens.js';
 import { apertureScale } from './optics.js';
 import { airShare } from './atmosphere.js';
@@ -55,7 +56,9 @@ export function createDarkroom({renderer,scene,camera,layer=2048}){
   const passed=mrt({
     output:Fn(b=>{
       thin(b,diffuseColor.a);
-      positionView.z.negate().lessThanEqual(before.sample(screenUV).r.add(.004).mul(deeper)).discard();
+      // Behind the layer before, and nothing at all once that one was empty.
+      const last=before.sample(screenUV).r.toVar();
+      deeper.greaterThan(.5).and(last.lessThanEqual(0).or(positionView.z.negate().lessThanEqual(last.add(.004)))).discard();
       return vec4(output.rgb.clamp(0,6),1);                    // a mirrored sun would leave spots of light
     })(),
     away:vec4(positionView.z.negate(),0,0,1)});
@@ -96,7 +99,7 @@ export function createDarkroom({renderer,scene,camera,layer=2048}){
   })());
   // ---- the print: the same lens, film and glow as the live view of photo mode
   const print=keep(new THREE.RenderTarget(4,4,{type:THREE.HalfFloatType,depthBuffer:false,samples:0}));
-  const fix=quad(vec4(result.sample(screenUV).rgb,1));
+  const gain=uniform(1),fix=quad(vec4(result.sample(screenUV).rgb.mul(gain),1));
   let pipeline=null,lens=null,glow=null;
   function finish(grade){
     const source=texture(print.texture);
@@ -142,7 +145,8 @@ export function createDarkroom({renderer,scene,camera,layer=2048}){
       for(const t of [view,print,...sum])t.setSize(shot.width,shot.height);
       for(const t of [view,lane,front,lit,away,print,...sum])renderer.initRenderTarget(t);
       if(!pipeline)finish(shot.grade);
-      this.shot=shot;this.done=0;this.focus=0;
+      foliage.hardCut&&(foliage.hardCut.value=0);              // whole leaf edges: thin() shares them out over the samples
+      gain.value=shot.gain||1;this.shot=shot;this.done=0;this.focus=0;
     },
     // Makes every shader this needs, without a result.
     warm(){d.set(.3,.9,.2).normalize();this.shot.mood('town');walk(1,this.shot.focus,20,at,1);this.snap(0,true);},
@@ -161,7 +165,7 @@ export function createDarkroom({renderer,scene,camera,layer=2048}){
       const {width,height,optics,mood}=this.shot,[jx,jy]=plain?[0,0]:nudge(i),pixel=height/(2*Math.tan(camera.fov*Math.PI/360));
       const blur=this.focus?throughLens(i,this.focus,apertureScale(camera.fov,height,optics),pixel):{x:0,y:0,slideX:0,slideY:0};
       const home=camera.position.clone(),aspect=camera.aspect;
-      mood('view');
+      mood('view');renderer._nodes.nodeFrame.update();          // lights are read once a frame: this counts as another
       try{
         camera.translateX(blur.x);camera.translateY(blur.y);
         camera.aspect=width/height;camera.setViewOffset(width,height,jx+blur.slideX,jy+blur.slideY,width,height);camera.updateMatrixWorld();
@@ -174,10 +178,9 @@ export function createDarkroom({renderer,scene,camera,layer=2048}){
     },
     step(){
       const {shot}=this,i=this.done,r=reach(shot.focus.dist)*(.9+.2*((i*.618034)%1));
-      renderer._nodes.nodeFrame.update();
       d.fromArray(skyward(i));along.value.copy(d);turn.value=i*.618034%1;shot.sun(i,sunward);shot.sky(d,sky.value);shot.ground(ground.value);
       scene.updateMatrixWorld();
-      shot.mood('town');walk(0,shot.focus,r,at);walk(1,shot.focus,r,at);
+      shot.mood('town');renderer._nodes.nodeFrame.update();walk(0,shot.focus,r,at);walk(1,shot.focus,r,at);
       this.snap(i);
       share.value=1/(i+1);past.value=sum[i&1].texture;
       aside(()=>{renderer.setMRT(null);renderer.setRenderTarget(sum[1-(i&1)]);gather.render(renderer);});

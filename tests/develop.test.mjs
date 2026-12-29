@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SAMPLES, LAYERS, SUN, skyward, sunward, nudge, throughLens, reach, frameOf, TALL } from '../src/develop.js';
+import { SAMPLES, LAYERS, SUN, skyward, sunward, nudge, throughLens, reach, frameOf, TALL, daylightOf } from '../src/develop.js';
 import { roomyLimits } from '../src/graphics-api.js';
 
 const N=[...Array(SAMPLES).keys()],mean=f=>N.reduce((a,i)=>a+f(i),0)/N.length,dot=(a,b)=>a.reduce((s,v,k)=>s+v*b[k],0);
@@ -41,6 +41,11 @@ test('the view along a direction holds the town that is looked at',()=>{
     assert.ok(r>=12&&r<=80);assert.equal(wide,r);assert.ok(high<=r&&high>=Math.min(r,TALL*Math.sqrt(1-d[1]**2)));
   }
   assert.ok(LAYERS>1);
+});
+test('the shade is a third of the light at noon, more towards evening, and the picture is no darker for it',()=>{
+  const noon=daylightOf(1.38,1.2,.67),dusk=daylightOf(.35,1.2,.35),night=daylightOf(.35,.6,.59);
+  assert.ok(noon.sky/1.38>.27&&noon.sky/1.38<.33);assert.ok(dusk.sky/.35>.7&&dusk.sky/.35<1);
+  for(const d of [noon,dusk,night,daylightOf(0.01,1,.02)])assert.ok(d.gain>=1&&d.gain<=1.6&&Number.isFinite(d.sky));
 });
 test('more pictures to a shader are asked for only where the card has them',async()=>{
   const gpu=n=>({requestAdapter:async()=>({limits:{maxSampledTexturesPerShaderStage:n}})});

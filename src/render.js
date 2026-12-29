@@ -10,8 +10,9 @@ import { hearth } from './hearth.js';
 import { trackField, windWay, daylight, lanternPower, irradiancePower } from './light-field.js';
 import { dials as bounceDials } from './bounce-light.js';
 import { clearAir } from './atmosphere.js';
+import { dull } from './render-reflections.js';
 import { optics } from './optics.js';
-import { SAMPLES } from './develop.js';
+import { SAMPLES, daylightOf } from './develop.js';
 import { stoke, hearthOf, forging } from './hearth-place.js';
 import { createMissiles, missileLook } from './missiles.js';
 import { createNockFire } from './nock-fire.js';
@@ -1808,21 +1809,21 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       renderer.setDrawingBufferSize(vw,vh,pixelRatio);
       base.subVectors(sun.position,sun.target.position);const far=base.length(),globe=atmosphere.globe;
       Object.assign(ambient,{sky:skyLight.intensity,globe:globe.intensity,near:bounceDials.near.value,probes:irradiancePower.value});
+      const bright=(r,g,b)=>r*.2126+g*.7152+b*.0722,overhead=globe.sh.getIrradianceAt(turned.set(0,1,0),sh).toArray(),above=bright(...overhead)*ambient.globe;
+      const c=sun.color,h=skyLight.color,day=daylightOf(bright(c.r,c.g,c.b)*sun.intensity*base.y/far,above+bright(h.r,h.g,h.b)*ambient.sky,base.y/far),fair=day.sky/Math.max(1e-4,above);
       const mood=name=>{
         const on=name==='view'?0:1;
-        skyLight.intensity=ambient.sky*on;globe.intensity=ambient.globe*on;bounceDials.near.value=on;irradiancePower.value=ambient.probes*on;
+        skyLight.intensity=ambient.sky*on;globe.intensity=ambient.globe*on;bounceDials.near.value=on;irradiancePower.value=ambient.probes*on;dull.value=on?0:.8;
         air?.();air=on?clearAir():null;
       };
       room=createDarkroom({renderer,scene,camera,layer:job.layer});
-      room.begin({width,height,focus:{x:cam.x,y:cam.y,dist:cam.dist},optics:{...optics,...eye.optics},grade:ultra?.look.grade||grade,shine:ultra?.look.glow?.strength,mood,
+      room.begin({width,height,focus:{x:cam.x,y:cam.y,dist:cam.dist},optics:{...optics,...eye.optics},grade:ultra?.look.grade||grade,shine:ultra?.look.glow?.strength,gain:day.gain,mood,
         sun(i,sunward){sun.position.fromArray(sunward(base.toArray(),i)).multiplyScalar(far).add(sun.target.position);sun.shadow.needsUpdate=true;},
         sky(d,to){
-          globe.sh.getAt(d,sh);tone.copy(skyLight.groundColor).lerp(skyLight.color,d.y*.5+.5).multiplyScalar(ambient.sky/Math.PI);
-          // The game lets its sky through to open ground by about this much, after all it takes off for corners.
-          to.set(Math.max(0,sh.x)*ambient.globe+tone.r,Math.max(0,sh.y)*ambient.globe+tone.g,Math.max(0,sh.z)*ambient.globe+tone.b).multiplyScalar(.7);
+          globe.sh.getAt(d,sh);to.set(Math.max(0,sh.x),Math.max(0,sh.y),Math.max(0,sh.z)).multiplyScalar(ambient.globe*fair);
         },
         ground(to){                                                       // sand in the sun, for what lies beyond the part of the town that is looked at
-          const s=sun.intensity*base.y/far/Math.PI;tone.copy(sun.color).multiplyScalar(s);lower.copy(skyLight.color).multiplyScalar(ambient.sky/Math.PI);
+          const s=sun.intensity*base.y/far/Math.PI;tone.copy(sun.color).multiplyScalar(s);lower.setRGB(...overhead).multiplyScalar(ambient.globe*fair/Math.PI);
           to.set((tone.r+lower.r)*.55,(tone.g+lower.g)*.39,(tone.b+lower.b)*.23);
         }});
       // Until every surface has its shader for this, objects are missing or the page stands still: draw once and wait for the card.
@@ -1845,7 +1846,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       if(!out)throw new Error('The image could not be encoded.');
       return out;
     }finally{
-      air?.();if('sky' in ambient){skyLight.intensity=ambient.sky;atmosphere.globe.intensity=ambient.globe;bounceDials.near.value=ambient.near;irradiancePower.value=ambient.probes;}
+      air?.();dull.value=0;if('sky' in ambient){skyLight.intensity=ambient.sky;atmosphere.globe.intensity=ambient.globe;bounceDials.near.value=ambient.near;irradiancePower.value=ambient.probes;}
       room?.dispose();developing=null;afterwards=true;adoptQuality(was);afterwards=false;lowQ=lamps;if(lowQ)applyShadows(false);
       renderer.setDrawingBufferSize(vw,vh,pixelRatio);
     }

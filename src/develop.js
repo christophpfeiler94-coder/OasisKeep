@@ -34,3 +34,10 @@ export function throughLens(i,focus,blur,pixel){
 export const TALL=9;
 export const reach=dist=>Math.max(12,Math.min(80,dist*1.25+7));
 export const frameOf=(r,up)=>({wide:r,high:Math.min(r,r*up+TALL*Math.sqrt(1-up*up))});
+// The game fills its shade with nearly as much light from the sky as the sun brings, for a picture that is easy to read. Outdoors the
+// sky gives about a third of it when the sun is high and almost as much as the sun when it is low. sun, open: brightness of level
+// ground from the sun and, in the game, from the sky. height: sine of the sun's height. The film is exposed longer to make up for it.
+export function daylightOf(sun,open,height){
+  const sky=sun*Math.min(1.2,.3*(.67/Math.max(.12,height))**1.6);
+  return {sky,gain:Math.min(1.6,Math.max(1,((sun+open*.75)/(sun+sky))**.8))};
+}
