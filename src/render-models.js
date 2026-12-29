@@ -1,6 +1,8 @@
 import { BUILDING_H } from './dimensions.js';
 export { BUILDING_H };
-import { paving, reservoir, aqueductPreview } from './architecture.js';
+import { paving } from './architecture.js';
+import { cisternPreview } from './cistern-kit.js';
+import { aqueductPreview } from './aqueduct-kit.js';
 // Procedural low-poly models (merged, vertex-coloured BufferGeometries). Render agent.
 import * as THREE from 'three';
 import { PLAYER } from './defs.js';
@@ -84,7 +86,7 @@ const builders = {
     box(C.sand,2.1,2.57,.58,0,.13,3.02),box(C.mud,1.1,1.84,1.1,0,.13,.98),dome(C.teal,.47,0,1.97,.98)],
   ulughbeg:()=>[cyl(C.sand,2.92,2.96,.21,0,0,0,16),cyl(C.teal,2.77,2.77,2.42,0,.21,0,24),
     box(C.wood,.61,1.59,.18,0,2.63,-1.7),box(C.gold,.61,.16,3.3,0,3.29,-.23,[.41,0,0])],
-  road: () => paving(), aqueduct: aqueductPreview, reservoir: () => reservoir(),
+  road: () => paving(), aqueduct: aqueductPreview, reservoir: cisternPreview,
   keep(t, td, st, stD) {
     const p = [box(st, 2.7, 1.5, 2.7, 0, 0, 0), box(stD, 2.8, 0.12, 2.8, 0, 1.5, 0)];
     merlons(p, st, 1.28, 1.62, 6, 0.22, 0.22);
