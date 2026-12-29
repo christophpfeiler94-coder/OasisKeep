@@ -201,6 +201,18 @@ and rose hearts in five colours, iris, tulips, leaves, orange, lavender, moss). 
 `petal5`: change both. `WASH=garden_wash.py` wets the stone by the water and wears the paths; the light of the lanterns, the
 niches and the oil lamps is baked (`GLOW`) and comes up with the street lamps.
 
+## The market
+
+`market.py` builds two shops, a gate and three stalls round a lane. `pic` gives any picture by its name (a cell of `bazaar_wares`, a spice, a whole
+layer), and everything for sale is made with it: `spun` for what is round, `fruit`, `grapes`, `aubergine`, `watermelon`, `crate` (fills itself),
+`cone` and `opensack` for spices, `bolt`, `fold`, `stack` and `hang` for cloth, `dish` for plates. `fanous` is a small lantern with its flame,
+`garland` hangs a row of them on a rope, `sail` lays an awning in one half of `bazaar_awning` (1 madder, 0 saffron, 2 the blue `awning`). The
+scales are the nodes `beam`, `pan` and `pan2`; their pivots stand in `SPECS.market` (`src/render-assets.js`), so change both together.
+
+`gen_bazaar.py` draws both layers. The names in `WARES` follow the order of its `CELLS`. `WASH=market_wash.py` wears the lane and dusts the cloth,
+the light of the lanterns goes into the sheet's alpha, at 1024 pixels: on a smaller sheet it bled into neighbouring stones. `SMOOTH=75` keeps the
+fruit round. The people keep out of the way of the wares only as long as `ROUTES.market` fits: `tests/workmates.test.mjs` walks every route.
+
 ## The spearmaker
 
 `spearmaker.py` builds the yard in which a pole becomes a lance: a house of clay drawn into pleats, a high ayvan on one turned column with the

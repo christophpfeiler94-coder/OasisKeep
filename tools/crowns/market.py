@@ -1,5 +1,6 @@
 # The Market becomes a trading dome of Bukhara (Toqi Zargaron): four arches over the crossing, small domes at the corners, one tall ribbed dome.
-strike(-12, 12, -12, 12, 8.3, 30); strike(8.7, 12, -12, 12, 1.5, 30); strike(-12, -8.7, -12, 12, 1.5, 30)
+strike(-12, 12, -12, 12, 8.3, 30); strike(8.7, 12, -12, 12, 1.5, 30); strike(-12, -8.7, -12, 12, 1.5, 30); strike(-12, 12, 8, 12, 1.5, 30); strike(-12, -5.7, -12, -8.6, .6, 30); strike(8.2, 12, -12, 12, 6, 30); strike(-12, -8.3, -12, 12, 6, 30); strike(5.8, 12, -12, -7.9, .6, 30); strike(7, 12, -12, -4.2, 5, 30)
+strike(-3.3, 2.6, -12, -8.6, 1, 30); strike(-5, 5, -12, -8.6, 6.9, 30); strike(-3.1, -2, -12, 3.2, 5.75, 8.7); strike(1.8, 2.6, -12, 3.2, 5.75, 8.7)      # its masts and strings of lanterns
 a_ = 17.6 * .33; N = rotz(180) @ T(0, -8.1, 0); P_ = [(a_, 0)] + arch_pts(a_, under(10.0, a_, 4.8), 8) + [(-a_, 0)]      # a lattice closes the arch at the back, behind the shelves
 for d in (0, .12): b.face_o([N @ V((x, d, c)) for x, c in P_], 'ark_window', dirv(N, (0, -1 if d == 0 else 1, 0)), P_)
 if TIER == 2:
