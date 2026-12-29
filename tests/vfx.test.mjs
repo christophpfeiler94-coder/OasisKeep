@@ -240,21 +240,12 @@ test('the sprites are painted with clear edges, the same every time',()=>{
 });
 
 test('a burning arrow is drawn larger from high up, and a volley of a hundred keeps every flame',()=>{
-  const seen=(dist,crowd=1)=>{
+  const seen=dist=>{
     const calls=[],P=createParticles(()=>.5),trail=P.trail;P.trail=(...a)=>{calls.push(a);return trail(...a);};
-    const fx=createRecipes(P);fx.eye.dist=dist;fx.fireArrow(0,1,0,1,0,0,false,1,3,0,crowd);
+    const fx=createRecipes(P);fx.eye.dist=dist;fx.fireArrow(0,1,0,1,0,0,false);
     return {n:calls.length,wide:Math.max(...calls.map(c=>c[6])),long:Math.max(...calls.map(c=>Math.hypot(c[3],c[4],c[5])))};
   };
   const near=seen(7),far=seen(26);
-  assert.ok(near.wide>=.35&&far.wide>near.wide*1.8&&far.long>near.long*1.8);
-  assert.ok(near.n===5&&seen(26,100).n*100<=TRAILS);
-});
-
-test('burning arrows leave less smoke each when many fly, and hang still with the clock',()=>{
-  const run=(crowd,t=1)=>{
-    const P=createParticles(()=>.5),calls=[],trail=P.trail;P.trail=(...a)=>{calls.push(a);return trail(...a);};
-    const fx=createRecipes(P);fx.fireArrow(0,1,0,1,0,0,true,t,3,0,crowd);return {n:P.count,calls};
-  };
-  assert.ok(run(1).n>run(20).n&&run(20).n>run(60).n);
-  assert.deepEqual(run(1).calls,run(1).calls);assert.notDeepEqual(run(1).calls,run(1,1.1).calls);
+  assert.ok(near.wide>=.4&&far.wide>near.wide*1.8&&far.long>near.long*1.8);
+  assert.ok(near.n*100<=TRAILS);
 });

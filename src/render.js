@@ -2466,7 +2466,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
         i++;continue;
       }
       missiles.put(aLook[i], x, y, z, tx, ty, tz);
-      if (aBurn[i]) FX.fireArrow(x, y, z, tx, ty, tz, trail, clock, (fx * 7.3 + fz * 3.1) % 97, 1 - daylight.value, aN); else FX.streak(x - tx * 0.62, y - ty * 0.62, z - tz * 0.62, tx, ty, tz);
+      if (aBurn[i]) FX.fireArrow(x, y, z, tx, ty, tz, trail); else FX.streak(x - tx * 0.62, y - ty * 0.62, z - tz * 0.62, tx, ty, tz);
       i++;
     }
     for (const a of stuck) {
