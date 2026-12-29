@@ -16,6 +16,7 @@
     "test:planning": "node tools/test-planning.mjs",
     "test:campaign": "node tools/rehearse.mjs",
     "test:honours": "node tools/test-honours.mjs",
+    "test:artifacts": "node tools/test-artifacts.mjs",
     "test:rooms": "node tools/test-rooms.mjs && node tools/test-rooms.mjs --tabs"
   },
   "devDependencies": {
