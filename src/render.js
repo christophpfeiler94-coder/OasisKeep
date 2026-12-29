@@ -32,7 +32,7 @@ import { loadInlay } from './render-workshop.js';
 import { bridgeLevel,span,approach,stoneLevel,stoneReach,bridgeSpans,bridgeModel as bridgeName } from './crossing.js';
 import { bridgeView } from './render-bridges.js';
 import { STAIR_DIR, stairRun, flight } from './stair-kit.js';
-import { WALLED, GATED, wallModel, gateLook } from './wall-kit.js';
+import { WALLED, GATED, wallModel, gateLook, broadFaces, broadSides } from './wall-kit.js';
 import { whirlAngle } from './dervish.js';
 import { dress } from './figure-surface.js';
 import { groundFrame, footCode, wheelAngles, seatAt } from './grounding.js';
@@ -775,7 +775,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     if (!ok) return;
     const w = getModel('wall');
     if (w) { // modular wall kit cut from the one Tripo segment (see rebuildWalls)
-      mWalls = wallBatches(w); wallFloor ||= new Inst(scene, walkPlane(w.geo), w.mat[0], 512, { receive: true });
+      mWalls = wallBatches(w); wallFloor ||= new Inst(scene, walkPlane(w.geo), w.mat[0], 512, { cast: true, receive: true });
       stoneWalls.clear(); wallsFar = false;
     }
     buildingModelsIn();
@@ -838,7 +838,8 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
   //  full   - the whole segment (isolated tile, straight run, wall end)
   //  half   - centre -> +X half, rotated toward each connected neighbour (corners, T, crosses, diagonals)
   //  pier   - the square block in the middle of a junction; side: its battlement towards open ground; post: one of its corners
-  //  body   - the plain masonry below the wall-walk, stretched over the whole tile for thick (2+ wide) walls
+  //  face.. - the face below the wall-walk, set out to the edge of the tile on the open sides of thick (2+ wide) walls (src/wall-kit.js)
+  //  stub   - half a wall below the walk: closes the joint where a single wall runs on from a thick one
   //  crest  - a strip of wall-walk with the outer (+Z) battlement, along the edges of a thick wall; a paved floor fills the middle
   const WALL_CRENEL = 1.06, WALL_HALF_T = 0.215, WALK_Y = 0.9, CREST_HALF_T = 0.2;
   // paved wall-walk on thick walls, of the wall's own stone (made once the wall's model is here)
@@ -846,7 +847,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
   // One batch for every piece, own and rival. On the first level the floor is wallFloor; the finer stone brings its own (src/wall-kit.js).
   function wallBatches(md) {
     const near = wallKit(md.kit), far = wallKit(md.kit.far), all = {};
-    for (const k in near) if (near[k]) all[k] = [0, 1].map((o) => Object.assign(new Inst(scene, near[k], md.mat[o], k === 'crest' ? 1024 : 512, { cast: k !== 'floor', receive: true }), { near: near[k], far: far[k] }));
+    for (const k in near) if (near[k]) all[k] = [0, 1].map((o) => Object.assign(new Inst(scene, near[k], md.mat[o], k === 'crest' ? 1024 : 512, { cast: true, receive: true }), { near: near[k], far: far[k] }));
     return all;
   }
   const stoneWalls = new Map(), WALL_WORK = 5; // level -> its batches; seconds the masons take when a study is done
@@ -914,18 +915,24 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
       g.setIndex(out); g.computeBoundingSphere(); return g;
     };
+    // The strip along the edge of a thick wall ends at its step: the cut ends of the whole wall would stand out over the paving. They lie open, not against a next tile.
+    const ends = p.clone(), open = geo.attributes._shelter?.clone(), n = geo.attributes.normal;
+    for (let i = 0; i < p.count; i++) if (open && Math.abs(p.getX(i)) > .49 && Math.abs(n.getX(i)) > .9) open.setX(i, Math.max(.9, open.getX(i)));
+    for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) > .49 && Math.abs(n.getX(i)) > .9 && p.getZ(i) < -.139) ends.setZ(i, -.139);
+    const crest = keep => { const g = cut(keep); g.setAttribute('position', ends); if (open) g.setAttribute('_shelter', open); return g; };
     return {
       full: geo,
       half: cut((x, y) => x > -0.02 && (x > .19 || y <= WALL_CRENEL)),
       pier, side, post, step, floor,
-      body: cut((x, y) => y < WALK_Y),
-      crest: cut((x, y, z) => y >= WALK_Y && z > -.12),
+      ...broadFaces(geo, WALK_Y),
+      stub: cut((x, y) => x > -.02 && y < WALK_Y),
+      crest: crest((x, y, z) => y >= WALK_Y && z > -.12),
       // the same pieces without merlons: the battlement opens where stairs come up onto the wall
       // A broken stretch loses sections of the crest first, then the
       // parapet. Share the authored vertex buffers across all damage states.
       fullChipped: cut((x, y) => y <= WALL_CRENEL || x < -.18 || x > .22),
       halfChipped: cut((x, y) => x > -.02 && (y <= WALL_CRENEL || x > .22)),
-      crestChipped: cut((x, y, z) => y >= WALK_Y && z > -.12 && (y <= WALL_CRENEL || Math.abs(x) > .21)),
+      crestChipped: crest((x, y, z) => y >= WALK_Y && z > -.12 && (y <= WALL_CRENEL || Math.abs(x) > .21)),
       fullFlat: cut((x, y) => y <= WALL_CRENEL),
       halfFlat: cut((x, y) => x > -0.02 && y <= WALL_CRENEL),
     };
@@ -996,7 +1003,11 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       const W = mWalls.half[MI(b.owner)]; W.put(W.next(), cx + dx * 0.38, 0, cz + dy * 0.38, Math.atan2(-dy, dx), 1, 1, 1);
     }
     if (thickWall(state, b)) {
-      let W = P('body'); for (const o of [-0.25, 0.25]) W.put(W.next(), cx, 0, cz + o, 0, mWalls.floor ? 1 : 0.99, 1, 0.25 / WALL_HALF_T); // two courses side by side
+      let W; const broad = (x, y) => { const w = wallAt(state, x, y, b.owner); return !!w && thickWall(state, w); };
+      for (const { dx, dy, yaw, pieces } of broadSides(b.x, b.y, broad)) {
+        for (const k of pieces) { W = P(k); W.put(W.next(), cx, 0, cz, yaw, 1, 1, 1); }
+        if (wallAt(state, b.x + dx, b.y + dy, b.owner)) { W = P('stub'); W.put(W.next(), cx, 0, cz, Math.atan2(-dy, dx), 1, 1, 1); }
+      }
       if (mWalls.floor) { W = mWalls.floor[MI(b.owner)]; W.put(W.next(), cx, 0, cz, 0, 1, 1, 1); } else { W = wallFloor; W.put(W.next(), cx, WALK_Y + 0.01, cz, 0, 1, 1, 1); }
       W = P('crest');
       for (const [dx, dy] of ORTH) {

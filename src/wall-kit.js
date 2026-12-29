@@ -35,3 +35,51 @@ export function splitSlots(geo) {
   geo.setIndex(near.run.index); geo.boundingBox = near.run.boundingBox.clone(); geo.boundingSphere = near.run.boundingSphere.clone();
   return { ...near, far: kit(NAMES.length) };
 }
+
+// A broad wall (two tiles and more) shows the face of the single one on every side that looks out on open ground, whichever way it runs.
+// Of a tile of wall this cuts the face below the walk, half by half and set out to the edge of the tile, for a tile turned so that the side
+// looks to +z. Each half ends in one of three ways: straight on; In, mitred where the next side is open as well; Out, running on into an inner corner.
+const FACE = .25, HALF_T = .215;                                                          // the middle of the face's course, and half a wall's thickness
+export const faceName = (right, end) => 'face' + (right ? 'R' : 'L') + end;
+export function broadFaces(geo, walk) {
+  const p = geo.attributes.position, ix = geo.index.array, out = {}, A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3(), stretch = FACE / HALF_T;
+  const halves = [[], []];
+  for (let t = 0; t < ix.length; t += 3) {
+    A.fromBufferAttribute(p, ix[t]); B.fromBufferAttribute(p, ix[t + 1]); C.fromBufferAttribute(p, ix[t + 2]);
+    if (A.y + B.y + C.y >= 3 * walk || A.z + B.z + C.z <= 0 || Math.min(Math.abs(A.x), Math.abs(B.x), Math.abs(C.x)) > .49 && A.x * B.x > 0 && A.x * C.x > 0) continue; // the crest, the other face, the cut ends
+    halves[A.x + B.x + C.x > 0 ? 1 : 0].push(ix[t], ix[t + 1], ix[t + 2]);
+  }
+  const lies = ['uv', '_tile', '_stone'].filter(k => geo.attributes[k]);                  // how the stone lies on a face: goes on where an end is moved
+  for (const right of [0, 1]) for (const end of ['', 'In', 'Out']) {
+    const tris = halves[right], to = new Map(), from = [], index = tris.map(v => { if (!to.has(v)) { to.set(v, from.length); from.push(v); } return to.get(v); });
+    const g = new THREE.BufferGeometry();
+    for (const k in geo.attributes) { const a = geo.attributes[k], n = a.itemSize, d = new a.array.constructor(from.length * n); from.forEach((v, i) => { for (let j = 0; j < n; j++) d[i * n + j] = a.array[v * n + j]; }); g.setAttribute(k, new THREE.BufferAttribute(d, n, a.normalized)); }
+    const q = g.attributes.position, nn = g.attributes.normal, moved = new Map();
+    from.forEach((v, i) => {
+      const x = q.getX(i), z = FACE + q.getZ(i) * stretch; q.setZ(i, z);
+      if (nn) { N.fromBufferAttribute(nn, i); N.z /= stretch; N.normalize(); nn.setXYZ(i, N.x, N.y, N.z); }
+      if (end && Math.abs(x) > .49) moved.set(i, Math.sign(x) * (end === 'In' ? z : 1 - z) - x);
+    });
+    const done = new Set();
+    for (let t = 0; t < index.length; t += 3) {
+      const v = [index[t], index[t + 1], index[t + 2]]; if (!v.some(i => moved.has(i) && !done.has(i))) continue;
+      A.fromBufferAttribute(q, v[0]); B.fromBufferAttribute(q, v[1]).sub(A); C.fromBufferAttribute(q, v[2]).sub(A);
+      const bb = B.dot(B), bc = B.dot(C), cc = C.dot(C), det = bb * cc - bc * bc; if (det < 1e-14) continue;
+      const m = (B.x * cc - C.x * bc) / det, n = (C.x * bb - B.x * bc) / det;             // one step along the wall, in the two edges of the triangle
+      const step = lies.map(k => { const a = g.attributes[k]; return [0, 1].map(j => m * (a.getComponent(v[1], j) - a.getComponent(v[0], j)) + n * (a.getComponent(v[2], j) - a.getComponent(v[0], j))); });
+      for (const i of v) if (moved.has(i) && !done.has(i)) { done.add(i); lies.forEach((k, l) => { const a = g.attributes[k]; for (const j of [0, 1]) a.setComponent(i, j, a.getComponent(i, j) + step[l][j] * moved.get(i)); }); }
+    }
+    for (const [i, d] of moved) q.setX(i, q.getX(i) + d);
+    g.setIndex(index); g.computeBoundingBox(); g.computeBoundingSphere(); out[faceName(right, end)] = g;
+  }
+  return out;
+}
+// The sides of the tile (x, y) of a broad wall that need a face, each with the pieces for it. broad(x, y): whether a tile belongs to a broad wall.
+export function broadSides(x, y, broad) {
+  const sides = [];
+  for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) if (!broad(x + dx, y + dy)) {
+    const end = way => { const ex = dy * way, ey = -dx * way; return !broad(x + ex, y + ey) ? 'In' : broad(x + ex + dx, y + ey + dy) ? 'Out' : ''; };
+    sides.push({ dx, dy, yaw: Math.atan2(dx, dy), pieces: [faceName(0, end(-1)), faceName(1, end(1))] });
+  }
+  return sides;
+}

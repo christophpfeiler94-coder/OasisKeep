@@ -7,7 +7,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { RESEARCH } from '../src/defs.js';
-import { splitSlots, wallModel } from '../src/wall-kit.js';
+import { splitSlots, wallModel, broadFaces, broadSides } from '../src/wall-kit.js';
 
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
@@ -49,4 +49,24 @@ for (const level of [2, 3]) test(`stairs${level}: as long and as high as the one
   const g = await geometry('stairs' + level); g.computeBoundingBox(); const { min, max } = g.boundingBox;
   assert.ok(min.x > -.48 && max.x < .48 && min.z > -.34 && max.z < .34 && max.y < 1.12, JSON.stringify([min, max]));
   const p = g.attributes.position; let top = 0; for (let i = 0; i < p.count; i++) if (p.getX(i) > .4 && p.getZ(i) < .22) top = Math.max(top, p.getY(i)); assert.ok(near(top, .87), `${top}`);
+});
+
+for (const level of [2, 3]) test(`wall${level}: a broad wall has a closed face on every open side`, async () => {
+  const kit = splitSlots(await geometry('wall' + level));
+  // an L two tiles wide, with an outer and an inner corner, runs both ways
+  const plan = new Set(); for (let i = 0; i < 5; i++) for (const j of [0, 1]) { plan.add(`${j},${i}`); plan.add(`${i},${j}`); }
+  const broad = (x, y) => plan.has(`${x},${y}`);
+  for (const run of [kit.run, kit.far.run]) {
+    const faces = broadFaces(run, .9), group = new THREE.Group(), mat = new THREE.MeshBasicMaterial();
+    let sides = 0;
+    for (const t of plan) { const [x, y] = t.split(',').map(Number); for (const { yaw, pieces } of broadSides(x, y, broad)) { sides++; for (const k of pieces) { const m = new THREE.Mesh(faces[k], mat); m.position.set(x + .5, 0, y + .5); m.rotation.y = yaw; group.add(m); } } }
+    assert.equal(sides, 20); group.updateMatrixWorld(true);
+    // looked at from every side, at every height, the wall is there, and never deeper in than its own profile
+    const ray = new THREE.Raycaster(), hit = (from, dir) => { ray.set(from, dir); return ray.intersectObject(group)[0]?.distance ?? Infinity; };
+    for (const h of [.1, .3, .5, .77, .86]) for (let a = .11; a < 5; a += .06) {
+      const deep = a < 2 ? 0 : 3, at = [[[a, h, -1], [0, 0, 1], 1], [[-1, h, a], [1, 0, 0], 1], [[a, h, 6], [0, 0, -1], 1 + deep], [[6, h, a], [-1, 0, 0], 1 + deep]];
+      if (a > 4.89 || Math.abs(a - 2) < .11) continue;
+      for (const [o, d, far] of at) { const s = hit(new THREE.Vector3(...o), new THREE.Vector3(...d)); assert.ok(s > far - .02 && s < far + .11, `${o}: ${s}`); }
+    }
+  }
 });

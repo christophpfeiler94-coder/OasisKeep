@@ -956,6 +956,10 @@ wall model holds six pieces and their simpler twins for far off, side by side; `
 the pieces like those of the plain wall, with the same measures. A tile holds whole repeats of every band, so no joint shows. One's own walls rise in
 five seconds when the study is done, a rival's change at once.
 
+A wall two tiles wide or more shows the face of the single wall on every side that looks out on open ground, whichever way it runs, mitred at
+the corners (`broadFaces`, `broadSides` in `src/wall-kit.js`). Stairs side by side on one wall are one broad flight with a parapet at either end
+(`src/stair-kit.js`). Both are cut out of the models of the single pieces, in all three stones.
+
 The gates go with them: `gatehouse2`, `gatehouse3`, `greatgate2`, `greatgate3` (`tools/stonemason/gate.py`). Each is a whole model which `src/crowns.js`
 puts in the place of the plain gate, by `gateLook` in `src/wall-kit.js`. A great gate that has been developed wears the crown of its own level instead.
 Its last half tile of wall on either side is laid by `src/render.js` from the kit of the walls beside it.
