@@ -86,7 +86,7 @@ const RUN = {
   burrow(s, l, x, y) { return mil.burrow(s, mine(s, l), num(x), num(y)); },
   dig(s, l, x, y) { return mil.orderDig(s, mine(s, l), num(x), num(y)); },
   crawl(s, l, id, end) { return mil.crawl(s, mine(s, l), id | 0, end | 0); },
-  lead(s, id, on) { return craft.lead(s, id, on); }, stride(s, id, x, y, dir) { craft.stride(s, id, x, y, dir); },
+  lead(s, id, on) { return craft.lead(s, id, on); }, stride(s, id, x, y, dir) { craft.stride(s, id, x, y, dir); }, through(s, id, x, y) { craft.through(s, id, x, y); },
   hew(s, id, i, clean) { return craft.hew(s, id, i, clean); }, hone(s, k) { return craft.hone(s, k); }, lift(s, id, on) { return craft.lift(s, id, on); },
   dunes(s) { core.settleDunes(s); }, // only in a journal: a save from before the dunes was opened here (save.js)
   tax(s, n) { eco.setTax(s, n); }, rations(s, n) { eco.setRations(s, n); },
@@ -151,6 +151,7 @@ export const defend = (s, id, action) => go(s,['defend', id, action], OK, () => 
 export const leadCutter = (s, id, on) => go(s,['lead', id, on ? 3 : 0], OK, () => craft.lead(s, id, on ? 3 : 0)); // 1: from before he carried the wood himself, 2: before treasure palms could hold heartwood
 const r3 = (v) => Math.round(v * 1000) / 1000;
 export const strideTo = (s, id, x, y, dir) => { const o = ['stride', id, r3(x), r3(y), r3(dir)]; return go(s,o, OK, () => craft.stride(s, ...o.slice(1))); };
+export const stepThrough = (s, id, x, y) => { const o = ['through', id, r3(x), r3(y)]; return go(s,o, OK, () => craft.through(s, ...o.slice(1))); };
 export const hewPalm = (s, id, i, clean) => go(s,['hew', id, i, clean ? 1 : 0], OK, () => craft.hew(s, id, i, clean ? 1 : 0));
 export const liftWood = (s, id, on) => go(s,['lift', id, on ? 1 : 0], OK, () => craft.lift(s, id, on ? 1 : 0));
 export const honeSkill = (s, k) => go(s,['hone', k], OK, () => craft.hone(s, k));

@@ -64,6 +64,7 @@ export function validOrder(cmd){
     case 'lead':return n===3&&id(a)&&(b===0||b===1||b===2||b===3);
     case 'lift':return n===3&&id(a)&&(b===0||b===1);
     case 'stride':return n===5&&id(a)&&xy(b,c)&&finite(d);
+    case 'through':return n===4&&id(a)&&xy(b,c);
     case 'hew':return n===4&&id(a)&&Number.isInteger(b)&&b>=0&&b<16384&&(c===0||c===1);
     case 'hone':return n===2&&token(a);
     case 'answer':return n===2&&typeof a==='boolean';

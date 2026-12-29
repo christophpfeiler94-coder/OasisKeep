@@ -2024,6 +2024,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     }
     return _postOf;
   }
+  let houses=null,housesWork=null; // the rooms one walks into in the first person
   let unseen=0,cutterView=null; // the man the player looks out of is not drawn
   function syncUnits(state, dt, fraction, animationTime) {
     vegetation.begin(cam,animationTime,lowQ||profile==='Low');
@@ -2868,6 +2869,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     ultra?.light(sun,skyLight,atmosphere.globe,atmosphere.hour);
     wantGrowth();growth.frame(state,cam,camera,lodScale);post.close(growth.on);
     ultra?.frame(state,cam,camera,lodScale,{*values(){yield* bRecs.values();yield* crowns.records();yield* bridges.records();}},wallGrowth?null:Object.assign({},...allWalls().map((kit,i)=>Object.fromEntries(Object.entries(kit).map(([k,v])=>[k+i,v])))),machines.batches);
+    houses?.frame(state,eye,dt);
     banners.frame(state,dt,cam,lowQ||profile==='Low',deckOf,k=>k.ark?arkFlag:raised(k)?.standard);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
     machines.begin(camera,detailMode==='max'?Infinity:projectedHeight*quality.lod,
@@ -3148,6 +3150,8 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     keepPalm(state,i){if(i==null){if(wholePalms.size)floraBuildings=-1;wholePalms.clear();}else if(!wholePalms.has(i))wholePalms.set(i,state.map.trees[i]);},
     /** The arms, the axe and the cut of the first-person woodcutter, fetched when somebody first steps into one. */
     cutter(){return cutterView||=again(()=>import('./woodcutter-view.js')).then(m=>m.createCutterView({scene,camera,fx:FX,ground:duneH})).catch(e=>{cutterView=null;throw e;});},
+    /** The rooms of the town's buildings, for whoever walks about in it. */
+    interiors(){return housesWork||=again(()=>import('./interiors.js')).then(m=>houses=m.createInteriors({renderer,scene,camera,records:bRecs,crowns,sun:()=>sun,sky:skyLight,assets:{getProp,getCarry,getStored},loadRelic})).catch(e=>{housesWork=null;throw e;});},
     cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, buildingsInRect, viewCorners, setGhost, offsetGhost, marker,
     wantModel, setSelection(units, buildingId, group = null) { selUnits = units; selBuilding = buildingId || 0; selGroup = group; },
     setHoverStore(id) { hoverStore = id || 0; },

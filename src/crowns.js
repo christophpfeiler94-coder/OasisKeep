@@ -97,6 +97,7 @@ export function crownView(scene, { model, want, side, lod, record, ghost, look =
     clear(b, on) { if (on) inside.add(b.id); else inside.delete(b.id); glass(up.get(b.id)?.now, on); },
     // As the renderer keeps its own buildings, for whoever goes over their surfaces: those that are finished.
     *records() { for (const { now } of up.values()) if (now && !now.own && !now.solid) yield { mesh: now.mesh, real: true }; },
+    of(b) { const now = up.get(b.id)?.now; return now ? [now.mesh] : []; }, // what it wears, finished or not
     height(b) { return up.get(b.id)?.now?.md.height || 0; },
     get meshes() { return [...up.values()].flatMap(c => [c.now, c.next]).filter(Boolean).map(k => k.mesh); },
   };
