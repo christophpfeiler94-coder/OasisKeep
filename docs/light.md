@@ -12,6 +12,11 @@ worker (`src/bounce-worker.js`), when the model is loaded. Nothing is stored in 
   replaces the tile-wide one.
 - The sand before a sunlit wall is no longer darkened as if it lay in the shade (`shade()` in `src/render-ground.js`).
 
-Not covered: walls, towers and gates of the fortress kit (instanced, their vertex buffers are full), Sultanhan, Ulugh Beg, the
+Town walls of every level, and the sandstone towers, gates and stairs, have no numbers of their own. `rampartLight()` works their light
+out in the shader: how much of the view from a face is sand beyond the wall's own shadow. Wall pieces are instances, each turned its own
+way, which `modelWorldMatrix` does not know, so `buildingLight()` would take the wrong side of the sky there. The finer towers and gates
+are single models and use `buildingLight()`.
+
+Not covered: Sultanhan, Ulugh Beg, the
 mausoleum, bazaar, madrasa and the first observatory. They keep the light they had. The bounce knows one colour, warm sand, and
 does not see the building next door.

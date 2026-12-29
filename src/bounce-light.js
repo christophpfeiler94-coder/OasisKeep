@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { attribute, uniform, varying, vec3, vec4, float, mix, atan, modelWorldMatrix } from 'three/tsl';
+import { attribute, uniform, varying, vec3, vec4, float, mix, atan, dot, modelWorldMatrix, normalWorldGeometry, positionWorld } from 'three/tsl';
 import { localLight, sunlight } from './light-field.js';
 import { lightDirection } from './render-water.js';
 import { settledSnow } from './render-snow.js';
-import { QUARTERS, FULL } from './bounce.js';
+import { QUARTERS, FULL, SAND } from './bounce.js';
 
 // The sunlight that sand and walls throw into the shade of a building (src/bounce.js), for the sun as it stands now. A model
 // keeps eight bytes a point. All is worked out in the vertex stage, from numbers the graphics card has anyway: a uniform of its own
@@ -27,10 +27,23 @@ function gathered(){
   const sum=bytes(packed.x).dot(weigh(0)).add(bytes(packed.y).dot(weigh(4)));
   return light=varying(vec4(sum.mul(FULL/255),packed.x.greaterThan(0).select(float(1),float(0)),0,0).xy,'vBounce');
 }
+const shown=share=>mix(vec3(1.27,.97,.64),vec3(1.1,1.12,1.17),settledSnow.mul(.8)).mul(sunlight).mul(share).mul(dials.near).div(Math.PI);
 // Takes the place of localLight() on buildings. The city's own probes are a tile wide: they still bring in the neighbours, but
 // inside the plot the finer light replaces most of what they guess.
 export function buildingLight(){
-  const {sky,bounce}=localLight(),own=gathered(),tint=mix(vec3(1.27,.97,.64),vec3(1.1,1.12,1.17),settledSnow.mul(.8));
+  const {sky,bounce}=localLight(),own=gathered();
   return {sky:mix(sky,float(1),own.y.mul(dials.sky)),bounce:bounce.mul(own.y.mul(.55).oneMinus()),
-    near:tint.mul(sunlight).mul(own.x).mul(dials.near).div(Math.PI)};
+    near:shown(own.x)};
+}
+// Town walls, towers and gates are long and stand in the open: what the sand before them throws back is a short sum and needs no
+// numbers of the model. A face sees sand in the lower half of its view. On the side away from the sun the wall's own shadow lies on
+// the first stretch of it, so the light grows with the height above the ground. How much of the view is sand beyond a shadow of
+// length l, seen from the height h: h/sqrt(h*h+l*l).
+export const RAMPART=1.1;                                      // about how high a wall stands, for the length of its shadow
+export const beyond=(h,l)=>h/Math.sqrt(h*h+l*l);
+export function rampartLight(shelter){
+  const {sky,bounce}=localLight(),n=normalWorldGeometry,sun=lightDirection,h=positionWorld.y.max(.03);
+  const length=dot(n.xz,sun.xz).negate().max(0).mul(RAMPART).div(sun.y.max(.15));
+  const share=n.y.oneMinus().mul(.5).mul(h.mul(h.mul(h).add(length.mul(length)).inverseSqrt())).mul(sun.y.max(0)).mul(SAND);
+  return {sky,bounce:bounce.mul(.45),near:shown(share).mul(shelter)};
 }
