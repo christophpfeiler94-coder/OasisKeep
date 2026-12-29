@@ -1,4 +1,4 @@
-import { orbitEye, moveEye, turnEye } from './flight.js';
+import { orbitEye, moveEye, turnEye, PHOTO_SIZES } from './flight.js';
 import { norm, keyName, isKey } from './keys.js';
 import { lensPanel } from './ui-lens.js';
 import { touchSurface } from './gestures.js';
@@ -8,7 +8,8 @@ export function photoMode(app,canvas) {
   const R=app.R, tools=$('photoTools'), picture=$('photoSize'), save=$('photoSave');
   const lens=$('photoFov'), info=$('photoInfo'), light=$('photoLight'), keys=new Set();
   const controls=lensPanel();
-  let original=null,eye=null,drag=null,busy=false;
+  const develop=$('photoDevelop'),grow=$('photoGrow');
+  let original=null,eye=null,drag=null,busy=false,job=null;     // job: the photograph being made (render.js, develop)
   function fit() {
     document.body.classList.toggle('photoWide',!!eye && picture.value!=='screen');
     R.resize();
@@ -31,6 +32,8 @@ export function photoMode(app,canvas) {
   }
   function close(){
     if(!eye)return;
+    if(job)job.drop=true;
+    put(null);
     photoTouch.cancel();lastTap=null;eye=null;drag=null;keys.clear();
     document.body.classList.remove('photographing','photoWide');
     tools.classList.add('hidden');controls.guides();
@@ -42,6 +45,52 @@ export function photoMode(app,canvas) {
     if(!eye)return;
     tools.classList.toggle('hidden');controls.guides();canvas.focus();
   }
+  function store(blob){
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(blob);
+    link.download='OasisKeep-'+new Date().toISOString().replaceAll(':','-')+'.png';
+    link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+  }
+  // The finished photograph stays up until the player goes back to the camera.
+  const print=$('photoPrint');
+  function put(blob){
+    if(print.src)URL.revokeObjectURL(print.src);
+    print.hidden=!blob;
+    if(blob)print.src=URL.createObjectURL(blob);else print.removeAttribute('src');
+  }
+  print.onclick=()=>{put(null);canvas.focus();};
+  // Everything that would move the camera or change the light rests until the photograph is done.
+  function lock(on){
+    for(const el of tools.querySelectorAll('select,input,button'))if(el!==develop&&el!==$('photoHide')&&el!==$('closePhoto'))el.disabled=on;
+    if(!on)controls.show();
+  }
+  const span=s=>s<90?Math.max(1,Math.round(s))+' s':Math.round(s/60)+' min';
+  async function photograph() {
+    if(job){if(!grow.value)job.drop=true;job.stop=true;develop.disabled=true;develop.textContent='Saving…';return;}
+    if(!eye || busy)return;
+    const session=eye,mine=job={},began=performance.now();let first=0,told=0;
+    // The size of the screen would waste a picture that takes minutes: at least full HD, in the shape that is on the screen.
+    const {width:w,height:h}=canvas,k=Math.max(1,1920/Math.max(w,h));
+    const size=PHOTO_SIZES[picture.value]||[Math.round(w*k),Math.round(h*k)];
+    put(null);busy=true;lock(true);develop.textContent='Stop';grow.hidden=false;grow.value=0;
+    info.textContent='Getting every model and material ready…';
+    try{
+      const blob=await R.develop(app.state,size,mine,(done,of)=>{
+        const now=performance.now();first||=now;grow.value=done/of;
+        if(mine.stop||now-told<1000&&done>1)return;
+        told=now;develop.textContent='Save now';
+        info.textContent='Collecting light, '+Math.round(100*done/of)+' %'+(done>5?' · about '+span((now-first)/(done-1)*(of-done)/1000)+' left':'')+' · Save now keeps it as it is · Esc to give up';
+      });
+      if(!blob||eye!==session)return;
+      store(blob);put(blob);
+      info.textContent='Photograph saved · '+size.join(' × ')+' · '+(blob.size/1048576).toFixed(1)+' MB · took '+span((performance.now()-began)/1000)+' · Click the picture to go back to the camera';
+    }catch(error){
+      console.warn('Photograph',error);
+      if(eye===session)info.textContent='This computer could not make the photograph. Try a smaller picture.';
+    }finally{
+      job=null;busy=false;grow.hidden=true;lock(false);develop.disabled=false;develop.textContent='Photograph';
+    }
+  }
   async function take() {
     if(!eye || busy)return;
     const session=eye;
@@ -50,10 +99,7 @@ export function photoMode(app,canvas) {
     try {
       const blob=await R.capture(picture.value);
       if(eye!==session)return;
-      const link=document.createElement('a');
-      link.href=URL.createObjectURL(blob);
-      link.download='OasisKeep-'+new Date().toISOString().replaceAll(':','-')+'.png';
-      link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+      store(blob);
       info.textContent='PNG ready · '+(blob.size/1048576).toFixed(1)+' MB · H to hide controls · Esc to leave';
     }catch(error) {
       if(eye===session && error.name!=='AbortError') {
@@ -65,7 +111,7 @@ export function photoMode(app,canvas) {
     }
   }
   $('photoBtn').onclick=open; $('closePhoto').onclick=close;
-  save.onclick=take; $('photoHide').onclick=toggle;
+  save.onclick=take; develop.onclick=photograph; $('photoHide').onclick=toggle;
   light.onchange=()=>{R.lightOverride(light.value);canvas.focus();};
   lens.oninput=()=>{if(eye)eye.fov=Number(lens.value);controls.show();};
   picture.onchange=()=>{fit();canvas.focus();};
@@ -124,6 +170,7 @@ export function photoMode(app,canvas) {
     if(k==='Tab')return;
     e.preventDefault();e.stopImmediatePropagation();
     if(e.repeat)return;
+    if(!print.hidden&&k!=='h')put(null);
     if(k==='h')toggle();
     else if(k==='Enter')take();
     else if(isKey(k,'full'))app.toggleFullscreen();

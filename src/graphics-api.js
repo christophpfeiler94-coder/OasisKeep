@@ -12,6 +12,14 @@ export async function webGLFirst(gpu,preference) {
       /swiftshader|llvmpipe|lavapipe|software rasterizer/i.test((info.architecture||'')+' '+(info.description||'')));
   }catch{return true;}
 }
+// Surfaces of the game use up to the sixteen pictures a shader may count on. A photograph (src/darkroom.js) lays one more over each, so
+// ask for as many as the card has. Nothing changes where it has no more.
+export async function roomyLimits(gpu){
+  try{
+    const most=(await gpu.requestAdapter({powerPreference:'high-performance'}))?.limits?.maxSampledTexturesPerShaderStage;
+    return most>16?{maxSampledTexturesPerShaderStage:Math.min(most,32)}:{};
+  }catch{return {};}
+}
 export const graphicsChoice=()=>{
   try{return localStorage.getItem('oasiskeep.gpu')||'auto';}catch{return 'auto';}
 };

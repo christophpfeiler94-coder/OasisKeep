@@ -16,6 +16,6 @@ export function createGrowth(ctx){
       },e=>console.warn('Keeping the painted meadow.',e));
     },
     frame(state,cam,camera,lod){if(now){now.cover.frame(state,cam,camera,lod);now.flora.frame();}},
-    get on(){return !!now;},
+    get on(){return !!now;},get wanted(){return !!level;},
   };
 }

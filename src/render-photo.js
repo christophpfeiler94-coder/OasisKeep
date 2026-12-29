@@ -48,5 +48,7 @@ export function photographer(renderer,camera,terrain,terrainReady,buildings=null
       }
     }
   }
-  return {capture,draw,cancel,get pending(){return !!pending;}};
+  // Every texture and model at its best, for a picture that takes its time (render.js, develop).
+  const gather=()=>Promise.all([terrainReady.then(()=>terrain.materials.prefetch()),buildings?.()]);
+  return {capture,draw,cancel,gather,get pending(){return !!pending;}};
 }
