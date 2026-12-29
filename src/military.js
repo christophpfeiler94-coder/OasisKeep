@@ -691,7 +691,7 @@ export function sendFillers(state, ids, { b, u: lead }) {
 function relicNews(state, u, job) {
   const { kind } = state.relics.sites[job.relic - 1], R = RELICS[kind];
   if (u.owner === PLAYER) pushMsg(state, !job.open ? 'Something old glints in the sand. A Dune Prospector starts to dig it out.' : job.mine ? `Your men have found the ${R.label}! ${R.desc}`
-    : `Your men have dug out the ${R.label}. You hold an artifact already: select a Dune Excavator if you want to exchange them.`, 'good');
+    : `Your men have dug out the ${R.label}. You use another one already: choose between them at a Dune Excavator.`, 'good');
   emit(state, { type: 'relic', x: job.x, y: job.y, owner: u.owner, kind, open: !!job.open });
 }
 function prospectorWork(state, mil, u, def, dt) {
