@@ -139,7 +139,7 @@ export function createTerrain(scene) {
   const lush=smoothstep(-.42,.34,green).mul(trodden.mul(.86).oneMinus());                // meadow
   const dry=smoothstep(-2.5,-.1,green).mul(lush.oneMinus());                              // its yellowed skirt on the sand
   const vast=tNoise.sample(p.mul(.0017));                                                 // regions of paler and redder sand
-  const uvScale={sand:6,wadi:3.5,road:3,grass:1.58,mud:3,rock:3.5,farm:2.5};
+  const uvScale={sand:2.7,wadi:2.1,road:2.1,grass:1.9,mud:1.7,rock:2.6,farm:2};                // tiles a photograph covers; life size would be about .8
   const shoreline=smoothstep(-1.3,-.3,tiles(near.a).add(rim.mul(.62)));                   // silt: here a wide flat, there grass down to the water
   // A dry stream is a chain of clay pans in its own shingle; a road frays into the ground beside it.
   const coats=[['wadi',smoothstep(.5,.74,B.g.mul(.66).add(lump.b.mul(.44)).add(n.sub(.5).mul(.36)))],
@@ -170,35 +170,35 @@ export function createTerrain(scene) {
   const clover=layer.x.equal(TERRAIN_LAYERS.indexOf('grass'));
   const relief=pattern.relief(materials,layer.x,layer.y,uRelief.mul(fine).mul(blend).mul(clover.select(.25,1)));
   const mixed=(key,shift)=>pattern.paint(uv=>T[key].sample(uv),uvScale[key],shift,key==='grass').rgb;
-  const shingle=T.water.sample(p.mul(.82)).rgb,packed=T.road.sample(p.mul(.29)).rgb;
+  const shingle=T.water.sample(p.mul(.62)).rgb,scree=T.rock.sample(p.mul(.36)).rgb,packed=T.road.sample(p.mul(.29)).rgb;
   const desert=mixed('sand',relief).mul(vec3(1.025,1,.97));
   const detail=tDetail.sample(p.mul(.41));
   const powder=snowDrift(n,ridge.r,detail.r,B.r.max(B.b.mul(.49)),damp.max(landW.oneMinus()));
   const region=mix(vec3(1.05,1.03,1.0),vec3(.97,.89,.80),smoothstep(.25,.75,vast.r.mul(.6).add(lump.g.mul(.4))));
   const sandColour=desert.mul(region).mul(ridge.r.mul(.19).add(.915)).mul(ripple.mul(.059).add(1))
     .mul(detail.r.sub(.5).mul(.215).sub(detail.a.mul(.17)).mul(fine).add(1));
+  const bedrock=mix(vec3(1.08,.93,.76),vec3(.66,.31,.21),smoothstep(-.9,.35,rusty).mul(n2.mul(.4).add(.62)));   // warm like its boulders, red over iron
   // Collect water first in shallow, compacted hollows. Sloping ground
   // drains, unpaved dunes absorb more and the river already has its surface.
   // Dry grass on the margins, litter under palms, scree and shingle, iron stains, trodden ways. The same on every quality.
-  function dressed(ground,shingle,packed){
+  function dressed(ground,scree,packed){
     const c=ground.toVar();
     const tuft=smoothstep(.46,.72,n2.mul(.62).add(n1.mul(.38)).add(dry.mul(.34)).sub(.17)).mul(dry);
     c.assign(mix(c,c.mul(vec3(.86,.82,.68)),dry.mul(.8)));                                // soil shows, held by roots
     c.assign(mix(c,vec3(.31,.235,.082).mul(n2.mul(.5).add(.75)),tuft.mul(.62)));          // straw
     c.mulAssign(mix(vec3(1),vec3(.74,.63,.49),smoothstep(.1,.8,lie.r.add(n.sub(.5).mul(.5))).mul(.75)));
     const bed=smoothstep(.2,.8,lie.g.add(n.sub(.5).mul(.55)));
-    const chip=dot(shingle,vec3(.34,.5,.16));
-    const loose=smoothstep(.62,.9,bed.mul(.62).add(chip.mul(1.15)).add(bed.mul(bed).mul(.18)));
+    const chip=dot(scree,vec3(.34,.5,.16));
+    const loose=smoothstep(.38,.8,bed.add(chip.sub(.33).mul(.55)));
     c.assign(mix(c,c.mul(vec3(.90,.85,.82)),bed.mul(.8)));
-    c.assign(mix(c,shingle.mul(vec3(1.02,.78,.58)),loose.mul(bed).mul(.72)));
+    c.assign(mix(c,scree.mul(bedrock),loose.mul(.85)));
     const stain=smoothstep(-1.7,.5,rusty);
     c.assign(mix(c,vec3(.235,.082,.043).mul(chip.mul(1.4).add(.62)),stain.mul(n2.mul(.5).add(.42)).mul(.86)));
     c.assign(mix(c,packed.mul(vec3(.76,.70,.64)),trodden.mul(.7)));
     return c;
   }
   // The meadow: deep green by the water, yellowing toward the sand, with patches of its own.
-  const meadowTone=mix(vec3(1.42,1.13,.80),vec3(.86,1.0,.86),smoothstep(.12,.92,lie.a.mul(.8).add(smoothstep(-.2,3.4,green).mul(.42)).add(n.sub(.5).mul(.3))));
-  const bedrock=mix(vec3(1.08,.93,.76),vec3(.66,.31,.21),smoothstep(-.9,.35,rusty).mul(n2.mul(.4).add(.62)));   // warm like its boulders, red over iron
+  const meadowTone=mix(vec3(1.36,1.10,.86),vec3(.80,.94,.78),smoothstep(.12,.92,lie.a.mul(.8).add(smoothstep(-.2,3.4,green).mul(.42)).add(n.sub(.5).mul(.3))));
   const pan=mix(n1,n2,.29).mul(.65).add(nm.mul(.18)).add(detail.r.mul(.17));
   const pooling=groundWetness.mul(.46).add(.17).add(A.b.max(B.r).mul(.12))
     .sub(ridge.r.mul(sandW).mul(.26)).sub(pan);
@@ -220,7 +220,7 @@ export function createTerrain(scene) {
   const trace=impressions(p,fine.mul(landW).mul(pool.oneMinus()));
   const groundColor=Fn(()=>{
     const c=sandColour.toVar();
-    c.assign(dressed(c,shingle,packed));
+    c.assign(dressed(c,scree,packed));
     for(const [key,e] of coats)If(e.greaterThan(.001),()=>{
       const coat=mixed(key,relief);
       c.assign(mix(c,key==='grass'?coat.mul(meadowTone):key==='rock'?coat.mul(bedrock):coat,e));
@@ -305,7 +305,7 @@ export function createTerrain(scene) {
     const grain=n1.mul(.18).add(nm.mul(.18)).add(.82);
     const drift=n2.sub(.5).mul(.028);
     const tap=key=>T[key].sample(p.div(uvScale[key]).add(drift)).rgb;
-    const c=dressed(tap('sand').mul(region).mul(ridge.r.mul(.19).add(.92)),shingle,packed);
+    const c=dressed(tap('sand').mul(region).mul(ridge.r.mul(.19).add(.92)),scree,packed);
     for(const [key,e] of coats)c.assign(mix(c,key==='grass'?tap(key).mul(meadowTone):key==='rock'?tap(key).mul(bedrock):tap(key),e));
     const mud=mix(c.mul(.64),shingle.mul(.79),smoothstep(-.21,.06,B.a.sub(.5).mul(8)));
     c.assign(mix(c,mud,damp));

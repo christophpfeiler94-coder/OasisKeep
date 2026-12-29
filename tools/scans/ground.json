@@ -1,0 +1,10 @@
+{
+ "sand":  {"scan": "ambientcg:Ground080", "colour": [211, 179, 137], "gain": 1.0, "even": 0.6, "size": 2048, "quality": 84},
+ "grass": {"scan": "ambientcg:Ground037", "colour": [101, 103, 40], "gain": 1.45, "even": 0.1, "size": 2048, "quality": 80},
+ "rock":  {"scan": "polyhaven:dry_ground_rocks", "colour": [172, 138, 102], "gain": 1.0, "even": 0.55, "size": 2048, "quality": 80},
+ "mud":   {"scan": "polyhaven:brown_mud_dry", "colour": [124, 97, 69], "gain": 0.85, "even": 0.5, "size": 2048, "quality": 78},
+ "water": {"scan": "polyhaven:ganges_river_pebbles", "colour": [174, 156, 131], "gain": 0.9, "even": 0.4, "size": 1024, "quality": 84},
+ "road":  {"scan": "polyhaven:gravelly_sand", "colour": [188, 153, 114], "gain": 1.1, "even": 0.55, "size": 2048, "quality": 80},
+ "wadi":  {"scan": "polyhaven:mud_cracked_dry_03", "colour": [196, 160, 117], "gain": 0.95, "even": 0.4, "size": 2048, "quality": 80},
+ "farm":  {"scan": "polyhaven:farm_soil", "colour": [92, 66, 46], "gain": 1.1, "even": 0.5, "size": 1024, "quality": 84}
+}
