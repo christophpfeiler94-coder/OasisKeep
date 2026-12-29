@@ -84,6 +84,7 @@ import { crownView } from './crowns.js';
 import { yardKey, yardBeds } from './yard-model.js';
 import { createPitch } from './pitch-pool.js';
 import { reloadOf } from './warfare.js';
+import { LAND_STONES, OUTCROPS, STRAYS, FACES, RUBBLE } from './stones.js';
 import { loadModels, loadCompressed, loadRelic, repaint, finishBuildings, getModel, getYard, getCrown, crownFile, getUnitModel, wantUnit, LIVING, getProp, getCarry, wantMarble, getStored, wantLoads, structure, WIND, wantModel, buildUnitLods, lightBodies, buildPropLods } from './render-assets.js';
 import { arsenalPiece, dress as equip, dressed, lookKey } from './outfits.js';
 import { hitSurface } from './elevation.js';
@@ -439,7 +440,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
         if (!kind) continue;
         const s = 0.8 + h2 * 0.4, I = flora[kind]; I.put(I.next(), x + 0.3 + h2 * 0.4, 0, y + 0.3 + h1 * 0.4, h2 * 6.283, s, s * (0.92 + h1 * 0.16), s);
       } else if (cell < 0.07 && h3 < 0.45 * fade) { // a boulder field
-        if (flora.rock) { const s = 0.7 + h2 * 0.7, I = flora.rock; I.put(I.next(), x + 0.5, -0.05, y + 0.5, h1 * 6.283, s, s * (0.6 + h2 * 0.7), s); }
+        if (flora.rock0) { const s = 0.7 + h2 * 0.7, I = flora.rock0; I.put(I.next(), x + 0.5, -0.05, y + 0.5, h1 * 6.283, s, s * (0.6 + h2 * 0.7), s); }
       } else if (h3 > 1 - 0.05 * fade && !declined('props', 'shrub')) {
         if (flora.scrubpatch && h1 < 0.4) { const s = 0.75 + h2 * 0.4, I = flora.scrubpatch; I.put(I.next(), x + 0.5, sand, y + 0.5, h2 * 6.283, s, s * (0.85 + h1 * 0.4), s); }
         else if (flora.shrub) { const s = 0.7 + h1 * 0.6, I = flora.shrub; I.put(I.next(), x + 0.25 + h2 * 0.5, sand && duneH(x + 0.25 + h2 * 0.5, y + 0.25 + h1 * 0.5), y + 0.25 + h1 * 0.5, h2 * 6.283, s, s, s); }
@@ -508,17 +509,17 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
   ];
   const GOODS_AT = { market: 2, bazaar: 8, keep: 4 }; // how many sets stand round each (none at the granary: what lies there is what is in store)
   function dressScenery(state, at) {
-    const occ = state.map.occ, put = (n, x, y, z, yaw, s, sy = s, sz = s) => { const I = flora[n]; if (I && !declined('props', n)) I.put(I.next(), x, y, z, yaw, s, sy, sz); };
+    const occ = state.map.occ, put = (n, x, y, z, yaw, s, sy = s, sz = s) => { const I = flora[n]; if (I && !declined('props', DECLINE[n] || n)) I.put(I.next(), x, y, z, yaw, s, sy, sz); };
     const free = (x, y) => { const q = at(x, y); return (q === TERRAIN.SAND || q === TERRAIN.FERTILE) && !occ[y * MAP_W + x]; };
     for (const r of ruinSites) {
       const c = Math.cos(r.yaw), s = Math.sin(r.yaw);
       for (const [n, dx, dz, yaw, k] of RUINS[r.kind]) { const x = r.x + dx * c + dz * s, z = r.y - dx * s + dz * c; if (free(Math.floor(x), Math.floor(z))) put(n, x, -0.04, z, r.yaw + yaw, k); }
       for (let k = 0; k < 7; k++) { // what has come down lies round about, half blown over
         const a = k * 0.9 + r.yaw, d = 0.5 + hash(Math.floor(r.x) + k * 5, Math.floor(r.y) + k) * 2.1, x = r.x + Math.cos(a) * d, z = r.y + Math.sin(a) * d;
-        if (free(Math.floor(x), Math.floor(z))) put('scree', x, 0, z, a * 7, 0.75 + (k % 3) * 0.3);
+        if (free(Math.floor(x), Math.floor(z))) put(RUBBLE[k % 2], x, 0, z, a * 7, 0.75 + (k % 3) * 0.3);
       }
     }
-    for (const c of cliffSites) { if (!cliffUp(c, occ)) continue; const n = c.h < 0.5 && flora.cliff2 ? 'cliff2' : 'cliff', k = 0.94 + (c.h * 7 % 1) * 0.14; put(n, c.x, -0.12, c.y, c.along + (c.h * 3 % 1 < 0.5 ? Math.PI : 0), k, k * (0.72 + (c.h * 5 % 1) * 0.3), k * 1.45); }
+    for (const c of cliffSites) { if (!cliffUp(c, occ)) continue; const k = 0.94 + (c.h * 7 % 1) * 0.14; put(FACES[c.h < 0.5 ? 1 : 0], c.x, -0.06, c.y, c.along + (c.h * 3 % 1 < 0.5 ? Math.PI : 0) + (c.h * 11 % 1 - .5) * .3, k, k * (0.86 + (c.h * 5 % 1) * 0.34), k); }
     for (const b of state.buildings.values()) {
       const n = b.ark ? 0 : GOODS_AT[b.type]; if (!n) continue; // the citadel keeps its stores inside its walls
       const w = b.w || BUILDINGS[b.type].w, h = b.h || BUILDINGS[b.type].h, spots = [];
@@ -539,12 +540,18 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       if (hash(x * 3 + 7, y * 5 + 1) < 0.65) { const a = h1 * 6.283; put('palmlog', px + Math.cos(a) * 0.2 - Math.sin(a) * 0.4, 0, pz - Math.sin(a) * 0.2 - Math.cos(a) * 0.4, a, 0.95, 0.5, 0.5); }
     }
   }
-  const cliffUp = (c, occ) => flora.cliff && !declined('props', 'cliff') && c.tiles.every((i) => !occ[i]);
+  const cliffUp = (c, occ) => flora.cliff0 && !declined('props', 'cliff') && c.tiles.every((i) => !occ[i]);
   let floraBuildings = -1,flowers=null,wild=null;
-  const DECLINE = { bank0: 'shorerocks', bank1: 'shorerocks', bank2: 'shorerocks', sedge0: 'reeds', sedge1: 'reeds', lotus: 'reeds', shrub2: 'shrub', scrubpatch: 'shrub', drygrass: 'grass', grassstrip: 'grass', scree: 'rock' }; // the switch each belongs to
+  const DECLINE = { bank0: 'shorerocks', bank1: 'shorerocks', bank2: 'shorerocks', sedge0: 'reeds', sedge1: 'reeds', lotus: 'reeds', shrub2: 'shrub', scrubpatch: 'shrub', drygrass: 'grass', grassstrip: 'grass', scree: 'rock', scree0: 'rock', scree1: 'rock', cliff0: 'cliff', cliff1: 'cliff' }; // the switch each belongs to
   const WET = { bank0: [.36, 1], bank1: [.36, 1], bank2: [.36, 1], sedge0: [.23, .57], sedge1: [.23, .57], lotus: [.24, .34] }, STONE = new Set(['rock', 'scree']); // how each darkens the water round its foot
+  // Which of the scanned stones lies there: an outcrop on rock, a loose boulder beside it, either handful of rubble.
+  function stoneOf(p, t) {
+    if (!STONE.has(p.kind)) return p.kind;
+    const h = hash(p.i % MAP_W * 3 + 11, (p.i / MAP_W | 0) * 5 + 7);
+    return p.kind === 'scree' ? RUBBLE[h < .5 ? 0 : 1] : t[p.i] === TERRAIN.ROCK ? OUTCROPS[Math.floor(h * 3.999)] : STRAYS[h < .5 ? 0 : 1];
+  }
   function bareMarble() { // fetched with the first deposit that lies open (arms.js); until it is there the tiles show bare rock ground
-    const all = wantMarble(); if (!all) return false;
+    const all = getProp('marble0') ? { marble0: getProp('marble0'), marble1: getProp('marble1'), marble2: getProp('marble2') } : wantMarble(); if (!all) return false;
     for (const n of ['marble0', 'marble1', 'marble2']) { const pr = all[n], I = flora[n] = new ChunkInst(scene, pr.geo, pr.mat, 32, { cast: true, receive: true }); I.mid = pr.mid; I.setLod(pr.lo); }
     return true;
   }
@@ -597,7 +604,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
           const I = flora?.['marble' + (x + 2 * y) % 3], open = state.map.marble, deep = (open[i - 1] && open[i + 1] ? .5 : 0) + (open[i - MAP_W] && open[i + MAP_W] ? .5 : 0), s = .98 + h3 * .14 + deep * .12;
           const worked = [-1, 0, 1].some((a) => [-1, 0, 1].some((c) => state.buildings.get(occ[i + a + c * MAP_W])?.type === 'marblequarry')), k = worked ? .72 : 1, tall = worked ? .4 : 1; // what is left beside a quarry has been cut down
           if (I) I.put(I.next(), x + .5 + (h2 - .5) * .2, -.02 - .03 * h1, y + .5 + (h1 - .5) * .2, Math.floor(h2 * 4) * Math.PI / 2 + (h1 - .5) * .5, s * k, s * tall * (.85 + h2 * .2 + deep * .45), s * k);
-        } else if (flora && flora.rock) {
+        } else if (flora && flora.rock0) {
           const I = state.map.ore?.[i] ? flora['vein' + (x + 2 * y) % 3] || flora.orenode : null;
           if (I) { // an iron vein, where iron mines go (veins.js, iron-vein.js): its rocks lie along one strike, highest in the middle
             const ore = state.map.ore, deep = (ore[i - 1] && ore[i + 1] ? .5 : 0) + (ore[i - MAP_W] && ore[i + MAP_W] ? .5 : 0), s = 0.98 + h3 * 0.2 + deep * 0.2;
@@ -620,7 +627,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       if (wild?.map !== state.map || wild.version !== state.mapVersion) wild = { map: state.map, version: state.mapVersion, list: plantings(state.map, terrain.cover) };
       const trod = terrain.reader.trodden;
       for (const p of wild.list) {
-        const I = flora[p.kind], stone = WET[p.kind] !== undefined || STONE.has(p.kind); if (!I || occ[p.i] || p.kind === 'rock' && covered.has(p.i) || declined('props', DECLINE[p.kind] || p.kind)) continue;
+        const I = flora[stoneOf(p, t)], stone = WET[p.kind] !== undefined || STONE.has(p.kind); if (!I || occ[p.i] || p.kind === 'rock' && covered.has(p.i) || declined('props', DECLINE[p.kind] || p.kind)) continue;
         if (cf && Math.hypot(p.x - cf.x - .5, p.z - cf.y - .5) < 2.7) continue;        // nor in the fire or among the people round it
         if (!stone && trod(p.x, p.z) > 0.3) continue;                                 // nothing grows where people walk
         I.put(I.next(), p.x, (t[p.i] === TERRAIN.SAND ? duneH(p.x, p.z) : 0) - p.sink, p.z, p.yaw, p.s, p.sy, p.s);
@@ -787,8 +794,8 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       palCore=structureBatch(structure('core'),256);
       palArm=structureBatch(structure('arm'),512);
     }
-    const rk = getProp('rock');
-    if (rk) { // catapult boulders: our Tripo desert rock, shrunk to a 0.28-tile stone
+    const rk = getProp('shot');
+    if (rk) { // catapult boulders: a scanned stone (stones.js), shrunk to a 0.28-tile one
       const g = rk.geo.clone(); g.computeBoundingBox(); const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
       g.translate(-c.x, -c.y, -c.z); const k = 0.28 / Math.max(sz.x, sz.y, sz.z); g.scale(k, k, k);
       scene.remove(stones.mesh); stones = new Inst(scene, g, rk.mat, 32, { cast: true });
@@ -805,8 +812,9 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
           geo:plant.geo.clone(),mid:plant.mid.clone(),lo:plant.lo.clone()}));
       }
       if(getProp('clover')&&!declined('props','grass'))flowers=meadow(scene,Inst,getProp('clover'));
-      createShore(scene,ChunkInst,terrain.materials.textures,WIND,flora);
-      const caps = { palm: 700, palm2: 600, palmcluster: 400, rock: 1400, shrub: 900, shrub2: 900, drygrass: 700, grass: 900, grassstrip: 500, deadtree: 64, skeleton: 32 }; // capacity covers the world plus the scenery around it
+      createShore(scene,ChunkInst,WIND,flora);
+      for (const n of LAND_STONES) { const pr = getProp(n); if (pr) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, 128, { cast: !RUBBLE.includes(n), receive: true }); } // stones.js
+      const caps = { palm: 700, palm2: 600, palmcluster: 400, shrub: 900, shrub2: 900, drygrass: 700, grass: 900, grassstrip: 500, deadtree: 64, skeleton: 32 }; // capacity covers the world plus the scenery around it
       const flat = { shrub: 1, shrub2: 1, drygrass: 1, grass: 1, grassstrip: 1, skeleton: 1 }; // too low to cast a shadow worth its cost
       for (const n of [...Object.keys(caps),'acacia','scrubpatch']) {
         const pr=getProp(n);if(!pr)continue;
@@ -818,7 +826,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       for (const n of ['arch', 'deadpalm']) { // Meshy nature props (see render-assets NATURE_SIZES)
         const pr = getProp(n); if (pr && !declined('props', n)) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, n === 'arch' ? 32 : 400, { cast: n !== 'scrubpatch', receive: n === 'arch' });
       }
-      for (const n of ['ruinarch', 'ruinpillar', 'ruinfallen', 'ruinstairs', 'ruinwall', 'cliff', 'cliff2', 'bzpot', 'bzrug', 'bzbasket', 'bzcrate', 'bzsack', 'bzlamp', 'palmstump', 'palmlog']) {
+      for (const n of ['ruinarch', 'ruinpillar', 'ruinfallen', 'ruinstairs', 'ruinwall', 'bzpot', 'bzrug', 'bzbasket', 'bzcrate', 'bzsack', 'bzlamp', 'palmstump', 'palmlog']) {
         const pr = getProp(n); if (pr) flora[n] = new ChunkInst(scene, pr.geo, pr.mat, n.startsWith('palm') ? 256 : 64, { cast: n !== 'bzrug', receive: true });
       }
       mapVersionSeen = -1; // repaint flora with the new props

@@ -3,42 +3,11 @@ import { Fn, positionWorld, positionLocal, positionGeometry, normalWorldGeometry
   sin, cos, dot, mix, smoothstep, clamp, normalize, cameraViewMatrix, vec4, float } from 'three/tsl';
 import { windForce } from './light-field.js';
 import { crafted } from './crafted.js';
-import { screeMesh } from './planting.js';
 import { backlight, pushBlades } from './foliage.js';
 import { waves } from './render-water.js';
 import { attribute } from 'three/tsl';
 import { snowTint, roofSnow } from './render-snow.js';
 
-// Sample the supplied scree in three projections. No stretched triangles on
-// vertical faces. The damp margin follows the water's oscillating surface.
-function stoneMaterial(textures,time) {
-  const mat=new THREE.MeshStandardNodeMaterial();
-  const p=positionWorld;
-  const w=abs(normalWorldGeometry).pow(4);
-  const a=w.div(w.x.add(w.y).add(w.z));
-  const strata=p.mul(.46);
-  const grain=textures.rock.sample(strata.zy).rgb.mul(a.x)
-    .add(textures.rock.sample(strata.xz).rgb.mul(a.y)).add(textures.rock.sample(strata.xy).rgb.mul(a.z));
-  const mineral=dot(grain,vec3(.27,.63,.1));
-  const wet=smoothstep(.02,.102,p.y.sub(waves(p.xz,time,0).z.mul(.033)).add(mineral.mul(.037))).oneMinus();
-  const scratch=sin(p.y.mul(103).add(p.x.mul(11)).add(sin(p.z.mul(21))).add(mineral.mul(4)));
-  const brightness=clamp(mineral.mul(1.3).add(.6).add(scratch.mul(.058)),.51,1.51);
-  const rock=mix(vec3(1),vec3(.39,.46,.47),wet).mul(brightness).mul(attribute('color','vec3'));
-  const settled=roofSnow(mineral,smoothstep(.04,.28,p.y)).mul(wet.oneMinus());
-  mat.colorNode=snowTint(rock,settled,mineral);
-  mat.roughnessNode=clamp(wet.mul(-.53).add(.84).add(mineral.sub(.36).mul(.23)),.22,.96);
-  const grainSlope=grain.rg.sub(vec3(.43,.303,0).xy).mul(.115);
-  mat.normalNode=normalize(cameraViewMatrix.mul(vec4(normalWorldGeometry.add(vec3(grainSlope.x,0,grainSlope.y)),0)).xyz);
-  return mat;
-}
-function screeMaterial(textures) {
-  const mat=new THREE.MeshLambertNodeMaterial(),p=positionWorld;
-  const grain=dot(textures.rock.sample(p.xz.add(p.y).mul(.9)).rgb,vec3(.3,.55,.15));
-  const stone=vec3(.52,.37,.245).mul(grain.mul(1.5).add(.55)).mul(attribute('color','vec3'));
-  const foot=smoothstep(.0,.05,positionGeometry.y).oneMinus();
-  mat.colorNode=snowTint(mix(stone,vec3(.56,.35,.17).mul(grain.add(.62)),foot.mul(.6)),roofSnow(grain,float(1)),grain);
-  return mat;
-}
 function reedMaterial(time) {
   const mat=new THREE.MeshStandardNodeMaterial({side:THREE.DoubleSide,roughness:.65});
   const rise=smoothstep(.02,.53,positionWorld.y);
@@ -65,20 +34,11 @@ function lotusMaterial(time) {
   })();
   return mat;
 }
-export function createShore(scene,ChunkInst,textures,time,flora) {
-  const stone=stoneMaterial(textures,time),reed=reedMaterial(time),lotus=lotusMaterial(time);
-  for(const name of ['bank0','bank1','bank2','sedge0','sedge1','lotus']){
-    const rock=name.startsWith('bank');
-    const material=rock?stone:name==='lotus'?lotus:reed;
-    const mesh=flora[name]=new ChunkInst(scene,crafted(name),material,64,{cast:rock,receive:true});
-    mesh.setLod(crafted(name+'Far'),rock?16:17);
+// Reeds and lotus; the boulders between them are in stones.js.
+export function createShore(scene,ChunkInst,time,flora) {
+  const reed=reedMaterial(time),lotus=lotusMaterial(time);
+  for(const name of ['sedge0','sedge1','lotus']){
+    const mesh=flora[name]=new ChunkInst(scene,crafted(name),name==='lotus'?lotus:reed,64,{cast:false,receive:true});
+    mesh.setLod(crafted(name+'Far'),17);
   }
-  // Scree and shingle: the same stone in handfuls. Too low to be worth a shadow of its own.
-  const stones=([pos,col,idx])=>{
-    const g=new THREE.BufferGeometry();
-    g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
-    g.setIndex(idx);const flat=g.toNonIndexed();flat.computeVertexNormals();flat.computeBoundingBox();flat.computeBoundingSphere();return flat;
-  };
-  const scree=flora.scree=new ChunkInst(scene,stones(screeMesh()),screeMaterial(textures),64,{cast:false,receive:true});
-  scree.setLod(stones(screeMesh(true)),24);
 }
