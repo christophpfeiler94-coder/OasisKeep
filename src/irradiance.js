@@ -27,7 +27,7 @@ export function surfaces(s,heights={}) {
   }
   for(const b of s.buildings.values()) {
     if(b.type==='road'||b.type==='canal'||b.type==='pitch'||b.type==='killingpit')continue;
-    const h=(b.type==='aqueduct'?.44:heights[b.type]||1.05)*Math.min(1,.26+1.4*b.hp/b.maxHp);
+    const h=(b.type==='aqueduct'?.69:heights[b.type]||1.05)*Math.min(1,.26+1.4*b.hp/b.maxHp);
     const i=b.type==='reservoir'||b.type==='madrasa'||b.type==='guremir'||b.type==='shahizinda'?6:
       b.type==='alai'?7:b.type==='woodcutter'||b.type==='granary'?8:5;
     for(let y=b.y;y<b.y+b.h;y++)for(let x=b.x;x<b.x+b.w;x++){

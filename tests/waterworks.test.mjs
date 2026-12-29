@@ -7,6 +7,8 @@ import { updateIrrigation } from '../src/irrigation.js';
 import { updateWater } from '../src/water.js';
 import { layWater, course } from '../src/waterworks.js';
 import { along, stoneClad } from '../src/render-waterworks.js';
+import { Matrix4, Euler } from 'three';
+import { UNIT_SCALE } from '../src/gait.js';
 import * as kit from '../src/aqueduct-kit.js';
 import { cistern, fount } from '../src/cistern-kit.js';
 import { MARBLE, SETS } from '../src/ark-marble.js';
@@ -59,7 +61,15 @@ test('over a street no pier stands in the way', () => {
   for (let x = 54; x < 58; x++) build(s, 'road', x, 55);
   assert.deepEqual(row.slice(7).map(b => over(s, b)), Array(6).fill('crown').concat(null));
   build(s, 'road', 58, 55); assert.ok(!lay(s).get(row.at(-1).id).links.some(l => l.kind === 'tap'), 'no basin on the paving');
-  for (const make of [kit.arch1, kit.arch2]) for (const p of make()) { p.g.computeBoundingBox(); assert.ok(p.g.boundingBox.min.y + p.p[1] > .29); }
+});
+
+test('a man with his spear upright walks under every arch', () => {
+  const tall = .919 * UNIT_SCALE + .026; // the spearman's model, on the paving
+  for (const [key, mid] of [['span', .5], ['beam', .5], ['arch1', 0], ['arch2', 0], ['crown', 0]]) for (const p of kit[key]()) {
+    const g = p.g.clone(); if (p.r) g.applyMatrix4(new Matrix4().makeRotationFromEuler(new Euler(...p.r))); g.translate(...p.p);
+    const a = g.attributes.position; for (let i = 0; i < a.count; i++) if (Math.abs(a.getX(i) - mid) < .04 && Math.abs(a.getZ(i)) < .3) assert.ok(a.getY(i) > tall, `${key}: ${a.getY(i)}`);
+  }
+  assert.ok(Math.abs(kit.WHEEL.y + kit.WHEEL.r - kit.WATERLINE - .057) < .01, 'the wheel lifts to the channel');
 });
 
 test('the pots hang in a closed chain and the kit keeps its budget', () => {

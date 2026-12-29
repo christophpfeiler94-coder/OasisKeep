@@ -104,6 +104,7 @@ An aqueduct can be drawn across a paved road, and a road can be laid beneath an 
 
 - **One or two lanes** are crossed on wide arches. A pier stands between the two lanes, none in a lane.
 - **Along a street, at bends and over wider ones** four legs at the corners of each tile carry the channel.
+- **Room beneath**: every arch clears a man with his spear upright. Riders and war elephants are taller.
 - **Demolishing** takes the aqueduct first and leaves the street. The same happens when an enemy breaks it down.
 
 # Canals nobody crosses

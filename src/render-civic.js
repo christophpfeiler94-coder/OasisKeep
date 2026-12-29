@@ -14,7 +14,7 @@ import { createLifts, clad, stoneClad } from './render-waterworks.js';
 import { SETS } from './ark-marble.js';
 import { cistern, fount, TANK, FOUNT } from './cistern-kit.js';
 import { layWater, course, SIDES } from './waterworks.js';
-import { pier, richPier, span, arch1, arch2, crown, beam, stopEnd, gate, inlet, wellLift, tankLift, intake, tap, WATERLINE, WHEEL, LIFT, INLET, TAP } from './aqueduct-kit.js';
+import { pier, richPier, span, arch1, arch2, crown, beam, stopEnd, gate, inlet, wellLift, tankLift, intake, tap, WATERLINE, WHEEL, LIFT, INLET, TAP, UP } from './aqueduct-kit.js';
 import { shelterBake } from './occlusion.js';
 import * as THREE from 'three';
 import { merge } from './render-models.js';
@@ -166,7 +166,7 @@ export function createCivicView(scene, ChunkInst, clock) {
         place('tap');
         if (flowing) {
           put('still',x+TAP.x*dx,TAP.y,z+TAP.x*dz,0,dx ? .21 : .27,1,dx ? .27 : .21);
-          pour(x,z,side,TAP.lip,.88,TAP.y,TAP.x-TAP.lip,.055,.075);
+          pour(x,z,side,TAP.lip,.88+UP,TAP.y,TAP.x-TAP.lip,.055,.075);
         }
       }
     });
