@@ -815,17 +815,14 @@ body.woodcutting #toasts{top:14px}
 #cutterCards .wcard p{margin:0;text-wrap:balance}
 #cutterCards .wcard p s,#cutterCards .wcard .foot s{text-decoration:none;font-weight:700;color:#8fe67c}
 #cutterCards .wcard .foot{align-self:stretch;margin:auto -14px 0;padding:9px 12px 21px;min-height:58px;display:grid;place-items:center;border-top:1px solid #ffffff17;font-size:12.5px;line-height:1.3;color:#b3a78f;text-wrap:balance}
-#cutterCards .wcard.spin :is(.face,b,i,hr,p,.foot){opacity:.32}
-#cutterCards .wcard.land{animation:cardLand .36s ease-out}
-#cutterCards .wcard[data-rarity=rare].land{box-shadow:0 0 0 1px #05080e,inset 0 0 0 2px var(--r),inset 0 1px 30px color-mix(in srgb,var(--r) 24%,transparent),0 14px 30px #000c,0 0 26px color-mix(in srgb,var(--r) 38%,transparent)}
-#cutterCards .wcard[data-rarity=epic].land{box-shadow:0 0 0 1px #05080e,inset 0 0 0 2px var(--r),inset 0 1px 34px color-mix(in srgb,var(--r) 30%,transparent),0 14px 30px #000c,0 0 40px color-mix(in srgb,var(--r) 55%,transparent)}
-#cutterCards .wcard[data-rarity=legendary].land{box-shadow:0 0 0 1px #05080e,inset 0 0 0 2px #ffc46b,inset 0 1px 40px color-mix(in srgb,var(--r) 36%,transparent),0 14px 30px #000c,0 0 58px color-mix(in srgb,var(--r) 70%,transparent)}
+#cutterCards .wcard[data-rarity=rare]{box-shadow:0 0 0 1px #05080e,inset 0 0 0 2px var(--r),inset 0 1px 30px color-mix(in srgb,var(--r) 24%,transparent),0 14px 30px #000c,0 0 26px color-mix(in srgb,var(--r) 38%,transparent)}
+#cutterCards .wcard[data-rarity=epic]{box-shadow:0 0 0 1px #05080e,inset 0 0 0 2px var(--r),inset 0 1px 34px color-mix(in srgb,var(--r) 30%,transparent),0 14px 30px #000c,0 0 40px color-mix(in srgb,var(--r) 55%,transparent)}
+#cutterCards .wcard[data-rarity=legendary]{box-shadow:0 0 0 1px #05080e,inset 0 0 0 2px #ffc46b,inset 0 1px 40px color-mix(in srgb,var(--r) 36%,transparent),0 14px 30px #000c,0 0 58px color-mix(in srgb,var(--r) 70%,transparent)}
 /* a gleam runs over the two rarest */
 #cutterCards .gleam{position:absolute;inset:2px;border-radius:11px;overflow:hidden;pointer-events:none}
-#cutterCards .wcard:is([data-rarity=epic],[data-rarity=legendary]).land .gleam:after{content:"";position:absolute;inset:-20% auto -20% -60%;width:45%;transform:rotate(14deg);background:linear-gradient(90deg,transparent,#fff3,transparent);animation:cardGleam 3.4s .5s ease-in-out infinite}
+#cutterCards .wcard:is([data-rarity=epic],[data-rarity=legendary]) .gleam:after{content:"";position:absolute;inset:-20% auto -20% -60%;width:45%;transform:rotate(14deg);background:linear-gradient(90deg,transparent,#fff3,transparent);animation:cardGleam 3.4s .5s ease-in-out infinite}
 @keyframes cardGleam{0%{left:-60%}45%,100%{left:130%}}
-@keyframes cardLand{0%{transform:scale(1.08);filter:brightness(1.8)}100%{transform:none;filter:none}}
-#cutterCards .wcard.land:hover,#cutterCards .wcard.land:focus-visible{transform:translateY(-9px);outline:0}
+#cutterCards .wcard:hover,#cutterCards .wcard:focus-visible{transform:translateY(-9px);outline:0}
 #cutterCards .wcard:focus-visible{outline:2px solid var(--gold2);outline-offset:4px}
 #cardsOwn{display:flex;align-items:center;justify-content:center;gap:5px;min-height:34px;margin-top:30px;color:var(--dim);font-size:13px}
 #cardsOwn[hidden]{display:none}
@@ -839,5 +836,5 @@ body.woodcutting #toasts{top:14px}
 #cutterCards .btn:disabled{opacity:.45;cursor:default}
 #panel .stepIn{width:100%;margin-top:4px}
 @media(max-height:560px),(max-width:700px){#cutterBench{width:216px;left:8px;top:8px;bottom:auto;padding:8px;max-height:calc(100vh - 16px)}#cutterBench p,#cutterShop kbd{display:none}#cutterBench header{cursor:pointer;margin:0}#cutterBench header:after{content:"▾";margin-left:auto;color:var(--gold2)}#cutterBench.open header{margin-bottom:8px}#cutterBench.open header:after{content:"▴"}#cutterBench:not(.open) :is(#cutterShop,#cutterWays){display:none!important}#cutterTask{margin-top:7px}#cutterShop .skill{padding:4px 7px}#cutterWood{font-size:26px}#cutterSay{font-size:14px}}
-@media(prefers-reduced-motion:reduce){#cutterFloats span{animation-timing-function:steps(1)}#cutterVeil{transition:none}#cutterCross:after{animation:none!important}#cutterCards,#cutterCards .wcard.land,#cutterCards .gleam:after{animation:none!important}}
+@media(prefers-reduced-motion:reduce){#cutterFloats span{animation-timing-function:steps(1)}#cutterVeil{transition:none}#cutterCross:after{animation:none!important}#cutterCards,#cutterCards .gleam:after{animation:none!important}}
 @media(max-height:760px){#cutterCards h2{font-size:34px}#cutterCards h2:after{height:18px}#cutterCards>p{margin-bottom:8px}#cardsOwn{margin-top:22px}#cutterCards .acts{margin-top:8px}}
