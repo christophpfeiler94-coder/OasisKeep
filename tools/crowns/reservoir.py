@@ -1,12 +1,15 @@
-# The Reservoir: the cistern of the six windcatchers at Yazd (Shesh Badgir). Tall slotted towers grow out of the four corners, a stair portal leads
-# down to the water; on the third level a domed kiosk stands in the middle of the basin, as at the Hasht Behesht. The water stays in sight.
+# The Reservoir: the cistern of the six windcatchers at Yazd (Shesh Badgir). Tall slotted towers grow out of the four corners of a blind
+# arcade. A cistern has no door: people take water from a spout over a trough in the middle of the front (src/render-civic.js pours it).
+# On the third level a domed kiosk stands in the middle of the basin, as at the Hasht Behesht. The water stays in sight.
 for x in (-8.33, 8.33):
     for y in (-8.33, 8.33):
         windcatcher(b, T(x, y, 0), 3.5, S_(20.5, 25.0), 0, 3, cap=TIER == 3)
         if TIER == 2: cupola(b, x, y, 21.9, 1.0, 10, 2, 'ark_ashlar', neck=[(1.3, 21.4, 'ashlar'), (1.3, 21.75, 'ashlar'), (1.0, 21.9, None)])
 for k in range(4):                                                          # the rim between them: a gallery of small arches on the old wall
     N = rotz(90 * k) @ T(0, -10.35, 0); arcade_(b, N, 13.3, S_(9.2, 9.4), S_(5, 5), .75, fill=S_('ark_ashlar', 'ark_window'), crest=False)
-pishtaq(T(0, -10.95, 0), 5.6, S_(12.0, 12.6), d=1.6, a=1.7, fill='gate', deep=.45, posts=False, crest=TIER == 3, look='plain')
+N = T(0, -10.35, 0); box(b, -.62, .62, .0, .5, 2.7, 4.5, 'ark_ashlar', N, bottom=True); box(b, -.24, .24, -.42, .1, 3.3, 3.62, 'ark_ashlar', N, bottom=True)
+for x in (-1.17, 1.17): box(b, x - .13, x + .13, -.82, .1, 0, 1.3, 'ark_ashlar', N)
+box(b, -1.04, 1.04, -.82, -.62, 0, 1.3, 'ark_ashlar', N); box(b, -1.04, 1.04, -.62, .1, 0, .5, 'ark_ashlar', N)
 if TIER == 3:
     r = 3.5; F_, w = facets(r, 8)
     for i in range(8): marble_column(b, rotz(45 * i + 22.5) @ T(0, -r, 0), 4.6, 12.2, .24, 8)
