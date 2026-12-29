@@ -53,7 +53,7 @@ def pavilion():
         N = M @ N @ T(0, 0, Z0 + .55); arch_panel(b, w + .003, H, a, sp, .5, N, front='ark_islimi', reveal='limestone', back='limestone', sides='limestone', n=9, top=False); voussoirs(b, N, a, sp, .3, .14, n=9, legs=sp); strip(b, N, -w / 2, w / 2, H - .75, H - .05, 'stars', -.04)
         marble_column(b, N @ T(w / 2, -.02, 0), 0, H - .8, .25, 10)
         if i % 2 == 0: box(b, -a - .1, a + .1, .05, .3, 0, .95, 'limestone', N); strip(b, N, -a, a, .15, .8, 'braid', .04)
-    R = (r + .1) / math.cos(math.pi / 8); lathe(b, [(R - .1, top - .05), (R + .35, top + .12), (R + .35, top + .4), (R + .1, top + .5)], 'limestone', 8, M @ rotz(0)); disc(b, 0, AY, top + .02, r, 'ark_ashlar', 24); b.face_o([V((r * c, AY + r * s, top - .02)) for c, s in (cs(TAU * i / 24) for i in range(24))], 'ark_ashlar', (0, 0, -1))
+    R = (r + .1) / math.cos(math.pi / 8); lathe(b, [(R - .1, top - .05), (R + .35, top + .12), (R + .35, top + .4), (R + .1, top + .5), (r - .4, top + .52)], 'limestone', 8, M @ rotz(0)); disc(b, 0, AY, top + .02, r, 'ark_ashlar', 24); b.face_o([V((r * c, AY + r * s, top - .02)) for c, s in (cs(TAU * i / 24) for i in range(24))], 'ark_ashlar', (0, 0, -1))
     ribbed(b, 0, AY, top + 1.55, 4.2, 'lapis', neck=[(4.3, top + .3, 'ashlar'), (4.6, top + .5, 'cable'), (4.6, top + .8, 'ashlar'), (4.4, top + .85, 'vine'), (4.4, top + 1.4, 'ashlar'), (4.62, top + 1.47, 'ashlar'), (4.62, top + 1.6, None)], spire_=.95)       # white ribs over the blue
     for s in (-1, 1):
         for y in (Y0 + .75, Y1 - .75): lantern_(b, s * (X - .75), y, RZ + 1.0, .62, 1.7, 6, 8, mat='lapis')

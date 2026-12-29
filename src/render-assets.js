@@ -585,7 +585,7 @@ async function prepare(type, gltf) {
     refreshNodes(base);
   }
   withNormals(base, src);
-  if(type==='observatory')base.side=THREE.DoubleSide;
+  if(type==='observatory'||/^(mill|bakery|wheatfarm)[23]?$/.test(type))base.side=THREE.DoubleSide;   // loose straw, sacks, mats and awnings are one layer thin
   if (base.map || fort) dressBuilding(base);
   const enemy = base.clone(); if (base.map) teamSwap(enemy);
   if (geo.getAttribute('_sway')) { clothShader(base); clothShader(enemy); for (const p of parts) if (!p.geo.getAttribute('_sway')) p.geo.setAttribute('_sway', new THREE.BufferAttribute(new Float32Array(p.geo.attributes.position.count * 4).fill(-1), 4)); } // a part is no cloth unless it says so

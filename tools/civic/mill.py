@@ -11,7 +11,7 @@ for i in range(20): a = i * 2.4; r = 2 + 7 * ((i * .618) % 1); clump(b, (r * mat
 b = part('Room'); X, Y0, Y1, RZ, BX = 6.7, 1.0, 9.4, 7.3, 3.0; BH = 6.0
 adobe(b, -X, X, Y0, Y0 + 1.1, 0, RZ, 'straw_clay', r=.4, hard='b', wob=.12, step=1.5, holes=[(-BX, BX, 0, BH)])
 adobe(b, -X, -BX - .3, Y0 + 1.1, Y1 - 1.1, 0, RZ, 'straw_clay', r=.4, hard='fb', wob=.12, step=1.8); adobe(b, BX + .3, X, Y0 + 1.1, Y1 - 1.1, 0, RZ, 'straw_clay', r=.4, hard='fb', wob=.12, step=1.8)
-adobe(b, -X, X, Y1 - 1.1, Y1, 0, RZ, 'straw_clay', r=.4, hard='f', wob=.12, step=1.8); floor_(b, -BX - .3, BX + .3, Y0 - .3, Y1 - 1, F + .05, 'yard_floor', 1.7, .03)
+adobe(b, -X, X, Y1 - 1.1, Y1, 0, RZ, 'straw_clay', r=.4, hard='', wob=.12, step=1.8); floor_(b, -BX - .3, BX + .3, Y0 - .3, Y1 - 1, F + .05, 'yard_floor', 1.7, .03)
 for x0, x1, y0, y1 in ((-X - .16, -BX + .02, Y0 - .16, Y0 + .6), (BX - .02, X + .16, Y0 - .16, Y0 + .6), (-X - .16, -X + .6, Y0 + .3, Y1 + .1), (-X, X, Y1 - .5, Y1 + .16), (X - .6, X + .16, Y0 + .3, Y1 + .1)): adobe(b, x0, x1, y0, y1, 0, U_(1.15, 1.4), 'fieldstone', r=.18, wob=.12, step=1.6)
 patch(b, T(0, Y0, 0), -5.1, 5.1, 2.0, 1.5, seed_=2); patch(b, T(0, Y1, 0) @ rotz(180), 3.6, 3.6, 3.6, 2.6, seed_=9); patch(b, T(-X, 0, 0) @ rotz(-90), -3.4, 6.2, 2.6, 1.5, seed_=4)
 b = part('Timber')
@@ -41,7 +41,7 @@ for s in (-1, 1):
     a, c = sorted((s * (W1 - .3), s * (W1 + .62)))
     for y in (2.6, 6.9): adobe(b, a, c, y - .6, y + .6, RZ - .1, 11.6, 'straw_clay', r=.3, wob=.12, step=1.6); adobe(b, *sorted((s * (W1 - .3), s * (W1 + .3))), y - .5, y + .5, 11.5, 14.4, 'straw_clay', r=.28, wob=.1, step=1.6)
     for z in (11.0, 13.9, 16.8): beams(b, 1.9, 8.5, s * (W1 - .25), z, 4, .75, 'r' if s > 0 else 'l', .12)
-adobe(b, -W0 - .1, -.5, Y1 - 1.05, Y1 - .15, RZ - .1, 16.4, 'straw_clay', r=.32, hard='l', wob=.13, step=1.7); patch(b, T(0, Y1 - .15, 0) @ rotz(180), 2.6, 13.6, 2.2, 2.6, y=-.10, seed_=13); patch(b, T(W1, 0, 0) @ rotz(90), 4.75, 9.6, 1.9, 2.4, y=-.10, seed_=5)
+adobe(b, -W0 - .1, -.5, Y1 - 1.05, Y1 - .15, RZ - .1, 16.4, 'straw_clay', r=.32, hard='', wob=.13, step=1.7); patch(b, T(0, Y1 - .15, 0) @ rotz(180), 2.6, 13.6, 2.2, 2.6, y=-.10, seed_=13); patch(b, T(W1, 0, 0) @ rotz(90), 4.75, 9.6, 1.9, 2.4, y=-.10, seed_=5)
 b = part('Yoke'); bar(b, (-W1 - .5, AY - .42, 18.15), (W1 + .5, AY - .42, 18.15), .34, .5, 'yard_beam'); bar(b, (-W1 - .5, AY + .42, 18.15), (W1 + .5, AY + .42, 18.15), .34, .5, 'yard_beam'); block(b, T(0, AY, 17.98), 1.5, 1.3, .62, 'yard_beam', .08)
 for x in (-1.0, 1.0): lash(b, (x, AY, 18.2), (1, 0, 0), .72, 4, .055)
 bar(b, (-W0 - .2, Y1 - 1.3, 16.9), (W0 + .2, Y1 - 1.3, 16.9), .24, .24, 'yard_beam')

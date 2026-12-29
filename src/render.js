@@ -117,7 +117,7 @@ const LINEAR = { wall: 1, palisade: 1, canal: 1, road: 1, aqueduct: 1, reservoir
 const JOB_ANIM = {
   woodcutter: ['chop', 1.1, 'axe'], quarry: ['smash', 1.3, 'sledge'], ironmine: ['dig', 2.4, 'shovel'], marblequarry: ['mine', 1.6, 'hammer'],
   datefarm: ['pick', 2.4, 'basket'], wheatfarm: ['harvest', 1.6, 'sickle'], teafarm: ['pick', 2.0, 'basket'], chaikhana: ['lift', 2.6, 'tray'], goatfarm: ['milk', 2.2, 'bucket'], camelyard: ['rope', 4.2],
-  fishinghut: ['fish', 6.0, 'rod'], mill: ['rope', 2.8, 'rope'], bakery: ['lift', 2.6, 'tray'],
+  fishinghut: ['fish', 6.0, 'rod'], mill: ['lift', 3.0, 'tray'], bakery: ['lift', 2.6, 'tray'],
   fletcher: ['craft', 2.0, 'knife'], spearmaker: ['craft', 1.7, 'knife'], tannery: ['craft', 1.7, 'knife'], blacksmith: ['bang', 1.2, 'hammer'],
   saltpan: ['harvest', 1.8], granary: ['lift', 2.6], market: ['craft', 2.0],
 };

@@ -6,6 +6,7 @@ import { readPack, joinLayers, civicPaint, civicNormal, civicRoughness, civicMet
 import { roofSnow, snowTint } from './render-snow.js';
 import { buildingLight, rampartLight } from './bounce-light.js';
 import { lamplight, cloudField, lanternPower, flameTime } from './light-field.js';
+import { hearthGlow } from './hearth-glow.js';
 import { glossySky } from './render-reflections.js';
 import { fetchAgain } from './fetch-again.js';
 
@@ -138,6 +139,7 @@ function dress(mat,weather){
   const {sky,bounce,near}=mat.userData.rampart?rampartLight(shelter):buildingLight(),beat=flameTime.mul(5.1).add(positionWorld.x.mul(3)).sin().mul(.035).add(flameTime.mul(2.3).add(positionWorld.z.mul(2)).sin().mul(.05)).add(1);
   const thrown=vec3(1,.50,.17).mul(light.mul(light)).mul(1.5).add(vec3(1.0,.56,.20).mul(shine).mul(2.1)).mul(lanternPower).mul(beat);
   mat.emissiveNode=lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(shelter).add(near).mul(rgb)).add(thrown.mul(rgb.add(shine.mul(.35))));
+  if(/^bakery/.test(mat.userData.building))mat.emissiveNode=mat.emissiveNode.add(hearthGlow(rgb,float(0)).emissive);  // the coals glow by day as well
   mat.aoNode=sky.mul(shelter).mul(mix(float(1),f.cavity,m.own));
   mat.envNode=glossySky();                                                   // polished stone mirrors a little of the sky, as the road does
 }

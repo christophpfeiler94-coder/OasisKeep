@@ -29,10 +29,15 @@ def blind(mb, M, l, n, z0=2.35, sp=4.0, a=.85, fill='ark_jali'):
     w = 2 * l / n
     for i in range(n):
         N = M @ T(-l + w * (i + .5), 0, 0); q = [(a, z0)] + arch_pts(a, sp, 5) + [(-a, z0)]; mb.face_o([N @ V((x, -.03, z)) for x, z in q], fill, dirv(N, (0, -1, 0)), q); voussoirs(mb, N, a, sp, .26, .13, n=5, legs=sp - z0); box(mb, -a - .35, a + .35, -.24, .02, z0 - .25, z0 + .01, 'limestone', N, bottom=True)
+cupola0 = cupola
+def cupola(mb, x, y, z, r, *a, neck=None, **k):
+    """The collar under a dome is closed on top: one looks down on it."""
+    if neck and neck[-1][0] > r - .1: neck = [*neck[:-1], (*neck[-1][:2], 'ashlar'), (r - .12, neck[-1][1] + .04, None)]
+    return cupola0(mb, x, y, z, r, *a, neck=neck, **k)
 def ribbed(mb, x, y, z, r, mat='terracotta', ribs=24, h=1.12, white=12, neck=None, spire_=None, w=.13):
     """A dome in one colour of tile, white ribs of stone on every other swelling."""
     top = cupola(mb, x, y, z, r, ribs, 4, mat, h=h, neck=neck, spire_=spire_); P_ = [(1.0, 0), (1.04, .07), (1.062, .17), (1.064, .30), (1.04, .43), (.99, .56), (.91, .69), (.80, .82), (.66, .94), (.49, 1.04), (.30, 1.125), (.13, 1.18)]
-    for k in range(white): a = TAU * (k + white / ribs / 2) / white; tube(mb, [V((x + r * p * cs(a)[0], y + r * p * cs(a)[1], z + r * h * q + .01)) for p, q in P_], [w * (1 - .045 * i) for i in range(12)], 'ark_ashlar', 5, .5, caps=False)
+    for k in range(white): a = TAU * (k + white / ribs / 2) / white; tube(mb, [V((x + r * p * cs(a)[0], y + r * p * cs(a)[1], z + r * h * q + .01)) for p, q in ((1.018 * p, 1.012 * q) for p, q in P_)], [w * (1.12 - .045 * i) for i in range(12)], 'ark_ashlar', 5, .5, caps=False)
     return top
 def hipped_(mb, x0, x1, y0, y1, z, h, o=.7, mat='roofglaze', ridge=None):
     """A hipped roof in glazed tile over a block, its eaves standing out by o, a roll of stone on ridge and hips."""

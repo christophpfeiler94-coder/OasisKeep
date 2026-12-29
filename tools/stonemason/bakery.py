@@ -37,13 +37,13 @@ def oven():
     lathe(b, [(.95, top - .1), (1.2, top + .05), (1.2, top + .3), (.6, top + .36)], 'limestone', 20, T(OX, 8.15, 0)); _lathe(b, [(.66, top + .3), (.56, top + 1.0), (.66, top + 1.5), (.72, top + 1.55), (.55, top + 1.55), (.46, top + .9)], 'terracotta', 18, T(OX, 8.15, 0)); disc(b, OX, 8.15, top + 1.1, .52, 'dark', 14)
     wood(b, T(6.4, -.35, F), 4.2, 5, 1.1)
     for x, h, w in ((2.72, 6.9, .42), (3.1, 6.3, .3)):
-        p, c = V((x - .25, -.2 + (x - 2.75), F)), V((x + .35, 1.7, h)); pole(b, p, c, .06, .055, 'new_timber', 6, .004); d = (c - p).normalized(); M = T(*c) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4(); slab(b, [(w * cs(TAU * i / 14)[0], .55 + .62 * cs(TAU * i / 14)[1]) for i in range(14)], .06, M, 'new_timber')
+        p, c = V((2.7 + (x - 2.72) * .4, .3, F + .65)), V((x + .35, 1.7, h)); pole(b, p, c, .06, .055, 'new_timber', 6, .004); d = (c - p).normalized(); M = T(*c) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4(); slab(b, [(w * cs(TAU * i / 14)[0], .55 + .62 * cs(TAU * i / 14)[1]) for i in range(14)], .06, M, 'new_timber')
 def bench():
     b = part('Bench'); x0, x1, y0, y1, h = -7.0, -1.4, -2.5, .8, 2.2
     solid(b, x0, x1, y0, y1, [(.14, F - .1, 'ashlar'), (.1, F + .35, 'ashlar'), (0, F + .42, 'vine'), (0, h - .3, 'ashlar'), (.14, h - .2, 'cope'), (.14, h, 'cope'), (-.2, h + .02, None)]); floor(b, x0 + .15, x1 - .15, y0 + .15, y1 - .15, h + .02, 'ark_ashlar')
     for i, x in enumerate((-5.85, -4.2, -2.55)):
         y = -.95; N = T(x, y, 0); _lathe(b, [(.78, h - .1), (.80, h + .24), (.74, h + .44), (.63, h + .5), (.52, h + .44), (.50, h + .1), (.60, h - .3)], 'terracotta', 24, N); disc(b, x, y, h + .06, .55, 'forge_coals', 18); [loaf(b, N @ rotz(c) @ T(0, -.5, h + .26) @ RX(98), .27) for c in (20 + 60 * i, 140 + 60 * i, 260 + 60 * i)]
-    loaves(b, -6.4, .3, h, 4, .38); loaves(b, -5.45, .3, h, 3, .38); bowl(b, -3.4, .25, h, .42, 'terracotta', 'lime_coat'); [_lathe(b, [(0, 0), (.24, .02), (.27, .13), (.15, .24), (0, .27)], 'lime_coat', 9, T(-2.5 + .5 * (i % 2), 0 + .45 * (i // 2), h)) for i in range(4)]
+    loaves(b, -6.4, .3, h, 4, .38); loaves(b, -5.45, .3, h, 3, .38); bowl(b, -3.4, .25, h, .42, 'terracotta', 'lime_coat'); [_lathe(b, [(0, 0), (.24, .02), (.27, .13), (.15, .24), (0, .27)], 'cheese', 9, T(-2.5 + .5 * (i % 2), 0 + .45 * (i // 2), h)) for i in range(4)]
     shade(b, -7.5, -1.0, .25, Y0 + .02, 5.0, 6.05, 2, .15)
 def stall():
     b = part('Stall'); x0, x1, y = 1.8, 8.6, -5.6; h = 1.9
@@ -54,7 +54,7 @@ def stall():
     for x, q, s in ((.2, -5.4, .74), (.25, -7.2, .66)): basket(b, x, q, F, s, .75, None, 15); [loaf(b, T(x + .30 * cs(i * 2.1)[0], q + .30 * cs(i * 2.1)[1], F + .55 + .10 * i) @ RX(U_(-22, 22)) @ RY(U_(-22, 22)), .40) for i in range(5)]
 def yard_():
     b = part('Yard'); x0, x1, y0, y1 = -8.6, -4.5, -7.2, -5.2; solid(b, x0 + .3, x1 - .3, y0 + .25, y1 - .25, [(.1, F - .1, 'ashlar'), (.1, F + .25, 'ashlar'), (0, F + .32, 'braid'), (0, 1.5, 'ashlar'), (.3, 1.65, 'cope'), (.3, 1.9, 'cope'), (-.2, 1.93, None)]); box(b, x0 + .45, x1 - .45, y0 + .4, y1 - .4, 1.8, 1.93, 'limestone')
-    [_lathe(b, [(0, 1.92), (.58, 1.93), (.64, 2.2), (.42, 2.52), (0, 2.64)], 'lime_coat', 12, T(x, -6.2, 0)) for x in (-7.8, -6.5)]; rod(b, (-5.6, -6.7, 2.05), (-5.4, -5.6, 2.05), .1, 'new_timber', 8)
+    [_lathe(b, [(0, 1.92), (.58, 1.93), (.64, 2.2), (.42, 2.52), (0, 2.64)], 'cheese', 12, T(x, -6.2, 0)) for x in (-7.8, -6.5)]; rod(b, (-5.6, -6.7, 2.05), (-5.4, -5.6, 2.05), .1, 'new_timber', 8)
     sackpile(b, -8.0, -2.9, F, (2, 1), 88, .85); standing(b, -8.6, -.7, F, .85, 30); standing(b, -8.5, 1.0, F, .85, 80); jar(b, 2.75, .4, F, .8, KHUM); sieve(b, T(-3.6, -6.9, F + .03), .72)
     e = 9.45; [rail(b, *q, F, .95, .5) for q in (((-e, -e), (-3.2, -e)), ((3.2, -e), (e, -e)))]; [rail(b, *q, F, .95, .5, (False, True)) for q in (((-e, -e), (-e, 1.6)), ((e, -e), (e, .2)))]
     if HI: disc(b, -1.7, -5.3, F + .012, 1.7, 'ark_medal', 40); [citrus(b, x, -8.3, F, .8) for x in (-2.4, 1.2)]; hanging_lamp(b, -7.0, .3, 4.95, .7, .7); hanging_lamp(b, -1.5, .3, 4.95, .7, .7); lamp(b, 8.6, -1.6, F, 3.6, .85); lamp(b, -8.7, -8.6, F, 3.6, .85)

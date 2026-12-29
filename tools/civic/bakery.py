@@ -31,7 +31,7 @@ loaves(b, -6.4, .45, BH, 4, .38); loaves(b, -5.4, .5, BH, 3, .38); bowl(b, -3.4,
 for a, c in (((-1.2, 1.8, F), (-1.35, 2.15, 5.2)),): pole(b, a, c, .07, .06, 'yard_beam', 6)
 # the shade over the bench
 b = part('Shade'); [pole(b, (x, -.05, 0), (x, -.05, 4.85), .14, .12, 'yard_beam', 7, .02) for x in (-7.25, -1.15)]; pole(b, (-7.6, -.05, 4.85), (-.8, -.05, 4.85), .12, .11, 'yard_beam', 6, .01); [pole(b, (x, -.1, 4.9), (x, 2.4, 5.9), .09, .08, 'yard_beam', 6, .01) for x in (-6.6, -4.2, -1.8)]
-awning(b, (-7.5, -.3, 4.98), (-.9, -.3, 4.98), (-.9, 2.15, 6.05), (-7.5, 2.15, 6.05), 16, 4, .12, .152, .55)
+awning(b, (-7.5, -.3, 5.08), (-.9, -.3, 5.08), (-.9, 2.15, 6.2), (-7.5, 2.15, 6.2), 16, 4, .07, .152, .55)
 # ---------------------------------------------------------------- the great oven and its chimney
 b = part('Oven'); OX, OY, OR, OB = 6.0, 5.2, 3.45, 2.3
 adobe(b, OX - 3.6, OX + 3.6, 1.4, 9.4, 0, OB, 'yard_wall', r=.2, wob=.08, step=1.8, top='clay'); adobe(b, OX - 3.7, OX + 3.7, 1.28, 9.5, 0, .7, 'fieldstone', r=.15, wob=.1, step=1.7)
@@ -47,7 +47,7 @@ CX, CY = OX, 8.2; adobe(b, CX - 1.0, CX + 1.0, CY - 1.0, CY + 1.0, OB - .2, 8.6,
 _lathe(b, [(.62, 11.3), (.52, 12.0), (.60, 12.5), (.66, 12.55), (.5, 12.55), (.42, 11.9)], 'terracotta', 16, T(CX, CY, 0)); disc(b, CX, CY, 12.1, .47, 'dark', 12)
 b = part('Tools')
 for x, h, w in ((2.75, 6.6, .42), (3.05, 6.0, .3)):                    # the long peels lean on the dome
-    a, c = V((x, -.1 + (x - 2.75), F)), V((x + .45, 2.0, h)); pole(b, a, c, .06, .055, 'new_timber', 6, .004); d = (c - a).normalized(); M = T(*c) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4(); slab(b, [(w * cs(TAU * i / 14)[0], .55 + .62 * cs(TAU * i / 14)[1]) for i in range(14)], .06, M, 'new_timber')
+    a, c = V((2.55 + (x - 2.75) * .5, .75, F + .75)), V((x + .45, 2.0, h)); pole(b, a, c, .06, .055, 'new_timber', 6, .004); d = (c - a).normalized(); M = T(*c) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4(); slab(b, [(w * cs(TAU * i / 14)[0], .55 + .62 * cs(TAU * i / 14)[1]) for i in range(14)], .06, M, 'new_timber')
 wood(b, T(6.2, .55, F), 4.6, 5, 1.2)
 # ---------------------------------------------------------------- the stall
 b = part('Stall'); SX0, SX1, SY, SH = 1.7, 8.7, -5.6, 1.95
@@ -64,7 +64,7 @@ b = part('Yard'); adobe(b, -9.75, -9.05, -9.0, 1.6, 0, 1.75, 'clay', r=.3, wob=.
 M = T(-6.6, -6.2, F) @ rotz(8)                                         # the kneading trough on its trestles, the dough under a cloth
 for x in (-1.3, 1.3): [bar(b, M @ V((x, s * .55, 0)), M @ V((x, -s * .2, 1.5)), .14, .14, 'yard_beam') for s in (-1, 1)]
 for s in (-1, 1): b.face_o([M @ V(p) for p in ((-2, s * .45, 1.3), (2, s * .45, 1.3), (2.1, s * .95, 2.1), (-2.1, s * .95, 2.1))], 'palm_board', dirv(M, (0, s, -.4))); b.face_o([M @ V(p) for p in ((-2, s * .40, 1.3), (2, s * .40, 1.3), (2.05, s * .88, 2.1), (-2.05, s * .88, 2.1))], 'palm_board', dirv(M, (0, -s, .4))); bar(b, M @ V((-2.1, s * .92, 2.1)), M @ V((2.1, s * .92, 2.1)), .12, .12, 'yard_beam'); box(b, *sorted((s * 2.12, s * 1.98)), -.9, .9, 1.25, 2.2, 'palm_board', M, bottom=True)
-heap(b, lambda x, y: F + 1.75 + .32 * max(0, 1 - ((y + 6.2) / 1.0) ** 2) + .06 * nz((x, y, 0), 1.2), -8.4, -4.8, -7.0, -5.4, 8, 5, 'lime_coat') if 0 else [_lathe(b, [(.62, 1.5), (.66, 1.9), (.45, 2.25), (0, 2.38)], 'lime_coat', 12, M @ T(x, 0, 0)) for x in (-1.25, 0, 1.25)]
+heap(b, lambda x, y: F + 1.75 + .32 * max(0, 1 - ((y + 6.2) / 1.0) ** 2) + .06 * nz((x, y, 0), 1.2), -8.4, -4.8, -7.0, -5.4, 8, 5, 'lime_coat') if 0 else [_lathe(b, [(.62, 1.5), (.66, 1.9), (.45, 2.25), (0, 2.38)], 'cheese', 12, M @ T(x, 0, 0)) for x in (-1.25, 0, 1.25)]
 sackpile(b, -7.6, -2.9, F, (2, 1), 88, .9); standing(b, -7.95, -.6, F, .95, 30); standing(b, -8.3, -4.6, F, .9, 80); jar(b, 2.6, .9, F, .9, KHUM); jar(b, -.55, 1.5, F, .62); sieve(b, T(-4.4, -7.9, F + .03), .75)
 for x, y, s in ((.2, -5.4, .74), (.25, -7.2, .66)): basket(b, x, y, F, s, .75, None, 15); [loaf(b, T(x + .30 * cs(i * 2.1)[0], y + .30 * cs(i * 2.1)[1], F + .55 + .10 * i) @ RX(U_(-22, 22)) @ RY(U_(-22, 22)), .40) for i in range(5)]
 for x, y, h in ((-9.1, 9.0, .8), (9.3, -8.9, .8), (-4.0, -8.8, .6), (9.5, .6, .6), (-9.3, -8.7, .7)): weeds(b, x, y, F - .1, 9, h)
