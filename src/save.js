@@ -12,6 +12,7 @@ import { settleDunes } from './core.js';
 import { keepStores } from './stores.js';
 import { roomy, openKeeps } from './keep-plot.js';
 import { drilled, openCries } from './cries.js';
+import { layRelics, validRelics } from './relics.js';
 import { moated, openMoats } from './moats.js';
 import { forged, fletched, openFletchers, speared, openSpears } from './research.js';
 import { bucketed, openBuckets } from './realm.js';
@@ -219,7 +220,7 @@ async function unpack(data, meta) {
         typeof item[key]!=='string'||!Object.hasOwn(catalog,item[key]))invalid();
     }
   }
-  if(!validQueue(state)||!validDunes(state.map)||!validMarble(state)||!validBeasts(state))invalid();
+  if(!validQueue(state)||!validDunes(state.map)||!validMarble(state)||!validBeasts(state)||!validRelics(state))invalid();
   useRules(state.roster); // an older battle keeps its numbers
   if(state.mod)state.mod=readRules(state.mod);
   state.events = [];
@@ -235,6 +236,7 @@ async function unpack(data, meta) {
   if(!faced(state)&&!state.over){logOrder(state,0,['facing']);openFacing(state);} // from before the third level asked for marble
   if(!drilled(state)&&!state.over){logOrder(state,0,['cries']);openCries(state);} // from before the battle commands
   if(!moated(state)&&!state.over){logOrder(state,0,['moats']);openMoats(state);} // from before only slaves could fill in a canal
+  if(!state.relics&&!state.over){logOrder(state,0,['relics']);layRelics(state);} // from before there were artifacts in the dunes
   keepStores(state); // a battle from before every store had its own goods: they are laid out now
   // Preserve navVersion. A synthetic change here makes troops retry blocked
   // routes, changing outcomes after a load. Renderer.reset invalidates caches.

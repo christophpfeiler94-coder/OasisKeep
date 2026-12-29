@@ -42,4 +42,9 @@ const wagons=dial(`<g transform="translate(80 84)">
  ${sequence(8,i=>`<path d="M0 0V-25" transform="translate(7 14) rotate(${i*45})" stroke="url(#gold)" stroke-width="5"/>`)}
  <circle cx="7" cy="14" r="27" fill="none" stroke="#3a2a1c" stroke-width="8"/><circle cx="7" cy="14" r="25" fill="none" stroke="url(#gold)" stroke-width="5"/>
  <circle cx="7" cy="14" r="7" fill="url(#aqua)" stroke="url(#gold)" stroke-width="3"/></g>`);
-export const STUDIES={rotation,hydraulics,drill,wagons};
+const lore=dial(`<g transform="translate(80 80)">
+ <path d="M-50-26q12-10 25-4t25 0t25-2t23 4V34q-12-8-24-3t-25 1t-25 1t-24 3Z" fill="url(#sand)" stroke-width="3"/>
+ <path d="M-40 20q14-20 27-8t24-10t28-8" fill="none" stroke="#a85623" stroke-width="3" stroke-dasharray="6 5"/>
+ <path d="M29-14l12 12m0-12l-12 12" stroke="#a02c18" stroke-width="5" fill="none"/>
+ <g transform="rotate(38) translate(-4 -4)"><path d="M-4-46Q8-20 4 14h-8Z" fill="url(#steel)" stroke-width="2.4"/><path d="M-16 12h32v7h-32Z" fill="url(#gold)" stroke-width="2.4"/><path d="M-4 19h8v18h-8Z" fill="url(#clay)" stroke-width="2.4"/><circle cy="42" r="7" fill="url(#aqua)" stroke-width="2.4"/></g></g>`);
+export const STUDIES={rotation,hydraulics,drill,wagons,lore};

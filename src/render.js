@@ -18,6 +18,7 @@ import { meadow } from './meadow.js';
 import { impactRig, hitStop, reducedMotion } from './feedback.js';
 import { fitPart } from './precincts.js';
 import { newHoist, haul, hang } from './hoist.js';
+import { relicView } from './render-relics.js';
 import { prospectorsOf } from './marble.js';
 import { newWell, drawWater, hangSkin, driveTool, SAW_CUT } from './workmates.js';
 import { loadSurfaces } from './render-surfaces.js';
@@ -76,7 +77,7 @@ import { crownView } from './crowns.js';
 import { yardKey, yardBeds } from './yard-model.js';
 import { createPitch } from './pitch-pool.js';
 import { reloadOf } from './warfare.js';
-import { loadModels, loadCompressed, repaint, finishBuildings, getModel, getYard, getCrown, crownFile, getUnitModel, wantUnit, LIVING, getProp, getCarry, wantMarble, getStored, wantLoads, structure, WIND, wantModel, buildUnitLods, lightBodies, buildPropLods } from './render-assets.js';
+import { loadModels, loadCompressed, loadRelic, repaint, finishBuildings, getModel, getYard, getCrown, crownFile, getUnitModel, wantUnit, LIVING, getProp, getCarry, wantMarble, getStored, wantLoads, structure, WIND, wantModel, buildUnitLods, lightBodies, buildPropLods } from './render-assets.js';
 import { arsenalPiece, dress as equip, dressed, lookKey } from './outfits.js';
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
@@ -663,6 +664,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   };
   const pail=pails(scene,Inst); // in the hands of those who fight a fire
   const spades=spadework(scene,Inst,{ground:(x,z)=>duneH(x,z),fx:()=>FX,sound:(name,x,z,y)=>audio?.tool(name,x,z,y)}); // the sand the diggers move
+  const relics=relicView(scene,{camera,load:loadRelic,ground:(x,z)=>duneH(x,z)}); // artifacts coming out of the sand
   const yards=engineYards(scene,{model:getUnitModel,want:wantUnit,side:MI});
   const setupUnits = () => { // Tripo characters: one instanced mesh per pose frame and owner, for every kind that has arrived
     for (const kind of [...Object.keys(UNITS), ...LIVING]) {
@@ -2177,7 +2179,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     }
     fireUpdate(cf); life.end();
     for (const k in uInst) { uInst[k][0].end(); uInst[k][1].end(); }
-    eachUnitInst(_uEnd); poses.end(); pail.end(); spades.end(animationTime,!!eye); ranks.end();wagons.end();regalia.end();
+    eachUnitInst(_uEnd); poses.end(); pail.end(); spades.end(animationTime,!!eye); relics.frame(state,clock,!!eye); ranks.end();wagons.end();regalia.end();
     carry.end(); for (const k in carryP) carryP[k].end(); rings.end(); wormRings.end(); bars.end(); discs.end(); shadowBlobs.end();
     vegetation.end();
   }
@@ -2426,6 +2428,7 @@ export function createRenderer(canvas,forceWebGL=false) {
         // what the scene itself does (the effects of every event: effects.js)
         case 'destroyed': case 'demolish': siegeView.destroyed(e, bRecs.get(e.id)); break;
         case 'burrow': case 'erupt': holes.event(e, clock); break;
+        case 'relic': relics.event(e, clock); break;
         case 'mine': siegeView.breakApart(e.x, e.y, e.id, 'wall', .55, 22, true); break;
         case 'charge': if (e.target) { if (knocked.size > 200) knocked.clear(); knocked.set(e.target, { at: clock, dir: (e.dir || 0) + Math.PI, k: e.foot ? 1.3 : 2.4 }); } break;
         case 'death': case 'surrender': rememberFall(e); break;

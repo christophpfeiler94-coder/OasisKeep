@@ -1,6 +1,7 @@
 import { SPADE_SIGN, diggingText } from './spadework.js';
 import { groupPanels } from './ui-group.js';
 import { crewGains } from './ui-woodcutter.js';
+import { relicPanels } from './ui-relics.js';
 import { yardPanels } from './ui-yards.js';
 import { homeModel, homeName, isHome } from './homes.js';
 import { housing } from './water.js';
@@ -160,6 +161,7 @@ export function createUI(app) {
     const th = $('top').offsetHeight; if (cache.th !== th) { cache.th = th; document.documentElement.style.setProperty('--top', th + 'px'); }
     const pv = Math.round(p.popularity), m = mood(pv);
     setHTML('mood', $('moodBtn'), `${face(m)}<b class="num" style="color:${MOOD_COL[m]}">${pv}</b>`);
+    relics.top();
     setHTML('month', $('month'), `${ICON.month}<span>${season(s)} <b class="num">${s.month + 1}</b></span>`);
     // the rival lord: how big his army is, and whether it is coming
     let wi = null, ai = null; try { wi = getWaveInfo(s); ai = getAIInfo(s); } catch (e) { /* not ready */ }
@@ -320,7 +322,7 @@ export function createUI(app) {
   const hpRow = () => { const r = el('div', '', '<div class="hp"><i></i></div><div class="row"><span class="g">Condition</span><span class="num"></span></div>'); return { node: r, bar: r.querySelector('i'), txt: r.querySelector('.num') }; };
   function setHp(h, hp, max) { const f = Math.max(0, Math.min(1, hp / max)); h.bar.style.width = f * 100 + '%'; h.bar.style.background = f > 0.5 ? 'var(--good)' : f > 0.25 ? 'var(--warn)' : 'var(--bad)'; h.txt.textContent = `${Math.max(0, Math.ceil(hp))} / ${max}`; }
 
-  const towns = townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON }), yards = yardPanels({ app, el, toast, thumb, ICON }), groups = groupPanels({ app, el, toast, updateTop, costHTML, thumb, yards });
+  const towns = townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON }), yards = yardPanels({ app, el, toast, thumb, ICON }), relics = relicPanels({ app, el, toast, fmtTime }), groups = groupPanels({ app, el, toast, updateTop, costHTML, thumb, yards });
   function realmSection(p) {
     const s = S();
     p.appendChild(el('h4', '', 'General tax rate'));
@@ -648,6 +650,7 @@ export function createUI(app) {
         const cur = S().buildings.get(b.id); if (!cur) return; setHp(hp, cur.hp, cur.maxHp);
         if (wl) wl.textContent = cur.worker && S().units.has(cur.worker) ? 'A worker is on the job.' : S().pop.idle > 0 ? 'A peasant is on the way…' : 'Waiting for a worker — no idle peasants.';
       });
+      if (own && b.type === 'excavator' && S().relics) refreshers.push(relics.section(p));
       if (RAMPART(b) || b.type === 'keep') refreshers.push(fortSection(p, b, own));
       if (own && b.type === 'stockpile') refreshers.push(yards.single(p, b));
       if (own) refreshers.push(repairSection(p, b), towns.site(p, b));
