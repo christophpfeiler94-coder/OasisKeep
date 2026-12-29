@@ -643,20 +643,20 @@ export function createRenderer(canvas,forceWebGL=false) {
   let mapVersionSeen = -1, stateSeen = null;
   const DIRS = [[1, 0, 0], [0, 1, -Math.PI / 2], [-1, 0, Math.PI], [0, -1, Math.PI / 2]]; // dx, dy(sim), yaw
   // Tripo models (loaded async). Until they arrive (or if they fail) the gray-box shapes are used.
-  let mWalls = null, towerTop = TOWER_TOP, watchTop = 3.1, bastionTop = 1.5, keepTop = 1.6, arkTop = 2.2, arkH = 0, arkPosts = null, arkFlag = null; // watchtower: balcony floor; bastion: roof deck (both set from the model)
+  let mWalls = null, towerTop = TOWER_TOP, watchTop = 3.1, bastionTop = 1.5, keepTop = 1.6, arkTop = 2.2, arkH = 0, arkPosts = null, keepPosts = null, arkFlag = null; // watchtower: balcony floor; bastion: roof deck (both set from the model)
   const buildingModelsIn = () => { // heights and roof platforms of whichever building models have arrived
     for (const t of [...Object.keys(BUILDINGS), 'hovel2', 'hovel3', ...[...STONEWORK].flatMap(t => [t + 2, t + 3])]) { const m = getModel(t); if (m) BUILDING_H[t] = m.height; }
     const tw = getModel('tower'); if (tw) towerTop = tw.platform;
     const wt = getModel('watchtower'); if (wt) watchTop = wt.platform;
     const bs = getModel('bastion'); if (bs) bastionTop = bs.platform;
-    const kp = getModel('keep'); if (kp) keepTop = kp.platform;
+    const kp = getModel('keep'); if (kp) { keepTop = kp.platform; keepPosts = kp.posts || null; }
     const k2 = getModel('keep2'); if (k2) BUILDING_H.keep2 = k2.height;
     const ak = getModel('arkkeep'); if (ak) { arkTop = ak.platform; arkH = ak.height; arkPosts = ak.posts || null; arkFlag = ak.standard || null; setArkLamps(ak.lamps || null); }
   };
   const tallOf = b => Math.max(crowns.height(b), b.ark && arkH ? arkH : BUILDING_H[b.type === 'keep' ? keepModel(b) : homeModel(b)] || 1.2);
   const raised = b => !b.ark && keepModel(b) === 'keep2' && getModel('keep2'); // the second level's model, once it is there
   const deckOf = b => b.ark ? arkTop : raised(b)?.platform ?? keepTop;
-  const postsOf = b => b.ark ? arkPosts : raised(b)?.posts;
+  const postsOf = b => b.ark ? arkPosts : raised(b) ? raised(b).posts : keepPosts;
   // second-wave building models: syncBuildings swaps each gray box for its model on the next frame (rec.real)
   const machines=enginePool(scene,Inst),workshops=new Map();
   // what an owner's siegeworks have taught, as levels in the order of engineLines, or null
@@ -1201,13 +1201,13 @@ export function createRenderer(canvas,forceWebGL=false) {
   function animateParts(state, dt) {
     WIND.value += dt; // cloth shader clock (stops while paused)
     for (const rec of bRecs.values()) {
-      if (!rec.parts || !rec.parts.length) continue;
+      if (!rec.parts || !rec.parts.length && rec.mk !== 'keep') continue; // the keep has no moving parts, but fires
       const b = rec.b, def = BUILDINGS[b.type];
       const hand = b.worker && state.units.get(b.worker);
       const order = b.type === 'siegeworks' && inHand(state, b.id);
       const at = b.type === 'excavator' ? prospectorsOf(state, b.owner) > 0 : order ? underWay(order) : b.owner !== PLAYER || hand?.anim === 'work'; // the hands on the wheel, the cart being pushed
       const busy = b.owner !== PLAYER ? true : def.workers ? !!hand : true; // enemy and worker-less buildings always run
-      const lamps = b.type === 'ironmine', evening = b.type === 'garden', burns = lamps || evening || b.type === 'blacksmith' || b.type === 'spearmaker' || b.type === 'siegeworks', lit = lamps ? busy : at; // the coals of the forge; the lamps in the mine burn while it has a miner, those of a garden after dark
+      const lamps = b.type === 'ironmine', evening = b.type === 'garden' || rec.mk === 'keep', burns = lamps || evening || b.type === 'blacksmith' || b.type === 'spearmaker' || b.type === 'siegeworks', lit = lamps ? busy : at; // the coals of the forge; the lamps in the mine burn while it has a miner, those of a garden and of the first keep after dark
       const fire = burns ? rec.mesh.userData.heat = evening ? lanternPower.value : stoke(rec.mesh.userData.heat ?? (lit ? 1 : 0), lit, busy, dt) : 0;
       rec.staffed = busy; rec.at = at; // for those who lend a hand: workmates.js
       for (const p of rec.parts) {

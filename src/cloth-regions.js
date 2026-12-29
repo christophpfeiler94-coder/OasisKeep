@@ -20,6 +20,11 @@ export function swayRegions(position,regions){
   return out;
 }
 export const CLOTH={
+  keep: [ // the colours over the rear tower, the great banner over the gate, the steward's awning and its scallops
+    { kind: 0, box: [5.6, 29.4, -11.7, 10.9, 32.9, -10.3], dir: [0, 0, 1], ramp: [0, 10.85, 6.9] },
+    { kind: 1, box: [-1.9, 10.8, 11.4, 1.9, 17.42, 12.1], dir: [0, 0, 1], ramp: [1, 17.5, 11.2] },
+    { kind: 1, box: [-15.4, 4.9, -6.7, -14.75, 5.76, 6.7], dir: [1, 0, 0], ramp: [1, 5.76, 5.1] },
+    ...[[-15.0, 5.86, -13.8], [-13.8, 6.4, -11.3]].map(([x0, y, x1]) => ({ kind: 2, box: [x0, y, -6.7, x1, 8.1, 6.7], dir: [0, 1, 0], ramp: [0, -14.9, -11.05], arch: true }))], // over the rail and the hook of the scales
   keep2: [ // the pennant on the watch-tower, the lord's banners on either side of the gate
     { kind: 0, box: [-20.42, 29.2, -21.0, -15.8, 31.9, -20.0], dir: [0, 0, 1], ramp: [0, -20.35, -16.0] }, ...[-1,1].map(s=>(
     { kind: 1, box: [s*8.9-1.25, 4.9, 21.2, s*8.9+1.25, 13.4, 22.2], dir: [0, 0, 1], ramp: [1, 13.3, 5.1] }))],

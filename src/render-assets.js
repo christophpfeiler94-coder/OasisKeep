@@ -87,7 +87,9 @@ const GARDEN_STAR = [[2.71, 3.4], [1.91, 2.61], [1.91, 1.49], [.79, 1.49], [0, .
   .map(([x, z]) => [x, z - 3.4]).reverse();
 // target size in tiles. sx = size along X, y/z multipliers relative to sx (non-uniform for modular walls)
 const SPECS = {
-  keep:      { file: 'keep',      fit: 3.0, platform: 0.5 }, // platform = the roof terrace soldiers man (measured from the mesh)
+  // The keep, tools/civic/keep.py. deck: the roof its bowmen man; posts: where they stand on it behind the merlons, x, z and the way each man faces.
+  keep:      { file: 'keep', unit: .1, origin: true, normals: true, deck: 17.26, cloth: CLOTH.keep,
+    posts: [...[2.4, -2.4, 4.9, -4.9, 0].map(x => [x, 8.2, Math.PI / 2]), ...[4.9, 2.4, 0, -2.4, -4.9].flatMap(z => [[8.2, z, 0], [-8.2, z, Math.PI]]), ...[0, 2.4, -2.4, 4.9, -4.9].map(x => [x, -8.2, -Math.PI / 2])] },
   // Walls, towers, gates and stairs are laid of one stone (tools/stone/, src/fort-stone.js) and modelled in tiles.
   tower:     { file: 'tower',     unit: 1, origin: true, platform: 0.6 },
   // Meshy watchtower (Chris): slim sandstone shaft with a roofed balcony; platform = balcony floor as a fraction of the height

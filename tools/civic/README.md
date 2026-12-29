@@ -3,7 +3,7 @@
 All are modelled in code, in the manner of the Observatory. `gen_textures.py` cuts stone, tile, friezes, doors, lattices and
 brass out of the Observatory's own trim sheet (`assets/materials/arcade*.webp`) and draws the stained glass, rose window, roof
 tiles, bookshelves and carpet. `kit.py` holds the shared pieces (arched bays, ribbed domes, parapets, friezes), `cathedral.py`
-`university.py`, `barracks.py`, `tannery.py`, `armoury.py`, `camelyard.py`, `chaikhana.py`, `goatfarm.py`, `stockpile.py`, `granary.py`, `blacksmith.py`, `fletcher.py`, `woodcutter.py`, `quarry.py`, `ironmine.py`, `hovel.py`, `hovel2.py`, `hovel3.py`, `datefarm.py` and `garden.py` the buildings; `gen_arms.py` paints hides, vats and pennants, and `arms.py` with `gen_props.py` holds arms and yard gear (below): 10 units = 1 map tile, front = -Y.
+`university.py`, `barracks.py`, `tannery.py`, `armoury.py`, `camelyard.py`, `chaikhana.py`, `goatfarm.py`, `stockpile.py`, `granary.py`, `blacksmith.py`, `fletcher.py`, `woodcutter.py`, `quarry.py`, `ironmine.py`, `hovel.py`, `hovel2.py`, `hovel3.py`, `datefarm.py`, `garden.py` and `keep.py` the buildings; `gen_arms.py` paints hides, vats and pennants, and `arms.py` with `gen_props.py` holds arms and yard gear (below): 10 units = 1 map tile, front = -Y.
 
 `./build-game.sh [name ...]` rebuilds, bakes and packs them. `render.py out/<file>.blend front,back` makes quick
 previews. Moving parts are separate nodes: the bells (`bellL`, `bellR`) and the armillary sphere (`sphere`); their pivots are in
@@ -174,6 +174,15 @@ border), `frond_thatch`, `date_heap` (four bands from v = 0: gold, red, amber, d
 `WASH=datefarm_wash.py` wets the basins, runs juice through the press, bleaches fronds and mats and blackens the hearth.
 
 `sweep`, `cord` and `skin` are nodes, moved by one clock (`drawWater` in `src/workmates.js`).
+
+## The keep
+`keep.py` lays the first level of the keep stone by stone: `stone` is one stone with worn edges, `laid` a wall of courses with broken joints and
+openings, `cut` a single dressed piece, `drum` and `flat` say on what surface they lie. It uses the shared materials only. It also writes
+`out/keep_stones.npz`, the place of every stone, from which `keep_wash.py` gives each stone a colour of its own, then rain, soot, dust and worn
+flags. The fires, lanterns and lit windows are baked into the alpha of the sheet and burn after dark (`GLOWS` in `src/building-detail.js`,
+`evening` in `src/render.js`). `SPECS.keep` in `src/render-assets.js` holds the height of the roof and the places of the bowmen, `CLOTH.keep` in
+`src/cloth-regions.js` moves flag, banner and awning. Change them together; `tests/keep.test.mjs` compares them. The simplifier may only stray
+a little here (`LOOSE` in `src/building-worker.js`): with the usual margin it tears stones out of the walls at a distance.
 
 ## The garden
 
