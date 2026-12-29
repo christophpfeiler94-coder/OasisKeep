@@ -9,6 +9,8 @@ import { PROBE_SIDE as size, PROBE_STRIDE as stride, PROBE_STEPS as levels,
 const turns=uniform(new THREE.Vector4(0,1,0,1));
 const tint=uniform(new THREE.Vector3(1,1,1));
 const mixDay=uniform(1);
+// How much of the sky's sheen rough surfaces lose. In the game it stands for light from all around; a photograph collects that (darkroom.js).
+export const dull=uniform(0);
 export function rotateReflections({day,warm,azimuth},time,haze){
   const stars=time*.0002*2*Math.PI;
   turns.value.set(Math.sin(azimuth),Math.cos(azimuth),Math.sin(stars),Math.cos(stars));
@@ -57,6 +59,6 @@ export function glossySky(){
     const radiance=vec3(0).toVar();                                         // by day the stars are not read, by night not the sun
     If(mixDay.lessThan(1),()=>{radiance.addAssign(sample(stars,1).mul(mixDay.oneMinus()));});
     If(mixDay.greaterThan(0),()=>{radiance.addAssign(sample(sun,0).mul(mixDay));});
-    return radiance.mul(tint).mul(float(1).sub(level.mul(.26)));
+    return radiance.mul(tint).mul(float(1).sub(level.mul(.26))).mul(float(1).sub(level.mul(level).min(1).mul(dull)));
   })();
 }

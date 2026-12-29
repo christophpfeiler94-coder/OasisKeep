@@ -11,9 +11,10 @@ import { Fn, uniform, pass, vec2, vec3, vec4, float, dot, mix, abs, clamp, max,
 import { aoSettings, effects } from './render-quality.js';
 import { screenEffects } from './render-screen.js';
 import { cameraEffects } from './fxprefs.js';
+import { hardCut } from './foliage.js';
 import { exposurePass } from './render-exposure.js';
 
-const grade = Fn(([c]) => {
+export const grade = Fn(([c]) => {
   const wb=c.rgb.mul(vec3(1.035,1,.94)).toVar();
   const lum=dot(wb,vec3(.2126,.7152,.0722));
   const tone=mix(vec3(.95,.98,1.05),vec3(1.035,1,.955),smoothstep(.03,.55,lum));
@@ -112,10 +113,11 @@ export function createPost(renderer,scene,camera) {
     const extra=(e.aa==='MSAA'?'':'-'+e.aa)+(e.light==='Off'?'':'-'+e.light)
       +(e.heat?'-heat':'')+(e.blur?'-exposure'+e.blur:'');
     const id=(graded?'grade':'plain')+'-'+(settings?.samples||0)+(photographic?'-lens':'')+(blooming?'-bloom':'')+(look?'-'+look.id:'')+(closed?'-closed':'')+extra;
+    hardCut.value=0;
     if (!failed && (graded || settings || photographic || closed || extra)) {
       try {
         if (current!==id) setup(id,graded,settings,photographic,blooming,e);
-        screen.size(width*height);
+        screen.size(width*height);hardCut.value=e.samples>1?0:1;
         if(motion)motion.size(width,height);
         if(touch)touch.px.value.set(1/width,1/height);
         if(lens)lens.frame(picture,width,height);
@@ -128,7 +130,7 @@ export function createPost(renderer,scene,camera) {
         pipeline.render();
         return;
       } catch (e) {
-        failed=true;
+        failed=true;hardCut.value=0;
         console.warn('[Oasis Keep] Screen effects unavailable, drawing the scene directly.',e);
         release();
       }

@@ -67,6 +67,11 @@ body.photoWide #view{width:min(100vw,177.7777778vh);height:min(56.25vw,100vh);le
 #photoTools select,#photoTools button{border:1px solid var(--line);border-radius:5px;height:31px;background:#1a3030;color:var(--ink);font:600 13px var(--sans);padding:3px 10px}
 #photoTools #closePhoto{margin-left:auto;border:0;background:transparent;font-size:21px;height:25px;line-height:1}
 #photoTools #photoSave{background:#e8c67b;color:#222013;min-width:94px}
+#photoTools #photoDevelop{background:#27675c;border-color:#94bfab;color:#fff8df;min-width:104px}
+#photoPrint{position:fixed;inset:0;z-index:73;width:100%;height:100%;object-fit:contain;background:#0b1010;cursor:pointer}
+#photoPrint[hidden]{display:none}
+#photoGrow{display:block;width:100%;height:6px;margin:9px 0 0;accent-color:var(--gold2)}
+#photoGrow[hidden]{display:none}
 #photoTools button:hover{border-color:var(--gold2);filter:brightness(1.2)}
 #photoTools button:disabled{opacity:.7;cursor:wait}
 #photoInfo{margin:9px 0 0;font:12px/1.35 var(--sans);color:#e1d6be;text-align:center}
