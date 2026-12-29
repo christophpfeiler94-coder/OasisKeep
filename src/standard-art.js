@@ -2,11 +2,12 @@ import { HONOURS } from './honours.js';
 
 // The menu and the 3D cloth use the same artwork. The seam at the hoist
 // carries the owner's colour regardless of the earned emblem.
-export function campaignStandard(id,stripe='#1767a6'){
+// fine: how many times larger it is drawn; bare leaves the threads to the cloth it is laid on.
+export function campaignStandard(id,stripe='#1767a6',{fine=1,bare=false}={}){
   const {field}=HONOURS.find(h=>h.id===id);
-  const c=document.createElement('canvas');c.width=768;c.height=456;
+  const c=document.createElement('canvas');c.width=768*fine;c.height=456*fine;
   c.dataset.standard=id;
-  const g=c.getContext('2d'),pi=Math.PI;
+  const g=c.getContext('2d',{willReadFrequently:bare}),pi=Math.PI;
   const ivory='#ffefb5',gold='#ecb34b',dark='#723e20',lapis='#143152';
   function rect(col,x,y,w,h){g.fillStyle=col;g.fillRect(x,y,w,h);}
   function fill(col){g.closePath();g.fillStyle=col;g.fill();}
@@ -25,7 +26,7 @@ export function campaignStandard(id,stripe='#1767a6'){
   function mirror(fn){
     g.save();fn();g.scale(-1,1);fn();g.restore();
   }
-  rect(field,0,0,c.width,c.height);
+  g.scale(fine,fine);rect(field,0,0,768,456);
   // Tone-on-tone woven stars underneath the main device.
   for(let i=0;i<12;i++)for(let j=0;j<7;j++){
     const x=110+60*i,y=48+60*j;
@@ -123,6 +124,7 @@ export function campaignStandard(id,stripe='#1767a6'){
     star(field,0,0,21,8,4);
   }
   g.setTransform(1,0,0,1,0,0);
+  if(bare)return c;
   for(let i=0;i<c.width;i+=3)rect('#fff4be1c',i,0,1,c.height);
   for(let i=0;i<c.height;i+=2)rect('#280f1926',0,i,c.width,1);
   return c;
