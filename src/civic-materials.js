@@ -7,8 +7,8 @@ import { fetchAgain } from './fetch-again.js';
 // painted sheet each: stone, tile, timber and pictures are the layers of a texture array, so a wall is as sharp on a 6x6
 // cathedral as on a 2x2 workshop. A model brings its shape, its tile coordinates and a sheet of baked shade.
 // Built by tools/pack-layers.mjs from tools/civic/layers.json; _tile holds u, v, layer, roughness (+2 on metals).
-// The last ones are full PBR sets (tools/civic/gen_stock.py, gen_forge.py, gen_woodcutter.py, gen_quarry.py, gen_mine.py, gen_grove.py, gen_garden.py, gen_marble.py): their roughness lies behind the normals, a layer for each.
-export const civicLayers=141,civicPbr=57;
+// The last ones are full PBR sets (tools/civic/gen_stock.py, gen_forge.py, gen_woodcutter.py, gen_quarry.py, gen_mine.py, gen_grove.py, gen_garden.py, gen_marble.py, gen_bazaar.py): their roughness lies behind the normals, a layer for each.
+export const civicLayers=143,civicPbr=59;
 const flat=(r,g,b,srgb,count)=>{
   const bytes=new Uint8Array(4*count);
   for(let i=0;i<count;i++)bytes.set(i<civicLayers?[r,g,b,255]:[210,210,210,255],4*i);

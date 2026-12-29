@@ -749,6 +749,20 @@ the new layer adds 0.3 MB to the shared set, and the painted sheet's guide is go
 `src/render-basin.js` and moves, the curtains sway below their cords, and lanterns, niches and oil lamps come up with the street lamps.
 `tests/garden.test.mjs` checks the plot, the budget at all distances, the cloth, the water against its stone, the falls and the trees.
 
+## The market
+
+The market (`market`) is built by `tools/civic/market.py` on the shared materials, with two of its own drawn in code by
+`tools/civic/gen_bazaar.py`: striped linen for the awnings, and a sheet of silks, block prints, Rishtan plates, fruit, nuts, chilli and tea. A lane
+leads from the street to a tall gate with the town's palm between two open shops, carpets and silk on the left, lamps, copper and china on the
+right. In front stand the fruit stall under its awning, the spice merchant under a parasol, a potter's spread and the public scales. A cat sleeps
+on the carpets.
+
+It has 64,400 triangles near (47,500 before) and the model file is 2.4 MB (4.3 MB before); `tests/market.test.mjs` prints and limits the two
+levels for further away. The wind moves the awnings, the hanging silks and the pennants, some thirty lanterns come up with the street lamps, and
+the beam of the scales tips whenever something is laid in a pan (`weighing` in `src/workmates.js`). The two merchants come out in the morning and
+go in at night; customers and a child walk the lane by day (`ROUTES.market`). On levels two and three the same market stands under the trading
+dome; `tools/crowns/market.py` names what the dome takes away.
+
 ## Water in buildings
 
 `src/render-basin.js` puts the water of the oasis into tanks, pools, troughs, fountains and wells: the same waves and capillaries, the bending

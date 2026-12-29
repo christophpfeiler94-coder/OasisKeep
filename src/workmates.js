@@ -111,6 +111,13 @@ export function hangSkin(m,sp,w){
   else m.quaternion.setFromAxisAngle(sp.axis,-1.35*w.tip);
 }
 
+// ---------------------------------------------------------------- the public scales of the market
+// The angle of the beam: every few seconds something is laid in a pan or taken out of it, the beam tips, swings past and comes to rest.
+export function weighing(time){
+  const every=7,n=Math.floor(time/every),u=time-n*every,rest=k=>{const x=Math.sin(k*78.233)*43758.5453;return .26*(x-Math.floor(x))-.13;};
+  const from=rest(n-1),to=rest(n);return to+(from-to)*Math.exp(-.75*u)*Math.cos(2.4*u);
+}
+
 // ---------------------------------------------------------------- those who come and go
 // A route starts and ends behind a door, so nobody appears in the open. Numbers are places on the way [x, z, h]; an entry with
 // for is a stop: seconds, the way he faces, and what he does there (a set of frames). away: seconds indoors between two rounds,
@@ -124,6 +131,12 @@ export const ROUTES={
   hovel2:[
     {size:.9,away:8,often:[.8,.12],path:[[-1.6,-4,7.32],[4.6,-3.6,7.32],[7.6,-2.8,7.32],[7.6,-.7,7.3],[7,-.6,7.3],[.9,-.6,.45],[.2,1.2,.4],stop(-4.1,4.3,.4,[-1,0],9,'lift@tray'),[-3,2.2,.4],[-3,-2.4,.4]]},
     {size:.95,away:15,often:[.7,.1],path:[[-3,-2.4,.4],[-3,2.4,.4],[1.4,5.2,.4],stop(3.9,5.7,.4,[1,0],11,'pick@basket'),[1.2,6.6,.4],stop(-1.4,7.6,.4,[.2,1],6),[-3,2.4,.4],[-3,-2.4,.4]]}],
+  market:[ // the fruit seller and the spice merchant come out in the morning and go in at night; the others buy, look, and walk home
+    {size:1,away:4,often:[1,0],path:[[0,-7.2,.55],[0,-4,.55],[-.2,-2.2,.5],[-2.2,.2,.5],[-6.5,.7,.5],[-6.55,2.6,.5],stop(-6.75,5.35,.5,[-.1,1],16,'pick@basket'),stop(-6.45,4.35,.5,[1,.1],12),stop(-6.75,5.3,.5,[.1,1],14,'craft'),stop(-6.45,4.3,.5,[1,0],15,'pick@basket'),stop(-6.7,5.2,.5,[0,1],14),[-6.55,2.6,.5],[-6.5,.7,.5],[-2.2,.2,.5],[-.2,-2.2,.5],[0,-4,.55],[0,-7.2,.55]]},
+    {size:1.02,away:4,often:[1,0],path:[[0,-7.2,.55],[0,-4,.55],[.3,-2.2,.5],[1.4,-.7,.5],[4.6,-.45,.5],[7.6,.2,.5],stop(7.9,2.4,.5,[-.1,1],15,'pick@basket'),stop(7.0,1.7,.5,[-1,.5],9),stop(7.7,2.4,.5,[0,1],17,'craft'),stop(7.0,1.6,.5,[-.6,1],10),stop(7.9,2.4,.5,[.1,1],13,'pick@basket'),[7.6,.2,.5],[4.6,-.45,.5],[1.4,-.7,.5],[.3,-2.2,.5],[0,-4,.55],[0,-7.2,.55]]},
+    {size:.97,away:9,often:[.9,.1],path:[[0,-7.2,.55],[0,-4,.55],[-.6,0,.5],stop(-2.2,4.4,.5,[-1,0],9,'pick@basket'),stop(-1.9,6.2,.5,[-1,-.2],6,'lift@tray'),[-.9,7.2,.5],stop(.2,5.6,.5,[1,-.3],10),[-.2,2.2,.5],[0,-4,.55],[0,-7.2,.55]]},
+    {size:1,away:14,often:[.8,.12],path:[[.3,-7.2,.55],[.2,-4,.55],[.2,1.2,.5],[.4,6.6,.5],stop(2.0,7.9,.5,[1,0],9,'pick@basket'),[.2,6.2,.5],[-.6,0,.5],[-2.2,-1.0,.5],stop(-5.2,-2.4,.5,[-.1,-1],10,'pick@basket'),[-2.2,-.9,.5],[-.2,-2.0,.5],[.2,-4,.55],[.3,-7.2,.55]]},
+    {size:.64,away:18,often:[.7,0],who:'child',run:true,path:[[-.3,-7.2,.55],[-.2,-4,.55],[-.6,.4,.5],[-1.4,6.4,.5],[-.6,8.3,.5],[.5,7.4,.5],[.4,3.2,.5],stop(1.6,.9,.5,[1,-.1],5),[.4,-1.4,.5],[-.2,-4,.55],[-.3,-7.2,.55]]}],
   hovel3:[
     {size:.9,away:8,often:[.8,.15],path:[[-3,.2,.6],[-3,3,.65],stop(1.9,3.8,.6,[1,0],8,'pick@basket'),[2.2,6.9,.6],stop(5.0,7.7,.6,[1,.1],8,'pick@basket'),[1.2,6.6,.6],[-3,3.2,.65],[-3,.2,.6]]},
     {size:.98,away:13,often:[.7,.25],path:[[4.7,-2.6,.6],[3.6,.2,.6],[.6,2.4,.6],stop(-.4,6.4,.6,[1,-.4],9),stop(-4.7,6.3,.6,[-1,0],7),[-3,3.2,.65],[-3,.2,.6]]}],
