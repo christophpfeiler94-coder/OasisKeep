@@ -1,4 +1,4 @@
-"""Skeleton, skin and grip of the foot soldiers with textures of their own (archer, spearman, slave); build.py runs it, see make.sh.
+"""Skeleton, skin and grip of the foot soldiers with textures of their own (see make.sh); build.py runs it.
 
 The bodies are Tripo Smart Mesh models in an A-pose, unpacked by tools/mounts/unpack.mjs. Here each gets a skeleton. Hips, chest, head
 and feet follow tracks.json: how the unit's former model moved in every frame. Legs reach for the feet and arms for a grip (poses.py);
@@ -15,7 +15,19 @@ def rows(v): return v/(np.linalg.norm(v, axis=1, keepdims=True)+1e-12)
 JOINTS = {
     'slave': dict(s=(.105, .765, -.005), e=(.178, .645, -.018), w=(.238, .545, .018), hand=(0, 0), hip=(.062, .490, 0), k=(.070, .265, -.008), a=(.080, .060, -.040), z=0.),
     'archer': dict(s=(.110, .765, .002), e=(.163, .635, .004), w=(.213, .520, .045), hand=(.012, .009), hip=(.062, .490, .030), k=(.077, .255, .022), a=(.088, .060, -.008), z=.025),
-    'spearman': dict(s=(.108, .765, 0), e=(.157, .635, 0), w=(.198, .516, .022), hand=(.009, .014), hip=(.062, .490, .007), k=(.072, .255, .002), a=(.087, .060, -.025), z=.007)}
+    'spearman': dict(s=(.108, .765, 0), e=(.157, .635, 0), w=(.198, .516, .022), hand=(.009, .014), hip=(.062, .490, .007), k=(.072, .255, .002), a=(.087, .060, -.025), z=.007),
+    'swordsman': dict(s=(.112, .765, -.003), e=(.166, .612, .004), w=(.198, .506, .064), o=(.1980, .4898, .0797), hip=(.062, .490, .005), k=(.083, .262, -.003), a=(.090, .060, -.018), z=.005),
+    'halberdier': dict(s=(.112, .765, -.003), e=(.164, .612, -.006), w=(.203, .504, .040), o=(.2037, .4842, .0502), hip=(.062, .490, .003), k=(.078, .262, -.003), a=(.090, .060, -.025), z=.003),
+    'engineer': dict(s=(.112, .768, -.003), e=(.172, .625, -.012), w=(.209, .533, .024), o=(.2087, .5180, .0300), hip=(.062, .490, .003), k=(.076, .262, -.005), a=(.090, .060, -.030), z=.003),
+    'hakim': dict(s=(.110, .765, -.003), e=(.166, .615, -.009), w=(.205, .512, .015), o=(.2063, .4969, .0210), hip=(.055, .490, 0), k=(.070, .262, -.003), a=(.070, .060, -.020), z=0.)}
+# his left hand at rest where it hangs otherwise than HX, HY, HZ below: thumb side, fingers, palm
+HANDS = {
+    'swordsman': [[-.1029, .3149, .9435], [.3299, -.8841, .3310], [-.9384, -.3454, .0129]], 'halberdier': [[-.1478, .2329, .9612], [.3050, -.9138, .2683], [-.9408, -.3328, -.0641]],
+    'engineer': [[-.1572, .1718, .9725], [.3520, -.9104, .2177], [-.9227, -.3765, -.0826]], 'hakim': [[-.0099, .1411, .9899], [.2959, -.9452, .1377], [-.9552, -.2943, .0324]]}
+# where the arm parts from the trunk (height, distance from the middle), and how far out the bags on the belt reach
+ARMPIT = ([.40, .60, .66, .72, .80], [.158, .124, .114, .114, .124])
+ARMPITS = {'engineer': ([.40, .50, .56, .62, .66, .72, .80], [.180, .170, .155, .130, .120, .114, .124])}
+BAGS = {'swordsman': .150, 'halberdier': .100, 'engineer': .145, 'hakim': .170}
 HY = norm([.22, -.95, .22]); HX = norm(np.array([0, .15, 1])-HY*(np.array([0, .15, 1]) @ HY)); HZ = -np.cross(HX, HY)*np.sign(np.cross(HX, HY)[0])*1.  # his left hand at rest: fingers, thumb side, palm
 if HZ[0] > 0: HZ = -HZ
 GRIP = np.array([.008, .0535, .0065])   # the middle of a closed fist: thumb side, fingers, palm
@@ -32,50 +44,65 @@ BONES = ['Hips', 'Chest', 'Head']+[S+b for S in 'LR' for b in ('Arm', 'Roll', 'F
 IX = {b: i for i, b in enumerate(BONES)}
 class Body:
     def __init__(s, kind, d):
-        s.kind = kind; rd = lambda e, t, n: np.fromfile(f'{d}/{kind}.{e}', t).reshape(-1, n); P = rd('pos', 'f4', 3).astype(float); s.UV, F = rd('uv', 'f4', 2), rd('idx', 'u4', 3).astype(int)
+        s.kind = kind; s.H0 = np.array(HANDS[kind]).T if kind in HANDS else np.stack([HX, HY, HZ], 1); rd = lambda e, t, n: np.fromfile(f'{d}/{kind}.{e}', t).reshape(-1, n); P = rd('pos', 'f4', 3).astype(float); s.UV, F = rd('uv', 'f4', 2), rd('idx', 'u4', 3).astype(int)
         V = np.stack([-P[:, 2], P[:, 1]-P[:, 1].min(), P[:, 0]], 1); s.V = V = V/V[:, 1].max(); s.F = F; s.inv = welded(V); s.part = pieces(s.inv, F)
         j = JOINTS[kind]; s.J = {}
         for S, g in (('L', 1), ('R', -1)):
             for n in ('s', 'e', 'w', 'hip', 'k', 'a'): s.J[S+n] = np.array(j[n])*[g, 1, 1]
-            s.J[S+'o'] = (np.array(j['w'])+HY*j['hand'][0]+HZ*j['hand'][1])*[g, 1, 1]
+            s.J[S+'o'] = np.array(j['o'] if 'o' in j else np.array(j['w'])+HY*j['hand'][0]+HZ*j['hand'][1])*[g, 1, 1]
         s.J['pel'] = np.array([0, .49, j['z']]); s.J['wai'] = np.array([0, .58, j['z']]); s.J['nek'] = np.array([0, .835, j['z']-.005]); s.weigh()
-    def hand0(s, S): return np.stack([HX, HY, HZ], 1) if S == 'L' else (np.stack([HX, HY, HZ], 1)*np.array([[-1], [1], [1]]))   # columns: thumb side, fingers, palm
+    def hand0(s, S): return s.H0 if S == 'L' else s.H0*np.array([[-1], [1], [1]])   # columns: thumb side, fingers, palm
     def weigh(s):
         V, k = s.V, s.kind; x, y, z = V.T; W = np.zeros((len(V), len(BONES))); size = {c: np.ptp(V[s.part == c], axis=0) for c in np.unique(s.part)}
         tall = np.zeros(len(V), bool)
         for c, q in size.items(): tall[s.part == c] = V[s.part == c][:, 1].max() > .7
         yl = np.where(tall & (k != 'slave'), np.maximum(y, .305), y)
-        hd = step(.80, .872, y) if k == 'archer' else step(.835, .875, y); ch = step(.545, .635, y); up = step(.525, .425, y); kn = step(.292, .232, yl); an = step(.088, .052, yl); wide = lerp(.012, .055, step(.29, .35, y)); left = step(-1, 1, x/wide)
+        if k in BAGS:  # a long coat follows the thigh, and only little of the bend of the knee
+            for c, q in size.items():
+                lo, hi = V[s.part == c][:, 1].min(), V[s.part == c][:, 1].max(); coat = lo > .12 and hi > .40 and q[0] > .2
+                if coat: yl[s.part == c] = np.maximum(y[s.part == c], .262); tall[s.part == c] = True
+                elif hi < .7: yl[s.part == c] = y[s.part == c]; tall[s.part == c] = False
+        hd = step(.80, .872, y) if k == 'archer' else step(.835, .875, y); ch = step(.545, .635, y); up = step(.525, .425, y); kn = step(.292, .232, yl); an = step(.088, .052, yl); wide = lerp(.012, .055, step(.29, .35, y)) if k not in BAGS else np.where(tall, .075, lerp(.012, .055, step(.29, .35, y))); left = step(-1, 1, x/wide)
         W[:, IX['Head']] = hd; W[:, IX['Chest']] = (1-hd)*ch; W[:, IX['Hips']] = (1-ch)*(1-up)
         for S, w in (('L', left), ('R', 1-left)): W[:, IX[S+'Up']] = up*(1-kn)*w; W[:, IX[S+'Leg']] = kn*(1-an)*w; W[:, IX[S+'Foot']] = an*w
         s.hand = {}
         for S, g in (('L', 1), ('R', -1)):
             A, E_, H = s.J[S+'s'], s.J[S+'e'], s.J[S+'w']; xs = x*g; t = (V-A) @ norm(E_-A); u = (V-E_) @ norm(H-E_); lw = np.linalg.norm(H-E_); low = (xs > .14) & (y < .66)
             if k == 'slave': own = np.isin(s.part, np.unique(s.part[(xs > .20)])); arm = np.where(own, step(-.015, .045, t), .55*step(.095, .125, xs)*step(.70, .75, y)*step(.83, .79, y))
-            else: arm = np.maximum(step(-.012, .014, xs-np.interp(y, [.40, .60, .66, .72, .80], [.158, .124, .114, .114, .124]))*step(.835, .80, y)*(y > .40), 0); own = arm > .5
+            else: arm = np.maximum(step(-.012, .014, xs-np.interp(y, *ARMPITS.get(k, ARMPIT)))*step(.835, .80, y)*(y > .40), 0); own = arm > .5
             hx = (V-s.J[S+'o']) @ s.hand0(S); el = step(-.026, .026, u); tw = np.clip((u-.02)/(lw-.02), 0, 1)
             if k == 'slave': ha = own*step(-.016, .010, (V-H) @ (HY*[g, 1, 1]))
             else: c = s.part[np.argmax(xs)]; ha = (s.part == c)*1.; own = own | (s.part == c); arm = np.where(s.part == c, 1, arm)
+            if k in BAGS:
+                for c in size:
+                    q = V[s.part == c]
+                    if q[:, 1].max() < .63 and abs(q[:, 0].mean()) < BAGS[k] and not (ha[s.part == c] > 0).any(): arm[s.part == c] = 0
             W *= (1-arm)[:, None]; ro = np.clip(t/np.linalg.norm(E_-A)*1.05-.1, 0, 1); W[:, IX[S+'Arm']] += arm*(1-el)*(1-ro)*(1-ha); W[:, IX[S+'Roll']] += arm*(1-el)*ro*(1-ha); W[:, IX[S+'Fore']] += arm*el*(1-tw)*(1-ha); W[:, IX[S+'Turn']] += arm*el*tw*(1-ha); W[:, IX[S+'Hand']] += arm*ha; s.hand[S] = (ha*arm > .3, hx)
         soft = diffuse(W, s.F, s.inv, 3); W = soft/soft.sum(1, keepdims=True)
         for c, q in size.items():  # buckles, purses, laces: they ride on the cloth and keep their shape
             m = s.part == c; lo = V[m].min(0); hi = V[m].max(0)
             if k == 'archer' and lo[1] > .53 and hi[2] < -.033: W[m] = 0; W[m, IX['Chest']] = 1       # quiver and arrows
+            elif k in BAGS and hi[1] < .63 and .22 < lo[1] < .5 and abs(V[m][:, 0].mean()) < BAGS[k] and q[0] < .1:   # what hangs from the belt swings a little with the thigh
+                f = V[m][:, 0].mean(); W[m] = 0; W[m, IX['Hips']] = .72; W[m, IX['LUp']] = .28*step(-.06, .06, f); W[m, IX['RUp']] = .28*(1-step(-.06, .06, f))
             elif q.max() < .17 and not (W[m][:, [IX['LHand'], IX['RHand'], IX['LFoot'], IX['RFoot'], IX['Head']]].max() > .5) and np.linalg.norm(q) < .19 and not (k == 'archer' and hi[1] < .66 and abs(V[m][:, 0].mean()) > .15 and q.max() > .10): top = m & (y > hi[1]-.35*q[1]-1e-6); W[m] = W[top].mean(0)
-        s.W = W; s.thumb = {}
+        s.coat = tall & (y < .42) if k in BAGS else np.zeros(len(V), bool); s.W = W; s.thumb = {}
         for S in 'LR':  # the thumb: what hangs together at its end once the palm is taken away
-            m, h = s.hand[S]; far = m & (h[:, 1] > .0445); F = s.F[far[s.F].all(1)]; c = pieces(s.inv, F); q = np.where(far)[0]; ids = np.unique(c[q]); score = [h[q[c[q] == i], 0].max()+h[q[c[q] == i], 2].mean() if (c[q] == i).sum() > 12 else -9 for i in ids]; s.thumb[S] = (far & (c == ids[int(np.argmax(score))]))[m]; s.hand[S] = (m, h[m]); print(s.kind, S, 'hand', m.sum(), 'thumb', s.thumb[S].sum())
+            m, h = s.hand[S]
+            if k in BAGS: q = h[m]; s.thumb[S] = (q[:, 0] > .010) & (q[:, 1] > .022) & (q[:, 1] < .057) & (q[:, 2] > .004+.12*np.maximum(q[:, 1]-.044, 0)*5); s.hand[S] = (m, q); continue
+            far = m & (h[:, 1] > .0445); F = s.F[far[s.F].all(1)]; c = pieces(s.inv, F); q = np.where(far)[0]; ids = np.unique(c[q]); score = [h[q[c[q] == i], 0].max()+h[q[c[q] == i], 2].mean() if (c[q] == i).sum() > 12 else -9 for i in ids]; s.thumb[S] = (far & (c == ids[int(np.argmax(score))]))[m]; s.hand[S] = (m, h[m]); print(s.kind, S, 'hand', m.sum(), 'thumb', s.thumb[S].sum())
     def fist(s, S, q):  # his hand, closed by q: 0 as modelled, 1 round a shaft
         h = s.hand[S][1]; P = h.copy()
         if q <= 0: return P
         v, u, w = h[:, 0], h[:, 1], h[:, 2]; thumb = s.thumb[S]; root = (w > .000)*step(.018, .028, v); f = step(.036, .052, u)*~thumb
         def bend(P, c, ang, w_): a = ang*w_; y_, z_ = P[:, 1]-c[0], P[:, 2]-c[1]; return np.stack([P[:, 0], c[0]+y_*np.cos(a)-z_*np.sin(a), c[1]+y_*np.sin(a)+z_*np.cos(a)], 1)
-        far = step(.060, .076, u+.35*np.maximum(w+.008, 0))*~thumb; P = bend(P, (.070, -.007), q*np.radians(50), far); P = bend(P, (.046, -.013), q*np.radians(16), f*(1-root*(u < .046)))
+        far = step(.060, .076, u+.35*np.maximum(w+.008, 0))*~thumb; a, b = (74, 32) if s.kind in BAGS else (50, 16)   # the later hands hang straighter
+        P = bend(P, (.070, -.007), q*np.radians(a), far); P = bend(P, (.046, -.013), q*np.radians(b), f*(1-root*(u < .046)))
         c = np.array([.030, .033, .010]); R = rot_between([.12, 1, .22], lerp(np.array([.12, 1, .22]), np.array([-.62, .74, .34]), q)); tw = (step(.020, .044, u)*np.where(thumb, 1, root*(u < .046)))[:, None]; return P+(((P-c) @ R.T+c)-P)*tw
     def pose(s, B, curl):
         V = s.V.copy(); M = {b: (B[b][0], B[b][1]) for b in BONES}; out = np.zeros_like(V)
         for S in 'LR': m, _ = s.hand[S]; P = s.fist(S, curl[S]); V[m] = s.J[S+'o']+P @ s.hand0(S).T
         for b in BONES: w = s.W[:, IX[b]:IX[b]+1]; R, t = M[b]; out += w*(V @ R.T+t)
+        y = out[s.coat, 1]; out[s.coat, 1] = np.where(y < .03, .012+.018*np.exp(np.minimum(y-.03, 0)/.018), y)   # a coat lies on the ground when he kneels
         return out
 def about(R, a, b): return R, b-R @ a   # turn by R and bring a to b
 def two(S, T, a, b, pole):
@@ -104,6 +131,7 @@ class Frame:
     def at(s, b, p): R, t = s.B[b]; return R @ p+t
     def _arm(s, S, wrist, RH, pole, fist):
         J, g = s.b.J, 1 if S == 'L' else -1; sh = s.at('Chest', J[S+'s']); la, lf = np.linalg.norm(J[S+'e']-J[S+'s']), np.linalg.norm(J[S+'w']-J[S+'e']); need = np.linalg.norm(wrist-sh)-(la+lf)*.985
+        if s.b.kind in BAGS: s.shrug[S] = 0
         if need > 0: d = norm(wrist-sh)*min(need, .045); sh = sh+d; s.shrug[S] = round(float(need), 3)
         e, w = two(sh, wrist, la, lf, pole); s.gap[S] = float(np.linalg.norm(w-wrist)); q = e-lerp(sh, w, .5); q = q if np.linalg.norm(q) > .004 else np.asarray(pole, float); back = -Z
         Rc = s.B['Chest'][0]; s.B[S+'Arm'] = about(rot_between(Rc @ (J[S+'e']-J[S+'s']), e-sh) @ Rc, J[S+'s'], sh); s.B[S+'Roll'] = about(basis(e-sh, q) @ basis(J[S+'e']-J[S+'s'], back).T, J[S+'s'], sh)   # the shoulder only swings, the turn comes in towards the elbow

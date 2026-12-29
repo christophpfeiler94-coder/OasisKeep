@@ -30,7 +30,7 @@ test('both sides are dressed, a second set of frames shares the suit, and the ma
 });
 test('a beast is covered without cloth',()=>{assert.ok(unitSurface(new T.MeshLambertNodeMaterial(),null,null,false,0).isMeshStandardNodeMaterial);});
 test('a halved map is the same map without its largest copy',()=>{
-  const at=n=>readFileSync(new URL('../assets/'+n,import.meta.url)),big=at('ultra/units/hakim.ktx2'),small=at('units/hakim.ktx2'),level=(b,i)=>{const o=80+i*24,[p,n]=[0,8].map(k=>Number(b.readBigUInt64LE(o+k)));return b.subarray(p,p+n);};
+  const at=n=>readFileSync(new URL('../assets/'+n,import.meta.url)),big=at('ultra/units/dervish.ktx2'),small=at('units/dervish.ktx2'),level=(b,i)=>{const o=80+i*24,[p,n]=[0,8].map(k=>Number(b.readBigUInt64LE(o+k)));return b.subarray(p,p+n);};
   assert.ok(dropTop(big).equals(small));assert.deepEqual([small.readUInt32LE(20),small.readUInt32LE(40)],[1024,big.readUInt32LE(40)-1]);
   for(let i=0;i<small.readUInt32LE(40);i++)assert.ok(level(small,i).equals(level(big,i+1)));
 });

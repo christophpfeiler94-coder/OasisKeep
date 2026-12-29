@@ -18,7 +18,7 @@ const arsenal=await asset('arsenal');installArsenal(arsenal);
 // Keys without the last digit, the armour; full() adds it.
 const TOP={archer:'230',horsearcher:'23',crossbowman:'23',spearman:'3213',halberdier:'3213',immortal:'3213',swordsman:'3',camelknight:'3'};
 const full=(kind,key,armour=0)=>key+(dressed(kind).at(-1)==='armour'?armour:'');
-const HEIGHT={archer:.62,spearman:.62,swordsman:.64};
+const HEIGHT={archer:.62,spearman:.62,swordsman:.64,halberdier:.65};
 const V=(p,i)=>new T.Vector3().fromBufferAttribute(p,i);
 const turned=(mesh,q,size,o)=>{const g=mesh.clone();g.applyMatrix4(new T.Matrix4().compose(o,q,new T.Vector3(size,size,size)));return g;};
 function joined(list){
@@ -31,12 +31,12 @@ function joined(list){
 const baked=new Map();
 function figure(kind){
   if(!baked.has(kind))baked.set(kind,(async()=>{
-    if(kind==='horsearcher'||kind==='camelknight'||kind==='halberdier'){ // baked from a rig in the game: here a body, and the weapon where he might hold it
+    if(kind==='horsearcher'||kind==='camelknight'){ // baked from a rig in the game: here a body, and the weapon where he might hold it
       const frames={};
       for(const [name,a,size] of [['idle',.3,.6],['walk0',1.1,.6],['attack3',2.4,.6]]){
         const body=new T.SphereGeometry(.2,9,7),q=new T.Quaternion().setFromEuler(new T.Euler(a,.4,-a)),o=new T.Vector3(.1,.5,a/9);
         const cord=()=>bowstring(new T.Vector3(),new T.Vector3(0,.3,0),new T.Vector3(1,0,0));
-        frames[name]=joined(kind!=='horsearcher'?[body,turned(kind==='halberdier'?toolMesh('halberd').toNonIndexed():toolMesh('gilded'),q,size,o)]
+        frames[name]=joined(kind!=='horsearcher'?[body,turned(toolMesh('gilded'),q,size,o)]
           :[body,turned(toolMesh('bow'),q,size,o),cord(),cord(),turned(toolMesh('arrow'),q,name==='idle'?1e-4:size,o)]);
       }
       return {height:1,frames};
