@@ -125,6 +125,7 @@ Ordered by what a fix gives at play distance for each millisecond. Costs are **e
 - **Cause:** screen-space GI and full-resolution occlusion cost much and are nearly invisible under this light. The palms' leaves are cut
   out with the help of MSAA (`alphaToCoverage`). Cinematic draws with SMAA and without MSAA, so the leaf cards are cut far too generously or, on the borrowed plants, not at all.
   Grass and reeds suffer too, and by the code so does every other choice of anti-aliasing. Seen again in the cloud with WebGL.
+  **Repaired since** (`hardCut` in `src/foliage.js`); the pictures show the state before.
 - **Fix:** one ladder of settings (see below). The palm fault is a repair and should come first.
 - **Cost:** saves time. **Undo:** old settings still load. **Priority:** critical. **Effort:** small for the palms, medium for the ladder.
 
@@ -246,7 +247,7 @@ Each stage ends with pictures of the fixed views, times on the Mac and your appr
 
 | Task | Files | Done when | Budget |
 |---|---|---|---|
-| Repair: leaves cut out properly without MSAA; no leftover shade of an earlier map | `foliage.js`, `render-grove.js`, `ultra/flora.js`, `render.js` | palms match High with every anti-aliasing choice | 0 |
+| Leaves cut out properly without MSAA (built, still to be seen on the Mac); no leftover shade of an earlier map | `foliage.js`, `render.js` | palms match High with every anti-aliasing choice | 0 |
 | Older plants of High stop blending, as the new ones already do | `render-grove.js`, `render-light.js` | no pale rims, grove faster | saves, estimate 1 to 2 ms |
 | Middle detail level for soldiers (today about 15,000, then 3,500 triangles) | `render-assets.js` | no visible jump | saves in battles |
 | Far models for the 27 building models that keep more than 12,000 triangles | `building-worker.js` | same picture at 155 px | saves |
