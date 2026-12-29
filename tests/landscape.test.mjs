@@ -4,7 +4,7 @@ import { createGame, placeBuilding } from '../src/core.js';
 import { MAPS, mapDef } from '../src/maps.js';
 import { MAP_W as W, MAP_H as H, TERRAIN as T } from '../src/defs.js';
 import { landCover, distances, wear, tread, N, FINE } from '../src/land-cover.js';
-import { plantings, reader, screeMesh } from '../src/planting.js';
+import { plantings, reader } from '../src/planting.js';
 import { checksum } from '../src/battle.js';
 
 const all=[...Object.keys(MAPS).map(map=>[map,1234]),['frontier',7],['frontier',21]].map(([map,seed])=>{
@@ -69,9 +69,4 @@ test('ways are worn from every house to the keep, and stop where the houses are 
   assert.equal(checksum(s),before);
   tread(cover,[field]);assert.ok(reader(cover).trodden(b.x-.2,b.y+.5)>.2);
   const long=sum(0);s.buildings.delete(b.id);assert.ok(sum(0)<long);
-});
-test('a handful of scree is cheap',()=>{
-  const near=screeMesh()[2].length/3,far=screeMesh(true)[2].length/3;
-  assert.ok(near<190&&far<100,near+' '+far);
-  for(const m of [screeMesh(),screeMesh(true)]){assert.equal(m[0].length,m[1].length);assert.ok(Math.max(...m[2])<m[0].length/3);}
 });

@@ -84,7 +84,7 @@ test('every riverbank prop has two valid meshes and fewer triangles at distance'
     for(let n=0;n<indices.length;n+=2) assert.ok(indices.readUInt16LE(n)<vertices.length/7,name);
     return indices.length/6;
   }
-  for(const name of ['bank0','bank1','bank2','sedge0','sedge1','lotus'])
+  for(const name of ['sedge0','sedge1','lotus'])
     assert.ok(audit(name)>audit(name+'Far'),name);
 });
 

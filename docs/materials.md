@@ -23,6 +23,14 @@ laid together as three groups of a tile each: `namaqualand_boulder_04` (Jenelle 
 Cilliers), `rock_07` and `rock_09` (Jenelle van Heerden). Build them again with `node tools/ironvein/build.mjs`; files and SHA-256 are in
 `tools/ironvein/sources.json`. Where they stand on a map: `src/veins.js`.
 
+**The stones of the land** (`assets/models/stones.js`, `src/stones.js`): outcrops, cliffs, loose boulders, rubble, shore boulders, bare
+marble and the catapult's shot. Whole photographed rocks from Poly Haven, CC0, thinned and laid together in three levels of detail:
+`namaqualand_boulder_03` and `namaqualand_boulder_05` (Jenelle van Heerden, Dario Barresi), `namaqualand_boulder_02` (Greg Zaal, Rico
+Cilliers), `namaqualand_boulders_01` (Greg Zaal, Jenelle van Heerden). One sheet of colour and one of relief and roughness serve them all:
+2048 px, and 3328 px in Ultra Fidelity (`assets/ultra/stones/`). Openness to the sky is kept in the points. Large stains and shadows in the
+photographs are evened out and the four rocks brought to one pale sandstone; marble is the same relief in white. Build them again with
+`node tools/stones/build.mjs`; files and SHA-256 are in `tools/stones/sources.json`. Photograph them with `node tools/fidelity/stones.mjs`.
+
 ## The library
 
 `tools/scans/library.json` lists 25 materials, one layer each of two texture arrays that every building shares:
