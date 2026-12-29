@@ -11,7 +11,7 @@ import { Fn, uniform, pass, vec2, vec3, vec4, float, dot, mix, abs, clamp, max,
 import { aoSettings, effects } from './render-quality.js';
 import { screenEffects } from './render-screen.js';
 import { cameraEffects } from './fxprefs.js';
-import { hardCut } from './foliage.js';
+import { hardCut, sealLeaves } from './foliage.js';
 import { exposurePass } from './render-exposure.js';
 
 const grade = Fn(([c]) => {
@@ -117,7 +117,7 @@ export function createPost(renderer,scene,camera) {
     if (!failed && (graded || settings || photographic || closed || extra)) {
       try {
         if (current!==id) setup(id,graded,settings,photographic,blooming,e);
-        screen.size(width*height);hardCut.value=e.samples>1?0:1;
+        screen.size(width*height);hardCut.value=e.samples>1?0:1;sealLeaves(!(look||closed));
         if(motion)motion.size(width,height);
         if(touch)touch.px.value.set(1/width,1/height);
         if(lens)lens.frame(picture,width,height);
@@ -130,11 +130,11 @@ export function createPost(renderer,scene,camera) {
         pipeline.render();
         return;
       } catch (e) {
-        failed=true;hardCut.value=0;
+        failed=true;hardCut.value=0;sealLeaves(true);
         console.warn('[Oasis Keep] Screen effects unavailable, drawing the scene directly.',e);
         release();
       }
-    } else if (current) release();
+    } else {sealLeaves(true);if (current) release();}
     renderer.render(scene,camera);
   }
   return { draw, release, get gtao(){return gtao;}, get beauty(){return beauty;}, get active(){return current;},

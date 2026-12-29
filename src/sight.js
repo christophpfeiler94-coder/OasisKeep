@@ -126,3 +126,13 @@ export function news(there,buffer,data){
   else there.set(buffer,now.slice());
   return true;
 }
+// WebGPU promises 16 pictures to a shader, and only as many as were asked for may be used. The richest surfaces of Ultra Fidelity take 17.
+// Asked for is what the card has, up to 32; where it has no more than 16, everything stays as it was.
+export async function roomForTextures(backend,gpu=globalThis.navigator?.gpu,most=32){
+  const p=backend?.parameters;if(!gpu||!p)return;
+  try{
+    const adapter=await gpu.requestAdapter({powerPreference:p.powerPreference,featureLevel:'compatibility'});
+    const n=Math.min(most,adapter?.limits.maxSampledTexturesPerShaderStage||0);
+    if(n>16)p.requiredLimits={...p.requiredLimits,maxSampledTexturesPerShaderStage:n};
+  }catch{/* without a card the renderer finds its own way */}
+}

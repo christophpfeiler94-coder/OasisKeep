@@ -86,7 +86,7 @@ import { aside } from './image-decode.js';
 import { again } from './fetch-again.js';
 import { createPacer, holdPicture } from './ultra/pace.js';
 import { createGrowth, GROWTH } from './growth.js';
-import { SightPipeline, wholeBlocks } from './sight.js';
+import { SightPipeline, wholeBlocks, roomForTextures } from './sight.js';
 import { SunCascades } from './cascades.js';
 import { createShore } from './render-shore.js';
 import { plantings } from './planting.js';
@@ -266,7 +266,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance', forceWebGL });
   const sight=new SightPipeline(),shine=new THREE.Vector3();renderer.drawingPipeline=sight;
   renderer.lighting.createNode=(lights=[])=>new SunFirst().setLights(lights);
-  let gpuReady = false; const gpuInit = renderer.init().then(() => { gpuReady = true; wholeBlocks(renderer.backend); aside.on = !!renderer.backend.isWebGPUBackend; });
+  let gpuReady = false; const gpuInit = (forceWebGL ? Promise.resolve() : roomForTextures(renderer.backend)).then(() => renderer.init()).then(() => { gpuReady = true; wholeBlocks(renderer.backend); aside.on = !!renderer.backend.isWebGPUBackend; });
   const deviceLost=new Promise(resolve=>{
     renderer.onDeviceLost=info=>{gpuReady=false;resolve(info);};
   });
@@ -711,7 +711,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       for (const f in uModel[kind]) if (f.includes('~')) delete fr[f];
       for (const f of fr.n) fr[f] = pair(um.frames, f, o => suit[o], { cast: true, receive: true });
       if (um.lo) { fr.lo = {}; for (const f in um.lo) fr.lo[f] = pair(um.lo, f, o => um.mat[o], { cast: true }); }
-      look.um = um; uModel[id] = fr;
+      fr.middle = um.mid; look.um = um; uModel[id] = fr;
     } catch (e) { console.warn('look', id, e); setTimeout(() => { if (looks.get(id) === look) looks.delete(id); }, 15000); } // a download that failed is tried again
   }
   function dropLook(id) {
@@ -759,7 +759,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       for (const k in uModel) {
         const um = getUnitModel(k); if (!um || um.gear || !um.lo || uModel[k].lo) continue; // once each: this runs again for every late-coming unit, and a replaced batch would leave its men standing as statues
         const lo = {}; for (const f in um.lo) lo[f] = [0, 1].map((o) => new Inst(scene, um.lo[f], um.mat[o], 64, { cast: true }));
-        uModel[k].lo = lo;
+        uModel[k].lo = lo; uModel[k].middle = um.mid;
       }
     }).catch((e) => console.warn('unit LOD unavailable', e));
   };
@@ -1098,7 +1098,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     const view = camera.matrixWorldInverse.elements, focal = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
     const depth = -(view[2] * pos.x + view[6] * md.height * 0.5 + view[10] * pos.z + view[14]);
     const wide = md.extent * focal / Math.max(0.1, depth);
-    was.level = buildingLevel(wide * quality.lod, was.level < 0 ? undefined : was.level); was.afar = ultra && md.afar ? afarLevel(wide, was.afar) : 0;
+    was.level = buildingLevel(wide * quality.lod, was.level < 0 ? undefined : was.level); was.afar = md.afar && (ultra || was.level === 2) ? afarLevel(wide, was.afar) : 0;
     return lighter(md, was.level, was.afar);
   }
   function updateBuildingLods() {
@@ -1113,7 +1113,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const depth = -(view[2] * pos.x + view[6] * md.height * 0.5 + view[10] * pos.z + view[14]);
       const wide = md.extent * focal / Math.max(0.1, depth);
       const level = detailMode === 'max' ? 0 : buildingLevel(wide * quality.lod, rec.level);
-      const afar = ultra && detailMode !== 'max' && md.afar ? afarLevel(wide, rec.afar) : 0;
+      const afar = md.afar && detailMode !== 'max' && (ultra || level === 2) ? afarLevel(wide, rec.afar) : 0;
       if (level === rec.level && afar === (rec.afar || 0) && rec.lodDamage === rec.damage && rec.lodSource===md.lods) continue;
       rec.lodSource=md.lods;
       rec.lodDamage = rec.damage;
@@ -1710,19 +1710,25 @@ export function createRenderer(canvas,forceWebGL=false) {
     fireLight.intensity = 1.17 + .21 * Math.sin(clock * 13) + .13 * Math.sin(clock * 29);
   }
 
-  // a unit further than lodNear from the eye is drawn with its light body (same pose, about a fifth of the triangles)
-  let lodScale = 1, lodNear2 = 16 * 16, PROP_LOD_FAR = 30;
+  // a unit further than lodNear from the eye is drawn with its light body (same pose, about a fifth of the triangles), between lodMid and
+  // lodNear with one of about half
+  let lodScale = 1, lodNear2 = 16 * 16, lodMid2 = 8 * 8, PROP_LOD_FAR = 30;
   const uPick = (um, f, own, x, y, z) => {
-    const lo = um.lo && um.lo[f];
+    const lo = um.lo && um.lo[f], c = camera.position, dx = c.x - x, dy = c.y - y, dz = c.z - z, far = (dx * dx + dy * dy + dz * dz) / (lodScale * lodScale);
     if (ultra && um.kind) {
-      const c = camera.position, dx = c.x - x, dy = c.y - y, dz = c.z - z;
-      const I = ultra.units.pick(um.kind, f, own, !!lo && dx * dx + dy * dy + dz * dz > lodNear2 * lodScale * lodScale);
+      const I = ultra.units.pick(um.kind, f, own, lo && far > lodNear2 ? 2 : lo && far > lodMid2 ? 1 : 0);
       if (I) return I;
     }
-    if (lo && detailMode !== 'max') { const c = camera.position, dx = c.x - x, dy = c.y - y, dz = c.z - z; if (dx * dx + dy * dy + dz * dz > lodNear2 * lodScale * lodScale) return lo[own]; }
+    if (lo && detailMode !== 'max') { if (far > lodNear2) return lo[own]; if (far > lodMid2 && um.middle?.[f]) return midBody(um, f, own); }
     return um[f][own];
   };
-  const eachUnitInst = (cb) => { for (const k in uModel) { const um = uModel[k]; if (um.made) { um.made.forEach(cb); continue; } for (const f of um.n) { cb(um[f][0]); cb(um[f][1]); } if (um.lo) for (const f in um.lo) { cb(um.lo[f][0]); cb(um.lo[f][1]); } } ultra?.units.each(cb); };
+  // The body in between, with everything the near one wears. Its batches are made when the first man needs one.
+  const midBody = (um, f, own) => {
+    const near = um[f][own], two = (um.mids ||= {})[f] ||= [null, null];
+    if (!two[own]) { two[own] = new Inst(scene, um.middle[f], near.mat, 16, near.opts); um.made?.add(two[own]); }
+    return two[own];
+  };
+  const eachUnitInst = (cb) => { for (const k in uModel) { const um = uModel[k]; if (um.made) { um.made.forEach(cb); continue; } for (const f of um.n) { cb(um[f][0]); cb(um[f][1]); } if (um.lo) for (const f in um.lo) { cb(um.lo[f][0]); cb(um.lo[f][1]); } if (um.mids) for (const f in um.mids) for (const I of um.mids[f]) if (I) cb(I); } ultra?.units.each(cb); };
   // Both ways set the live values only. What the player chose for High stays stored as it was.
   function adoptQuality(q){
     lowQ=0;slowT=0;upT=0;
@@ -2558,6 +2564,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     bRecs.clear(); uRecs.clear(); bridges.clear(); settleWalls(); wallsAt = new Map(); fallen.length = 0; knocked.clear(); siegeView.clear(); life.clear(); herds.clear(); holes.clear(); vfx.clear(); for (const a of stuck) a.at = -99; aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
     canalSeen='';canalPaintT=0;
     selUnits = new Set(); selBuilding = 0; setGhost(null); shapeGround(state);
+    terrain.footprint.paint(bRecs);   // no shade of the last game's houses
   }
   // ---------- goods in store: the stockpile and the granary lie open, and each shows what lies in it and in no other (stores.js) ----------
   const stored = {}; let storedSeen = '';
@@ -3029,7 +3036,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   resize(); applyCamera();
 
   return {
-    _dbg: { scene, renderer, post, sight, get sun(){return sun;}, get cascades(){return cascades;}, get spare(){return spare;}, set spare(on){spareOnly=on;}, get pacer(){return pacer;}, terrain, vfx, plumes, poses, fallen, siegeView, civic, life, herds, atmosphere, regalia,banners,camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
+    _dbg: { scene, renderer, post, sight, get sun(){return sun;}, get cascades(){return cascades;}, get spare(){return spare;}, set spare(on){spareOnly=on;}, get pacer(){return pacer;}, terrain, vfx, plumes, poses, fallen, siegeView, civic, life, herds, atmosphere, regalia,banners,camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set lodMid(d) { lodMid2 = d * d; }, get growth(){return growth;}, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
     deviceLost, ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
     setOverlay:createOverlay(scene),
     setSound(value){audio=value;},

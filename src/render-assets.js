@@ -1580,28 +1580,41 @@ function loGeometry(g, idx) { // shares every vertex attribute with g; only the 
   if (g.userData.flush) lg.userData.flush = g.userData.flush;
   return lg;
 }
-function lighten(S, kind, u) {
-  const byIndex = new Map(), byGeo = new Map(), lo = {}; let from = 0, to = 0;
+async function lighterBody(S, kind, u, ratio, err, minTris, hands) {
+  const byIndex = new Map(), byGeo = new Map(), out = {}; let from = 0, to = 0;
+  const hand = (g) => (i) => i < u.frames.idle.attributes.position.count && g.attributes.uv.getY(i) > HAND_CHART;
   for (const f in u.frames) {
     const g = u.frames[f]; if (!g.index) continue;
     let lg = byGeo.get(g);
     if (lg === undefined) {
       let idx = byIndex.get(g.index);
-      if (idx === undefined) { idx = kind === 'peasant' && g.attributes.uv ? simplifyFigure(S, g, 0.22, 0.0125, 1400, (i) => i < u.frames.idle.attributes.position.count && g.attributes.uv.getY(i) > HAND_CHART) : simplifyIndex(S, g, 0.22, 0.0125, 1400); byIndex.set(g.index, idx); if (idx) { from += g.index.count / 3; to += idx.length / 3; } }
+      if (idx === undefined) { idx = kind === 'peasant' && g.attributes.uv ? simplifyFigure(S, g, ratio, err, minTris, hand(g), hands) : simplifyIndex(S, g, ratio, err, minTris); byIndex.set(g.index, idx); if (idx) { from += g.index.count / 3; to += idx.length / 3; } await breathe(); }
       lg = idx ? loGeometry(g, idx) : null; byGeo.set(g, lg);
     }
-    if (lg) lo[f] = lg;
+    if (lg) out[f] = lg;
   }
+  return [out, from, to];
+}
+async function lighten(S, kind, u) {
+  const [lo, from, to] = await lighterBody(S, kind, u, 0.22, 0.0125, 1400);
   u.lo = lo; if (from) LOD_STATS[kind] = [from, to];
 }
+// The body in between, for the few steps where a man is large on the screen but not looked at closely: no point strays by more than about
+// a pixel at the distance where it takes over. Only where the light body leaves room for it.
+async function between(S, kind, u) {
+  const [mid, from, to] = u.lo?.idle ? await lighterBody(S, kind, u, 0.45, 0.004, 3600, { share: 700, fine: 0.0012 }) : [{}, 0, 0];
+  for (const f in mid) if (u.lo[f] && mid[f].index.count <= u.lo[f].index.count) u.lo[f] = mid[f]; // much sewn mail: the light body came out heavier than this one
+  u.mid = mid; if (from) LOD_STATS['mid:' + kind] = [from, to];
+}
 // The same for a set of poses with other weapons in hand (outfits.js).
-export async function lightBodies(kind, u) { lighten(await simplifier(), kind, u); }
+export async function lightBodies(kind, u) { const S = await simplifier(); await lighten(S, kind, u); await between(S, kind, u); }
 export async function buildUnitLods() {
   const S = await simplifier(); workT = performance.now();
   for (const kind in units) {
-    const u = units[kind]; if (u.lo) continue;
-    lighten(S, kind, u);
-    await breathe(); // the game keeps running while this works
+    const u = units[kind]; if (u.lo || u.thinning) continue;
+    u.thinning = true; // it pauses for the game's frames, and may be called again meanwhile
+    try { await lighten(S, kind, u); if (!u.gear) await between(S, kind, u); } finally { u.thinning = false; }
+    await breathe();
   }
   return LOD_STATS;
 }
