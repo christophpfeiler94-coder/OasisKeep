@@ -265,18 +265,30 @@ export function createRecipes(P){
       const length=eye.calm?.52:.94;
       P.trail(x,y,z,dx*length,dy*length,dz*length,.091*eye.mag,TRAIL,.62,FRAME.jet);
     },
-    // A burning arrow: the lump of tow behind its head glows and drags a tongue of flame (tx, ty, tz: the way it flies).
-    // tick: also leave something behind in the air, a few times a second.
-    // From high up the fire is drawn larger than it is, or it is lost against the bright sand (`far`).
-    fireArrow(x,y,z,tx,ty,tz,tick){
-      const f=.85+R()*.3,tongue=FRAME.flame+(R()*4|0),far=max(1,min(2.2,eye.dist/11)),l=.56*f*far,back=.1+l*.4;
-      P.trail(x-tx*.12*far,y-ty*.12*far,z-tz*.12*far,tx*.45*far,ty*.45*far,tz*.45*far,.42*far,FIRELIGHT,.62*f,FRAME.glow); // the light round the tow
-      P.trail(x-tx*back,y-ty*back+.03,z-tz*back,-tx*l,-ty*l+.07,-tz*l,.19*far,TOW,.95,tongue);           // the flame, laid back by the wind of its flight
-      P.trail(x-tx*.12,y-ty*.12,z-tz*.12,tx*.17*far,ty*.17*far,tz*.17*far,.12*far,WHITE_HOT,.8,FRAME.glow);
-      P.trail(x-tx*.85*far,y-ty*.85*far,z-tz*.85*far,tx*1.1*far,ty*1.1*far,tz*1.1*far,.08*far,FLAME,.4);
+    // A burning arrow: ragged tongues torn back off the lump of tow behind its head (tx, ty, tz: the way it flies), a deep red
+    // one outside, a yellow one within and a scrap that has come loose. They change by the clock t and the arrow's own seed.
+    // By day there is hardly a glow about it, in the dark there is (dark 0..1). tick: a few times a second it leaves smoke and
+    // sparks along the way it has come, less for each when many fly (crowd). From high up it is drawn larger than it is.
+    fireArrow(x,y,z,tx,ty,tz,tick,t=0,seed=0,dark=0,crowd=1){
+      const a=eye.calm?0:t,far=max(1,min(2.2,eye.dist/11)),beat=a*15+seed*3.7,step=beat|0,tongue=k=>FRAME.flame+((step*3+k)&3);
+      const lick=.5+.5*sin(beat*1.9+seed),flick=.82+.18*sin(beat*2.7+seed*5),h=hypot(tx,tz)||1,sx=-tz/h,sz=tx/h;
+      const lay=(from,long,wide,sway,lift,col,power,frame)=>{ // a tongue: its root at the tow, its tip blown back, aside and up
+        const dx=-tx*long+sx*sway,dy=-ty*long+lift,dz=-tz*long+sz*sway,q=.5-.1*wide/long;
+        P.trail(x-tx*from+dx*q,y-ty*from+dy*q,z-tz*from+dz*q,dx,dy,dz,wide,col,power,frame);
+      };
+      const w=.05*far*sin(beat*.9+seed*2);
+      P.trail(x-tx*.16,y-ty*.16,z-tz*.16,.004,.004,.004,(.4+.35*dark)*far,FIRELIGHT,(.1+.05*dark)*flick,FRAME.glow);
+      if(crowd<90)lay(.45*far,1.15*far,.2*far,w*2,.1*far,WAKE,.26+.1*eye.rich,FRAME.smoke+((seed*5|0)&7)); // the smoke it draws after it
+      lay(.05,(.52+.2*lick)*far,.27*far*flick,w,.05*far,EMBER_RED,.88,tongue(0));
+      lay(.07,(.3+.1*(1-lick))*far,.14*far,-w*.5,.03*far,TOW,.95,tongue(1));
+      if(crowd<90)lay((.5+.22*lick)*far,.26*far,.13*far*(1-lick*.5),w*2.2,.08*far,EMBER_RED,.7*(1-lick*.6),tongue(2));
       if(!tick||!near(x,z))return;
-      if(R()<.7)put(K.ember,x-tx*.3,y-ty*.3,z-tz*.3,tx*1.2+sway(.5),.2,tz*1.2+sway(.5),pick(.3,.8),.034,.01,1,FLAME);
-      if(R()<.4)put(K.soot,x-tx*.7,y,z-tz*.7,sway(.1),.2,sway(.1),pick(.7,1.2),.07,.28,.26,SOOT);
+      const puffs=crowd<14?4:crowd<36?2:R()<.6?1:0;
+      for(let i=0;i<puffs;i++){
+        const back=(.45+(i+R())*.8/puffs)*far**.5;
+        put(K.soot,x-tx*back+sway(.05),y-ty*back+.05,z-tz*back+sway(.05),tx*.7+sway(.12),.12,tz*.7+sway(.12),pick(.5,.9),.13*far**.5,pick(.36,.5)*far**.5,.13+.05*eye.rich,WAKE);
+      }
+      if(R()<(crowd<36?.8:.3))put(K.ember,x-tx*.3,y-ty*.3,z-tz*.3,tx*pick(1,4)+sway(.7),sway(.7),tz*pick(1,4)+sway(.7),pick(.25,.7),.03*far,.008,1,FLAME);
     },
     // Burning tow on an arrow that is still on the string (nock-fire.js): a tongue that stands up and licks about, a hot heart, and the
     // light round it. Drawn for this frame only, by the clock and not by chance, so that it flickers the same at any speed.
@@ -530,4 +542,4 @@ export function createRecipes(P){
   };
   return fx;
 }
-const SHADE=[.1,.075,.06], HOT_SCALE=[4.2,1.5,.26], FIRELIGHT=[1.25,.45,.1], TOW=[2.7,.98,.2], WHITE_HOT=[4.2,2.4,.8], TRAIL=[1.15,1.05,.9];
+const SHADE=[.1,.075,.06], HOT_SCALE=[4.2,1.5,.26], FIRELIGHT=[1.25,.45,.1], TOW=[2.7,.98,.2], EMBER_RED=[2.5,.5,.05], WAKE=[.2,.175,.155], WHITE_HOT=[4.2,2.4,.8], TRAIL=[1.15,1.05,.9];
