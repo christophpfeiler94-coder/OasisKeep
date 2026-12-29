@@ -227,3 +227,6 @@ frame of the next engine, which gives way to the engine on order. `saw` is the l
 
 Both sheets are weathered (`spearmaker_wash.py`, `siegeworks_wash.py`) and carry the light of their coals in the alpha, like the forge. In
 `siegeworks_wash.py` clean material stands at .7 and may be lighter than that (`NEUTRAL`).
+
+The Mill, Bakery and Wheat Farm (`mill.py`, `bakery.py`, `wheatfarm.py`) share their yard pieces in `grainwork.py` and their colours in
+`grain_wash.py`. The mill's wheel is the node `rotor`. Their second and third levels are in `tools/stonemason`.
