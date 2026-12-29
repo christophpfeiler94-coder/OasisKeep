@@ -134,4 +134,5 @@ time on memory-constrained machines. Each starts its own loopback server.
 | `npm run test:touch` | Touch, keyboard and mouse controls, formations and queued orders |
 | `npm run test:rooms` | Two-player synchronization, signals, replay and disconnects |
 | `npm run test:planning` | Background planning compared with the main-thread simulation |
+| `node tools/test-photo.mjs` | The Photograph button on a real graphics card: progress, saving, giving up, settings afterwards |
 | `npm run test:audio` | Positional sound, foley decoding, rain, voice limits, fallbacks and audio settings |
