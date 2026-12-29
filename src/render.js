@@ -755,9 +755,9 @@ export function createRenderer(canvas,forceWebGL=false) {
       stones=new Inst(scene,gear.set.shot0,gear.mat[0],32,{cast:true,receive:true});
       pots=new Inst(scene,gear.set.flask0,gear.mat[0],32,{cast:true,receive:true});
     }
-    buildUnitLods().then(() => { // light bodies for units away from the camera (render-assets buildUnitLods)
+    buildUnitLods(kind => { // light bodies for units away from the camera (render-assets buildUnitLods)
       for (const k in uModel) {
-        const um = getUnitModel(k); if (!um || um.gear || !um.lo || uModel[k].lo) continue; // once each: this runs again for every late-coming unit, and a replaced batch would leave its men standing as statues
+        const um = getUnitModel(k); if (!um || um !== getUnitModel(kind) || um.gear || !um.lo || uModel[k].lo) continue; // once each: this runs again for every late-coming unit, and a replaced batch would leave its men standing as statues
         const lo = {}; for (const f in um.lo) lo[f] = [0, 1].map((o) => new Inst(scene, um.lo[f], um.mat[o], 64, { cast: true }));
         uModel[k].lo = lo; uModel[k].middle = um.mid;
       }

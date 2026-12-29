@@ -1608,12 +1608,13 @@ async function between(S, kind, u) {
 }
 // The same for a set of poses with other weapons in hand (outfits.js).
 export async function lightBodies(kind, u) { const S = await simplifier(); await lighten(S, kind, u); await between(S, kind, u); }
-export async function buildUnitLods() {
+export async function buildUnitLods(done) { // done(kind): these men have theirs
   const S = await simplifier(); workT = performance.now();
   for (const kind in units) {
     const u = units[kind]; if (u.lo || u.thinning) continue;
     u.thinning = true; // it pauses for the game's frames, and may be called again meanwhile
     try { await lighten(S, kind, u); if (!u.gear) await between(S, kind, u); } finally { u.thinning = false; }
+    done?.(kind);
     await breathe();
   }
   return LOD_STATS;
