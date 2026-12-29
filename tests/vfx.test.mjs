@@ -238,3 +238,14 @@ test('the sprites are painted with clear edges, the same every time',()=>{
     assert.ok(sum>2500,'sprite '+f+' is empty');
   }
 });
+
+test('a burning arrow is drawn larger from high up, and a volley of a hundred keeps every flame',()=>{
+  const seen=dist=>{
+    const calls=[],P=createParticles(()=>.5),trail=P.trail;P.trail=(...a)=>{calls.push(a);return trail(...a);};
+    const fx=createRecipes(P);fx.eye.dist=dist;fx.fireArrow(0,1,0,1,0,0,false);
+    return {n:calls.length,wide:Math.max(...calls.map(c=>c[6])),long:Math.max(...calls.map(c=>Math.hypot(c[3],c[4],c[5])))};
+  };
+  const near=seen(7),far=seen(26);
+  assert.ok(near.wide>=.4&&far.wide>near.wide*1.8&&far.long>near.long*1.8);
+  assert.ok(near.n*100<=TRAILS);
+});
