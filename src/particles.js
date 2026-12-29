@@ -8,7 +8,7 @@ export const TIERS={
   off:   {cap:0,   share:0,   trails:0},
   low:   {cap:520, share:.4,  trails:48},
   medium:{cap:1200,share:.7,  trails:128},
-  high:  {cap:2400,share:1,   trails:256},
+  high:  {cap:2400,share:1,   trails:512},   // a volley of a hundred burning arrows takes four each
 };
 export const CAPACITY=TIERS.high.cap, TRAILS=TIERS.high.trails;
 export const FACE=0, FLAT=1, ALONG=2;                   // facing the camera · lying on the ground · stretched along its flight

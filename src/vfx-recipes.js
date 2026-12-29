@@ -267,12 +267,13 @@ export function createRecipes(P){
     },
     // A burning arrow: the lump of tow behind its head glows and drags a tongue of flame (tx, ty, tz: the way it flies).
     // tick: also leave something behind in the air, a few times a second.
+    // From high up the fire is drawn larger than it is, or it is lost against the bright sand (`far`).
     fireArrow(x,y,z,tx,ty,tz,tick){
-      const f=.85+R()*.3,tongue=FRAME.flame+(R()*4|0);
-      P.trail(x-tx*.12,y-ty*.12,z-tz*.12,tx*.22,ty*.22,tz*.22,.34,FIRELIGHT,.42*f,FRAME.glow);          // the light round the tow
-      P.trail(x-tx*.36,y-ty*.36+.03,z-tz*.36,-tx*.44*f,-ty*.44*f+.06,-tz*.44*f,.13,TOW,.9,tongue);       // the flame, laid back by the wind of its flight
-      P.trail(x-tx*.12,y-ty*.12,z-tz*.12,tx*.17,ty*.17,tz*.17,.12,WHITE_HOT,.8,FRAME.glow);
-      P.trail(x-tx*.85,y-ty*.85,z-tz*.85,tx*1.1,ty*1.1,tz*1.1,.08,FLAME,.34);
+      const f=.85+R()*.3,tongue=FRAME.flame+(R()*4|0),far=max(1,min(2.2,eye.dist/11)),l=.56*f*far,back=.1+l*.4;
+      P.trail(x-tx*.12*far,y-ty*.12*far,z-tz*.12*far,tx*.45*far,ty*.45*far,tz*.45*far,.42*far,FIRELIGHT,.62*f,FRAME.glow); // the light round the tow
+      P.trail(x-tx*back,y-ty*back+.03,z-tz*back,-tx*l,-ty*l+.07,-tz*l,.19*far,TOW,.95,tongue);           // the flame, laid back by the wind of its flight
+      P.trail(x-tx*.12,y-ty*.12,z-tz*.12,tx*.17*far,ty*.17*far,tz*.17*far,.12*far,WHITE_HOT,.8,FRAME.glow);
+      P.trail(x-tx*.85*far,y-ty*.85*far,z-tz*.85*far,tx*1.1*far,ty*1.1*far,tz*1.1*far,.08*far,FLAME,.4);
       if(!tick||!near(x,z))return;
       if(R()<.7)put(K.ember,x-tx*.3,y-ty*.3,z-tz*.3,tx*1.2+sway(.5),.2,tz*1.2+sway(.5),pick(.3,.8),.034,.01,1,FLAME);
       if(R()<.4)put(K.soot,x-tx*.7,y,z-tz*.7,sway(.1),.2,sway(.1),pick(.7,1.2),.07,.28,.26,SOOT);
