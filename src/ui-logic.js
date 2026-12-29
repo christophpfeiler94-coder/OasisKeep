@@ -119,7 +119,8 @@ export function planSingle(state, type, x, y) {
 export function planDrag(state, type, tiles) {
   const def = BUILDINGS[type], budget = { ...state.res }; let n = 0, reason = '';
   const out = tiles.map((t) => {
-    let chk = canPlace(state, type, t.x, t.y, -1);
+    let chk = canPlace(state, type, t.x, t.y, -1); const under = chk.ok && state.buildings.get(state.map.occ[t.y * MAP_W + t.x]);
+    if (under && under.owner !== PLAYER) chk = { ok: false, reason: 'Occupied' };
     if (chk.ok && !affordable(budget, def.cost)) chk = { ok: false, reason: 'Not enough resources' };
     if (chk.ok) { for (const k in def.cost) budget[k] -= def.cost[k]; n++; } else if (!reason) reason = chk.reason;
     return { x: t.x, y: t.y, ok: chk.ok };

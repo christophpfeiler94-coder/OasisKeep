@@ -1,3 +1,4 @@
+import { isRoad } from './paving.js';
 import { BUILDINGS, MAP_W, MAP_H, PLAYER, TERRAIN, UNITS, TREBUCHET } from './defs.js';
 import { ally, foe, inBounds, idx } from './core.js';
 import { IRR } from './irrigation.js';
@@ -75,7 +76,7 @@ export function tacticalField(s,key,owner=PLAYER) {
     if (key==='homes' && housing(b) && b.quality!=null) site(b,b.quality>=65?1:b.quality>=40?2:3);
     if (key==='roads') {
       if (DEPOTS.has(b.type)) site(b,3);
-      else if (['road','hovel','gatehouse','greatgate'].includes(b.type) || b.bridge || BUILDINGS[b.type].workers) site(b,b.road?1:2);
+      else if (isRoad(b) || ['hovel','gatehouse','greatgate'].includes(b.type) || b.bridge || BUILDINGS[b.type].workers) site(b,b.road?1:2);
     }
   }
   return field;

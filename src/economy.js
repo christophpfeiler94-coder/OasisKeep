@@ -1,3 +1,4 @@
+import { isRoad } from './paving.js';
 import { relicPower } from './relics.js';
 import { readySite } from './civilizations.js';
 import { HOME, homeNews, settleHomes, spiceUse } from './homes.js';
@@ -241,7 +242,7 @@ export function travel(state, u, dt, tx, ty, opts) {
     const tile = state.map.occ[(u.y | 0) * MAP_W + (u.x | 0)];
     const paving = tile && state.buildings.get(tile);
     const haste = u.st === 'douse' ? u.pail === 2 ? FIRE.loaded : FIRE.run : crewStride(state, u); // running with buckets (bucket-chain.js)
-    const pace = haste * (paving?.type === 'road' && paving.road && paving.owner === OWN ? SPEED * roadPace(state, OWN) : u.cart ? SPEED * WAGON.sand : SPEED);
+    const pace = haste * (isRoad(paving) && paving.road && paving.owner === OWN ? SPEED * roadPace(state, OWN) : u.cart ? SPEED * WAGON.sand : SPEED);
     if (u.camel) { // no road quickens a camel, and no sand slows it
       if (moveAlong(u, dt, SPEED * CAMELS.pace * (p && state.map.dune ? duneSpeed(state.map, u.x, u.y, p[0] - u.x, p[1] - u.y, 2) : 1))) { u.arrived = true; return 1; }
       return 0;

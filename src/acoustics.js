@@ -15,7 +15,7 @@ const paved={stairs:1,watchtower:1,tower:1,bastion:1,keep:1,wall:1,road:1,...GAT
 export const MIXES=['Speakers','Headphones','Simple'];
 export function surface(s,x,y,weather=true){
   const i=tile(x,y),b=s.buildings.get(s.map.occ[i]);
-  if(b?.bridge)return 'stone';
+  if(b?.bridge||b?.paved)return 'stone';
   if(s.map.terrain[i]===TERRAIN.WATER || (b?.type==='canal'&&b.dug>=1))return 'water';
   if(b?.type==='palisade')return 'wood';
   if(snowAt(s,weather).depth>.21&&!paved[b?.type])return 'snow';

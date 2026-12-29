@@ -1,5 +1,6 @@
 // The AI pays for construction, upgrades and market purchases from the
 // same stores that its porters fill. Pave only complete, short connections.
+import { isRoad } from './paving.js';
 import { BUILDINGS, PRICES, MAP_W } from './defs.js';
 import { canPlace, placeBuilding, idx, rlvl, inBounds } from './core.js';
 import { declined } from './config.js';
@@ -24,7 +25,7 @@ export function linkRoad(s,ai) {
     }
   };
   for (const b of s.buildings.values()) if (b.owner===own) {
-    if (DEPOTS.has(b.type) || b.type==='road' && b.road) around(b,add);
+    if (DEPOTS.has(b.type) || isRoad(b) && b.road) around(b,add);
     if ((BUILDINGS[b.type].workers || b.type==='hovel') && !b.road) around(b,(x,y)=>{ if (inBounds(x,y)) dest.add(idx(x,y)); });
   }
   if (!dest.size) return false;

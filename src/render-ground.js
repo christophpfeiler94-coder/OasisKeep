@@ -1,3 +1,4 @@
+import { isRoad } from './paving.js';
 import * as THREE from 'three';
 import { texture, vec2, vec3, mix, smoothstep } from 'three/tsl';
 import { MAP_W, MAP_H } from './defs.js';
@@ -95,7 +96,7 @@ export function createFootprint() {
       }
     }
     const x = (b.x+b.w/2)*samples, y = (b.y+b.h/2)*samples;
-    if (b.type === 'aqueduct') dab(x,y);
+    if (b.type === 'aqueduct' && !b.paved) dab(x,y);
     else if (stands) {
       const low=YARDS[b.type]?.4:1; // a knee-high wall darkens little ground: a wide dark ring makes the yard float
       const pts = baseOf(mesh.geometry), c=Math.round(Math.cos(mesh.rotation.y)), s=Math.round(Math.sin(mesh.rotation.y));
@@ -104,7 +105,7 @@ export function createFootprint() {
       const ox=moved ? mesh.position.x*samples : x, oy=moved ? mesh.position.z*samples : y;
       for (let i=0;i<pts.length;i+=2) dab(Math.round(ox+c*k*pts[i]+s*pts[i+1]), Math.round(oy+c*pts[i+1]-s*k*pts[i]),low);
     } else {
-      const weight=b.type === 'road' ? .52 : .9;
+      const weight=isRoad(b) ? .52 : .9;
       for (let u=0;u<b.w*samples;u+=2) for (let v=0;v<b.h*samples;v+=2) dab(b.x*samples+u+1,b.y*samples+v+1,weight);
     }
     const w=Math.max(0,x1-x0+1),h=Math.max(0,y1-y0+1),mark=new Uint8Array(2*w*h);
@@ -114,7 +115,7 @@ export function createFootprint() {
   const marks=new WeakMap();                                   // record -> its mark, and what it was worked out from
   function markOf(rec){
     const {b,mesh,real}=rec,stands=!!(real&&mesh),old=marks.get(rec);
-    const from=[stands&&mesh.geometry,b.type,b.x,b.y,b.w,b.h,stands&&mesh.rotation.y,stands&&mesh.position.x,stands&&mesh.position.z,stands&&mesh.scale.x];
+    const from=[stands&&mesh.geometry,b.type,b.paved,b.x,b.y,b.w,b.h,stands&&mesh.rotation.y,stands&&mesh.position.x,stands&&mesh.position.z,stands&&mesh.scale.x];
     if(old&&from.every((v,i)=>v===old.from[i]))return old.mark;
     const mark=stamp(rec,stands);marks.set(rec,{from,mark});return mark;
   }

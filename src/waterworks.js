@@ -5,6 +5,9 @@
 //   inlet  the channel runs over the rim of a cistern and pours into it
 //   gate   the channel meets the wall of the keep
 //   tap    a fed line that ends in the open pours into a basin for the neighbourhood
+// Where a street runs beneath (b.paved) no pier may stand in it, so `over` says what carries the channel there:
+//   arch   one wide arch from pier to pier over a single lane, two over a street of two lanes with a pier between them
+//   crown  four legs at the corners of the tile and two ribs that cross above the way: along a street, at bends, over wide ones
 import { MAP_W, MAP_H, TERRAIN } from './defs.js';
 import { CONDUITS } from './water.js';
 
@@ -75,10 +78,19 @@ export function layWater(state) {
       l.flow = Math.sign(other - own);
       if (l.kind === 'inlet') { if (l.flow < 0) l.kind = 'lift'; else l.flow = 1; }   // between two feeds a cistern takes from both
     }
-    if (p.links.length === 1 && own !== undefined) p.links.push({ side: (p.links[0].side + 2) % 4, kind: 'tap', flow: p.flowing ? 1 : 0 });
+    if (p.links.length === 1 && own !== undefined && !p.b.paved) p.links.push({ side: (p.links[0].side + 2) % 4, kind: 'tap', flow: p.flowing ? 1 : 0 });
+  }
+  for (const p of plan.values()) p.over = p.b.paved ? { kind: 'crown' } : null;
+  // Across a street of one or two lanes the piers on both sides carry the channel.
+  for (const p of plan.values()) if (!p.b.paved) for (const side of [0, 3]) {
+    const lanes = []; let q = next(plan, p, side);
+    while (q?.b.paved && lanes.length < 3 && q.links.length === 2 && next(plan, q, side)) { lanes.push(q); q = next(plan, q, side); }
+    if (lanes.length && lanes.length < 3 && !q.b.paved) lanes.forEach((l, i) => { l.over = { kind: 'arch', side, lanes: lanes.length, first: !i }; });
   }
   return plan;
 }
+// The aqueduct that goes on from this one toward a side.
+const next = (plan, p, side) => { const l = p.links.find(l => l.side === side && l.kind === 'span'); return l && plan.get(l.o.id); };
 // The way the water takes across the middle of a pier: a side, or -1 where streams meet or none runs.
 export function course({ links, flowing }) {
   if (!flowing) return -1;

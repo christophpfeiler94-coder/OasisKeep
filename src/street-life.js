@@ -1,6 +1,7 @@
 // Ambient actors are local to the view. Their paths respect the same map,
 // gates and walkable roads as porters, but they never occupy a soldier slot,
 // change household counts or consume the simulation's random stream.
+import { isRoad } from './paving.js';
 import { MAP_W } from './defs.js';
 import { findPath, isWalkable, isHuman, purseOf, tileHash, foe } from './core.js';
 import { herd } from './herd.js';
@@ -138,7 +139,7 @@ export function skirt(u,fire,out) {
   out.x=fire.x+.5+ahead*c-wide*n; out.y=fire.y+.5+ahead*n+wide*c; out.dir=u.dir;
   return true;
 }
-const paved=(s,x,y)=>s.buildings.get(s.map.occ[Math.floor(x)+MAP_W*Math.floor(y)])?.type==='road';
+const paved=(s,x,y)=>isRoad(s.buildings.get(s.map.occ[Math.floor(x)+MAP_W*Math.floor(y)]));
 // Three clear tiles in a row beside the house for a ball game, off the paving, where people walk.
 export function playSpace(s,b) {
   const open=(x,y)=>isWalkable(s,x,y,b.owner) && !paved(s,x,y);

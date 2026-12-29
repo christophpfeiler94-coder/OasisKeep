@@ -1,3 +1,4 @@
+import { isRoad } from './paving.js';
 import { isHome } from './homes.js';
 import { dynasticPier } from './regalia.js';
 import { houseId } from './civilizations.js';
@@ -13,7 +14,7 @@ import { createLifts, clad, stoneClad } from './render-waterworks.js';
 import { SETS } from './ark-marble.js';
 import { cistern, fount, TANK, FOUNT } from './cistern-kit.js';
 import { layWater, course, SIDES } from './waterworks.js';
-import { pier, richPier, span, stopEnd, gate, inlet, wellLift, tankLift, intake, tap, WATERLINE, WHEEL, LIFT, INLET, TAP } from './aqueduct-kit.js';
+import { pier, richPier, span, arch1, arch2, crown, beam, stopEnd, gate, inlet, wellLift, tankLift, intake, tap, WATERLINE, WHEEL, LIFT, INLET, TAP } from './aqueduct-kit.js';
 import { shelterBake } from './occlusion.js';
 import * as THREE from 'three';
 import { merge } from './render-models.js';
@@ -27,7 +28,7 @@ import { frontage, gardenPot, shadeCanopy, finial } from './architecture.js';
 const TURN = Math.PI / 2;
 const DIRECTIONS = [[1,0,0], [0,-1,TURN], [-1,0,2*TURN], [0,1,-TURN]];
 const at = (s, x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? s.buildings.get(s.map.occ[y * MAP_W + x]) : null;
-const works = { pier, richPier, span, stopEnd, gate, inlet, wellLift, tankLift, intake, tap, cistern, fount }; // of the aqueducts and cisterns
+const works = { pier, richPier, span, arch1, arch2, crown, beam, stopEnd, gate, inlet, wellLift, tankLift, intake, tap, cistern, fount }; // of the aqueducts and cisterns
 const make = { ...works, frontage, gardenPot, shadeCanopy,
   plantedPot:lo=>gardenPot(lo,false),
   samanid:lo=>dynasticPier('samanid',lo),seljuk:lo=>dynasticPier('seljuk',lo),
@@ -84,15 +85,15 @@ export function createCivicView(scene, ChunkInst, clock) {
   function road(s,b) {
     const joined = (dx,dz) => {
       const o = at(s,b.x+dx,b.y+dz);
-      return o?.owner === b.owner && (o.type === 'road' || !!o.bridge || DEPOTS.has(o.type) || !!BUILDINGS[o.type].workers);
+      return o?.owner === b.owner && (isRoad(o) || !!o.bridge || DEPOTS.has(o.type) || !!BUILDINGS[o.type].workers);
     };
     // The royal roads have low walls: those must also leave gates and the front doors of houses free.
     const mine = (x,y) => { const o = at(s,x,y); return o?.owner === b.owner ? o : null; };
     const way = {
-      road:(x,y) => mine(x,y)?.type === 'road',
+      road:(x,y) => isRoad(mine(x,y)),
       open(x,y,dx,dz) {
         const o = mine(x+dx,y+dz); if (!o) return false;
-        if (o.type === 'road' || o.bridge || GATES[o.type] || DEPOTS.has(o.type) || BUILDINGS[o.type].workers) return true;
+        if (isRoad(o) || o.bridge || GATES[o.type] || DEPOTS.has(o.type) || BUILDINGS[o.type].workers) return true;
         if (o.w < 2 || BUILDINGS[o.type].cat === 'castle') return false;
         const a = (o.rot || 0) * TURN, fx = Math.round(Math.sin(a)), fz = Math.round(Math.cos(a));
         return dx === -fx && dz === -fz && Math.abs((x+.5-o.x-o.w/2)*fz+(y+.5-o.y-o.h/2)*fx) < .9;
@@ -106,7 +107,7 @@ export function createCivicView(scene, ChunkInst, clock) {
     const mx = b.x + (b.w >> 1), my = b.y + (b.h >> 1), own = (x,y) => { const o = at(s,x,y); return o?.owner === b.owner ? o : null; };
     const line = (x0,y0,x1,y1) => RAMPART(own(x0,y0)) || RAMPART(own(x1,y1)), across = line(mx,b.y-1,mx,b.y+b.h) && !line(b.x-1,my,b.x+b.w,my);
     const [ux,uy] = across ? [1,0] : [0,1], n = across ? b.w : b.h, x0 = across ? b.x : mx, y0 = across ? my : b.y;     // as the gate itself stands (render.js)
-    const road = (x,y) => own(x,y)?.type === 'road', ends = [[x0-ux,y0-uy],[x0+n*ux,y0+n*uy]].map(p => own(...p)).filter(o => o?.type === 'road');
+    const road = (x,y) => isRoad(own(x,y)), ends = [[x0-ux,y0-uy],[x0+n*ux,y0+n*uy]].map(p => own(...p)).filter(isRoad);
     if (!ends.length) return;
     const way = { road, open:(x,y,dx,dy) => !!dx === across && (own(x+dx,y+dy) === b || road(x+dx,y+dy)) };
     for (let i = 0; i < n; i++) roads.tile({x:x0+i*ux,y:y0+i*uy,linked:ends.some(o => o.road),way,bare:true}, level);
@@ -123,18 +124,24 @@ export function createCivicView(scene, ChunkInst, clock) {
     if (foam) put('splash',x+(u+run)*dx,floor+.004,z+(u+run)*dz,yaw,foam,1,foam);
   }
   const tankLevel = b => TANK.low+(TANK.full-TANK.low)*Math.min(1,(b.stored||0)/tankCapacity(b));
-  function aqueduct(s,plan) {
-    const { b, links, flowing } = plan, level = waterLevel(s,b.owner), own = key => dressed(key,level,b.owner), x = b.x+.5, z = b.y+.5, joined = links.filter(l => l.kind !== 'tap');
+  function aqueduct(s,plan,all) {
+    const { b, links, flowing, over } = plan, level = waterLevel(s,b.owner), own = key => dressed(key,level,b.owner), x = b.x+.5, z = b.y+.5, joined = links.filter(l => l.kind !== 'tap');
     const straight = joined.length === 2 && (joined[0].side+joined[1].side)%2 === 0;
-    put(own(straight && (b.x+b.y)%4 ? 'pier' : 'richPier'),x,0,z);
+    if (!over) put(own(straight && (b.x+b.y)%4 && !links.some(l => l.kind === 'span' && l.o.paved) ? 'pier' : 'richPier'),x,0,z);
+    else if (over.kind === 'crown') put(own('crown'),x,0,z);
+    else if (over.first) { // the arches of the whole street, from the lane that comes first
+      const [dx,dz,yaw] = DIRECTIONS[over.side], reach = (u,key) => put(own(key),x+u*dx,0,z+u*dz,yaw);
+      if (over.lanes === 1) reach(0,'arch1'); else { reach(-.25,'arch2'); reach(1.25,'arch2'); reach(.5,'pier'); for (const turn of [-TURN,TURN]) put(own('stopEnd'),x+.5*dx,0,z+.5*dz,yaw+turn); }
+    }
     if (flowing) { const way = course(plan); put(way<0 ? 'still' : 'run'+way,x,WATERLINE,z,0,.222,1,.222); }
     DIRECTIONS.forEach(([dx,dz,yaw],side) => {
       const l = links.find(l => l.side === side);
-      if (!l) return put(own('stopEnd'),x,0,z,yaw);
+      if (!l) { if (over?.kind !== 'arch') put(own('stopEnd'),x,0,z,yaw); return; }
       const way = !l.flow ? -1 : l.flow > 0 ? side : (side+2)%4, place = (key,u=0) => put(own(key),x+u*dx,0,z+u*dz,yaw);
       if (l.kind === 'span') {
         if (dx+dz < 0) return;
-        place('span');
+        const far = all.get(l.o.id).over;
+        if (over?.kind !== 'arch' && far?.kind !== 'arch') place(over || far ? 'beam' : 'span');
         if (flowing && l.o.pressure > 0) water(x,z,side,.111,.889,way);
       } else if (l.kind === 'gate') {
         place('gate'); if (flowing) water(x,z,side,.111,.62,way);
@@ -224,9 +231,9 @@ export function createCivicView(scene, ChunkInst, clock) {
     if (plan.size) masonry();
     for (const { flowing, links } of plan.values()) if (flowing) for (const l of links) if (l.kind === 'inlet' && l.flow > 0) fed.add(l.o.id);
     for (const b of s.buildings.values()) {
-      if (b.type === 'road') road(s,b);
-      else if (GATES[b.type]) passage(s,b);
-      else if (b.type === 'aqueduct') aqueduct(s,plan.get(b.id));
+      if (isRoad(b)) road(s,b);
+      if (GATES[b.type]) passage(s,b);
+      else if (b.type === 'aqueduct') aqueduct(s,plan.get(b.id),plan);
       else if (b.type === 'reservoir') {
         const x = b.x + 1, z = b.y + 1, stage = stageOf(b), level = standing(stage), side = ((b.rot||0)+3)%4, [dx,dz] = DIRECTIONS[side], yaw = (b.rot||0)*TURN;
         put(dressed('cistern',level,b.owner),x,0,z,yaw);

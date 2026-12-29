@@ -51,17 +51,28 @@ test('a line nobody feeds stays dry and still', () => {
   for (const b of row) { assert.equal(plan.get(b.id).flowing, false); assert.equal(course(plan.get(b.id)), -1); assert.ok(plan.get(b.id).links.every(l => l.kind === 'span')); }
 });
 
+test('over a street no pier stands in the way', () => {
+  const over = (s, b) => { const { over } = lay(s).get(b.id); return over && [over.kind, over.lanes, over.first].filter(v => v !== undefined).join(' '); };
+  const s = arena(); for (const x of [48, 52, 53]) for (let y = 52; y < 59; y++) build(s, 'road', x, y);
+  const row = line(s, 45, 58);
+  assert.deepEqual(row.map(b => over(s, b)), [null, null, null, 'arch 1 true', null, null, null, 'arch 2 true', 'arch 2 false', null, null, null, null, null]);
+  for (let x = 54; x < 58; x++) build(s, 'road', x, 55);
+  assert.deepEqual(row.slice(7).map(b => over(s, b)), Array(6).fill('crown').concat(null));
+  build(s, 'road', 58, 55); assert.ok(!lay(s).get(row.at(-1).id).links.some(l => l.kind === 'tap'), 'no basin on the paving');
+  for (const make of [kit.arch1, kit.arch2]) for (const p of make()) { p.g.computeBoundingBox(); assert.ok(p.g.boundingBox.min.y + p.p[1] > .29); }
+});
+
 test('the pots hang in a closed chain and the kit keeps its budget', () => {
   const all = 2 * (.7 + Math.PI * .115); let last = along(-1e-6, .7);
   for (let i = 0; i <= 400; i++) { const p = along(i / 400 * all, .7); assert.ok(Math.hypot(p[0] - last[0], p[1] - last[1]) < all / 390); last = p; }
   const faces = parts => parts.reduce((n, p) => n + (p.g.index || p.g.attributes.position).count / 3, 0);
   assert.ok(faces(kit.richPier()) + faces(kit.span()) + 2 * faces(kit.stopEnd()) < 1500);
   assert.ok(faces(kit.pier(true)) + faces(kit.span(true)) + 2 * faces(kit.stopEnd(true)) < 320);
-  for (const key of ['pier', 'richPier', 'span', 'stopEnd', 'gate', 'inlet', 'wellLift', 'tankLift', 'intake', 'tap', 'wheel', 'drum', 'jar'])
+  for (const key of ['pier', 'richPier', 'span', 'arch1', 'arch2', 'crown', 'beam', 'stopEnd', 'gate', 'inlet', 'wellLift', 'tankLift', 'intake', 'tap', 'wheel', 'drum', 'jar'])
     for (const lo of [false, true]) for (const p of kit[key](lo)) assert.ok(kit.STUFF[p.c], `${key} names no material for ${p.c.toString(16)}`);
 });
 
-const laid = { pier: kit.pier, richPier: kit.richPier, span: kit.span, stopEnd: kit.stopEnd, gate: kit.gate, inlet: kit.inlet, wellLift: kit.wellLift, tankLift: kit.tankLift, intake: kit.intake, tap: kit.tap, cistern };
+const laid = { pier: kit.pier, richPier: kit.richPier, span: kit.span, arch1: kit.arch1, arch2: kit.arch2, crown: kit.crown, beam: kit.beam, stopEnd: kit.stopEnd, gate: kit.gate, inlet: kit.inlet, wellLift: kit.wellLift, tankLift: kit.tankLift, intake: kit.intake, tap: kit.tap, cistern };
 test('aqueducts and cisterns come in travertine and in marble, every corner on a sheet of that stone', () => {
   for (const [key, make] of Object.entries(laid)) for (const level of [2, 3]) for (const lo of [false, true]) {
     const sheets = SETS[level > 2 ? 'ark' : 'honey'].layers, g = stoneClad(make(lo, level), level), t = g.attributes._tile; let stone = 0;

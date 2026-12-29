@@ -1,3 +1,4 @@
+import { isRoad, crossed } from './paving.js';
 import { FILL, isMoat, moated } from './moats.js';
 import { houseId, houseOf, regimentOf } from './civilizations.js';
 import { recordWound, rankOf } from './tactics.js';
@@ -205,7 +206,7 @@ export function canPlace(state, type, x, y, owner = PLAYER) {
   for (let ty = y; ty < y + def.h; ty++) for (let tx = x; tx < x + def.w; tx++) {
     if (!inBounds(tx, ty)) return { ok: false, reason: 'Out of bounds' };
     const i = idx(tx, ty), t = terrain[i];
-    if (occ[i] && !(def.overWall && ownWall(state, occ[i], owner))) return { ok: false, reason: 'Occupied' };
+    if (occ[i] && !(def.overWall && ownWall(state, occ[i], owner)) && !crossed(state.buildings.get(occ[i]), type, owner)) return { ok: false, reason: 'Occupied' };
     if (t === TERRAIN.WATER && def.needs !== 'shore') return { ok: false, reason: 'Cannot build on water' };
     if (IN_ROCK[def.needs]) {
       if (t !== TERRAIN.ROCK) return { ok: false, reason: IN_ROCK[def.needs] };
@@ -277,7 +278,15 @@ export function placeBuilding(state, type, x, y, owner = PLAYER, opts = {}) {
     emit(state, { type: 'build', id: c.id, x: c.x + 0.5, y: c.y + 0.5, mount: type });
     return c;
   }
+  const under = crossed(buildingAt(state, x, y), type, -1); // an aqueduct over a street, or a street beneath an aqueduct
+  if (under && under.owner !== owner) return null;
   if (!opts.free && owner === PLAYER) pay(state, def.cost);
+  if (under?.type === 'aqueduct') {
+    under.paved = 1; state.navVersion++;
+    emit(state, { type: 'build', id: under.id, x: x + .5, y: y + .5 });
+    return under;
+  }
+  if (under) state.buildings.delete(under.id); // its paving stays, as part of the aqueduct
   if (def.overWall) for (let ty = y; ty < y + def.h; ty++) for (let tx = x; tx < x + def.w; tx++) {
     const wid = state.map.occ[idx(tx, ty)]; if (!wid) continue;
     const w = state.buildings.get(wid); removeBuilding(state, wid);
@@ -291,6 +300,7 @@ export function placeBuilding(state, type, x, y, owner = PLAYER, opts = {}) {
     b.works=0;b.raisedAt=state.time;
   }
   if (state.time>.2 && def.w>=2 && def.h>=2 && type!=='reservoir') b.raisedAt=state.time;
+  if (under) b.paved = 1;
   if (type === 'canal') b.dug = opts.dug ?? 0; // a staked-out trench until slaves dig it (irrigation.js)
   for (let ty = y; ty < y + def.h; ty++) for (let tx = x; tx < x + def.w; tx++) {
     const i = idx(tx, ty); state.map.occ[i] = b.id;
@@ -356,6 +366,10 @@ export function removeBuilding(state, id, destroyed = false) {
     for (const x of rows.sort((a, b) => b.f - a.f)) { if (short <= 0) break; if (x.k < x.n) { x.k++; short--; } }
     let gone = 0; for (const x of rows) { gone += x.n - x.k; state.res[x.r] = x.k + ((state.res[x.r] || 0) - x.n); }
     pushMsg(state, `A stockpile was ${destroyed ? 'destroyed' : 'torn down'}: ${gone} goods that no longer fit were lost.`, 'bad');
+  }
+  if (b.paved) { // the aqueduct falls, the street beneath it stays
+    const def = BUILDINGS.road, r = { id: state.nextId++, type: 'road', x: b.x, y: b.y, w: 1, h: 1, hp: def.hp, maxHp: def.hp, owner: b.owner, worker: null, rot: 0, road: b.road, lane: b.lane };
+    state.map.occ[idx(b.x, b.y)] = r.id; state.buildings.set(r.id, r);
   }
   emit(state, { type: destroyed ? 'destroyed' : 'demolish', id, btype: b.type, owner: b.owner, x: b.x + b.w / 2, y: b.y + b.h / 2 });
 }
@@ -522,7 +536,7 @@ export function findPath(state, sx, sy, tx, ty, opts = {}) {
     const cx = ci % MAP_W, cy = (ci / MAP_W) | 0;
     if (isGoal(cx, cy)) { const out = []; let i = ci; while (i !== si && i !== -1) { out.push([i % MAP_W + 0.5, ((i / MAP_W) | 0) + 0.5]); i = _from[i]; } return out.reverse(); }
     const pavement = roads && state.buildings.get(state.map.occ[ci]);
-    const travelCost = pavement?.type === 'road' && pavement.road && pavement.owner === owner ? lower : sand;
+    const travelCost = isRoad(pavement) && pavement.road && pavement.owner === owner ? lower : sand;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       if (!dx && !dy) continue;
       const nx = cx + dx, ny = cy + dy, c = tileCost(state, nx, ny, owner, breach, climb); if (!c) continue;

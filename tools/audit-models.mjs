@@ -118,7 +118,7 @@ try{
       if(include('kit',key))blocks(key,kit[key](false));
     }
     const works={...await import('./src/aqueduct-kit.js'),...await import('./src/cistern-kit.js')},{clad}=await import('./src/render-waterworks.js'),bricks=waterworksMaterial();
-    for(const key of ['pier','richPier','span','stopEnd','gate','inlet','wellLift','tankLift','intake','tap','cistern','fount','wheel','drum','jar']){
+    for(const key of ['pier','richPier','span','arch1','arch2','crown','beam','stopEnd','gate','inlet','wellLift','tankLift','intake','tap','cistern','fount','wheel','drum','jar']){
       if(include('kit',key))add('kit',key,{geo:clad(works[key](false)),lo:clad(works[key](true)),mat:bricks});
     }
     for(const id of ['goatfarm','canal']){

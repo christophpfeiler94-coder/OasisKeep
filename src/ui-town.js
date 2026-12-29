@@ -1,3 +1,4 @@
+import { isRoad } from './paving.js';
 import { sitePhase } from './civilizations.js';
 // Town records are projections of the fixed-step simulation. An open panel
 // must never change a price, run a census or change multiplayer state.
@@ -215,7 +216,7 @@ export function townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON })
       if(cur.works===1)html+=row('Monument','Dedicated');
       if (isHome(cur)) html += homeStatus(cur, S());
       if (canDevelop(cur)) html += row(LEVELS[n - 1] + ' · ' + n + '/3', cur.road ? 'Road linked' : 'No road');
-      if (cur.type === 'road') html += row('Depot connection', cur.road ? 'Linked' : 'Missing');
+      if (isRoad(cur)) html += row('Depot connection', cur.road ? 'Linked' : 'Missing');
       if (WATER_NEED[cur.type] || housing(cur) || CONDUITS.has(cur.type)) {
         html += row('Water pressure', (cur.pressure || 0) + '%');
         if (cur.type === 'reservoir') html += row('Tank', Math.floor(cur.stored || 0) + ' / ' + tankCapacity(cur));
