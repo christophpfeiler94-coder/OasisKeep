@@ -2686,7 +2686,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     siegeView.frame(state,dt,plumes.active,audio);
     atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ,profile,sun,burning);
     ultra?.light(sun,skyLight,atmosphere.globe,atmosphere.hour);
-    wantGrowth();growth.frame(state,cam,camera,lodScale);
+    wantGrowth();growth.frame(state,cam,camera,lodScale);post.close(growth.on);
     ultra?.frame(state,cam,camera,lodScale,{*values(){yield* bRecs.values();yield* crowns.records();yield* bridges.records();}},wallGrowth?null:Object.assign({},...allWalls().map((kit,i)=>Object.fromEntries(Object.entries(kit).map(([k,v])=>[k+i,v])))),machines.batches);
     banners.frame(state,dt,cam,lowQ||profile==='Low',deckOf,k=>k.ark?arkFlag:raised(k)?.standard);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);

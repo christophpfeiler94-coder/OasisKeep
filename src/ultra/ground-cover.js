@@ -102,10 +102,10 @@ export function sprout(seeds,mask,i,j,kind,out){
   }
   return n/4;
 }
-const DENSITY={medium:.55,high:1,ultra:1.7};
+const DENSITY={medium:.55,high:1,ultra:1.7},LEAVES={medium:[22,32],high:[44,58],ultra:[44,58]};   // from how far up it thins out, and is gone
 
 export function groundCover({scene,terrain},level='high'){
-  const density=DENSITY[level],pixels=new Uint8Array(W*H*4),map=new T.DataTexture(pixels,W,H);
+  const density=DENSITY[level],[thinning,gone]=LEAVES[level],pixels=new Uint8Array(W*H*4),map=new T.DataTexture(pixels,W,H);
   map.magFilter=map.minFilter=T.LinearFilter;map.needsUpdate=true;
   const land=texture(map),thin=uniform(1),group=new T.Group();group.name='Ultra ground cover';group.userData.noMirror=true;scene.add(group);
   const spot=attribute('spot','vec4'),info=attribute('info','vec2');
@@ -212,9 +212,9 @@ export function groundCover({scene,terrain},level='high'){
   function frame(state,cam,camera,lod){
     const key=state.navVersion+'-'+state.mapVersion+'-'+state.buildings.size,time=performance.now();
     if(key!==seen&&time>waiting){seen=key;waiting=time+400;refresh(state);}
-    const reach=Math.min(46,cam.dist*1.7+7),far=T.MathUtils.smoothstep(cam.dist,44,58);
+    const reach=Math.min(46,cam.dist*1.7+7),far=T.MathUtils.smoothstep(cam.dist,thinning,gone);
     thin.value=1-far;shown=0;for(const pool of pools.flat())pool.now.length=0;
-    if(far<1&&cam.dist<58){
+    if(far<1&&cam.dist<gone){
       const i0=Math.max(0,Math.floor((cam.x-reach)/CELL)),i1=Math.min(cols-1,Math.floor((cam.x+reach)/CELL));
       const j0=Math.max(0,Math.floor((cam.y-reach)/CELL)),j1=Math.min(rows-1,Math.floor((cam.y+reach)/CELL)),e=camera.position;
       camera.updateMatrixWorld();view.setFromProjectionMatrix(both.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem);
