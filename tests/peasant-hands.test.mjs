@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { MeshoptSimplifier } from 'meshoptimizer';
-import { simplifyFigure,HAND_CHART } from '../src/lod-index.js';
+import { simplifyFigure,figureBodies,HAND_CHART } from '../src/lod-index.js';
 import { MeshoptDecoder } from '../node_modules/three/examples/jsm/libs/meshopt_decoder.module.js';
 import { unwrapModel } from '../src/model-stream.js';
 import { HANDS } from '../assets/models/hands.js';
@@ -82,4 +82,12 @@ test('the light figure for far off keeps whole fingers, not claws',async()=>{
     return sum;
   };
   const kept=area(light)/area(g.index.array);assert.ok(kept>.75,`${(kept*100).toFixed()}% of the skin`);
+});
+test('the body in between lies between the full and the far one, from plain arrays as the worker gets them',async()=>{
+  await MeshoptSimplifier.ready;
+  const p=prim(json.nodes.find(n=>n.name==='idle')),position=Float32Array.from(points('idle').flat()),index=Uint32Array.from(read(accessor(p.indices))),uv=Float32Array.from(read(accessor(p.attributes.TEXCOORD_0)));
+  const {lo,mid}=figureBodies(MeshoptSimplifier,{index,position,uv,hand:Uint8Array.from({length:uv.length/2},(_,i)=>+(uv[2*i+1]>HAND_CHART))});
+  assert.ok(lo.length<mid.length&&mid.length<index.length*.7,`${index.length/3} ${mid.length/3} ${lo.length/3}`);
+  assert.ok(mid.every(i=>i<position.length/3));
+  assert.deepEqual(figureBodies(MeshoptSimplifier,{index:index.slice(0,300),position,uv}),{lo:null,mid:null},'a small thing keeps its own shape');
 });
