@@ -12,6 +12,7 @@ export const reserveBounce=geo=>{if(!geo.attributes._bounce8)geo.setAttribute('_
 export function fillBounce(geo,light){
   const a=geo.attributes._bounce8;if(!a||a.array.length!==light.length)return;
   a.array.set(light);a.needsUpdate=true;a.filled=true;
+  geo.userData.broad?.forEach(pass=>pass(light));               // the broad flights cut out of a stair (stair-kit.js)
 }
 // near: how strongly the bounced light shows (1 is what the sums say). sky: how far the finer shade takes over from the city's
 // tile-wide one, which holds every yard for the inside of a house.
