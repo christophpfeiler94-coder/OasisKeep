@@ -1,6 +1,6 @@
 // Photograph buildings in the real renderer: SHOTS=dir node tools/shot-building.mjs stables barracks ... (needs Chrome).
 // VIEWS=front,back,wide,left picks the angles; PREFIX names the files; NEIGHBOURS=1 stands others beside it.
-// STOCK='{"wood":120,"dates":50}' fills the stores; GROW=1 ripens the fields, GROW=mix shows every stage.
+// TIME=177 shoots by night (30, the default, is day). STOCK='{"wood":120,"dates":50}' fills the stores; GROW=1 ripens the fields, GROW=mix shows every stage.
 import { hostGame } from './serve.mjs';
 import { browser, testPage } from './browser.mjs';
 const types=process.argv.slice(2),views=(process.env.VIEWS||'front,back').split(',');
@@ -14,15 +14,15 @@ try{
   const kind=t=>t.replace(/[23]$/,''); // the finer levels: hovel2, armoury3, keep2
   await page.waitForFunction(t=>assets.modelsReady()&&t.every(k=>assets.getModel(k)),types);
   if(types.includes('goatfarm'))await page.waitForFunction(()=>['nanny','billy'].every(k=>{assets.wantUnit(k);return assets.getUnitModel(k);}));
-  await page.evaluate(async()=>{
+  await page.evaluate(async time=>{
     const {app}=window,s=app.state,R=app.R;const {TERRAIN}=await import('./src/defs.js');
     window.core=await import('./src/core.js');window.defs=await import('./src/defs.js');window.green=TERRAIN.FERTILE;app.start();
     s.units.clear();s.buildings.clear();s.map.occ.fill(0);s.map.terrain.fill(TERRAIN.SAND);s.map.trees.fill(0);s.map.ore.fill(0);delete s.map.rise;delete s.map.dune;
-    s.navVersion++;s.mapVersion++;s.time=30;s.fires=[];
+    s.navVersion++;s.mapVersion++;s.time=time;s.fires=[];
     R.setProfile('High');R.setResolution('native');R.setShadows('on');
     const c=R._dbg.renderer.domElement;document.body.replaceChildren(c);Object.assign(c.style,{position:'fixed',inset:'0'});
     window.shot=(x,z,d,yaw,pitch)=>{Object.assign(R.cam,{x,y:z,dist:d,yaw,pitch});R.frame(s,.04,.05);R.frame(s,.04,.05);};
-  });
+  },+process.env.TIME||30);
   for(const t of types){
     const at=await page.evaluate(async([t,near,stock,grow,type])=>{const s=app.state;s.buildings.clear();s.map.occ.fill(0);s.navVersion++;s.mapVersion++;
       if(grow)for(let y=48;y<57;y++)for(let x=58;x<67;x++)s.map.terrain[y*defs.MAP_W+x]=green;
