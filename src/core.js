@@ -260,6 +260,17 @@ export function canPlace(state, type, x, y, owner = PLAYER) {
   return rot === undefined ? { ok: true } : { ok: true, rot };
 }
 
+// Steps rise toward the wall. In a corner, where there is more than one, stairs side by side go the same way, so that they make one flight.
+const RISES = [[1, 0], [0, -1], [-1, 0], [0, 1]]; // by rot
+const risesTo = (state, x, y, r) => { const nb = buildingAt(state, x + RISES[r][0], y + RISES[r][1]); return !!nb && !!(RAMPART[nb.type] || GATES[nb.type]); };
+const besideStairs = (state, x, y, r, owner) => [-1, 1].map(s => buildingAt(state, x + RISES[r][1] * s, y + RISES[r][0] * s)).filter(nb => nb && nb.type === 'stairs' && nb.owner === owner);
+function stairRot(state, x, y, owner, rot) {
+  const ways = [0, 1, 2, 3].filter(r => risesTo(state, x, y, r));
+  const joins = ways.find(r => besideStairs(state, x, y, r, owner).some(nb => nb.rot === r)); if (joins !== undefined) return joins;
+  for (const r of ways) for (const nb of besideStairs(state, x, y, r, owner)) // one that stands alone in the corner turns to the new one
+    if (risesTo(state, nb.x, nb.y, r) && !besideStairs(state, nb.x, nb.y, nb.rot, owner).some(o => o.rot === nb.rot)) { nb.rot = r; return r; }
+  return ways.length ? ways[0] : rot;
+}
 // opts.free: skip cost. Returns the building object or null.
 export function placeBuilding(state, type, x, y, owner = PLAYER, opts = {}) {
   const def = BUILDINGS[type];
@@ -284,7 +295,7 @@ export function placeBuilding(state, type, x, y, owner = PLAYER, opts = {}) {
     if (w && w.owner === PLAYER && !opts.free) for (const r in BUILDINGS.wall.cost) state.res[r] += BUILDINGS.wall.cost[r]; // wall stone goes back
   }
   let rot = chk.rot !== undefined ? chk.rot : (opts.rot | 0) & 3; // shore buildings turn to face the water
-  if (def.needs === 'wallSide') for (const [dx, dy, r] of [[1, 0, 0], [0, -1, 1], [-1, 0, 2], [0, 1, 3]]) { const nb = buildingAt(state, x + dx, y + dy); if (nb && (RAMPART[nb.type] || GATES[nb.type])) { rot = r; break; } } // steps rise toward the wall
+  if (def.needs === 'wallSide') rot = stairRot(state, x, y, owner, rot);
   const b = { id: state.nextId++, type, x, y, w: def.w, h: def.h, hp: def.hp, maxHp: def.hp, owner, worker: null, rot };
   if(def.house){
     state.lords[owner].site=b.id;

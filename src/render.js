@@ -31,6 +31,7 @@ import { opening } from './render-ground.js';
 import { loadInlay } from './render-workshop.js';
 import { bridgeLevel,span,approach,stoneLevel,stoneReach,bridgeSpans,bridgeModel as bridgeName } from './crossing.js';
 import { bridgeView } from './render-bridges.js';
+import { STAIR_DIR, stairRun, flight } from './stair-kit.js';
 import { WALLED, GATED, wallModel, gateLook } from './wall-kit.js';
 import { whirlAngle } from './dervish.js';
 import { dress } from './figure-surface.js';
@@ -936,8 +937,6 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     for (const [dx, dy] of DIAG) if (wallAt(state, b.x + dx, b.y, b.owner) && wallAt(state, b.x, b.y + dy, b.owner) && wallAt(state, b.x + dx, b.y + dy, b.owner)) return true;
     return false;
   }
-  // stairs: the direction their steps rise in, from b.rot (see placeBuilding)
-  const STAIR_DIR = [[1, 0], [0, -1], [-1, 0], [0, 1]];
   let stairTo = new Map(); // wall tile "x,y" -> [[dx,dy] toward each stairs that climbs onto it]
   function collectStairs(state) {
     stairTo = new Map();
@@ -973,10 +972,12 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
   }
   function placeStairs(state, rec) {
     const b = rec.b, m = rec.mesh; if (!m) return;
-    const [dx, dy] = STAIR_DIR[(b.rot || 0) & 3], hi = 0.49 + stairReach(state, b);
+    const { left, right, run } = stairRun(b, (x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? state.buildings.get(state.map.occ[y * MAP_W + x]) : null);
+    const [dx, dy] = STAIR_DIR[(b.rot || 0) & 3], hi = 0.49 + Math.max(...run.map(s => stairReach(state, s))); // a broad flight goes as far as its farthest part, so that its steps are level
+    const md = rec.real && getModel(rec.mk); if (md) m.geometry = flight(md.geo, left, right);
     // stretch the flight up to 30%, then slide it toward the wall for the rest (the foot may leave a strip of sand)
     const L = Math.min(hi + 0.49, 0.98 * 1.3), o = hi - L / 2;
-    m.scale.x = L / 0.98;
+    m.scale.x = L / 0.98; m.rotation.y = (b.rot || 0) * Math.PI / 2; // one in a corner may have turned to a new one beside it
     m.position.set(b.x + 0.5 + dx * o, 0, b.y + 0.5 + dy * o);
   }
   function putWall(state, b, mWalls) {
