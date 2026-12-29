@@ -1,4 +1,4 @@
-// The second and third level of four buildings in the keep's own travertine and marble: which model is shown, its stone, its plot, its budget and its cloth.
+// The second and third level of seven buildings in the keep's own travertine and marble: which model is shown, its stone, its plot, its budget and its cloth.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
@@ -21,7 +21,7 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 async function model(name) {
   const doc = await io.readBinary(new Uint8Array(Buffer.from((await import(at(`assets/models/${name}.js`)))
     .default, 'base64'))), nodes = doc.getRoot().listNodes().filter(n => n.getMesh());
-  const body = nodes.find(n => n.getName() !== 'sphere'), m = body.getWorldMatrix(), prim = body.getMesh().listPrimitives()[0], get = k => prim.getAttribute(k), n = get('POSITION').getCount();
+  const body = nodes.find(n => !['sphere', 'rotor'].includes(n.getName())), m = body.getWorldMatrix(), prim = body.getMesh().listPrimitives()[0], get = k => prim.getAttribute(k), n = get('POSITION').getCount();
   const pos = new Float32Array(3 * n), layer = new Uint16Array(n), p = [];
   for (let i = 0; i < n; i++) {
     get('POSITION').getElement(i, p); for (let r = 0; r < 3; r++) pos[3 * i + r] = m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r];
@@ -39,9 +39,9 @@ test('a building wears the model of its level', () => {
   assert.equal(stoneModel({ type: 'market', stage: 3 }), 'market'); assert.equal(homeModel({ type: 'hovel', stage: 3 }), 'hovel3');
 });
 
-for (const [type, most] of [['armoury', 50000], ['barracks', 68000], ['university', 56000], ['observatory', 45000]]) for (const level of [2, 3]) {
+for (const [type, most] of [['armoury', 50000], ['barracks', 68000], ['university', 56000], ['observatory', 45000], ['mill', 48000], ['bakery', 42000], ['wheatfarm', 46000]]) for (const level of [2, 3]) {
   test(`${type}${level}: the keep's stone, its plot, its budget and its cloth`, async () => {
-    const name = type + level, M = await model(name), half = BUILDINGS[type].w * 5 + .4, sheets = Object.values(stones[level]).map(s => s[2]).filter(k => k >= 200);
+    const name = type + level, M = await model(name), half = (type === 'wheatfarm' ? 2 : BUILDINGS[type].w) * 5 + .4, sheets = Object.values(stones[level]).map(s => s[2]).filter(k => k >= 200);
     assert.ok((await stat(at(`assets/models/${name}.js`))).size < 2.6e6); assert.ok((await stat(at(`assets/icons/architecture/${name}.webp`))).size > 5000);
     assert.ok(M.faces <= most, `${M.faces} triangles`); assert.ok(M.normals, 'its own soft normals');
     let stone = 0;
@@ -51,9 +51,11 @@ for (const [type, most] of [['armoury', 50000], ['barracks', 68000], ['universit
     for (let i = 0; i < M.n; i++) { const [x, y, z] = M.pos.subarray(3 * i, 3 * i + 3); top = Math.max(top, y); assert.ok(y > -.3 && Math.abs(x) < half && Math.abs(z) < half, `${x} ${y} ${z} lies outside the plot`); }
     assert.ok(top / 10 <= BUILDING_H[name] + .1, `${top} high`);
     if (type === 'university') assert.ok(M.nodes.includes('sphere'), 'the armillary sphere turns');
-    if (!CLOTH[type]) return;
-    const sway = swayRegions(M.pos, CLOTH[type]), pennant = civic.indexOf('pennant'); let moving = 0;
-    for (let i = 0; i < M.n; i++) if (sway[4 * i] >= 0) { assert.equal(M.layer[i], pennant, 'nothing but the flag moves'); moving++; }
-    assert.ok(moving > 20, 'the flag');
+    if (type === 'mill') assert.ok(M.nodes.includes('rotor'), 'the wheel turns');
+    const cloth = CLOTH[name] || CLOTH[type]; if (!cloth) return;
+    const tile = new Float32Array(4 * M.n); M.layer.forEach((k, i) => tile[4 * i + 2] = k);
+    const sway = swayRegions(M.pos, cloth, tile), fabric = civic.indexOf(CLOTH[name] ? 'awning' : 'pennant'); let moving = 0;
+    for (let i = 0; i < M.n; i++) if (sway[4 * i] >= 0) { assert.equal(M.layer[i], fabric, 'nothing but the cloth moves'); moving++; }
+    assert.ok(moving > 20, 'the cloth');
   });
 }

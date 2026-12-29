@@ -42,8 +42,3 @@ test('trench and pit reach below the ground and hardly above it',async()=>{
     assert.ok(low<-.1,`${name} goes down to ${low}`);assert.ok(high<.2,`${name} stands ${high} high`);
   }
 });
-
-test('no stone smoke is left above the bakery oven',async()=>{
-  const P=(await points('bakery')).filter(([x,,z])=>Math.hypot(x-.3035,z+.2195)<.09);
-  assert.ok(P.length);assert.ok(range(P,1)[1]<.8,`${range(P,1)[1]}`);
-});

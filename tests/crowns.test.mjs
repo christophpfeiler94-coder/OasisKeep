@@ -22,7 +22,8 @@ test('every building that can be developed shows its level', () => {
   for (const type of able) if (!homes.includes(type)) assert.ok(CROWNED.has(type) !== STONEWORK.has(type), type + ' has a crown or a model of its own');
   assert.equal(crownModel({ type: 'market', stage: 1 }), null); assert.equal(crownModel({ type: 'market', stage: 3 }), 'crown-market3');
   assert.equal(crownModel({ type: 'armoury', stage: 3 }), null); assert.equal(crownModel({ type: 'stockpile', stage: 2, cells: 3, w: 6, h: 2 }), 'crown-stockpile2@3x1');
-  assert.equal(crownNext({ type: 'mill', stage: 1, development: { next: 2 } }), 'crown-mill2'); assert.equal(crownNext({ type: 'mill', stage: 1 }), null);
+  assert.equal(crownNext({ type: 'market', stage: 1, development: { next: 2 } }), 'crown-market2'); assert.equal(crownNext({ type: 'market', stage: 1 }), null);
+  assert.equal(crownModel({ type: 'mill', stage: 3 }), null);
 });
 
 test('a crown takes only the pieces in its boxes away and leaves the old shape as it was', () => {

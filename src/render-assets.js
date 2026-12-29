@@ -166,14 +166,14 @@ const SPECS = {
   teafarm:    { file: 'teafarm', fit: 1.96 },  // tea grower's hut in the middle 2x2; the tea rows around it are drawn by render.js
   chaikhana:  { file: 'chaikhana', unit: .1, origin: true, cloth: CLOTH.chaikhana, smoke: [[7.6, 17.6, -17.4, 'smoke'], [14.5, 9.6, -8.5, 'steam']],
     water: [{ x: -2.2, z: 8.4, y: 1.62, r: 5.6, n: 8, turn: Math.PI / 8, floor: 'glazed', bowl: { y: 3.72, r: 1.62 }, jets: 8, reach: 3.6 }] },
-  wheatfarm:  { file: 'wheatfarm', fit: 1.96 }, // farmhouse in the middle 2x2 of its 4x4 plot; the wheat fields around it are drawn by render.js
+  wheatfarm:  { file: 'wheatfarm', unit: .1, origin: true, normals: true }, // tools/civic/wheatfarm.py: the farmstead in the middle 2x2 of its 4x4 plot; the wheat fields around it are drawn by render.js
   // Built and baked in code (tools/fishinghut/): modelled at 10 units a tile on its own origin, front row over the lake.
   // The boat rocks about its keel line at the water's surface (axis = where the bow points); smoke rises from the oven.
   fishinghut: { file: 'fishinghut', fit: 1.96, origin: true, cloth: CLOTH.fishinghut, smoke: [[7.0, 5.0, -7.1, 'smoke']], parts: [{ node: 'boat', pivot: [3.4, 0.16, 5.5], axis: [0.3907, 0, 0.9205], motion: 'bob', amp: 0.05, speed: 1.1 }] },
   // parts: moving pieces cut out by tools/split-parts.mjs (see PIPELINE.md). pivot/axis are in the GLB's world space.
   // motion: spin (turns while staffed) · swing/ring (bell) · sway (hanging things) · bob (boat on water) · slide (cart on rails)
-  mill:       { file: 'mill', fit: 1.96, parts: [{ node: 'sails', pivot: [0.0092, 0.6601, 0.1654], axis: [-0.1723, 0.0747, 0.9822], motion: 'spin', speed: 1.2 }] },
-  bakery:     { file: 'bakery', fit: 1.96, smoke: [[0.3035, 0.75, -0.2195, 'smoke']] },
+  mill:       { file: 'mill', unit: .1, origin: true, normals: true, cloth: CLOTH.mill, parts: [{ node: 'rotor', pivot: [0, 0, -4.7], axis: [0, 1, 0], motion: 'spin', speed: 1.1 }] }, // tools/civic/mill.py: an upright wheel, the runner stone on its shaft
+  bakery:     { file: 'bakery', unit: .1, origin: true, normals: true, cloth: CLOTH.bakery, smoke: [[6.0, 12.6, -8.2, 'smoke']] }, // tools/civic/bakery.py; its fires: hearth-glow.js
   chapel:     { file: 'chapel', fit: 1.96, parts: [{ node: 'bell', pivot: [0.307, 0.785, 0.022], axis: [1, 0, 0], motion: 'ring', amp: 0.5, speed: 3.2 }, { node: 'lanternL', pivot: [-0.12, 0.45, 0.105], axis: [1, 0, 0], motion: 'sway', amp: 0.1, speed: 1.6 }, { node: 'lanternR', pivot: [0.19, 0.45, 0.115], axis: [1, 0, 0], motion: 'sway', amp: 0.1, speed: 1.45 }] },
   bathhouse:  { file: 'bathhouse', fit: 1.96, smoke: [[-0.153, 0.78, -0.055, 'steam'], [0.163, 0.715, -0.098, 'steam']] },
   market:     { file: 'market', fit: 1.96 },
@@ -207,7 +207,7 @@ const SPECS = {
 };
 // The Stone Mason's second and third levels, in the travertine and the marble of the keep's own: tools/stonemason/. Cloth, water and moving parts stay where they were.
 for (const type of STONEWORK) [[2, 'honey'], [3, 'ark']].forEach(([stage, marble]) => {
-  SPECS[type + stage] = { ...SPECS[type], file: type + stage, fit: 0, unit: .1, marble, normals: true, origin: true };
+  SPECS[type + stage] = { ...SPECS[type], cloth: CLOTH[type + stage] || SPECS[type].cloth, file: type + stage, fit: 0, unit: .1, marble, normals: true, origin: true };
 });
 // The crowns of all the others stand in the stone of the same two levels; they hang over a building, so they keep the height they are modelled at.
 for (const type of [...CROWNED, 'yard']) [[2, 'honey'], [3, 'ark']].forEach(([stage, marble]) => {
@@ -221,6 +221,7 @@ for (const [level, marble] of [[2, 'honey'], [3, 'ark']]) for (const long of SPA
 for (const [level, marble] of [[2, 'honey'], [3, 'ark']]) for (const type of [...WALLED, ...GATED]) {
   const name = wallModel(type, level); SPECS[name] = { file: name, unit: .1, marble, normals: true, origin: true, slots: type === 'wall', aloft: GATED.has(type) };
 }
+SPECS.bakery2.smoke = [[6.0, 13.8, -8.15, 'smoke']]; SPECS.bakery3.smoke = [[6.0, 15.8, -8.15, 'smoke']]; // out of the taller chimneys
 SPECS.observatory2.instruments = SPECS.observatory3.instruments = 3.296; // how high those stand that src/observatory.js puts on its roof
 
 // Units: Tripo characters baked into pose frames (tools/pose-units.mjs). Height in tiles before the renderer's unit scale.
@@ -532,7 +533,7 @@ async function prepare(type, gltf) {
   });
   const geo = toFloat(mesh.geometry); // handles quantized (KHR_mesh_quantization) exports too
   mesh.updateWorldMatrix(true, false); geo.applyMatrix4(mesh.matrixWorld);
-  if (spec.cloth && !geo.attributes._sway) geo.setAttribute('_sway', new THREE.BufferAttribute(swayRegions(geo.attributes.position.array, spec.cloth), 4));
+  if (spec.cloth && !geo.attributes._sway) geo.setAttribute('_sway', new THREE.BufferAttribute(swayRegions(geo.attributes.position.array, spec.cloth, geo.attributes._tile?.array), 4));
   if (spec.yaw) geo.rotateY(spec.yaw);
   geo.computeBoundingBox();
   const bb = geo.boundingBox, size = bb.getSize(new THREE.Vector3()), ctr = bb.getCenter(new THREE.Vector3()); let minY = bb.min.y; // bb is updated in place below

@@ -14,7 +14,7 @@ def borrow(path, drop=()):
     src = open(path).read()
     for d in drop: assert d in src, d; src = src.replace(d, '')
     tree = ast.parse(src); end = src[:src.index('# ================================================================ the walls')].count('\n')
-    tree.body = [n for n in tree.body if n.lineno < end or isinstance(n, ast.FunctionDef) and n.name in ('citrus',)]; exec(compile(tree, path, 'exec'), globals())
+    tree.body = [n for n in tree.body if n.lineno < end or isinstance(n, ast.FunctionDef) and n.name in ('citrus', 'crown', 'leaves', 'fruit')]; exec(compile(tree, path, 'exec'), globals())
 __file__ = os.path.join(HOME, 'ark.py')                                    # it looks for its textures beside itself
 borrow(os.path.join(MASON, '..', 'ark', 'ark.py'), ("('relief', 1, .3), ", ", ('islimi', 4.2, .3)") if TIER == 2 else ())
 merlon.__defaults__ = merlon.__defaults__[:-1] + (8,); TILE['ark_girih'] = 5

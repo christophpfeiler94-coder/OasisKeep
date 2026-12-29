@@ -1,5 +1,5 @@
 """The crowns: what the second and the third level set round and over a building that keeps its own model.
-  python3 tools/crowns/crown.py bakery 2      writes out/crown-bakery2.blend; build-game.sh does the whole way to the game
+  python3 tools/crowns/crown.py market 2      writes out/crown-market2.blend; build-game.sh does the whole way to the game
 The Stone Mason's vocabulary (../stonemason/dress.py, and through it ../ark/ark.py and ../civic/kit.py) with the pieces below, in the
 travertine of the keep's second level (TIER 2) or the marble of its third (TIER 3). <name>.py in this folder is the building's own crown:
 it fills the part `b` (or parts of its own) and reads TIER. Units: 10 = 1 tile, Z up, front = -Y, origin in the middle of the plot."""

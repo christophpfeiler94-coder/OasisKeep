@@ -1,6 +1,6 @@
 # The Stone Mason
 
-The second and the third level of the Armoury (2x2), the Barracks (3x3), the University and the Observatory (4x4), in the stone of the
+The second and the third level of the Armoury (2x2), the Barracks (3x3), the University and the Observatory (4x4), the Mill, the Bakery and the Wheat Farm (2x2), in the stone of the
 keep's own second and third level: the honey travertine of `../kurgan`, the white marble of `../ark`. They stand on the plots the
 buildings already have.
 
@@ -17,6 +17,9 @@ buildings already have.
   them together for wider and longer ones. The curve of its road, `level`, is `stoneLevel` there: people walk by it, so a change has to be made in both places.
   `node tools/shot-bridge.mjs 1 2 3` photographs them, `tests/bridges.test.mjs` checks them.
 - `hovel.py` dresses the two finer homes (`../civic/hovel2.py`, `hovel3.py`); `hovel_wash.py` weathers their stone like the rest, wood and cloth like the homes'.
+- `mill.py`, `bakery.py` and `wheatfarm.py` are whole models of their own (`build()`), on the shared pieces of `grain.py`. Wheel, stones, ovens, bench, stall,
+  tower and threshing floor stand where `../civic/<name>.py` has them, so that worker, smoke and moving parts fit every level. Each has a colour: blue domes
+  for the mill, fired clay for the bakery, green glaze for the farm (`grain_wash.py` turns the town's turquoise).
 - `wall.py` and `stairs.py` are the town wall and the stairs onto it. Their measures are those of `../stone/build.py` and of `wallKit` in `src/render.js`.
   `node tools/shot-wall.mjs 1 2 3` photographs them, `tests/walls.test.mjs` checks them.
 - `gate.py` is both gates in it, the small and the great one, as whole models. Foot and belt lie at the heights of `wall.py`. `node tools/shot-gate.mjs 1 2 3`

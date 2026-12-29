@@ -2,12 +2,14 @@
 // Each region is { kind, box, dir, ramp, arch }: kind 0 flag, 1 hanging banner, 2 awning; box [x0,y0,z0, x1,y1,z1] in the
 // GLB's own space; dir the way the cloth moves; ramp [axis, held, free] runs from 0 at the held edge to 1 at the free
 // one, or with arch from 0 over 1 back to 0 for a canvas held along both edges. Returns the _sway attribute's array:
+// layer names the only material that moves in it, by its place in tools/civic/layers.json (tile: the _tile attribute): the posts stand still.
 // x = -1 for everything that stands still, else 2*kind + weight, then the direction.
-export function swayRegions(position,regions){
+export function swayRegions(position,regions,tile=null){
   const n=position.length/3,out=new Float32Array(n*4);
   for(let i=0;i<n;i++){
     out[i*4]=-1;
-    for(const {kind,box,dir,ramp:[axis,held,free],arch} of regions){
+    for(const {kind,box,dir,ramp:[axis,held,free],arch,layer} of regions){
+      if(layer!==undefined&&tile&&Math.round(tile[4*i+2])!==layer)continue;
       let inside=true;
       for(let k=0;k<3;k++)if(position[i*3+k]<box[k]||position[i*3+k]>box[k+3]){inside=false;break;}
       if(!inside)continue;
@@ -19,7 +21,13 @@ export function swayRegions(position,regions){
   }
   return out;
 }
+const AWNING=69; // in tools/civic/layers.json
+const canvas=(box,held,free)=>[{ kind: 2, box, dir: [0, 1, 0], ramp: [2, held, free], arch: true, layer: AWNING }];
 export const CLOTH={
+  mill: canvas([-9.6, 3.9, -.9, -2.9, 6.6, 6.7], 6.45, -.7), // the awning over the sacks
+  mill2: canvas([-9.6, 4.2, -1.1, -3.2, 6.4, 6.7], 6.5, -.98), mill3: canvas([-9.6, 4.2, -.1, -3.2, 6.4, 6.7], 6.5, .12),
+  bakery: canvas([-7.8, 4.3, -2.3, -.6, 6.5, .6], .3, -2.15), // the awning over the tandoors
+  bakery2: canvas([-7.8, 4.6, -2.4, -.6, 6.7, .1], -.15, -2.22), bakery3: canvas([-7.8, 4.6, -2.4, -.6, 6.7, .1], -.15, -2.22),
   keep: [ // the colours over the rear tower, the great banner over the gate, the steward's awning and its scallops
     { kind: 0, box: [5.6, 29.4, -11.7, 10.9, 32.9, -10.3], dir: [0, 0, 1], ramp: [0, 10.85, 6.9] },
     { kind: 1, box: [-1.9, 10.8, 11.4, 1.9, 17.42, 12.1], dir: [0, 0, 1], ramp: [1, 17.5, 11.2] },

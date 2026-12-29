@@ -44,7 +44,7 @@ export function civicClass(name){
   }
   return null;
 }
-const FROM={wood:new Set(['stockpile','fishinghut']),stone:new Set(['well','dungeon','bathhouse','chapel','stables','quarry','mill'])};
+const FROM={wood:new Set(['stockpile','fishinghut']),stone:new Set(['well','dungeon','bathhouse','chapel','stables','quarry'])};
 let table=null;
 const row=(kind,k=1)=>new T.Vector4(layerId[kind],CLASS[kind][0],CLASS[kind][1]*k,1);
 const none=new T.Vector4(layerId.stone,1,0,0);
