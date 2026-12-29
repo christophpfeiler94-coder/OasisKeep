@@ -13,7 +13,7 @@ import { screenEffects } from './render-screen.js';
 import { cameraEffects } from './fxprefs.js';
 import { exposurePass } from './render-exposure.js';
 
-const grade = Fn(([c]) => {
+export const grade = Fn(([c]) => {
   const wb=c.rgb.mul(vec3(1.035,1,.94)).toVar();
   const lum=dot(wb,vec3(.2126,.7152,.0722));
   const tone=mix(vec3(.95,.98,1.05),vec3(1.035,1,.955),smoothstep(.03,.55,lum));

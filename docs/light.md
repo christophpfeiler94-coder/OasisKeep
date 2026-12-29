@@ -17,6 +17,23 @@ out in the shader: how much of the view from a face is sand beyond the wall's ow
 way, which `modelWorldMatrix` does not know, so `buildingLight()` would take the wrong side of the sky there. The finer towers and gates
 are single models and use `buildingLight()`.
 
-Not covered: Sultanhan, Ulugh Beg, the
+## The photograph
+
+**Photograph** in photo mode (`develop` in `src/render.js`, `src/darkroom.js`, sums in `src/develop.js`) guesses none of this. It is fetched
+when it is first used and costs the game nothing otherwise.
+
+- 400 samples. Each draws the view with the real models and materials, moved within a pixel, with a point of the sun's disc as the
+  only light, and keeps colour, normal and depth. A focus moves the eye across the lens.
+- For each sample the whole town is drawn along one direction, from below and from above, four surfaces deep (`LAYERS`), lit as in the
+  game. A point takes the light of the first surface it meets that way, or of the sky. All points share a direction: no grain.
+- The guesses (sky light, probes, bounce) are switched off for the view and on for the town, which stands for the further bounces (`mood`).
+- Each layer lays one more texture over every material. `roomyLimits` asks the graphics card for more than sixteen; a surface that
+  still does not fit is missing from the collected light, not from the picture.
+- Mirrors on metal and tiles still show the sky, not the neighbours. The lake mirrors the town as in the game.
+- `node tools/fidelity/photo.mjs slice street` makes photographs of the staged scenes beside the game's view (`SAMPLES`, `SIZE`, `API=webgl`).
+
+## Not covered
+
+Not covered by the light of the game: Sultanhan, Ulugh Beg, the
 mausoleum, bazaar, madrasa and the first observatory. They keep the light they had. The bounce knows one colour, warm sand, and
 does not see the building next door.

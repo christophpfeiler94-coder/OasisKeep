@@ -7,7 +7,11 @@ import { engineYards,inHand,laneTaken,underWay } from './engine-yard.js';
 import { GroveBatch } from './grove-batches.js';
 import { treeSite, courtTrees, COURT_TREES } from './grove.js';
 import { hearth } from './hearth.js';
-import { trackField, windWay, daylight, lanternPower } from './light-field.js';
+import { trackField, windWay, daylight, lanternPower, irradiancePower } from './light-field.js';
+import { dials as bounceDials } from './bounce-light.js';
+import { clearAir } from './atmosphere.js';
+import { optics } from './optics.js';
+import { SAMPLES } from './develop.js';
 import { stoke, hearthOf, forging } from './hearth-place.js';
 import { createMissiles, missileLook } from './missiles.js';
 import { createNockFire } from './nock-fire.js';
@@ -39,7 +43,7 @@ import { insignia } from './insignia.js';
 import { focusOf } from './flight.js';
 import { photographer } from './render-photo.js';
 import { createOverlay } from './render-map.js';
-import { createPost } from './render-post.js';
+import { createPost, grade } from './render-post.js';
 import { livingCity } from './render-life.js';
 import { stance, skirt } from './street-life.js';
 import { flutter } from './silk.js';
@@ -262,8 +266,8 @@ const MI = (o) => (TEAMS[o] === TEAMS[PLAYER] ? 0 : 1);
 const DISC = [[0.2, 0.42, 0.95], [0.95, 0.22, 0.15], [0.98, 0.66, 0.12], [0.62, 0.32, 0.92]];
 const _dc = new Map();
 function discCol(state, o) { const hex = state.colors && state.colors[o]; if (!hex) return DISC[o] || DISC[1]; let c = _dc.get(hex); if (!c) { const n = parseInt(hex.slice(1), 16); c = [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; _dc.set(hex, c); } return c; }
-export function createRenderer(canvas,forceWebGL=false) {
-  const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance', forceWebGL });
+export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance', forceWebGL, requiredLimits });
   const sight=new SightPipeline(),shine=new THREE.Vector3();renderer.drawingPipeline=sight;
   renderer.lighting.createNode=(lights=[])=>new SunFirst().setLights(lights);
   let gpuReady = false; const gpuInit = renderer.init().then(() => { gpuReady = true; wholeBlocks(renderer.backend); aside.on = !!renderer.backend.isWebGPUBackend; });
@@ -365,8 +369,9 @@ export function createRenderer(canvas,forceWebGL=false) {
   // full models, and an 8192 px shadow map where the GPU allows it: 4x the shadow texels). Chosen in Options, kept here.
   let detailMode = 'auto'; try { if (localStorage.getItem('oasiskeep.detail') === 'max') detailMode = 'max'; } catch (e) { /* storage blocked */ }
   const SHADOW_MAX = 8192;
+  let developing=null;                                                    // a picture in the darkroom (develop() below): the town on the screen waits
   function applyDetail() {
-    const sizes=detailMode==='max'?[]:tuned?ultraCascades(tuned):cascadePixels(profile);
+    const sizes=developing||detailMode==='max'?[]:tuned?ultraCascades(tuned):cascadePixels(profile);
     if((cascades?.sizes||[]).join()!==sizes.join()){
       // Lights own the compiled shadow node. Switch lights only at a change
       // of cascade count, keeping the live target and direction.
@@ -1776,6 +1781,73 @@ export function createRenderer(canvas,forceWebGL=false) {
     post.setLook(null);ultra?.stop();ultra=null;
     adoptQuality(q);
   }
+  // One near-photographic picture of the view (src/darkroom.js), over some minutes. onStep(done, of) is called as it grows. Resolves with
+  // a PNG, or null when it was given up. While it is made the screen shows it and nothing else is drawn.
+  // job.stop keeps what there is, job.drop gives it up.
+  async function develop(state,size,job,onStep=()=>{}){
+    if(!eye||developing||photo.pending||trial||bench)throw new Error('The camera is busy');
+    developing=job;
+    const was={profile,quality,resMode,shadowMode,aoMode,gradeOn,detailMode,aa,lightPass},[width,height]=size,ambient={};
+    const drawn=()=>new Promise(go=>{requestAnimationFrame(go);setTimeout(go,250);}),lamps=lowQ; // goes on, slower, behind another tab
+    let room=null,air=null,out=null;
+    const base=new THREE.Vector3(),turned=new THREE.Vector3(),tone=new THREE.Color(),lower=new THREE.Color(),sh=new THREE.Vector3();
+    try{
+      const {createDarkroom}=await again(()=>import('./darkroom.js'));
+      await photo.gather();
+      if(job.drop)return null;
+      const best={...PROFILES[profile==='Low'||profile==='Medium'||profile==='Auto'?'High':profile],lod:2,shadowSize:Math.min(8192,renderer.backend.device?.limits?.maxTextureDimension2D||4096),mirror:2048,reflectTo:90};
+      adoptQuality({...was,profile:kept?profile:'High',quality:best,shadowMode:'on',aoMode:'Off'});
+      // The finer models and plants arrive over some frames.
+      const until=performance.now()+12000,least=performance.now()+1500;
+      for(let calm=0;performance.now()<until&&(calm<8||performance.now()<least);){
+        await drawn();if(job.drop)return null;
+        renderer.setDrawingBufferSize(width,height,1);renderFrame(state,0,0,0,true);
+        calm=[...bRecs.values()].every(q=>q.real||LINEAR[q.b.type])&&!(growth.wanted&&!growth.on)?calm+1:0;
+      }
+      renderer.setDrawingBufferSize(vw,vh,pixelRatio);
+      base.subVectors(sun.position,sun.target.position);const far=base.length(),globe=atmosphere.globe;
+      Object.assign(ambient,{sky:skyLight.intensity,globe:globe.intensity,near:bounceDials.near.value,probes:irradiancePower.value});
+      const mood=name=>{
+        const on=name==='view'?0:1;
+        skyLight.intensity=ambient.sky*on;globe.intensity=ambient.globe*on;bounceDials.near.value=on;irradiancePower.value=ambient.probes*on;
+        air?.();air=on?clearAir():null;
+      };
+      room=createDarkroom({renderer,scene,camera,layer:job.layer});
+      room.begin({width,height,focus:{x:cam.x,y:cam.y,dist:cam.dist},optics:{...optics,...eye.optics},grade:ultra?.look.grade||grade,shine:ultra?.look.glow?.strength,mood,
+        sun(i,sunward){sun.position.fromArray(sunward(base.toArray(),i)).multiplyScalar(far).add(sun.target.position);sun.shadow.needsUpdate=true;},
+        sky(d,to){
+          globe.sh.getAt(d,sh);tone.copy(skyLight.groundColor).lerp(skyLight.color,d.y*.5+.5).multiplyScalar(ambient.sky/Math.PI);
+          to.set(Math.max(0,sh.x)*ambient.globe+tone.r,Math.max(0,sh.y)*ambient.globe+tone.g,Math.max(0,sh.z)*ambient.globe+tone.b);
+        },
+        ground(to){                                                       // sand in the sun, for what lies beyond the part of the town that is looked at
+          const s=sun.intensity*base.y/far/Math.PI;tone.copy(sun.color).multiplyScalar(s);lower.copy(skyLight.color).multiplyScalar(ambient.sky/Math.PI);
+          to.set((tone.r+lower.r)*.55,(tone.g+lower.g)*.39,(tone.b+lower.b)*.23);
+        }});
+      // Until every surface has its shader for this, objects are missing or the page stands still: draw once and wait for the card.
+      mood('town');room.warm();await trials.done();
+      await room.measure();
+      let shown=0;
+      while(!room.complete&&!job.stop&&!job.drop){
+        await drawn();
+        room.step();
+        const now=performance.now();
+        if(now-shown>900||room.done<4||room.complete){room.show();shown=now;}
+        await trials.done();
+        onStep(room.done,SAMPLES);
+      }
+      if(job.drop||!gpuReady||!room.done)return null;
+      await drawn();
+      renderer.setDrawingBufferSize(width,height,1);
+      room.show();
+      out=await new Promise(go=>renderer.domElement.toBlob(go,'image/png'));
+      if(!out)throw new Error('The image could not be encoded.');
+      return out;
+    }finally{
+      air?.();if('sky' in ambient){skyLight.intensity=ambient.sky;atmosphere.globe.intensity=ambient.globe;bounceDials.near.value=ambient.near;irradiancePower.value=ambient.probes;}
+      room?.dispose();developing=null;adoptQuality(was);lowQ=lamps;if(lowQ)applyShadows(false);
+      renderer.setDrawingBufferSize(vw,vh,pixelRatio);
+    }
+  }
   // Lends the picture to src/best-settings.js: any look at a fixed sharpness, nothing stored, and afterwards all as it was.
   const trials={
     async begin(){
@@ -2728,6 +2800,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   }
 
   function frame(state,dt,perfDt,fraction=0){
+    if(developing)return;
     if(eye && photo.pending)photo.draw(()=>renderFrame(state,dt,perfDt,fraction,true),vw,vh,pixelRatio);
     else renderFrame(state,dt,perfDt,fraction,false);
   }
@@ -3035,10 +3108,10 @@ export function createRenderer(canvas,forceWebGL=false) {
     setSound(value){audio=value;},
     setEye(value) {
       eye=value;
-      if(!eye)photo.cancel();
+      if(!eye){photo.cancel();if(developing)developing.drop=true;}
       resize();applyCamera();
     },
-    capture:photo.capture,
+    capture:photo.capture,develop,
     /** Golden light around some men: they have learned something. */
     praise(units){for(const u of units)FX.promoted(u.x,duneH(u.x,u.y),u.y);},
     aimEye(){if(eye)applyCamera();}, // before the arms are laid to it
