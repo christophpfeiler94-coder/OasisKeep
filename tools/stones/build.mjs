@@ -82,6 +82,9 @@ const GROUPS={
   bank0:[['cobble',640,.70,-.04,.12,.0,0,20,0],['cobble',200,.30,.34,.3,.16,0,130,10],['chip',80,.17,-.36,.2,.24,0,60,0]],
   bank1:[['chip',620,.66,.02,.22,.0,4,50,-6],['cobble',260,.36,-.34,.3,.14,0,80,0],['cobble',100,.18,.30,.25,.28,0,10,0]],
   bank2:[['slab',560,.74,.0,.16,-.02,6,30,-6],['cobble',240,.34,.30,.3,.22,0,150,0],['chip',90,.18,-.32,.2,.28,10,20,0]],
+  // the pebbles of the ground, one stone each: drawn by the thousand and very small (src/ultra/ground-cover.js)
+  pebble0:[['chip',96,1,0,.2,0,8,0,0]],
+  pebble1:[['cobble',96,1,0,.24,0,0,0,0]],
   // what a catapult throws: a whole stone, seen from every side
   shot:[['chip',420,1,0,0,0,0,0,0]],
 };

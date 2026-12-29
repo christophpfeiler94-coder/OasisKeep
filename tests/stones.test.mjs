@@ -6,7 +6,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import * as THREE from 'three/webgpu';
 import { float } from 'three/tsl';
-import { LAND_STONES, OUTCROPS, FACES, RUBBLE, landStones } from '../src/stones.js';
+import { LAND_STONES, OUTCROPS, FACES, RUBBLE, PEBBLES, landStones, pebbleKit } from '../src/stones.js';
 
 const file=new URL('../assets/models/stones.js',import.meta.url);await MeshoptDecoder.ready;
 const doc=await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.decoder':MeshoptDecoder}).readBinary(new Uint8Array(Buffer.from((await import(file)).default,'base64')));
@@ -18,6 +18,7 @@ test('every stone has three levels, each much lighter than the last, on one mate
     assert.ok(near<=most&&mid<near*.6&&far<mid*.7,`${n}: ${near} ${mid} ${far}`);
   }
   for(const n of RUBBLE)assert.ok(count(n+'Far')<130,n);
+  for(const n of PEBBLES)assert.ok(count(n)<=110&&count(n+'Mid')<=45&&count(n+'Far')<=20,`${n}: they lie there by the thousand`);
 });
 test('only free scans, each pinned',async()=>{
   const pins=Object.values(JSON.parse(await readFile(new URL('../tools/stones/sources.json',import.meta.url),'utf8')));
@@ -25,10 +26,11 @@ test('only free scans, each pinned',async()=>{
 });
 test('the kit gives the land its stones, marble and the shot; a missing piece is an error',()=>{
   const scene=new THREE.Group(),mat=new THREE.MeshStandardMaterial({map:new THREE.Texture(),normalMap:new THREE.Texture()});
-  const names=[...LAND_STONES.flatMap(n=>['','Mid','Far'].map(e=>n+e)),'shot'];
+  const names=[...[...LAND_STONES,...PEBBLES].flatMap(n=>['','Mid','Far'].map(e=>n+e)),'shot'];
   for(const n of names){const m=new THREE.Mesh(new THREE.BoxGeometry(),mat);m.name=n;scene.add(m);}
   const kit=landStones({scene},g=>g.clone(),8,float(0));
   for(const n of [...LAND_STONES,'marble0','marble1','marble2'])assert.ok(kit[n].geo&&kit[n].mid&&kit[n].lo&&kit[n].mat.userData.scanned,n);
+  const small=pebbleKit();assert.equal(small.shapes.length,2);assert.ok(small.shapes.flat().every(g=>g.isBufferGeometry)&&small.colour&&small.relief);
   assert.notEqual(kit.marble0.mat,kit.rock0.mat);assert.equal(kit.rock0.mat,kit.cliff1.mat);
   scene.children.pop();assert.throws(()=>landStones({scene},g=>g.clone(),8,float(0)),/Missing stone shot/);
 });

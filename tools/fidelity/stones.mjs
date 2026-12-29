@@ -6,7 +6,7 @@ const E=process.env,[width,height]=(E.SIZE||'1600x1000').split('x').map(Number),
 const V={
   rock:['twin-oases','rock',12,.6,.62,'Daylight'],close:['twin-oases','rock',5.5,.6,.5,'Daylight'],far:['twin-oases','rock',30,.6,.9,'Daylight'],low:['twin-oases','rock',9,2.4,.35,'Sunset'],
   cliff:['canyon','cliff',19,.6,.62,'Daylight'],cliffclose:['canyon','cliff',9,2,.5,'Daylight'],clifffar:['canyon','cliff',42,.6,.95,'Daylight'],
-  shore:['salt-lake','bank',4.5,.6,.5,'Daylight'],scree:['twin-oases','scree',4.5,.6,.5,'Daylight'],marble:['twin-oases','marble',8,.6,.55,'Daylight'],night:['twin-oases','rock',12,.6,.62,'Moonlight'],
+  shore:['salt-lake','bank',4.5,.6,.5,'Daylight'],scree:['twin-oases','scree',4.5,.6,.5,'Daylight'],pebbles:['twin-oases','scree',1.8,.6,.5,'Daylight'],marble:['twin-oases','marble',8,.6,.55,'Daylight'],night:['twin-oases','rock',12,.6,.62,'Moonlight'],
 };
 const views=process.argv.slice(2);if(!views.length)views.push(...Object.keys(V));
 mkdirSync(out,{recursive:true});

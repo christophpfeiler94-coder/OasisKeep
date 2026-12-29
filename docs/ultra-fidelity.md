@@ -31,7 +31,7 @@ Nothing here writes to the game state. `stop()` in `src/ultra/index.js` puts eve
 | Sand, dunes, trodden earth, stream beds, meadow | scanned relief, wind marks, blades, stones | base textures |
 | Water | natural colour, clarity, sky tone | waves, reflection, caustics |
 | Palms, acacias, scrub, reeds | new crowns and leaves, dry fronds, wind | trunk positions |
-| Rocks, cliffs, rubble, marble | colour and relief of 3328 instead of 2048 px (`assets/ultra/stones/`), finer grain | geometry |
+| Rocks, cliffs, rubble, pebbles, marble | colour and relief of 3328 instead of 2048 px (`assets/ultra/stones/`), finer grain | geometry |
 | Ruins | scanned relief, sand on ledges | geometry |
 | Fire, smoke, dust, impacts | new flame shapes, embers, light from the fire, sand streams | |
 | Carts, small props | light and finish only | everything else |
