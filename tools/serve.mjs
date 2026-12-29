@@ -16,7 +16,7 @@ const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8'
   '.webp':'image/webp','.jpg':'image/jpeg','.svg':'image/svg+xml','.wasm':'application/wasm',
   '.woff2':'font/woff2','.png':'image/png','.ogg':'audio/ogg','.mp3':'audio/mpeg','.glb':'model/gltf-binary',
   '.bin':'application/octet-stream','.ktx2':'image/ktx2'};
-const special=new Set(['index.html','src/render-assets.js','src/building-worker.js']);
+const special=new Set(['index.html','src/render-assets.js','src/building-worker.js','src/figure-worker.js']);
 export function localImports(text){
   return text.replaceAll('https://cdn.jsdelivr.net/npm/three@0.187.0/','/vendor/three/')
     .replaceAll('https://cdn.jsdelivr.net/npm/meshoptimizer@1.3.0/','/vendor/meshoptimizer/');
