@@ -685,6 +685,21 @@ canvas#view{touch-action:none;-webkit-touch-callout:none;user-select:none}
 .statCard .xp{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);border-top:1px solid #efcd921f;padding:6px 0 4px}
 .statCard .hp.gold i{background:#dcb04e}
 
+/* The card of an artifact just dug out (ui-relics.js) */
+#hud>#relicFound{pointer-events:none}
+#relicFound{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding-bottom:12vh;text-align:center;color:var(--ink);animation:findIn .3s ease-out;transition:opacity .26s}
+#relicFound.hidden{display:none}
+#relicFound.going{opacity:0}
+#relicFound:before{content:"";position:absolute;left:50%;top:44%;width:900px;height:900px;margin:-450px;background:repeating-conic-gradient(#ffc62e33 0 6deg,transparent 6deg 18deg);-webkit-mask:radial-gradient(circle,#000 20%,transparent 66%);mask:radial-gradient(circle,#000 20%,transparent 66%)}
+#relicFound .find{position:relative;width:min(350px,calc(100vw - 32px));padding:18px 24px 16px;border-radius:12px;background:radial-gradient(120% 60% at 50% 0,#6d4a12e6,transparent 78%),linear-gradient(#101a2bf5,#070b13f5);box-shadow:0 0 0 1px #05080e,inset 0 0 0 2px #d9a850,0 16px 40px #000b;animation:findUp .38s cubic-bezier(.2,1.5,.5,1)}
+#relicFound small{display:inline-block;padding:2px 12px;border-radius:3px;background:var(--gold2);color:#241604;font:700 13px var(--sans)}
+#relicFound img{display:block;width:168px;height:168px;margin:12px auto 10px;border-radius:10px;box-shadow:0 0 0 2px #d9a850,0 0 34px #ffc65a66}
+#relicFound h2{margin:0 0 4px;font:700 26px/1.15 var(--serif);color:var(--gold2)}
+#relicFound b{font:600 16px var(--sans)}
+#relicFound p{margin:6px 0 0;font:14px/1.35 var(--sans);color:var(--dim)}
+@keyframes findIn{from{opacity:0}}
+@keyframes findUp{from{transform:translateY(26px) scale(.86)}}
+
 /* In the woodcutter's boots (ui-woodcutter.js) */
 body.woodcutting :is(#top,#objs,#panel,#ask,#hint,#minimapWrap,#build,#combat,#recruit,#lord,#tip,#selbox,#orderRoute,#touchBar){display:none!important}
 body.woodcutting #view{touch-action:none;cursor:crosshair!important}
