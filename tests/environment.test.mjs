@@ -64,15 +64,11 @@ test('the edge cut uses adjacent source texels across both tile joins and leaves
   assert.ok(data.every((v,i)=>i%3!==2 || v===236));
   assert.throws(()=>periodic(Buffer.alloc(10),n));
 });
-test('all eight supplied maps are identified and distinguish native size from composite size',async()=>{
+test('all eight kinds of ground name their photograph and its licence',async()=>{
   for(const name of TERRAIN_LAYERS) {
     const m=JSON.parse(await readFile(new URL('../assets/materials/'+name+'.json',import.meta.url)));
-    assert.equal(m.name,name);
-    assert.match(m.sha256,/^[a-f0-9]{64}$/);
-    if(m.sourceWidth===1024 && m.source===name+'.jpg') {
-      assert.equal(m.size,m.grain?4096:960);
-      if(m.grain)assert.match(m.grainSHA256,/^[a-f0-9]{64}$/);
-    }
+    assert.equal(m.name,name);assert.equal(m.license,'CC0');
+    assert.match(m.credit,/^https:\/\/(polyhaven|ambientcg)\.com\//);
   }
 });
 

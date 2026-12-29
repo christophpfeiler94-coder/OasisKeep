@@ -25,7 +25,7 @@ const v3=a=>vec3(...a);
 
 export function floraMaterial({kind,sheet,paint,relief,tick,noise,far=false,crop=false}){
   const small=kind==='scrub',opts={side:T.DoubleSide,alphaToCoverage:true,metalness:0};
-  // No sealEdges() as in High: blending makes a graphics chip that draws in tiles shade every leaf behind another in full, 2 to 3 ms a
+  // No sealEdges() as on the older plants of High: blending makes a graphics chip that draws in tiles shade every leaf behind another in full, 2 to 3 ms a
   // frame in an oasis. The finished picture is made opaque in render-post.js instead.
   const mat=new T.MeshStandardNodeMaterial(opts),pal=LEAVES[kind]||LEAVES.palm;
   const rig=attribute('_rig','vec4'),hue=attribute('_tint','vec4').mul(2),crown=attribute('_crown','vec4'),grove=attribute('_grove','vec4');

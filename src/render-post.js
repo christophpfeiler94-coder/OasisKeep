@@ -31,7 +31,7 @@ const grade = Fn(([c]) => {
 export function createPost(renderer,scene,camera) {
   let pipeline, beauty, gtao, lens, glow, screen, motion, current='', failed=false;
   // Ultra Fidelity brings its own finish: {id, grade, contact(depth,camera), strength, glow}. Without it, nothing changes.
-  let look=null, touch=null;
+  let look=null, touch=null, closed=false;
   const texel=uniform(new THREE.Vector2()), strength=uniform(.5);
   function release() {
     pipeline?.dispose(); screen?.dispose(); beauty?.dispose(); gtao?.dispose(); touch?.dispose(); glow?.dispose(); lens?.dispose();
@@ -100,7 +100,7 @@ export function createPost(renderer,scene,camera) {
     }
     pipeline.outputNode=screen.finish(pipeline.outputNode);
     // The page must not shine through soft leaf edges. Closed here, once, Ultra's leaves need no blending of their own (flora.js).
-    if(look)pipeline.outputNode=vec4(pipeline.outputNode.rgb,1);
+    if(look||closed)pipeline.outputNode=vec4(pipeline.outputNode.rgb,1);
     current=id;
   }
   function draw(mode,graded,low,distance,profile='Auto',picture=null,aa='Auto',light='Auto') {
@@ -111,8 +111,8 @@ export function createPost(renderer,scene,camera) {
     const e={...effects(profile,aa,light,!!picture,low),...cameraEffects(profile,!!picture,low)};
     const extra=(e.aa==='MSAA'?'':'-'+e.aa)+(e.light==='Off'?'':'-'+e.light)
       +(e.heat?'-heat':'')+(e.blur?'-exposure'+e.blur:'');
-    const id=(graded?'grade':'plain')+'-'+(settings?.samples||0)+(photographic?'-lens':'')+(blooming?'-bloom':'')+(look?'-'+look.id:'')+extra;
-    if (!failed && (graded || settings || photographic || extra)) {
+    const id=(graded?'grade':'plain')+'-'+(settings?.samples||0)+(photographic?'-lens':'')+(blooming?'-bloom':'')+(look?'-'+look.id:'')+(closed?'-closed':'')+extra;
+    if (!failed && (graded || settings || photographic || closed || extra)) {
       try {
         if (current!==id) setup(id,graded,settings,photographic,blooming,e);
         screen.size(width*height);
@@ -137,5 +137,6 @@ export function createPost(renderer,scene,camera) {
   }
   return { draw, release, get gtao(){return gtao;}, get beauty(){return beauty;}, get active(){return current;},
     get failed(){return failed;}, retry(){failed=false;},
+    close(on){closed=on;},     // the same for plants whose leaves are not sealed (src/growth.js)
     setLook(next){look=next;failed=false;release();} };
 }

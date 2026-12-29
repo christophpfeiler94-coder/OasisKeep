@@ -16,6 +16,7 @@ import { declined } from './config.js';
 import { IRR } from './irrigation.js';
 import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, dmgVs, FORT_DMG, KEEP_DMG, GATE_DMG, TRAMPLE, TREBUCHET, TOWER_RANGE_BONUS, TOWER_DAMAGE_TAKEN, WATCHTOWER_RANGE_BONUS, TOWERS, GARRISON, HEAL, DERVISH, DRUM, COMBAT, RENEW, SIEGE_SHOT, TREB_MOUNTS, GATES, WALL_RANGE_BONUS, WALL_DAMAGE_TAKEN, MERC_COST, SIEGE_COST, SIEGE_CREW, TREB_CREW, RESEARCH, MONUMENTS, FIRE_ARROW } from './defs.js';
 import { modern, strike, fortArrow, through, stoneThrough, scorch, winged, reloadOf, batter } from './warfare.js';
+import { RELICS, RELIC, relicPower } from './relics.js';
 import { prospect, giveUp, dropWork, prospectorsOf, digPlan, sendDiggers, DIG } from './marble.js';
 import { harvest, giveUpCell, dropCell, wormsOf, elephantHome, trained, orderBurrow, orderCrawl, stepTunnels, closeTunnels, SPICE } from './beasts.js';
 import { rand, idx, inBounds, buildingsOf, pushMsg, emit, evictUnits, canAfford, pay, placeBuilding, damageBuilding, removeBuilding, buildingAt, spawnUnit, removeUnit, damageUnit, tileCost, tileLevel, canClimb, foe, ally, rlvl, isHuman, joyOf, asHuman, humansOf } from './core.js';
@@ -57,9 +58,9 @@ const gait = (state, u) => (state.map.dune ? gaitOf(u.kind) : 0);
 const sandPace = (state, u, dx, dy) => roadStep(state, u) * (state.map.dune && !u.tw && !u.wl ? duneSpeed(state.map, u.x, u.y, dx, dy, gaitOf(u.kind)) : 1);
 // Soldiers march faster on their own lord's royal roads (university). Plain paving gives them nothing, as it always was.
 function roadStep(state, u) {
-  const n = rlvl(state, u.owner, 'roads'); if (!n) return 1;
+  const swift = 1 + relicPower(state, u.owner, 'march'), n = rlvl(state, u.owner, 'roads'); if (!n) return swift; // the horn (relics.js)
   const b = state.buildings.get(state.map.occ[idx(Math.floor(u.x), Math.floor(u.y))]);
-  return b?.type === 'road' && b.owner === u.owner ? 1 + RESEARCH.roads.march * n : 1;
+  return b?.type === 'road' && b.owner === u.owner ? (1 + RESEARCH.roads.march * n) * swift : swift;
 }
 const passStep = (state, u, ax, ay, bx, by) => { const c = climbs(u); return walk(state, bx, by, u.owner, c) && (!c || canClimb(state, ax, ay, bx, by, u.owner)); };
 
@@ -687,13 +688,20 @@ export function sendFillers(state, ids, { b, u: lead }) {
 }
 
 // ---------- prospectors: marble under the dunes (marble.js) ----------
+function relicNews(state, u, job) {
+  const { kind } = state.relics.sites[job.relic - 1], R = RELICS[kind];
+  if (u.owner === PLAYER) pushMsg(state, !job.open ? 'Something old glints in the sand. A Dune Prospector starts to dig it out.' : job.mine ? `Your men have found the ${R.label}! ${R.desc}`
+    : `Your men have dug out the ${R.label}. You hold an artifact already: select a Dune Excavator if you want to exchange them.`, 'good');
+  emit(state, { type: 'relic', x: job.x, y: job.y, owner: u.owner, kind, open: !!job.open });
+}
 function prospectorWork(state, mil, u, def, dt) {
   const job = prospect(state, u, dt), mine = u.owner === PLAYER; if (!job) return false;
   if (job.idle) { if (mine) pushMsg(state, 'A Dune Prospector has searched every dune near his post. Send him to other dunes.', 'info'); return false; }
   if (job.go) { if (goTo(state, mil, u, dt, job.x, job.y, job.key, false, moveSpeed(u, def)) === -1) giveUp(state, u); return true; }
   u.path = null; u.pk = 0; u.anim = 'work';
+  if (job.relic) relicNews(state, u, job);
   if (job.found) { if (mine) pushMsg(state, 'Marble! A Dune Prospector has come upon a deposit under the sand and starts to dig.', 'good'); emit(state, { type: 'marble', x: job.x, y: job.y, owner: u.owner }); }
-  if (job.open) { if (mine) pushMsg(state, 'A marble deposit lies bare. Build a Marble Quarry on it.', 'good'); emit(state, { type: 'marble', x: job.x, y: job.y, owner: u.owner, open: true }); }
+  if (job.open && !job.relic) { if (mine) pushMsg(state, 'A marble deposit lies bare. Build a Marble Quarry on it.', 'good'); emit(state, { type: 'marble', x: job.x, y: job.y, owner: u.owner, open: true }); }
   return true;
 }
 
@@ -1595,6 +1603,10 @@ export function stepMilitary(state, dt) {
 // cast (anim 'attack', the frame picked from u.cd like a swing)
 const medicine = (state, o) => 1 + RESEARCH.medicine.per * rlvl(state, o, 'medicine'); // university: Canon of Medicine
 function heal(state, dt) {
+  if (state.relics) for (const u of G.list) { // the cup (relics.js)
+    const k = relicPower(state, u.owner, 'mend'), def = UNITS[u.kind];
+    if (k && u.hp > 0 && u.hp < def.hp && !def.siege && state.time - (u.lastHit ?? -99) >= RELIC.calm) u.hp = Math.min(def.hp, u.hp + def.hp * k * dt);
+  }
   for (const u of G.list) {
     const def = UNITS[u.kind]; if (!def.healer || u.hp <= 0 || u.routUntil) continue;
     u.hcd = (u.hcd || 0) - dt;

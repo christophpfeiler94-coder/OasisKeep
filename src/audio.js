@@ -247,6 +247,7 @@ export function createAudio() {
       case 'crawl': at('scoop',e.x,e.y,.4,.4);break;
       case 'spice': at('scoop',e.x,e.y,.6,.3,{channel:'work'});break;
       case 'marble': at(e.open?'masonry':'pick',e.x,e.y,.7,.2,{channel:'work'});break;
+      case 'relic': if((e.open||e.taken)&&e.owner===PLAYER)ui('chime',.7);else at('pick',e.x,e.y,.7,.2,{channel:'work'});break;
       case 'dock': at('timber',e.x,e.y,.58,1.1);break;
       case 'ladder': at('windlass',e.x,e.y,.46,.88);break;
       case 'resupply': at('masonry',e.x,e.y,.42,.4,{channel:'battle'});break;

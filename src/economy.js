@@ -1,3 +1,4 @@
+import { relicPower } from './relics.js';
 import { readySite } from './civilizations.js';
 import { HOME, homeNews, settleHomes, spiceUse } from './homes.js';
 import { SPICE } from './beasts.js';
@@ -133,6 +134,7 @@ function draw(state, res, n, tb) {
 }
 export const workSpeed = (state, b) => localProduction(state, b) * (isHuman(state, b.owner) ? 1 - FEAR.work * (state.joy || 0) : state.ais?.[b.owner]?.prod || 1) * (storming(state) ? DESERT.stormWork : 1) * (b && b.irrigated ? IRR.farmBoost : 1) // irrigated farms work faster
   * (b ? 1 + (RESEARCH_FOOD[b.type] ? RESEARCH.farming.per * rlvl(state, b.owner, 'farming') : RESEARCH_TOOLS[b.type] ? RESEARCH.tools.per * rlvl(state, b.owner, 'tools') : 0) : 1) // observatory research
+  * (b && state.relics ? 1 + (RESEARCH_FOOD[b.type] ? relicPower(state, b.owner, 'food') : RESEARCH_TOOLS[b.type] ? relicPower(state, b.owner, 'craft') : 0) : 1) // the sickle and the hammer (relics.js)
   * (b?.type === 'woodcutter' ? crewPace(state, b.owner) : 1); // what the player learned as a woodcutter himself
 
 // ---------------------------------------------------------------- init / public API
@@ -153,7 +155,7 @@ export function setRations(state, n) { state.pop.rations = clamp(Math.round(Numb
 export function tradePrice(state, res) {
   if (typeof res !== 'string' || !Object.hasOwn(PRICES, res)) return null;
   const p = PRICES[res], bz = hasBuilding(state, 'bazaar');
-  const bk = RESEARCH.trade.per * rlvl(state, PLAYER, 'trade');
+  const bk = RESEARCH.trade.per * rlvl(state, PLAYER, 'trade') + relicPower(state, PLAYER, 'trade');
   const pact = state.eco.tradePacts ? .04 : 0;
   const market = commerceRate(state, res);
   // Pressure changes immediately after a purchase. Keep the highest bid

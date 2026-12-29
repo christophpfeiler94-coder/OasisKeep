@@ -28,6 +28,7 @@ const groups = [
   ['Harvest', ['farming', 'rotation', 'vaults']],
   ['Water & roads', ['hydraulics', 'roads', 'wagons', 'starcharts']],
   ['Buildings', ['masonry', 'stores', 'racks']],
+  ['Artifacts', ['lore']],
   ['Craft, trade & healing', ['tools', 'trade', 'medicine']],
 ];
 export const branches = new Map(groups.flatMap(([label, keys]) => keys.map(k => [k, label])));

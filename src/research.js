@@ -1,6 +1,7 @@
 import { readySite } from './civilizations.js';
 import { societyOf, stageOf } from './town.js';
-import { arkCost, lacksMarble, NO_MARBLE } from './marble.js';
+import { relicPower } from './relics.js';
+import { searchAnew, arkCost, lacksMarble, NO_MARBLE } from './marble.js';
 import { keepPlot, takePlot } from './keep-plot.js';
 // Research (Warcraft 3 style) and the Ark Citadel keep upgrade.
 // state.research[owner][key] = level reached; a building that studies carries b.res = { k, t, T, cost }.
@@ -20,13 +21,13 @@ export const hasArk = (state, o) => { const k = keepOf(state, o); return !!(k &&
 // again (openFletchers). An upgrade the smith already has in hand is finished where it is.
 // The spearmaker's upgrades came with state.roster 13; an older save knows them once it is opened again (openSpears).
 // A university makes every study of its lord UNIVERSITY_SPEED times as fast.
-export const RESEARCH_SITES = { blacksmith: 'smiths', fletcher: 'fletchers', spearmaker: 'spearwrights', siegeworks: 'engineers', observatory: 'astronomers', university: 'scholars' };
+export const RESEARCH_SITES = { blacksmith: 'smiths', fletcher: 'fletchers', spearmaker: 'spearwrights', siegeworks: 'engineers', observatory: 'astronomers', university: 'scholars', excavator: 'prospectors' };
 export const forged = (state) => state.roster >= 7;
 export const fletched = (state) => state.roster >= 10 || !!state.fletchers;
 export function openFletchers(state) { if (forged(state) && !fletched(state)) state.fletchers = true; }
 export const speared = (state) => state.roster >= 13 || !!state.spears;
 export function openSpears(state) { if (forged(state) && !speared(state)) state.spears = true; }
-const known = (state, R) => !R.since || state.roster >= R.since || R.site === 'spearmaker' && !!state.spears;
+const known = (state, R) => !R.since || state.roster >= R.since || R.site === 'spearmaker' && !!state.spears || R.site === 'excavator' && !!state.relics;
 export const studyOf = (state, key) => { const R = RESEARCH[key]; return !R || !known(state, R) ? null : !forged(state) ? R.before ? { ...R, ...R.before } : R : R.was && !fletched(state) ? { ...R, site: R.was } : R; };
 // Ulugh Beg's Observatory is a second seat for the astronomers: once it stands, it takes on the observatory's studies as well.
 export const seatOf = (state, b) => !b ? '' : b.type === 'ulughbeg' ? forged(state) && b.works === 1 ? 'observatory' : '' : RESEARCH_SITES[b.type] && (forged(state) || b.type === 'observatory' || b.type === 'university') ? b.type : '';
@@ -39,7 +40,7 @@ export const researchSpeed = (state, o) => {
   for (const b of state.buildings.values())if(b.owner===o&&b.type==='university'){k=UNIVERSITY_SPEED;break;}
   return k*(hasMadrasa(state,o)?MONUMENTS.madrasa.speed:readySite(state,o,'ulughbeg')?1.25:1)*(state.mod?.research??1);
 };
-export const studySpeed = (state, b) => researchSpeed(state, b.owner) * (1 + .10 * (stageOf(b) - 1) + .002 * (societyOf(state, b.owner)?.education || 0));
+export const studySpeed = (state, b) => researchSpeed(state, b.owner) * (1 + relicPower(state, b.owner, 'study')) * (1 + .10 * (stageOf(b) - 1) + .002 * (societyOf(state, b.owner)?.education || 0));
 // a building of this lord already busy with this line (only one research of a kind at a time)
 function busyWith(state, o, key) { for (const b of state.buildings.values()) if (b.owner === o && b.res && b.res.k === key) return b; return null; }
 
@@ -76,6 +77,7 @@ export function stepResearch(state, dt) {
     const key = b.res.k, o = b.owner; b.res = null;
     const r = state.research || (state.research = {}), mine = r[o] || (r[o] = {});
     mine[key] = (mine[key] || 0) + 1;
+    if (key === 'lore') searchAnew(state, o);
     if (o === PLAYER) { pushMsg(state, `Research complete: ${studyOf(state, key).label} ${roman(mine[key])}.`, 'good'); emit(state, { type: 'research', key, level: mine[key] }); }
   }
 }

@@ -1,6 +1,6 @@
 // The surface of a figure: relief, roughness and metal from maps made of its own artwork (tools/ultra), woven cloth from scans
-// (cloth.js), skin, hide, sand on the feet. Ultra Fidelity gives it to everybody (src/ultra/units.js). In High the figures named in
-// DRESSED wear it too, with maps of half the size.
+// (cloth.js), skin, hide, sand on the feet. Ultra Fidelity gives it to everybody (src/ultra/units.js), and so does High, with maps of
+// half the size (tools/ultra/halve-units.mjs).
 import * as T from 'three';
 import { attribute, texture, uv, uniform, vec2, vec3, vec4, float, mix, clamp, normalMap, smoothstep, materialColor,
   positionView, normalView, normalWorldGeometry, dot, length, dFdx, dFdy, max, min, pow } from 'three/tsl';
@@ -11,7 +11,13 @@ import { glossySky } from './render-reflections.js';
 import { threads, loadCloth, WOOL, LINEN, TILE } from './cloth.js';
 
 export const bodyRelief=uniform(1.7);
-export const DRESSED={archer:'archer',spearman:'spearman',slave:'slave','slave@torch':'slave',swordsman:'swordsman',halberdier:'halberdier',engineer:'engineer',hakim:'hakim'};
+export const UNIT_KINDS=new Set(['peasant','engineer','slave','archer','crossbowman','spearman','swordsman','dervish','hakim','halberdier','immortal',
+  'drummer','prospector','horsearcher','camelknight','warelephant','nanny','billy','boy','girl','dromedary','packcamel','hen','rooster','dove','eagle','sandworm']);
+const SHARED={'horsearcher@rider':'horsearcher','camelknight@rider':'camelknight','slave@torch':'slave'};
+export const surfaceKind=kind=>UNIT_KINDS.has(kind)?kind:SHARED[kind]||null;
+// without clothes: their coat keeps its own grain
+export const BEASTS=new Set(['nanny','billy','dromedary','packcamel','hen','rooster','dove','eagle','sandworm']);
+export const ALOFT=new Set(['dove','eagle']);             // no sand clings to what never touches the ground
 const METRES=2.82;                                       // of a unit of length, by a man of 1.75 m
 // How many metres of cloth one width of the paint covers: the middle value over the body, without what he carries.
 export function clothSpan(geo){
@@ -86,19 +92,19 @@ export function unitSurface(base,surface,mask,aloft=false,span=0){
 }
 function positionLocalHeight(){return attribute('position','vec3').y;}
 
-// The figures of DRESSED in High: until their maps are here all of it counts as skin, without weave or shine.
+// The figures in High: until their maps are here all of it counts as skin, without weave or shine.
 const flat=(...c)=>{const t=new T.DataTexture(new Uint8Array(c),1,1);t.needsUpdate=true;return t;};
 const suits=new Map();
 export function dress(kind,um,load){
-  const from=DRESSED[kind];if(!from||!um.mat[0].map)return um.mat.map(armour);
+  const from=surfaceKind(kind);if(!from||!um.mat[0].map)return um.mat.map(armour);
   let suit=suits.get(from);
   if(!suit){
-    suits.set(from,suit={maps:[flat(128,128,219,0),flat(255,255,0,255)],mats:new Map(),span:clothSpan(um.frames.idle||Object.values(um.frames)[0])});
-    const at=n=>new URL('../assets/'+n+'.ktx2',import.meta.url).href;loadCloth();
+    suits.set(from,suit={maps:[flat(128,128,219,0),flat(255,255,0,255)],mats:new Map(),span:BEASTS.has(from)?0:clothSpan(um.frames.idle||Object.values(um.frames)[0])});
+    const at=n=>new URL('../assets/'+n+'.ktx2',import.meta.url).href;if(suit.span)loadCloth();
     Promise.all([load(at('units/'+from)),load(at('ultra/units/'+from+'-mask'))]).then(two=>{
       two.forEach(t=>{t.colorSpace=T.NoColorSpace;t.anisotropy=8;t.needsUpdate=true;});
       for(const m of suit.mats.values())m.userData.swap(two);suit.maps=two;
     },e=>console.warn('No surface for',from,e));
   }
-  return um.mat.map(base=>{let m=suit.mats.get(base);if(!m)suit.mats.set(base,m=unitSurface(base,...suit.maps,false,suit.span));return m;});
+  return um.mat.map(base=>{let m=suit.mats.get(base);if(!m)suit.mats.set(base,m=unitSurface(base,...suit.maps,ALOFT.has(from),suit.span));return m;});
 }

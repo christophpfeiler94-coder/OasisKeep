@@ -198,6 +198,25 @@ export function masonryMaterial(baked=false) {
   mat.aoNode = sky.mul(shelter).mul(surfaceCavity(ashlar));
   return mat;
 }
+// The aqueducts and their lifting gear in the same scans: `_scan` names the material of every part (src/aqueduct-kit.js).
+export function waterworksMaterial(){
+  const mat=new THREE.MeshStandardNodeMaterial({shadowSide:THREE.DoubleSide}),s=landmarkSurface({},{outside,open:shelter}),cap=roofSnow(s.height,shelter);
+  const {sky,bounce}=localLight();
+  mat.colorNode=snowTint(s.rgb.mul(shelter.oneMinus().mul(.22).oneMinus()),cap,s.height);
+  mat.roughnessNode=mix(s.rough,.82,cap);
+  mat.normalNode=s.normal(close.mul(.85).add(.1).mul(cap.oneMinus()));
+  mat.emissiveNode=lamplight().add(bounce.mul(shelter)).mul(s.rgb);
+  mat.aoNode=sky.mul(shelter).mul(s.hollow);
+  mat.envNode=glossySky();
+  return mat;
+}
+// The same in the stone of the keep's upper levels. Nothing is baked for them: the shade is the shelter's.
+export function waterworksStone(level,rival){
+  const set=SETS[level>2?'ark':'honey'],mat=new THREE.MeshStandardNodeMaterial({shadowSide:THREE.DoubleSide});
+  const bare=new THREE.DataTexture(new Uint8Array([225,225,225,0]),1,1);bare.colorSpace=THREE.SRGBColorSpace;bare.needsUpdate=true;
+  mat.map=bare;mat.userData.rampart=true;set.dress(mat,outside);mat.colorNode=set.colour(bare,outside,rival);
+  return mat;
+}
 // The dynasty landmarks in scanned brick, wood and metal (src/scan-buildings.js).
 export function landmarkMaterial(plan){
   const mat=new THREE.MeshStandardNodeMaterial({shadowSide:THREE.DoubleSide}),s=landmarkSurface(plan,{outside,open:shelter}),cap=roofSnow(s.height,shelter);

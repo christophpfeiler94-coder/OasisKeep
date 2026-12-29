@@ -35,7 +35,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .stat{display:flex;align-items:center;gap:6px;padding:3px 8px;border-radius:5px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .stat small{color:var(--dim);font-size:11px}
 #moodBtn{background:rgba(255,236,190,.07);border:1px solid transparent;border-radius:5px}
-#moodBtn:hover{border-color:var(--line)}
+#moodBtn:hover,#relicBtn:hover{border-color:var(--line)}
+#relicBtn{background:rgba(255,236,190,.07);border:1px solid transparent;border-radius:5px}#relicBtn img{width:24px;height:24px}
 #envoyBtn{background:#1b665066;border:1px solid #4894826b;color:#8fd8be}
 #envoyBtn.waiting{background:#6f4414;border-color:var(--gold2)}
 #envoyBtn.waiting small{display:block;color:white}
@@ -115,6 +116,7 @@ input[type=range]{width:100%;accent-color:var(--gold);margin:2px 0}
 .btn.wide img{width:40px;height:40px;flex:none}
 .btn.wide .ric,.rescur .ric{width:54px;height:54px;flex:none;border-radius:6px;box-shadow:0 0 0 1px rgba(217,164,65,.55)}
 .btn.res.done{opacity:.55}.btn.res.done .ric{box-shadow:0 0 0 2px #9fd27a}.btn.res.active{outline:2px solid var(--good)}.btn.res .why{color:#e0a060}
+.relics .held{gap:10px;align-items:flex-start}.relics .held .ric{width:72px;height:72px;border-radius:6px;box-shadow:0 0 0 1px rgba(217,164,65,.55);background:rgba(0,0,0,.3)}
 .rescur{margin:2px 0 6px}.rescur .btn{margin-top:4px}
 .btn small{color:var(--dim);display:block}
 .cost{display:inline-flex;align-items:center;gap:2px;margin-right:6px;font-size:11.5px;font-variant-numeric:tabular-nums}
@@ -535,6 +537,7 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
     <div class="sep"></div>
     <div class="stat" id="pop" title="Population: idle + working / housing"></div>
     <button class="stat" id="moodBtn" title="Popularity — click for taxes, rations and the breakdown"></button>
+    <button class="stat hidden" id="relicBtn"></button>
     <button class="stat" id="envoyBtn" title="Diplomacy and alliances" aria-label="Diplomacy"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="1" y="5" width="22" height="15" rx="2"/><path d="M2 6l10 8L22 6m-20 13 7-7m13 7-7-7"/><circle cx="12" cy="14" r="3" fill="#af4921"/></svg><small>Diplomacy</small></button>
     <div class="stat" id="month"></div>
     <div class="stat" id="wave" title="The rival lord's army"></div>
@@ -662,6 +665,7 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
         <li>Your <b>keep</b> (blue banner) starts with a stockpile and a granary. Lose the keep and you lose; break every rival keep and you win.</li>
         <li>Place a <b>Woodcutter</b> near palms (felled palms grow back) and a <b>Quarry</b> on grey rock. Idle peasants take the jobs by themselves.</li>
         <li>White marble lies under the dunes. Build a <b>Dune Excavator</b>, recruit <b>Dune Prospectors</b> and let them search, or press <b>Dig</b> and right-click the dune where they should; where they dig a deposit free, build a <b>Marble Quarry</b>. No building rises from level 2 to level 3 without marble, and no keep becomes the Ark Citadel.</li>
+        <li>Artifacts of forgotten kings lie under the dunes too. Study <b>Artifact Lore</b> at the Dune Excavator, and your prospectors dig them out: a sword that makes your army strike harder, a sickle for richer harvests and six more. You can hold only one; the others wait where they were found, and the Dune Excavator exchanges them.</li>
         <li data-unit="sandworm">Merchants' houses ask for <b>spice</b>. Build an <b>Animal Trainer</b> and train a <b>Ramlak</b>: it digs spice out of the sand by itself. Send it with <b>Tunnel</b> and it opens a way under a wall for your men on foot.</li>
         <li>Every keep has a patch of <b>green oasis soil</b> close by. Plant <b>Date Groves</b> there, or <b>Wheat Farm → Mill → Bakery</b> for bread. Goat Farms stand anywhere.</li>
         <li>Build <b>Hovels</b> for more people and keep popularity above 50: click the face to see what your people like and dislike.</li>

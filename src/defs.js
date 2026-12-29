@@ -61,7 +61,7 @@ export const BUILDINGS = {
   quarry:     { label: 'Quarry',      cat: 'industry', w: 2, h: 2, hp: 300,  cost: { wood: 20 }, workers: 1, needs: 'onRock', desc: 'Cuts stone. Must be built on a stone outcrop.' },
   ironmine:   { label: 'Iron Mine',   cat: 'industry', w: 2, h: 2, hp: 300,  cost: { wood: 20 }, workers: 1, needs: 'onOre', desc: 'Digs iron ore out of the rock. Must be built on an iron vein: dark, rust-red rocks that stand apart from the stone.' },
   // marble (marble.js): the excavator's prospectors find it under the dunes and dig it free, the marble quarry is built on what they find
-  excavator:  { label: 'Dune Excavator', cat: 'industry', w: 3, h: 3, hp: 350, cost: { wood: 30, stone: 10, gold: 40 }, desc: 'Digs and exposes buried mineral deposits. Recruit Dune Prospectors here: they survey the dunes, and where they find marble under the sand they dig until the rock lies bare. Build a Marble Quarry on it.' },
+  excavator:  { label: 'Dune Excavator', cat: 'industry', w: 3, h: 3, hp: 350, cost: { wood: 30, stone: 10, gold: 40 }, desc: 'Digs and exposes buried mineral deposits. Recruit Dune Prospectors here: they survey the dunes, and where they find marble under the sand they dig until the rock lies bare. Build a Marble Quarry on it. Study Artifact Lore, and they dig out the artifacts of forgotten kings too.' },
   marblequarry: { label: 'Marble Quarry', cat: 'industry', w: 2, h: 2, hp: 300, cost: { wood: 25, gold: 20 }, workers: 1, needs: 'onMarble', desc: 'Cuts white marble, which every building needs to rise from level 2 to level 3, and the keep to become the Ark Citadel. Must be built on a marble deposit, which Dune Prospectors first have to find and dig out of the dunes.' },
   camelyard:  { label: 'Animal Trainer', cat: 'industry', w: 3, h: 3, hp: 300, cost: { wood: 20, gold: 40 }, workers: 1, desc: `Raises the beasts of the oasis. ${declined('units', 'sandworm') ? 'Train War Elephants here once your keep is the Ark Citadel.' : 'Train Ramlaks here to dig spice out of the dunes and to tunnel under walls, and War Elephants once your keep is the Ark Citadel.'} The trainer also raises up to three pack camels, one after another: workplaces that no road joins to their store heap their goods beside the wall and carry on working, and the camels bring the goods in. Where you have paved a road, the goods wagon does the work.` },
   // saltpan (salt trade good) temporarily removed — restore from git history / wiki notes when wanted
@@ -286,6 +286,9 @@ export const RESEARCH = {
     desc: 'The roads are measured and a hand wagon is built for every workplace that a paved road links to its store. Peasants push three loads (weapon makers two) in one trip.' },
   starcharts: { label: 'Star Charts', site: 'observatory', since: 7, levels: 2, per: .2, cost: [{ gold: 110 }, { gold: 210 }], time: [40, 55],
     desc: 'Your caravans travel by night, guided by the stars: per level they are back 20% sooner and lose 35% fewer loads to robbers.' },
+  // the Dune Excavator (the prospectors: relics.js)
+  lore:      { label: 'Artifact Lore', site: 'excavator', since: 20, levels: 1, per: 1, cost: [{ gold: 150 }], time: [45],
+    desc: 'Your Dune Prospectors learn the old maps and look for the artifacts of forgotten kings too, also in sand they have searched before. Each artifact helps your whole realm. You can hold only one.' },
   // the university (scholars: crafts, trade and buildings)
   masonry:   { label: 'Fortification', site: 'university', levels: 2, per: 0.15, cost: [{ stone: 60, gold: 100 }, { stone: 120, gold: 200 }], time: [40, 60],
     desc: 'All your buildings, walls and towers take 15% less damage per level.' },
@@ -300,7 +303,7 @@ export const RESEARCH = {
   medicine:  { label: 'Canon of Medicine', site: 'university', levels: 2, per: 0.3, cost: [{ wood: 30, gold: 140 }, { wood: 60, gold: 260 }], time: [45, 65],
     desc: 'Ibn Sina\'s Canon is taught to your healers: hakims and dervishes heal 30% more per level.' },
   roads:     { label: 'Masonry', site: 'university', since: 7, levels: 2, per: 0.1, march: 0.05, wealth: 5, cost: [{ stone: 80, gold: 130 }, { stone: 160, iron: 10, gold: 260 }], time: [45, 65],
-    desc: 'Your masons rebuild your walls, gates, stairs and bridges in travertine, then in marble. Your roads are laid in fine brick, then in polished marble, between low walls. Per level people and hand wagons go 10% faster on them, soldiers 5%, and homes on a road gain 5 wealth.' },
+    desc: 'Your masons rebuild your walls, gates, stairs, bridges and aqueducts in travertine, then in marble. Your roads are laid in fine brick, then in polished marble, between low walls. Per level people and hand wagons go 10% faster on them, soldiers 5%, and homes on a road gain 5 wealth.' },
 };
 // burning arrows (RESEARCH.firearrows): seconds a man burns and the damage a second; more against timber engines; how often an
 // arrow sets a wooden building alight; how much further off a bowman may stand to light a pitch trench

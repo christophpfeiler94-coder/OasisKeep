@@ -1,6 +1,7 @@
 // Who hurts whom, and by how much: attack types against armour types, dice, and armour points, after Warcraft III. Pure rules:
 // the simulation (military.js) and the stat card (ui-warfare.js) both read them here, so the card never tells a different story.
 // Battles saved or recorded before these rules (state.roster below 4) are fought out with the old ones: DAMAGE_VS in defs.js.
+import { relicPower } from './relics.js';
 import { UNITS, RESEARCH, SIEGE_SHOT, FIRE_ARROW } from './defs.js';
 import { FEAR } from './realm.js';
 import { rand, rlvl, isHuman, joyOf } from './core.js';
@@ -62,7 +63,7 @@ export function effect(attacker, target) {
 }
 export function armourOf(state, u) {
   const w = WAR[u.kind], own = w.points;
-  const bonus = UNITS[u.kind].siege ? RESEARCH.frames.per * rlvl(state, u.owner, 'frames') : 2 * rlvl(state, u.owner, 'armour') + rankOf(u);
+  const bonus = UNITS[u.kind].siege ? RESEARCH.frames.per * rlvl(state, u.owner, 'frames') : 2 * rlvl(state, u.owner, 'armour') + rankOf(u) + relicPower(state, u.owner, 'armour');
   return { type: w.armour, points: own, bonus, total: own + bonus };
 }
 // research, experience, courage, a contented realm and the drum: everything that strengthens a blow before it lands
@@ -71,6 +72,7 @@ function power(state, u, drum) {
   let k = strikePower(u) * drum;
   if (u.owner !== undefined && !def.siege) k *= 1 + (def.ranged ? RESEARCH.arrows.per * rlvl(state, u.owner, 'arrows') : RESEARCH.blades.per * rlvl(state, u.owner, 'blades'));
   if (def.siege && rlvl(state, u.owner, 'naphtha') && SIEGE_SHOT[u.kind]) k *= 1.4;
+  if (!def.siege) k *= 1 + relicPower(state, u.owner, 'damage');
   if (!def.siege && isHuman(state, u.owner) && joyOf(state, u.owner)) k *= 1 + FEAR.dmg * joyOf(state, u.owner);
   return k;
 }

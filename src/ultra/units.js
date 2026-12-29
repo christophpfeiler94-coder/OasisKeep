@@ -3,21 +3,15 @@
 // pieces that carry their own finish keep it. The figures and their poses are the game's own, vertex for vertex;
 // what stirs between them is in motion.js.
 import * as T from 'three';
-import { unitSurface, clothSpan, bodyRelief } from '../figure-surface.js';
+import { unitSurface, clothSpan, bodyRelief, surfaceKind, UNIT_KINDS, BEASTS, ALOFT } from '../figure-surface.js';
 import { loadCloth } from '../cloth.js';
 import { living, weightSheet } from './motion.js';
 import { fetchAgain } from '../fetch-again.js';
 import { standIn } from './pace.js';
 
-export const UNIT_KINDS=new Set(['peasant','engineer','slave','archer','crossbowman','spearman','swordsman','dervish','hakim','halberdier','immortal',
-  'drummer','prospector','horsearcher','camelknight','warelephant','nanny','billy','boy','girl','dromedary','packcamel','hen','rooster','dove','eagle','sandworm']);
-const SHARED={'horsearcher@rider':'horsearcher','camelknight@rider':'camelknight','slave@torch':'slave'};
-export const surfaceKind=kind=>UNIT_KINDS.has(kind)?kind:SHARED[kind]||null;
+export { UNIT_KINDS, surfaceKind };
 const SPARE=40000;                                        // corners of what he may come to wear and carry (outfits.js)
 export const PAINT_8K=new Set(['horsearcher','camelknight','warelephant']);   // the largest figures: at the closest zoom 4096 px of paint run out
-// without clothes: their coat keeps its own grain
-const BEASTS=new Set(['nanny','billy','dromedary','packcamel','hen','rooster','dove','eagle','sandworm']);
-const ALOFT=new Set(['dove','eagle']);                    // no sand clings to what never touches the ground
 export function ultraUnits({scene,Inst,model,loadTexture,poses,repaint,renderer}){
   const maps=new Map(),sheets=new Map(),skins=new Map(),worns=new Map(),made=new Set(),asked=new Set();
   let closed=false,busy=0;const queue=[];
