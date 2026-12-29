@@ -258,7 +258,8 @@ export function woodcutterMode(app,canvas){
     const before=m.stride;m.stride+=went*speed*dt*1.35;if(Math.floor(m.stride*2)!==Math.floor(before*2)&&m.walk>.3)app.audio.ui('step',.35);
     // the man in the battle follows; if something holds him, the player comes back to him
     // on a plot he waits where the player left the open ground
-    const at=m.out;if(!step){if(m.house&&Math.hypot(m.x-u.x,m.y-u.y)>.7){stepThrough(s,m.id,m.x,m.y);m.over=m.time+1.5;}at.x=m.x;at.y=m.y;}m.house=step?.b||null;
+    const at=m.out;if(!step&&m.house&&s.map.occ[Math.floor(m.y)*MAP_W+Math.floor(m.x)]){m.x=at.x;m.y=at.y;m.house=null;} // the house has caught fire: out with him
+    if(!step){if(m.house&&Math.hypot(m.x-u.x,m.y-u.y)>.7){stepThrough(s,m.id,m.x,m.y);m.over=m.time+1.5;}at.x=m.x;at.y=m.y;}m.house=step?.b||null;
     m.sent+=dt;const moved=Math.hypot(at.x-u.led.x,at.y-u.led.y);
     if((moved>.02&&m.sent>.2)||m.sent>2&&!m.stopped){m.sent=0;strideTo(s,m.id,at.x,at.y,Math.atan2(-cos,-sin));}
     const apart=m.time<m.over?0:Math.hypot(at.x-u.x,at.y-u.y);m.lost=apart>1?m.lost+dt:0;if(m.lost>1.2||apart>3){m.x=at.x=u.x;m.y=at.y=u.y;m.lost=0;m.house=null;}

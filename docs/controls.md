@@ -67,6 +67,8 @@ Select a woodcutter's hut with a worker and choose **Play as this woodcutter**. 
 - Your **Blacksmith** makes a rare tool from one heartwood and one star iron: the Star axe, the Carrying frame or the Golden spade.
 - **Esc** frees the mouse. **Esc** again, or **Backspace** at any time, takes you back to the castle. An open choice waits for you until you return.
 
+- Walk up to the door of one of your finished buildings and it swings open. Homes, the bakery, the keep, the barracks, the university, the great mosque and more have a furnished room inside. While you are in there the battle leaves your woodcutter waiting before the house. A burning house cannot be entered.
+
 All your woodcutters gain from what you learn until the battle ends. On a touchscreen, slide on the left to walk, slide on the right to look and tap or hold on the right to chop.
 
 ## Photographing a settlement

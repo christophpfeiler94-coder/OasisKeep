@@ -239,7 +239,7 @@ const shells=new WeakMap();
 export function shellOf(base){
   let m=shells.get(base);if(m)return m;
   m=base.clone();const hole=inDoorway(positionGeometry).or(inBox(placed).and(seen(placed))).not();
-  m.maskNode=base.maskNode?base.maskNode.and(hole):hole;if(globalThis.SALT)m.maskNode=m.maskNode.and(positionGeometry.x.lessThan(1e4+globalThis.SALT));m.maskShadowNode=base.maskShadowNode||base.maskNode||bool(true);
+  m.maskNode=base.maskNode?base.maskNode.and(hole):hole;m.maskShadowNode=base.maskShadowNode||base.maskNode||bool(true);
   Object.defineProperty(m.userData,'ultraOf',{value:base.userData.ultraOf||base});Object.defineProperty(m.userData,'shellOf',{value:base});
   shells.set(base,m);return m;
 }
@@ -249,6 +249,6 @@ const leaves=new WeakMap();
 export function leafOf(base,side=0){
   let by=leaves.get(base);if(!by)leaves.set(base,by={});let m=by[side];if(m)return m;
   m=base.clone();const past=positionGeometry.x.sub(R.at.element(int(0)).x),hung=inDoorway(positionGeometry).and(dot(positionGeometry.sub(R.at.element(int(0)).xyz),R.way.element(int(0)).xyz).greaterThan(R.boards.negate())),held=side?hung.and(side>0?past.greaterThanEqual(0):past.lessThan(0)):hung;m.side=T.DoubleSide;
-  m.maskNode=base.maskNode?base.maskNode.and(held):held;if(globalThis.SALT)m.maskNode=m.maskNode.and(positionGeometry.x.lessThan(1e4+globalThis.SALT));
+  m.maskNode=base.maskNode?base.maskNode.and(held):held;
   Object.defineProperty(m.userData,'ultraOf',{value:base.userData.ultraOf||base});by[side]=m;return m;
 }

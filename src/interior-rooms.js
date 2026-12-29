@@ -126,7 +126,7 @@ const ROOMS={
     const {x0,x1,z0,z1}=k.room;shell(k,p,p.h,M.plank,{1:[window_(-.60,.42)],2:[window_(-.30,.44,.16,.16)],3:[]},{floor:of('planks',[.8,.8,.82],{lie:2}),base:{h:.12,mat:of('sandrock')}});k.beams(p.h,M.wood);
     k.on(2,-.66,()=>{k.prop('store:wood',0,0,.13,0,.95);k.prop('store:wood',.01,.13,.12,PI,.85);k.stop(.40,.26,.25,0,0,.13);});
     k.on(1,-.62,()=>hearth(k,.32,p.h,.11));k.on(2,-.12,()=>bed(k,.56,.25,GREEN));k.on(0,-.05,()=>{table(k,.34,.17,.24);k.prop('axe',-.02,.262,.10,.3,1);k.prop('carry:bread',.12,.24,.09,1,.4);board(k,.36,.48,(x,y,z)=>some(k,.6,x,y,z));});
-    k.put(-.42,0,-.55,.4,()=>{k.rod(.07,.15,M.wood,0,.075,0,0,0,0,.066,16);k.stop(.13,.15,.13);});k.on(3,-.48,()=>{for(const y of [.40,.52])k.block(.30,.022,.02,M.darkLie,0,y,.01);for(const [x,l] of [[-.10,.34],[0,.30],[.10,.36]]){k.rod(.007,l,M.wood,x,.42,.035,0,0,.04);k.block(.055,.034,.012,M.steel,x+.018,.42+l*.42,.035,0,0,.04);}});
+    k.put(-.28,0,-.43,.4,()=>{k.rod(.07,.15,M.wood,0,.075,0,0,0,0,.066,16);k.stop(.13,.15,.13);});k.on(3,-.48,()=>{for(const y of [.40,.52])k.block(.30,.022,.02,M.darkLie,0,y,.01);for(const [x,l] of [[-.10,.34],[0,.30],[.10,.36]]){k.rod(.007,l,M.wood,x,.42,.035,0,0,.04);k.block(.055,.034,.012,M.steel,x+.018,.42+l*.42,.035,0,0,.04);}});
     k.prop('carry:wood',x0+.17,0,z1-.44,.2,.8);hanging(k,-.38,p.h-.22,-.60,p.h-.02,.06,.9);k.rug(.34,.24,carpet(...GREEN),-.12,-.58);
   },
   bakery(k,p){
