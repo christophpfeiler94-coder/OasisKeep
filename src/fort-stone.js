@@ -4,7 +4,8 @@ import { attribute, texture, int, float, vec2, vec3, mix, smoothstep, dot, cross
 import { materialSheet } from './material-sheets.js';
 import { readPack, joinLayers } from './civic-materials.js';
 import { roofSnow, snowTint } from './render-snow.js';
-import { lamplight, localLight, cloudField } from './light-field.js';
+import { lamplight, cloudField } from './light-field.js';
+import { rampartLight } from './bounce-light.js';
 import { fetchAgain } from './fetch-again.js';
 
 // Walls, towers, gates, stairs and bridges are laid of one family of stone (tools/stone/). Its sheets hold single stones, each
@@ -144,13 +145,13 @@ export function fortColour(map,weather){
   return mix(snowTint(own.rgb.mul(shelter.mul(.25).add(.75)).mul(weather.rain.mul(.15).oneMinus()),snow,float(.5)),colour.mul(mix(own.rgb,vec3(1),snow)),own.a); // on stone the sheet is white but for the lines of the carving
 }
 export function dressFort(mat,weather){
-  const f=fortress(weather),own=mat.map?texture(mat.map):null,{shelter}=masonry(),{sky,bounce}=localLight();
+  const f=fortress(weather),own=mat.map?texture(mat.map):null,{shelter}=masonry(),{sky,bounce,near}=rampartLight(shelter);
   const stone=own?own.a:float(1),blend=(a,b)=>own?mix(a,b,stone):b;
   const set=fortNormal(f.snow.max(f.sand.mul(.5)).oneMinus());
   mat.normalNode=own?normalize(materialNormal.add(set.sub(normalView).mul(stone))):set;  // carving keeps the relief of its sheet
   mat.roughnessNode=blend(mix(float(.80),float(.82),f.snow),f.rough);
   const rgb=fortColour(mat.map,weather);
-  mat.emissiveNode=lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(rgb).mul(shelter));
+  mat.emissiveNode=lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(shelter).add(near).mul(rgb));
   mat.aoNode=sky.mul(shelter).mul(blend(float(1),f.cavity));
 }
 // Merlons along both edges of a wall with the walk between them, or one row through its whole thickness as walls had it before.

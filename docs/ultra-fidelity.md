@@ -17,6 +17,7 @@ Nothing here writes to the game state. `stop()` in `src/ultra/index.js` puts eve
 | `src/ultra/ground-cover.js` | instanced grass blades, dry tufts and stones |
 | `src/ultra/effects*.js` | torn flames, embers, lit smoke, dust, sand streams |
 | `src/ultra/look.js` | film curve, contact shadows, glow |
+| `src/ultra/contact.js` | the tracer of the contact shadows; faces that the sun grazes or misses take none, or they speckle |
 | `richGround`, `richDune` in `src/render-terrain.js` | wind marks, scanned grit, sand banked at walls |
 | `waterTone`, `sap`, `billow`, `eye.rich` | dials in shared shaders and recipes; High keeps its values |
 

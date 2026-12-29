@@ -96,6 +96,7 @@ export function yardGeometry(base, key) {
   }
   const geo = new THREE.BufferGeometry();
   for (const k of names) geo.setAttribute(k, new THREE.BufferAttribute(new Float32Array(out[k]), src[k].itemSize));
+  if (out._bounce8) geo.setAttribute('_bounce8', new THREE.BufferAttribute(new Uint32Array(geo.attributes.position.count * 2), 2)); // no yard of its own is worked out
   if (out._shelter) geo.attributes._shelter.array.fill(1);
   geo.setIndex(new THREE.BufferAttribute(new Uint32Array(index), 1)); geo.computeBoundingBox(); geo.computeBoundingSphere();
   made.set(key, geo); return geo;

@@ -9,6 +9,8 @@ const required=['gilded','hammered','damascus','gilded_spear','bow','shield','ar
   'halberd','engineerHammer','staff','axe','hammer','knife','rod','sledge',
   'sickle','rope','basket','bucket','tray','cuirass'];
 export const gearTag=8;
+// Finishes without a layer of their own in the surface library (armour.js).
+export const WATERED=25,EMBER=26;
 export function asGear(geo){
   const {_paint:paint,_finish:material,position,normal,uv}=geo.attributes;
   const w=new BufferAttribute(new Float32Array(paint.count*4),4);
