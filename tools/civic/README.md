@@ -181,7 +181,9 @@ openings, `cut` a single dressed piece, `drum` and `flat` say on what surface th
 `out/keep_stones.npz`, the place of every stone, from which `keep_wash.py` gives each stone a colour of its own, then rain, soot, dust and worn
 flags. The fires, lanterns and lit windows are baked into the alpha of the sheet and burn after dark (`GLOWS` in `src/building-detail.js`,
 `evening` in `src/render.js`). `SPECS.keep` in `src/render-assets.js` holds the height of the roof and the places of the bowmen, `CLOTH.keep` in
-`src/cloth-regions.js` moves flag, banner and awning. Change them together; `tests/keep.test.mjs` compares them. The simplifier may only stray
+`src/cloth-regions.js` moves flag, banner and awning. Change them together; `tests/keep.test.mjs` compares them. The part `Core` is the solid wall behind the
+stones: it closes every joint, so leave it out of nothing and give it a hole (`CORE`) for each new opening. `BELOW` in `build-game.sh` keeps the
+undersides, which people see who walk up to it in the woodcutter's view; a test looks for sky between the stones. The simplifier may only stray
 a little here (`LOOSE` in `src/building-worker.js`): with the usual margin it tears stones out of the walls at a distance.
 
 ## The garden

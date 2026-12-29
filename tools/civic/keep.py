@@ -110,6 +110,25 @@ def loop(mb, F, u, z0, z1, w=.40, lit=False):
     stone(mb, F, a - j - .08, a + w + j + .08, z0, z0 + .42, .22, e=.07, gap=.015); stone(mb, F, a - j - .08, a + w + j + .08, z1 - .62, z1, .16, e=.07, gap=.015)
     return (a - j - .02, a + w + j + .02, z0, z1)
 
+def core(mb, F, u0, u1, rows, holes=(), step=2.4, close=False, mat='yard_cope'):
+    """The solid wall behind the stones, without a gap: whoever looks through a joint meets it, not the sky. rows: (height, how far in front of F).
+    holes: (from, to, foot, head) where an opening has sides of its own, (.., depth) where the core shall make them."""
+    us = sorted({u0 + (u1 - u0) * i / round((u1 - u0) / step) for i in range(round((u1 - u0) / step) + 1)} | {u for h in holes for u in h[:2]}); rows = list(rows)
+    for z in sorted({z for h in holes for z in h[2:4]}):
+        for i, ((a, p), (c, q)) in enumerate(zip(rows, rows[1:])):
+            if a < z < c: rows.insert(i + 1, (z, p + (q - p) * (z - a) / (c - a))); break
+    def quad(P, w): mb.face_o(P, mat, w)
+    for (a, p), (c, q) in zip(rows, rows[1:]):
+        for u, v in zip(us, us[1:]):
+            m = (u + v) / 2; h = next((h for h in holes if h[0] < m < h[1] and h[2] < (a + c) / 2 < h[3]), None); e = h[4] if h and len(h) > 4 else 0; f = lambda x, z, d: F(x, z, d - e)
+            if not h or e: quad([f(u, a, p), f(v, a, p), f(v, c, q), f(u, c, q)], (F(m, a, 1) - F(m, a, 0)) + V((0, 0, .3 * (c == a))))
+    for h in holes:
+        if len(h) < 5: continue
+        d = lambda z: next(p + (q - p) * (z - a) / max(1e-6, c - a) for (a, p), (c, q) in zip(rows, rows[1:]) if a <= z <= c); a, b_, z0, z1, e = h; m = F((a + b_) / 2, (z0 + z1) / 2, d((z0 + z1) / 2) - e / 2)
+        for (u, z), (v, w) in (((a, z0), (a, z1)), ((b_, z0), (b_, z1)), ((a, z1), (b_, z1))): P = [F(u, z, d(z)), F(v, w, d(w)), F(v, w, d(w) - e), F(u, z, d(z) - e)]; quad(P, m - sum(P, V((0, 0, 0))) / 4)
+bare = lambda h: (h[0] + .48, h[1] - .48, h[2] + .42, h[3] - .62)          # the opening of an arrow loop within the hole `loop` asks for
+CORE = []
+
 # ================================================================ the walls
 Z = [0, 1.45, 2.6, 3.55, 4.4, 5.3, 6.1, 7.0, 7.8, 8.7, 9.5, 10.4, 11.2, 12.1]; Z2 = [13.7, 14.4, 15.1, 15.75, 16.5]      # the beds of the courses, below and above the belt
 face = lambda z: W + .95 * max(0, 1 - z / 12.1) ** 1.25 + (.10 if z < 12.2 else 0)
@@ -119,6 +138,7 @@ SIDE = {0: [(-6.45, 7.0, 10.4), (6.45, 7.0, 10.4)], 1: [(-6.2, 4.4, 7.0), (6.2, 
 OR = (9.2, 14.65)                                                    # the oriel on the right covers its wall between these heights
 for k in range(4):
     M = rotz(90 * k); F = flat(M, face); H = [loop(b, F, u, z0, z1, lit=k in (0, 2)) for u, z0, z1 in SIDE[k]]
+    CORE.append([bare(h) for h in H] + ([(-2.75, 2.75, 0, 7.4)] if k == 0 else [(-3.6, -1.6, 0, 4.1, 1.2)] if k == 2 else []))
     if k == 0: H += [(-PW + .25, PW - .25, 0, 10.4)]
     if k == 2: H += [(-3.95, -1.25, 0, 5.3)]                                    # the postern
     laid(b, F, -E, E, Z, H, mats=('yard_cope',) * 5 + ('limestone', 'rock_cut'))
@@ -155,6 +175,7 @@ for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
     x, y = sx * C, sy * C; out = math.atan2(sy, sx); F = drum(x, y, rad, R0, out); H = []       # u = 0 looks out over the corner
     for da, z0, z1 in ((-34, 5.2, 7.7), (34, 8.5, 11.15)) if sy < 0 else ((20, 6.05, 9.4),): H.append(loop(b, F, math.radians(da) * R0, z0, z1, .36, lit=sy < 0 and da > 0))
     H2 = [loop(b, F, math.radians(0 if sy < 0 else -20) * R0, 14.55, 16.85, .36)]
+    CORE.append((F, [bare(h) for h in H + H2]))
     laid(b, F, -math.pi * R0, math.pi * R0, TZ, H, mats=('yard_cope',) * 5 + ('limestone', 'rock_cut')); laid(b, F, -math.pi * R0, math.pi * R0, TZ2, H2, mats=('yard_cope',) * 5 + ('limestone', 'rock_cut'))
     ringstones(b, x, y, 3.02, 12.1, 12.5, .34); ringstones(b, x, y, 3.02, 13.3, 13.7, .34); lathe(b, [(3.04, 12.4), (3.04, 13.4)], 'yard_wall', 24, T(x, y, 0)); n = 32
     for i in range(n): box(b, -.21, .21, -.21, .21, 12.62, 13.12, 'yard_wall', T(x, y, 0) @ rotz(360 * i / n) @ T(0, -3.13, 0) @ rotz(45))
@@ -360,4 +381,14 @@ def P(k, t): return V((MX + .12 - FW * k / nx * 1.0, MY + .30 * math.sin(k * .85
 def Q(k, t): p = P(k, t); s = clampv((k / nx - .68) / .32, 0, 1); return V((p.x - 1.0 * s * (abs(2 * t - 1) - .3) * (k == nx), p.y, p.z))
 for k in range(nx):
     for j in range(nt): e = [(k, (j + 1) / nt), (k + 1, (j + 1) / nt), (k + 1, j / nt), (k, j / nt)]; p = [Q(*c) for c in e]; uv = [(1 - c / nx, 1 - t) for c, t in e]; b.face_o(p, 'pennant', (0, -1, 0), uv); b.face_o([v + V((0, .04, 0)) for v in p], 'pennant', (0, 1, 0), uv)
+# ================================================================ the solid core of it all. bake-building.py leaves none of it out, wherever it lies
+b = part('Core')
+for k in range(4):
+    M = rotz(90 * k); F = flat(M, face); core(b, F, -E, E, [(0, -.16), (3.5, -.16), (7, -.16), (10.4, -.16), (12.1, -.16), (12.1, -.26), (12.3, -.16), (17.2, -.16)], CORE[k])
+    P = flat(M, lambda z: W); core(b, P, -8.55, 8.55, [(17.13, .36), (19.32, .36), (19.32, -.3)], step=4.3)
+for F, H in CORE[4:]: core(b, F, -math.pi * R0, math.pi * R0, [(0, -.17), (3.5, -.17), (6.85, -.17), (10.2, -.17), (12.1, -.17), (12.1, -.25), (12.3, -.17), (15.3, -.17), (19.9, -.17)], H, step=.8)
+for x in (-C, C):                                                       # under the domes: a floor over the arches, a drum behind the frieze
+    for y in (-C, C): b.face_o([V((x + 3.14 * math.cos(TAU * i / 24), y + 3.14 * math.sin(TAU * i / 24), CT + .04)) for i in range(24)], 'yard_cope', (0, 0, -1)); lathe(b, [(2.93, CT + .04), (2.93, CT + 1.3)], 'yard_cope', 24, T(x, y, 0))
+F = flat(I, lambda z: GY); core(b, F, -PW + .2, PW - .2, [(0, -.25), (10.2, -.25), (10.2, -2.6)], [(-2.93, 2.93, 0, 8.12)])
+for s in (-1, 1): F = flat(T(s * PW, 0, 0) @ rotz(90 * s), lambda z: 0); core(b, F, *sorted((s * -GY + s * .25, s * -GB)), [(0, -.2), (10.2, -.2)])
 os.makedirs(os.path.join(D, 'out'), exist_ok=True); n = np.array([len(p) for p, _ in STONES]); np.savez(os.path.join(D, 'out', 'keep_stones.npz'), at=np.concatenate([p for p, _ in STONES]), tone=np.repeat([t for _, t in STONES], n)); print('STONES', len(STONES)); done('Keep')
