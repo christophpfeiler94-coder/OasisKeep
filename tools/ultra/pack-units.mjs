@@ -5,7 +5,7 @@ import { Worker, isMainThread, workerData, parentPort } from 'node:worker_thread
 import { readdirSync, writeFileSync } from 'node:fs';
 import sharp from 'sharp';
 const out=new URL('../../assets/ultra/units/',import.meta.url).pathname;
-const high=new URL('../../assets/units/',import.meta.url).pathname,HIGH=new Set(['archer','spearman','slave','swordsman','halberdier','engineer','hakim']); // those that wear it in High too, at half the size (DRESSED in src/figure-surface.js)
+const high=new URL('../../assets/units/',import.meta.url).pathname,HIGH=new Set(['archer','spearman','slave','swordsman','halberdier','engineer','hakim']); // halved here for High; halve-units.mjs does the others
 // sharp would weigh the relief by its fourth channel, the metal
 function halved(a,{width:w,height:h}){
   const m=w>>1,n=h>>1,b=Buffer.alloc(m*n*4);
