@@ -33,6 +33,7 @@ const views={
   keep:[.42,.5],keep2:[.42,.5],arkkeep:[.4,.62],
   armoury2:[.44,.56],armoury3:[.44,.56],barracks2:[.42,.56],barracks3:[.42,.56],
   university2:[.4,.56],university3:[.4,.56],observatory2:[.49,.72],observatory3:[.49,.72],
+  mill2:[.5,.42],mill3:[.5,.42],bakery2:[.5,.5],bakery3:[.5,.5],wheatfarm2:[.6,.62,plot(4)],wheatfarm3:[.6,.62,plot(4)],
 };
 const types=process.argv.length>2?process.argv.slice(2):Object.keys(views);
 for(const type of types)assert.ok(Object.hasOwn(views,type),type);

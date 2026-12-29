@@ -85,8 +85,8 @@ export const WORK_SPOTS = {
   marblequarry: { x: -0.26, y: -0.03, h: 0.042, dir: -Math.PI / 2 }, // on the quarry floor, before the block he is cutting free
   ironmine:   { x: 0.12, y: 0.54, h: 0.018, dir: 0 },               // on the sorting floor, between the sledge way and the ore heap
   fishinghut: { x: -0.22, y: 0.5, h: 0.148, dir: Math.PI / 2 },   // end of the jetty, over the water
-  mill:       { x: -0.45, y: 0.3, h: 0.0, dir: -Math.PI / 2 },    // at the millstone and flour sacks
-  bakery:     { x: 0.12, y: 0.3, h: 0.108, dir: Math.PI },        // at the bread stall by the door
+  mill:       { x: -0.1, y: 0.13, h: 0.035, dir: -Math.PI / 2 },  // before the open room, facing the stones
+  bakery:     { x: -0.42, y: 0.38, h: 0.035, dir: -Math.PI / 2 }, // at the bench with the three tandoors
   fletcher:   { x: 0.355, y: 0.015, h: 0.058, dir: 1.05 },          // kneeling at the shaving bench in the sun
   spearmaker: { x: 0.05, y: 0.15, h: 0.032, dir: Math.PI / 2 },   // kneeling behind the lathe in the court
   tannery:    { x: -0.42, y: 0.5, h: 0.02, dir: Math.PI / 2 },    // at the scraper's beam in the yard

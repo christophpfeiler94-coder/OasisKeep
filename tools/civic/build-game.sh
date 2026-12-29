@@ -6,7 +6,7 @@
 set -e
 cd "$(dirname "$0")"
 [ -n "$SKIP_TEX" ] || { python3 ../citadel/gen_textures.py | tail -1; python3 gen_textures.py | tail -1; python3 gen_arms.py | tail -1; python3 gen_props.py | tail -1; python3 gen_yards.py | tail -1; python3 gen_stock.py | tail -1; python3 gen_forge.py | tail -1; python3 gen_fletcher.py | tail -1; python3 gen_woodcutter.py | tail -1; python3 gen_quarry.py | tail -1; python3 gen_mine.py | tail -1; python3 gen_grove.py | tail -1; python3 gen_spears.py | tail -1; python3 gen_siege.py | tail -1; python3 gen_garden.py | tail -1; python3 gen_marble.py | tail -1; node gen_domes.mjs; python3 ../citadel/gen_masonry.py | tail -1; node ../pack-layers.mjs; }
-for n in ${@:-cathedral university barracks tannery armoury camelyard chaikhana goatfarm stockpile granary blacksmith fletcher woodcutter quarry ironmine hovel hovel2 hovel3 datefarm spearmaker siegeworks garden marblequarry excavator keep}; do
+for n in ${@:-cathedral university barracks tannery armoury camelyard chaikhana goatfarm stockpile granary blacksmith fletcher woodcutter quarry ironmine hovel hovel2 hovel3 datefarm spearmaker siegeworks garden marblequarry excavator keep mill bakery wheatfarm}; do
   N="$(tr '[:lower:]' '[:upper:]' <<< "${n:0:1}")${n:1}"
   python3 $n.py | grep -E "TRIS|SIZE"
   if [ $n = blacksmith ]; then # its sheet also carries soot and ash (forge_wash.py) and, in the alpha, the light of its fire (src/hearth-glow.js)
@@ -62,6 +62,11 @@ for n in ${@:-cathedral university barracks tannery armoury camelyard chaikhana 
   if [[ $n = hovel* ]]; then # the three homes of a family, weathered by homes_wash.py
     L=${n#hovel}
     TILED=1 PACK=1 CELL=5 SMOOTH=1 LEVEL=${L:-1} WASH=homes_wash.py python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n 2048 | grep BAKE
+    TILED=1 NORMALS=8 GRID=512 BITS=13,12 SHEET=game/$n/basecolor.png node ../pack-building.mjs game/$n/${n}_plain.glb ../../assets/models/$n.js 110
+    continue
+  fi
+  if [ $n = mill ] || [ $n = bakery ] || [ $n = wheatfarm ]; then # from the field to the loaf (grainwork.py), weathered by grain_wash.py; the bakery's alpha holds the light of its fires (src/hearth-glow.js)
+    TILED=1 PACK=1 CELL=5 SMOOTH=1 SITE=$n WASH=grain_wash.py GLOW=$([ $n = bakery ] && echo 96) GLOWMAX=.35 GLOWRES=768 python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n 1536 | grep BAKE
     TILED=1 NORMALS=8 GRID=512 BITS=13,12 SHEET=game/$n/basecolor.png node ../pack-building.mjs game/$n/${n}_plain.glb ../../assets/models/$n.js 110
     continue
   fi

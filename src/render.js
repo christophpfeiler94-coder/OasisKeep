@@ -117,7 +117,7 @@ const LINEAR = { wall: 1, palisade: 1, canal: 1, road: 1, aqueduct: 1, reservoir
 const JOB_ANIM = {
   woodcutter: ['chop', 1.1, 'axe'], quarry: ['smash', 1.3, 'sledge'], ironmine: ['dig', 2.4, 'shovel'], marblequarry: ['mine', 1.6, 'hammer'],
   datefarm: ['pick', 2.4, 'basket'], wheatfarm: ['harvest', 1.6, 'sickle'], teafarm: ['pick', 2.0, 'basket'], chaikhana: ['lift', 2.6, 'tray'], goatfarm: ['milk', 2.2, 'bucket'], camelyard: ['rope', 4.2],
-  fishinghut: ['fish', 6.0, 'rod'], mill: ['rope', 2.8, 'rope'], bakery: ['lift', 2.6, 'tray'],
+  fishinghut: ['fish', 6.0, 'rod'], mill: ['lift', 3.0, 'tray'], bakery: ['lift', 2.6, 'tray'],
   fletcher: ['craft', 2.0, 'knife'], spearmaker: ['craft', 1.7, 'knife'], tannery: ['craft', 1.7, 'knife'], blacksmith: ['bang', 1.2, 'hammer'],
   saltpan: ['harvest', 1.8], granary: ['lift', 2.6], market: ['craft', 2.0],
 };
@@ -1208,13 +1208,13 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
   function animateParts(state, dt) {
     WIND.value += dt; // cloth shader clock (stops while paused)
     for (const rec of bRecs.values()) {
-      if (!rec.parts || !rec.parts.length && rec.mk !== 'keep') continue; // the keep has no moving parts, but fires
+      if (!rec.parts || !rec.parts.length && rec.mk !== 'keep' && rec.b.type !== 'bakery') continue; // the keep and the bakery have no moving parts, but fires
       const b = rec.b, def = BUILDINGS[b.type];
       const hand = b.worker && state.units.get(b.worker);
       const order = b.type === 'siegeworks' && inHand(state, b.id);
       const at = b.type === 'excavator' ? prospectorsOf(state, b.owner) > 0 : order ? underWay(order) : b.owner !== PLAYER || hand?.anim === 'work'; // the hands on the wheel, the cart being pushed
       const busy = b.owner !== PLAYER ? true : def.workers ? !!hand : true; // enemy and worker-less buildings always run
-      const lamps = b.type === 'ironmine', evening = b.type === 'garden' || rec.mk === 'keep', burns = lamps || evening || b.type === 'blacksmith' || b.type === 'spearmaker' || b.type === 'siegeworks', lit = lamps ? busy : at; // the coals of the forge; the lamps in the mine burn while it has a miner, those of a garden and of the first keep after dark
+      const lamps = b.type === 'ironmine', evening = b.type === 'garden' || rec.mk === 'keep', burns = lamps || evening || b.type === 'blacksmith' || b.type === 'spearmaker' || b.type === 'siegeworks' || b.type === 'bakery', lit = lamps ? busy : at; // the coals of the forge; the lamps in the mine burn while it has a miner, those of a garden and of the first keep after dark
       const fire = burns ? rec.mesh.userData.heat = evening ? lanternPower.value : stoke(rec.mesh.userData.heat ?? (lit ? 1 : 0), lit, busy, dt) : 0;
       rec.staffed = busy; rec.at = at; // for those who lend a hand: workmates.js
       for (const p of rec.parts) {
