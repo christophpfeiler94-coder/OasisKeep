@@ -85,7 +85,7 @@ import { yardKey, yardBeds } from './yard-model.js';
 import { createPitch } from './pitch-pool.js';
 import { reloadOf } from './warfare.js';
 import { LAND_STONES, OUTCROPS, STRAYS, FACES, RUBBLE } from './stones.js';
-import { loadModels, loadCompressed, loadRelic, repaint, finishBuildings, getModel, getYard, getCrown, crownFile, getUnitModel, wantUnit, LIVING, getProp, getCarry, wantMarble, getStored, wantLoads, structure, WIND, wantModel, buildUnitLods, lightBodies, buildPropLods } from './render-assets.js';
+import { loadModels, unitsArrived, loadCompressed, loadRelic, repaint, finishBuildings, getModel, getYard, getCrown, crownFile, getUnitModel, wantUnit, LIVING, getProp, getCarry, wantMarble, getStored, wantLoads, structure, WIND, wantModel, buildUnitLods, lightBodies, buildPropLods } from './render-assets.js';
 import { arsenalPiece, dress as equip, dressed, lookKey } from './outfits.js';
 import { hitSurface } from './elevation.js';
 import { SolarLight } from './atmosphere.js';
@@ -415,7 +415,8 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
   // ---------- terrain ----------
   const terrain = createTerrain(scene);
   const tracks=trackField();
-  const photo=photographer(renderer,camera,terrain,terrain.load(),async()=>{
+  const groundReady=terrain.load();
+  const photo=photographer(renderer,camera,terrain,groundReady,async()=>{
     await initialModels;
     const siege=Array.from(stateSeen?.units?.values()||[]).some(u=>Object.hasOwn(SIEGE_CREW,u.kind))||
       Array.from(bRecs.values()).some(({b})=>b.treb);
@@ -3141,7 +3142,9 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
 
   return {
     _dbg: { scene, renderer, post, sight, get sun(){return sun;}, get cascades(){return cascades;}, get spare(){return spare;}, set spare(on){spareOnly=on;}, get pacer(){return pacer;}, terrain, vfx, plumes, poses, fallen, siegeView, civic, life, herds, atmosphere, regalia,banners,camera, get flora() { return flora; }, get bRecs() { return bRecs; }, set lodNear(d) { lodNear2 = d * d; }, set lodMid(d) { lodMid2 = d * d; }, get growth(){return growth;}, set propFar(d) { PROP_LOD_FAR = d; } }, // for headless checks
-    deviceLost, ready: gpuInit.then(() => resize()), get backend() { return backendName(); },
+    deviceLost, ready: gpuInit.then(() => resize()),
+    /** The land, the first buildings and the units stand ready: what the menu shows behind it, and what a battle begins with. */
+    opening:[groundReady,initialModels,initialModels.then(unitsArrived)], get backend() { return backendName(); },
     setOverlay:createOverlay(scene),
     setSound(value){audio=value;},
     setEye(value) {

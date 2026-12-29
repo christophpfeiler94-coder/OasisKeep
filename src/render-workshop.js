@@ -1,3 +1,4 @@
+import { loadAgain } from './fetch-again.js';
 import * as T from 'three';
 import { attribute, texture, uv, vec2, vec3, float, mix, normalMap, smoothstep, positionGeometry } from 'three/tsl';
 import { rainAmount, groundWetness, outside } from './building-detail.js';
@@ -28,7 +29,7 @@ function loadRelief(high){
   if(reliefResolution()>=n||performance.now()<(retry.get(n)||0))return;
   if(!jobs.has(n)){
     const url=new URL('../assets/materials/faience-surface'+(high?'':'-small')+'.webp',import.meta.url);
-    const task=new T.ImageLoader().loadAsync(url.href).then(el=>{
+    const task=loadAgain(new T.ImageLoader(),url.href).then(el=>{
       if(reliefResolution()>=n)return;
       if(el.width!==n*4||el.height!==n)throw Error('Incorrect inlay relief dimensions');
       const canvas=document.createElement('canvas');
@@ -59,7 +60,7 @@ function loadOrnament(high){
   if(tileResolution()>=n||performance.now()<(retry.get(n)||0))return;
   if(!jobs.has(n)){
     const path=new URL('../assets/materials/faience'+(high?'':'-small')+'.webp',import.meta.url);
-    const task=new T.TextureLoader().loadAsync(path.href).then(t=>{
+    const task=loadAgain(new T.TextureLoader(),path.href).then(t=>{
       if(tileResolution()>=n){t.dispose();return;}
       if(t.image.width!==n||t.image.height!==n){t.dispose();throw Error('Incorrect inlay dimensions');}
       t.colorSpace=T.SRGBColorSpace;t.anisotropy=16;

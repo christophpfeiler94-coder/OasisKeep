@@ -11,6 +11,7 @@
     "test:audio": "node tools/test-audio.mjs",
     "test:touch": "node tools/test-touch.mjs",
     "test:stream": "node tools/test-stream.mjs --full && node tools/test-stream.mjs --wrapped",
+    "test:loading": "node tools/test-loading.mjs && node tools/test-loading.mjs --slow",
     "test:render": "node tools/test-render.mjs",
     "test:crew": "node tools/test-crew.mjs",
     "test:planning": "node tools/test-planning.mjs",

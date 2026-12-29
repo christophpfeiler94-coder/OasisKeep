@@ -1210,6 +1210,8 @@ export const loadRelic=kind=>new Promise((res,rej)=>{
   parseModule(lateLoader.loader,lateLoader.baseUrl+'relic-'+kind+'.js',g=>res(g.scene),'relic-'+kind).then(ok=>ok||rej(Error('No model')));
 });
 let secondWave=Promise.resolve();
+// Every unit of the start-up download is there, or has been given up for now.
+export const unitsArrived=()=>secondWave;
 // Units few battles see are not part of the start-up download. The renderer asks for them when a keep becomes the Ark Citadel,
 // (a barracks for the drummer), or when it first meets one on the map: kind -> the unit drawn if the file fails
 const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish', crossbowman: 'archer', prospector: 'engineer', sandworm: null, nanny: null, billy: null, boy: null, girl: null, dromedary: null, packcamel: null, hen: null, rooster: null, dove: null, eagle: null };
