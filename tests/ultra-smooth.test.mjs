@@ -69,7 +69,7 @@ test('a table goes to the graphics card when it changed, and only then',()=>{
 });
 
 test('a building gets simpler with its size on the screen and does not flicker between two levels',()=>{
-  assert.deepEqual([900,300,150,80,30].map(p=>afarLevel(p)),[0,1,2,3,4]);
+  assert.deepEqual([1200,700,300,150,80,30].map(p=>afarLevel(p)),[0,1,2,3,4,5]);
   for(const edge of AFAR){
     const near=afarLevel(edge*1.05),far=afarLevel(edge*.85,near);
     assert.equal(far,near+1);
@@ -146,14 +146,15 @@ test('shadows are drawn less often only while the processor is late, and that do
   assert.deepEqual(drawn(false),[4,2,1]);assert.deepEqual(drawn(true),[2,1,1]);
 });
 
-test('the renderer asks for as many pictures in a shader as the card has, and leaves cards with the promised 16 alone',async()=>{
-  const {roomForTextures}=await import('../src/sight.js');
-  const card=n=>({requestAdapter:async()=>n&&{limits:{maxSampledTexturesPerShaderStage:n}}});
-  const ask=async gpu=>{const b={parameters:{requiredLimits:{}}};await roomForTextures(b,gpu);return b.parameters.requiredLimits.maxSampledTexturesPerShaderStage;};
+test('the renderer asks for as much room in a shader as the card has, and leaves cards with the promised 16 alone',async()=>{
+  const {roomForShaders}=await import('../src/sight.js');
+  const card=n=>({requestAdapter:async()=>n&&{limits:{maxSampledTexturesPerShaderStage:n,maxInterStageShaderVariables:28}}});
+  const ask=async gpu=>{const b={parameters:{requiredLimits:{}}};await roomForShaders(b,gpu);return b.parameters.requiredLimits.maxSampledTexturesPerShaderStage;};
   assert.equal(await ask(card(48)),32);assert.equal(await ask(card(17)),17);
   assert.equal(await ask(card(16)),undefined);assert.equal(await ask(card(0)),undefined);
   assert.equal(await ask({requestAdapter:async()=>{throw Error('no');}}),undefined);
-  await roomForTextures({},null);
+  const b={parameters:{}};await roomForShaders(b,card(16));assert.deepEqual(b.parameters.requiredLimits,{maxInterStageShaderVariables:28});
+  await roomForShaders({},null);
 });
 test('the older leaves blend only while the picture is not closed as a whole',async()=>{
   const {sealEdges,sealLeaves}=await import('../src/foliage.js');

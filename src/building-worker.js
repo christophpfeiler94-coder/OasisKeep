@@ -36,7 +36,7 @@ self.onmessage = async ({ data: { type, index, position, normal, uv, sway, tile,
     const [out] = S.simplifyWithAttributes(index, position, 3, look, weights.length, weights, lock, target, error, loose ? ['Permissive', 'PreserveFolds', 'Prune'] : ['PreserveFolds']);
     return out.length < index.length * 0.9 ? out : null;
   });
-  // For Ultra, levels of its own (sizes: AFAR in render-quality.js): nothing may stray by more than about a pixel at the size where they take over, however many triangles
+  // Levels to the pixel (sizes: AFAR in render-quality.js): nothing may stray by more than about a pixel at the size where they take over, however many triangles
   // that saves. Four samples a pixel would shade each of several triangles in it.
   // Not for a building with one painted sheet: pieces joined across its seams would show the wrong part of the sheet.
   let from = index;

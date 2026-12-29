@@ -86,7 +86,7 @@ import { aside } from './image-decode.js';
 import { again } from './fetch-again.js';
 import { createPacer, holdPicture } from './ultra/pace.js';
 import { createGrowth, GROWTH } from './growth.js';
-import { SightPipeline, wholeBlocks, roomForTextures } from './sight.js';
+import { SightPipeline, wholeBlocks, roomForShaders } from './sight.js';
 import { SunCascades } from './cascades.js';
 import { createShore } from './render-shore.js';
 import { plantings } from './planting.js';
@@ -266,7 +266,7 @@ export function createRenderer(canvas,forceWebGL=false) {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance', forceWebGL });
   const sight=new SightPipeline(),shine=new THREE.Vector3();renderer.drawingPipeline=sight;
   renderer.lighting.createNode=(lights=[])=>new SunFirst().setLights(lights);
-  let gpuReady = false; const gpuInit = (forceWebGL ? Promise.resolve() : roomForTextures(renderer.backend)).then(() => renderer.init()).then(() => { gpuReady = true; wholeBlocks(renderer.backend); aside.on = !!renderer.backend.isWebGPUBackend; });
+  let gpuReady = false; const gpuInit = (forceWebGL ? Promise.resolve() : roomForShaders(renderer.backend)).then(() => renderer.init()).then(() => { gpuReady = true; wholeBlocks(renderer.backend); aside.on = !!renderer.backend.isWebGPUBackend; });
   const deviceLost=new Promise(resolve=>{
     renderer.onDeviceLost=info=>{gpuReady=false;resolve(info);};
   });
@@ -1098,7 +1098,7 @@ export function createRenderer(canvas,forceWebGL=false) {
     const view = camera.matrixWorldInverse.elements, focal = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
     const depth = -(view[2] * pos.x + view[6] * md.height * 0.5 + view[10] * pos.z + view[14]);
     const wide = md.extent * focal / Math.max(0.1, depth);
-    was.level = buildingLevel(wide * quality.lod, was.level < 0 ? undefined : was.level); was.afar = md.afar && (ultra || was.level === 2) ? afarLevel(wide, was.afar) : 0;
+    was.level = buildingLevel(wide * quality.lod, was.level < 0 ? undefined : was.level); was.afar = md.afar ? afarLevel(wide, was.afar) : 0;
     return lighter(md, was.level, was.afar);
   }
   function updateBuildingLods() {
@@ -1113,7 +1113,7 @@ export function createRenderer(canvas,forceWebGL=false) {
       const depth = -(view[2] * pos.x + view[6] * md.height * 0.5 + view[10] * pos.z + view[14]);
       const wide = md.extent * focal / Math.max(0.1, depth);
       const level = detailMode === 'max' ? 0 : buildingLevel(wide * quality.lod, rec.level);
-      const afar = md.afar && detailMode !== 'max' && (ultra || level === 2) ? afarLevel(wide, rec.afar) : 0;
+      const afar = md.afar && detailMode !== 'max' ? afarLevel(wide, rec.afar) : 0;
       if (level === rec.level && afar === (rec.afar || 0) && rec.lodDamage === rec.damage && rec.lodSource===md.lods) continue;
       rec.lodSource=md.lods;
       rec.lodDamage = rec.damage;
