@@ -159,7 +159,7 @@ test('what he cuts himself is experience, and a new level lays three cards befor
   for(const k of ['arms','tech','two'])assert.equal(runOrder(s,PLAYER,['hone',k]).ok,false,'nothing is for sale: '+k);
   const i=beside(s,u);let got=0;while(!c.hand){s.map.trees[i]=24;u.led.blow=0;got+=runOrder(s,PLAYER,['hew',u.id,i,0]).wood;assert.ok(got<60);}
   assert.equal(c.level,2);assert.equal(c.xp,got-needFor(1));assert.equal(c.hand.from,'level');assert.equal(c.hand.cards.length,3);assert.equal(new Set(c.hand.cards.map(q=>q.k)).size,3);
-  for(const q of c.hand.cards){assert.equal(POWERS[q.k].from,'level');const x=cardText(c,q);assert.ok(x.label&&x.hand&&x.kind==='New');}
+  for(const q of c.hand.cards){assert.equal(POWERS[q.k].from,'level');const x=cardText(c,q);assert.ok(x.label&&x.hand&&x.kind==='New skill'&&x.fresh);}
   for(const o of ['card0','reroll','skip'])assert.ok(validOrder(['hone',o]));
   const back=decode(JSON.parse(JSON.stringify(encode(s))));assert.equal(checksum(back),checksum(s));back.craft[0].hand.cards[0].r=(back.craft[0].hand.cards[0].r+1)%5;assert.notEqual(checksum(back),checksum(s));
   const q=c.hand.cards[1],pace=crewPace(s,PLAYER);assert.ok(runOrder(s,PLAYER,['hone','card1']).ok);assert.equal(c.lv[q.k],RARITY[q.r].units);assert.equal(c.hand,null);assert.ok(crewPace(s,PLAYER)>=pace);
@@ -231,3 +231,12 @@ test('recordings from before the carrying play as they did',()=>{
   const {s,u}=town();runOrder(s,PLAYER,['lead',u.id,1]);const c=craftOf(s),r=fellOne({s,u});assert.equal(c.haul,undefined);assert.equal(c.wood,r.wood);assert.equal(c.heaps,undefined);
 });
 test('a battle in which nobody does this has no trace of it',()=>{const {s}=town();run(s,20);assert.equal(s.craft,undefined);for(const u of s.units.values())assert.equal(u.led,undefined);});
+
+test('an axe card says which axe he will hold, and calls it new only when it is another one', async () => {
+  const { AXE_NAMES, axeStep, cardText } = await import('../src/woodluck.js'), { AXE_MODELS } = await import('../src/woodcutter-axes.js');
+  assert.equal(AXE_NAMES.length, Object.keys(AXE_MODELS).filter((k) => k.startsWith('one')).length); assert.equal(new Set(AXE_NAMES).size, AXE_NAMES.length);
+  const card = (axe, r) => cardText({ lv: { axe } }, { k: 'axe', r });
+  assert.deepEqual([card(0, 0).label, card(0, 0).kind, card(0, 0).fresh], [AXE_NAMES[1], 'New axe', true]);
+  assert.deepEqual([card(1, 0).label, card(1, 0).kind, card(1, 0).fresh], [AXE_NAMES[1], 'Rank 1 to 2 of 20', false]);
+  assert.equal(card(1, 4).label, AXE_NAMES[3]); assert.equal(card(19, 4).label, AXE_NAMES[5]); assert.equal(axeStep(20), 5);
+});
