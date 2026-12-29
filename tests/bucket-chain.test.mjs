@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { arena } from './arena.mjs';
 import { newGame, step } from '../src/game.js';
-import { placeBuilding, spawnUnit } from '../src/core.js';
+import { placeBuilding, setTerrain, spawnUnit } from '../src/core.js';
+import { TERRAIN } from '../src/defs.js';
 import { ignite, openBuckets, FIRE } from '../src/realm.js';
 import { encode, decode } from '../src/save.js';
 import { heaveAt, tiltAt } from '../src/render-pail.js';
@@ -63,6 +64,17 @@ test('a well does nothing by itself, and without one within reach nobody runs', 
   const dry = town(), b = dry.put('hovel', 7, 0); ignite(dry.s, b);
   run(dry.s, 5, () => assert.equal(crew(dry.s).length, 0));
   assert.ok(b.fire);
+});
+
+test('a well shut in by rock is passed over for the next one, until there is a way to it again', () => {
+  const { s, put } = town(), house = put('hovel', 7, 0), near = put('well', 7, 5), far = put('well', 14, 5), ring = [];
+  for (let y = near.y - 2; y <= near.y + near.h + 1; y++) for (let x = near.x - 2; x <= near.x + near.w + 1; x++)
+    if (x === near.x - 2 || x === near.x + near.w + 1 || y === near.y - 2 || y === near.y + near.h + 1) ring.push([x, y]);
+  for (const [x, y] of ring) setTerrain(s, x, y, TERRAIN.ROCK);
+  ignite(s, house); run(s, 1);
+  assert.deepEqual(house.fire.wells, [far.id]);
+  setTerrain(s, ...ring[1], TERRAIN.SAND); run(s, 1);
+  assert.deepEqual(house.fire.wells, [near.id, far.id]);
 });
 
 test('a worker drops his work, fights the fire and takes up his load again', () => {
