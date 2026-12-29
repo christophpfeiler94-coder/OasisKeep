@@ -32,9 +32,24 @@ export function reckon({openings,lamps,size},{sunWay,sun,sky,shade}){
   return {out,fill,gain:clamp(2.1/(lum+.05),1.3,9)};
 }
 
-export function createInteriors({scene,camera,records,crowns,sun,sky,assets,loadRelic}){
+// New surfaces are made ready beside the running picture: whatever is not ready is left out of the frame, and the frame does not wait for it (three.js r187, Pipelines).
+const work=new Map();
+const patient=m=>{(Array.isArray(m)?m:[m]).forEach(q=>{if(!q.userData.patient)Object.defineProperty(q.userData,'patient',{value:true});});return m;};
+const ready=m=>work.get(m)?.left===0;
+function besides(renderer){
+  const P=renderer?._pipelines,get=P?.getForRender;if(!get||P.patient)return !!get;P.patient=true;
+  P.getForRender=function(o,promises=null){
+    const m=o.material;if(promises||!m?.userData?.patient)return get.call(this,o,promises);
+    const mine=[],out=get.call(this,o,mine);let w=work.get(m);if(!w)work.set(m,w={left:0});
+    for(const p of mine){w.left++;p.finally(()=>w.left--);}return out;
+  };
+  return true;
+}
+
+export function createInteriors({renderer,scene,camera,records,crowns,sun,sky,assets,loadRelic}){
   const surface=roomMaterial(),grids=new WeakMap(),group=new T.Group();group.name='interior';scene.add(group);
   let active=null,within=false,first=null,adapt=1,last=null;
+  const smooth=besides(renderer);
   const swap=new Map();                                                    // mesh -> the surface it had
   const m4=new T.Matrix4(),m3=new T.Matrix3(),v3=V(0,0,0);
 
@@ -62,7 +77,7 @@ export function createInteriors({scene,camera,records,crowns,sun,sky,assets,load
     if(!keep.length)return null;const g=new T.BufferGeometry();for(const k in geo.attributes)g.setAttribute(k,geo.attributes[k]);g.setIndex(keep);g.boundingSphere=geo.boundingSphere;g.boundingBox=geo.boundingBox;return g;
   }
   function build(b,plan){
-    const kit=furnish(plan,b.id*7+b.x*13+b.y),root=new T.Group(),mesh=new T.Mesh(kit.geometry(),surface),a={b,plan,kit,root,mesh,walk:walkPlan(plan),leaves:[],swing:plan.doors.map(d=>d.leaf===null?1:0),late:[],age:0,gone:false,shade:new Map()};
+    const kit=furnish(plan,b.id*7+b.x*13+b.y),root=new T.Group(),mesh=new T.Mesh(kit.geometry(),surface),a={b,plan,kit,root,mesh,walk:walkPlan(plan),leaves:[],swing:plan.doors.map(d=>d.leaf===null?1:0),late:[],age:0,trials:new Map(),set:false,gone:false,shade:new Map()};
     root.position.set(b.x+b.w/2,0,b.y+b.h/2);root.rotation.y=(b.rot||0)*TURN;mesh.matrixAutoUpdate=false;mesh.renderOrder=-10;root.add(mesh);
     const floor=kit.floorAt,body=k=>k.boxes.filter(q=>q[1]<floor+.46&&q[4]>floor+.055&&q[3]-q[0]>.004&&q[5]-q[2]>.004).map(q=>[q[0],q[2],q[3],q[5]]);
     a.walk.boxes=body(kit);a.walk.floor=floor;
@@ -74,7 +89,7 @@ export function createInteriors({scene,camera,records,crowns,sun,sky,assets,load
     // things from the town
     for(const {name,m} of kit.props){
       const [kind,key]=name.includes(':')?name.split(':'):['axe',name];
-      const add=(geo,mat,own=null)=>{if(a.gone||!geo)return;const o=new T.Mesh(geo,Array.isArray(mat)?mat.map(inRoomLight):inRoomLight(mat));o.matrixAutoUpdate=false;o.visible=false;o.renderOrder=-9;a.late.push(o);o.matrix.copy(m);if(own)o.matrix.multiply(own);root.add(o);};
+      const add=(geo,mat,own=null)=>{if(a.gone||!geo)return;const o=new T.Mesh(geo,patient(Array.isArray(mat)?mat.map(inRoomLight):inRoomLight(mat)));o.matrixAutoUpdate=false;o.visible=false;o.renderOrder=-9;a.late.push(o);o.matrix.copy(m);if(own)o.matrix.multiply(own);root.add(o);};
       if(kind==='relic')loadRelic(key).then(s=>{const r=s.scene||s;r.updateMatrixWorld?.(true);r.traverse?.(o=>{if(o.isMesh)add(o.geometry,o.material,o.matrixWorld);});}).catch(()=>{});
       else{const q=kind==='prop'?assets.getProp(key):kind==='store'?assets.getStored(key):kind==='carry'?assets.getCarry(key):null;if(q){const mat=q.mat?.length&&Array.isArray(q.mat)&&!q.geo.groups?.length?q.mat[0]:q.mat;add(q.mid||q.geo,mat);}}
     }
@@ -103,8 +118,21 @@ export function createInteriors({scene,camera,records,crowns,sun,sky,assets,load
     for(const y of [.18,.72])kit.block(w-.012,.030,.012,M.darkLie,dir*w/2,d.y0+h*y,back-.012);kit.block(.012,.05,.016,M.iron,dir*(w-.025),d.y0+h*.45,back-.014);
     return kit.geometry();
   }
+  // The wall with the hole is drawn over the whole wall until it is ready; only then does it take its place, and only then does the door open.
+  function rehearse(a){
+    if(!smooth)return true;let all=true;
+    for(const mesh of meshes(a.b)){
+      const m=bareOf(mesh.material);if(Array.isArray(m)||!m?.isNodeMaterial||m.transparent)continue;const s=patient(shellOf(m));let t=a.trials.get(mesh);
+      if(!t){t=new T.Mesh(mesh.geometry,s);t.name='trial';t.matrixAutoUpdate=false;t.receiveShadow=mesh.receiveShadow;t.renderOrder=mesh.renderOrder;group.add(t);a.trials.set(mesh,t);}
+      if(t.geometry!==mesh.geometry)t.geometry=mesh.geometry;if(t.material!==s)t.material=s;mesh.updateWorldMatrix(true,false);t.matrix.copy(mesh.matrixWorld);
+      if(!ready(s))all=false;
+    }
+    for(const l of a.leaves)if(!l.fresh)for(const o of l.leaf.children)if(o.userData.own&&!(o.material&&ready(o.material)))all=false;
+    if(all){for(const t of a.trials.values())group.remove(t);a.trials.clear();}
+    return all;
+  }
   function release(a){
-    if(!a)return;a.gone=true;group.remove(a.root);a.mesh.geometry.dispose();
+    if(!a)return;for(const t of a.trials.values())group.remove(t);a.gone=true;group.remove(a.root);a.mesh.geometry.dispose();
     for(const [mesh,was] of swap)if(bareOf(mesh.material)!==mesh.material)mesh.material=was;swap.clear();
   }
   // the building with the hole in it, and with it whatever its higher levels have set on it
@@ -114,7 +142,7 @@ export function createInteriors({scene,camera,records,crowns,sun,sky,assets,load
       if(cut){if(Array.isArray(m)||!m?.isNodeMaterial||m.transparent||bareOf(m)!==m)continue;swap.set(mesh,m);mesh.material=shellOf(m);}
       else if(bareOf(m)!==m){mesh.material=bareOf(m);swap.delete(mesh);}
     }
-    for(const l of a.leaves)if(!l.fresh)for(const o of l.leaf.children)if(o.userData.own){const own=bareOf(Array.isArray(o.userData.own.material)?o.userData.own.material[0]:o.userData.own.material);if(o.userData.of!==own){o.userData.of=own;o.material=leafOf(own,o.userData.side);}}
+    for(const l of a.leaves)if(!l.fresh)for(const o of l.leaf.children)if(o.userData.own){const own=bareOf(Array.isArray(o.userData.own.material)?o.userData.own.material[0]:o.userData.own.material);if(o.userData.of!==own){o.userData.of=own;o.material=patient(leafOf(own,o.userData.side));}}
   }
   // ---------- how much of the sun reaches an opening ----------
   function shade(a,o,way,state){
@@ -167,11 +195,11 @@ export function createInteriors({scene,camera,records,crowns,sun,sky,assets,load
       a.plan.doors.forEach((d,i)=>{
         if(d.leaf===null){opened=true;return;}
         const [u,v]=fromDoor(a.walk.doors[i],x,z),near=Math.hypot(u,v)<(a.swing[i]>0?1.35:1.05)&&(v>-.75||a.swing[i]>0),was=a.swing[i];
-        a.swing[i]=clamp(was+(near?dt/.75:-dt/.9),0,1);if(!was&&a.swing[i]||was===1&&a.swing[i]<1)a.heard=(a.heard||0)+1;if(a.swing[i]>0)opened=true;
+        a.swing[i]=clamp(was+(near&&a.set?dt/.75:-dt/.9),0,1);if(!was&&a.swing[i]||was===1&&a.swing[i]<1)a.heard=(a.heard||0)+1;if(a.swing[i]>0)opened=true;
       });
       // Behind the closed door everything is drawn already, one thing more in every frame: so nothing is left to do when it opens.
       a.age++;{const o=a.late.pop();if(o)o.visible=true;}if(within)while(a.late.length)a.late.pop().visible=true;a.leaves.forEach((l,i)=>{l.pivot.visible=opened||a.age>8+i*3;});for(const l of a.leaves){const s=a.swing[l.i],e=s*s*(3-2*s);l.pivot.rotation.y=l.turn*e*SWING;}
-      dress(a,opened||a.age>4);light_(a,state,dt,opened);
+      if(!a.set&&a.age>4){dress(a,false);a.set=rehearse(a)||a.age>600;}dress(a,a.set);light_(a,state,dt,opened);
     },
     /** One step of the player. Null where the open country begins and the rules of the battle hold (woodcraft.js pace). */
     walk(state,x,y,dx,dy,feet){

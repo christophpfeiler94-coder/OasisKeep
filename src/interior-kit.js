@@ -129,7 +129,9 @@ export class Kit {
   rug(w,d,mat,x,z,yaw=0){this.put(x,0,z,yaw,()=>{const g=V(w/2,d/2,0),c=[V(-w/2,.007,d/2),V(w/2,.007,d/2),V(w/2,.007,-d/2),V(-w/2,.007,-d/2)];this.face(c,mat,c,g);
     for(const s of [1,-1])for(let i=0;i<Math.round(w/.014);i++)this.block(.0045,.0025,.022,M.linen,-w/2+(i+.5)*.014,.001,s*(d/2+.009),0,this.between(-.25,.25),0,.001);});return this;}
   geometry(){
-    const g=new T.BufferGeometry();for(const [k,a,n] of [['position',this.pos,3],['normal',this.nor,3],['_own',this.own,3],['_grain',this.grain,3],['_make',this.make,4],['_dye',this.dye,3]])g.setAttribute(k,new T.BufferAttribute(new Float32Array(a),n));
+    const g=new T.BufferGeometry();for(const [k,a,n] of [['position',this.pos,3],['normal',this.nor,3],['_own',this.own,3],['_grain',this.grain,3],['_make',this.make,4],['_dye',this.dye,3]]){ // what was set down last lies in front and is drawn first: the walls behind it then cost nothing
+      const o=new Float32Array(a.length),t=n*3;for(let i=0,j=a.length-t;j>=0;i+=t,j-=t)for(let c=0;c<t;c++)o[i+c]=a[j+c];g.setAttribute(k,new T.BufferAttribute(o,n));
+    }
     g.computeBoundingSphere();g.computeBoundingBox();return g;
   }
 }

@@ -3146,7 +3146,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     /** The arms, the axe and the cut of the first-person woodcutter, fetched when somebody first steps into one. */
     cutter(){return cutterView||=again(()=>import('./woodcutter-view.js')).then(m=>m.createCutterView({scene,camera,fx:FX,ground:duneH})).catch(e=>{cutterView=null;throw e;});},
     /** The rooms of the town's buildings, for whoever walks about in it. */
-    interiors(){return housesWork||=again(()=>import('./interiors.js')).then(m=>houses=m.createInteriors({scene,camera,records:bRecs,crowns,sun:()=>sun,sky:skyLight,assets:{getProp,getCarry,getStored},loadRelic})).catch(e=>{housesWork=null;throw e;});},
+    interiors(){return housesWork||=again(()=>import('./interiors.js')).then(m=>houses=m.createInteriors({renderer,scene,camera,records:bRecs,crowns,sun:()=>sun,sky:skyLight,assets:{getProp,getCarry,getStored},loadRelic})).catch(e=>{housesWork=null;throw e;});},
     cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, buildingsInRect, viewCorners, setGhost, offsetGhost, marker,
     wantModel, setSelection(units, buildingId, group = null) { selUnits = units; selBuilding = buildingId || 0; selGroup = group; },
     setHoverStore(id) { hoverStore = id || 0; },

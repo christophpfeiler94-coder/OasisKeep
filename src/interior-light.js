@@ -81,20 +81,14 @@ const free=Fn(([p,dir,far])=>{ // 1 when nothing stands between; edges soften wi
   });
   return open;
 });
-// How far it is from here to the next wall or piece of furniture; what this place itself belongs to does not count.
-const apart=Fn(([p,own])=>{
-  const w=min(p.sub(R.low),R.high.sub(p)),d=min(w.x,min(w.y,w.z)).toVar();
+// Corners are dimmer: how near the next wall or piece of furniture is, a little and a little more in front of the surface. What this place itself belongs to does not count.
+const nooks=Fn(([own,n])=>{
+  const H=[.034,.13],p=H.map(h=>own.add(n.mul(h))),d=p.map(q=>{const w=min(q.sub(R.low),R.high.sub(q));return min(w.x,min(w.y,w.z)).toVar();});
   Loop(R.boxes,({i})=>{
-    const a=R.lo.element(i).xyz,b=R.hi.element(i).xyz,m=a.add(b).mul(.5),h=b.sub(a).mul(.5),o=own.sub(m).abs().sub(h),q=p.sub(m).abs().sub(h);
-    const mine=max(o.x,max(o.y,o.z)).lessThan(-.004);
-    d.assign(min(d,mine.select(float(9),length(max(q,0)).add(min(max(q.x,max(q.y,q.z)),0)))));
+    const a=R.lo.element(i).xyz,b=R.hi.element(i).xyz,m=a.add(b).mul(.5).toVar(),h=b.sub(a).mul(.5).toVar(),o=own.sub(m).abs().sub(h).toVar(),far=max(o.x,max(o.y,o.z)).toVar();
+    If(far.greaterThanEqual(-.004).and(far.lessThan(.27)),()=>{p.forEach((q,k)=>{const e=q.sub(m).abs().sub(h);d[k].assign(min(d[k],length(max(e,0)).add(min(max(e.x,max(e.y,e.z)),0))));});});
   });
-  return d;
-});
-const nooks=Fn(([p,n])=>{
-  const dim=float(1).toVar();
-  for(const [h,k] of [[.034,.38],[.13,.42]])dim.subAssign(float(h).sub(apart(p.add(n.mul(h)),p)).div(h).clamp(0,1).mul(k));
-  return max(dim,.22);
+  return max(float(1).sub(float(H[0]).sub(d[0]).div(H[0]).clamp(0,1).mul(.38)).sub(float(H[1]).sub(d[1]).div(H[1]).clamp(0,1).mul(.42)),.22);
 });
 const sunAt=Fn(([p,soft])=>{ // what of the sun comes to a place, through all openings
   const got=float(0).toVar();
@@ -126,7 +120,8 @@ const lightOn=Fn(([p,n,albedo,rough,metal,occluded])=>{
   Loop(R.lamps,({i})=>{
     const a=R.lamp.element(i),c=R.glow.element(i),d=a.xyz.sub(p),r=length(d),dir=d.div(r.max(1e-4)),lit=dot(n,dir).mul(.86).add(.14).max(0);
     const power=c.xyz.mul(waver(c.w,i)).div(r.mul(r).add(a.w.mul(a.w))),clear=float(1).toVar(),dark=float(.88).sub(a.w.mul(1.2)).max(.4);
-    If(lit.greaterThan(.02).and(power.x.mul(R.gain).greaterThan(.06)),()=>{clear.assign(free(p.add(n.mul(.006)),dir,r.sub(a.w.mul(1.6)).max(.01)).mul(dark).add(dark.oneMinus()));});
+    const counts=smoothstep(.12,.3,power.x.mul(lit).div(R.fill.x.add(R.outside.x.mul(.02)).max(1e-4))).mul(dark).toVar(); // only a lamp that does something here throws a shadow
+    If(counts.greaterThan(.01),()=>{clear.assign(free(p.add(n.mul(.006)),dir,r.sub(a.w.mul(1.6)).max(.01)).mul(counts).add(counts.oneMinus()));});
     e.addAssign(power.mul(lit).mul(clear));
     shine.addAssign(power.mul(pow(dot(back,dir).max(0),float(2).div(hard.mul(hard).max(.002)).min(400))).mul(clear).mul(float(.35).div(hard.max(.05))));
   });
@@ -244,7 +239,7 @@ const shells=new WeakMap();
 export function shellOf(base){
   let m=shells.get(base);if(m)return m;
   m=base.clone();const hole=inDoorway(positionGeometry).or(inBox(placed).and(seen(placed))).not();
-  m.maskNode=base.maskNode?base.maskNode.and(hole):hole;m.maskShadowNode=base.maskShadowNode||base.maskNode||bool(true);
+  m.maskNode=base.maskNode?base.maskNode.and(hole):hole;if(globalThis.SALT)m.maskNode=m.maskNode.and(positionGeometry.x.lessThan(1e4+globalThis.SALT));m.maskShadowNode=base.maskShadowNode||base.maskNode||bool(true);
   Object.defineProperty(m.userData,'ultraOf',{value:base.userData.ultraOf||base});Object.defineProperty(m.userData,'shellOf',{value:base});
   shells.set(base,m);return m;
 }
@@ -254,6 +249,6 @@ const leaves=new WeakMap();
 export function leafOf(base,side=0){
   let by=leaves.get(base);if(!by)leaves.set(base,by={});let m=by[side];if(m)return m;
   m=base.clone();const past=positionGeometry.x.sub(R.at.element(int(0)).x),hung=inDoorway(positionGeometry).and(dot(positionGeometry.sub(R.at.element(int(0)).xyz),R.way.element(int(0)).xyz).greaterThan(R.boards.negate())),held=side?hung.and(side>0?past.greaterThanEqual(0):past.lessThan(0)):hung;m.side=T.DoubleSide;
-  m.maskNode=base.maskNode?base.maskNode.and(held):held;
+  m.maskNode=base.maskNode?base.maskNode.and(held):held;if(globalThis.SALT)m.maskNode=m.maskNode.and(positionGeometry.x.lessThan(1e4+globalThis.SALT));
   Object.defineProperty(m.userData,'ultraOf',{value:base.userData.ultraOf||base});by[side]=m;return m;
 }
