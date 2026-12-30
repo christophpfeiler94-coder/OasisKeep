@@ -84,6 +84,7 @@ import {
 import { YARDS, RISE, shareOf, layOut } from './stores.js';
 import { STONEWORK, keepModel } from './dimensions.js';
 import { crownView } from './crowns.js';
+import { gatePose, joinOf, joinedGate, hallView, hall, prepare } from './gate-join.js';
 import { yardKey, yardBeds } from './yard-model.js';
 import { createPitch } from './pitch-pool.js';
 import { reloadOf } from './warfare.js';
@@ -890,9 +891,9 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
   }
   const wallsShown = owner => { const level = wallsAt.get(owner)?.level || 1; return wallGrowth && owner === PLAYER ? { level, from: wallGrowth.from, share: Math.min(.999, wallGrowth.t / WALL_WORK) } : { level, share: 1 }; };
   // A great gate of finer stone ends short of its plot: the last half tile of wall on either side is of the wall's own kit.
-  function putGateEnds(b, kit, across) {
+  function putGateEnds(b, kit, across, sides = [-1, 1]) {
     const W = kit.half[MI(b.owner)], cx = b.x + b.w / 2, cz = b.y + b.h / 2, [dx, dz] = across ? [1, 0] : [0, 1];
-    for (const s of [-1, 1]) W.put(W.next(), cx + dx * s, 0, cz + dz * s, Math.atan2(-dz * s, dx * s), 1, 1, 1);
+    for (const s of sides) W.put(W.next(), cx + dx * s, 0, cz + dz * s, Math.atan2(-dz * s, dx * s), 1, 1, 1);
   }
   function settleWalls() { // the masons are done: every batch wears its own surface again
     if (!wallGrowth) return; wallGrowth = null;
@@ -1086,10 +1087,20 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     const id = state.map.occ[y * MAP_W + x]; if (!id) return null;
     const b = state.buildings.get(id); return b && b.owner === owner && CONNECTS[b.type] ? b : null;
   }
+  // Gates one behind the other are one gatehouse (gate-join.js): how each stands, as the walls were last laid.
+  const gatePoses = new Map(), gateShape = (geo, b, name, was) => { // was: what it shows now, and goes on showing while the shape it asks for is being cut
+    const [level, join] = gateCut(b, name); if (!join) return geo; const key = level + '/' + join, all = [1, 2, join].map(j => joinedGate(geo, level, j)), cut = all.every(Boolean) && all[2];
+    if (cut) [1, 2, join].forEach((j, i) => gateCuts.set(level + '/' + j, all[i])); return cut || (was?.userData.join === key ? was : gateCuts.get(key) || geo);
+  };
+  let joinRush = 90; // frames after a game is opened in which the joined gates are cut faster, so that they stand joined from the start
+  const gateCuts = new Map(); // level/join -> the last one that was ready, whatever its fineness: both halves come at once, never a whole gate beside a half one
+  const gateCut = (b, name) => { const pose = gatePoses.get(b.id); return [+name[9] || 1, pose && /^gatehouse[23]?$/.test(name) ? joinOf(pose) : 0]; };
+  const gateWaits = (geo, b, name) => { const [level, join] = gateCut(b, name); return !!join && ![1, 2, join].every(j => joinedGate(geo, level, j)); };
+  const halls = hallView(scene, { model: getModel, want: name => wantModel(name, 1), side: MI, level: b => Math.max(wallGrowth && b.owner === PLAYER ? wallGrowth.from : wallsAt.get(b.owner)?.level || 1, b.stage || 1) });
   function rebuildWalls(state) {
     walls.begin(); arms.begin(); wallFloor?.begin(); palCore.begin(); palArm.begin(); eachWall(I => I.begin());
     const pk = pitchKit(); pitchTiles.length = 0; ditches.clear(); beside.clear(); if (pk) for (const k in pk) pk[k].begin();
-    collectStairs(state);
+    collectStairs(state); gatePoses.clear();
     for (const rec of bRecs.values()) {
       const b = rec.b;
       if (b.type === 'stairs') placeStairs(state, rec);
@@ -1113,13 +1124,20 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
           i = arms.next(); arms.put(i, cx, 0, cz, yaw, nb.type === 'wall' ? 1 : 1.5, 1, 1); arms.color(i, c.r * k, c.g * k, c.b * k);
         }
       } else if (GATES[b.type] && rec.mesh) { // passage along Z unless the wall line runs north-south through it
-        const mx = b.x + (b.w >> 1), my = b.y + (b.h >> 1); // middle row / column of a wide gate
-        const ew = connAt(state, b.x - 1, my, b.owner) || connAt(state, b.x + b.w, my, b.owner);
-        const ns = connAt(state, mx, b.y - 1, b.owner) || connAt(state, mx, b.y + b.h, b.owner);
-        rec.mesh.rotation.y = ns && !ew ? Math.PI / 2 : 0;
+        const at = (x, y) => connAt(state, x, y, b.owner), pose = gatePose(b, at, o => o === b || construction(o, state.time) >= 1 && construction(b, state.time) >= (b.type === 'greatgate' ? 1 : 0)), { turn } = pose;
+        rec.mesh.rotation.y = turn ? Math.PI / 2 : 0; gatePoses.set(b.id, pose);
+        if (rec.real) {
+          rec.mesh.geometry = gateShape(getModel(rec.mk).geo, b, rec.mk, rec.mesh.geometry); rec.lodSource = null; rec.waits = true;
+          const soon = joinOf(gatePose(b, at)); // cut while the other one, or the finer stone, is still being built
+          if (soon) for (const n of new Set([wallsAt.get(b.owner)?.level || 1, masonry(b.owner)])) {
+            const md = getModel(wallModel('gatehouse', n)); if (!md) continue;
+            for (const way of [1, 2]) if (b.type === 'gatehouse') joinedGate(md.geo, n, way); else hall(md.geo, n, way * 2 - 3);
+          }
+        }
         const level = wallsAt.get(b.owner)?.level || 1;
         if (b.type === 'greatgate' && mWalls && (level > 1 || b.stage > 1)) {
-          putGateEnds(b, wallsOf(level), !(ns && !ew)); if (wallGrowth && b.owner === PLAYER) putGateEnds(b, wallsOf(wallGrowth.from), !(ns && !ew));
+          const sides = [-1, 1].filter(s => !joinOf(pose) || connAt(state, b.x + 1 + (turn ? 0 : 2 * s), b.y + 1 + (turn ? 2 * s : 0), b.owner)); // the towers of a long gatehouse stand free where no wall comes up to them
+          putGateEnds(b, wallsOf(level), !turn, sides); if (wallGrowth && b.owner === PLAYER) putGateEnds(b, wallsOf(wallGrowth.from), !turn, sides);
         }
       }
     }
@@ -1143,7 +1161,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     g.boundingBox = geo.boundingBox; g.computeBoundingSphere();
     splitCache.set(geo, g); return g;
   }
-  const crowns = crownView(scene, { model: getCrown, want: (name, far) => wantModel(crownFile(name), far), side: MI, record: b => bRecs.get(b.id), ghost: m => ghostOf(m), lod: lodOf, look: (b, own) => GATED.has(b.type) ? gateLook(b, own, wallsShown(b.owner)) : own });
+  const crowns = crownView(scene, { model: getCrown, want: (name, far) => wantModel(crownFile(name), far), side: MI, record: b => bRecs.get(b.id), ghost: m => ghostOf(m), lod: lodOf, shape: gateShape, look: (b, own) => GATED.has(b.type) ? gateLook(b, own, wallsShown(b.owner)) : own });
   // The level a lord's bridges are of: that of his roads (render-bridges.js).
   const bridges = bridgeView(scene, { model: getModel, want: wantModel, side: MI, lod: lodOf, level: owner => stateSeen ? 1 + Math.min(2, rlvl(stateSeen, owner, 'roads')) : 1 });
   function lodOf(md, pos, was) {
@@ -1160,13 +1178,13 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     for (const rec of bRecs.values()) {
       if (!rec.real) continue;
       const md = getModel(rec.mk);
-      if (!md?.lods&&!md?.parts?.some(sp=>sp.refine)) continue;
+      if (rec.waits) rec.lodSource = null; else if (!md?.lods&&!md?.parts?.some(sp=>sp.refine)) continue;
       const pos = rec.mesh.position;
       const depth = -(view[2] * pos.x + view[6] * md.height * 0.5 + view[10] * pos.z + view[14]);
       const wide = md.extent * focal / Math.max(0.1, depth);
       const level = detailMode === 'max' ? 0 : buildingLevel(wide * quality.lod, rec.level);
       const afar = ultra && detailMode !== 'max' && md.afar ? afarLevel(wide, rec.afar) : 0;
-      if (level === rec.level && afar === (rec.afar || 0) && rec.lodDamage === rec.damage && rec.lodSource===md.lods) continue;
+      if (level === rec.level && afar === (rec.afar || 0) && rec.lodDamage === rec.damage && rec.lodSource===md.lods && !rec.waits) continue;
       rec.lodSource=md.lods;
       rec.lodDamage = rec.damage;
       rec.level = level; rec.afar = afar;
@@ -1177,7 +1195,8 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
         if(sp.farMat)m.material=(level===2?sp.farMat:sp.mat)[MI(rec.b.owner)];
         if(level===0)sp.refine?.();
       }
-      rec.mesh.geometry = TOWERS[rec.b.type] ? towerSplit(geo, rec.b.type) : geo;
+      rec.mesh.geometry = TOWERS[rec.b.type] ? towerSplit(geo, rec.b.type) : gateShape(geo, rec.b, rec.mk, rec.mesh.geometry);
+      if (rec.waits) rec.waits = gateWaits(geo, rec.b, rec.mk);
       if (TOWERS[rec.b.type] && rec.damage === 2) {
         const g = rec.mesh.geometry;
         if (!g.userData.broken) {
@@ -1241,6 +1260,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     if (bRecs.size !== state.buildings.size) {
       for (const [id, rec] of bRecs) if (!state.buildings.has(id)) { if (rec.mesh) scene.remove(rec.mesh); bRecs.delete(id); dirty = true; }
     }
+    for (const rec of bRecs.values()) if (GATES[rec.b.type]) { const up = construction(rec.b, state.time) >= 1; if (rec.up !== up) { rec.up = up; dirty = true; } } // the one before it goes on into it once it stands
     if (wallLevels(state)) dirty = true;
     if (dirty) { atmosphere.relight(); rebuildWalls(state); terrain.footprint.paint(bRecs, ditchOf); if (terrain.trails(state)) floraBuildings = -1; }
   }
@@ -2374,12 +2394,17 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       for (const [x, y] of g.marks || []) { const i = ghostTiles.next(); ghostTiles.put(i, x, 0.06 + duneH(x, y), y, Math.PI / 4, 1, 1, 1); ghostTiles.color(i, .75, .3, .2); } // sand searched before
       if (!g.drag && g.type) {
         const d = BUILDINGS[g.type], tp = d.needs === 'onTower' ? getProp('trebuchet') : d.needs === 'onCanal' ? stateSeen && getModel(bridgeName(1 + Math.min(2, rlvl(stateSeen, PLAYER, 'roads')), 1, 1)) || getProp('bridge') : null;
-        const own = !tp && !hasShape(g.type), md = own && ((WALLED.has(g.type) || GATED.has(g.type)) && getModel(wallModel(g.type, masonry(PLAYER))) || getModel(g.type));
+        const own = !tp && !hasShape(g.type), md = (own || GATES[g.type]) && ((WALLED.has(g.type) || GATED.has(g.type)) && getModel(wallModel(g.type, masonry(PLAYER))) || getModel(g.type));
         if (own && !md) { wantModel(g.type); ghostWaits = g; }
         ghostMesh.geometry = tp ? tp.geo : md ? md.lods?.[2] || md.geo : buildingGeometry(g.type, PLAYER);
         const cb = d.needs === 'onCanal' && stateSeen && stateSeen.buildings.get(stateSeen.map.occ[g.y * MAP_W + g.x]); // a bridge turns to cross the canal under it
         ghostMesh.position.set(g.x + d.w / 2, d.needs === 'onTower' && tp ? towerTop + 0.02 : 0.02, g.y + d.h / 2);
-        ghostMesh.rotation.y = cb && cb.type === 'canal' ? (bridgeAcrossX(stateSeen, cb) ? 0 : Math.PI / 2) : (g.rot || 0) * Math.PI / 2; ghostMat.color.set(g.ok ? 0x66ff88 : 0xff5544); ghostMesh.visible = true;
+        ghostMesh.rotation.y = cb && cb.type === 'canal' ? (bridgeAcrossX(stateSeen, cb) ? 0 : Math.PI / 2) : (g.rot || 0) * Math.PI / 2;
+        if (GATES[g.type] && stateSeen) { // a gate turns to its wall, and shows how it will go on from the one before it
+          const pose = gatePose({ type: g.type, x: g.x, y: g.y, w: d.w, h: d.h, owner: PLAYER }, (x, y) => connAt(stateSeen, x, y, PLAYER), o => construction(o, stateSeen.time) >= 1);
+          ghostMesh.rotation.y = pose.turn ? Math.PI / 2 : 0; if (md && g.type === 'gatehouse') ghostMesh.geometry = joinedGate(ghostMesh.geometry, getModel(wallModel(g.type, masonry(PLAYER))) ? masonry(PLAYER) : 1, joinOf(pose)) || (ghostWaits = g, ghostMesh.geometry);
+        }
+        ghostMat.color.set(g.ok ? 0x66ff88 : 0xff5544); ghostMesh.visible = true;
       }
     }
     ghostTiles.end(); ghostBoxes.end(); if (g?.type) placeGhost();
@@ -2692,7 +2717,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     tracks.reset();
     vegetation.clear();
     for (const rec of bRecs.values()) if (rec.mesh) scene.remove(rec.mesh);
-    bRecs.clear(); uRecs.clear(); bridges.clear(); settleWalls(); wallsAt = new Map(); fallen.length = 0; knocked.clear(); siegeView.clear(); life.clear(); herds.clear(); holes.clear(); vfx.clear(); for (const a of stuck) a.at = -99; aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
+    bRecs.clear(); uRecs.clear(); gatePoses.clear(); halls.clear(); joinRush = 90; bridges.clear(); settleWalls(); wallsAt = new Map(); fallen.length = 0; knocked.clear(); siegeView.clear(); life.clear(); herds.clear(); holes.clear(); vfx.clear(); for (const a of stuck) a.at = -99; aN = 0; mN = 0; mapVersionSeen = -1; stateSeen = state;
     canalSeen='';canalPaintT=0;
     selUnits = new Set(); selBuilding = 0; setGhost(null); shapeGround(state);
     terrain.footprint.paint(bRecs);   // no shade of the last game's houses
@@ -2898,14 +2923,14 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     updateBuildingLods();
     if (ghostWaits && getModel(ghostWaits.type)) setGhost(ghostWaits);
     for (const rec of bRecs.values()) assembly(rec,state.time);
-    crowns.frame(state, eye || cam, detailMode === 'max');
+    crowns.frame(state, eye || cam, detailMode === 'max'); halls.frame(state, gatePoses, dt); prepare(joinRush > 0 ? 12 : 2); if (joinRush > 0) joinRush--;
     bridges.frame(dt, detailMode === 'max'); raiseWalls(state, dt);
     const burning=plumes.frame(state,camera,clock,lowQ?'Low':profile,projectedHeight);
     siegeView.frame(state,dt,plumes.active,audio);
     atmosphere.frame(state,cam,camera,clock,detailMode === 'max' ? Infinity : 18*lodScale,lowQ,profile,sun,burning);
     ultra?.light(sun,skyLight,atmosphere.globe,atmosphere.hour);
     wantGrowth();growth.frame(state,cam,camera,lodScale);post.close(growth.on);
-    ultra?.frame(state,cam,camera,lodScale,{*values(){yield* bRecs.values();yield* crowns.records();yield* bridges.records();}},wallGrowth?null:Object.assign({},...allWalls().map((kit,i)=>Object.fromEntries(Object.entries(kit).map(([k,v])=>[k+i,v])))),machines.batches);
+    ultra?.frame(state,cam,camera,lodScale,{*values(){yield* bRecs.values();yield* crowns.records();yield* halls.records();yield* bridges.records();}},wallGrowth?null:Object.assign({},...allWalls().map((kit,i)=>Object.fromEntries(Object.entries(kit).map(([k,v])=>[k+i,v])))),machines.batches);
     houses?.frame(state,eye,dt);if(ultra&&houses?.within)ultra.dials.contact.value=0; // a room has lights of its own: the sun's fine shadows end at its walls
     banners.frame(state,dt,cam,lowQ||profile==='Low',deckOf,k=>k.ark?arkFlag:raised(k)?.standard);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
@@ -3119,7 +3144,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
   function parts(group) {
     if(group==='terrain')return [...dunes.meshes,terrain.ground,terrain.skirt,terrain.dio,terrain.cliff,water];
     if(group==='nature')return instOf(palms,rocks,flora);
-    if(group==='buildings')return [...bRecs.values()].map(r=>r.mesh).concat(crowns.meshes,bridges.meshes,civic.meshes,banners.meshes,
+    if(group==='buildings')return [...bRecs.values()].map(r=>r.mesh).concat(crowns.meshes,halls.meshes,bridges.meshes,civic.meshes,banners.meshes,
       instOf(atmosphere.lamp,atmosphere.glass,atmosphere.halo,walls,arms,palCore,palArm,wallFloor,
         ...allWalls(),storeInst,stored,canalI,bridgeI,fieldSoil,fieldYard,fieldBank,crops,grovePalm,groveDates,cypresses));
     if(group==='people'){
@@ -3190,7 +3215,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     /** The arms, the axe and the cut of the first-person woodcutter, fetched when somebody first steps into one. */
     cutter(){return cutterView||=again(()=>import('./woodcutter-view.js')).then(m=>m.createCutterView({scene,camera,fx:FX,ground:duneH})).catch(e=>{cutterView=null;throw e;});},
     /** The rooms of the town's buildings, for whoever walks about in it. */
-    interiors(){return housesWork||=again(()=>import('./interiors.js')).then(m=>houses=m.createInteriors({renderer,scene,camera,records:bRecs,crowns,sun:()=>sun,sky:skyLight,assets:{getProp,getCarry,getStored},loadRelic,ground:(st,x,y)=>standH(st,x,y)||duneH(x,y),deckOf:(st,b)=>standH(st,b.x+b.w/2,b.y+b.h/2)})).catch(e=>{housesWork=null;throw e;});},
+    interiors(){return housesWork||=again(()=>import('./interiors.js')).then(m=>houses=m.createInteriors({renderer,scene,camera,records:bRecs,crowns:{of:b=>[...crowns.of(b),...halls.of(b)]},sun:()=>sun,sky:skyLight,assets:{getProp,getCarry,getStored},loadRelic,ground:(st,x,y)=>standH(st,x,y)||duneH(x,y),deckOf:(st,b)=>standH(st,b.x+b.w/2,b.y+b.h/2)})).catch(e=>{housesWork=null;throw e;});},
     cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, buildingsInRect, viewCorners, setGhost, offsetGhost, marker,
     wantModel, setSelection(units, buildingId, group = null) { selUnits = units; selBuilding = buildingId || 0; selGroup = group; },
     setHoverStore(id) { hoverStore = id || 0; },

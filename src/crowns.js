@@ -37,8 +37,9 @@ export function struck(geo, name) {
 // What a building wears by its own level: the crown it has, the one it is getting, and the share of the work that is done.
 const worn = (b, time) => ({ now: construction(b, time) >= 1 ? crownModel(b) : null, next: crownNext(b), share: b.development ? Math.min(.999, b.development.work / b.development.seconds) : 1 });
 
+// shape(geo, b, name): the same model as it is joined to its neighbours (src/gate-join.js).
 // look(b, own): what it shows instead (the gates, whose stone is that of the walls beside them: src/wall-kit.js).
-export function crownView(scene, { model, want, side, lod, record, ghost, look = (b, own) => own }) {
+export function crownView(scene, { model, want, side, lod, record, ghost, look = (b, own) => own, shape = geo => geo }) {
   const up = new Map(); // building id -> { b, now, next }, each { name, mesh, md }
   const inside = new Set(); // ids of the buildings somebody looks into
   const drop = c => { if (c) scene.remove(c.mesh); };
@@ -86,8 +87,8 @@ export function crownView(scene, { model, want, side, lod, record, ghost, look =
         if (c.now) dress(c.now, c.next ? 0 : 1, c.next && courseHeight(share, c.next.md.height));
         glass(c.now, inside.has(b.id));
         for (const k of [c.now, c.next]) if (k) {
-          if (all || !k.md.lods) { k.mesh.geometry = k.md.lods?.[0] || k.md.geo; k.level = 0; }
-          else k.mesh.geometry = lod(k.md, k.mesh.position, k);
+          if (all || !k.md.lods) { k.mesh.geometry = shape(k.md.lods?.[0] || k.md.geo, b, k.name, k.mesh.geometry); k.level = 0; }
+          else k.mesh.geometry = shape(lod(k.md, k.mesh.position, k), b, k.name, k.mesh.geometry);
         }
         const turned = strike(b, c.now, (c.now ? b.stage : 1) + (c.next ? share : 0)); // a gate turns with the walls beside it
         if (turned !== undefined) for (const k of [c.now, c.next]) if (k) k.mesh.rotation.y = turned;
