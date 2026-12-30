@@ -1,4 +1,5 @@
 import { isRoad } from './paving.js';
+import { gatePose } from './gate-join.js';
 import { isHome } from './homes.js';
 import { dynasticPier } from './regalia.js';
 import { houseId } from './civilizations.js';
@@ -105,11 +106,13 @@ export function createCivicView(scene, ChunkInst, clock) {
   function passage(s,b) {
     const level = fine(s,b.owner); if (!level) return;
     const mx = b.x + (b.w >> 1), my = b.y + (b.h >> 1), own = (x,y) => { const o = at(s,x,y); return o?.owner === b.owner ? o : null; };
-    const line = (x0,y0,x1,y1) => RAMPART(own(x0,y0)) || RAMPART(own(x1,y1)), across = line(mx,b.y-1,mx,b.y+b.h) && !line(b.x-1,my,b.x+b.w,my);
+    const next = o => gatePose(o, (x,y) => at(s,x,y)), pose = next(b), across = pose.turn;
     const [ux,uy] = across ? [1,0] : [0,1], n = across ? b.w : b.h, x0 = across ? b.x : mx, y0 = across ? my : b.y;     // as the gate itself stands (render.js)
-    const road = (x,y) => isRoad(own(x,y)), ends = [[x0-ux,y0-uy],[x0+n*ux,y0+n*uy]].map(p => own(...p)).filter(isRoad);
+    const road = (x,y) => isRoad(own(x,y)), kin = new Set([b]);
+    for (const way of ['back','front']) for (let o = pose[way]; o; o = next(o)[way]) kin.add(o);                               // one passage goes through all the gates that are joined
+    const ends = [...kin].flatMap(o => { const a = across ? o.x : o.x + (o.w >> 1), c = across ? o.y + (o.h >> 1) : o.y; return [[a-ux,c-uy],[a+n*ux,c+n*uy]]; }).map(p => own(...p)).filter(isRoad);
     if (!ends.length) return;
-    const way = { road, open:(x,y,dx,dy) => !!dx === across && (own(x+dx,y+dy) === b || road(x+dx,y+dy)) };
+    const way = { road, open:(x,y,dx,dy) => !!dx === across && (kin.has(own(x+dx,y+dy)) || road(x+dx,y+dy)) };
     for (let i = 0; i < n; i++) roads.tile({x:x0+i*ux,y:y0+i*uy,linked:ends.some(o => o.road),way,bare:true}, level);
   }
   // A stretch of channel from u0 to u1 out of the pier, its water running toward a side, or still.
