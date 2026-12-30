@@ -9,6 +9,7 @@ import { openBeasts, bestDigger } from './beasts.js';
 import { openCries } from './cries.js';
 import { layRelics, exchange, exchangeInfo } from './relics.js';
 import { openMoats } from './moats.js';
+import { openTrenches } from './trenches.js';
 import { razeBuilding } from './irrigation.js';
 import { openKeeps } from './keep-plot.js';
 // Orders: everything a player can do to the battle. The UI calls these instead of the simulation.
@@ -54,6 +55,7 @@ const RUN = {
   cries(s) { openCries(s); }, // the same for one from before the battle commands
   moats(s) { openMoats(s); }, // the same for one from before only slaves could fill in a canal; a mission begins with it (main.js)
   relics(s) { if (!s.relics) layRelics(s); }, // the same for one from before the artifacts; a mission begins with it (main.js)
+  trenches(s) { openTrenches(s); }, // the same for one from before slanting pitch trenches closed their gaps; a mission begins with it (main.js)
   exchange(s, i) { return exchange(s, i, PLAYER); },
   horn(s, l) { return mil.soundHorn(s, mine(s, l)); },
   stop(s, l) { mil.stopUnits(s, mine(s, l)); },

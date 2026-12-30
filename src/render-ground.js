@@ -6,6 +6,8 @@ import { daylight } from './light-field.js';
 import { lightDirection } from './render-water.js';
 import { YARDS } from './stores.js';
 import { tileHash } from './core.js';
+import { ditch, slants, TRENCH } from './trenches.js';
+export { TRENCH };
 
 // Local ambient shadows survive even when the sun's shadow map is off.
 // Cache a footprint in model space. Sample only the base of each mesh, then
@@ -28,18 +30,15 @@ function baseOf(g) {
 }
 // Pits and trenches lie in the ground: the terrain is left out where they are. How far inside the opening a point lies, in tiles,
 // negative outside. A trench runs on into its neighbours; the edge of a killing pit is broken, sand has slid over its stones.
-export const TRENCH=.268, PIT=.405;
-export function opening(type,joined,x,y,ragged=0){
+export const PIT=.405;
+// joins: the ways a trench goes on (trenches.js)
+export function opening(type,joins,x,y,ragged=0){
   const box=(x0,x1,y0,y1)=>Math.min(x-x0,x1-x,y-y0,y1-y);
   if(type==='killingpit'){
     const r=.12,a=Math.max(0,Math.abs(x-.5)-PIT+r),b=Math.max(0,Math.abs(y-.5)-PIT+r);
     return (a||b?r-Math.hypot(a,b):Math.max(r,box(.5-PIT,.5+PIT,.5-PIT,.5+PIT)))-ragged*.05;
   }
-  const lo=.5-TRENCH,hi=.5+TRENCH;
-  let d=box(lo,hi,lo,hi);
-  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]])if(joined(dx,dy))
-    d=Math.max(d,box(lo+Math.min(0,dx),hi+Math.max(0,dx),lo+Math.min(0,dy),hi+Math.max(0,dy)));
-  return d;
+  return ditch(joins,x,y);
 }
 export const holeByte=d=>Math.round(255*Math.max(0,Math.min(1,.5+2*d)));
 
@@ -67,17 +66,16 @@ export function createFootprint() {
   let open=false;
   const cut=([m,uv])=>{m.maskNode=texture(atlas,uv).b.lessThan(.5);m.needsUpdate=true;};
   const pierce=(...materials)=>{grounds.push(...materials);if(open)materials.forEach(cut);};     // Ultra's grounds may come after the first pit
-  function dig(pits,data){
-    const trench=new Set(pits.filter(b=>b.type==='pitch').map(b=>b.y*MAP_W+b.x));
-    for(const b of pits)for(let j=-3;j<samples+3;j++)for(let i=-3;i<samples+3;i++){
+  function dig(pits,data,joinsOf){
+    for(const b of pits){const joins=b.type==='pitch'?joinsOf(b):0,rim=slants(joins)?5:3;for(let j=-rim;j<samples+rim;j++)for(let i=-rim;i<samples+rim;i++){
       const px=b.x*samples+i,py=b.y*samples+j;
       if(px<0||py<0||px>=W||py>=H)continue;
-      const d=opening(b.type,(x,y)=>trench.has((b.y+y)*MAP_W+b.x+x),(i+.5)/samples,(j+.5)/samples,tileHash(px,py));
+      const d=opening(b.type,joins,(i+.5)/samples,(j+.5)/samples,tileHash(px,py));
       const k=(py*W+px)*4,near=Math.exp(-((Math.min(0,d)/.2)**2));
       data[k]=Math.max(data[k],90*near);
       data[k+1]=Math.max(data[k+1],(150+90*tileHash(px+31,py))*near);
       data[k+2]=Math.max(data[k+2],holeByte(d));
-    }
+    }}
     if(pits.length&&!open){open=true;grounds.forEach(cut);}
   }
   // The mark one building leaves, as a small picture of its own. It is worked out once: what is built next door does not alter it.
@@ -119,7 +117,7 @@ export function createFootprint() {
     if(old&&from.every((v,i)=>v===old.from[i]))return old.mark;
     const mark=stamp(rec,stands);marks.set(rec,{from,mark});return mark;
   }
-  function paint(records) {
+  function paint(records,joinsOf=()=>0) {
     const data=atlas.image.data,pits=[];
     data.fill(0);
     for (const rec of records.values()) {
@@ -132,7 +130,7 @@ export function createFootprint() {
         if(mark[k+1]>data[i+1])data[i+1]=mark[k+1];
       }
     }
-    dig(pits,data);
+    dig(pits,data,joinsOf);
     atlas.needsUpdate=true;
   }
   return { paint, shade, pierce, atlas };

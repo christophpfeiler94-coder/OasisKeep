@@ -5,7 +5,7 @@ import { uniform, attribute, positionWorld, cameraPosition, cameraViewMatrix, ca
   normalize, reflect, dot, sin, cos, fract, floor, length, max, min, dFdx, dFdy } from 'three/tsl';
 import { waves, waterNormal, viewNormal, mirrorDrift, WATER_LEVEL } from './render-water.js';
 import { daylight, lamplight } from './light-field.js';
-import { opening } from './render-ground.js';
+import { WAYS, ditch, slanted } from './trenches.js';
 
 export const PITCH_LEVEL = -.05;                             // tiles below the ground: between the floor of the trench and its rim
 const N = 8;                                                 // squares a tile is cut into, for the rim the film climbs
@@ -52,18 +52,25 @@ export function createPitch(scene, time, water) {
   mesh.name = 'Pitch'; mesh.receiveShadow = true; mesh.visible = false; mesh.userData.noMirror = true; scene.add(mesh);
   let was = '';
   // every trench tile, with how far each point lies from the bank; the film stands a little higher where it clings to it
-  function lay(tiles, joined, now) {
-    const lit = (b) => +!!(b.lit && now >= b.lit), key = tiles.map((b) => b.x + ',' + b.y + lit(b)).join(';'); if (key === was) return; was = key;
+  function lay(tiles, joinsOf, now) {
+    const lit = (b) => +!!(b.lit && now >= b.lit), key = tiles.map((b) => b.x + ',' + b.y + ',' + joinsOf(b) + lit(b)).join(';'); if (key === was) return; was = key;
     const pos = [], shore = [], index = [], spots = [];
-    for (const b of tiles) {
-      const start = pos.length / 3, open = (dx, dy) => joined(b.x + dx, b.y + dy), d = []; spots.push(new THREE.Sphere(new THREE.Vector3(b.x + .5, 0, b.y + .5), .8));
-      for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
-        const v = opening('pitch', open, i / N, j / N) - .04; d.push(v); // the planks stand .04 inside the opening of the ground
+    const patch = (b, m, left, top, n) => { // n by n squares, from this one on, counted from the corner of the tile
+      const start = pos.length / 3, d = [];
+      for (let j = top; j <= top + n; j++) for (let i = left; i <= left + n; i++) {
+        const v = ditch(m, i / N, j / N) - .04; d.push(v); // the planks stand .04 inside the opening of the ground
         pos.push(b.x + i / N, PITCH_LEVEL + .012 * Math.max(0, 1 - Math.max(0, v) / .05), b.y + j / N); shore.push(v, lit(b));
       }
-      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-        const a = j * (N + 1) + i, c = a + N + 1; if (Math.max(d[a], d[a + 1], d[c], d[c + 1]) < -.09) continue;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const a = j * (n + 1) + i, c = a + n + 1; if (Math.max(d[a], d[a + 1], d[c], d[c + 1]) < -.09) continue;
         index.push(start + a, start + c, start + a + 1, start + c, start + c + 1, start + a + 1);
+      }
+    };
+    for (const b of tiles) {
+      const m = joinsOf(b); spots.push(new THREE.Sphere(new THREE.Vector3(b.x + .5, 0, b.y + .5), .8));
+      patch(b, m, 0, 0, N);
+      for (const k of [1, 3]) if (slanted(m, k)) { // a slanting ditch cuts the corners of the two tiles beside it: the upper of its trenches fills them
+        const dx = WAYS[k][0]; patch(b, m, dx > 0 ? N : -N / 2, N / 2, N / 2); patch(b, m, dx > 0 ? N / 2 : 0, N, N / 2);
       }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('shore', new THREE.Float32BufferAttribute(shore, 2));

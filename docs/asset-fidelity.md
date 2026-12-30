@@ -841,6 +841,10 @@ chamfers, a round struck face, a wedge in the eye and an oval ash haft that swel
 
 ## Pitch
 
+`src/ditch-kit.js` cuts the one straight trench model into pieces, `src/trenches.js` says how a tile joins its neighbours, and `render.js`
+(`putDitch`) lays the pieces. The opening in the ground, the pitch and the height soldiers wade at all follow `ditch()` there. Pictures of
+every arrangement: `SHOTS=dir node tools/shot-pitch.mjs`.
+
 `src/pitch-pool.js` lays one black, still surface into all trenches. It mirrors sky, posts and buildings through the picture the
 oasis renders for its own water (`optics` in `src/render-water.js`), with an oily film, slow bubbles and drifting haze over it.
 When it burns, the skin breaks into glowing cracks. In a view without water the mirror is rendered only if a trench is visible.

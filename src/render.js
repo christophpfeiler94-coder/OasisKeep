@@ -28,7 +28,8 @@ import { relicView } from './render-relics.js';
 import { prospectorsOf } from './marble.js';
 import { newWell, drawWater, hangSkin, driveTool, weighing, SAW_CUT } from './workmates.js';
 import { loadSurfaces } from './render-surfaces.js';
-import { opening } from './render-ground.js';
+import { TRENCH, WAYS, joins, joined, slanted, straight, ditch } from './trenches.js';
+import { ditchKit } from './ditch-kit.js';
 import { loadInlay } from './render-workshop.js';
 import { bridgeLevel,span,approach,stoneLevel,stoneReach,bridgeSpans,bridgeModel as bridgeName } from './crossing.js';
 import { bridgeView } from './render-bridges.js';
@@ -1045,20 +1046,39 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     for (const [dx, dy] of oc) W.put(W.next(), cx, 0, cz, Math.atan2(-dy, dx), 1, 1, 1);
     for (const [dx, dy] of diag) W.put(W.next(), cx, 0, cz, Math.atan2(-dy, dx), Math.SQRT2, 1, 1);
   }
-  // pitch trenches: the tile's diagonals cut the model into four sectors. Toward a neighbouring trench a tile shows the open
-  // sector ('arm'), elsewhere the planked bank ('bank'), so straights, corners, crossings and closed ends all fit together
-  let pitchI = null; const pitchTiles = [];
+  // pitch trenches: the model is cut into pieces (ditch-kit.js), and each tile puts together what its joins ask for (trenches.js)
+  let pitchI = null; const pitchTiles = [], ditches = new Map(), beside = new Map(); // tile -> its joins; tile next to a slanting ditch -> the trenches that cut its corner
   function pitchKit() {
     const md = !pitchI && getModel('pitch'); if (!md) return pitchI;
-    const p = md.geo.attributes.position, ix = md.geo.index.array, arm = [], bank = [];
-    for (let t = 0; t < ix.length; t += 3) {
-      const a = ix[t], b = ix[t + 1], c = ix[t + 2], x = p.getX(a) + p.getX(b) + p.getX(c), z = p.getZ(a) + p.getZ(b) + p.getZ(c);
-      if (x > Math.abs(z)) arm.push(a, b, c); else if (z > Math.abs(x)) bank.push(a, b, c);
-    }
-    const piece = (l) => { const g = new THREE.BufferGeometry(); for (const k in md.geo.attributes) g.setAttribute(k, md.geo.attributes[k]); g.setIndex(l); g.computeBoundingSphere(); return new Inst(scene, g, md.mat[0], 256, { cast: true, receive: true }); };
-    return (pitchI = { arm: piece(arm), bank: piece(bank) });
+    const kit = ditchKit(md.geo); pitchI = {};
+    for (const k in kit) pitchI[k] = new Inst(scene, kit[k], md.mat[0], k === 'arm' || k === 'bank' ? 256 : 32, { cast: true, receive: true });
+    return pitchI;
   }
-  const pitchAt = (state, x, y) => { const n = x >= 0 && y >= 0 && x < MAP_W && y < MAP_H && state.buildings.get(state.map.occ[y * MAP_W + x]); return !!n && n.type === 'pitch'; };
+  const ditchOf = (b) => ditches.get(b.y * MAP_W + b.x) || 0;
+  function putDitch(state, b, pk) {
+    const m = joins(state, b.x, b.y), cx = b.x + .5, cz = b.y + .5; ditches.set(b.y * MAP_W + b.x, m);
+    const put = (I, yaw, x = cx, z = cz, long = 1) => I.put(I.next(), x, 0, z, yaw, long, 1, 1);
+    const through = straight(m);
+    if (!through) for (let k = 0; k < 8; k += 2) {            // over each side: on into the next trench, or closed by a bank
+      const yaw = -k * Math.PI / 4;
+      if (joined(m, k)) { // no planks along a side where the corner is open: there the field goes on
+        const right = !joined(m, k + 1), left = !joined(m, k - 1);
+        if (right && left) put(pk.arm, yaw); else if (right) put(pk.armRight, yaw); else if (left) put(pk.armLeft, yaw);
+      } else { // a slanting ditch leaves only the far end of the bank standing, two of them nothing
+        const right = joined(m, k + 1), left = joined(m, k - 1);
+        if (!right && !left) put(pk.bank, yaw + Math.PI / 2); else if (!right) put(pk.bankRight, yaw + Math.PI / 2); else if (!left) put(pk.bankLeft, yaw + Math.PI / 2);
+      }
+    }
+    for (let k = 1; k < 8; k += 2) if (slanted(m, k)) {       // over a corner: its two banks, as far as the middle between the tiles
+      const [dx, dy] = WAYS[k], yaw = -k * Math.PI / 4;
+      for (const [I, line, next] of [[pk.slantRight, pk.lineRight, k + 2], [pk.slantLeft, pk.lineLeft, k - 2]]) { // from the edge of the square, or from where two slanting ditches part
+        if (through && !slanted(m, next)) { put(line, yaw); continue; }
+        const from = slanted(m, next) ? TRENCH : TRENCH * (Math.SQRT2 - 1), r = from * Math.SQRT1_2;
+        put(I, yaw, cx + dx * r, cz + dy * r, (Math.SQRT1_2 - from) * 2);
+      }
+      for (const i of [b.y * MAP_W + b.x + dx, (b.y + dy) * MAP_W + b.x]) { const l = beside.get(i); if (l) l.push(b); else beside.set(i, [b]); }
+    }
+  }
   function connAt(state, x, y, owner) {
     if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return null;
     const id = state.map.occ[y * MAP_W + x]; if (!id) return null;
@@ -1066,7 +1086,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
   }
   function rebuildWalls(state) {
     walls.begin(); arms.begin(); wallFloor?.begin(); palCore.begin(); palArm.begin(); eachWall(I => I.begin());
-    const pk = pitchKit(); pitchTiles.length = 0; if (pk) { pk.arm.begin(); pk.bank.begin(); }
+    const pk = pitchKit(); pitchTiles.length = 0; ditches.clear(); beside.clear(); if (pk) for (const k in pk) pk[k].begin();
     collectStairs(state);
     for (const rec of bRecs.values()) {
       const b = rec.b;
@@ -1074,7 +1094,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       else if (b.type === 'pitch') {
         if (!pk) continue; // the gray box stands in until the model arrives
         if (rec.mesh) rec.mesh.visible = false; pitchTiles.push(b);
-        for (const [dx, dy, yaw] of DIRS) { const open = pitchAt(state, b.x + dx, b.y + dy), I = open ? pk.arm : pk.bank; I.put(I.next(), b.x + 0.5, 0, b.y + 0.5, open ? yaw : yaw + Math.PI / 2, 1, 1, 1); }
+        putDitch(state, b, pk);
       }
       else if (b.type === 'palisade') {
         const cx = b.x + 0.5, cz = b.y + 0.5; palCore.put(palCore.next(), cx, 0, cz, hash(b.x, b.y) * 6, 1, .74, 1);
@@ -1101,7 +1121,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
         }
       }
     }
-    if (pk) { pk.arm.end(); pk.bank.end(); }
+    if (pk) for (const k in pk) pk[k].end();
     walls.end(); arms.end(); wallFloor?.end(); palCore.end(); palArm.end(); eachWall(I => I.end());
   }
   // towers: the domed roof over the fighting platform is its own material group, so hovering can make it see-through
@@ -1220,7 +1240,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       for (const [id, rec] of bRecs) if (!state.buildings.has(id)) { if (rec.mesh) scene.remove(rec.mesh); bRecs.delete(id); dirty = true; }
     }
     if (wallLevels(state)) dirty = true;
-    if (dirty) { atmosphere.relight(); rebuildWalls(state); terrain.footprint.paint(bRecs); if (terrain.trails(state)) floraBuildings = -1; }
+    if (dirty) { atmosphere.relight(); rebuildWalls(state); terrain.footprint.paint(bRecs, ditchOf); if (terrain.trails(state)) floraBuildings = -1; }
   }
 
   // ---------- moving building parts (windmill sails, quarry wheel, bell, boat, cart, hanging sacks) ----------
@@ -1698,13 +1718,18 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     return d <= g.half ? g.deck : d < g.half + g.ramp ? g.deck * (1 - (d - g.half) / g.ramp * 0.65) : 0;
   }
   // Who steps into a trench stands in the pitch, not on the air above it.
-  const wadeH = (state, x, y) => pitchI && opening('pitch', (dx, dy) => pitchAt(state, (x | 0) + dx, (y | 0) + dy), x - (x | 0), y - (y | 0)) > .02 ? -.12 : 0;
+  const wadeH = (x, y) => {
+    if (!pitchI) return 0; const i = (y | 0) * MAP_W + (x | 0), own = ditches.get(i);
+    if (own !== undefined) return ditch(own, x - (x | 0), y - (y | 0)) > .02 ? -.12 : 0;
+    const l = beside.get(i); if (l) for (const b of l) if (ditch(ditchOf(b), x - b.x, y - b.y) > .02) return -.12;
+    return 0;
+  };
   function standH(state, x, y) { // height a soldier stands at: tower top, wall-walk, or partway up the stairs
     const tx = x | 0, ty = y | 0; if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return 0;
-    const id = state.map.occ[ty * MAP_W + tx]; if (!id) return bridgeHAt(x, y);
+    const id = state.map.occ[ty * MAP_W + tx]; if (!id) return beside.size && wadeH(x, y) || bridgeHAt(x, y);
     const b = state.buildings.get(id); if (!b) return 0;
     if (isRoad(b)) return .026;
-    if (b.type === 'pitch') return wadeH(state, x, y);
+    if (b.type === 'pitch') return wadeH(x, y);
     if (b.type === 'tower') return towerTop;
     if (b.type === 'watchtower') return watchTop;
     if (b.type === 'bastion') return bastionTop;
@@ -1720,7 +1745,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
   function unitH(state, u) { const h = unitH0(state, u); return Math.abs(h) > 0.001 ? h : duneH(u.x, u.y); } // on the ground: over any dune
   function unitH0(state, u) { // military marks garrisoned units with u.tw = tower id
     if (u.tw) { const b = state.buildings.get(u.tw); if (b) return b.type === 'watchtower' ? watchTop : b.type === 'bastion' ? bastionTop : b.type === 'keep' ? deckOf(b) : towerTop; }
-    if (u.kind === 'peasant') { if (u.floorH) return u.floorH; const b = state.buildings.get(state.map.occ[(u.y | 0) * MAP_W + (u.x | 0)]); return isRoad(b) ? .026 : b?.type === 'pitch' ? wadeH(state, u.x, u.y) : b && !(b.type === 'canal' && b.bridge) ? 0 : bridgeHAt(u.x, u.y); } // a workshop floor or jetty, or a bridge and its ramps
+    if (u.kind === 'peasant') { if (u.floorH) return u.floorH; const b = state.buildings.get(state.map.occ[(u.y | 0) * MAP_W + (u.x | 0)]); return isRoad(b) ? .026 : b?.type === 'pitch' || !b && beside.size && wadeH(u.x, u.y) ? wadeH(u.x, u.y) : b && !(b.type === 'canal' && b.bridge) ? 0 : bridgeHAt(u.x, u.y); } // a workshop floor or jetty, or a bridge and its ramps
     return UNITS[u.kind] && UNITS[u.kind].siege ? 0 : standH(state, u.x, u.y);
   }
   // ---------- campfire ----------
@@ -2993,7 +3018,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     if(hidden)for(const o of hidden)o.visible=false;
     paceFrame(takingPhoto);
     try {
-      if (pitchI) pitchPool.lay(pitchTiles, (x, y) => pitchAt(state, x, y), state.time);
+      if (pitchI) pitchPool.lay(pitchTiles, ditchOf, state.time);
       // Lake, shadows and view are drawn from the same standing scene: place everything once, not again for each of them.
       scene.updateMatrixWorld();scene.matrixWorldAutoUpdate=false;
       sight.mirror=terrain.water.eye;sight.mask=terrain.water.sight;

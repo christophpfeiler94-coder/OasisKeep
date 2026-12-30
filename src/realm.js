@@ -1,3 +1,4 @@
+import { wades } from './trenches.js';
 import { siteRate } from './civilizations.js';
 import { isHuman, purseOf } from './core.js';
 import { armistice, breakArmistices } from './diplomacy.js';
@@ -77,7 +78,7 @@ function stepSinged(state, dt) {
 
 // ---------- pitch trenches ----------
 // A ditch of pitch lies dark until an enemy steps in and a bowman of yours (or the keep) is near enough to light it; the fire
-// then runs along the whole trench. Everyone hostile in it catches fire and keeps burning for PITCH.cling seconds. One use: the pitch is gone afterwards.
+// then runs along the whole trench (how trenches join: trenches.js). Everyone hostile in it catches fire and keeps burning for PITCH.cling seconds. One use: the pitch is gone afterwards.
 export const PITCH = { burn: 9, dps: 17, cling: 3.5, siege: 1.6, reach: 0.95, archer: 12, keep: 14, run: 0.12 };
 export function lightPitch(state, b, delay = 0) {
   if (!b || b.type !== 'pitch' || b.lit) return false;
@@ -100,7 +101,7 @@ function stepPitch(state, dt) {
       if (state.time > b.lit + PITCH.burn) { removeBuilding(state, b.id); continue; }
       continue;
     }
-    if (!foes.some((u) => Math.floor(u.x) === b.x && Math.floor(u.y) === b.y && foe(state, b.owner, u.owner))) continue;
+    if (!foes.some((u) => foe(state, b.owner, u.owner) && wades(state, b, u.x, u.y))) continue;
     const k = state.buildings.get(state.keepId[b.owner]);
     if ((k && rectD(b.x + 0.5, b.y + 0.5, k) < PITCH.keep) || foes.some((u) => u.owner === b.owner && UNITS[u.kind].ranged && !UNITS[u.kind].siege && hypot(u.x - b.x, u.y - b.y) < PITCH.archer * (u.kind === 'archer' && rlvl(state, u.owner, 'firearrows') ? FIRE_ARROW.pitch : 1))) lightPitch(state, b);
   }

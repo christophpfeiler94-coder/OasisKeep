@@ -22,7 +22,7 @@ async function points(name){
 const range=(P,k)=>[Math.min(...P.map(p=>p[k])),Math.max(...P.map(p=>p[k]))];
 
 test('the trench opens the ground, runs on into its neighbours and closes at its ends',()=>{
-  const alone=()=>false,east=(x,y)=>x===1&&y===0;
+  const alone=0,east=1;
   assert.ok(opening('pitch',alone,.5,.5)>0);
   assert.ok(opening('pitch',alone,.99,.5)<0);assert.ok(opening('pitch',east,.99,.5)>0);assert.ok(opening('pitch',east,.01,.5)<0);
   assert.ok(opening('pitch',east,.9,.5-TRENCH-.02)<0);
@@ -31,8 +31,8 @@ test('the trench opens the ground, runs on into its neighbours and closes at its
 
 test('the killing pit opens the ground inside its rim only, however ragged the edge',()=>{
   for(const ragged of [0,1]){
-    assert.ok(opening('killingpit',()=>false,.5,.5,ragged)>0);
-    for(const [x,y] of [[.02,.5],[.5,.98],[.5-PIT,.5-PIT]])assert.ok(opening('killingpit',()=>false,x,y,ragged)<0);
+    assert.ok(opening('killingpit',0,.5,.5,ragged)>0);
+    for(const [x,y] of [[.02,.5],[.5,.98],[.5-PIT,.5-PIT]])assert.ok(opening('killingpit',0,x,y,ragged)<0);
   }
 });
 
