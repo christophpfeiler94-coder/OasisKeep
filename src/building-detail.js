@@ -80,7 +80,7 @@ const laid=(map,flags)=>guided(map,flags.building,{outside,open:shelter,close},!
 // How much of a spot is masonry, for a building that gets a new face (crown-stone.js).
 export const masonryOf=(map,flags)=>flags.guide?laid(map,flags).wall:flags.tiled?layeredWall():float(1);
 export function buildingColor(map,flags) {
-  if(flags.fort)return fortColour(map,outside);
+  if(flags.fort)return fortColour(map,outside,flags.building);
   if(flags.marble)return SETS[flags.marble].colour(map,outside,flags.team);
   if(flags.guide){
     const s=laid(map,flags),detail=surface(flags,map,s.on).sample,kept=tint(s.paint,detail,close.mul(.5).add(.06));

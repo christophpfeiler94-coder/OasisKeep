@@ -72,6 +72,12 @@ function gathering(sheet,id,plan,add){
   const ways=plan.map(s=>({...s,dx:dFdx(s.q).toVar(),dy:dFdy(s.q).toVar()}));
   ways.forEach((s,i)=>If(s.k.greaterThan(.01),()=>{add(read(sheet,id,s,s.dx,s.dy).toVar(),i,s.k,s.turn);}));
 }
+/** Only how high the surface stands at p, 0-1: for looking into its relief step by step. dx,dy: how p moves from pixel to pixel. */
+export function scanHeight(id,p,N,lying,dx,dy){
+  const all=float(0).toVar(),px=sides(id,dx,N,lying),py=sides(id,dy,N,lying);
+  sides(id,p,N,lying).forEach((s,i)=>If(s.k.greaterThan(.2),()=>{all.addAssign(read(surface,id,s,px[i].q,py[i].q).w);}));
+  return all;
+}
 // One scanned surface over a model: rgb in the town's tone, rough, height, metal, and normal(strength, base).
 export function scanned(id,{p=positionGeometry,N=normalGeometry,lying={side:0,top:0}}={}){
   const plan=sides(id,p,N,lying),fact=facts.element(int(id));

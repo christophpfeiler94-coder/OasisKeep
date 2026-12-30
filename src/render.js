@@ -999,7 +999,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       const nb = connAt(state, b.x + dx, b.y + dy, b.owner); if (!nb || nb.type === 'wall' || GATES[nb.type]) continue; // a gate brings its own piece of wall
       if (nb.type === 'watchtower' || nb.type === 'bastion') { // round shaft / drum in the middle of its plot: angle the last run into it, not past its side
         const ox = cx + dx * 0.35, oz = cz + dy * 0.35, ux = nb.x + nb.w / 2 - ox, uz = nb.y + nb.h / 2 - oz, L = Math.hypot(ux, uz);
-        const reach = Math.max(0.4, L - (nb.type === 'bastion' ? 0.85 : 0.3)), W = mWalls.half[MI(b.owner)]; // stop inside the shaft (0.52) / the drum (radius ~1.0-1.2 at wall height: its base flares out to 1.45)
+        const reach = Math.max(0.4, L - (nb.type === 'bastion' ? 0.85 : 0.50)), W = mWalls.half[MI(b.owner)]; // stop in the masonry of the shaft (0.52), short of the room in it (interior-plans.js), / the drum (radius ~1.0-1.2 at wall height: its base flares out to 1.45)
         W.put(W.next(), ox, 0, oz, Math.atan2(-uz, ux), reach / 0.5, 1, 1); continue;
       }
       const W = mWalls.half[MI(b.owner)]; W.put(W.next(), cx + dx * 0.38, 0, cz + dy * 0.38, Math.atan2(-dy, dx), 1, 1, 1);
@@ -2869,7 +2869,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     ultra?.light(sun,skyLight,atmosphere.globe,atmosphere.hour);
     wantGrowth();growth.frame(state,cam,camera,lodScale);post.close(growth.on);
     ultra?.frame(state,cam,camera,lodScale,{*values(){yield* bRecs.values();yield* crowns.records();yield* bridges.records();}},wallGrowth?null:Object.assign({},...allWalls().map((kit,i)=>Object.fromEntries(Object.entries(kit).map(([k,v])=>[k+i,v])))),machines.batches);
-    houses?.frame(state,eye,dt);
+    houses?.frame(state,eye,dt);if(ultra&&houses?.within)ultra.dials.contact.value=0; // a room has lights of its own: the sun's fine shadows end at its walls
     banners.frame(state,dt,cam,lowQ||profile==='Low',deckOf,k=>k.ark?arkFlag:raised(k)?.standard);
     civic.frame(state, bRecs, camera.position, detailMode === 'max' ? Infinity : 22 * lodScale);
     machines.begin(camera,detailMode==='max'?Infinity:projectedHeight*quality.lod,
@@ -3151,7 +3151,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     /** The arms, the axe and the cut of the first-person woodcutter, fetched when somebody first steps into one. */
     cutter(){return cutterView||=again(()=>import('./woodcutter-view.js')).then(m=>m.createCutterView({scene,camera,fx:FX,ground:duneH})).catch(e=>{cutterView=null;throw e;});},
     /** The rooms of the town's buildings, for whoever walks about in it. */
-    interiors(){return housesWork||=again(()=>import('./interiors.js')).then(m=>houses=m.createInteriors({renderer,scene,camera,records:bRecs,crowns,sun:()=>sun,sky:skyLight,assets:{getProp,getCarry,getStored},loadRelic})).catch(e=>{housesWork=null;throw e;});},
+    interiors(){return housesWork||=again(()=>import('./interiors.js')).then(m=>houses=m.createInteriors({renderer,scene,camera,records:bRecs,crowns,sun:()=>sun,sky:skyLight,assets:{getProp,getCarry,getStored},loadRelic,ground:(st,x,y)=>standH(st,x,y)||duneH(x,y),deckOf:(st,b)=>standH(st,b.x+b.w/2,b.y+b.h/2)})).catch(e=>{housesWork=null;throw e;});},
     cam, frame, resize, reset, handleEvents, pickGround, pickBuilding, pickUnit, unitsInRect, buildingsInRect, viewCorners, setGhost, offsetGhost, marker,
     wantModel, setSelection(units, buildingId, group = null) { selUnits = units; selBuilding = buildingId || 0; selGroup = group; },
     setHoverStore(id) { hoverStore = id || 0; },

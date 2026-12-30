@@ -4,6 +4,7 @@ import { attribute, texture, int, float, vec2, vec3, mix, smoothstep, dot, cross
 import { materialSheet } from './material-sheets.js';
 import { readPack, joinLayers } from './civic-materials.js';
 import { roofSnow, snowTint } from './render-snow.js';
+import { scanId, scanned } from './scan-library.js';
 import { lamplight, cloudField } from './light-field.js';
 import { rampartLight } from './bounce-light.js';
 import { fetchAgain } from './fetch-again.js';
@@ -138,10 +139,12 @@ export function fortNormal(calm){
   return normalize(n.add(u.mul(slope.x)).sub(v.mul(slope.y)));
 }
 // Where the sheet's alpha is 0 a piece shows its own paint: timber, iron, cloth, tiles and carving.
-export function fortColour(map,weather){
+// The watchtower's sheet is black under its roof, where nobody was to look: there it shows real timber.
+const beamed=rgb=>{const wood=scanned(scanId.timber_dark,{lying:{side:0,top:1}});return mix(wood.rgb.mul(1.5),rgb,smoothstep(.015,.075,dot(rgb,vec3(.3,.59,.11))));};
+export function fortColour(map,weather,building=''){
   const {colour}=fortress(weather);
   if(!map)return colour;
-  const own=texture(map),{shelter}=masonry(),snow=roofSnow(float(.5),shelter);
+  const sheet=texture(map),own={rgb:building==='watchtower'?beamed(sheet.rgb):sheet.rgb,a:sheet.a},{shelter}=masonry(),snow=roofSnow(float(.5),shelter);
   return mix(snowTint(own.rgb.mul(shelter.mul(.25).add(.75)).mul(weather.rain.mul(.15).oneMinus()),snow,float(.5)),colour.mul(mix(own.rgb,vec3(1),snow)),own.a); // on stone the sheet is white but for the lines of the carving
 }
 export function dressFort(mat,weather){
@@ -150,7 +153,7 @@ export function dressFort(mat,weather){
   const set=fortNormal(f.snow.max(f.sand.mul(.5)).oneMinus());
   mat.normalNode=own?normalize(materialNormal.add(set.sub(normalView).mul(stone))):set;  // carving keeps the relief of its sheet
   mat.roughnessNode=blend(mix(float(.80),float(.82),f.snow),f.rough);
-  const rgb=fortColour(mat.map,weather);
+  const rgb=fortColour(mat.map,weather,mat.userData.building);
   mat.emissiveNode=lamplight().mul(rgb.mul(.89).add(.11)).add(bounce.mul(shelter).add(near).mul(rgb));
   mat.aoNode=sky.mul(shelter).mul(blend(float(1),f.cavity));
 }

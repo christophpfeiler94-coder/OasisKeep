@@ -3,6 +3,9 @@
 // their back; no two houses of a kind are alike, because the dice of a room are thrown from the number of its building.
 import * as T from 'three';
 import { Kit, M, carpet, cloth, marble, of, tiles } from './interior-kit.js';
+import { depthOf } from './interior-plans.js';
+import { outward } from './house-walk.js';
+import { SLAB } from './storeys.js';
 
 const PI=Math.PI,V=(x,y,z)=>new T.Vector3(x,y,z);
 const RED=[.36,.035,.022],INDIGO=[.030,.055,.17],GREEN=[.035,.12,.055],SAFFRON=[.55,.25,.04],CREAM=[.60,.50,.35],PLUM=[.16,.03,.06],TEAL=[.02,.17,.18];
@@ -92,7 +95,7 @@ function throne(k,s=1){k.block(.30,.03,.26,M.darkLie,0,0,.16);k.block(.24,.12,.2
 const goodsShelf=(k,names,s=.6)=>(x,y,z)=>k.prop(k.pick(names),x,y,z,k.between(-.3,.3),s);
 
 // ---------- walls, windows and ceilings ----------
-const doorHoles=(p,side)=>p.doors.filter(d=>d.face===side).map(d=>({a:d.x,y:0,w:d.half*2,h:d.y1-p.doors[0].y0,arch:!!d.arch,kind:'door',deep:Math.abs(d.z-(side===2?p.room[2]:p.room[3]))}));
+const doorHoles=(p,side)=>{const sill=p.sill??p.doors[0].y0;return p.doors.filter(d=>d.face===side&&Math.abs(d.y0-sill)<.1).map(d=>({a:side%2?d.z:d.x,y:0,w:d.half*2,h:d.y1-sill,arch:!!d.arch,kind:'door',deep:depthOf(p,d)}));};
 const window_=(a,y=.46,w=.15,h=.19,arch=true)=>({a,y,w,h,arch,kind:'window',deep:.075});
 const niche=(a,y=.26,w=.14,h=.20,more={})=>({a,y,w,h,arch:true,kind:'niche',deep:.075,...more});
 function shell(k,p,h,mat,holes,{base=null,floor=M.stone,sides=[mat,mat,mat,mat]}={}){for(let s=0;s<4;s++)k.wall(s,h,sides[s],[...doorHoles(p,s),...(holes[s]||[])],base);k.floor(floor);for(const [s,list] of Object.entries(holes))for(const q of list)if(q.kind==='niche'&&!q.empty)k.on(+s,q.a,()=>{for(const x of q.w>.17?[-.05,.05]:[0])some(k,.72,x,q.y+.001,-q.deep*.5);});return k;}
@@ -186,17 +189,23 @@ const ROOMS={
     k.on(3,-.34,()=>{table(k,.26,.16,.22,0,.10,M.dark);k.prop('relic:cup',.05,.26,.10,0,.075);for(let i=0;i<4;i++)k.ring(.010,.002,M.iron,-.06+i*.01,.225,.10+i*.005,PI/2,0,.2*i);lampOn(k,-.05,.22,.06,.03);});stool(k,-.50,-.32,.14);k.on(1,-.36,()=>{barrel(k,-.06,.11);crate(k,.13,.10,.8);});k.on(0,.42,()=>torch(k,.44,.10));k.on(0,-.42,()=>torch(k,.44,.10));k.on(2,0,()=>torch(k,.46,.07));
   },
   hall(k,p){ // the lord's own: columns, a throne on steps, banners, a long table
-    const {x0,x1,z0,z1}=k.room,W=x1-x0,D=z1-z0,big=W>2.5,grand=W>4,stone=big?marble(1.12,1.1,1.06,.6):marble(1,.95,.86,.3),n=big?grand?4:3:2,side=big?W*.27:W*.31,hs=big?p.h-(p.h>1.7?.55:.42):p.h-.30,wy=big?.75:.62,wh=big?.42:.26,step=D/n,zs=Array.from({length:n},(_,i)=>z0+(i+.5)*step);
-    const windows=zs.map(z=>window_(z,wy,big?.24:.17,wh));shell(k,p,p.h,big?of('limewash',[1.02,.98,.92]):of('ashlar',[.98,.97,.95]),{1:windows,3:windows,2:big?[window_(-side-.1,wy,.24,wh),window_(side+.1,wy,.24,wh)]:[]},{floor:big?marble(.8,.82,.86,.85):of('paving',[.95,.95,.95],{polish:.3}),base:big?{h:.34,mat:tiles()}:{h:.10,mat:of('sandrock',[.8,.8,.82])}});k.beams(p.h,M.dark,of('planks',[1.25,1,.8],{polish:.3,lie:2}),big?.26:.18);
-    const posts=[z0+.02,...zs.slice(0,-1).map(z=>z+step/2),z1-.02];for(const s of [-1,1]){for(const z of posts.slice(1,-1))pillar(k,s*side,z,hs,big?.075:.055,stone);for(let i=0;i<posts.length-1;i++){const a=posts[i],b=posts[i+1];k.put(s*side,hs,(a+b)/2,PI/2,()=>archway(k,b-a,p.h-hs-.04,stone,big?.13:.10,big?.075:.055));}}
+    const {x0,x1,z0,z1}=k.room,W=x1-x0,D=z1-z0,big=W>2.5,grand=W>4,low=p.h<1,stone=big?marble(1.12,1.1,1.06,.6):marble(1,.95,.86,.3),n=big?grand?4:3:2,side=grand?1.0:big?W*.27:W*.31,hs=big?p.h-(p.h>1.7?.55:.42):p.h-.24,wy=grand?1.30:big?.92:.40,wh=grand?.62:big?.36:.22,step=D/n,zs=Array.from({length:n},(_,i)=>z0+(i+.5)*step);
+    const windows=zs.map(z=>window_(z,wy,big?.24:.17,wh));shell(k,p,p.h,big?of('limewash',[1.02,.98,.92]):of('masonry',[.98,.97,.95]),{1:windows,3:windows,2:big?[window_(-side-.1,wy,.24,wh),window_(side+.1,wy,.24,wh)]:[]},{floor:big?marble(.8,.82,.86,.85):of('paving',[.95,.95,.95],{polish:.3}),base:big?{h:.34,mat:tiles()}:{h:.10,mat:of('sandrock',[.8,.8,.82])}});k.beams(p.h,M.dark,of('planks',[1.25,1,.8],{polish:.3,lie:2}),big?.26:.18);
+    const posts=[z0+.02,...zs.slice(0,-1).map(z=>z+step/2),z1-.02];const up=p.up?.gallery&&p.up.floors[0].y-k.floorAt; // under a gallery the columns end at its edge, and light posts go on to the roof
+    for(const s of [-1,1]){for(const z of posts.slice(1,-1)){pillar(k,s*side,z,up?up-SLAB-.09:hs,big?.075:.055,stone);if(up)k.turned([[.030,0],[.030,.30],[.036,.31],[.022,.34],[.020,(p.h-up)*.6],[.024,p.h-up-.10],[.040,p.h-up-.05],[.040,p.h-up]],M.dark,s*side,up,z,{sides:12});}if(!up)for(let i=0;i<posts.length-1;i++){const a=posts[i],b=posts[i+1];k.put(s*side,hs,(a+b)/2,PI/2,()=>archway(k,b-a,p.h-hs-.04,stone,big?.13:.10,big?.075:.055));}}
     const dais=big?.62:.42,steps=big?3:2;for(let i=0;i<steps;i++){const w=side*1.5+(steps-i)*.08,d=dais-i*.09;k.put(0,0,z0,0,()=>{k.block(w,.045,d,stone,0,i*.045,d/2);});}k.dais={w:side*1.5+.08,z:z0+dais,h:steps*.045};
     k.put(0,steps*.045,0,0,()=>{k.on(2,0,()=>throne(k,1));for(const s of [-1,1])k.on(2,s*.28,()=>{k.turned([[0,0],[.045,0],[.04,.012],[.010,.03],[.010,.34],[.05,.36],[.055,.385],[.03,.38],[0,.37]],M.brass,0,0,.16);k.pillow(.07,.025,.07,M.ember,0,.365,.16);k.flame(0,.385,.16,.085);k.flame(.014,.38,.165,.06);k.lamp(0,.45,.17,big?.22:.12,{size:.05,colour:[1,.56,.26],flicker:.18});k.stop(.08,.4,.08,0,0,.16);});});
-    k.on(2,0,()=>k.put(0,0,.0,0,()=>tapestry(k,big?.62:.46,big?Math.min(.95,p.h*.55):.62,big?Math.min(1.62,p.h-.14):1.14,RED)));k.rug(big?.52:.34,D-dais-.22,carpet(...RED),0,(z0+dais+z1)/2);
-    const banner=(s,z)=>k.on(s,z,()=>{hung(k,big?.20:.13,big?.62:.36,p.h-(big?.36:.20),cloth(...k.pick([RED,INDIGO])));});for(const z of posts.slice(1,-1)){banner(1,z);banner(3,z);}
+    k.on(2,0,()=>k.put(0,0,.0,0,()=>tapestry(k,big?.62:.46,big?Math.min(.95,p.h*.55):.30,big?Math.min(1.62,p.h-.14):.75,RED)));k.rug(big?.52:.34,D-dais-.22,carpet(...RED),0,(z0+dais+z1)/2);
+    const banner=(s,z)=>k.on(s,z,()=>{hung(k,big?.20:.13,big?.52:.30,grand?1.0:big?.74:p.h-.10,cloth(...k.pick([RED,INDIGO])));});for(const z of posts.slice(1,-1)){banner(1,z);if(big)banner(3,z);}
     if(big)for(const s of [-1,1]){const x=s*(side+(W/2-side)/2+.02);k.put(x,0,.15,PI/2,()=>{table(k,1.05,.26,.25,0,0,M.dark);for(let i=0;i<4;i++){const u=-.38+i*.25;k.turned([[0,0],[.05,.0],[.056,.006],[.0,.004]],M.brass,u,.25,0);k.prop(k.pick(['carry:bread','carry:dates','carry:cheese']),u,.254,0,k.rnd()*6,.40);bowl(k,.55,k.pick(GLAZED),u+.10,.25,.07);jug(k,.6,M.brass,u+.12,.25,-.06);}bench(k,1.0,0,.21);bench(k,1.0,0,-.21);});}
-    else{k.on(3,-.55,()=>{table(k,.44,.18,.24,0,.11,M.dark);k.prop('carry:bread',.08,.24,.10,.3,.42);jug(k,.7,M.brass,-.10,.24,.08);bowl(k,.8,GLAZED[1],0,.24,.13);});k.on(1,-.55,()=>chest(k,.36,.18,.18));k.on(3,.12,()=>spearRack(k,.34,6,.62));k.on(1,.12,()=>{for(const [x,y] of [[-.11,.44],[.11,.44]])roundShield(k,x,y,.010,.085,[2.8,.5,.35]);sword(k,0,.62,.02,.30,PI);k.pillow(.001,.001,.001,M.linen);barrel(k,0,.11);});}
+    else{k.on(1,-.62,()=>{table(k,.44,.18,.24,0,.11,M.dark);k.prop('carry:bread',.08,.24,.10,.3,.42);jug(k,.7,M.brass,-.10,.24,.08);bowl(k,.8,GLAZED[1],0,.24,.13);});k.on(3,-.62,()=>{chest(k,.30,.16,.16);});k.on(0,.64,()=>spearRack(k,.34,6,.62));k.on(1,-.02,()=>{for(const [x,y] of [[-.11,.44],[.11,.44]])roundShield(k,x,y,.010,.085,[2.8,.5,.35]);sword(k,0,.66,.02,.24,PI);k.pillow(.001,.001,.001,M.linen);barrel(k,0,.11);});}
     if(big)for(const s of [-1,1])for(const z of [z0+.35])k.put(s*(W/2-.35),0,z,0,()=>{chest(k,.42,.22,.22,0,0);k.prop(s>0?'relic:camel':'relic:cup',0,.31,0,s*.5,.17);});
-    for(const z of big?[z0+D*.42,z0+D*.74]:[(z0+z1)/2+.1])hanging(k,0,p.h-(big?Math.min(.70,p.h*.33):.42),z,p.h-.06,big?.30:.16,big?2.2:1.5);
+    for(const z of big?[z0+D*.42,z0+D*(grand?.70:.66)]:[(z0+z1)/2+.1])hanging(k,0,p.h-(big?Math.min(.70,p.h*.33):.13),z,p.h-(big?.06:.02),big?.30:.16,big?2.2:1);
+  },
+  palace(k,p){ // the sovereign's own rooms: long and low divans, a bed of state, books
+    const {x0,x1,z0,z1}=k.room,c=(z0+z1)/2;shell(k,p,p.h,of('limewash',[1.06,1.0,.90]),{1:[window_(c,.44,.18,.34)],2:[niche(-1.02,.36,.16,.30,{back:tiles()}),window_(-.52,.44,.18,.34),niche(0,.36,.24,.42,{back:tiles()}),window_(.52,.44,.18,.34)],3:[window_(c,.44,.18,.34)]},{floor:marble(.92,.90,.86,.8),base:{h:.30,mat:tiles()}});k.beams(p.h,M.dark,of('planks',[1.3,1,.8],{lie:2,polish:.3}),.18);
+    k.on(2,0,()=>divan(k,.92,RED));k.on(3,c-.02,()=>{bed(k,.56,.32,INDIGO,.10);});k.on(2,.86,()=>books(k,.40,4));k.on(0,-.52,()=>chest(k,.36,.17,.17));k.on(0,.52,()=>{table(k,.40,.18,.24,0,.10,M.dark);k.prop('relic:astrolabe',-.09,.33,.09,.4,.15);lampOn(k,.12,.24,.09,.06);});
+    k.rug(.92,.34,carpet(...INDIGO),0,-1.96);k.put(1.22,0,z0+.16,0,()=>globe(k,.9));hanging(k,-.02,p.h-.34,-2.02,p.h-.03,.12,1.7);hanging(k,-.86,p.h-.30,-2.02,p.h-.03,.085,1.1);k.on(0,1.18,()=>sconce(k,.56,.05));k.on(0,-.98,()=>sconce(k,.56,.05));
   },
   barracks(k,p){
     const {x0,x1,z0,z1}=k.room,m=(z0+z1)/2;shell(k,p,p.h,of('mudbrick',[1.05,1.05,1.05]),{1:[window_(-.95,.60),window_(-.50,.60)],2:[-.93,-.31,.31,.93].map(a=>window_(a,.66,.15,.18)),3:[window_(-.95,.60),window_(-.50,.60)]},{floor:of('paving',[.95,.95,.95]),base:{h:.18,mat:of('sandrock',[.85,.85,.85])}});k.beams(p.h,M.dark);
@@ -213,27 +222,28 @@ const ROOMS={
   },
   library(k,p){
     const {x0,x1,z0,z1}=k.room,m=(z0+z1)/2;shell(k,p,p.h,of('limewash',[1.04,1,.93]),{1:[window_(-1.25,.92,.20,.34),window_(-.45,.92,.20,.34)],2:[-1.05,-.35,.35,1.05].map(a=>window_(a+.05,.96,.20,.34)),3:[window_(-1.25,.92,.20,.34),window_(-.45,.92,.20,.34)]},{floor:marble(.86,.86,.9,.75)});k.beams(p.h,M.dark,of('planks',[1.2,.95,.75],{lie:2,polish:.3}),.22);
-    for(const a of [-1.12,-.62,-.12,.38,.88,1.34])k.on(2,a,()=>books(k,a>1?.40:.48,5));for(const s of [1,3])for(const a of [-1.24,-.80,-.34])k.on(s,a,()=>books(k,.42,5));
-    for(const x of [-.62,.66]){k.rug(.80,.56,carpet(...(x<0?RED:INDIGO)),x,-.86);desk(k,x-.16,-.88,x<0?.0:.15,.40);}k.put(.02,0,-1.02,0,()=>{globe(k,1.25);});lectern(k,.02,-.62,PI);k.on(0,-.80,()=>{table(k,.62,.24,.24,0,.14,M.dark);k.put(-.16,.24,.14,0,()=>armillary(k,.62));k.prop('relic:astrolabe',.10,.33,.12,.5,.17);for(let i=0;i<4;i++)k.block(.09,.018,.065,of('leather',k.pick([[2,1,.8],[.6,.8,1.8],[.8,1.4,.8]]),{polish:.35}),.23,.24+i*.018,.15,0,k.between(-.3,.3));});k.on(0,.92,()=>{k.block(.66,.44,.012,M.dark,0,.34,.008);k.block(.62,.40,.004,of('linen',[1.05,.9,.62]),0,.36,.016,0,0,0,0);for(let i=0;i<7;i++)k.ring(.03+i*.022,.0012,M.soot,0,.56,.019);for(let i=0;i<9;i++)k.ball(.005,i%3?M.soot:cloth(...RED),Math.cos(i*2.4)*(.03+i*.018),.56+Math.sin(i*2.4)*(.03+i*.018),.019);bench(k,.60);});
-    for(const x of [-.62,.66])hanging(k,x,p.h-.52,-.86,p.h-.05,.17,1.7);k.on(0,-.32,()=>sconce(k,.62,.04));k.on(0,.34,()=>sconce(k,.62,.04));
+    for(const a of [-1.12,-.62,-.12,.38,.88,1.34])k.on(2,a,()=>books(k,a>1?.40:.48,4));for(const s of [1,3])for(const a of [-1.24,-.80,-.34])k.on(s,a,()=>books(k,.42,4));
+    for(const x of [-.62,.66]){k.rug(.80,.56,carpet(...(x<0?RED:INDIGO)),x,-.86);desk(k,x-.16,-.88,x<0?.0:.15,.40);}k.put(.02,0,-1.02,0,()=>{globe(k,1.25);});lectern(k,.02,-.62,PI);k.on(0,-.80,()=>{table(k,.62,.24,.24,0,.14,M.dark);k.put(-.16,.24,.14,0,()=>armillary(k,.62));k.prop('relic:astrolabe',.10,.33,.12,.5,.17);for(let i=0;i<4;i++)k.block(.09,.018,.065,of('leather',k.pick([[2,1,.8],[.6,.8,1.8],[.8,1.4,.8]]),{polish:.35}),.23,.24+i*.018,.15,0,k.between(-.3,.3));});
+    for(const x of [-.50,.60])hanging(k,x,p.h-.62,-.82,p.h-.05,.17,1.7);k.on(0,-.32,()=>sconce(k,.62,.04));k.on(0,.34,()=>sconce(k,.62,.04));
   },
   observatory(k,p){
-    const {x0,x1,z0,z1}=k.room,m=(x0+x1)/2,c=(z0+z1)/2,wall=of('limewash',[.98,.98,1.0]);shell(k,p,p.h,wall,{1:[window_(-.70,.66,.18,.30),window_(.60,.66,.18,.30)],2:[window_(m-.75,.66,.18,.30),window_(m+.75,.66,.18,.30)],3:[window_(-.70,.66,.18,.30),window_(.60,.66,.18,.30)]},{floor:marble(.80,.83,.9,.75),base:{h:.30,mat:tiles(.8,.9,1.15)}});
-    k.dome(p.h,m,c,1.02,.80,wall,of('limewash',[.07,.13,.32],{polish:.35}),{eye:.20,drum:.08,ring:M.brass});for(let i=0;i<110;i++){const t=k.rnd()*6.283,e=k.between(.12,1.2),R=1.012;k.ball(k.pick([.005,.007,.011]),M.brass,m+Math.cos(t)*Math.cos(e)*R,p.h+.08+Math.sin(e)*.79,c+Math.sin(t)*Math.cos(e)*R);}
+    const {x0,x1,z0,z1}=k.room,m=(x0+x1)/2,c=(z0+z1)/2,wall=of('limewash',[.98,.98,1.0]);shell(k,p,p.h,wall,{1:[window_(-.70,1.10,.18,.34),window_(.60,1.10,.18,.34)],2:[window_(m-.75,1.10,.18,.34),window_(m+.75,1.10,.18,.34)],3:[window_(-.70,1.10,.18,.34),window_(.60,1.10,.18,.34)]},{floor:marble(.80,.83,.9,.75),base:{h:.30,mat:tiles(.8,.9,1.15)}});
+    k.ceiling(of('limewash',[.05,.10,.27],{polish:.35}),p.h);for(let i=0;i<190;i++){const x=k.between(x0+.04,x1-.04),z=k.between(z0+.04,z1-.04),b=k.rnd();if(!(k.holes||[]).some(q=>x>q[0]-.02&&x<q[1]+.02&&z>q[2]-.02&&z<q[3]+.02))k.ball(b<.7?.005:b<.93?.008:.013,M.brass,x,p.h-.001,z,.5);}
+    for(const [r,t] of [[.98,.007],[.66,.005],[.30,.005]])k.ring(r,t,M.brass,m,p.h-.002,c,PI/2);for(let i=0;i<12;i++){const t=i*PI/6;k.span(V(m+Math.cos(t)*.30,p.h-.002,c+Math.sin(t)*.30),V(m+Math.cos(t)*.98,p.h-.002,c+Math.sin(t)*.98),.0025,M.brass,5);}
     for(const [r,w] of [[.80,.012],[.62,.006],[.30,.010]])k.solid(new T.RingGeometry(r-w,r,64),M.brass,m,.003,c,-PI/2);for(let i=0;i<12;i++){const t=i*PI/6;k.block(.18,.002,.006,M.brass,m+Math.cos(t)*.71,.002,c+Math.sin(t)*.71,0,-t,0,0);}
     k.put(m,0,c,0,()=>{k.turned([[0,0],[.22,0],[.22,.05],[.17,.05],[.17,.10],[0,.10]],marble(),0,0,0,{sides:32});k.stop(.40,.1,.40);k.put(0,.10,0,.4,()=>armillary(k,1.75));});
     k.put(m-.72,0,c-.62,.7,()=>{ // a great quadrant to take the height of a star
       const s=new T.Shape();s.moveTo(0,0);s.lineTo(.55,0);s.absarc(0,0,.55,0,PI/2,false);s.lineTo(0,0);const h=new T.Path();h.moveTo(.05,.05);h.lineTo(.46,.05);h.absarc(.05,.05,.41,0,PI/2,false);h.lineTo(.05,.05);s.holes.push(h);k.solid(new T.ExtrudeGeometry(s,{depth:.018,bevelEnabled:false,curveSegments:24}),M.brass,-.27,.08,-.009);k.span(V(-.25,.10,.02),V(.14,.46,.02),.008,M.brass,8);k.block(.62,.05,.20,M.darkLie,0,.03,0);k.block(.04,.03,.20,M.dark,-.25,0,0);k.block(.04,.03,.20,M.dark,.25,0,0);k.stop(.6,.62,.16);});
-    k.on(1,-.05,()=>books(k,.62,4));k.on(3,.0,()=>books(k,.62,4));k.on(2,m,()=>{table(k,.74,.24,.25,0,.14,M.dark);k.prop('relic:astrolabe',-.18,.36,.13,.3,.22);for(let i=0;i<3;i++)k.block(.16,.002,.11,of('linen',[1.05,.92,.68]),.10,.25+i*.002,.14,0,i*.3,0,0);lampOn(k,.30,.25,.10,.06);});desk(k,m+.70,c+.62,.8,.38);k.put(m-.72,0,c+.70,0,()=>globe(k,1.4));k.on(0,x0+.35,()=>sconce(k,.60,.05));k.on(0,x1-.35,()=>sconce(k,.60,.05));
+    k.on(1,-.05,()=>books(k,.62,4));k.on(3,.0,()=>books(k,.62,4));k.on(2,m,()=>{table(k,.74,.24,.25,0,.14,M.dark);k.prop('relic:astrolabe',-.18,.36,.13,.3,.22);for(let i=0;i<3;i++)k.block(.16,.002,.11,of('linen',[1.05,.92,.68]),.10,.25+i*.002,.14,0,i*.3,0,0);lampOn(k,.30,.25,.10,.06);});desk(k,m+.70,c+.62,.8,.38);k.put(m-.72,0,c+.70,0,()=>globe(k,1.4));k.on(0,x1-.35,()=>sconce(k,.58,.05));for(const x of [m-.34,m+.34])hanging(k,x,p.h-.62,c,p.h-.01,.13,1.5);
   },
   temple(k,p){
-    const {x0,x1,z0,z1}=k.room,W=x1-x0,D=z1-z0,c=(z0+z1)/2,wall=of('limewash',[1.06,1.04,.98]),zs=[z0+D*.17,z0+D*.5,z0+D*.83];shell(k,p,p.h,wall,{1:zs.map(z=>window_(z,1.0,.28,.58)),2:[niche(0,.06,.62,1.12,{back:tiles(),deep:.16,empty:true}),window_(-1.05,1.0,.28,.58),window_(1.05,1.0,.28,.58)],3:zs.map(z=>window_(z,1.0,.28,.58))},{floor:marble(.92,.94,.98,.75),base:{h:.52,mat:tiles()}});
-    k.dome(p.h,0,c,1.04,.85,wall,of('limewash',[.16,.36,.46],{polish:.5}),{eye:.16,drum:.12,ring:M.brass});for(let j=0;j<4;j++)for(let i=0;i<24;i++){const t=(i+(j%2)*.5)/24*6.283,e=.20+j*.26,R=1.03;k.ball(.012-.0018*j,M.brass,Math.cos(t)*Math.cos(e)*R,p.h+.12+Math.sin(e)*.84,c+Math.sin(t)*Math.cos(e)*R);}
-    const px=1.08,pz=[c-1.08,c-.36,c+.36,c+1.08],hs=1.50;for(const s of [-1,1]){for(const z of pz)pillar(k,s*px,z,hs,.075,marble(1.15,1.14,1.12,.6));for(let i=0;i<3;i++)k.put(s*px,hs,(pz[i]+pz[i+1])/2,PI/2,()=>archway(k,.72,p.h-hs-.002,wall,.13,.075));}
+    const {x0,x1,z0,z1}=k.room,W=x1-x0,D=z1-z0,c=(z0+z1)/2,q=-1.42,wall=of('limewash',[1.06,1.04,.98]),zs=[z0+D*.17,z0+D*.5,z0+D*.83];shell(k,p,p.h,wall,{1:zs.map(z=>window_(z,1.0,.28,.58)),2:[niche(0,.06,.62,1.12,{back:tiles(),deep:.16,empty:true}),window_(-1.05,1.0,.28,.58),window_(1.05,1.0,.28,.58)],3:zs.map(z=>window_(z,1.0,.28,.58))},{floor:marble(.92,.94,.98,.75),base:{h:.52,mat:tiles()}});
+    k.dome(p.h,0,q,.76,.62,wall,of('limewash',[.16,.36,.46],{polish:.5}),{eye:.16,drum:.12,ring:M.brass});for(let j=0;j<4;j++)for(let i=0;i<24;i++){const t=(i+(j%2)*.5)/24*6.283,e=.20+j*.26,R=.75;k.ball(.012-.0018*j,M.brass,Math.cos(t)*Math.cos(e)*R,p.h+.12+Math.sin(e)*.61,q+Math.sin(t)*Math.cos(e)*R);}
+    const px=1.08,pz=[c-1.08,c-.36,c+.36,c+1.08],hs=1.60;for(const s of [-1,1]){for(const z of pz)pillar(k,s*px,z,hs,.075,marble(1.15,1.14,1.12,.6));for(let i=0;i<3;i++)k.put(s*px,hs,(pz[i]+pz[i+1])/2,PI/2,()=>archway(k,.72,p.h-hs-.002,wall,.13,.075));}
     k.on(2,0,()=>{for(const a of [-1,1]){k.rod(.030,1.0,marble(.4,.62,.66,.8),a*.355,.50,.03,0,0,0,.028,18);k.block(.09,.05,.09,of('limewash',[1.08,1.06,1.02],{polish:.5}),a*.355,1.0,.03);k.block(.09,.05,.09,of('limewash',[1.08,1.06,1.02],{polish:.5}),a*.355,0,.03);}k.ring(.34,.022,M.brass,0,.88,.015,0,0,0,PI);candles(k,7,.46,.07,-.06);});
     k.put(.86,0,z0+.42,0,()=>{for(let i=0;i<6;i++)k.block(.22,.075*(i+1),.09,M.dark,0,0,.38-i*.09);k.block(.24,.02,.20,M.darkLie,0,.45,-.13);for(const a of [-1,1])k.block(.014,.17,.66,M.dark,a*.115,.24,.14,.70);k.stop(.24,.5,.62,0,0,.12);});
     for(let r=0;r<3;r++)for(let i=0;i<5;i++)k.rug(.26,.44,carpet(...(i+r)%2?INDIGO:RED),-.68+i*.34,c-.62+r*.56);k.rug(.60,.40,carpet(...GREEN),0,z0+.34);for(const s of [1,3])k.on(s,c,()=>{books(k,.50,3);});lectern(k,-.72,z0+.36,.4);
-    k.put(0,0,c,0,()=>{for(const r of [.40,.24]){k.ring(r,.008,M.brass,0,p.h-.86+(r<.3?.08:0),0,PI/2);for(let i=0;i<(r>.3?16:9);i++){const t=i/(r>.3?16:9)*6.283;k.turned([[0,0],[.013,.004],[.017,.02],[.010,.02],[0,.010]],GLAZED[2],Math.cos(t)*r,p.h-.86+(r<.3?.08:0),Math.sin(t)*r);k.flame(Math.cos(t)*r,p.h-.845+(r<.3?.08:0),Math.sin(t)*r,.032);}}for(let i=0;i<4;i++){const t=i*PI/2;k.span(V(Math.cos(t)*.40,p.h-.86,Math.sin(t)*.40),V(0,p.h-.35,0),.003,M.brass,5);}k.rod(.004,1.20,M.brass,0,p.h+.25,0,0,0,0,.004,6);k.lamp(0,p.h-.80,0,.62,{size:.40,flicker:.05});});for(const z of [z0+D*.3,z0+D*.72])for(const s of [-1,1])hanging(k,s*1.42,1.30,z,p.h-.02,.12,1.5);
+    k.put(0,0,q,0,()=>{for(const r of [.40,.24]){k.ring(r,.008,M.brass,0,p.h-.86+(r<.3?.08:0),0,PI/2);for(let i=0;i<(r>.3?16:9);i++){const t=i/(r>.3?16:9)*6.283;k.turned([[0,0],[.013,.004],[.017,.02],[.010,.02],[0,.010]],GLAZED[2],Math.cos(t)*r,p.h-.86+(r<.3?.08:0),Math.sin(t)*r);k.flame(Math.cos(t)*r,p.h-.845+(r<.3?.08:0),Math.sin(t)*r,.032);}}for(let i=0;i<4;i++){const t=i*PI/2;k.span(V(Math.cos(t)*.40,p.h-.86,Math.sin(t)*.40),V(0,p.h-.35,0),.003,M.brass,5);}k.rod(.004,1.20,M.brass,0,p.h+.25,0,0,0,0,.004,6);k.lamp(0,p.h-.80,0,.62,{size:.40,flicker:.05});});for(const z of [z0+D*.3,z0+D*.72])for(const s of [-1,1])if(!p.up.ladders.some(l=>Math.hypot(l.x-s*1.42,l.z-z)<.3))hanging(k,s*1.42,1.92,z,p.h-.02,.12,1.5);
   },
   dairy(k,p){
     const {x0,x1,z0,z1}=k.room,m=(x0+x1)/2;shell(k,p,p.h,of('limewash',[1.05,1.03,.96]),{1:[window_(-1.05,.46)],2:[window_(m-.32,.50,.16,.18),window_(m+.32,.50,.16,.18)],3:[]},{floor:of('paving',[1,1,1],{polish:.25})});k.beams(p.h);
@@ -257,11 +267,101 @@ const ROOMS={
 };
 function helmet(k,x,y,z,s=1){k.turned([[.045,0],[.047,.018],[.043,.045],[.030,.070],[.012,.088],[.006,.105],[0,.112]],M.steel,x,y,z,{scale:s,sides:22});k.ring(.046*s,.0045*s,M.brass,x,y+.006*s,z,PI/2);}
 
+
+// ---------- stairs, ladders and what is up there ----------
+function flight(k,s,base){ // boards between two strings, with a rail on the side of the room
+  const [ox,oz]=outward(s.way),len=ox?s.x1-s.x0:s.z1-s.z0,w=ox?s.z1-s.z0:s.x1-s.x0,rise=s.y1-s.y0,n=Math.max(4,Math.round(rise/.058)),run=len/n,mx=(s.x0+s.x1)/2-ox*len/2,mz=(s.z0+s.z1)/2-oz*len/2,yaw=Math.atan2(ox,oz),a=Math.atan2(rise,len),l=Math.hypot(rise,len);
+  k.put(mx,s.y0-base,mz,yaw,()=>{ // rises along +z from here
+    for(let i=0;i<n;i++){const y=(i+1)*rise/n;k.block(w-.016,.016,run+.014,M.plankLie,0,y-.016,(i+.5)*run-.006,0,0,0,.005);k.block(w-.02,rise/n-.014,.008,M.wood,0,y-rise/n,(i)*run+.006,0,0,0,.001);}
+    for(const e of [-1,1])k.solid(new T.BoxGeometry(.018,.075,l),{...M.darkLie},e*(w/2-.009),rise/2-.012,len/2,-a);
+    const r=k.room,out=[-1,1].filter(e=>{const x=mx+Math.cos(yaw)*e*(w/2+.06),z=mz-Math.sin(yaw)*e*(w/2+.06);return x>r.x0+.02&&x<r.x1-.02&&z>r.z0+.02&&z<r.z1-.02;}); // no rail against a wall
+    for(const e of out){const x=e*(w/2-.010);k.solid(new T.BoxGeometry(.020,.016,l-.02),M.woodLie,x,rise/2+.235,len/2,-a);const m=Math.max(3,Math.round(len/.12));for(let i=0;i<=m;i++){const z=.012+(len-.024)*i/m;baluster(k,x,z/len*rise+.012,z,.225,i%m===0);}}
+  });
+}
+function baluster(k,x,y,z,h,post=false){if(post){k.block(.028,h+.022,.028,M.dark,x,y,z);k.ball(.017,M.brass,x,y+h+.034,z);}else k.turned([[.0045,0],[.009,h*.12],[.0055,h*.24],[.0095,h*.5],[.0055,h*.76],[.009,h*.88],[.0045,h]],M.wood,x,y,z,{sides:8});}
+/** A rail along an open edge, y high at its foot. */
+function rail(k,x0,z0,x1,z1,y){const l=Math.hypot(x1-x0,z1-z0);if(l<.08)return;const n=Math.max(2,Math.round(l/.068)),g=Math.max(1,Math.round(l/.62));k.put(x0,y,z0,Math.atan2(-(z1-z0),x1-x0),()=>{k.block(l,.016,.024,M.woodLie,l/2,.244,0);k.block(l,.014,.018,M.darkLie,l/2,.012,0);for(let i=0;i<=n;i++){const x=l*i/n;if(!Array.from({length:g+1},(_,j)=>j*l/g).some(q=>Math.abs(q-x)<.02))baluster(k,x,.024,0,.222);}for(let j=0;j<=g;j++)baluster(k,j*l/g,0,0,.262,true);});}
+function rungs(k,l,base,roof){ // a ladder: it stands a hand's breadth before him and looks a little out of the floor above
+  const [ox,oz]=outward(l.way),lean=l.lean||0,top=l.y1-l.y0+(roof?-.02:.16);k.put(l.x,l.y0-base,l.z,Math.atan2(ox,oz),()=>{
+    const d=l.half-.022,at=y=>V(0,y,d+lean*y/(l.y1-l.y0));for(const e of [-1,1]){const a=at(0),b=at(top);a.x=b.x=e*.066;k.span(a,b,.0105,M.wood,8);}
+    for(let y=.075;y<top-.03;y+=.082){const c=at(y);k.rod(.0065,.132,M.wood,0,c.y,c.z,0,0,PI/2,.0065,7);for(const e of [-1,1])k.ring(.0125,.0028,M.rope,e*.066,c.y,c.z,PI/2);}
+  });
+}
+function upstairs(k,p){
+  const base=k.floorAt,u=p.up,ground=k.room;
+  u.floors.forEach((f,i)=>{
+    const y=f.y-base,above=u.floors[i+1]?.holes||(u.hatch?[u.ladders.find(l=>l.y1===u.deck).hole]:[]),boards=p.kind==='temple'||p.kind==='library'?of('planks',[1.15,.9,.72],{lie:2,polish:.45}):M.plankLie;
+    for(const h of f.holes){k.well(h,y-SLAB,y,M.darkLie);k.put(0,y,0,0,()=>{for(const [a,b,c,d] of [[h[0],h[2],h[1],h[2]],[h[0],h[3],h[1],h[3]]])k.block(b===undefined?0:c-a+.02,.012,.016,M.darkLie,(a+c)/2,-.004,b);for(const x of [h[0],h[1]])k.block(.016,.012,h[3]-h[2]+.02,M.darkLie,x,-.004,(h[2]+h[3])/2);});}
+    for(const s of u.stairs)if(s.y1===f.y){const [x0,x1,z0,z1]=s.hole,r=ground,g=.012;for(const [face,a] of [[0,[x0,z1+g,x1,z1+g]],[1,[x1+g,z0,x1+g,z1]],[2,[x0,z0-g,x1,z0-g]],[3,[x0-g,z0,x0-g,z1]]]){const near=face===0?r.z1-z1:face===1?r.x1-x1:face===2?z0-r.z0:x0-r.x0;if(face!==s.way&&near>.05)rail(k,...a,y);}}
+    if(u.gallery){
+      const rim=of('timber_dark',[1.3,1.1,.95],{polish:.3,lie:2});
+      for(const q of f.rects){k.sheet(q,f.holes,y,boards);k.sheet(q,f.holes,y-SLAB,M.plankLie,false);const w=q[1]-q[0],d=q[3]-q[2],x=w<d,n=Math.max(2,Math.round((x?d:w)/.21)),was=k.holes;k.holes=f.holes;
+        for(let j=0;j<n;j++){const c=x?q[2]+(j+.5)*d/n:q[0]+(j+.5)*w/n;for(const [a,b] of x?k.spans(q[0],q[1],c,'x'):k.spans(q[2],q[3],c,'z'))if(x)k.block(b-a,.032,.026,M.darkLie,(a+b)/2,y-SLAB-.030,c);else k.block(.026,.032,b-a,M.darkLie,c,y-SLAB-.030,(a+b)/2);}k.holes=was;
+        slab(k,q,f.holes,y);}
+      for(const [a,b,c,d] of f.rails){const l=Math.hypot(c-a,d-b);k.block(Math.max(.022,c-a+.022),SLAB+.045,Math.max(.022,d-b+.022),rim,(a+c)/2,y-SLAB-.045,(b+d)/2);const m=[(a+c)/2,(b+d)/2],on=(x,z)=>f.rects.some(r=>x>r[0]&&x<r[1]&&z>r[2]&&z<r[3]),s=c>a?[0,on(m[0],m[1]+.1)?1:-1]:[on(m[0]+.1,m[1])?1:-1,0];if(l>.05)rail(k,a+s[0]*.012,b+s[1]*.012,c+s[0]*.012,d+s[1]*.012,y);}
+      k.put(0,y,0,0,()=>UP[p.kind]?.(k,p,f));
+    }else{
+      const [x0,x1,z0,z1]=f.rects[0],was=[k.holes,k.pit,k.room];k.holes=above;k.pit=f.holes;k.room={x0,x1,z0,z1};slab(k,f.rects[0],f.holes,y);
+      k.put(0,y,0,0,()=>UP[p.kind](k,{...p,h:f.h,sill:f.y,first:false},f,i));[k.holes,k.pit,k.room]=was;
+    }
+  });
+  for(const s of u.stairs)flight(k,s,base);for(const l of u.ladders)rungs(k,l,base,l.y1===u.deck);
+  const top=u.ladders.find(l=>l.y1===u.deck);if(top){const last=u.floors.at(-1),y=u.gallery||!last?p.h:last.y-base+last.h;k.well(top.hole,y,u.deck-base+.002,M.dark,top.hatch);}
+}
+// Light does not go through a floor: the pieces round its holes, as boxes that throw shadows and that he does not bump into.
+function slab(k,[x0,x1,z0,z1],holes,y){
+  let left=[[x0,x1,z0,z1]];for(const [a,b,c,d] of holes)left=left.flatMap(([e,f,g,h])=>a>=f||b<=e||c>=h||d<=g?[[e,f,g,h]]:[[e,Math.max(a,e),g,h],[Math.min(b,f),f,g,h],[Math.max(a,e),Math.min(b,f),g,Math.max(c,g)],[Math.max(a,e),Math.min(b,f),Math.min(d,h),h]].filter(q=>q[1]-q[0]>.01&&q[3]-q[2]>.01));
+  for(const [a,b,c,d] of left){k.stop(b-a,SLAB-.012,d-c,(a+b)/2,y-SLAB+.004,(c+d)/2);k.boxes.at(-1).floor=true;}
+}
+const UP={
+  hall(k,p,f,i){
+    const {x0,x1,z0,z1}=k.room;
+    if(!p.up.gallery){ // the lord's own chamber
+      shell(k,p,p.h,k.pick(WASH),{1:[window_(-.10,.34,.15,.22)],2:[window_(-.52,.36,.15,.22),window_(.56,.36,.15,.22)],0:[window_(.42,.36,.15,.22),niche(-.34,.28,.13,.2)]},{floor:M.plankLie,base:{h:.24,mat:tiles()}});k.beams(p.h,M.dark,of('planks',[1.25,1,.8],{polish:.3,lie:2}),.18);
+      k.on(2,.06,()=>{bed(k,.74,.36,RED,.12);});k.on(2,.06,()=>tapestry(k,.40,.26,.68,INDIGO));k.rug(.62,.40,carpet(...RED),.10,-.32,.04);k.on(1,.20,()=>chest(k,.34,.17,.17));k.on(0,.72,()=>books(k,.40,3));desk(k,.14,.18,PI,.36);stool(k,.14,.03,.15);k.on(0,-.02,()=>{k.put(0,0,0,0,()=>{});sconce(k,.52,.05);});
+      k.prop('relic:cup',.27,.29,.18,0,.10);k.on(1,-.80,()=>sconce(k,.52,.05));k.on(3,.28,()=>sconce(k,.50,.05));lampOn(k,.02,.23,.20,.06);k.on(1,.12,()=>roundShield(k,0,.50,.012,.08,[2.8,.5,.35]));return;
+    }
+    const W=x1-x0,grand=W>4,edge=grand?1.0:.93,mid=(edge+x1)/2; // the gallery round the throne hall
+    for(const [s,z] of grand?[[1,-1.70],[1,-.55],[1,.6],[3,-.35],[3,.75]]:[[1,-1.45],[1,-.45],[3,-1.45],[3,-.40]])k.on(s,z,()=>{const c=k.rnd();if(c<.35)books(k,.52,3);else if(c<.6)divan(k,.62,k.pick([RED,INDIGO]));else if(c<.8)chest(k,.42,.20,.19);else spearRack(k,.44,8,.60);});
+    for(const s of [-1,1])for(const z of grand?[-1.2,.1]:[-.95])k.rug(.34,.62,carpet(...(s>0?RED:INDIGO)),s*(mid-.04),z);
+    k.on(0,grand?.95:.45,()=>{table(k,.52,.24,.24,0,.16,M.dark);k.block(.40,.003,.17,of('linen',[1.05,.92,.68]),0,.241,.16,0,.05);lampOn(k,.19,.24,.12,.06);k.block(.07,.02,.09,of('leather',[2,1,.8],{polish:.3}),-.18,.243,.18,0,.3);});
+    for(const s of [1,3])for(const z of grand?[-1.12,.05]:[-.95])k.on(s,z,()=>sconce(k,.52,.06));k.on(1,z1-.55,()=>sconce(k,.52,.06));
+  },
+  library(k){
+    for(const a of [-.65,.05,.75])k.on(2,a,()=>books(k,.44,5));for(const s of [1,3])k.on(s,-.85,()=>books(k,.50,5));
+    k.rug(.62,.24,carpet(...INDIGO),.05,-1.30);k.rug(.26,.62,carpet(...RED),-1.18,-.80);k.rug(.26,.62,carpet(...RED),1.27,-.84);desk(k,-.68,-.20,PI,.36);stool(k,-.68,-.36);lampOn(k,-.80,.23,-.20,.06);k.on(3,-.22,()=>chest(k,.26,.15,.14));
+    for(const a of [-.31,.43])k.on(2,a,()=>k.put(0,0,0,0,()=>{}));k.on(0,-.40,()=>sconce(k,.56,.05));k.on(2,-1.32,()=>sconce(k,.56,.05));k.on(2,1.42,()=>sconce(k,.56,.05));lectern(k,.42,-1.22,PI);
+  },
+  observatory(k,p){
+    const {x0,x1,z0,z1}=k.room;k.on(2,(x0+x1)/2,()=>{table(k,.62,.24,.24,0,.14,M.dark);k.prop('relic:astrolabe',-.16,.36,.13,.3,.22);k.block(.26,.003,.18,of('linen',[1.05,.92,.68]),.10,.241,.14,0,.08);lampOn(k,.26,.24,.10,.06);});
+    k.on(1,-.05,()=>books(k,.62,4));k.on(3,-.30,()=>books(k,.56,4));k.put(1.0,0,.92,0,()=>globe(k,1.5));k.put(-.92,0,-.96,0,()=>armillary(k,.95));k.rug(.34,.66,carpet(...INDIGO),.98,-.05);k.rug(.66,.30,carpet(...INDIGO),.04,-.84);desk(k,.30,1.16,PI,.38);stool(k,.30,.98);k.on(1,-1.05,()=>sconce(k,.54,.05));k.on(0,.72,()=>sconce(k,.54,.05));
+  },
+  temple(k,p){
+    const {x0,x1,z0,z1}=k.room;for(const s of [-1,1])for(let i=0;i<4;i++)k.rug(.26,.44,carpet(...(i%2?GREEN:RED)),s*1.42,-1.92+i*.52);for(let i=0;i<3;i++)k.rug(.26,.40,carpet(...(i%2?INDIGO:RED)),-.05+i*.32,.05);
+    for(const [s,z] of [[1,-.98],[3,-.98]])k.on(s,z,()=>books(k,.44,3));k.on(0,.66,()=>divan(k,.80,GREEN));lectern(k,.42,-.42,0);k.put(.10,0,.62,0,()=>{table(k,.30,.20,.13,0,0,M.dark);lampOn(k,.08,.13,0,.05);k.block(.08,.02,.06,of('leather',[.6,1.3,.8],{polish:.35}),-.05,.13,0,0,.3);});k.on(0,-.02,()=>sconce(k,.56,.06));k.on(0,1.35,()=>sconce(k,.56,.06));
+  },
+  tower(k,p,f,i){
+    const {x0,x1,z0,z1}=k.room,wide=x1-x0>.8,stone=of('masonry',[.95,.94,.92]),busy=s=>doorHoles(p,s).length>0,slit=a=>window_(a,.36,.09,.26);
+    const holes={};for(let s=0;s<4;s++)holes[s]=busy(s)?[]:wide?[slit(0)]:i%2===s%2?[slit(0)]:[];shell(k,p,p.h,stone,holes,{floor:M.plankLie});k.beams(p.h,M.dark,M.plankLie,.16);
+    const clear=(x,z)=>!p.doors.some(d=>{if(Math.abs(d.y0-p.sill)>.1)return false;const [ox,oz]=outward(d.face);return Math.hypot(x-(ox?ox*x1:d.x),z-(oz?oz*z1:d.z))<.30;})&&!p.up.ladders.some(l=>Math.hypot(l.x-x,l.z-z)<.20);
+    if(wide){for(const [x,z,fn] of [[-.45,-.45,(x,z)=>{barrel(k,x,z,.85,true);arrows(k,22,x,.05,z);}],[.45,-.45,(x,z)=>crate(k,x,z,.8)],[-.45,.45,(x,z)=>quiver(k,x,z,1)],[.46,.46,(x,z)=>stool(k,x,z)]])if(clear(x,z))fn(x,z);}
+    const s=[2,0,3,1].find(s=>!busy(s))??2;k.on(s,wide?-.24:0,()=>torch(k,.55,wide?.10:.07));if(wide&&!busy((s+1)%4))k.on((s+1)%4,.24,()=>{bow(k,0,.52,.012,.9,.2);});
+  },
+};
+ROOMS.tower=(k,p)=>{ // the foot of a tower: its stores
+  const {x0,x1,z0,z1}=k.room,wide=x1-x0>.8,stone=of('masonry',[.92,.90,.87]),face=p.doors[0].face,tall=p.h>1.2,holes={};for(let s=0;s<4;s++)holes[s]=s===face||!wide?[]:[window_(0,tall?.74:.46,.09,.24)];
+  shell(k,p,p.h,stone,holes,{floor:of('paving',[.9,.9,.9])});k.beams(p.h,M.dark,M.plankLie,.16);
+  const [ox,oz]=outward(face),clear=(x,z)=>Math.hypot(x-(ox?ox*x1:p.doors[0].x),z-(oz?oz*z1:p.doors[0].z))>.30&&!p.up.ladders.some(l=>l.y0<p.doors[0].y0+.1&&Math.hypot(l.x-x,l.z-z)<.22);
+  const e=x1-.10;if(wide)for(const [x,z,fn] of [[-e,-e,(x,z)=>barrel(k,x,z)],[-e+.17,-e,(x,z)=>barrel(k,x,z,.85)],[e-.02,-e,(x,z)=>crate(k,x,z)],[-e,e,(x,z)=>bigJar(k,x,z,.8)],[e-.02,e,(x,z)=>crate(k,x,z,.85)]])if(clear(x,z))fn(x,z);
+  const back=(face+2)%4;k.on(back,wide?-.20:-.17,()=>torch(k,.52,wide?.14:.09));if(wide)k.on(face%2?0:1,-.02,()=>{if(tall)spearRack(k,.44,8);});if(tall)k.on(face%2?2:3,.0,()=>{spearRack(k,.44,8,.6);});if(tall)k.on(back,.30,()=>torch(k,.52,.12));
+};
 export const KINDS=Object.keys(ROOMS);
 /** The whole room of a building. Walls stand on the sill of its door. */
 export function furnish(plan,seed=1){
-  const [x0,x1,z0,z1]=plan.room,k=new Kit({x0,x1,z0,z1},seed),floor=plan.doors[0].y0;k.at.makeTranslation(0,floor,0);ROOMS[plan.kind](k,plan);
-  k.floorAt=floor;k.high=floor+plan.h+(plan.kind==='temple'?1.05:plan.kind==='observatory'?.95:plan.kind==='chapel'?.40:plan.kind==='bath'?.34:0);
+  const [x0,x1,z0,z1]=plan.room,k=new Kit({x0,x1,z0,z1},seed),floor=plan.doors[0].y0;k.at.makeTranslation(0,floor,0);k.floorAt=floor;
+  if(plan.up){const u=plan.up;k.holes=u.gallery||!u.floors.length?u.ladders.filter(l=>l.y1===u.deck).map(l=>l.hole):u.floors[0].holes;}
+  ROOMS[plan.kind](k,plan);if(plan.up)upstairs(k,plan);
+  k.high=plan.up?plan.up.deck-.025+(plan.kind==='temple'?1.0:0):floor+plan.h+(plan.kind==='chapel'?.40:plan.kind==='bath'?.34:0);
   // the few steps of a lord's dais are walked up, not into
   k.raised=k.dais?[{x0:-k.dais.w/2,x1:k.dais.w/2,z0,z1:k.dais.z,h:k.dais.h}]:[];
   return k;

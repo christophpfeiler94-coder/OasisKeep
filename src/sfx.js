@@ -1,6 +1,7 @@
 // Sound effects. Recorded takes and layered foley once decoded. Until then,
 // or if a download fails, use filtered noise and short Web Audio transients.
 // play(name, gain, pan): each effect has a shortest gap between two of itself, and there is a cap on voices at once.
+import { bytesOf } from './bytes.js';
 import { acousticField } from './sound-field.js';
 import { CUES, voiceLimit } from './foley.js';
 export function createSfx(ctx, out) {
@@ -122,7 +123,7 @@ export function createSfx(ctx, out) {
   async function load(files, level = {}) {
     Object.assign(LEVEL, level);
     await Promise.all(Object.keys(files).flatMap((name) => files[name].map(async (b64) => {
-      try { const b = await ctx.decodeAudioData(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer); (takes[name] = takes[name] || []).push(b); } catch (e) { /* the made-up one stands in */ }
+      try { const b = await ctx.decodeAudioData(bytesOf(b64).buffer); (takes[name] = takes[name] || []).push(b); } catch (e) { /* the made-up one stands in */ }
     })));
   }
   function take(name, to, t, path) {

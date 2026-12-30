@@ -23,7 +23,7 @@ const cache=new Map(),kept=(key,make)=>{let g=cache.get(key);if(!g)cache.set(key
 const r3=v=>Math.round(v*1e4)/1e4;
 export class Kit {
   constructor(room,seed=1){
-    this.room=room;this.at=new T.Matrix4();this.pos=[];this.nor=[];this.own=[];this.grain=[];this.make=[];this.dye=[];this.boxes=[];this.lamps=[];this.openings=[];this.props=[];this.fires=[];
+    this.room=room;this.at=new T.Matrix4();this.jobs=[];this.size=0;this.cut=0;this.out=null;this.boxes=[];this.lamps=[];this.openings=[];this.props=[];this.fires=[];this.holes=null;this.pit=null;
     let s=(seed*2654435761>>>0)||1;this.rnd=()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;};
   }
   pick(list){return list[this.rnd()*list.length|0];}
@@ -33,20 +33,16 @@ export class Kit {
   /** Against a wall: side 0 front, 1 right (+x), 2 back, 3 left. a runs along it, x or z of the building. fn builds with the wall at its back and the room before it (+z). */
   on(side,a,fn,off=0){const r=this.room,[x,z,yaw]=side===0?[a,r.z1-off,Math.PI]:side===1?[r.x1-off,a,-Math.PI/2]:side===2?[a,r.z0+off,0]:[r.x0+off,a,Math.PI/2];return this.put(x,0,z,yaw,fn);}
   solid(geo,mat,x=0,y=0,z=0,rx=0,ry=0,rz=0,scale=1){
-    const m=new T.Matrix4().compose(V(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz,'YXZ')),scale.isVector3?scale:V(scale,scale,scale)).premultiply(this.at),n=new T.Matrix3().getNormalMatrix(m);
-    const P=geo.attributes.position,N=geo.attributes.normal,I=geo.index,count=I?I.count:P.count,p=V(0,0,0),q=V(0,0,0),k=scale.isVector3?1:scale,shift=mat.pattern===PATTERN.plain||mat.pattern>=PATTERN.cloth?[this.rnd()*3,this.rnd()*3,this.rnd()*3]:[0,0,0,this.rnd()*9];
-    for(let i=0;i<count;i++){
-      const v=I?I.getX(i):i;p.fromBufferAttribute(P,v);q.fromBufferAttribute(N,v);
-      if(mat.pattern===PATTERN.flame){this.own.push(p.x,p.y,p.z);this.grain.push(k,shift[3],0);}else{this.own.push(p.x*k+shift[0],p.y*k+shift[1],p.z*k+shift[2]);this.grain.push(q.x,q.y,q.z);}p.applyMatrix4(m);q.applyMatrix3(n).normalize();
-      this.pos.push(p.x,p.y,p.z);this.nor.push(q.x,q.y,q.z);this.make.push(mat.id,mat.pattern,mat.polish,mat.lie);this.dye.push(...mat.dye);
-    }
-    return this;
+    const m=new T.Matrix4().compose(V(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz,'YXZ')),scale.isVector3?scale:V(scale,scale,scale)).premultiply(this.at),k=scale.isVector3?1:scale;
+    const shift=mat.pattern===PATTERN.plain||mat.pattern>=PATTERN.cloth?[this.rnd()*3,this.rnd()*3,this.rnd()*3]:[0,0,0,this.rnd()*9];
+    return this.note({geo,m,k,shift,mat},geo.index?geo.index.count:geo.attributes.position.count);
   }
+  // What is built is only noted at first; the many corners are worked out later, as many at a time as a frame has room for (fill).
+  note(job,n){job.at=this.size;this.size+=n;this.jobs.push(job);return this;}
   /** One flat piece by its corners, anticlockwise as seen. Its scan runs on over its neighbours. */
   face(corners,mat,own=null,grain=null){
     const w=corners.map(c=>c.clone().applyMatrix4(this.at)),n=V(0,0,0).crossVectors(w[1].clone().sub(w[0]),w[2].clone().sub(w[0])).normalize();
-    for(let i=1;i<w.length-1;i++)for(const j of [0,i,i+1]){const p=w[j],o=own?own[j]:p;this.pos.push(p.x,p.y,p.z);this.nor.push(n.x,n.y,n.z);this.own.push(o.x,o.y,o.z);const g=grain||n;this.grain.push(g.x,g.y,g.z);this.make.push(mat.id,mat.pattern,mat.polish,mat.lie);this.dye.push(...mat.dye);}
-    return this;
+    return this.note({w,n,own,grain,mat},(w.length-2)*3);
   }
   block(w,h,d,mat,x=0,y=0,z=0,rx=0,ry=0,rz=0,soft=.004){if(soft<.002)return this.solid(kept(['c',w,h,d].map(v=>v.toFixed?.(4)??v).join(),()=>new T.BoxGeometry(w,h,d)),mat,x,y+h/2,z,rx,ry,rz);soft=Math.min(soft,w*.3,h*.3,d*.3);return this.solid(kept(['b',w,h,d,soft].map(v=>v.toFixed?.(3)??v).join(),()=>new RoundedBoxGeometry(w,h,d,1,soft)),mat,x,y+h/2,z,rx,ry,rz);}
   rod(r,len,mat,x,y,z,rx=0,ry=0,rz=0,r2=r,sides=10){return this.solid(kept(['r',r3(r),r3(r2),r3(len),sides].join(),()=>new T.CylinderGeometry(r2,r,len,sides,1)),mat,x,y,z,rx,ry,rz);}
@@ -97,13 +93,31 @@ export class Kit {
     }
     return this;
   }
-  floor(mat,y=0){const r=this.room;return this.face([V(r.x0,y,r.z1),V(r.x1,y,r.z1),V(r.x1,y,r.z0),V(r.x0,y,r.z0)],mat);}
-  ceiling(mat,y){const r=this.room;return this.face([V(r.x0,y,r.z0),V(r.x1,y,r.z0),V(r.x1,y,r.z1),V(r.x0,y,r.z1)],mat);}
+  floor(mat,y=0){const r=this.room;return this.sheet([r.x0,r.x1,r.z0,r.z1],this.pit,y,mat);}
+  ceiling(mat,y){const r=this.room;return this.sheet([r.x0,r.x1,r.z0,r.z1],this.holes,y,mat,false);}
+  /** A level piece x0,x1,z0,z1 with square holes in it, seen from above (up) or from below. */
+  sheet([x0,x1,z0,z1],holes,y,mat,up=true){
+    const cut=(holes||[]).map(([a,b,c,d])=>[Math.max(a,x0),Math.min(b,x1),Math.max(c,z0),Math.min(d,z1)]).filter(q=>q[1]-q[0]>.002&&q[3]-q[2]>.002),xs=[...new Set([x0,x1,...cut.flatMap(q=>[q[0],q[1]])])].sort((a,b)=>a-b),zs=[...new Set([z0,z1,...cut.flatMap(q=>[q[2],q[3]])])].sort((a,b)=>a-b);
+    for(let j=0;j<zs.length-1;j++)for(let i=0,k;i<xs.length-1;i=k){
+      const free=n=>!cut.some(q=>(xs[n]+xs[n+1])/2>q[0]&&(xs[n]+xs[n+1])/2<q[1]&&(zs[j]+zs[j+1])/2>q[2]&&(zs[j]+zs[j+1])/2<q[3]);k=i+1;if(!free(i))continue;while(k<xs.length-1&&free(k))k++;
+      const c=[V(xs[i],y,zs[j]),V(xs[k],y,zs[j]),V(xs[k],y,zs[j+1]),V(xs[i],y,zs[j+1])];this.face(up?c.reverse():c,mat);
+    }
+    return this;
+  }
+  /** The four sides of a hole from y0 up to y1, seen from within it. top: the hole at y1 where it is not straight above. */
+  well([a,b,c,d],y0,y1,mat,top=[a,b,c,d]){
+    const [e,f,g,h]=top,low=[V(a,y0,c),V(b,y0,c),V(b,y0,d),V(a,y0,d)],up=[V(e,y1,g),V(f,y1,g),V(f,y1,h),V(e,y1,h)];
+    for(let i=0;i<4;i++){const j=(i+1)%4;this.face([low[i],low[j],up[j],up[i]],mat);}return this;
+  }
+  /** What is left of a beam from a to b across the holes at c: [[a,b]…] */
+  spans(a,b,c,along,wide=.02){
+    let left=[[a,b]];for(const [x0,x1,z0,z1] of this.holes||[]){const [p,q,u,v]=along==='x'?[x0,x1,z0,z1]:[z0,z1,x0,x1];if(c<u-wide||c>v+wide)continue;left=left.flatMap(([m,n])=>q<=m||p>=n?[[m,n]]:[[m,p],[q,n]].filter(t=>t[1]-t[0]>.03));}return left;
+  }
   /** Boards on round beams, a stout one across below them in a wide room. */
   beams(h,mat=M.dark,boards=M.plankLie,step=.17){
     const r=this.room,w=r.x1-r.x0,d=r.z1-r.z0,along=w>d;this.ceiling(boards,h);const n=Math.max(2,Math.round((along?w:d)/step));
-    for(let i=0;i<n;i++){const a=(i+.5)/n,R=this.between(.018,.023);if(along)this.rod(R,d+.01,mat,r.x0+a*w,h-.016,(r.z0+r.z1)/2,Math.PI/2,0,this.between(-.02,.02),R*.93);else this.rod(R,w+.01,mat,(r.x0+r.x1)/2,h-.016,r.z0+a*d,0,0,Math.PI/2+this.between(-.02,.02),R*.93);}
-    if(Math.max(w,d)>1.3){const c=along?r.x0+w*.5:r.z0+d*.5;if(along)this.block(.055,.06,d,mat,c,h-.095,(r.z0+r.z1)/2);else this.block(w,.06,.055,mat,(r.x0+r.x1)/2,h-.095,c);}
+    for(let i=0;i<n;i++){const a=(i+.5)/n,R=this.between(.018,.023);const tilt=this.between(-.02,.02)*(this.holes?.length?0:1),c=along?r.x0+a*w:r.z0+a*d;for(const [m,q] of along?this.spans(r.z0,r.z1,c,'z'):this.spans(r.x0,r.x1,c,'x')){if(along)this.rod(R,q-m+.01,mat,c,h-.016,(m+q)/2,Math.PI/2,0,tilt,R*.93);else this.rod(R,q-m+.01,mat,(m+q)/2,h-.016,c,0,0,Math.PI/2+tilt,R*.93);}}
+    if(Math.max(w,d)>1.3&&!this.holes?.length){const c=along?r.x0+w*.5:r.z0+d*.5;if(along)this.block(.055,.06,d,mat,c,h-.095,(r.z0+r.z1)/2);else this.block(w,.06,.055,mat,(r.x0+r.x1)/2,h-.095,c);}
     return this;
   }
   /** A round vault along the longer side. h: its crown; rise: how high it stands above the walls. Answers the height of the walls. */
@@ -128,10 +142,34 @@ export class Kit {
   }
   rug(w,d,mat,x,z,yaw=0){this.put(x,0,z,yaw,()=>{const g=V(w/2,d/2,0),c=[V(-w/2,.007,d/2),V(w/2,.007,d/2),V(w/2,.007,-d/2),V(-w/2,.007,-d/2)];this.face(c,mat,c,g);
     for(const s of [1,-1])for(let i=0;i<Math.round(w/.014);i++)this.block(.0045,.0025,.022,M.linen,-w/2+(i+.5)*.014,.001,s*(d/2+.009),0,this.between(-.25,.25),0,.001);});return this;}
-  geometry(){
-    const g=new T.BufferGeometry();for(const [k,a,n] of [['position',this.pos,3],['normal',this.nor,3],['_own',this.own,3],['_grain',this.grain,3],['_make',this.make,4],['_dye',this.dye,3]]){ // what was set down last lies in front and is drawn first: the walls behind it then cost nothing
-      const o=new Float32Array(a.length),t=n*3;for(let i=0,j=a.length-t;j>=0;i+=t,j-=t)for(let c=0;c<t;c++)o[i+c]=a[j+c];g.setAttribute(k,new T.BufferAttribute(o,n));
+  /** Works out the corners for about so many milliseconds. True when all is done. */
+  fill(ms=Infinity){
+    const o=this.out||={position:new Float32Array(this.size*3),normal:new Float32Array(this.size*3),_own:new Float32Array(this.size*3),_grain:new Float32Array(this.size*3),_make:new Float32Array(this.size*4),_dye:new Float32Array(this.size*3)};
+    const {position:pos,normal:nor,_own,_grain,_make,_dye}=o,last=this.size-3,end=performance.now()+ms,turn=new T.Matrix3();
+    const set=(a,j,v)=>{a[j]=v.x;a[j+1]=v.y;a[j+2]=v.z;};
+    while(this.cut<this.jobs.length){
+      const {geo,m,k,shift,mat,at,w,n:up,own,grain}=this.jobs[this.cut++],{id,pattern,polish,lie,dye}=mat,[r,g,b]=dye;let i=0;
+      // what was set down last lies in front and is drawn first, triangle by triangle: the walls behind it then cost nothing
+      if(w)for(let e=1;e<w.length-1;e++)for(const c of [0,e,e+1]){
+        const v=at+i++,j=(last-v+2*(v%3))*3;set(pos,j,w[c]);set(nor,j,up);set(_own,j,own?own[c]:w[c]);set(_grain,j,grain||up);
+      }else{
+        const P=geo.attributes.position.array,N=geo.attributes.normal.array,I=geo.index?.array,count=I?I.length:P.length/3,fire=pattern===PATTERN.flame,e=m.elements,h=turn.getNormalMatrix(m).elements;
+        for(;i<count;i++){
+          const v=at+i,j=(last-v+2*(v%3))*3,c=(I?I[i]:i)*3,x=P[c],y=P[c+1],z=P[c+2],a=N[c],b=N[c+1],d=N[c+2];
+          if(fire){_own[j]=x;_own[j+1]=y;_own[j+2]=z;_grain[j]=k;_grain[j+1]=shift[3];}else{_own[j]=x*k+shift[0];_own[j+1]=y*k+shift[1];_own[j+2]=z*k+shift[2];_grain[j]=a;_grain[j+1]=b;_grain[j+2]=d;}
+          pos[j]=e[0]*x+e[4]*y+e[8]*z+e[12];pos[j+1]=e[1]*x+e[5]*y+e[9]*z+e[13];pos[j+2]=e[2]*x+e[6]*y+e[10]*z+e[14];
+          const u=h[0]*a+h[3]*b+h[6]*d,q=h[1]*a+h[4]*b+h[7]*d,t=h[2]*a+h[5]*b+h[8]*d,l=1/(Math.sqrt(u*u+q*q+t*t)||1);nor[j]=u*l;nor[j+1]=q*l;nor[j+2]=t*l;
+        }
+      }
+      for(let v=last+3-at-i,to=last+3-at;v<to;v++){_make[v*4]=id;_make[v*4+1]=pattern;_make[v*4+2]=polish;_make[v*4+3]=lie;_dye[v*3]=r;_dye[v*3+1]=g;_dye[v*3+2]=b;}
+      if(performance.now()>end)return this.cut>=this.jobs.length;
     }
+    return true;
+  }
+  get pos(){this.fill();return this.out.position;}
+  get nor(){this.fill();return this.out.normal;}
+  geometry(){
+    this.fill();const g=new T.BufferGeometry();for(const k in this.out)g.setAttribute(k,new T.BufferAttribute(this.out[k],k==='_make'?4:3));
     g.computeBoundingSphere();g.computeBoundingBox();return g;
   }
 }

@@ -2,7 +2,7 @@
 // and grows with every palm: cards for new levels and from treasure palms (ui-woodcards.js), which all his woodcutters gain from too. The rules are woodcraft.js, the arms,
 // the axe and the palm in front of him woodcutter-view.js. The battle goes on meanwhile.
 import { MAP_W, PLAYER, TERRAIN } from './defs.js';
-import { trunkAt } from './core.js';
+import { findPath, isWalkable, trunkAt } from './core.js';
 import { blowOf, carryMost, crewLoad, crewPace, growGain, heapNear, ladenPace, storeNear, walkGain, CRAFT, craftLevel, craftOf, ledSpeed, lucky, LUCK, markSize, mastered, MASTERY, pace, readyCutter, streakBonus, swingTime, taskOf, TASKS } from './woodcraft.js';
 import { HELP } from './woodcrew.js';
 import { pic } from './wood-icons.js';
@@ -61,7 +61,7 @@ export function woodcutterMode(app,canvas){
       if(turn!==busy||S()!==state||!state.units.get(u.id)?.led)return;
       const c=craftOf(state),near=nearest(u.x,u.y),yaw=near?Math.atan2(-(near.x-u.x),-(near.y-u.y)):-(u.dir||0)-Math.PI/2;
       man={id:u.id,state,x:u.x,y:u.y,yaw,pitch:.12,eye:{x:u.x,y:u.y,h:EYE,yaw,pitch:.12,fov:64,near:.035},cam:{...R.cam},map:app.ui.atlas.expanded,speed:app.speed,task:c.task||0,gains:crewGains(state),gold:c.gold||0,level:c.level||1,found:c.found?.wood||0,iron:c.found?.iron||0,until:0,
-        cut:c.cut,home:c.home||0,own:c.own||0,spill:c.lost||0,help:c.help||0,wood:c.wood,shown:c.wood,held:false,walk:0,stride:0,sent:0,beat:0,target:null,palms:new Map(),cuts:new Map(),mark:null,time:0,foot:0,stoop:0,full:0,out:{x:u.x,y:u.y},house:null,rooms:new Set(),way:0,lost:0,jolt:0};
+        cut:c.cut,home:c.home||0,own:c.own||0,spill:c.lost||0,help:c.help||0,wood:c.wood,shown:c.wood,held:false,walk:0,stride:0,sent:0,beat:0,target:null,palms:new Map(),cuts:new Map(),mark:null,time:0,foot:0,stoop:0,full:0,out:{x:u.x,y:u.y},house:null,rooms:new Set(),way:0,lost:0,jolt:0,hop:0,rise:0,wait4:0};
       if(!app.net.playing)app.setSpeed(1);
       app.setMode({kind:'select'});app.select(null,0,true);app.ui.atlas.toggle(false);R.setOverlay(null);R.hideUnit(u.id);R.setEye(man.eye);
       await Promise.race([takeAxe(c),new Promise(done=>setTimeout(done,2500))]);if(turn!==busy||S()!==state)return; // the plain axe, if his own takes longer
@@ -76,7 +76,7 @@ export function woodcutterMode(app,canvas){
     busy=0;if(!man)return;
     const m=man;man=null;keys.clear();touches.clear();deck.hide();
     if(document.pointerLockElement===canvas)document.exitPointerLock();
-    view.close();R.hideUnit(0);R.keepPalm(m.state,null);R.ownStump(null);R.setEye(null);Object.assign(R.cam,m.cam);
+    view.close();R.hideUnit(0);R.keepPalm(m.state,null);R.ownStump(null);R.setEye(null);$('cutterVeil').style.opacity='';Object.assign(R.cam,m.cam);
     document.body.classList.remove('woodcutting');hud.classList.add('hidden');floats.replaceChildren();
     if(S()!==m.state)return;
     leadCutter(m.state,m.id,false);
@@ -239,6 +239,7 @@ export function woodcutterMode(app,canvas){
   }
 
   // ---------- every frame ----------
+  const CHOP='c',LEAP=1.3,PULL=4.2; // up a fifth of a tile and down again in six tenths of a second
   const held=(action,alt)=>+(keys.has(alt)||[...keys].some(k=>isKey(k,action)));
   function frame(dt){
     const m=man,s=S();if(!m)return;
@@ -252,7 +253,7 @@ export function woodcutterMode(app,canvas){
     const turn=held('rotL')-held('rotR');if(turn)m.yaw+=turn*dt*2.2;
     const n=Math.hypot(f,r);if(n>1){f/=n;r/=n;}
     const sin=Math.sin(m.yaw),cos=Math.cos(m.yaw),slow=view.busy?.45:1,wx=m.x,wy=m.y;
-    const sx=n>.05?(r*cos-f*sin)*speed*slow*dt:0,sy=n>.05?(-r*sin-f*cos)*speed*slow*dt:0,step=houses?.walk(s,m.x,m.y,sx,sy,m.foot); // over a yard and into a house, or null
+    const sx=n>.05?(r*cos-f*sin)*speed*slow*dt:0,sy=n>.05?(-r*sin-f*cos)*speed*slow*dt:0,step=houses?.walk(s,m.x,m.y,sx,sy,m.foot,m.hop); // over a yard and into a house, or null
     if(step){m.x=step.x;m.y=step.y;}else{if(n>.05)[m.x,m.y]=pace(s,m.x,m.y,sx,sy,PLAYER);room();}
     const went=Math.hypot(m.x-wx,m.y-wy)/Math.max(dt,1e-3)/speed;m.walk+=((n>.05?Math.min(1,went*1.2):0)-m.walk)*Math.min(1,dt*9);
     const before=m.stride;m.stride+=went*speed*dt*1.35;if(Math.floor(m.stride*2)!==Math.floor(before*2)&&m.walk>.3)app.audio.ui('step',.35);
@@ -260,17 +261,19 @@ export function woodcutterMode(app,canvas){
     // on a plot he waits where the player left the open ground
     const at=m.out;if(!step&&m.house&&s.map.occ[Math.floor(m.y)*MAP_W+Math.floor(m.x)]){m.x=at.x;m.y=at.y;m.house=null;} // the house has caught fire: out with him
     if(!step){if(m.house&&Math.hypot(m.x-u.x,m.y-u.y)>.7){stepThrough(s,m.id,m.x,m.y);m.over=m.time+1.5;}at.x=m.x;at.y=m.y;}m.house=step?.b||null;
+    follow(step,dt);
     m.sent+=dt;const moved=Math.hypot(at.x-u.led.x,at.y-u.led.y);
     if((moved>.02&&m.sent>.2)||m.sent>2&&!m.stopped){m.sent=0;strideTo(s,m.id,at.x,at.y,Math.atan2(-cos,-sin));}
     const apart=m.time<m.over?0:Math.hypot(at.x-u.x,at.y-u.y);m.lost=apart>1?m.lost+dt:0;if(m.lost>1.2||apart>3){m.x=at.x=u.x;m.y=at.y=u.y;m.lost=0;m.house=null;}
     const ground=step?step.h:R.footing(s,m.x,m.y);m.foot+=(ground-m.foot)*Math.min(1,dt*10);
+    leap(dt,step);
     const low=Math.max(0,EYE+m.foot+.05-(step?.roof??Infinity));m.stoop+=(low-m.stoop)*Math.min(1,dt*(low>m.stoop?14:7)); // he ducks under a low lintel
     enter();
     m.jolt=Math.max(0,m.jolt-dt*5);const jolt=reduced.matches?0:Math.sin(m.jolt*9)*m.jolt*.009;
-    e.x=m.x;e.y=m.y;e.yaw=m.yaw;e.pitch=m.pitch+jolt;e.h=EYE+m.foot-m.stoop+(reduced.matches?0:Math.abs(Math.sin(m.stride*TAU))*.010*m.walk);
+    e.x=m.x;e.y=m.y;e.yaw=m.yaw;e.pitch=m.pitch+jolt;e.h=EYE+m.foot+m.hop-m.stoop+(reduced.matches?0:Math.abs(Math.sin(m.stride*TAU))*.010*m.walk);
     harvest();aim();offer(dt);
     const t=m.target;
-    const press=!deck.open&&m.held||keys.has(' ')||[...touches.values()].some(q=>q.chop),heap=m.heap=!m.load&&craftOf(s)?.haul?heapNear(craftOf(s),m.x,m.y):null;
+    const press=!deck.open&&m.held||!deck.open&&keys.has(CHOP)||[...touches.values()].some(q=>q.chop),heap=m.heap=!m.load&&craftOf(s)?.haul?heapNear(craftOf(s),m.x,m.y):null;
     if(!press)m.busy=false;                                               // one press, one deed: he does not go on chopping with the wood he has just put down
     if(press&&!m.busy&&!view.busy){if(m.load||heap&&!t){m.busy=true;take(!m.load);}else{const c=craftOf(s);view.strike(swingTime(s),t?.on&&charged(c)?LIGHT[has(c,'star')?'star':'wedge']:rushing(s,c)?LIGHT.rush:null);}}
     view.shoulder(R.bundle(),m.load/carryMost(s));
@@ -281,6 +284,23 @@ export function woodcutterMode(app,canvas){
     cross.classList.toggle('on',!!live?.on);
     m.beat+=dt;if(m.beat>.12){m.beat=0;note(live);}
     paint();
+  }
+  /** The space bar: a leap as high as his knee, over a parapet's step or a low wall, never through a ceiling. */
+  function leap(dt,step){
+    const m=man,flat=!step||Math.abs(step.h-m.foot)<.06;
+    if(!m.hop&&!m.rise){if(!keys.has(' ')||deck.open||step?.climb||!flat||m.stoop>.02)return;m.rise=LEAP;app.audio.ui('step',.5);}
+    m.rise-=PULL*dt;m.hop+=m.rise*dt;const top=(step?.roof??Infinity)-EYE-m.foot-.05;if(m.hop>top){m.hop=Math.max(0,top);m.rise=Math.min(0,m.rise);}
+    if(step?.climb||m.hop<=0){m.hop=m.rise=0;app.audio.ui('step',.6);m.jolt=Math.max(m.jolt,.5);}
+  }
+  // Up on a wall, a tower or a roof the man of the battle keeps pace with him down on the ground.
+  function follow(step,dt){
+    const m=man,s=S(),at=m.out;$('cutterVeil').style.opacity=step?.dark?step.dark:'';
+    if((m.wait4-=dt)>0)return;m.wait4=.5;houses?.laddersAt(s,m.x,m.y);
+    if(!step||m.time<m.over||Math.hypot(at.x-m.x,at.y-m.y)<2.5)return;
+    let best=null,bd=1e9;const u=s.units.get(m.id),cx=Math.floor(m.x),cy=Math.floor(m.y);
+    for(let j=-5;j<=5;j++)for(let i=-5;i<=5;i++){const x=cx+i,y=cy+j,d=Math.hypot(x+.5-m.x,y+.5-m.y);if(d<bd&&d<5&&Math.hypot(x+.5-u.x,y+.5-u.y)<9&&!s.map.occ[y*MAP_W+x]&&isWalkable(s,x,y)&&Math.hypot(x+.5-at.x,y+.5-at.y)>1){const p=findPath(s,Math.floor(u.x),Math.floor(u.y),x,y);if(p&&p.length<24){best=[x+.5,y+.5];bd=d;}}}
+    if(!best||bd>Math.hypot(at.x-m.x,at.y-m.y)-.8)return;
+    if(stepThrough(s,m.id,...best)?.ok===false)return;[at.x,at.y]=best;m.over=m.time+1.5;
   }
   function enter(){ // the doors are heard, and the first time he sets foot in a room he is told where he is
     const m=man;if(houses?.doors()){app.audio.ui('pulley',.35);app.audio.ui('joint',.3);}
@@ -302,7 +322,7 @@ export function woodcutterMode(app,canvas){
     if(m.until>m.time)text=m.said;
     else if(m.load)text=!store?'You have no stockpile to bring it to. Build one!':m.own>0?'To the stockpile':`Carry it to your stockpile. ${pick} to put it down`;
     else if(m.heap&&!live)text=`${pick} to take ${Math.min(Math.round(m.heap.n),carryMost(s))} wood on your shoulder`;
-    else if(live)text=m.cut>0?'':(touch()?'Tap the right side to swing. Look at the golden ring for a clean cut.':'Hold the mouse button to chop. Aim at the golden ring for a clean cut.');
+    else if(live)text=m.cut>0?'':(touch()?'Tap the right side to swing. Look at the golden ring for a clean cut.':'Hold the mouse button or C to chop. Aim at the golden ring for a clean cut.');
     else if(!m.near)text='No palm is left near here.';
     else text=touch()?'Slide on the left to walk to a palm':`Walk to a palm with ${['up','left','down','right'].map(keyName).join(' ')}`;
     prompt.textContent=text;

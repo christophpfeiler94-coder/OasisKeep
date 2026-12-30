@@ -111,7 +111,8 @@ const SPECS = {
   // fit 7.13 over the model's 82.9 m depth = 0.086 tiles a metre: the walled square spans ~5.9 of the 7x7 plot, the
   // walls stand ~2.7 tiles high, and the stair foot ends short of the campfire, which moves out when the keep is
   // upgraded (research.js moveCampfireForArk)
-  arkkeep:   { file: 'citadel', unit: .1, marble: 'ark', origin: true, normals: true, deck: 22, walk: 27.2, step: 3.9, gate: 13, standard: [30.2, 22, 30.2], lamps: [[-6.5, 39.4], [6.5, 39.4]],
+  arkkeep:   { file: 'citadel', unit: .1, marble: 'ark', origin: true, normals: true, deck: 22, walk: 27.2, step: 3.9, gate: 13, open: [-.6, .6, .3, 1.42, 2.34, 2.38], // a wall left standing across the foot of the stair behind the gate, to be seen from the court only
+    standard: [30.2, 22, 30.2], lamps: [[-6.5, 39.4], [6.5, 39.4]],
     pools: [-8.35, 8.35].map(x => ({ x, z: 1.3, y: 14.52, w: 3.5, d: 6.4, depth: 1.2, bowl: { y: 15.56, r: .7 }, jets: 5, reach: 1.15 })) }, // on the 7x7 plot it takes when upgraded; built by tools/ark/
   // The keep's second level, tools/kurgan/. posts: where its garrison stands on the deck, x, z and the way each man faces; standard is the crown of a rear tower.
   keep2:     { file: 'keep2', unit: .1, marble: 'honey', normals: true, origin: true, deck: 18, standard: [20.5, 23.9, -20.5], cloth: CLOTH.keep2,
@@ -549,6 +550,14 @@ async function prepare(type, gltf) {
   const fort = !!geo.attributes._stone; // masonry: brings its own normals and shade
   const rampart = fort || !!spec.slots; // the pieces of a wall are turned one by one: their light is a sum of its own (rampartLight)
   geo.scale(sx, sy, sz); geo.computeBoundingBox(); if (!fort && !spec.normals) geo.computeVertexNormals(); // normals: true keeps the rounded ones of the model (SMOOTH in tools/bake-building.py)
+  if (spec.open && geo.index) { // take away what faces the court (-z) and lies wholly in this box: x0, x1, y0, y1, z0, z1
+    const P = geo.attributes.position, I = geo.index, [x0, x1, y0, y1, z0, z1] = spec.open, keep = [];
+    for (let t = 0; t < I.count; t += 3) {
+      const v = [0, 1, 2].map(j => I.getX(t + j)), [a, b, c] = v, inBox = v.every(k => P.getX(k) > x0 && P.getX(k) < x1 && P.getY(k) > y0 && P.getY(k) < y1 && P.getZ(k) > z0 && P.getZ(k) < z1);
+      if (!inBox || (P.getX(b) - P.getX(a)) * (P.getY(c) - P.getY(a)) - (P.getY(b) - P.getY(a)) * (P.getX(c) - P.getX(a)) >= 0) keep.push(...v);
+    }
+    geo.setIndex(keep);
+  }
   const tiled = !!geo.attributes._tile; if (tiled) { await civicPreview(); civicDetail(); if (['armoury', 'tannery', 'barracks'].includes(type.replace(/\d$/, ''))) loadArms(goods => { arms = goods; }); if (type === 'stockpile' || type === 'granary') loadStores(goods => { stores = goods; }); if (type === 'marblequarry') wantMarble(); if (type === 'camelyard' || type === 'datefarm') wantLoads(); }
   if (spec.marble) { await SETS[spec.marble].preview(); SETS[spec.marble].detail(); }
   if (fort) { await fortPreview(); fortDetail(); }
@@ -587,7 +596,7 @@ async function prepare(type, gltf) {
     refreshNodes(base);
   }
   withNormals(base, src);
-  if(type==='observatory'||/^(mill|bakery|wheatfarm)[23]?$/.test(type))base.side=THREE.DoubleSide;   // loose straw, sacks, mats and awnings are one layer thin
+  if(type==='observatory'||type==='arkkeep'||/^(mill|bakery|wheatfarm)[23]?$/.test(type))base.side=THREE.DoubleSide;    // loose straw, sacks, mats and awnings are one layer thin
   if (base.map || fort) dressBuilding(base);
   const enemy = base.clone(); if (base.map) teamSwap(enemy);
   if (geo.getAttribute('_sway')) { clothShader(base); clothShader(enemy); for (const p of parts) if (!p.geo.getAttribute('_sway')) p.geo.setAttribute('_sway', new THREE.BufferAttribute(new Float32Array(p.geo.attributes.position.count * 4).fill(-1), 4)); } // a part is no cloth unless it says so
@@ -607,6 +616,10 @@ async function prepare(type, gltf) {
   });
   const extent = geo.boundingBox.getSize(new THREE.Vector3());
   if (spec.flush) geo.userData.flush = spec.flush; // its floor runs out into the ground (render-ground.js)
+  if (type === 'watchtower') { scanPreview(); scanDetail(); // under its roof the light comes in from all sides, and one stands there
+    const open = geo.attributes._shelter, at = geo.attributes.position, from = height * spec.platform - .05;
+    for (let i = 0; i < open.count; i++) if (at.getY(i) > from) open.setX(i, Math.max(open.getX(i), .55)); open.needsUpdate = true;
+  }
   const model = models[type] = { geo, mat: [base, enemy], height, platform: spec.deck ? (spec.deck - minY) * sy : spec.platform ? height * spec.platform : 0, walk: spec.walk ? spec.walk * sx : 0,
     standard: spec.standard ? [(spec.standard[0] - ctr.x) * sx, (spec.standard[1] - minY) * sy, (spec.standard[2] - ctr.z) * sz] : null,
     lamps: spec.lamps ? spec.lamps.map(([x, z]) => [(x - ctr.x) * sx, (z - ctr.z) * sz]) : null,
