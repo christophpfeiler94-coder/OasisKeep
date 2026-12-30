@@ -3,7 +3,7 @@
 // swings open for whoever comes close. Yards are walked as well: what stands in the way there is read from the model (house-walk.js).
 // One room is open at a time. The battle knows nothing of all this: for it the man waits before the house (woodcraft.js through).
 import * as T from 'three';
-import { MAP_W, PLAYER } from './defs.js';
+import { BUILDINGS, MAP_W, PLAYER } from './defs.js';
 import { tileCost } from './core.js';
 import { Kit, M } from './interior-kit.js';
 import { BUILDING_H, crownModel } from './dimensions.js';
@@ -14,7 +14,7 @@ import { furnish } from './interior-rooms.js';
 import { attribute, varying } from 'three/tsl';
 import { BOXES, DOORS, LAMPS, OPENINGS, bareOf, indoors as inRoomLight, leafOf, room as light, cutOf, roomMaterial } from './interior-light.js';
 import { BODY, LAYER, RISE, columnAt, columnsOf, footing, fromDoor, inRoom, indoors, layered, intoHouse, outOfHouse, outward, roomFree, standing } from './house-walk.js';
-import { grasp, heights, length, onLadder, stand } from './storeys.js';
+import { grasp, heights, length, onLadder, reach, stand } from './storeys.js';
 import { WALK, byStairs, comers, rampart } from './ramparts.js';
 import { scanned } from './scan-library.js';
 
@@ -22,6 +22,9 @@ const TURN=Math.PI/2,SHUT=new Set(['wall','palisade','canal','road','aqueduct','
 const V=(x,y,z)=>new T.Vector3(x,y,z),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),SWING=1.75,clear=(state,x,y)=>tileCost(state,x,y,PLAYER)>0;
 /** May the player set foot on the plot of this building? */
 export const welcome=(state,b)=>!!b&&b.owner===PLAYER&&!SHUT.has(b.type)&&!b.fire&&construction(b,state.time)>=1;
+// A field is open to everyone, the hut in it to nobody but its lord: elsewhere its walls are still walls.
+const fenced=(state,b)=>!SHUT.has(b.type)&&BUILDINGS[b.type]?.passable==='all'&&construction(b,state.time)>=1;
+const walled=(state,b)=>!!b&&(welcome(state,b)||fenced(state,b));
 export const planOf=(b,model)=>PLANS[crownModel(b)]||PLANS[model]||null;
 
 /** What the light does in a room: how much comes in, what the walls throw on, how wide the eye opens. All of it in the building's own frame. */
@@ -128,18 +131,28 @@ export function createInteriors({renderer,scene,camera,records,crowns,sun,sky,as
     timber.colorNode=s.rgb.mul(varying(attribute('_dye','vec3')));timber.roughnessNode=s.rough;timber.normalNode=s.normal();return patient(timber);
   };
   function near(state,x,y,r){const out=new Set(),cx=Math.floor(x),cy=Math.floor(y);for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){const id=state.map.occ[(cy+j)*MAP_W+cx+i],b=id&&state.buildings.get(id);if(b&&b.owner===PLAYER)out.add(b);}return out;}
-  let climb=null;                                                          // the ladder he is on: { p, s, dx, dy }
+  let climb=null,rest=false;                                               // the ladder he is on: { p, s, dx, dy, auto: 1 up, -1 down, of itself }; rest: he has just been brought to its end and still walks on
   function ladders(state,x,y){
     const out=[];for(const b of near(state,x,y,2))for(const p of laddersAt(state,b))out.push(p);
-    const a=active;if(a?.plan.up)for(const l of a.plan.up.ladders){const [ox,oz]=outward(l.way),[px,py]=outOfHouse(a.b,l.x,l.z),[qx,qy]=outOfHouse(a.b,l.x+ox,l.z+oz);out.push({x:px,y:py,way:[qx-px,qy-py],h0:l.y0,h1:l.y1,off:l.off+(l.lean||0),b:a.b});}
+    const a=active;if(a?.plan.up)for(const l of a.plan.up.ladders){const [ox,oz]=outward(l.way),[px,py]=outOfHouse(a.b,l.x,l.z),[qx,qy]=outOfHouse(a.b,l.x+ox,l.z+oz);out.push({x:px,y:py,way:[qx-px,qy-py],h0:l.y0,h1:l.y1,off:l.off+(l.lean||0),lean:l.lean||0,b:a.b});}
     return out;
   }
-  function ladderStep(state,x,y,dx,dy,feet){
-    const go=Math.hypot(dx,dy);
-    if(!climb){for(const p of go>1e-6?ladders(state,x,y):[]){const s=grasp(p,x,y,dx,dy,feet);if(s===null)continue;const q=onLadder(p,s);climb={p,s,dx:x-q.x,dy:y-q.y,b:p.b||null};break;}if(!climb)return null;}
+  /** The ladder he could take now, the one he looks at before the others: { p, at, way } or null. yaw: where he looks */
+  function handy(state,x,y,feet,yaw){
+    if(climb)return {p:climb.p,on:true,auto:!!climb.auto};let best=null,least=1e9;
+    for(const p of ladders(state,x,y)){
+      const r=reach(p,x,y,feet);if(!r||p.b&&!within&&!(r.way<0&&p.h1>=active.plan.up.deck-.01))continue; // not through the wall of the house
+      const mx=p.x+p.way[0]*(r.way<0?p.lean||0:.1)-x,my=p.y+p.way[1]*(r.way<0?p.lean||0:.1)-y,l=Math.hypot(mx,my),off=l>.05?1+(mx*Math.sin(yaw)+my*Math.cos(yaw))/l:0,far=r.d+off*.2;
+      if(far<least){least=far;best={p,at:r.at,way:r.way};}
+    }
+    return best;
+  }
+  function ladderStep(state,x,y,dx,dy,feet,way=0){
+    const go=climb?.auto?way:Math.hypot(dx,dy);
+    if(!climb){if(rest){if(go>1e-6)return null;rest=false;}for(const p of go>1e-6?ladders(state,x,y):[]){const s=grasp(p,x,y,dx,dy,feet);if(s===null)continue;const q=onLadder(p,s);climb={p,s,dx:x-q.x,dy:y-q.y,b:p.b||null};break;}if(!climb)return null;}
     const c=climb,p=c.p,was=onLadder(p,c.s);if(c.b&&!state.buildings.has(c.b.id)||Math.hypot(x-was.x-c.dx,y-was.y-c.dy)>.3){climb=null;return null;} // gone, or he has been fetched away
-    const push=go>1e-6?(dx*p.way[0]+dy*p.way[1])/go:0,up=p.flat?0:p.h1-p.h0;c.s+=(Math.abs(push)>.25?Math.sign(push):0)*go*(c.s<up?.72:1);c.dx*=.8;c.dy*=.8;
-    const q=onLadder(p,c.s),end=c.s<=0||c.s>=length(p);if(end)climb=null;
+    const push=c.auto||(go>1e-6?(dx*p.way[0]+dy*p.way[1])/go:0);if(Math.abs(push)>.25)c.last=Math.sign(push);const up=p.flat?0:p.h1-p.h0;c.s+=(Math.abs(push)>.25?Math.sign(push):0)*go*(c.s<up?.72:1);c.dx*=.8;c.dy*=.8;
+    const q=onLadder(p,c.s),end=c.s<=0||c.s>=length(p);if(end){rest=!!c.auto;climb=null;}
     return {x:q.x+c.dx,y:q.y+c.dy,h:q.h,roof:Infinity,b:c.b||p,climb:c.s<up&&!end,dark:p.dark?Math.min(1,Math.sin(Math.PI*clamp(c.s/p.off,0,1))*2.2):0};
   }
   // ---------- the room ----------
@@ -261,7 +274,9 @@ export function createInteriors({renderer,scene,camera,records,crowns,sun,sky,as
   // ---------- walking where there is more than one floor ----------
   const storeyed=(state,x,y)=>{for(const [i,j] of [[0,0],[.2,0],[-.2,0],[0,.2],[0,-.2]]){const b=state.buildings.get(state.map.occ[Math.floor(y+j)*MAP_W+Math.floor(x+i)]);if(b&&welcome(state,b)&&planAt(state,b)?.up)return b;}return null;};
   const landAt=(state,x,y)=>{const b=state.buildings.get(state.map.occ[Math.floor(y)*MAP_W+Math.floor(x)]);return b&&!['road','bridge'].includes(b.type)?0:ground(state,x,y);};
-  const aloft=(state,x,y,dx,dy,feet)=>feet>landAt(state,x,y)+.5||byStairs(state,x,y,BODY)||byStairs(state,x+dx,y+dy,BODY)||!!storeyed(state,x+dx,y+dy)||!!storeyed(state,x,y)||courtsBy(state,x,y).length>0;
+  // In a plain yard he may have climbed onto a jar or a low roof: there its columns still tell where he can go, however high he is.
+  const yard=(state,x,y)=>{const b=state.buildings.get(state.map.occ[Math.floor(y)*MAP_W+Math.floor(x)]);return walled(state,b)&&!isTower(b.type)&&meshes(b).length>0;};
+  const aloft=(state,x,y,dx,dy,feet)=>feet>landAt(state,x,y)+.5&&!yard(state,x,y)||byStairs(state,x,y,BODY)||byStairs(state,x+dx,y+dy,BODY)||!!storeyed(state,x+dx,y+dy)||!!storeyed(state,x,y)||courtsBy(state,x,y).length>0;
   function high(state,x,y,dx,dy,feet,hop){
     const a=active,open=i=>a.swing[i],own=b=>a&&a.b===b&&a.plan.up;
     const at=(px,py)=>{
@@ -272,13 +287,13 @@ export function createInteriors({renderer,scene,camera,records,crowns,sun,sky,as
         const c=courtAt(b,plan,u,v,feet,hop);if(c.h!==undefined)got.push(c);if(c.hit||got.length)return got;
       }
       const out=rampart(state,px,py),tx=Math.floor(px),ty=Math.floor(py),b=state.buildings.get(state.map.occ[ty*MAP_W+tx]);
-      if(!b||b.type!=='stairs'&&!isTower(b.type)&&clear(state,tx,ty)){if(clear(state,tx,ty))out.push({h:landAt(state,px,py)});}
+      if(!b||b.type!=='stairs'&&!isTower(b.type)&&clear(state,tx,ty)){if(clear(state,tx,ty)&&!yard(state,px,py))out.push({h:landAt(state,px,py)});}
       for(const g of b&&GATE[b.type]?[b]:near(state,px,py,1))if(GATE[g.type]){const q=onRoof(state,g,px,py,feet,hop);if(q)out.push(q);}
       if(b?.type==='stairs'&&!out.length)out.push({h:landAt(state,px,py)});
-      if(!b||b.owner!==PLAYER||GATE[b.type])return out;
+      if(!b||b.owner!==PLAYER&&!walled(state,b)||GATE[b.type])return out;
       const [u,v]=intoHouse(b,px,py),top=onRoof(state,b,px,py,feet,hop);if(top)out.push(top);
       let inside=false;if(own(b)&&feet<a.plan.up.deck-.12){inside=indoors(a.walk,u,v);out.push(...heights(a.walk,u,v,open));}
-      if(!inside&&feet<.6&&welcome(state,b)){const g=gridOf(b,STEP),f=g?.done&&footing(columnAt(g,u,v),Math.round((feet+hop)/RISE));if(f)out.push({h:f.floor*RISE,roof:f.roof>=32?Infinity:f.roof*RISE});}
+      if(!inside&&feet<(isTower(b.type)?.6:1.2)&&walled(state,b)){const g=gridOf(b,STEP),f=g?.done&&footing(columnAt(g,u,v),Math.round((feet+hop)/RISE));if(f)out.push({h:f.floor*RISE,roof:f.roof>=32?Infinity:f.roof*RISE});}
       return out;
     };
     const spot=(px,py)=>stand(at,px,py,feet,hop),mark=(px,py)=>state.buildings.get(state.map.occ[Math.floor(py)*MAP_W+Math.floor(px)])||WALL;
@@ -339,15 +354,15 @@ export function createInteriors({renderer,scene,camera,records,crowns,sun,sky,as
       if(within)a.set=true; // his house got a new level or a finer model while he stands in it: no wall may close round him
       if(!a.set&&a.age>4){dress(a,false);a.set=rehearse(a)||a.age>600;}dress(a,a.set);light_(a,state,dt,opened);
     },
-    /** One step of the player. Null where the open country begins and the rules of the battle hold (woodcraft.js pace). */
-    walk(state,x,y,dx,dy,feet,hop=0){
-      const on=ladderStep(state,x,y,dx,dy,feet);if(on)return on;
+    /** One step of the player, no longer than STRIDE. Null where the open country begins and the rules of the battle hold (woodcraft.js pace). way: how far he could go, for a ladder that he climbs of itself */
+    walk(state,x,y,dx,dy,feet,hop=0,way=0){
+      const on=ladderStep(state,x,y,dx,dy,feet,way);if(on)return on;
       if(aloft(state,x,y,dx,dy,feet))return high(state,x,y,dx,dy,feet,hop);
       const house=(px,py)=>{for(const [i,j] of [[0,0],[BODY,0],[-BODY,0],[0,BODY],[0,-BODY]]){const id=state.map.occ[Math.floor(py+j)*MAP_W+Math.floor(px+i)];if(id){const b=state.buildings.get(id);if(b&&!SHUT.has(b.type))return b;}}return null;};
-      const b=house(x+dx,y+dy)||house(x,y);if(!b||!welcome(state,b))return null;
+      const b=house(x+dx,y+dy)||house(x,y);if(!b||!welcome(state,b)&&!(walled(state,b)&&meshes(b).length))return null;
       const a=active?.b===b?active:null,g=gridOf(b,STEP);if(!g?.done)return {x,y,h:feet,b};
       const open=i=>a.swing[i];
-      const spot=(px,py)=>{                                                // the height of the ground there, or null
+      const spot=(px,py,from=false)=>{                                     // the height of the ground there, or null
         const [u,v]=intoHouse(b,px,py);
         if(a){
           if(indoors(a.walk,u,v)||a.walk.doors.some((d,i)=>{const [p,q]=fromDoor(d,u,v);return Math.abs(p)<d.half&&q>-.02&&q<.2&&open(i)>.55;})){
@@ -355,7 +370,7 @@ export function createInteriors({renderer,scene,camera,records,crowns,sun,sky,as
           }
         }
         for(const [i,j] of [[BODY,0],[-BODY,0],[0,BODY],[0,-BODY]]){const tx=Math.floor(px+i),ty=Math.floor(py+j),id=state.map.occ[ty*MAP_W+tx];if(id&&id!==b.id||!id&&!clear(state,tx,ty))return null;}
-        const s=standing(g,u,v,feet+hop);return s&&{h:s.floor,roof:s.roof};
+        const s=standing(g,u,v,feet+hop);return s&&(from||standing(g,u,v,s.floor))?{h:s.floor,roof:s.roof}:null; // only where he can also stay: else he would be put out again, perhaps beyond a wall
       };
       // a narrow door draws him to its middle
       if(a)for(const [i,d] of a.walk.doors.entries()){
@@ -363,7 +378,7 @@ export function createInteriors({renderer,scene,camera,records,crowns,sun,sky,as
         if(open(i)>.3&&Math.abs(p)<d.half+.12&&q<.42&&q>-d.deep-.2&&Math.abs(along)>go*.45){const k=clamp(-p,-go*.75,go*.75),sx=wz*k,sz=-wx*k;if(spot(x+sx,y+sz)){x+=sx;y+=sz;}}
       }
       for(const [px,py] of [[x+dx,y+dy],[x+dx,y],[x,y+dy]]){if(px===x&&py===y)continue;const s=spot(px,py);if(s)return {x:px,y:py,h:s.h,roof:s.roof,b};}
-      const here=spot(x,y);if(here)return {x,y,h:here.h,roof:here.roof,b};
+      const here=spot(x,y,true);if(here)return {x,y,h:here.h,roof:here.roof,b};
       // something has been set down where he stands: out by the nearest way
       for(let r=.08;r<2.4;r+=.08)for(let k=0;k<16;k++){const px=x+Math.cos(k*Math.PI/8)*r,py=y+Math.sin(k*Math.PI/8)*r;if(!house(px,py)&&clear(state,Math.floor(px),Math.floor(py))||house(px,py)===b&&spot(px,py))return {x:px,y:py,h:feet,b};}
       return {x,y,h:feet,b};
@@ -371,7 +386,12 @@ export function createInteriors({renderer,scene,camera,records,crowns,sun,sky,as
     /** Is this place on the plot of a building one may enter? */
     plot(state,x,y){const b=state.buildings.get(state.map.occ[Math.floor(y)*MAP_W+Math.floor(x)]);return welcome(state,b)?b:null;},
     /** Is he on a ladder, and is there anything of a wall or tower near him to show? */
-    get climbing(){return !!climb;},laddersAt:(state,x,y)=>{for(const b of near(state,x,y,5))laddersAt(state,b);for(const [id,q] of leaning)if(!state.buildings.has(id)||Math.hypot(q.b.x-x,q.b.y-y)>9){group.remove(q.mesh);q.mesh?.geometry.dispose();leaning.delete(id);}},planAt,
+    get climbing(){return !!climb;},handy,
+    /** He takes hold of the ladder within his reach and climbs to its other end of itself; on the way he turns back. */
+    ride(state,x,y,feet,yaw){
+      const h=handy(state,x,y,feet,yaw);if(!h)return false;rest=false;if(h.on){climb.auto=climb.auto?-climb.auto:climb.last||1;return true;}
+      const q=onLadder(h.p,h.at);climb={p:h.p,s:h.at,dx:x-q.x,dy:y-q.y,b:h.p.b||null,auto:h.way};return true;
+    },laddersAt:(state,x,y)=>{for(const b of near(state,x,y,5))laddersAt(state,b);for(const [id,q] of leaning)if(!state.buildings.has(id)||Math.hypot(q.b.x-x,q.b.y-y)>9){group.remove(q.mesh);q.mesh?.geometry.dispose();leaning.delete(id);}},planAt,
     /** He is where nothing of the land outside is seen but the light in the windows: upstairs, or behind closed doors. */
     get sealed(){const a=active;return !!(within&&a&&(a.storey>0&&!a.plan.tower||a.plan.doors.every((d,i)=>d.leaf!==null&&a.swing[i]<.02)));},
     get within(){return within?active:null;},get active(){return active;},

@@ -12,6 +12,7 @@ import { woodCards } from './ui-woodcards.js';
 import { LIGHT } from './woodcutter-fx.js';
 import { hewPalm, honeSkill, liftWood, leadCutter, stepThrough, strideTo } from './orders.js';
 import { isKey, keyName, norm } from './keys.js';
+import { strides } from './house-walk.js';
 
 const TAU=Math.PI*2,EYE=.535,NAMES=Object.keys(POWERS);
 const $=id=>document.getElementById(id),wrap=a=>{a=(a+Math.PI)%TAU;return a<0?a+Math.PI:a-Math.PI;},clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -253,8 +254,13 @@ export function woodcutterMode(app,canvas){
     const turn=held('rotL')-held('rotR');if(turn)m.yaw+=turn*dt*2.2;
     const n=Math.hypot(f,r);if(n>1){f/=n;r/=n;}
     const sin=Math.sin(m.yaw),cos=Math.cos(m.yaw),slow=view.busy?.45:1,wx=m.x,wy=m.y;
-    const sx=n>.05?(r*cos-f*sin)*speed*slow*dt:0,sy=n>.05?(-r*sin-f*cos)*speed*slow*dt:0,step=houses?.walk(s,m.x,m.y,sx,sy,m.foot,m.hop); // over a yard and into a house, or null
-    if(step){m.x=step.x;m.y=step.y;}else{if(n>.05)[m.x,m.y]=pace(s,m.x,m.y,sx,sy,PLAYER);room();}
+    const sx=n>.05?(r*cos-f*sin)*speed*slow*dt:0,sy=n>.05?(-r*sin-f*cos)*speed*slow*dt:0,way=speed*dt,parts=strides(way*slow);let step=null,foot=m.foot;
+    for(let i=0;i<parts;i++){ // however long the picture took, he goes in short steps: no wall is thin enough to step over
+      step=houses?.walk(s,m.x,m.y,sx/parts,sy/parts,foot,m.hop,way/parts)||null; // over a yard and into a house, or null
+      if(step){m.x=step.x;m.y=step.y;}else if(n>.05)[m.x,m.y]=pace(s,m.x,m.y,sx/parts,sy/parts,PLAYER);
+      if(parts>1)foot+=((step?step.h:R.footing(s,m.x,m.y))-foot)*Math.min(1,dt/parts*10);
+    }
+    if(!step)room();
     const went=Math.hypot(m.x-wx,m.y-wy)/Math.max(dt,1e-3)/speed;m.walk+=((n>.05?Math.min(1,went*1.2):0)-m.walk)*Math.min(1,dt*9);
     const before=m.stride;m.stride+=went*speed*dt*1.35;if(Math.floor(m.stride*2)!==Math.floor(before*2)&&m.walk>.3)app.audio.ui('step',.35);
     // the man in the battle follows; if something holds him, the player comes back to him
@@ -306,6 +312,12 @@ export function woodcutterMode(app,canvas){
     const m=man;if(houses?.doors()){app.audio.ui('pulley',.35);app.audio.ui('joint',.3);}
     const a=houses?.within;if(a&&!m.rooms.has(a.b.id)){m.rooms.add(a.b.id);const t=a.plan.name;say(t[0].toUpperCase()+t.slice(1),2.6);}
   }
+  /** What the action key would do here: { text, act }, or null. */
+  function deed(){
+    const m=man,h=houses?.handy(S(),m.x,m.y,m.foot,m.yaw),key='Press '+keyName('act');
+    if(h)return {text:h.on?`${key} to ${h.auto?'turn back':'climb on'}`:h.p.flat?`${key} to go through the turret`:h.way>0?`${key} to climb up the ladder`:`${key} to climb down the ladder`,act(){if(houses.ride(S(),m.x,m.y,m.foot,m.yaw)){m.hop=m.rise=0;app.audio.ui('step',.5);m.beat=1;}}};
+    return m.load||m.heap?{act:()=>take(!m.load)}:null;
+  }
   function take(on){
     const r=liftWood(S(),man.id,on);if(r?.ok===false){if(r.reason==='full')say('More than this he cannot carry');return;}
     app.audio.ui(on?'equip':'thud',.6);man.jolt=.6;
@@ -317,9 +329,10 @@ export function woodcutterMode(app,canvas){
     view.lights.glint(!keen?[]:(c.hide||[]).filter(i=>palmAt(i)).map(i=>{const [x,y]=trunkAt(i%MAP_W,i/MAP_W|0);return {x,y:R.footing(s,x,y)+.62,z:y,d:Math.hypot(x-m.x,y-m.y)};}).filter(p=>p.d<11).sort((a,b)=>a.d-b.d));
     const gold=c.gold&&palmAt(c.gold-1)?(([x,y])=>({x,y,i:c.gold-1,h:R.footing(s,x,y)}))(trunkAt((c.gold-1)%MAP_W,(c.gold-1)/MAP_W|0)):null;view.lights.beacon(gold&&{x:gold.x,y:gold.h,z:gold.y});
     const load=$('cutterLoad'),store=m.load?storeNear(s,m.x,m.y):null;load.hidden=!m.load;if(m.load)load.innerHTML=`${pic("logs")} <b>${Math.round(m.load)}</b> of ${carryMost(s)} on your shoulder`;
-    const pick=touch()?'Tap':'Click';
+    const pick=touch()?'Tap':`Click or press ${keyName('act')}`,use=m.time<m.until?null:deed()?.text;
     const free=!touch()&&document.pointerLockElement!==canvas;
     if(m.until>m.time)text=m.said;
+    else if(use)text=use;
     else if(m.load)text=!store?'You have no stockpile to bring it to. Build one!':m.own>0?'To the stockpile':`Carry it to your stockpile. ${pick} to put it down`;
     else if(m.heap&&!live)text=`${pick} to take ${Math.min(Math.round(m.heap.n),carryMost(s))} wood on your shoulder`;
     else if(live)text=m.cut>0?'':(touch()?'Tap the right side to swing. Look at the golden ring for a clean cut.':'Hold the mouse button or C to chop. Aim at the golden ring for a clean cut.');
@@ -329,8 +342,8 @@ export function woodcutterMode(app,canvas){
     // where to: with wood on his shoulder to the stockpile, else to what lies about as long as he works alone, else to a palm
     let to=!live&&m.near&&m.near.d>CRAFT.reach?m.near:null,shiny=false;if(gold&&!m.load&&live?.i!==gold.i&&Math.hypot(gold.x-m.x,gold.y-m.y)>CRAFT.reach){to=gold;shiny=true;}
     if(m.load)to=store&&{x:store.b.x+store.b.w/2,y:store.b.y+store.b.h/2};
-    else if(!shiny&&!live&&!m.heap&&c?.haul&&!c.help){const h=heapNear(c,m.x,m.y,12);if(h){to=h;if(m.until<=m.time)prompt.textContent='Fetch the wood you felled';}}else if(m.heap&&!live&&!shiny)to=null;
-    bearing.hidden=!to;bearing.classList.toggle('gold',shiny);if(shiny&&!live&&!m.heap&&m.until<=m.time)prompt.textContent='A treasure palm glows nearby';
+    else if(!shiny&&!live&&!m.heap&&c?.haul&&!c.help){const h=heapNear(c,m.x,m.y,12);if(h){to=h;if(m.until<=m.time&&!use)prompt.textContent='Fetch the wood you felled';}}else if(m.heap&&!live&&!shiny)to=null;
+    if(use)to=null;bearing.hidden=!to;bearing.classList.toggle('gold',shiny);if(shiny&&!live&&!m.heap&&!use&&m.until<=m.time)prompt.textContent='A treasure palm glows nearby';
     if(to){const a=wrap(m.yaw-Math.atan2(-(to.x-m.x),-(to.y-m.y)));bearing.style.transform=`rotate(${a}rad)`;bearing.classList.toggle('ahead',Math.abs(a)<.35);}
     hud.classList.toggle('loose',free);
   }
@@ -370,6 +383,7 @@ export function woodcutterMode(app,canvas){
     else if(n){if(+n===1)enlist();else if(ARMS[n-2])wield(ARMS[n-2]);}
     else if((k==='n'||k==='m')&&!ways.hidden)choose(WAYS['nm'.indexOf(k)]);
     else if(isKey(k,'full'))app.toggleFullscreen();
+    else if(isKey(k,'act')){if(!view.busy)deed()?.act();}
     else keys.add(k);
   },true);
   window.addEventListener('keyup',e=>keys.delete(norm(e)));

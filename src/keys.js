@@ -12,6 +12,7 @@ export const ACTIONS = [
   ['amove', 'Attack-move', 'g', 'Soldiers'], ['stop', 'Stop', 't', 'Soldiers'], ['hold', 'Hold ground', 'h', 'Soldiers'], ['follow', 'Follow another unit (with Shift: camera follows)', 'c', 'Soldiers'], ['army', 'Select all soldiers', 'z', 'Soldiers'],
   ['charge', 'Charge!', 'r', 'Soldiers'], ['volley', 'Volley!', 'n', 'Soldiers'], ['brace', 'Hold the line!', 'b', 'Soldiers'], ['rally', 'Rally (war horn)', 'u', 'Soldiers'],
   ['turn', 'Turn the building', 'e', 'Building'], ['demolish', 'Demolish tool', 'x', 'Building'], ['tab', 'Next build tab', 'Tab', 'Building'],
+  ['act', 'Take a ladder, pick up or put down logs', 't', 'Woodcutter'],
   ['pause', 'Pause', ' ', 'Game'], ['speed1', 'Speed 1×', 'F1', 'Game'], ['speed2', 'Speed 2×', 'F2', 'Game'], ['speed4', 'Speed 4×', 'F3', 'Game'],
   ['faster', 'Faster', '+', 'Game'], ['slower', 'Slower', '-', 'Game'], ['mute', 'Sound on / off', 'm', 'Game'], ['full', 'Fullscreen', 'f', 'Game'], ['help', 'How to play', 'h', 'Game'],
 ].map(([id, label, def, group]) => ({ id, label, def, group }));
@@ -19,7 +20,9 @@ const BY = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));
 // pairs that may share a key because they never apply at the same moment: turning a building while one is being placed,
 // and orders while soldiers are selected (help opens only without them)
 const SHARE = new Set(['turn rotL', 'turn rotR', 'amove help', 'stop help', 'hold help']);
-const mayShare = (a, b) => SHARE.has(a + ' ' + b) || SHARE.has(b + ' ' + a);
+// the woodcutter's own key counts only in his boots, where nothing but walking, turning and fullscreen is listened to
+const BOOTS = new Set(['up', 'down', 'left', 'right', 'rotL', 'rotR', 'full']);
+const mayShare = (a, b) => SHARE.has(a + ' ' + b) || SHARE.has(b + ' ' + a) || (a === 'act' && !BOOTS.has(b)) || (b === 'act' && !BOOTS.has(a));
 
 let bound = {}; // id -> key, only where it differs from the default; '' = no key
 try { const v = JSON.parse(localStorage.getItem(LS) || '{}'); for (const id in v) if (BY[id] && typeof v[id] === 'string') bound[id] = v[id]; } catch (e) { /* storage blocked */ }

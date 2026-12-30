@@ -67,6 +67,11 @@ export function layered(gridAt,x,z,feet,hop=0){
   return f.floor?{hit:true,h:base+f.floor*RISE,roof:f.roof>=LEVELS?Infinity:base+f.roof*RISE}:{hit:false};
 }
 
+/** The longest step that is looked at as one: about a third of the way from before the thinnest wall to behind it. When a picture takes long he has further
+ *  to go than that, and would come down on the far side of the wall (ui-woodcutter.js frame). */
+export const STRIDE=.045;
+export const strides=way=>Math.max(1,Math.ceil(way/STRIDE-1e-6));
+
 // ---------- a building's own frame ----------
 export const intoHouse=(b,x,y)=>{const c=Math.cos((b.rot||0)*Math.PI/2),s=Math.sin((b.rot||0)*Math.PI/2),dx=x-b.x-b.w/2,dz=y-b.y-b.h/2;return [dx*c-dz*s,dx*s+dz*c];};
 export const outOfHouse=(b,x,z)=>{const c=Math.cos((b.rot||0)*Math.PI/2),s=Math.sin((b.rot||0)*Math.PI/2);return [b.x+b.w/2+x*c+z*s,b.y+b.h/2-x*s+z*c];};
