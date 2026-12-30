@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PLANS, towerPlan, walkPlan } from '../src/interior-plans.js';
 import { furnish } from '../src/interior-rooms.js';
-import { grasp, heights, ladder, length, onLadder, stair, stairHeight, stand } from '../src/storeys.js';
+import { reach, grasp, heights, ladder, length, onLadder, stair, stairHeight, stand } from '../src/storeys.js';
 import { LAYER, columnsOf, layered, outward } from '../src/house-walk.js';
 import { WALK, comers, rampart } from '../src/ramparts.js';
 import { STAIR_DIR } from '../src/stair-kit.js';
@@ -29,6 +29,13 @@ test('a ladder is taken from its foot and from its head, and ends where the floo
   const l=ladder(0,0,0,0,1),p={x:0,y:0,way:[0,1],h0:0,h1:1,off:l.off};
   assert.equal(grasp(p,0,0,0,-1,0),null);assert.ok(grasp(p,0,-.05,0,1,0)<.01);assert.ok(grasp(p,0,l.off,0,-1,1)>length(p)-.01);assert.equal(grasp(p,.3,0,0,1,0),null);
   assert.deepEqual(onLadder(p,0),{x:0,y:0,h:0});const top=onLadder(p,length(p));assert.ok(Math.abs(top.h-1)<1e-9&&Math.abs(top.y-l.off)<1e-9);
+});
+
+test('the action key reaches a ladder from beside its foot and from around its hatch, on the right floor only',()=>{
+  const l=ladder(0,0,0,0,1),p={x:0,y:0,way:[0,1],h0:0,h1:1,off:l.off};
+  assert.equal(reach(p,.2,-.1,0).way,1);assert.equal(reach(p,.6,0,0),null);assert.equal(reach(p,0,0,.5),null);
+  for(const [x,y] of [[0,l.off],[.2,.05],[0,-.25]]){const r=reach(p,x,y,1);assert.equal(r.way,-1);assert.ok(Math.abs(onLadder(p,r.at).h-1)<.01);}
+  const gate={...p,h0:1.03,h1:1.39,off:1.1,flat:true};assert.equal(reach(gate,0,-.1,1.03).way,1);assert.equal(reach(gate,0,1.1,1.39).way,-1);
 });
 
 // every floor, ladder and door of every storeyed building, on foot from its front door

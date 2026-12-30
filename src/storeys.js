@@ -44,6 +44,12 @@ export function stand(at,x,y,feet,hop=0,body=BODY){
 }
 
 // ---------- ladders ----------
+/** Is this ladder within his reach, from its foot or from its head? Answers { at: how far along it he takes hold, way: 1 up, -1 down, d: how far off he is } or null. */
+export function reach(p,x,y,feet,arm=.34){
+  const low=Math.abs(feet-p.h0)<.2,top=Math.abs(feet-p.h1)<.2;if(!low&&!top)return null;
+  const from=low?0:Math.min(p.lean||0,p.off),to=low?.04:p.off,[wx,wy]=p.way,t=clamp((x-p.x)*wx+(y-p.y)*wy,from,to),d=Math.hypot(x-p.x-wx*t,y-p.y-wy*t);
+  return d>arm?null:low?{at:.002,way:1,d}:{at:length(p)-.002,way:-1,d};
+}
 /** Does he take hold of this ladder? p: { x,y, way:[x,y], h0,h1, off, flat } in the open country. dx,dy: the way he pushes. Answers how far along it he is, or null. */
 export function grasp(p,x,y,dx,dy,feet){
   const go=Math.hypot(dx,dy);if(go<1e-6)return null;const [wx,wy]=p.way,rx=x-p.x,ry=y-p.y,along=rx*wx+ry*wy,side=Math.abs(rx*wy-ry*wx),push=(dx*wx+dy*wy)/go;
