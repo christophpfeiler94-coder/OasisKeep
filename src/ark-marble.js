@@ -9,6 +9,7 @@ import { lamplight, cloudField, lanternPower, flameTime } from './light-field.js
 import { hearthGlow } from './hearth-glow.js';
 import { glossySky } from './render-reflections.js';
 import { fetchAgain } from './fetch-again.js';
+import { gilding } from './gilding.js';
 
 // The upper levels of the keep are built of the roads' own stone. Each has a set of sheets, SETS below: `ark` and `honey`; the monuments have `timurid`.
 // The Ark Citadel, the keep's third level, is built of the marble of the finest royal road (RESEARCH.roads level II): the same
@@ -121,20 +122,21 @@ const poolFloor=(w,d,rival)=>q=>{
   const joint=smoothstep(.002,.004,abs(edge.sub(w*.1))).mul(.55).add(.45);
   return select(uv().x.greaterThan(5),vec3(.78,.74,.66),mix(plain,rival?jasper({colour:vines,layer:vine}):vines,smoothstep(w*.1,w*.1+.003,edge)).mul(joint));
 };
-function colour(map,weather,rival=false){
+function colour(map,weather,rival=false,type){
   const m=marble(),baked=texture(map).rgb,shade=mix(baked.mul(1.12),pow(baked,vec3(.75)).mul(1.22),m.own),f=weathered(weather,rival),snow=roofSnow(f.grain,shelter);
-  return snowTint(mix(civicPaint(),f.stone,m.own).mul(shade).mul(f.soaked.mul(.20).oneMinus()),snow,f.grain);
+  const gilt=gilding(type),shared=gilt?mix(civicPaint(),gilt.rgb,gilt.on):civicPaint();
+  return snowTint(mix(shared,f.stone,m.own).mul(shade).mul(f.soaked.mul(.20).oneMinus()),snow,f.grain);
 }
 function dress(mat,weather){
-  const m=marble(),f=weathered(weather),rgb=colour(mat.map,weather),light=texture(mat.map).a,snow=roofSnow(f.grain,shelter),calm=snow.max(f.sand.mul(.6)).oneMinus();
+  const m=marble(),f=weathered(weather),rgb=colour(mat.map,weather,false,mat.userData.building),gilt=gilding(mat.userData.building),light=texture(mat.map).a,snow=roofSnow(f.grain,shelter),calm=snow.max(f.sand.mul(.6)).oneMinus();
   const n=normalView,p=dFdx(positionView),q=dFdy(positionView),a=cross(q,n),b=cross(n,p),U=a.mul(m.gx.x).add(b.mul(m.gy.x)),V=a.mul(m.gx.y).add(b.mul(m.gy.y));
   const k=max(max(dot(U,U),dot(V,V)),1e-20).inverseSqrt(),slope=m.slope.mul(calm).mul(1.15);
-  const facing=normalize(mix(civicNormal(calm),normalize(n.add(U.mul(k).mul(slope.x)).add(V.mul(k).mul(slope.y))),m.own));mat.normalNode=facing;
+  const facing=normalize(mix(civicNormal(gilt?calm.mul(gilt.on.oneMinus()):calm),normalize(n.add(U.mul(k).mul(slope.x)).add(V.mul(k).mul(slope.y))),m.own));mat.normalNode=facing;
   // Where the surface turns within a pixel, as at a joint seen from afar, the gloss widens instead of glittering.
   const tx=dFdx(facing),ty=dFdy(facing),turns=dot(tx,tx).add(dot(ty,ty)).mul(.5).min(.2);
-  const lit=smoothstep(LIT-.6,LIT-.4,m.tile.w),rough=mix(civicRoughness,m.s.b.add(f.streak.mul(.08)),m.own).sub(f.soaked.mul(.2));
+  const lit=smoothstep(LIT-.6,LIT-.4,m.tile.w),rough=mix(gilt?mix(civicRoughness,gilt.rough,gilt.on):civicRoughness,m.s.b.add(f.streak.mul(.08)),m.own).sub(f.soaked.mul(.2));
   mat.roughnessNode=mix(mix(rough,float(.92),f.sand.mul(m.own)),float(.82),snow).pow2().pow2().add(turns).pow(.25).clamp(.14,.98);
-  mat.metalnessNode=mix(civicMetal.mul(.85),f.sand.oneMinus().mul(metal),m.own).mul(snow.oneMinus()).mul(lit.oneMinus());
+  mat.metalnessNode=mix(gilt?mix(civicMetal.mul(.85),gilt.metal,gilt.on):civicMetal.mul(.85),f.sand.oneMinus().mul(metal),m.own).mul(snow.oneMinus()).mul(lit.oneMinus());
   const shine=lit.mul(mix(float(1),smoothstep(.10,.32,m.s.a).oneMinus(),m.own));      // behind a pierced screen only the holes
   const {sky,bounce,near}=mat.userData.rampart?rampartLight(shelter):buildingLight(),beat=flameTime.mul(5.1).add(positionWorld.x.mul(3)).sin().mul(.035).add(flameTime.mul(2.3).add(positionWorld.z.mul(2)).sin().mul(.05)).add(1);
   const thrown=vec3(1,.50,.17).mul(light.mul(light)).mul(1.5).add(vec3(1.0,.56,.20).mul(shine).mul(2.1)).mul(lanternPower).mul(beat);

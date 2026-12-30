@@ -5,6 +5,7 @@ import { civicNames } from './civic-names.js';
 import { finishes } from './surface-library.js';
 import { loadAgain } from './fetch-again.js';
 import { fixedTable } from './fixed-table.js';
+import { gilding } from './gilding.js';
 
 // Buildings that came with one painted sheet each. A guide sheet (tools/scans/guide.py) says which scanned material every spot is made
 // of; the paint stays where it is ornament, and elsewhere lends the scan its joints, edges and carved lines, not its colour.
@@ -146,6 +147,9 @@ export function civicSurface(layer,uv,own,{outside,open,type,team}){
   swaps||=fixedTable(civicNames.map(n=>{const f=CIVIC[n];return f?new T.Vector4(scanId[f[0]]+1,f[1],f[2],f[3]||0):new T.Vector4(0,1,1,0);}),'vec4');
   const row=swaps.element(int(layer)),on=row.x.greaterThan(.5).select(1,0),id=int(row.x.sub(.5).max(0)),s=scannedBy(id,uv.mul(row.y),row.w),tone=scanTone(id),place=SCANNED[type]||{};
   const rgb=mix(s.rgb,own.rgb.mul(mix(vec3(1),s.rgb.div(tone).clamp(.3,2),row.z.mul(.45).oneMinus())),row.z),wood=row.x.sub(1+scanId.timber).abs().lessThan(.5).select(1,0);
-  return {on,...weathered({...s,rgb:mix(own.rgb,rgb,on),rough:mix(own.rough,s.rough,on),height:mix(float(.7),s.height,on),metal:mix(own.metal,s.metal,on)},
+  const laid={on,...weathered({...s,rgb:mix(own.rgb,rgb,on),rough:mix(own.rough,s.rough,on),height:mix(float(.7),s.height,on),metal:mix(own.metal,s.metal,on)},
     {...outside,open,swept:mix(float(.8),row.z.mul(.6),on),wood,soot:near(place.soot),damp:near(place.damp),metal:mix(own.metal,s.metal,on)}),height:mix(float(.7),s.height,on),xy:s.xy,relief:on.mul(row.z.mul(.55).oneMinus()),hollow:mix(float(1),cavity(s),on)};    // what keeps its picture keeps some of its joints
+  const gilt=gilding(type);if(!gilt)return laid;
+  return {...laid,rgb:mix(laid.rgb,gilt.rgb,gilt.on),rough:mix(laid.rough,gilt.rough,gilt.on),metal:mix(laid.metal,gilt.metal,gilt.on),
+    relief:laid.relief.mul(gilt.on.oneMinus()),hollow:mix(laid.hollow,float(1),gilt.on)};
 }
