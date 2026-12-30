@@ -1175,7 +1175,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
     return homeLevel(b)>2&&getModel('hovel2')?'hovel2':getModel('hovel')?'hovel':model;
   }
   function syncBuildings(state) {
-    let dirty = false;
+    let dirty = false, arrived = null;
     for (const b of state.buildings.values()) {
       const yard = b.cells > 1 && getYard(yardKey(b));
       const requested = b.type === 'stairs' ? wallModel('stairs', masonry(b.owner)) : b.type === 'keep' ? keepModel(b) : yard ? yardKey(b) : homeModel(b);
@@ -1197,6 +1197,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       }
       if (old && b.type === 'greatgate' && old.stage !== b.stage) { old.stage = b.stage; dirty = true; } // its ends are laid with the walls
       if (old && old.mk === mk && old.px === b.x && old.py === b.y && (old.real || LINEAR[b.type] || !getModel(mk))) continue; // a gray box is replaced once its model arrives
+      if (old && !old.real && old.px === b.x && old.py === b.y) { if (arrived && arrived !== mk) continue; arrived = mk; } // one kind a frame: each takes the card some milliseconds to prepare
       if (old) { if (old.mesh) scene.remove(old.mesh); bRecs.delete(b.id); }
       let mesh = null;
       if (!LINEAR[b.type]) {
@@ -2999,7 +3000,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       sight.follow(cascades&&sun.castShadow?cascades:null,camera,shine.subVectors(sun.target.position,sun.position));
       terrain.water.paint(renderer,camera,terrain,clock,
         houses?.sealed?0:reflectionSize(quality,cam.dist,lowQ || !terrain.ground.visible,detailMode==='max'),state.navVersion,
-        ultra&&!takingPhoto&&!bench&&(frameNo&3)!==3); // in Ultra the shadow maps have the other three of four frames (cascades.js)
+        ultra&&!takingPhoto&&!bench&&(frameNo&3)!==3,!!(takingPhoto||bench)); // in Ultra the shadow maps have the other three of four frames (cascades.js)
       drawScene();paceShot();
     } finally {
       scene.matrixWorldAutoUpdate=true;
