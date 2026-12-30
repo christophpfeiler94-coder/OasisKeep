@@ -5,6 +5,7 @@ import { isRoad } from './paving.js';
 import { BUILDINGS, MAP_W, MAP_H, MONTH_SECONDS, PLAYER, TERRAIN } from './defs.js';
 import { idx, inBounds, isHuman, purseOf, rlvl, tileCost } from './core.js';
 import { HOME, homeLevel, isHome } from './homes.js';
+import { STREAM, pipes, streamed, WANTS_STREAM } from './running-water.js';
 
 export const WATER = { well: 20, intake: 30, keep: 8, capacity: 100, discharge: 30, loss: 3 };
 export const CONDUITS = new Set(['well', 'aqueduct', 'reservoir']);
@@ -109,6 +110,12 @@ function district(state, buildings, owner, dt, imported, exported) {
     }
   }
 
+  // Running water: from an oasis, or what a cistern still holds of it (running-water.js).
+  const runs = streamed(state), stream = runs ? new Uint8Array(N) : null, streams = stream && new Int32Array(N);
+  if (runs) for (const g of groups) {
+    for (const b of g.tanks) b.oasis = b.stored > 0 && (g.intake || !!b.oasis);
+    g.running = !!g.intake || g.tanks.some(b => b.oasis);
+  }
   const field = new Uint8Array(N), area = new Int32Array(N);
   const city = isHuman(state, owner) ? purseOf(state, owner) : state.ais?.[owner];
   const population = (city?.pop?.idle ?? city?.idle ?? 0) + (city?.eco?.workers ?? city?.workers ?? 0);
@@ -146,6 +153,7 @@ function district(state, buildings, owner, dt, imported, exported) {
           const dx = Math.max(0, b.x - x, x - b.x - b.w + 1), dy = Math.max(0, b.y - y, y - b.y - b.h + 1);
           const d = Math.sqrt(dx * dx + dy * dy); if (d > r) continue;
           const i = idx(x, y), p = Math.round(b.head * (1 - .63 * d / r));
+          if (g.running && pipes(b) && p > stream[i]) { stream[i] = p; streams[i] = g.id + 1; }
           if (p <= field[i]) continue;
           field[i] = p; area[i] = g.id + 1;
         }
@@ -183,15 +191,38 @@ function district(state, buildings, owner, dt, imported, exported) {
     if (g.capacity > 0) report.districts++;
   }
   for (let i = 0; i < N; i++) if (area[i]) field[i] = Math.round(field[i] * groups[area[i] - 1].flow);
+  if (runs) {
+    for (let i = 0; i < N; i++) if (streams[i]) stream[i] = Math.round(stream[i] * groups[streams[i] - 1].flow);
+    report.stream = stream;
+  }
   for (const { b, demand, head, g } of taps) {
     b.pressure = Math.round(head * (g?.flow || 0));
     const service = Math.min(1, head / 45) * (g?.flow || 0);
     report.served += service * demand;
     if (housing(b)) { drinking += demand; drank += service * demand; }
+    if (runs && (housing(b) || WANTS_STREAM.has(b.type) || CONDUITS.has(b.type))) b.running = CONDUITS.has(b.type) ? !!g?.running && b.pressure > 0 : reached(state, b, stream, network);
   }
   report.coverage = report.demand ? clamp(report.served / report.demand) : 1;
   report.domestic = drinking ? clamp(drank / drinking) : 1;
   return report;
+}
+
+function reached(state, b, stream, network) {
+  if (b.type === 'bathhouse') { // the water has to come in: a channel or a cistern against the wall
+    let joined = false;
+    around(b, tile => { const o = state.buildings.get(state.map.occ[tile]), g = o?.owner === b.owner && pipes(o) && network.get(o.id); if (g?.running && o.head * g.flow >= STREAM.bath) joined = true; });
+    return joined;
+  }
+  for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) if (stream[idx(x, y)] >= STREAM.least) return true;
+  return false;
+}
+/** Would a building of this kind have running water here? For the hint while it is placed. */
+export function streamAt(state, type, x, y, w, h, owner = PLAYER) {
+  const stream = state.water?.[owner]?.stream; if (!stream) return false;
+  let found = false;
+  if (type === 'bathhouse') around({ x, y, w, h }, tile => { const o = state.buildings.get(state.map.occ[tile]); if (o?.owner === owner && pipes(o) && o.running) found = true; });
+  else for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (inBounds(i, j) && stream[idx(i, j)] >= STREAM.least) found = true;
+  return found;
 }
 
 export function updateWater(state, dt = 1) {

@@ -6,7 +6,7 @@
 set -e
 cd "$(dirname "$0")"
 [ -n "$SKIP_TEX" ] || { python3 ../citadel/gen_textures.py | tail -1; python3 gen_textures.py | tail -1; python3 gen_arms.py | tail -1; python3 gen_props.py | tail -1; python3 gen_yards.py | tail -1; python3 gen_stock.py | tail -1; python3 gen_forge.py | tail -1; python3 gen_fletcher.py | tail -1; python3 gen_woodcutter.py | tail -1; python3 gen_quarry.py | tail -1; python3 gen_mine.py | tail -1; python3 gen_grove.py | tail -1; python3 gen_spears.py | tail -1; python3 gen_siege.py | tail -1; python3 gen_garden.py | tail -1; python3 gen_bazaar.py | tail -1; python3 gen_marble.py | tail -1; node gen_domes.mjs; python3 ../citadel/gen_masonry.py | tail -1; node ../pack-layers.mjs; }
-for n in ${@:-cathedral university barracks tannery armoury camelyard chaikhana goatfarm stockpile granary blacksmith fletcher woodcutter quarry ironmine hovel hovel2 hovel3 datefarm spearmaker siegeworks garden marblequarry excavator keep mill bakery wheatfarm market}; do
+for n in ${@:-cathedral university barracks tannery armoury camelyard chaikhana goatfarm stockpile granary blacksmith fletcher woodcutter quarry ironmine hovel hovel2 hovel3 datefarm spearmaker siegeworks garden marblequarry excavator keep mill bakery wheatfarm market bathhouse}; do
   N="$(tr '[:lower:]' '[:upper:]' <<< "${n:0:1}")${n:1}"
   python3 $n.py | grep -E "TRIS|SIZE"
   if [ $n = blacksmith ]; then # its sheet also carries soot and ash (forge_wash.py) and, in the alpha, the light of its fire (src/hearth-glow.js)
@@ -61,6 +61,11 @@ for n in ${@:-cathedral university barracks tannery armoury camelyard chaikhana 
   fi
   if [ $n = market ]; then # a trodden lane, juice, spice and dust (market_wash.py) and, in the alpha, the light of its lanterns after dark; its open shops keep their ceilings
     BELOW=.9 TILED=1 PACK=1 CELL=5 SMOOTH=75 WASH=market_wash.py GLOW=${GLOW:-64} GLOWMAX=.5 GLOWRES=1024 python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n ${RES:-1536} | grep BAKE
+    TILED=1 NORMALS=8 GRID=512 BITS=13,12 SHEET=game/$n/basecolor.png node ../pack-building.mjs game/$n/${n}_plain.glb ../../assets/models/$n.js 110
+    continue
+  fi
+  if [ $n = bathhouse ]; then # damp lime, soot and wet flags (bathhouse_wash.py) and, in the alpha, the light of the hall's lamps and of the boiler's fire
+    BELOW=.9 TILED=1 PACK=1 CELL=5 SMOOTH=75 WASH=bathhouse_wash.py GLOW=${GLOW:-96} GLOWMAX=.5 GLOWRES=768 python3 ../bake-building.py out/OasisKeep_$N.blend $N $n game/$n ${RES:-1536} | grep BAKE
     TILED=1 NORMALS=8 GRID=512 BITS=13,12 SHEET=game/$n/basecolor.png node ../pack-building.mjs game/$n/${n}_plain.glb ../../assets/models/$n.js 110
     continue
   fi

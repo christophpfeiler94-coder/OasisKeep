@@ -213,6 +213,28 @@ function intakeParts(lo = false) {
   if (!lo) p.push(block(COPE, .52, .3, 0, .178, .024, .34), ...star(.52, .55, .158, .034, .012), ...star(.52, .55, -.158, .034, .012, -1), still(block(OLD, x - .125, y - .03, 0, .05, .06, .09)));
   return p;
 }
+// Into a bathhouse. The water comes in over the wall, on whatever side the line arrives, and falls into a stone basin that sits on the
+// parapet; a pipe of fired clay leads it down to the boiler. The basin stands `at` tiles from the middle of the plot (tools/civic/bathhouse.py and
+// tools/crowns/bathhouse.py keep their walls and roofs clear for it).
+export const BATH = { at: { front: .60, back: .70, side: .86 }, y: 1.352, lip: .1, run: .1, w: .17 };
+function basinParts(x, lo) {                                        // round (x, 0), its way in from -x
+  const p = [block(COPE, x, .40, 0, .3, .07, .32), block(BRICK, x, .47, 0, .27, .20, .29), block(BED, x, .67, 0, .2, .02, .22)];
+  for (const s of [-1, 1]) p.push(block(COPE, x, .67, s * .13, .29, .145, .045), block(COPE, x + s * .1225, .67, 0, .045, .145, .22));
+  p.push({ g: new THREE.CylinderGeometry(.036, .036, .2, lo ? 6 : 10).rotateZ(1.0), c: CLAY, p: [x + .2, .52, 0] });
+  if (lo) return p;
+  for (const s of [-1, 1]) p.push(plain(block(LAPIS, x, .52, s * .147, .1, .1, .008, [0, 0, pi / 4])), plain(block(TURQUOISE, x, .54, s * .151, .06, .06, .008, [0, 0, pi / 4])), medal(x, .57, s * .147, .075, .012));
+  p.push(block(BAKED, x, .64, 0, .285, .02, .305), { g: new THREE.CylinderGeometry(.046, .046, .03, 10).rotateZ(1.0), c: CLAY, p: [x + .15, .55, 0] });
+  return p;
+}
+const lipParts = (x, way) => [block(COPE, x, .815, 0, .06, .04, .25), block(COPE, x + way * .03, .845, 0, .07, .012, .19)];
+const bathIn = side => (lo = false) => { const x = 1.5 - BATH.at[side], end = x - BATH.lip; return [...channel(.19, end, lo), ...lipParts(end - .02, 1), ...basinParts(x, lo), ...(lo ? [] : bracket(x - .19))]; };
+// Out of a cistern that stands against the bath: the chain of pots, its trestle and a short channel. The origin is half a tile inside the plot, +x the way to the cistern.
+const bathLift = side => (lo = false) => {
+  const at = BATH.at[side] - .5, { x, foot } = LIFT.tank, end = at + BATH.lip, p = [...channel(end, .79, lo), ...lipParts(end + .02, -1), ...gear(x, foot, lo), ...basinParts(-at, lo).map(q => turn([q], 0, 0, pi)[0])];
+  for (const s of [-1, 1]) p.push(post(.982, s * .06, .44, .945), taper(COPE, .56, .30, s * .1, .09, .40, .07, .07, .05));
+  p.push(block(OLD, .982, .885, 0, .04, .034, .22), block(COPE, .56, .72, 0, .1, .055, .3));
+  return p;
+};
 // The end of a line in the open: a spout, and under it a basin where the neighbourhood fills its jars.
 function tapParts(lo = false) {
   const p = [...stopEndParts(lo).filter(q => q.c !== LAPIS && q.p[0] < .186), block(COPE, .222, .835, 0, .11, .026, .1), block(FOOT, TAP.x, 0, 0, .3, .03, .4)];
@@ -222,6 +244,8 @@ function tapParts(lo = false) {
   return p;
 }
 export const arch1 = high(streetArch(2)), arch2 = high(streetArch(1.5)), crown = high(crownParts), beam = high(beamParts);
+export const bathInFront = high(bathIn('front')), bathInBack = high(bathIn('back')), bathInSide = high(bathIn('side')),
+  bathLiftFront = high(bathLift('front')), bathLiftBack = high(bathLift('back')), bathLiftSide = high(bathLift('side'));
 export const span = high(spanParts), stopEnd = high(stopEndParts), inlet = high(inletParts), wellLift = high(wellLiftParts),
   tankLift = high(tankLiftParts, .5), intake = high(intakeParts), tap = high(tapParts);
 

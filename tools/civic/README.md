@@ -213,6 +213,12 @@ scales are the nodes `beam`, `pan` and `pan2`; their pivots stand in `SPECS.mark
 the light of the lanterns goes into the sheet's alpha, at 1024 pixels: on a smaller sheet it bled into neighbouring stones. `SMOOTH=75` keeps the
 fruit round. The people keep out of the way of the wares only as long as `ROUTES.market` fits: `tests/workmates.test.mjs` walks every route.
 
+## The bathhouse
+
+`bathhouse.py` builds a hall with an open horseshoe door (`shoe`, `portal`) under two domes, `starglass` sets the glass. Keep the eight inlets clear
+(see docs/asset-fidelity.md, "The bathhouse"); the trough of the fountain has its measures in `src/bath-fount.js`, change both together.
+`WASH=bathhouse_wash.py` ages the lime and wets the flags, the light of the lamps and the boiler goes into the sheet's alpha.
+
 ## The spearmaker
 
 `spearmaker.py` builds the yard in which a pole becomes a lance: a house of clay drawn into pleats, a high ayvan on one turned column with the

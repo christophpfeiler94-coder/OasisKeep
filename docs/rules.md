@@ -163,13 +163,27 @@ A Hovel grows into a House and then a Merchant's House by itself. Nobody pays fo
 | --- | --- | --- | --- |
 | Hovel | nothing | 8 | none |
 | House | full rations, two kinds of food, fresh water (25% pressure), a Market within 12 tiles | 10 | 1.2 gold |
-| Merchant's House | bread, tea, faith, a Garden or watered Bathhouse within 10 tiles, a paved road | 12 | 3 gold |
+| Merchant's House | bread, tea, faith, a green Garden or open Bathhouse within 10 tiles, a paved road, running water | 12 | 3 gold |
 
 - Needs are counted at the end of each month. After two good months in a row the building work starts.
 - After three months in a row without what its present level needs, a home falls one level. The advisor warns first.
 - Bread, tea and faith reach only as many homes as the town can serve. Homes where all else is in order come first, then the finer ones, then the older ones.
 - Select a home to see what it has and what is missing. The Town ledger counts the homes of each level.
 - Rival lords follow the same rules. They build no chapels or tea houses, so their homes stop at the House.
+
+## Running water
+
+Wells give enough to drink and enough for a House. Finer things want water that runs (`src/running-water.js`, `state.roster` 23): from an oasis, a river or an own canal, through an aqueduct or a cistern.
+
+| Building | What it needs | Without it |
+| --- | --- | --- |
+| Merchant's House | within 4 tiles of such an aqueduct or 9 of such a cistern, at 25% or more | a House does not grow, a Merchant's House falls after three months |
+| Garden | the same | it is dry and pleases nobody |
+| Bathhouse | an aqueduct or a cistern standing against it on any side, at 15% or more | it stays shut: no steam, no benefit |
+
+- A line that only wells feed does not count. A cistern that was filled from an oasis goes on feeding after the line is cut, until it is empty.
+- While a building is placed the hint says whether water runs there. Select a building to see whether it has it.
+- Battles recorded before this rule replay without it. A save from then learns it when it is opened, and the advisor says so; the months of grace give time to build a line. Missions keep the older rule.
 
 ## Fire and the bucket chain
 

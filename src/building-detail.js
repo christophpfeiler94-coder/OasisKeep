@@ -135,8 +135,8 @@ function tiledPaint(map){
   const sheet=sheetOf(map);
   return sheet.rgb.mul(mix(vec3(1),civicPaint(),sheet.a));
 }
-// In the sheets of the forge, the iron mine, the garden, the bakery, the market and the keep the alpha is the firelight or lamplight that falls there (src/hearth-glow.js).
-const GLOWS=new Set(['blacksmith','ironmine','spearmaker','siegeworks','garden','keep','bakery','market']);
+// In the sheets of the forge, the iron mine, the garden, the bakery, the market, the bathhouse and the keep the alpha is the firelight or lamplight that falls there (src/hearth-glow.js).
+const GLOWS=new Set(['blacksmith','ironmine','spearmaker','siegeworks','garden','keep','bakery','market','bathhouse']);
 function forgePaint(map,paint=civicPaint()){
   const sheet=sheetOf(map);
   return hearthGlow(sheet.rgb.mul(1.43).mul(paint),sheet.a); // clean material stands at .7 there

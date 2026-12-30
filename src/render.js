@@ -1,3 +1,4 @@
+import { bathOpen } from './running-water.js';
 import { isRoad } from './paving.js';
 import { homeLevel, homeModel, isHome } from './homes.js';
 import { pushBars,drums,workStation,pushStation,crankTurn } from './siege-crew.js';
@@ -1273,13 +1274,13 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
   function animateParts(state, dt) {
     WIND.value += dt; // cloth shader clock (stops while paused)
     for (const rec of bRecs.values()) {
-      if (!rec.parts || !rec.parts.length && rec.mk !== 'keep' && rec.b.type !== 'bakery') continue; // the keep and the bakery have no moving parts, but fires
+      if (!rec.parts || !rec.parts.length && rec.mk !== 'keep' && rec.b.type !== 'bakery' && rec.b.type !== 'bathhouse') continue; // the keep, the bakery and the bathhouse have no moving parts, but fires
       const b = rec.b, def = BUILDINGS[b.type];
       const hand = b.worker && state.units.get(b.worker);
       const order = b.type === 'siegeworks' && inHand(state, b.id);
       const at = b.type === 'excavator' ? prospectorsOf(state, b.owner) > 0 : order ? underWay(order) : b.owner !== PLAYER || hand?.anim === 'work'; // the hands on the wheel, the cart being pushed
       const busy = b.owner !== PLAYER ? true : def.workers ? !!hand : true; // enemy and worker-less buildings always run
-      const lamps = b.type === 'ironmine', evening = b.type === 'garden' || b.type === 'market' || rec.mk === 'keep', burns = lamps || evening || b.type === 'blacksmith' || b.type === 'spearmaker' || b.type === 'siegeworks' || b.type === 'bakery', lit = lamps ? busy : at; // the coals of the forge; the lamps in the mine burn while it has a miner, those of a garden, a market and of the first keep after dark
+      const lamps = b.type === 'ironmine', evening = b.type === 'garden' || b.type === 'market' || rec.mk === 'keep', burns = lamps || evening || b.type === 'blacksmith' || b.type === 'spearmaker' || b.type === 'siegeworks' || b.type === 'bakery' || b.type === 'bathhouse', lit = b.type === 'bathhouse' ? bathOpen(state, b) : lamps ? busy : at; // the coals of the forge; the lamps in the mine burn while it has a miner, those of a garden, a market and of the first keep after dark
       const fire = burns ? rec.mesh.userData.heat = evening ? lanternPower.value : stoke(rec.mesh.userData.heat ?? (lit ? 1 : 0), lit, busy, dt) : 0;
       rec.staffed = busy; rec.at = at; // for those who lend a hand: workmates.js
       for (const p of rec.parts) {
@@ -2958,7 +2959,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       for (const rec of bRecs.values()) { // chimney smoke / bath steam while the building is working
         const md = rec.mesh && getModel(rec.mk); if (!md || !md.smoke || !md.smoke.length) continue;
         const b = rec.b, def = BUILDINGS[b.type], busy = b.owner ? true : def.workers ? !!(b.worker && state.units.has(b.worker)) : true;
-        if (!busy) continue;
+        if (!busy || b.type === 'bathhouse' && !bathOpen(state, b)) continue; // no steam over a bath without water
         for (const c of md.smoke) {
           _sm.copy(c.at); rec.mesh.localToWorld(_sm);
           if (c.kind === 'steam') { if (Math.random() < 0.6) FX.steam(_sm.x, _sm.y, _sm.z); }

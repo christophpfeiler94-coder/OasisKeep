@@ -3,6 +3,7 @@
 import { BUILDINGS, FOODS, MONTH_SECONDS, PLAYER, PRICES, RESEARCH, STORES, TOWERS, KEEP2 } from './defs.js';
 import { canAfford, emit, isHuman, pay, purseOf, pushMsg, rlvl } from './core.js';
 import { housing, WATER_NEED } from './water.js';
+import { delights } from './running-water.js';
 import { seasons } from './mods.js';
 import { isHome, rents } from './homes.js';
 import { asksMarble, lacksMarble, NO_MARBLE } from './marble.js';
@@ -173,7 +174,7 @@ export function census(state, owner, plan) {
       const k = stageOf(b);
       if (['university', 'madrasa', 'observatory'].includes(b.type)) school += (d < 7 ? 35 : 22) * k;
       if (b.type === 'market' || b.type === 'bazaar') commerce += 14 * k;
-      if (d <= 7 && (b.type === 'garden' || b.type === 'bathhouse' && b.pressure > 15)) amenity += 10 * k;
+      if (d <= 7 && delights(state, b)) amenity += 10 * k;
       if (d <= 6 && (b.worker || k > 1)) craft += k;
     }
     const level = stageOf(home), occupied = housing(home);

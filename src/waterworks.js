@@ -4,12 +4,14 @@
 //   lift   a chain of pots lifts from a well, or out of a cistern that feeds the line
 //   inlet  the channel runs over the rim of a cistern and pours into it
 //   gate   the channel meets the wall of the keep
+//   bath   the channel goes in over the wall of a bathhouse, once for each bathhouse (bathFeeds)
 //   tap    a fed line that ends in the open pours into a basin for the neighbourhood
 // Where a street runs beneath (b.paved) no pier may stand in it, so `over` says what carries the channel there:
 //   arch   one wide arch from pier to pier over a single lane, two over a street of two lanes with a pier between them
 //   crown  four legs at the corners of the tile and two ribs that cross above the way: along a street, at bends, over wide ones
 import { MAP_W, MAP_H, TERRAIN } from './defs.js';
 import { CONDUITS } from './water.js';
+import { pipes, streamed } from './running-water.js';
 
 export const SIDES = [[1, 0], [0, -1], [-1, 0], [0, 1]]; // turned by a quarter each, as render-civic.js counts them
 const inside = (x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H;
@@ -18,6 +20,25 @@ const joins = o => CONDUITS.has(o.type) || o.type === 'keep';
 function* rim(b) {
   for (let x = b.x; x < b.x + b.w; x++) { yield [x, b.y - 1]; yield [x, b.y + b.h]; }
   for (let y = b.y; y < b.y + b.h; y++) { yield [b.x - 1, y]; yield [b.x + b.w, y]; }
+}
+
+// Where the water goes into each bathhouse: one place, however much of a line runs along it. An aqueduct comes before a cistern, one that
+// carries water before a dry one, and one that meets the wall head on before one that passes by.
+// id of the bathhouse -> { o: the aqueduct or cistern, side: from it toward the bath, x, y: the bath's tile there, flowing }
+export function bathFeeds(state) {
+  const { occ } = state.map, feeds = new Map(), wet = o => streamed(state) ? !!o.running : o.pressure > 0;
+  for (const b of state.buildings.values()) if (b.type === 'bathhouse') {
+    let best = null, most = -1;
+    for (const [x, y] of rim(b)) {
+      const o = inside(x, y) ? state.buildings.get(occ[y * MAP_W + x]) : null; if (!pipes(o) || o.owner !== b.owner) continue;
+      const side = SIDES.findIndex(([dx, dy]) => x + dx >= b.x && x + dx < b.x + b.w && y + dy >= b.y && y + dy < b.y + b.h), [dx, dy] = SIDES[side];
+      const behind = inside(x - dx, y - dy) && state.buildings.get(occ[(y - dy) * MAP_W + x - dx]), head = o.type === 'aqueduct' && behind && behind.owner === b.owner && joins(behind);
+      const score = (wet(o) ? 4 : 0) + (o.type === 'aqueduct' ? 2 : 0) + (head ? 1 : 0);
+      if (score > most) { most = score; best = { b, o, side, x: x + dx, y: y + dy, flowing: wet(o) }; }
+    }
+    if (best) feeds.set(b.id, best);
+  }
+  return feeds;
 }
 
 // id of every aqueduct -> { links: [{ side, kind, flow }], flowing }. flow: 1 away from this pier, -1 toward it, 0 still.
@@ -42,6 +63,7 @@ export function layWater(state) {
     });
     plan.set(b.id, { b, links, shores, flowing: b.pressure > 0 });
   }
+  for (const { b, o, side, flowing } of bathFeeds(state).values()) plan.get(o.id)?.links.push({ side, o: b, kind: 'bath', flow: flowing ? 1 : 0 });
   // One wheel for each stretch along the water: where the line meets it head on, else at its end.
   const seen = new Set();
   for (const first of plan.values()) {
