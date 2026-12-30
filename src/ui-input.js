@@ -7,6 +7,7 @@ import { touchOrders } from './ui-touch.js';
 import { keyOf, isKey, anyKey, norm } from './keys.js';
 import { COMMANDS } from './ui-fray.js';
 import { BUILDINGS, UNITS, PLAYER, STORES, TOWERS, GARRISON } from './defs.js';
+import { freePlaces } from './towers.js';
 import { fillsIn, FILL_HINT } from './irrigation.js';
 import { canPlace, findPath, stockpileLoss } from './core.js';
 import { queueOrder, cancelQueue, placeBuilding, removeBuilding, removeBridge, orderMove, orderAttack, setRally, stopUnits, setStance, orderAttackMove, orderBoard, setTrebTarget, orderFollow, orderBurrow, orderDig, orderCrawl } from './orders.js';
@@ -187,7 +188,11 @@ export function attachInput(app, canvas) {
       if (u && !findPath(s, u.x, u.y, x, y, { owner: PLAYER, climb: true, adjacent: false })) { app.ui.toast('No way up — build stairs against this wall, or reach it from a tower or gatehouse'); return; }
     }
     if(queued){if(!enqueue(s,ids,['move',x,y]).sent)return;}
-    else orderMove(s,ids,x,y);
+    else {
+      const room = tw ? freePlaces(s, b, new Set(ids)).length : 1e9;
+      orderMove(s,ids,x,y);
+      if (room < ids.length) app.ui.toast(room ? `There is room for ${room} up there. The others wait at the foot.` : 'Every place up there is taken.', 'info');
+    }
     R.marker(x, y, 0); app.audio.ack(tw || wl ? 'walls' : 'move');
   }
 

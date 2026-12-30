@@ -75,6 +75,7 @@ import { cropMaterials, cropShapes, soilTile, bankRing } from './crops.js';
 import { tileHash, rlvl, trunkAt } from './core.js';
 import { MAP_W, MAP_H, TERRAIN, PLAYER, BUILDINGS, UNITS, DRUM, SIEGE_SHOT, STORES, TREBUCHET, TOWERS, TREB_MOUNTS, GATES, SIEGE_CREW } from './defs.js';
 import { keepRange, unitRange } from './military.js';
+import { paceOf } from './towers.js';
 import {
   buildingGeometry, hasShape, unitGeometry, palmGeometry, rockGeometry, wallCoreGeometry, wallArmGeometry, palisadeCoreGeometry, palisadeArmGeometry,
   BUILDING_H, TOWER_TOP, WALL_TINT, TEAM,
@@ -2166,8 +2167,8 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
         else if (an === 'attack' && !declined('anims', u.kind + '.attack')) {
           if (um.sync) enginePose(key, um.sync, um.attack, reloadOf(state, u.owner, def.cd) - cd, reloadOf(state, u.owner, def.cd));
           else {
-            const duration = um.attackT || def.cd;
-            const remaining = um.attackT ? duration - ((def.cd - cd) % duration) : cd;
+            const pace = paceOf(state, u, def), duration = um.attackT || pace;
+            const remaining = um.attackT ? duration - ((pace - cd) % duration) : cd;
             strikePose(key, u.kind, um.attack, Math.max(0, remaining - lead), duration);
             through(key, um.between);
           }

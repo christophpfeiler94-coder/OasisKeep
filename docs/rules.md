@@ -138,7 +138,7 @@ Every battlefield has one prevailing wind and dunes laid across it: crescents on
 - **No building.** Wherever the sand lies deeper than 0.22 tiles, nothing can be built: no houses, roads, walls or canals ("Cannot build on a dune"). The thin sand at a dune's foot is ordinary ground. Rival lords obey the same rule, and irrigation does not turn a dune green.
 - **Slow to climb.** The pace drops with the slope in the direction of travel. Walking along a crest or coming down costs little or nothing.
 - **Routes know it.** Soldiers, engines, workers and carriers weigh the climb and go round when that is quicker.
-- **High ground.** A bowman standing on sand 0.8 tiles high or more shoots 1 tile further. An own wall gives 2, towers more. He gets no cover.
+- **High ground.** A bowman standing on sand 0.8 tiles high or more shoots 1 tile further. An own wall gives 2, towers more (see the three towers below). He gets no cover.
 
 | | Speed lost per 10% of slope | Never slower than | On loose level sand | Downhill |
 | --- | ---: | ---: | ---: | --- |
@@ -217,3 +217,15 @@ In a skirmish a town lives from hand to mouth at first (`BEFORE[18]` in `src/bal
 | Blacksmith | 2.2 swords | 1.7 |
 
 The computer lords work at the same rates, times their difficulty, and begin with a third less. On hard they also come two minutes later and work at 1.2 times the usual pace instead of 1.5, since a player can no longer arm as fast. Low taxes bring 1.8 gold per working person a month instead of 1.5 and very high ones 3.2 instead of 3.5, so that a poor town is not stuck without gold. Campaign missions, older saves and older recordings keep the richer numbers. `node tools/balance/worth.mjs` measures the table, with `--old` for the earlier one.
+
+## The three towers
+
+Each tower has a use of its own (`src/towers.js`):
+
+| | Soldiers on top | Range of bowmen | Health | Special |
+|---|---|---|---|---|
+| Watchtower | 2 | +5 | 800 | the longest reach |
+| Tower | 4 | +3 | 1200 | arrow store: bowmen shoot 25% faster |
+| Round Bastion | 9 | +2 | 2400 | the only one a player can mount a trebuchet on |
+
+Bowmen are archers and crossbowmen. A keep's terrace still gives 3. When an order sends up more soldiers than there are free places, the rest wait at the foot. Soldiers sent along a wall fill its towers up to the same number. The towers of rival castles follow the same rules, but the strongest rivals still have trebuchets on two of their normal towers. This holds since `state.roster` 21: older recordings play on with 3 tiles (4 on the watchtower) and one soldier per tile, and an older save learns the new rules when it is opened.

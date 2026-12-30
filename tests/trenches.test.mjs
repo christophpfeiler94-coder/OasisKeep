@@ -49,7 +49,7 @@ test('no ditch under a house, a road or water, but along a town wall', () => {
 
 test('an enemy between two tiles of a slanting trench sets it off, in older battles only on a tile', () => {
   for (const old of [false, true]) {
-    const { s, list } = field([[0, 0], [1, 1], [2, 2]], old ? { trenches: false } : {}); assert.equal(s.roster, old ? 20 : LATEST); assert.equal(trenched(s), !old);
+    const { s, list } = field([[0, 0], [1, 1], [2, 2]], old ? { trenches: false } : {}); assert.equal(s.roster, old ? 21 : LATEST); assert.equal(trenched(s), !old);
     spawnUnit(s, 'archer', 0, 55.5, 50.5); const foe = spawnUnit(s, 'swordsman', 1, 51.1, 50.9), hp = foe.hp;
     assert.equal(wades(s, list[0], foe.x, foe.y), !old); s.time += .5; stepRealm(s, .5); assert.equal(!!list[0].lit, !old);
     if (!old) { for (let i = 0; i < 4; i++) { s.time += .5; stepRealm(s, .5); } assert.ok(list.every((b) => b.lit) && foe.hp < hp); }
