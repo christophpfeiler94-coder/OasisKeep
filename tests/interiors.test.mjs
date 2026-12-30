@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PLANS, walkPlan } from '../src/interior-plans.js';
 import { furnish, KINDS } from '../src/interior-rooms.js';
-import { BODY, columnsOf, fromDoor, indoors, intoHouse, outOfHouse, outward, roomFree, standing } from '../src/house-walk.js';
+import { BODY, columnsOf, fromDoor, indoors, intoHouse, outOfHouse, outward, roomFree, standing, strides, STRIDE } from '../src/house-walk.js';
 import { reckon } from '../src/interiors.js';
 import { newGame, step } from '../src/game.js';
 import { placeBuilding, tileCost } from '../src/core.js';
@@ -25,6 +25,12 @@ test('he steps over a threshold and is stopped by a wall and a table',()=>{
   const g=columnsOf([...slab(-.9,-.3,-.9,.9,.1),...wall(0,-.9,.9,1),...slab(.5,.9,-.5,.5,.3)],null,2,2);
   const kerb=standing(g,-.6,0,0);assert.ok(kerb&&kerb.floor>.05&&kerb.floor<.15);
   assert.equal(standing(g,0,0,0),null);assert.equal(standing(g,.7,0,0),null);assert.ok(standing(g,.25,.7,0));
+});
+
+test('no wall is stepped over, however long a picture takes',()=>{
+  const wall=x=>[x,0,-1,x,0,1,x,1,1,x,0,-1,x,1,1,x,1,-1],go=(g,way)=>{let x=-.5;for(let k=0;k<12;k++){const n=strides(way);for(let i=0;i<n;i++)if(standing(g,x+way/n,0,0))x+=way/n;}return x;};
+  for(let at=0;at<.05;at+=.007){const g=columnsOf(wall(at),null,2,2);for(const way of [.02,.04,.1,.23,.5])assert.ok(go(g,way)<at,`through a wall at ${at} with steps of ${way}`);}
+  assert.equal(strides(0),1);assert.equal(strides(STRIDE),1);assert.ok(STRIDE<2*BODY);
 });
 
 test('every room is furnished, its way in is free, and he can walk about in it',()=>{

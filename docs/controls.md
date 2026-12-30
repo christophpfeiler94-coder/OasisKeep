@@ -60,7 +60,7 @@ Select a woodcutter's hut with a worker and choose **Play as this woodcutter**. 
 - Each card spins and stops at a rarity: common, uncommon, rare, epic or legendary. The rarer it is, the stronger. Treasure palms and a lucky charm give better odds.
 - Choose with **1** to **3** or a click. **R** draws new cards: you have three rerolls and get another one every five levels. **X** skips the choice for some wood.
 - Six small goals wait one after the other, most with extra experience. After the last one you choose what your crew masters: felling 40% faster, or carrying 4 more wood a trip.
-- A felled palm leaves a heap of logs. Click it to take up to 30 wood on your shoulder and carry it to your stockpile; click again to put it down.
+- A felled palm leaves a heap of logs. Click it or press **T** to take up to 30 wood on your shoulder and carry it to your stockpile; do the same again to put it down.
 - **1** brings help, paid with the wood that has reached your stockpile. First two crew members, who fell palms beside you and carry; then two pack camels, which bring in all the wood.
 - **2** takes up the two-handed axe, slow but more than twice as deep. **3** takes up the twin axes, twice as fast but less deep. The same key lays them aside again.
 - Wedge cut: every third clean cut in a row goes twice as deep. Felling cut: a clean cut brings down a palm that is nearly through. Second wind: you swing 40% faster for six seconds after a palm falls.
@@ -69,7 +69,7 @@ Select a woodcutter's hut with a worker and choose **Play as this woodcutter**. 
 - **Esc** frees the mouse. **Esc** again, or **Backspace** at any time, takes you back to the castle. An open choice waits for you until you return.
 
 - Walk up to the door of one of your finished buildings and it swings open. Homes, the bakery, the keep, the barracks, the university, the great mosque and more have a furnished room inside. While you are in there the battle leaves your woodcutter waiting before the house. A burning house cannot be entered.
-- The keep, the observatory, the university and the great mosque have an upper floor. Take the stair, then the ladder through the hatch to look down from the roof. Walk towards a ladder to climb it, and walk back over the hatch to climb down.
+- The keep, the observatory, the university and the great mosque have an upper floor. Take the stair, then the ladder through the hatch to look down from the roof. Stand by a ladder or its hatch and press **T** to climb up or down; press it again on the way to turn back. You can also walk towards a ladder to climb it.
 - Climb the stairs onto your walls and walk along them, over the gates and through the doors of the towers. Inside a tower, ladders lead to the top.
 - The citadel stands open: walk through its gate into the garden court, up to the battlements and into the palace behind the throne.
 

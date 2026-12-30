@@ -12,6 +12,7 @@ export const ACTIONS = [
   ['amove', 'Attack-move', 'g', 'Soldiers'], ['stop', 'Stop', 't', 'Soldiers'], ['hold', 'Hold ground', 'h', 'Soldiers'], ['follow', 'Follow another unit (with Shift: camera follows)', 'c', 'Soldiers'], ['army', 'Select all soldiers', 'z', 'Soldiers'],
   ['charge', 'Charge!', 'r', 'Soldiers'], ['volley', 'Volley!', 'n', 'Soldiers'], ['brace', 'Hold the line!', 'b', 'Soldiers'], ['rally', 'Rally (war horn)', 'u', 'Soldiers'],
   ['turn', 'Turn the building', 'e', 'Building'], ['demolish', 'Demolish tool', 'x', 'Building'], ['tab', 'Next build tab', 'Tab', 'Building'],
+  ['act', 'Take a ladder, pick up or put down logs', 't', 'Woodcutter'],
   ['pause', 'Pause', ' ', 'Game'], ['speed1', 'Speed 1×', 'F1', 'Game'], ['speed2', 'Speed 2×', 'F2', 'Game'], ['speed4', 'Speed 4×', 'F3', 'Game'],
   ['faster', 'Faster', '+', 'Game'], ['slower', 'Slower', '-', 'Game'], ['mute', 'Sound on / off', 'm', 'Game'], ['full', 'Fullscreen', 'f', 'Game'], ['help', 'How to play', 'h', 'Game'],
 ].map(([id, label, def, group]) => ({ id, label, def, group }));
@@ -19,7 +20,11 @@ const BY = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));
 // pairs that may share a key because they never apply at the same moment: turning a building while one is being placed,
 // and orders while soldiers are selected (help opens only without them)
 const SHARE = new Set(['turn rotL', 'turn rotR', 'amove help', 'stop help', 'hold help']);
-const mayShare = (a, b) => SHARE.has(a + ' ' + b) || SHARE.has(b + ' ' + a);
+// the woodcutter's own key counts only in his boots, where nothing but walking, turning and fullscreen is listened to
+const BOOTS = new Set(['up', 'down', 'left', 'right', 'rotL', 'rotR', 'full']);
+// what is fixed there: jump, chop, the two masteries, and the ways out (ui-woodcutter.js)
+const FIXED = new Set([' ', 'c', 'n', 'm', 'Tab', 'Backspace']);
+const mayShare = (a, b) => SHARE.has(a + ' ' + b) || SHARE.has(b + ' ' + a) || (a === 'act' && !BOOTS.has(b)) || (b === 'act' && !BOOTS.has(a));
 
 let bound = {}; // id -> key, only where it differs from the default; '' = no key
 try { const v = JSON.parse(localStorage.getItem(LS) || '{}'); for (const id in v) if (BY[id] && typeof v[id] === 'string') bound[id] = v[id]; } catch (e) { /* storage blocked */ }
@@ -36,8 +41,9 @@ export const nameOf = (k) => NAMES[k] ?? (k.length === 1 ? (k === 'ß' ? 'ß' : 
 export const keyName = (id) => nameOf(keyOf(id));
 
 // why a key cannot be used, or '' if it can
-export function refuse(e) {
+export function refuse(e, id = '') {
   const k = e.key || '';
+  if (id === 'act' && FIXED.has(norm(e))) return `${nameOf(norm(e))} already has a use in the woodcutter's boots.`;
   if (e.ctrlKey || e.metaKey || (e.altKey && k.length !== 1)) return 'Use a single key, without Ctrl, Alt or Cmd.';
   if (/^Arrow/.test(k)) return 'The arrow keys always move the camera.';
   if (k === 'Enter') return 'Enter is needed for the menus.';
@@ -54,7 +60,7 @@ export function bind(id, k) {
   put(id, k);
   for (const a of ACTIONS) {
     if (a.id === id || keyOf(a.id) !== k || mayShare(a.id, id)) continue;
-    const free = old && !out.length && !ACTIONS.some((o) => o.id !== a.id && keyOf(o.id) === old && !mayShare(o.id, a.id));
+    const free = old && !out.length && !(a.id === 'act' && FIXED.has(old)) && !ACTIONS.some((o) => o.id !== a.id && keyOf(o.id) === old && !mayShare(o.id, a.id));
     put(a.id, free ? old : ''); out.push({ label: a.label, key: free ? old : '' });
   }
   save(); paintKeys(); return out;

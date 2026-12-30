@@ -318,7 +318,7 @@ export function createMenu(app) {
     const a = ACTIONS.find((x) => x.id === waiting), note = $('oNote');
     if (e.key === 'Escape') { stopWaiting(); note.textContent = ''; return; }
     if (e.key === 'Backspace') { unbind(a.id); stopWaiting(); note.textContent = `${a.label} has no key now.`; return; }
-    const no = refuse(e); if (no) { note.textContent = no + ' Press another one.'; return; }
+    const no = refuse(e, waiting); if (no) { note.textContent = no + ' Press another one.'; return; }
     const k = norm(e), moved = bind(a.id, k); stopWaiting(); boundAt = k === ' ' ? performance.now() : 0;
     note.textContent = `${a.label}: ${nameOf(k)}.` + moved.map((m) => (m.key ? ` ${m.label} is now ${nameOf(m.key)}.` : ` ${m.label} lost that key and has none now.`)).join('');
   }, true);
