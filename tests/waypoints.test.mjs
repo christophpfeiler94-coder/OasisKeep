@@ -119,6 +119,7 @@ test('a queued formation survives a compressed save and replay, and affects the 
     const m=CAMPAIGNS.flatMap(c=>c.missions).find(m=>m.start?.soldiers&&m.allow);
     const origin={mode:'campaign',id:m.id,all:false};
     const s=recordBattle(createMissionGame(m,{replay:true,all:false}),origin);
+    op.runOrder(s,0,['posts']); // as main.js begins a mission: opening the save must not change the rules of the towers half way
     const ids=[...s.units.values()].filter(u=>u.owner===0&&u.kind!=='peasant').map(u=>u.id);
     op.orderMove(s,ids,62,62);
     const before=checksum(s);

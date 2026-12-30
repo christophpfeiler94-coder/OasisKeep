@@ -14,6 +14,7 @@ import { roomy, openKeeps } from './keep-plot.js';
 import { drilled, openCries } from './cries.js';
 import { layRelics, validRelics } from './relics.js';
 import { moated, openMoats } from './moats.js';
+import { posted, openPosts } from './towers.js';
 import { forged, fletched, openFletchers, speared, openSpears } from './research.js';
 import { bucketed, openBuckets } from './realm.js';
 import { logOrder } from './journal.js';
@@ -237,6 +238,7 @@ async function unpack(data, meta) {
   if(!drilled(state)&&!state.over){logOrder(state,0,['cries']);openCries(state);} // from before the battle commands
   if(!moated(state)&&!state.over){logOrder(state,0,['moats']);openMoats(state);} // from before only slaves could fill in a canal
   if(!state.relics&&!state.over){logOrder(state,0,['relics']);layRelics(state);} // from before there were artifacts in the dunes
+  if(!posted(state)&&!state.over){logOrder(state,0,['posts']);openPosts(state);} // from before the three towers differed
   keepStores(state); // a battle from before every store had its own goods: they are laid out now
   // Preserve navVersion. A synthetic change here makes troops retry blocked
   // routes, changing outcomes after a load. Renderer.reset invalidates caches.
