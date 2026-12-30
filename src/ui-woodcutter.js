@@ -11,7 +11,7 @@ import { AXE_NAMES, axeStep, cardText, needFor, POWERS } from './woodluck.js';
 import { woodCards } from './ui-woodcards.js';
 import { LIGHT } from './woodcutter-fx.js';
 import { hewPalm, honeSkill, liftWood, leadCutter, stepThrough, strideTo } from './orders.js';
-import { isKey, keyName, norm } from './keys.js';
+import { isKey, keyName, keyOf, norm } from './keys.js';
 import { strides } from './house-walk.js';
 
 const TAU=Math.PI*2,EYE=.535,NAMES=Object.keys(POWERS);
@@ -329,7 +329,7 @@ export function woodcutterMode(app,canvas){
     view.lights.glint(!keen?[]:(c.hide||[]).filter(i=>palmAt(i)).map(i=>{const [x,y]=trunkAt(i%MAP_W,i/MAP_W|0);return {x,y:R.footing(s,x,y)+.62,z:y,d:Math.hypot(x-m.x,y-m.y)};}).filter(p=>p.d<11).sort((a,b)=>a.d-b.d));
     const gold=c.gold&&palmAt(c.gold-1)?(([x,y])=>({x,y,i:c.gold-1,h:R.footing(s,x,y)}))(trunkAt((c.gold-1)%MAP_W,(c.gold-1)/MAP_W|0)):null;view.lights.beacon(gold&&{x:gold.x,y:gold.h,z:gold.y});
     const load=$('cutterLoad'),store=m.load?storeNear(s,m.x,m.y):null;load.hidden=!m.load;if(m.load)load.innerHTML=`${pic("logs")} <b>${Math.round(m.load)}</b> of ${carryMost(s)} on your shoulder`;
-    const pick=touch()?'Tap':`Click or press ${keyName('act')}`,use=m.time<m.until?null:deed()?.text;
+    const own=!!keyOf('act'),pick=touch()?'Tap':own?`Click or press ${keyName('act')}`:'Click',use=m.time<m.until||!own?null:deed()?.text;
     const free=!touch()&&document.pointerLockElement!==canvas;
     if(m.until>m.time)text=m.said;
     else if(use)text=use;
