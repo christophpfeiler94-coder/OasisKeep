@@ -1013,6 +1013,8 @@ Keep: Door is about 0.47 tile high against a 0.45 tile person: scale is right; L
 
 ### 31. Bathhouse
 
+*Rebuilt since (`tools/civic/bathhouse.py`); this describes the model before.*
+
 Twin plaster domes with star openings make the function clear from the air, exactly how a hammam should read. The ground floor lets it down: an open tunnel with a Moorish arch and barn beams.
 
 Scores: silhouette 8, geometry 7, textures 7, materials 6, authenticity 5, consistency 8, performance 5 (average 6.6).  

@@ -12,7 +12,7 @@ import { spectator, HZ, FORMAT, EDITION, MAX_ORDERS, MAX_TICKS, MAX_BYTES, clock
 const integer=(n,max=0xffffffff)=>Number.isInteger(n) && n>=0 && n<=max;
 export function originOf(input){
   const origin=setupFrom(input);
-  if([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22].includes(input.roster))origin.roster=input.roster;
+  if([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23].includes(input.roster))origin.roster=input.roster;
   return origin;
 }
 function setupFrom(input){
@@ -44,11 +44,11 @@ function newBattle(o,edition){
 }
 // Recordings from before the dunes (edition 1) replay on the bare sand they were fought on, those from before roster 11 with the iron inside the stone.
 function createBattle(o,edition){
-  const dunes=edition>1,veins=o.roster>=11,beasts=o.roster>=14,balance=o.roster>=16,scarce=o.roster>=18,moats=o.roster>=19,relics=o.roster>=20,posts=o.roster>=21,trenches=o.roster>=22;
+  const dunes=edition>1,veins=o.roster>=11,beasts=o.roster>=14,balance=o.roster>=16,scarce=o.roster>=18,moats=o.roster>=19,relics=o.roster>=20,posts=o.roster>=21,trenches=o.roster>=22,streams=o.roster>=23;
   if(o.mode==='campaign')return createMissionGame(missionById(o.id),{replay:true,all:o.all,dunes,veins,beasts,balance,scarce});
   applyNames(null);
-  if(o.mode==='online')return match(o).create({dunes,veins,beasts,balance,scarce,moats,relics,posts,trenches});
-  return newGame(o.seed,o.setup.rivals,{...gameOptions(o.setup),dunes,veins,beasts,balance,scarce,moats,relics,posts,trenches});
+  if(o.mode==='online')return match(o).create({dunes,veins,beasts,balance,scarce,moats,relics,posts,trenches,streams});
+  return newGame(o.seed,o.setup.rivals,{...gameOptions(o.setup),dunes,veins,beasts,balance,scarce,moats,relics,posts,trenches,streams});
 }
 
 export function readReplay(value){

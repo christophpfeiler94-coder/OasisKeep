@@ -11,6 +11,7 @@ import { layRelics, exchange, exchangeInfo } from './relics.js';
 import { openMoats } from './moats.js';
 import { openPosts } from './towers.js';
 import { openTrenches } from './trenches.js';
+import { openStreams } from './running-water.js';
 import { razeBuilding } from './irrigation.js';
 import { openKeeps } from './keep-plot.js';
 // Orders: everything a player can do to the battle. The UI calls these instead of the simulation.
@@ -58,6 +59,7 @@ const RUN = {
   relics(s) { if (!s.relics) layRelics(s); }, // the same for one from before the artifacts; a mission begins with it (main.js)
   posts(s) { openPosts(s); }, // the same for one from before the three towers differed; a mission begins with it (main.js)
   trenches(s) { openTrenches(s); }, // the same for one from before slanting pitch trenches closed their gaps; a mission begins with it (main.js)
+  streams(s) { openStreams(s); }, // the same for one from before fine homes, baths and gardens wanted running water
   exchange(s, i) { return exchange(s, i, PLAYER); },
   horn(s, l) { return mil.soundHorn(s, mine(s, l)); },
   stop(s, l) { mil.stopUnits(s, mine(s, l)); },

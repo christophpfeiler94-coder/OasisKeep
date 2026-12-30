@@ -763,6 +763,18 @@ the beam of the scales tips whenever something is laid in a pan (`weighing` in `
 go in at night; customers and a child walk the lane by day (`ROUTES.market`). On levels two and three the same market stands under the trading
 dome; `tools/crowns/market.py` names what the dome takes away.
 
+## The bathhouse
+
+`tools/civic/bathhouse.py` keeps the looks of the house before it (two lime domes set with stars of glass, a horseshoe door in turquoise tile, a
+girdle of roped logs, the banner with the palm, towels on the wall) and is built round its water. The parapet and the roof are clear at eight
+places, half a tile either side of the middle of each wall, where a channel or the chain of a cistern can come in (`BATH` in
+`src/aqueduct-kit.js`). At the street stands a fountain (`src/bath-fount.js`), behind the house the stokehole with its coals. All of it shows
+whether the bath is open: water in the basin and at the spout, steam over the domes, the lamps in the hall.
+
+It has 22,900 triangles near (27,500 before) and the file is 1.2 MB (4.3 MB before). `tools/crowns/bathhouse.py` keeps the same places clear
+on levels two and three and frames the fountain with an arch; only the one at the left of the front goes through the portal's screen.
+`tests/bathhouse.test.mjs` holds them to it. Pictures: `SHOTS=dir IN=left,-1 node tools/shot-bathhouse.mjs 1 2 3`.
+
 ## Water in buildings
 
 `src/render-basin.js` puts the water of the oasis into tanks, pools, troughs, fountains and wells: the same waves and capillaries, the bending
@@ -793,6 +805,7 @@ the water runs and how each pier joins its neighbours. It changes no rules; thos
 | Well | A chain of clay pots that lifts out of a sump beside the well |
 | Cistern that is fed | The channel runs over the rim and pours in. The fall gets shorter as the tank fills. |
 | Cistern that feeds the line | A chain of pots that lifts out of the tank |
+| Bathhouse | The channel goes in over the parapet and pours into a basin on the roof, one for each bath (`bathFeeds`). From a cistern against its wall a chain of pots lifts it. |
 | Keep | The channel meets the wall |
 | Nothing, at the end of a fed line | A spout with a basin below |
 

@@ -177,7 +177,7 @@ const SPECS = {
   mill:       { file: 'mill', unit: .1, origin: true, normals: true, cloth: CLOTH.mill, parts: [{ node: 'rotor', pivot: [0, 0, -4.7], axis: [0, 1, 0], motion: 'spin', speed: 1.1 }] }, // tools/civic/mill.py: an upright wheel, the runner stone on its shaft
   bakery:     { file: 'bakery', unit: .1, origin: true, normals: true, cloth: CLOTH.bakery, smoke: [[6.0, 12.6, -8.2, 'smoke']] }, // tools/civic/bakery.py; its fires: hearth-glow.js
   chapel:     { file: 'chapel', fit: 1.96, parts: [{ node: 'bell', pivot: [0.307, 0.785, 0.022], axis: [1, 0, 0], motion: 'ring', amp: 0.5, speed: 3.2 }, { node: 'lanternL', pivot: [-0.12, 0.45, 0.105], axis: [1, 0, 0], motion: 'sway', amp: 0.1, speed: 1.6 }, { node: 'lanternR', pivot: [0.19, 0.45, 0.115], axis: [1, 0, 0], motion: 'sway', amp: 0.1, speed: 1.45 }] },
-  bathhouse:  { file: 'bathhouse', fit: 1.96, smoke: [[-0.153, 0.78, -0.055, 'steam'], [0.163, 0.715, -0.098, 'steam']] },
+  bathhouse:  { file: 'bathhouse', unit: .1, origin: true, normals: true, cloth: CLOTH.bathhouse, smoke: [[-3.45, 13.9, -.75, 'steam'], [4.35, 13.1, -.75, 'steam'], [1.55, 14.1, -5.5, 'wisp']] }, // tools/civic/bathhouse.py; its lamps and boiler: hearth-glow.js, the water: render-civic.js
   market:     { file: 'market', unit: .1, origin: true, normals: true, cloth: CLOTH.market, parts: [ // tools/civic/market.py; its lanterns: hearth-glow.js, the public scales: weighing() in workmates.js
     { node: 'beam', pivot: [.33, .535, .44], axis: [-.242, 0, -.970], motion: 'weigh' },
     ...[['pan', -1], ['pan2', 1]].map(([node, side]) => ({ node, side, pivot: [.33 + .1504 * side, .535, .44 - .0375 * side], axis: [-.242, 0, -.970], motion: 'weigh', arm: .155 }))] },

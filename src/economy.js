@@ -13,6 +13,7 @@ import { atan2, cos, hypot, sin } from './dmath.js';
 import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, MONTH_SECONDS, PRICES, BAZAAR_TRADE, MONUMENTS, FOODS, STORES, WEAPONS, RESEARCH, RESEARCH_FOOD, RESEARCH_TOOLS } from './defs.js';
 import { FEAR, DESERT, FIRE, storming } from './realm.js';
 import { muster, stepBucket, standDown } from './bucket-chain.js';
+import { bathOpen } from './running-water.js';
 import { updateIrrigation, greenDesert, IRR } from './irrigation.js';
 const AIOF = (state) => (state.ais && state.ais[OWN]) || null; // the AI lord whose worker is being stepped
 import { duneSpeed } from './dunes.js';
@@ -972,7 +973,7 @@ function factors(state, n, plan) {
   const { served, cath } = faithful(state, PLAYER);
   list.push({ label: 'Faith', value: served ? Math.max(1, Math.round(ECO.faithPop * Math.min(1, served / Math.max(1, n)))) : 0 });
   if (cath) list.push({ label: 'Cathedral feasts', value: ECO.cathedralPop });
-  let wells = 0, baths = 0; for (const b of state.buildings.values()) if (b.owner === PLAYER) { if (b.type === 'well') wells++; else if (b.type === 'bathhouse' && b.pressure >= 15) baths++; }
+  let wells = 0, baths = 0; for (const b of state.buildings.values()) if (b.owner === PLAYER) { if (b.type === 'well') wells++; else if (b.type === 'bathhouse' && bathOpen(state, b)) baths++; }
   const water = waterFor(state);
   if (water && water.domestic < .65 && n > 8) list.push({ label: 'Water shortage', value: water.domestic < .35 ? -4 : -2 });
   else if (wells || water?.reserves) list.push({ label: 'Fresh water', value: !water || water.domestic >= .95 ? ECO.waterPop : 1 });
@@ -1023,7 +1024,7 @@ function monthly(state) {
   { const used = spiceUse(state, PLAYER, SPICE.home); if (used) res.spice = Math.max(0, res.spice - used); }
   teaService(state, n, true); // the chaikhanas pour this month's tea
   // bathhouse upkeep
-  let baths = 0; for (const b of state.buildings.values()) if (b.owner === PLAYER && b.type === 'bathhouse' && b.pressure >= 15) baths++;
+  let baths = 0; for (const b of state.buildings.values()) if (b.owner === PLAYER && b.type === 'bathhouse' && bathOpen(state, b)) baths++;
   if (baths) res.gold = Math.max(0, res.gold - Math.min(baths, Math.floor(res.gold / BUILDINGS.bathhouse.upkeep)) * BUILDINGS.bathhouse.upkeep);
   if (hasBuilding(state, 'shahizinda')) res.gold += ECO.shrineGold; // pilgrims' offerings
   if (hasBuilding(state, 'madrasa')) res.gold += ECO.madrasaGold; // the madrasa's endowment (waqf)

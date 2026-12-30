@@ -8,7 +8,7 @@ import { MeshoptDecoder } from 'meshoptimizer';
 import { arena } from './arena.mjs';
 import { placeBuilding, asHuman, purseOf } from '../src/core.js';
 import { newGame, step, fingerprint } from '../src/game.js';
-import { MONTH_SECONDS, PLAYER, setPlayer } from '../src/defs.js';
+import { MAP_W, MONTH_SECONDS, PLAYER, TERRAIN, setPlayer } from '../src/defs.js';
 import { decode, encode } from '../src/save.js';
 import { canDevelop, develop, stepDevelopment, taxes } from '../src/town.js';
 import { HOME, NEEDS, has, homeLevel, homeModel, homeName, homeNews, monthsLeft, settleHomes, wellKept } from '../src/homes.js';
@@ -20,9 +20,10 @@ const build = (s, type, x, y = 55, owner = PLAYER) => { const b = placeBuilding(
 const plenty = { rations: true, variety: true, bread: 1, tea: 1, faith: 1, spice: 1 };
 const month = (s, town = plenty) => { const r = settleHomes(s, 0, town); stepDevelopment(s, MONTH_SECONDS); return r; };
 const missing = b => NEEDS.filter((need, i) => !has(b, i)).map(need => need.key);
-// a home by the road with a well, a market and a garden round it
+// a home by the road with a well, a market, a garden and an aqueduct from an oasis round it
 function quarter(s, homes = 1) {
   build(s, 'market', 60, 60); build(s, 'garden', 54, 60); build(s, 'well', 57, 58);
+  s.map.terrain[59 * MAP_W + 51] = TERRAIN.WATER; for (let x = 52; x <= 56; x++) build(s, 'aqueduct', x, 59);
   const list = []; for (let i = 0; i < homes; i++) { list.push(build(s, 'hovel', 52 + 2 * i, 55)); }
   for (let x = 52; x <= 60; x++) build(s, 'road', x, 57); build(s, 'road', 60, 58); build(s, 'road', 60, 59); // to the market
   updateWater(s); return list;
@@ -43,7 +44,7 @@ test('each need counts, near the home or in the town\'s stores', () => {
   for (const key of ['rations', 'variety']) { settleHomes(s, 0, { ...plenty, [key]: false }); assert.deepEqual(missing(b), [key]); assert.equal(wellKept(b, 2), false); }
   for (const key of ['bread', 'tea', 'faith', 'spice']) { settleHomes(s, 0, { ...plenty, [key]: 0 }); assert.deepEqual(missing(b), [key]); assert.ok(wellKept(b, 2) && !wellKept(b, 3)); }
   const report = settleHomes(s, 0, plenty);
-  assert.deepEqual(missing(far), ['water', 'market', 'comfort', 'road']);
+  assert.deepEqual(missing(far), ['water', 'market', 'comfort', 'road', 'stream']);
   assert.deepEqual(report.missing, { water: 1, market: 1 }); // only what the next level asks for
 });
 test('a home falls after three months of want, one level at a time, and is warned', () => {

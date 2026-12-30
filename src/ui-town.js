@@ -8,7 +8,8 @@ import { storeCap, storeUsed } from './core.js';
 import { season, merchant, commerceRate, taxes, CLASSES, LEVELS, canDevelop,
   developmentInfo, stageOf, climate, societyOf } from './town.js';
 import { HOMES, NEEDS, asked, has, homeLevel, homeName, isHome, monthsLeft, wellKept } from './homes.js';
-import { roadNear, pressureAt, waterFor, housing, tankCapacity, WATER_NEED, CONDUITS } from './water.js';
+import { streamed, WANTS_STREAM } from './running-water.js';
+import { streamAt, roadNear, pressureAt, waterFor, housing, tankCapacity, WATER_NEED, CONDUITS } from './water.js';
 import { irrigatedAt, FARMS } from './irrigation.js';
 import { setLevy, setTax, acceptMerchant, develop } from './orders.js';
 
@@ -41,6 +42,7 @@ export function sitePreview(s, type, x, y) {
   for (let i = x; i < x + w; i++) for (let j = y; j < y + h; j++) b.pressure = Math.max(b.pressure, pressureAt(s, PLAYER, i, j));
   const parts = [b.road ? 'Road linked' : 'No road'];
   if (WATER_NEED[type] || housing) parts.push(b.pressure ? 'Pressure ' + b.pressure + '%' : 'Dry');
+  if (streamed(s) && (WANTS_STREAM.has(type) || isHome(b))) parts.push(streamAt(s, type, x, y, w, h) ? 'Running water' : type === 'bathhouse' ? 'No aqueduct or cistern beside it' : 'No running water');
   if (FARMS.has(type)) parts.push(b.irrigated ? 'Irrigated' : 'No canal');
   if (workers && ECO[type]?.time) parts.push('Est. work ' + pct(workSpeed(s, b)));
   return parts.join(' · ') + ' · ';
@@ -53,6 +55,12 @@ function traits(report, home = false) {
     return `<div><span>${key}</span><i><b style="width:${n}%"></b></i><strong>${n}</strong></div>`;
   }).join('') + '</div>';
 }
+const DRY = {
+  bathhouse: 'The baths stay shut. Lead an aqueduct from an oasis against any wall, or build a cistern on that line beside it.',
+  garden: 'The beds are dry and please nobody. Bring an aqueduct from an oasis within 4 tiles, or a cistern on that line within 9.',
+  aqueduct: 'This line has no water from an oasis. Wells give drinking water, but not enough for baths, gardens and fine homes.',
+  reservoir: 'No water from an oasis has come in yet. Join it to an aqueduct from an oasis, a river or a wet canal.',
+};
 const goodsList = dict => Object.entries(dict || {}).map(([k, v]) => Math.floor(v) + ' ' + k).join(', ') || 'none';
 function cityWater(w) {
   if (!w) return '';
@@ -219,6 +227,7 @@ export function townPanels({ app, el, toast, updateTop, costHTML, thumb, ICON })
       if (isRoad(cur)) html += row('Depot connection', cur.road ? 'Linked' : 'Missing');
       if (WATER_NEED[cur.type] || housing(cur) || CONDUITS.has(cur.type)) {
         html += row('Water pressure', (cur.pressure || 0) + '%');
+        if (streamed(s) && (WANTS_STREAM.has(cur.type) || CONDUITS.has(cur.type) && cur.type !== 'well')) html += row('Running water', cur.running ? 'Flowing' : 'None') + (cur.running ? '' : `<p>${DRY[cur.type]}</p>`);
         if (cur.type === 'reservoir') html += row('Tank', Math.floor(cur.stored || 0) + ' / ' + tankCapacity(cur));
         if (CONDUITS.has(cur.type)) html += cityWater(w);
       }

@@ -1,3 +1,4 @@
+import { STREAM } from './running-water.js';
 import { routeSketch, paintRoute } from './ui-waypoints.js';
 import { BUILDINGS, MAP_W, MAP_H, PLAYER } from './defs.js';
 import { lordColor, idx } from './core.js';
@@ -29,7 +30,7 @@ function sectorGrid(ctx,size,pixel) {
 }
 const instructions={
   terrain:'Drag to travel. Diamonds mark the keeps, shaded ridges are dunes.',
-  pressure:'Wells feed nearby homes. Extend their reach with aqueducts.',
+  pressure:'Wells feed nearby homes. Aqueducts from an oasis bring running water.',
   roads:'Lay continuous roads to a keep, store or market.',
   farm:'Wet canals gradually turn nearby sand into fertile land.',
   homes:'Improve access to food, water, schools and trade.',
@@ -55,7 +56,7 @@ export function createMap(app) {
     const own=b?.owner===PLAYER;
     if(layer==='pressure'){
       const value=own && b.pressure!=null?b.pressure:s.water?.[PLAYER]?.field[i]||0;
-      detail=value+'% pressure';
+      detail=value+'% pressure'+((own&&b.running)||s.water?.[PLAYER]?.stream?.[i]>=STREAM.least?' · running water':'');
     }
     if(layer==='homes' && own && b.quality!=null) detail+=' · '+b.quality+'/100';
     const name=b?BUILDINGS[b.type].label:s.map.ore?.[i]?'Iron ore':s.map.marble?.[i]?'Marble':duneBody(s.map,i)?'Dune · slow to climb, no building':tiles[s.map.terrain[i]];

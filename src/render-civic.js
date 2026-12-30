@@ -13,8 +13,9 @@ import { scanPreview, scanDetail } from './scan-library.js';
 import { createLifts, clad, stoneClad } from './render-waterworks.js';
 import { SETS } from './ark-marble.js';
 import { cistern, fount, TANK, FOUNT } from './cistern-kit.js';
-import { layWater, course, SIDES } from './waterworks.js';
-import { pier, richPier, span, arch1, arch2, crown, beam, stopEnd, gate, inlet, wellLift, tankLift, intake, tap, WATERLINE, WHEEL, LIFT, INLET, TAP, UP } from './aqueduct-kit.js';
+import { layWater, course, SIDES, bathFeeds } from './waterworks.js';
+import { pier, richPier, span, arch1, arch2, crown, beam, stopEnd, gate, inlet, wellLift, tankLift, intake, tap, bathInFront, bathInBack, bathInSide, bathLiftFront, bathLiftBack, bathLiftSide, BATH, WATERLINE, WHEEL, LIFT, INLET, TAP, UP } from './aqueduct-kit.js';
+import { BATH_FOUNT } from './bath-fount.js';
 import { shelterBake } from './occlusion.js';
 import * as THREE from 'three';
 import { merge } from './render-models.js';
@@ -28,7 +29,7 @@ import { frontage, gardenPot, shadeCanopy, finial } from './architecture.js';
 const TURN = Math.PI / 2;
 const DIRECTIONS = [[1,0,0], [0,-1,TURN], [-1,0,2*TURN], [0,1,-TURN]];
 const at = (s, x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H ? s.buildings.get(s.map.occ[y * MAP_W + x]) : null;
-const works = { pier, richPier, span, arch1, arch2, crown, beam, stopEnd, gate, inlet, wellLift, tankLift, intake, tap, cistern, fount }; // of the aqueducts and cisterns
+const works = { pier, richPier, span, arch1, arch2, crown, beam, stopEnd, gate, inlet, wellLift, tankLift, intake, tap, cistern, fount, bathInFront, bathInBack, bathInSide, bathLiftFront, bathLiftBack, bathLiftSide }; // of the aqueducts and cisterns
 const make = { ...works, frontage, gardenPot, shadeCanopy,
   plantedPot:lo=>gardenPot(lo,false),
   samanid:lo=>dynasticPier('samanid',lo),seljuk:lo=>dynasticPier('seljuk',lo),
@@ -151,6 +152,10 @@ export function createCivicView(scene, ChunkInst, clock) {
           const y = tankLevel(l.o), run = .21*Math.sqrt((WATERLINE-y)/.42);
           water(x,z,side,.111,INLET,way); pour(x,z,side,INLET,WATERLINE,y,run,.18,.17);
         }
+      } else if (l.kind === 'bath') {
+        const wall = bathWall(l.o,side), end = 1.5-BATH.at[wall.toLowerCase()]-BATH.lip;
+        place('bathIn'+wall);
+        if (l.flow > 0) { water(x,z,side,.111,end+.01,way); pour(x,z,side,end+.01,WATERLINE,BATH.y,BATH.run,BATH.w,.1); }
       } else if (l.kind === 'lift') {
         const tank = l.o.type === 'reservoir', at = LIFT[tank ? 'tank' : 'well'], end = tank ? .79 : .318, turning = flowing && l.flow < 0;
         place(tank ? 'tankLift' : 'wellLift'); lifts.chain(x+at.x*dx,z+at.x*dz,yaw,at.foot,turning);
@@ -170,6 +175,29 @@ export function createCivicView(scene, ChunkInst, clock) {
         }
       }
     });
+  }
+  // Which wall of the bathhouse the water meets that comes toward it by this side.
+  const bathWall = (b,side) => ['Back','Side','Front','Side'][(side-(b.rot||0)-3+8)%4];
+  // What a bathhouse shows of its water: the basin on the parapet, the chain of pots out of a cistern beside it, the fountain at its front.
+  function bath(b,feed) {
+    const x = b.x+1, z = b.y+1;
+    if (feed) {
+      const [dx,dz] = SIDES[feed.side], wall = bathWall(b,feed.side), at = BATH.at[wall.toLowerCase()], u = (feed.x+.5-x)*Math.abs(dz), v = (feed.y+.5-z)*Math.abs(dx);
+      if (feed.o.type === 'reservoir') { // from half a tile inside the plot out to the tank
+        const back = (feed.side+2)%4, [ox,oz,yaw] = DIRECTIONS[back], cx = x+u+.5*ox, cz = z+v+.5*oz, end = at-.5+BATH.lip-.01;
+        put(dressed('bathLift'+wall,waterLevel(state,b.owner),b.owner),cx,0,cz,yaw); lifts.chain(cx+LIFT.tank.x*ox,cz+LIFT.tank.x*oz,yaw,LIFT.tank.foot,feed.flowing);
+        if (feed.flowing) {
+          water(cx,cz,back,end,.79,feed.side); pour(cx,cz,feed.side,-(LIFT.tank.x-.028),LIFT.y+LIFT.r+.012,WATERLINE,LIFT.tank.x-.76,.07,.06);
+          pour(cx,cz,feed.side,-end,WATERLINE,BATH.y,BATH.run,BATH.w,.1);
+        }
+      }
+      if (feed.flowing) put('still',x+u-at*dx,BATH.y,z+v-at*dz,0,dx ? .2 : .22,1,dx ? .22 : .2);
+    }
+    if (b.running) { // as the baths of a town were known by it: water for whoever passes
+      const side = ((b.rot||0)+3)%4, [dx,dz] = DIRECTIONS[side], f = BATH_FOUNT, [px,pz] = [x+f.x*dz+f.z*dx, z-f.x*dx+f.z*dz];
+      put('still',px,f.y,pz,0,dx ? f.d : f.w,1,dx ? f.w : f.d);
+      pour(px-f.z*dx,pz-f.z*dz,side,f.lip,f.up,f.y,.03,.035,.06);
+    }
   }
   function fittings(b, stage, work,house) {
     if (b.type === 'keep' && keepModel(b) !== 'keep') return; // the upper levels have models of their own, complete as they are
@@ -222,13 +250,14 @@ export function createCivicView(scene, ChunkInst, clock) {
   // How finely each lord's roads are drawn. A finished study shows at the next frame, as soon as its first sheets have arrived.
   const fine = (s,owner) => { const n = rlvl(s,owner,'roads'); return n ? roads.standing(n) : 0; };
   const waterLevel = (s,owner) => standing(1 + Math.min(2,rlvl(s,owner,'roads')));
-  let previous, nav = -1, laid = 0, ditches;
+  let state, previous, nav = -1, laid = 0, ditches;
   function rebuild(s) {
     greenery?.begin();
     for (const set of pools.values()) set.begin();
     roads.begin(); lifts?.begin();
-    const plan = layWater(s), fed = new Set();
-    if (plan.size) masonry();
+    state = s;
+    const plan = layWater(s), fed = new Set(), feeds = bathFeeds(s);
+    if (plan.size || feeds.size) masonry();
     for (const { flowing, links } of plan.values()) if (flowing) for (const l of links) if (l.kind === 'inlet' && l.flow > 0) fed.add(l.o.id);
     for (const b of s.buildings.values()) {
       if (isRoad(b)) road(s,b);
@@ -246,6 +275,7 @@ export function createCivicView(scene, ChunkInst, clock) {
         }
       }
       const progress=construction(b,s.time);
+      if (b.type === 'bathhouse' && progress >= 1) bath(b,feeds.get(b.id));
       if (progress>=1) homePools.put(b);
       const house=houseId(s.lords?.[b.owner]?.house);
       if (b.w >= 2 && (house!=='oasis' || stageOf(b) > 1 || b.wealth >= 56))
@@ -263,7 +293,7 @@ export function createCivicView(scene, ChunkInst, clock) {
     for (const rec of records.values()) {
       const b = rec.b;
       if (b.w === 1 && b.type !== 'aqueduct') continue;
-      const signature = (construction(b,s.time)>=1 ? 32768 : 0) + (b.type === 'aqueduct' && b.pressure > 0 ? 1 : 0) + (b.wealth >= 56 ? 2 : 0)
+      const signature = (construction(b,s.time)>=1 ? 32768 : 0) + (b.type === 'aqueduct' && b.pressure > 0 || b.type === 'bathhouse' && b.running ? 1 : 0) + (b.wealth >= 56 ? 2 : 0)
         + 4*stageOf(b)
         + (b.type === 'reservoir' ? Math.ceil((b.stored||0)*2) * 128 + standing(stageOf(b)) * 1048576 : 0);
       if (rec.civic !== signature) { rec.civic = signature; dirty = true; }

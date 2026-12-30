@@ -21,7 +21,7 @@ export function swayRegions(position,regions,tile=null){
   }
   return out;
 }
-const PENNANT=29,AWNING=69,BAZAAR=141,WARES=142; // in tools/civic/layers.json
+const BANNER=9,PENNANT=29,AWNING=69,BAZAAR=141,WARES=142; // in tools/civic/layers.json
 const canvas=(box,held,free)=>[{ kind: 2, box, dir: [0, 1, 0], ramp: [2, held, free], arch: true, layer: AWNING }];
 export const CLOTH={
   mill: canvas([-9.6, 3.9, -.9, -2.9, 6.6, 6.7], 6.45, -.7), // the awning over the sacks
@@ -81,6 +81,9 @@ export const CLOTH={
     ...[-8.35, -3.45].map(x => ({ kind: 1, box: [x - .5, 2.4, -3.75, x + .5, 6.7, -3.2], dir: [0, 0, 1], ramp: [1, 6.7, 2.7], layer: WARES })),
     ...[-7.85, -4.72].map(z => ({ kind: 1, box: [-9.4, 2.7, z - .7, -8.95, 6.58, z + .7], dir: [1, 0, 0], ramp: [1, 6.6, 2.9], layer: WARES })),
     ...[[-2.95, -4.85], [2.25, 4.15]].map(([a, b]) => ({ kind: 0, box: [Math.min(a, b) - .1, 7.4, 8.7, Math.max(a, b) + .1, 9.1, 9.3], dir: [0, 0, 1], ramp: [0, a, b], layer: PENNANT }))],
+  bathhouse: [ // the town's banner between the door and the fountain, the towels on their rail
+    { kind: 1, box: [1.95, 3.2, 5.9, 4.65, 8.71, 6.6], dir: [0, 0, 1], ramp: [1, 8.7, 3.3], layer: BANNER },
+    { kind: 1, box: [8.5, 3.5, -4.0, 9.4, 6.38, 4.6], dir: [1, 0, 0], ramp: [1, 6.35, 3.7], layer: AWNING }],
   garden: [ // the curtains of the kushk, tied to its columns; below the cord they hang free
     ...[-1, 1].flatMap(s => [[3.4, 4.62], [2.28, 3.4]].map(([a, b]) => ({ kind: 1, box: [Math.min(s * a, s * b), 3.39, -5.3, Math.max(s * a, s * b), 5.36, -4.75], dir: [0, 0, 1], ramp: [1, 5.36, 3.4] }))),
     ...[-1, 1].map(s => ({ kind: 1, box: [s * 5.05 - .2, 3.39, -8.23, s * 5.05 + .2, 5.36, -7.2], dir: [1, 0, 0], ramp: [1, 5.36, 3.4] }))],

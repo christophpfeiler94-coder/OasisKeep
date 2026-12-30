@@ -40,7 +40,7 @@ export const PLANS=Object.freeze({
   armoury,armoury2:armoury,armoury3:armoury,
   spearmaker:plan('the spearmaker\'s store','spears',door(.365,-.18,.088,.05,.60,-.215,{fresh:true}),[.06,.95,-.93,-.29],.80),
   chapel:plan('the house of prayer','chapel',door(.10,.14,.155,.17,.77,.075,{...arch,pair:true}),[-.62,.88,-.92,-.02],.98),
-  bathhouse:plan('the bathhouse','bath',[door(-.12,.44,.115,.16,.80,null,arch),door(-.165,-.62,.10,.16,.78,null,{...arch,face:2})],[-.84,.88,-.54,.34],.95),
+  bathhouse:plan('the bathhouse','bath',[door(-.12,.59,.165,.095,.765,null,arch),door(-.165,-.68,.14,.095,.72,null,{...arch,face:2})],[-.73,.73,-.56,.47],.90),
   dungeon:plan('the dungeon','dungeon',door(0,.035,.165,.1,.71,-.045,arch),[-.78,.78,-.90,-.14],.84),
   keep:high(plan('your keep','hall',door(0,.60,.165,.04,.60,.55,{...arch,pair:true}),[-.98,.98,-1.02,.44],.80),{deck:1.726,
     floors:[{y:.90,h:.77,rects:[[-.98,.98,-1.02,.44]]}],stairs:[stair(-.98,-.73,-.84,.36,2,.04,.90)],ladders:[ladder(.80,-.50,2,.90,1.726)]}),

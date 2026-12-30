@@ -1,4 +1,5 @@
 import { wades } from './trenches.js';
+import { inBloom } from './running-water.js';
 import { siteRate } from './civilizations.js';
 import { isHuman, purseOf } from './core.js';
 import { armistice, breakArmistices } from './diplomacy.js';
@@ -294,7 +295,7 @@ export function applyWeather(state,type){
 // Each garden: +1 popularity a month, your soldiers strike 3% harder, but people work 4% slower. A dungeon does the
 // opposite. At most five of each count.
 export const FEAR = { max: 5, pop: 1, work: 0.04, dmg: 0.03 };
-export function countFear(state) { let g = 0, d = 0; for (const b of state.buildings.values()) if (b.owner === PLAYER) { if (b.type === 'garden') g++; else if (b.type === 'dungeon') d++; } state.joy = Math.min(FEAR.max, g) - Math.min(FEAR.max, d); return state.joy; }
+export function countFear(state) { let g = 0, d = 0; for (const b of state.buildings.values()) if (b.owner === PLAYER) { if (b.type === 'garden') g += inBloom(state, b) ? 1 : 0; else if (b.type === 'dungeon') d++; } state.joy = Math.min(FEAR.max, g) - Math.min(FEAR.max, d); return state.joy; }
 
 // ---------- caravans on the Silk Road ----------
 // A market can send one caravan at a time: up to 100 of one good, paid on return at a better price than the market's. The

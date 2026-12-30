@@ -16,6 +16,7 @@ import { layRelics, validRelics } from './relics.js';
 import { moated, openMoats } from './moats.js';
 import { posted, openPosts } from './towers.js';
 import { trenched, openTrenches } from './trenches.js';
+import { streamed, openStreams } from './running-water.js';
 import { forged, fletched, openFletchers, speared, openSpears } from './research.js';
 import { bucketed, openBuckets } from './realm.js';
 import { logOrder } from './journal.js';
@@ -241,6 +242,7 @@ async function unpack(data, meta) {
   if(!state.relics&&!state.over){logOrder(state,0,['relics']);layRelics(state);} // from before there were artifacts in the dunes
   if(!posted(state)&&!state.over){logOrder(state,0,['posts']);openPosts(state);} // from before the three towers differed
   if(!trenched(state)&&!state.over){logOrder(state,0,['trenches']);openTrenches(state);} // from before slanting pitch trenches closed their gaps
+  if(!streamed(state)&&!state.mission&&!state.over){logOrder(state,0,['streams']);openStreams(state);} // from before fine homes, baths and gardens wanted running water
   keepStores(state); // a battle from before every store had its own goods: they are laid out now
   // Preserve navVersion. A synthetic change here makes troops retry blocked
   // routes, changing outcomes after a load. Renderer.reset invalidates caches.
