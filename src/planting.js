@@ -65,20 +65,3 @@ export function plantings(map,cover){
   }
   return out;
 }
-
-// A handful of broken stones as one small mesh, angular, flat side down: [positions, colours, indices]. far = the few biggest.
-export function screeMesh(far=false){
-  const pos=[],col=[],idx=[];let seed=71;const r=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
-  for(let k=0;k<11;k++){
-    const d=Math.sqrt(k/11)*.46,a=k*2.4+r(),size=(k===0?.115:.035+.06*r()*r()+(k<4?.03:0)),cx=Math.cos(a)*d,cz=Math.sin(a)*d;
-    const sides=k<4?6:5,turn=r()*TAU,tall=size*(.55+r()*.55),tone=.78+r()*.4,warm=r()*.12,first=pos.length/3,skip=far&&k>4;
-    const ring=(rad,y,shade)=>{for(let j=0;j<sides;j++){const q=turn+j/sides*TAU+(r()-.5)*.5,m=rad*(.75+r()*.45);
-      if(!skip){pos.push(cx+Math.cos(q)*m,y*(.8+r()*.4),cz+Math.sin(q)*m*.82);const v=tone*shade;col.push(v,v*(.93-warm),v*(.86-warm*1.6));}else r();}};
-    ring(size*1.08,-.012,.62);ring(size*.72,tall,1);
-    if(skip)continue;
-    pos.push(cx,tall*1.08,cz);const v=tone*1.06;col.push(v,v*(.93-warm),v*(.86-warm*1.6));
-    const top=pos.length/3-1;
-    for(let j=0;j<sides;j++){const n=(j+1)%sides,a0=first+j,b0=first+n,a1=a0+sides,b1=b0+sides;idx.push(a0,a1,b0,b0,a1,b1,a1,top,b1);}
-  }
-  return [pos,col,idx];
-}

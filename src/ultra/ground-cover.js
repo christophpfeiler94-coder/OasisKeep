@@ -3,13 +3,14 @@
 // but gets only those that can grow at all on their spot: in the desert that is hardly any. Purely a picture: no rule of the game reads it.
 import * as T from 'three';
 import { attribute, texture, uniform, vec2, vec3, vec4, float, mix, smoothstep, sin, cos, fract, normalize, varying,
-  positionGeometry, normalView, cameraViewMatrix, normalGeometry, positionWorld, select } from 'three/tsl';
+  positionGeometry, normalView, cameraViewMatrix, normalGeometry, normalLocal, Fn, dot, select } from 'three/tsl';
 import { MAP_W, MAP_H, TERRAIN } from '../defs.js';
 import { N as COVER, REACH } from '../land-cover.js';
 import { pushBlades, backlight } from '../foliage.js';
 import { localLight, lamplight, windForce } from '../light-field.js';
 import { rainAmount } from '../building-detail.js';
 import { settledSnow } from '../render-snow.js';
+import { pebbleKit, scannedRelief } from '../stones.js';
 
 const FINE=4,W=MAP_W*FINE,H=MAP_H*FINE,CELL=4;
 const step=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
@@ -57,22 +58,6 @@ function tuftGeometry(blades,joints,seed){
     }
   }
   return build(pos,nor,info,idx);
-}
-// A weathered stone, sunk a little into the ground.
-function stoneGeometry(seed,detail){
-  const r=rng(seed),g=new T.IcosahedronGeometry(1,detail),p=g.attributes.position,seen=new Map(),pos=[],info=[],idx=[];
-  const cuts=Array.from({length:9},()=>{const a=r()*6.28,y=r()*2-1,q=Math.sqrt(1-y*y);return [Math.cos(a)*q,y,Math.sin(a)*q,.5+r()*.34];});
-  const sx=.8+r()*.4,sz=.7+r()*.4;
-  for(let i=0;i<p.count;i++){
-    const k=[p.getX(i),p.getY(i),p.getZ(i)].map(v=>Math.round(v*1e3)).join();
-    if(!seen.has(k)){
-      let d=1;const v=[p.getX(i),p.getY(i),p.getZ(i)];
-      for(const [a,b,c,m] of cuts){const e=v[0]*a+v[1]*b+v[2]*c;if(e>.01)d=Math.min(d,m/e);}
-      seen.set(k,pos.length/3);pos.push(v[0]*d*sx,v[1]*d*.62+.12,v[2]*d*sz);info.push(Math.max(0,v[1]*.5+.5),r());
-    }
-    idx.push(seen.get(k));
-  }
-  const geo=build(pos,null,info,idx);g.dispose();return geo;
 }
 function build(pos,nor,info,idx){
   const g=new T.InstancedBufferGeometry();
@@ -144,32 +129,38 @@ export function groundCover({scene,terrain},level='high'){
     mat.emissiveNode=backlight(tone.y,true).add(bounce.mul(colour)).add(lamp.mul(colour.add(.02)));
     return mat;
   }
-  function stoneMaterial(){
+  // Pebbles are photographed stones like the rocks they broke from (stones.js), each with its own tone.
+  function stoneMaterial({colour:paint,relief}){
     const mat=new T.MeshStandardNodeMaterial({metalness:0});
     const grown=smoothstep(0,.08,here.b.mul(smoothstep(.2,.75,fluff).mul(.8).add(.2)).sub(chance));
-    const size=kind.pow(9).mul(.055).add(.0085).mul(grown).mul(thin),turn=chance.mul(61.3),c=cos(turn),s=sin(turn),g=positionGeometry,n=normalGeometry;
-    mat.positionNode=vec3(root.x,0,root.y).add(vec3(g.x.mul(c).sub(g.z.mul(s)),g.y,g.z.mul(c).add(g.x.mul(s))).mul(size));
-    const world=varying(vec3(n.x.mul(c).sub(n.z.mul(s)),n.y,n.z.mul(c).add(n.x.mul(s))),'vStone');
-    const tone=varying(vec4(kind,info.x,info.y,fract(kind.mul(17.3))),'vGrit');
-    const grain=terrain.noise(positionWorld.xz.mul(3.1).add(positionWorld.y.mul(4.7)));
-    const pale=mix(vec3(.47,.35,.225),vec3(.30,.215,.145),tone.w),stone=mix(pale,vec3(.50,.43,.34),tone.w.mul(3).fract().mul(.45));
-    const dusted=smoothstep(.55,.95,world.normalize().y).mul(.35).max(smoothstep(.45,.12,tone.y).mul(.65));
-    const colour=mix(stone.mul(grain.r.mul(.4).add(.78)),vec3(.52,.345,.185),dusted);
-    mat.colorNode=vec4(mix(colour,vec3(.7,.7,.72),settledSnow.mul(tone.y).mul(.8)).mul(rainAmount.mul(.3).oneMinus()),1);
-    mat.normalNode=normalize(cameraViewMatrix.mul(vec4(world.add(grain.gba.sub(.5).mul(.5)),0)).xyz);
-    mat.roughnessNode=float(.9).sub(rainAmount.mul(.45));
+    const size=kind.pow(9).mul(.125).add(.019).mul(grown).mul(thin),turn=chance.mul(61.3),c=cos(turn),s=sin(turn);
+    const turned=v=>vec3(v.x.mul(c).sub(v.z.mul(s)),v.y,v.z.mul(c).add(v.x.mul(s)));
+    mat.positionNode=Fn(()=>{normalLocal.assign(turned(normalGeometry));return vec3(root.x,0,root.y).add(turned(positionGeometry).mul(size));})();
+    const tone=varying(vec4(fract(kind.mul(17.3)),fract(kind.mul(51.7)),positionGeometry.y,turned(normalGeometry).y),'vGrit'),open=attribute('color','vec3').x;
+    const grey=dot(paint.rgb,vec3(.3,.59,.11)),own=mix(vec3(.56,.54,.54),vec3(1.02,1.02,1.0),tone.x).mul(mix(vec3(1.05,.98,.90),vec3(.93,1,1.10),tone.y));
+    const dusted=smoothstep(.75,.98,tone.w).mul(.22).max(smoothstep(.16,.0,tone.z).mul(.6));
+    const colour=mix(paint.rgb.mul(own),vec3(.60,.385,.20).mul(grey.mul(1.5).add(.42)),dusted).mul(open.mul(.35).add(.65));
+    mat.colorNode=vec4(mix(colour,vec3(.7,.7,.72),settledSnow.mul(smoothstep(.0,.8,tone.w)).mul(.8)).mul(rainAmount.mul(.3).oneMinus()),1);
+    mat.normalNode=scannedRelief(relief);
+    mat.roughnessNode=relief.z.sub(rainAmount.mul(.4)).clamp(.25,.98);
     const {sky,bounce,lamp}=placeLight();
-    mat.aoNode=sky.mul(smoothstep(0,.4,tone.y).mul(.5).add(.5));
+    mat.aoNode=sky.mul(open);
     mat.emissiveNode=bounce.mul(colour).add(lamp.mul(.4));
     return mat;
   }
   // Densities of each: at the feet, across the street, from the air. Beyond 15 tiles a blade is some 6 pixels tall and needs no bend.
   const lawns=[[7,3,3000],[5,2,1700],[5,1,1700],[4,1,950]].map(([b,j,n],i)=>{const g=tuftGeometry(b,j,91+i);return [g,scatter(Math.round(n*density),7)];});
-  const gravel=[[1,900],[1,480],[0,170]].map(([d,n],i)=>{const g=stoneGeometry(5,d);return [g,scatter(Math.round(n*Math.min(1.3,density)),23)];});
-  const mats=[grassMaterial(),stoneMaterial()],cols=Math.ceil(MAP_W/CELL),rows=Math.ceil(MAP_H/CELL),grows=[new Uint8Array(cols*rows),new Uint8Array(cols*rows)];
+  const GRAVEL=[900,480,170].map(n=>scatter(Math.round(n*Math.min(1.3,density)),23));
+  const mats=[grassMaterial(),null],cols=Math.ceil(MAP_W/CELL),rows=Math.ceil(MAP_H/CELL),grows=[new Uint8Array(cols*rows),new Uint8Array(cols*rows)];
   // One mesh for each kind and density. What grows in a cell is worked out once and kept; the cells in view are strung together into the
   // mesh's list whenever another one comes in sight. So a whole meadow is one draw, where a mesh for each cell took eighty.
-  const pools=[0,1].map(k=>(k?gravel:lawns).map(([shape,seeds])=>({k,shape,seeds,held:new Map(),now:[],was:[],mesh:null,room:0})));
+  const pool=(k,shape,seeds)=>({k,shape,seeds,held:new Map(),now:[],was:[],mesh:null,room:0}),pools=[lawns.map(([shape,seeds])=>pool(0,shape,seeds)),[]];
+  // The pebbles come with the other stones, which may still be on their way. Of the two shapes each has every other seed.
+  function strew(){
+    const kit=pebbleKit();if(!kit)return;
+    mats[1]=stoneMaterial(kit);
+    pools[1]=kit.shapes.flatMap((levels,k)=>levels.map((shape,i)=>pool(1,shape,GRAVEL[i].filter((_,q)=>(q>>2)%2===k))));
+  }
   const view=new T.Frustum(),both=new T.Matrix4(),ball=new T.Sphere(new T.Vector3(),CELL*.75+.6),scratch=new Float32Array(Math.max(...pools.flat().map(p=>p.seeds.length)));
   let seen='',waiting=0,shown=0,version=0;
   function refresh(state){
@@ -210,6 +201,7 @@ export function groundCover({scene,terrain},level='high'){
     g.instanceCount=n;if(n){spot.clearUpdateRanges();spot.addUpdateRange(0,floats);spot.needsUpdate=true;}
   }
   function frame(state,cam,camera,lod){
+    if(!mats[1])strew();
     const key=state.navVersion+'-'+state.mapVersion+'-'+state.buildings.size,time=performance.now();
     if(key!==seen&&time>waiting){seen=key;waiting=time+400;refresh(state);}
     const reach=Math.min(46,cam.dist*1.7+7),far=T.MathUtils.smoothstep(cam.dist,thinning,gone);
@@ -224,13 +216,13 @@ export function groundCover({scene,terrain},level='high'){
         shown++;
         const d=Math.hypot(e.x-(i+.5)*CELL,e.y,e.z-(j+.5)*CELL)/lod;
         if(grows[0][at])pools[0][d<11?0:d<15?1:d<22?2:3].now.push(at);
-        if(grows[1][at]&&d<34)pools[1][d<9?0:d<18?1:2].now.push(at);
+        if(grows[1][at]&&d<34)for(let q=d<9?0:d<18?1:2;q<pools[1].length;q+=3)pools[1][q].now.push(at);
       }
     }
     for(const pool of pools.flat()){gather(pool);if(pool.mesh)pool.mesh.visible=pool.now.length>0&&pool.mesh.geometry.instanceCount>0;}
   }
   function dispose(){
-    scene.remove(group);for(const pool of pools.flat())pool.shape.dispose();for(const g of made)g.dispose();for(const m of mats)m.dispose();map.dispose();
+    scene.remove(group);for(const pool of pools[0])pool.shape.dispose();for(const g of made)g.dispose();for(const m of mats)m?.dispose();map.dispose();
   }
   return {frame,dispose,group,get shown(){return shown;}};
 }

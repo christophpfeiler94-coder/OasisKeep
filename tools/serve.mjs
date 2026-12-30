@@ -8,6 +8,7 @@ import { stat, realpath, readFile } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { relay } from './rooms.mjs';
+import { assetList } from './asset-list.mjs';
 import { unwrapModel } from '../src/model-stream.js';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
@@ -45,6 +46,11 @@ async function serve(req,res,lan){
   try{name=asset(decodeURIComponent(req.url.split('?')[0]));}catch{return fail(400);}
   const type=name&&types[extname(name)];
   if(!type)return fail(404);
+  if(name==='assets/manifest.json'){                                        // what the loading screen fetches (asset-list.mjs)
+    const output=JSON.stringify(await assetList(join(root,'assets')));
+    res.setHeader('Cache-Control','private, no-cache');res.setHeader('Content-Type',type);
+    return res.end(req.method==='HEAD'?null:output);
+  }
   // Source checkouts keep the existing wrapped GLBs for static hosting.
   // Offline distributions ship just the native compressed bytes.
   let unwrap=false;

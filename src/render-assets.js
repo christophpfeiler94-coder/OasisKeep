@@ -13,6 +13,7 @@ import { loadWorkshop } from './workshop.js';
 import { workshopItem,loadInlay } from './render-workshop.js';
 import { simplifyIndex, figureBodies, posArray, HAND_CHART } from './lod-index.js';
 import { ironVeins } from './iron-vein.js';
+import { landStones } from './stones.js';
 import { loadGrove } from './render-grove.js';
 import { createObservatory, observatoryInstruments, fitObservatory, fitTimurid } from './observatory.js';
 import { troughPart } from './render-fountain.js';
@@ -323,7 +324,6 @@ export const getUnitModel = (kind) => (ready ? units[kind] || null : null);
 // The living orchard comes from Blender, with hand-built distance meshes.
 // The remaining props here use the original game's GLB loading path.
 const PROP_SPECS = {
-  rock:        { file: 'rock',        width: 1.15 }, // the quarry stone (kept as it was)
   deadtree:    { file: 'fdeadtree',   height: 1.5 },  // Dead Tree (Megascans)
   skeleton:    { file: 'fskull',      width: 0.32 },  // bleached cow skull, half in the sand (Megascans)
   naphthapot:  { file: 'naphthapot',  height: 0.4 },  // what catapults and trebuchets throw once Naphtha Pots is researched (ChatGPT concept -> Tripo)
@@ -333,8 +333,6 @@ const PROP_SPECS = {
   ruinpillar:  { file: 'ruinpillar',  height: 1.55 },
   ruinstairs:  { file: 'ruinstairs',  width: 1.5 },
   ruinwall:    { file: 'ruinwall',    width: 1.2 },
-  cliff:       { file: 'cliff',       width: 3.5 },   // two layered cliffs: on the long rock walls and big massifs
-  cliff2:      { file: 'cliff2',      width: 3.9 },
   bzpot:       { file: 'bzpot',       height: 0.25 }, // bazaar goods beside the market, bazaar, granary and keep
   bzrug:       { file: 'bzrug',       width: 0.72 },
   bzbasket:    { file: 'bzbasket',    width: 0.25 },
@@ -1225,6 +1223,8 @@ export const loadRelic=kind=>new Promise((res,rej)=>{
   parseModule(lateLoader.loader,lateLoader.baseUrl+'relic-'+kind+'.js',g=>res(g.scene),'relic-'+kind).then(ok=>ok||rej(Error('No model')));
 });
 let secondWave=Promise.resolve();
+// Every unit of the start-up download is there, or has been given up for now.
+export const unitsArrived=()=>secondWave;
 // Units few battles see are not part of the start-up download. The renderer asks for them when a keep becomes the Ark Citadel,
 // (a barracks for the drummer), or when it first meets one on the map: kind -> the unit drawn if the file fails
 const LATE_UNITS = { immortal: 'halberdier', drummer: 'dervish', crossbowman: 'archer', prospector: 'engineer', sandworm: null, nanny: null, billy: null, boy: null, girl: null, dromedary: null, packcamel: null, hen: null, rooster: null, dove: null, eagle: null };
@@ -1326,6 +1326,7 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
     .concat(loadPlants(baseUrl),loadSurfaces(),loadRoad(),loadJoinery())
     .concat(prepareWorkshop(propJob,carryJob),loadInlay())
     .concat(Object.keys(PROP_SPECS).filter(n=>!replacements.includes(n)).map(propJob))
+    .concat(parseModule(loader,baseUrl+'stones.js',g=>Object.assign(props,landStones(g,toFloat,ANISO,WIND)),'stones'))
     .concat(parseModule(loader,baseUrl+'ironvein.js',g=>Object.assign(props,ironVeins(g,toFloat,ANISO)),'ironvein'));
   const unitsIn = () => { // the second wave: every other unit, and what is put together from them
     try { makeRiders(); } catch (e) { console.warn('riders', e); }

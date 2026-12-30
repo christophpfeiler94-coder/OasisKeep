@@ -370,6 +370,15 @@ body:has(#panel:not(.hidden)) #lord.at-game{right:296px}
 /* title card: waits for the first click so the welcome can be heard */
 #gate{position:fixed;inset:0;z-index:90;display:grid;place-items:center;cursor:pointer;background:radial-gradient(ellipse at 50% 45%,rgba(10,18,40,.82),rgba(5,8,18,.96));transition:opacity .6s}
 #gate.gone{opacity:0;pointer-events:none}
+#gate.loading{cursor:default}
+#gate.loading #gateGo,#gate:not(.loading) #gateLoad{visibility:hidden}
+#gate .t{display:grid;justify-items:center}#gateLoad,#gateGo{grid-row:3;grid-column:1}
+#gateLoad{width:min(440px,78vw)}
+#gateBar{height:12px;padding:2px;border:1px solid #a67c3e;border-radius:7px;background:rgba(5,8,18,.78);box-shadow:0 2px 10px #0009;overflow:hidden}
+#gateBar i{display:block;height:100%;border-radius:4px;background:linear-gradient(#f6dc8e,#d9aa4e 55%,#a9772c);transform:scaleX(0);transform-origin:0 50%;transition:transform .35s ease-out}
+#gateText{margin-top:10px;font:600 14px var(--sans);letter-spacing:.04em;color:#f3e4c0;text-shadow:0 1px 4px #000;font-variant-numeric:tabular-nums}
+#gateSkip{margin-top:12px;padding:5px 14px;border:1px solid rgba(240,207,122,.4);border-radius:3px;background:rgba(10,18,40,.75);color:#c9d3ec;font:13px var(--sans)}
+#gateSkip:hover{color:#f1dfae;border-color:rgba(240,207,122,.8)}
 #gate .t{text-align:center}
 #gate h1{margin:0;font:700 clamp(46px,8vw,92px)/1 var(--serif);letter-spacing:.08em;color:var(--gold2);text-shadow:0 3px 0 #5a3e12,0 8px 24px rgba(0,0,0,.6)}
 #gate p{margin:10px 0 34px;font:italic 18px var(--serif);color:#c9d3ec}
@@ -654,7 +663,9 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
 </section>
 <div id="benchPill" class="hidden" aria-live="polite"></div>
 <div id="bestPill" class="hidden"><span id="bestNow" role="status"></span><button id="bestStop" type="button">Cancel</button></div>
-<div id="gate" role="button" aria-label="Click to begin"><div class="t"><h1>OASIS KEEP</h1><p>A Desert Stronghold</p><span>Click anywhere to begin</span><br><button id="gateQuiet" type="button">Begin without sound</button></div></div>
+<div id="gate" class="loading"><div class="t"><h1>OASIS KEEP</h1><p>A Desert Stronghold</p>
+  <div id="gateLoad"><div id="gateBar" role="progressbar" aria-label="Loading the game" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><div id="gateText">Loading</div><button id="gateSkip" type="button" hidden>Play now, load the rest meanwhile</button></div>
+  <div id="gateGo"><span>Click anywhere to begin</span><br><button id="gateQuiet" type="button">Begin without sound</button></div></div></div>
 
 
 <div id="start" class="overlay hidden">
@@ -733,7 +744,7 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
           <div><kbd data-key="full">F</kbd></div><span>Fullscreen on / off</span>
           <div><kbd data-key="help">H</kbd></div><span>Show this help (with no soldiers selected)</span>
           <div>Options</div><span>Change these keys: Game menu → Options → Keys</span>
-          <div>Scenery</div><span>Original Blender models for date palms, bushes, grasses, reeds, lotus, shore stones and street life. Ruins, cliffs, dead trees, skulls, bazaar goods and palm stumps include Quixel Megascans from Fab. The original game also includes the Tropical Palm Trees Pack by ProngeR. Fab assets are licensed for use in this game only and may not be extracted or reused.</span>
+          <div>Scenery</div><span>Original Blender models for date palms, bushes, grasses, reeds, lotus and street life. Rocks, cliffs, rubble and iron veins are photographed stones from Poly Haven (CC0). Ruins, dead trees, skulls, bazaar goods and palm stumps include Quixel Megascans from Fab. The original game also includes the Tropical Palm Trees Pack by ProngeR. Fab assets are licensed for use in this game only and may not be extracted or reused.</span>
           <div>Multiplayer</div><span>Main menu → Multiplayer. The battle keeps running while a menu is open; anyone can pause it for everybody</span>
         </div>
       </div>
@@ -950,6 +961,7 @@ body.benching #menu,body.benching #opts,body.benching #hud,body.benching #lord,b
 // A part of the game that broke off on the way stops it before it starts. Then the page loads once more, twice at most.
 window.partMissing=()=>{try{const n=+sessionStorage.getItem('oasiskeep.reload')||0;if(n<2){sessionStorage.setItem('oasiskeep.reload',n+1);setTimeout(()=>location.reload(),1500);}}catch{/* no storage: leave the page as it is */}};
 </script>
+<script type="module" src="./src/loading.js"></script>
 <script type="module" src="./src/main.js" onerror="partMissing()" onload="try{sessionStorage.removeItem('oasiskeep.reload')}catch{}"></script>
 </body>
 </html>

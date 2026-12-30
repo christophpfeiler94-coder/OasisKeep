@@ -28,6 +28,7 @@ import { createMissionGame, missionById, missionIndex, unlockAll, registerAI, ba
 import { saveGame, loadGame, importSave } from './save.js';
 import { createMenu } from './menu.js';
 import { createNet } from './net.js';
+import { loading } from './loading.js';
 
 const MAX_STEPS = 12;
 const canvas = document.getElementById('view');
@@ -37,12 +38,14 @@ function fatal(msg) {
 }
 
 async function boot() {
-  let R;
+  let R, ultra;
+  loading.started();
   try {
     const webgl=await webGLFirst(navigator.gpu,graphicsChoice());
     R = createRenderer(canvas,webgl,webgl?{}:await roomyLimits(navigator.gpu));
     await R.ready;
-    if(savedFidelity()==='ultra')R.setFidelity('ultra');            // arrives while the menu is up; High stands in until then
+    if(savedFidelity()==='ultra')ultra=R.setFidelity('ultra');      // High stands in until it has arrived
+    loading.expect([...R.opening,ultra]);
   } catch (e) { fatal('Oasis Keep could not start graphics. Check that WebGPU or WebGL 2 is enabled.'); throw e; }
   const firstSeed = 1234;
   let savedDiff = DEFAULT_DIFFICULTY; try { const d = localStorage.getItem('oasiskeep.diff'); if (DIFFICULTIES[d]) savedDiff = d; } catch (e) { /* storage blocked */ }
@@ -211,12 +214,13 @@ async function boot() {
   // browsers only allow sound after a click: a title card waits for it, then the lord's welcome plays in the menu
   const gate = document.getElementById('gate');
   const enter = (e) => {
-    if (app.audioReady) return;
+    if (app.audioReady || !loading.over) return; // the bar is still running (loading.js)
+    removeEventListener('keydown', enter);
     if (e && e.target && e.target.id === 'gateQuiet' && !app.audio.muted) { app.audio.toggleMute(); syncMute(); } app.audioReady = true; app.audio.unlock();
     gate.classList.add('gone'); setTimeout(() => gate.remove(), 700);
     if (app.screen === 'menu') app.lord.playIntro();
   };
-  gate.addEventListener('pointerdown', enter); addEventListener('keydown', enter, { once: true });
+  gate.addEventListener('pointerdown', enter); addEventListener('keydown', enter);
   const menuBtn = document.getElementById('menuBtn'); if (menuBtn) menuBtn.onclick = () => app.openPause();
   await graphicsRecovery(app);
 
