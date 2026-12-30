@@ -58,6 +58,8 @@ body.photographing{background:#070c0d}
 body.photographing #hud,body.photographing #lord,body.photographing #tip,body.photographing #selbox,body.photographing #storm{display:none!important}
 body.photographing #view{touch-action:none;cursor:grab!important}
 body.photographing #view:active{cursor:grabbing!important}
+/* The attack aim (G): a drawn sabre in every interface style. The tip of the blade is the point that counts. */
+:root body:not(.photographing) canvas#view[data-aim=attack]{cursor:url('assets/ui/cursor-attack.png') 2 2,crosshair!important;cursor:image-set(url('assets/ui/cursor-attack.png') 1x,url('assets/ui/cursor-attack@2x.png') 2x) 2 2,crosshair!important}
 body.photoWide #view{width:min(100vw,177.7777778vh);height:min(56.25vw,100vh);left:50%;top:50%;transform:translate(-50%,-50%)}
 #photoTools{position:fixed;z-index:75;bottom:2.5%;left:50%;transform:translateX(-50%);width:min(695px,96vw);padding:10px 15px 11px;background:linear-gradient(140deg,#152625f0,#0e1818f0);border-color:#d6b77c;box-shadow:inset 0 0 0 3px #1117,0 6px 24px #0006}
 #photoTools header,.photoControls{display:flex;align-items:center;gap:12px}
