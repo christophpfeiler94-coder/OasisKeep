@@ -63,20 +63,20 @@ export function createInteriors({renderer,scene,camera,records,crowns,sun,sky,as
   const meshes=b=>{const rec=records.get(b.id);return rec?.mesh&&rec.real?[rec.mesh,...crowns.of(b)]:[];};
   // A stair runs on into the tower it comes up to: there it gives way to the room as the tower's own stone does.
   let town=null;const skins=b=>{const out=meshes(b);if(out.length&&town&&isTower(b.type))for(let y=b.y-1;y<=b.y+b.h;y++)for(let x=b.x-1;x<=b.x+b.w;x++){const n=town.buildings.get(town.map.occ[y*MAP_W+x]),m=n?.type==='stairs'&&records.get(n.id)?.mesh;if(m&&!out.includes(m))out.push(m);}return out;};
-  let spare=24000;                                                       // so many triangles a frame, whoever asks
+  const STEP=60000;let spare=30000;                                        // his own steps ask many times a frame: together they read so many triangles
   function gridOf(b,limit=0,base=0,pad=0){                                               // read a slice a frame, so that nobody notices
     const list=meshes(b);if(!list.length)return null;
     const key=list[0].geometry.userData.whole||list[0].geometry,w=b.w+pad*2,h=b.h+pad*2,name=(crownModel(b)||'')+list.length+w+'x'+h+(base?'@'+base.toFixed(3):'');let by=grids.get(key);if(!by)grids.set(key,by={});
     let g=by[name];
     if(!g){g=by[name]={bits:new Uint32Array(Math.ceil(w/.04)*Math.ceil(h/.04)),nx:Math.ceil(w/.04),nz:Math.ceil(h/.04),w,h,work:list.map(m=>({geo:m.geometry,at:0})),done:false};}
-    let left=limit?Math.min(limit,spare):Infinity;const had=left;
+    const step=limit>=STEP;let left=step?spare:limit||Infinity;const had=left;
     while(g.work.length&&left>0){
       const q=g.work[0],P=q.geo.attributes.position,I=q.geo.index,n=I?I.count:P.count,to=Math.min(n,q.at+Math.min(left,1e7)*3);
       let pos=q.pos;if(!pos){if(P.isInterleavedBufferAttribute||P.normalized){pos=new Float32Array(P.count*3);for(let i=0;i<P.count;i++){pos[i*3]=P.getX(i);pos[i*3+1]=P.getY(i);pos[i*3+2]=P.getZ(i);}}else pos=P.array;q.pos=pos;}
       const part=I?I.array.subarray(q.at,to):Uint32Array.from({length:to-q.at},(_,i)=>q.at+i);
       columnsOf(pos,part,w,h,g,base);left-=(to-q.at)/3;q.at=to;if(to>=n)g.work.shift();
     }
-    if(limit)spare-=had-Math.max(0,left);g.done=!g.work.length;return g;
+    if(step)spare-=had-Math.max(0,left);g.done=!g.work.length;return g;
   }
   // ---------- roofs, walls and towers ----------
   const plans=new WeakMap();
@@ -94,7 +94,7 @@ export function createInteriors({renderer,scene,camera,records,crowns,sun,sky,as
   const DECK={tower:(x,z)=>Math.max(x,z)<.66,watchtower:(x,z)=>Math.hypot(x,z)<.56,bastion:(x,z)=>Math.hypot(x,z)<1.06}; // inside the battlements: not out on the ledge before them
   const GATE={gatehouse:1.8,greatgate:1.3},PAD=.4;
   /** The roof one can walk on: { y, g: its columns, turn, disc } */
-  function roofOf(state,b,limit=60000){
+  function roofOf(state,b,limit=STEP){
     const gate=GATE[b.type],plan=gate?null:planAt(state,b),y=gate||plan?.up?.deck;if(!y)return null;
     const g=gridOf(b,limit,y-RISE*2,gate?PAD:0);if(!g?.done)return null;return {y,g,plan,mesh:gate?records.get(b.id).mesh:null};
   }
@@ -239,7 +239,7 @@ export function createInteriors({renderer,scene,camera,records,crowns,sun,sky,as
     return open;
   }
   // ---------- a house that stands open: the model itself is the way, at every height ----------
-  const courtAt=(b,plan,u,v,feet,hop)=>layered(base=>{const g=gridOf(b,60000,base,plan.court);return g?.done?g:null;},u,v,feet,hop);
+  const courtAt=(b,plan,u,v,feet,hop)=>layered(base=>{const g=gridOf(b,STEP,base,plan.court);return g?.done?g:null;},u,v,feet,hop);
   const courtsBy=(state,x,y)=>{const out=[];for(const b of near(state,x,y,1)){const plan=b.type==='keep'&&welcome(state,b)?planAt(state,b):null;if(!plan?.court)continue;const [u,v]=intoHouse(b,x,y);if(Math.abs(u)<b.w/2+plan.court&&Math.abs(v)<b.h/2+plan.court)out.push({b,plan,u,v});}return out;};
   // ---------- every frame ----------
   function light_(a,state,dt,opened){
@@ -278,7 +278,7 @@ export function createInteriors({renderer,scene,camera,records,crowns,sun,sky,as
       if(!b||b.owner!==PLAYER||GATE[b.type])return out;
       const [u,v]=intoHouse(b,px,py),top=onRoof(state,b,px,py,feet,hop);if(top)out.push(top);
       let inside=false;if(own(b)&&feet<a.plan.up.deck-.12){inside=indoors(a.walk,u,v);out.push(...heights(a.walk,u,v,open));}
-      if(!inside&&feet<.6&&welcome(state,b)){const g=gridOf(b,60000),f=g?.done&&footing(columnAt(g,u,v),Math.round((feet+hop)/RISE));if(f)out.push({h:f.floor*RISE,roof:f.roof>=32?Infinity:f.roof*RISE});}
+      if(!inside&&feet<.6&&welcome(state,b)){const g=gridOf(b,STEP),f=g?.done&&footing(columnAt(g,u,v),Math.round((feet+hop)/RISE));if(f)out.push({h:f.floor*RISE,roof:f.roof>=32?Infinity:f.roof*RISE});}
       return out;
     };
     const spot=(px,py)=>stand(at,px,py,feet,hop),mark=(px,py)=>state.buildings.get(state.map.occ[Math.floor(py)*MAP_W+Math.floor(px)])||WALL;
@@ -305,7 +305,7 @@ export function createInteriors({renderer,scene,camera,records,crowns,sun,sky,as
     /** Draws the surface of all rooms once, while the curtain is still down. */
     prepare(){const kit=new Kit({x0:0,x1:1,z0:0,z1:1});kit.block(.001,.001,.001,M.wood,0,-9,0,0,0,0,0);const o=new T.Mesh(kit.geometry(),surface);o.frustumCulled=false;group.add(o);first=o;},
     /** x,y: where the player stands; null when nobody looks out of a man's eyes any more. */
-    frame(state,at,dt){town=state;spare=24000;
+    frame(state,at,dt){town=state;spare=30000;
       if(first?.userData.shown){group.remove(first);first=null;}else if(first)first.userData.shown=1;
       if(state!==last){release(active);active=coming=null;last=state;}
       if(!at){if(active){release(active);active=null;}within=false;climb=null;for(const q of leaning.values()){group.remove(q.mesh);q.mesh?.geometry.dispose();}leaning.clear();return;}
@@ -313,7 +313,7 @@ export function createInteriors({renderer,scene,camera,records,crowns,sun,sky,as
       for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++){
         const id=state.map.occ[(cy+j)*MAP_W+cx+i];if(!id||seen.has(id))continue;seen.add(id);const b=state.buildings.get(id);if(!welcome(state,b)||!meshes(b).length)continue;
         const [x,z]=intoHouse(b,at.x,at.y);if(Math.max(Math.abs(x)-b.w/2,Math.abs(z)-b.h/2)<2.2)gridOf(b,9000);
-        const plan=planAt(state,b);if(!plan)continue;if(plan.up&&Math.max(Math.abs(x)-b.w/2,Math.abs(z)-b.h/2)<1.2)roofOf(state,b,9000);if(plan.court)for(let i=0;i<6;i++)if(!gridOf(b,3000,i*LAYER,plan.court)?.done)break;
+        const plan=planAt(state,b);if(!plan)continue;if(plan.up&&Math.max(Math.abs(x)-b.w/2,Math.abs(z)-b.h/2)<1.2)roofOf(state,b,9000);if(plan.court)for(let i=0;i<6;i++)if(!gridOf(b,6000,i*LAYER,plan.court)?.done)break;
         for(const d of plan.up?.hatch?[...plan.doors,plan.up.hatch]:plan.doors){const dist=Math.hypot(x-d.x,z-d.z)-(active?.b===b?.6:0);if(dist<bd){bd=dist;best={b,plan};}}
       }
       if(active&&(!state.buildings.has(active.b.id)||!welcome(state,active.b)||planAt(state,active.b)!==active.plan)){rush=within;release(active);active=null;within=false;}
@@ -322,7 +322,7 @@ export function createInteriors({renderer,scene,camera,records,crowns,sun,sky,as
         if(!best){release(active);active=coming=null;}
         else if(coming?.b!==best.b||coming.plan!==best.plan)coming={...best,kit:furnish(best.plan,best.b.id*7+best.b.x*13+best.b.y)};
         else if(coming.ready){release(active);active=build(coming.b,coming.plan,coming.kit);coming=null;adapt=1.5;}
-        else coming.ready=coming.kit.fill(3);
+        else coming.ready=coming.kit.fill(3)&&!!gridOf(best.b,9000)?.done;
         if(rush&&coming){release(active);active=build(coming.b,coming.plan,coming.kit);coming=null;}
       }else coming=null;
       rush=false;
@@ -345,7 +345,7 @@ export function createInteriors({renderer,scene,camera,records,crowns,sun,sky,as
       if(aloft(state,x,y,dx,dy,feet))return high(state,x,y,dx,dy,feet,hop);
       const house=(px,py)=>{for(const [i,j] of [[0,0],[BODY,0],[-BODY,0],[0,BODY],[0,-BODY]]){const id=state.map.occ[Math.floor(py+j)*MAP_W+Math.floor(px+i)];if(id){const b=state.buildings.get(id);if(b&&!SHUT.has(b.type))return b;}}return null;};
       const b=house(x+dx,y+dy)||house(x,y);if(!b||!welcome(state,b))return null;
-      const a=active?.b===b?active:null,g=gridOf(b,60000);if(!g?.done)return {x,y,h:feet,b};
+      const a=active?.b===b?active:null,g=gridOf(b,STEP);if(!g?.done)return {x,y,h:feet,b};
       const open=i=>a.swing[i];
       const spot=(px,py)=>{                                                // the height of the ground there, or null
         const [u,v]=intoHouse(b,px,py);
@@ -372,6 +372,8 @@ export function createInteriors({renderer,scene,camera,records,crowns,sun,sky,as
     plot(state,x,y){const b=state.buildings.get(state.map.occ[Math.floor(y)*MAP_W+Math.floor(x)]);return welcome(state,b)?b:null;},
     /** Is he on a ladder, and is there anything of a wall or tower near him to show? */
     get climbing(){return !!climb;},laddersAt:(state,x,y)=>{for(const b of near(state,x,y,5))laddersAt(state,b);for(const [id,q] of leaning)if(!state.buildings.has(id)||Math.hypot(q.b.x-x,q.b.y-y)>9){group.remove(q.mesh);q.mesh?.geometry.dispose();leaning.delete(id);}},planAt,
+    /** He is where nothing of the land outside is seen but the light in the windows: upstairs, or behind closed doors. */
+    get sealed(){const a=active;return !!(within&&a&&(a.storey>0&&!a.plan.tower||a.plan.doors.every((d,i)=>d.leaf!==null&&a.swing[i]<.02)));},
     get within(){return within?active:null;},get active(){return active;},
     /** How often a door has begun to move since one asked last. */
     doors(){const n=active?.heard||0;if(active)active.heard=0;return n;},

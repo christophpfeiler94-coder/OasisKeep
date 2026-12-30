@@ -2998,7 +2998,7 @@ export function createRenderer(canvas,forceWebGL=false,requiredLimits={}) {
       sight.mirror=terrain.water.eye;sight.mask=terrain.water.sight;
       sight.follow(cascades&&sun.castShadow?cascades:null,camera,shine.subVectors(sun.target.position,sun.position));
       terrain.water.paint(renderer,camera,terrain,clock,
-        reflectionSize(quality,cam.dist,lowQ || !terrain.ground.visible,detailMode==='max'),state.navVersion,
+        houses?.sealed?0:reflectionSize(quality,cam.dist,lowQ || !terrain.ground.visible,detailMode==='max'),state.navVersion,
         ultra&&!takingPhoto&&!bench&&(frameNo&3)!==3); // in Ultra the shadow maps have the other three of four frames (cascades.js)
       drawScene();paceShot();
     } finally {
