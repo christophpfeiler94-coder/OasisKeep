@@ -23,7 +23,7 @@ the stylesheet shows the painted icon in the same box.
 | `culture.webp` | The Culture build tab, which came after that sheet was full |
 | `dig.webp` | The Dig order, which came after that sheet was full |
 | `signs.webp` | 4 × 3 sheet: photo, sound, help, menu and lock |
-| `cursor-*.png` | Gauntlet, trowel, pickaxe and fist, at 1× and 2× |
+| `cursor-*.png` | Gauntlet, trowel, pickaxe and fist, at 1× and 2×. `cursor-attack` is the sabre of the attack aim (G); `theme.css` shows it in every style |
 
 The pictures were generated with Google Nano Banana 3 for Oasis Keep, then keyed,
 cut and made seamless. No art from another game was used.
