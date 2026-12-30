@@ -1,5 +1,6 @@
 // Sound: advisor voice lines, soldier acknowledgements and (when present) music.
 // Everything is lazy: nothing decodes until the first user gesture unlocks audio.
+import { bytesOf } from './bytes.js';
 import { weatherFx, skyAt } from './fxprefs.js';
 import { MIXES, soundPath, surface, surroundings, localPoint, doppler, approach } from './acoustics.js';
 import { PLAYER, BUILDINGS, UNITS } from './defs.js';
@@ -86,7 +87,7 @@ export function createAudio() {
     if (buffers.has(key)) return buffers.get(key);
     const src = (clips && clips[key]) || (music && music.tracks[key]); if (!src) return null;
     const p = Promise.resolve(typeof src === 'function' ? src() : src)
-      .then((b64) => ctx.decodeAudioData(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer)).catch(() => null);
+      .then((b64) => ctx.decodeAudioData(bytesOf(b64).buffer)).catch(() => null);
     buffers.set(key, p); return p;
   }
   async function playClip(key, gain, onEnd) {

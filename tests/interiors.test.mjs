@@ -33,7 +33,7 @@ test('every room is furnished, its way in is free, and he can walk about in it',
     assert.ok(KINDS.includes(plan.kind),`${name}: ${plan.kind}`);assert.ok(plan.name?.length>3);
     const [x0,x1,z0,z1]=plan.room;assert.ok(x1-x0>.4&&z1-z0>.4,`${name} is too small`);
     for(const seed of [1,2,3]){
-      const kit=furnish(plan,seed),walk=walkPlan(plan),f=kit.floorAt;assert.ok(kit.pos.length/9>3000&&kit.pos.length/9<130000,`${name} ${kit.pos.length/9}`);
+      const kit=furnish(plan,seed),walk=walkPlan(plan),f=kit.floorAt;assert.ok(kit.pos.length/9>3000&&kit.pos.length/9<(plan.up?170000:130000),`${name} ${kit.pos.length/9}`);
       assert.ok(kit.pos.every(Number.isFinite)&&kit.nor.every(Number.isFinite),`${name}: a corner nowhere`);
       walk.boxes=kit.boxes.filter(q=>q[1]<f+.46&&q[4]>f+.055&&q[3]-q[0]>.004&&q[5]-q[2]>.004).map(q=>[q[0],q[2],q[3],q[5]]);
       const d=walk.doors[0],[nx,nz]=outward(d.face),S=.03,start=[d.at[0]-nx*(d.deep+BODY+.04),d.at[1]-nz*(d.deep+BODY+.04)],seen=new Set(['0,0']),todo=[[0,0]];

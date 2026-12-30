@@ -4,12 +4,13 @@
 // by the walls and dies in the corners. All of it is worked out per pixel from the few boxes the room is made of; no maps are drawn.
 // Everything here is in the building's own frame, in tiles.
 import * as T from 'three';
-import { Fn, If, Loop, attribute, bool, cameraPosition, cameraViewMatrix, clamp, dot, exp, float, floor, fract, int, length, materialColor, max, min, mix, mx_noise_float, normalize, normalView,
+import { Break, dFdx, dFdy, cross, Fn, If, Loop, attribute, bool, cameraPosition, cameraViewMatrix, clamp, dot, exp, float, floor, fract, int, length, materialColor, max, min, mix, mx_noise_float, normalize, normalView,
   positionGeometry, positionLocal, positionWorld, pow, reflect, sin, smoothstep, uniform, uniformArray, varying, vec2, vec3, vec4, mat3 } from 'three/tsl';
 import { flameTime } from './light-field.js';
-import { scanned } from './scan-library.js';
+import { scanHeight, scanNames, scanned } from './scan-library.js';
+import { fixedTable } from './fixed-table.js';
 
-export const OPENINGS=10,BOXES=24,LAMPS=6,DOORS=2;
+export const OPENINGS=10,BOXES=24,LAMPS=6,DOORS=6;
 // All lists share one buffer: a surface may only bind a dozen.
 const table=uniformArray(Array.from({length:OPENINGS*3+BOXES*2+LAMPS*2},()=>new T.Vector4()),'vec4');
 const list=(from,step,n)=>({element:i=>table.element(int(i).mul(step).add(from)),array:Array.from({length:n},(_,i)=>table.array[from+i*step])});
@@ -162,11 +163,29 @@ function finish(m,rgb,p){m.colorNode=vec4(rgb.add(shafts(p)),1);m.fog=false;retu
 // What a piece is made of comes with its corners: make = scan, pattern, polish, way of the grain; dye = its colour; own = its place
 // and grain = its outward side before it was put where it stands.
 export const PATTERN={plain:0,carpet:1,tiles:2,pane:3,flame:4,water:5,ember:6,cloth:7,marble:8};
+// How deep the joints and hollows of a scan lie, in tiles (one is 2.8 m). What is not named is too fine to look into.
+const DEEP={masonry:.018,ashlar:.010,sandrock:.014,sandstone:.012,limestone:.010,mudbrick:.012,brick:.009,paving:.009,planks:.006,roof_planks:.006,adobe_worn:.007,limewash:.005},depths=fixedTable(scanNames.map(n=>DEEP[n]||0),'float');
 export function roomMaterial(){
   const m=new T.MeshBasicNodeMaterial(),make=varying(attribute('_make','vec4')),dye=varying(attribute('_dye','vec3')),own=varying(attribute('_own','vec3')),grain=varying(attribute('_grain','vec3'));
   const id=make.x.add(.5),pattern=floor(make.y.add(.5)),polish=make.z,lie=make.w,p=placed;
-  const s=scanned(id,{p:own,N:grain,lying:{side:lie.greaterThan(.5).select(1,0),top:lie.greaterThan(1.5).select(1,0)}});
-  const is=k=>pattern.equal(k);
+  const is=k=>pattern.equal(k),lying={side:lie.greaterThan(.5).select(1,0),top:lie.greaterThan(1.5).select(1,0)},deep=depths.element(int(id)).mul(is(0).select(1,0)).toVar();
+  // The look goes into the relief until it meets the stone: joints lie back behind their edges and move as he moves.
+  const sunk=Fn(()=>{
+    const ox=dFdx(own).toVar(),oy=dFdy(own).toVar(),px=dFdx(p).toVar(),py=dFdy(p).toVar(),to=own.toVar(),v=R.eye.sub(p),far=length(v),n=normalize(cross(px,py)).toVar();
+    If(deep.greaterThan(.001).and(far.lessThan(2.4)),()=>{
+      const look=v.div(far),up=dot(look,n).abs().max(.22),t=look.sub(n.mul(dot(look,n))).div(up),e=dot(px,px),f=dot(px,py),g=dot(py,py),a=dot(t,px),b=dot(t,py),det=e.mul(g).sub(f.mul(f)).max(1e-14);
+      const slide=ox.mul(a.mul(g).sub(b.mul(f)).div(det)).add(oy.mul(b.mul(e).sub(a.mul(f)).div(det))).mul(deep).mul(smoothstep(1.4,2.4,far).oneMinus()).negate().toVar(),steps=7;
+      const was=float(0).toVar(),over=float(1).toVar(),met=float(0).toVar();
+      Loop(steps,({i})=>{
+        const d=float(i).add(1).div(steps),gapTo=scanHeight(id,own.add(slide.mul(d)),grain,lying,ox,oy).oneMinus().sub(d).toVar(); // above 0: still in the air
+        If(gapTo.lessThanEqual(0),()=>{met.assign(was.add(d.sub(was).mul(over.div(over.sub(gapTo).max(1e-4)))));Break();});
+        was.assign(d);over.assign(gapTo);met.assign(d);
+      });
+      to.assign(own.add(slide.mul(met)));
+    });
+    return to;
+  })().toVar();
+  const s=scanned(id,{p:sunk,N:grain,lying});
   // a woven carpet: borders, a field of small flowers and a medallion; own.xy runs over it in tiles, own.z is half its width, dye its ground
   const carpet=Fn(()=>{
     const hw=grain.x,hl=grain.y,u=own.x.abs(),v=own.z.abs(),e=min(hw.sub(u),hl.sub(v)),k=hw.div(.2),band=e.div(k),q=vec2(u,v).div(k);
@@ -190,7 +209,7 @@ export function roomMaterial(){
     const joint=min(min(star.sub(.35).abs(),star.sub(.24).abs()),star.sub(.095).abs());
     return o.mul(tone).mul(dye).mul(smoothstep(.0,.014,joint).mul(.55).add(.45));
   });
-  const outward=normalView,N=turned(mix(s.normal(float(1),outward),outward,is(1).or(is(2)).or(is(5)).or(is(8)).select(1,polish.max(.35).clamp(0,1).mul(.7))));
+  const outward=normalView,N=turned(mix(s.normal(deep.greaterThan(.001).select(1.55,1.1),outward),outward,is(1).or(is(2)).or(is(5)).or(is(8)).select(1,polish.max(.35).clamp(0,1).mul(.7))));
   const raw=attribute('_make','vec4').y,tip=attribute('_own','vec3').y,seed=attribute('_grain','vec3'),beat=flameTime.add(seed.y);
   m.positionNode=positionLocal.add(vec3(sin(beat.mul(7.1)).add(sin(beat.mul(12.7))),0,sin(beat.mul(8.3).add(2)).add(sin(beat.mul(15.1)))).mul(seed.x).mul(tip.mul(tip)).mul(raw.greaterThan(3.5).and(raw.lessThan(4.5)).select(.055,0)));
   const body=Fn(()=>{
@@ -208,12 +227,19 @@ export function roomMaterial(){
       out.assign(vec3(.012,.009,.008).add(vec3(2.6,.48,.05).mul(glow)));
     }).Else(()=>{
       const rgb=s.rgb.mul(dye).toVar(),rough=s.rough.toVar(),dim=smoothstep(.1,.6,s.height).mul(.35).add(.65).toVar();
+      If(deep.greaterThan(.004),()=>{ // years of hands, smoke and feet: broad clouds of tone, dust in the joints, a dark foot, worn edges a little smoother
+        const broad=mx_noise_float(p.mul(1.7).add(dye)),fine=mx_noise_float(p.mul(7.3)),foot=smoothstep(.02,.30,p.y.sub(R.low.y).add(broad.mul(.10)).add(fine.mul(.05))),up=smoothstep(.6,.9,grain.y.abs());
+        dim.assign(smoothstep(.05,.62,s.height).mul(.55).add(.45));
+        rgb.mulAssign(broad.mul(.17).add(fine.mul(.09)).add(1));rgb.mulAssign(mix(vec3(.70,.64,.57),vec3(1),foot.max(up)));
+        rgb.assign(mix(rgb,rgb.mul(vec3(.74,.66,.56)),smoothstep(.45,.1,s.height).mul(.6)));rough.assign(rough.sub(smoothstep(.55,.9,s.height).mul(fine.mul(.5).add(.5)).mul(.16)).clamp(.2,1));
+      });
       If(is(1),()=>{rgb.assign(carpet());rough.assign(.95);dim.assign(1);}).ElseIf(is(2),()=>{rgb.assign(tiles());rough.assign(.2);dim.assign(1);})
         .ElseIf(is(7),()=>{rgb.assign(dye.mul(s.height.mul(.6).add(.62)));rough.assign(.92);})
         .ElseIf(is(8),()=>{ // marble: veins, and on a floor the joints of its slabs
-          const q=own.mul(5),v=mx_noise_float(q.add(mx_noise_float(q.mul(2.3)).mul(1.1))).abs(),fine=mx_noise_float(q.mul(4.1).add(9)).abs(),slab=own.xz.div(.36),e=fract(slab).sub(.5).abs(),tone=fract(sin(dot(floor(slab),vec2(12.9,78.2))).mul(437.5)).mul(.16).add(.86),lies=grain.y.greaterThan(.9);
-          const joint=smoothstep(.492,.496,max(e.x,e.y)).mul(lies.select(.55,0));
-          rgb.assign(dye.mul(vec3(.60,.565,.51)).mul(smoothstep(0,.22,v).mul(.15).add(.85)).mul(smoothstep(0,.12,fine).mul(.07).add(.93)).mul(mx_noise_float(q.mul(.5)).mul(.09).add(.97)).mul(lies.select(tone,1)).mul(joint.oneMinus()));rough.assign(.42);dim.assign(1);})
+          const q=own.mul(3.6),bend=vec3(mx_noise_float(q.mul(1.3)),mx_noise_float(q.mul(1.3).add(5.2)),mx_noise_float(q.mul(1.3).add(11.7))).toVar(),slab=own.xz.div(.36),e=fract(slab).sub(.5).abs(),lies=grain.y.greaterThan(.9),lot=fract(sin(dot(floor(slab),vec2(12.9,78.2))).mul(437.5)).mul(lies.select(1,0)).toVar();
+          const w=q.add(bend.mul(.9)).add(lot.mul(37)),wide=mx_noise_float(w).abs(),thin=mx_noise_float(w.mul(2.7).add(bend.mul(1.4))).abs(),cloud=mx_noise_float(w.mul(.7).add(3)).toVar(),fade=smoothstep(-.35,.45,mx_noise_float(q.mul(.8).add(21)));
+          const vein=smoothstep(.075,0,wide).mul(.62).add(smoothstep(.18,0,wide).mul(.22)).mul(fade).add(smoothstep(.05,0,thin).mul(.13)),joint=smoothstep(.488,.495,max(e.x,e.y)).mul(lies.select(.75,0));
+          rgb.assign(dye.mul(mix(vec3(.63,.595,.54),vec3(.27,.235,.20),vein.clamp(0,1))).mul(cloud.mul(.13).add(1)).mul(lot.mul(.17).add(lies.select(.84,.97))).mul(joint.oneMinus()));rough.assign(mix(float(.27),float(.5),vein.mul(.6).add(joint).clamp(0,1)));dim.assign(joint.mul(.5).oneMinus());})
         .ElseIf(is(5),()=>{const w=mx_noise_float(vec3(own.xz.mul(16),flameTime.mul(.6))).mul(.5).add(.5);rgb.assign(mix(vec3(.012,.085,.09),vec3(.05,.24,.22),w));rough.assign(.12);dim.assign(1);});
       rough.assign(mix(rough,rough.mul(.32).add(.04),polish.clamp(0,1)));
       const n=N.toVar();If(is(5),()=>{const g=vec3(own.xz.mul(22),flameTime.mul(.9));n.assign(normalize(vec3(mx_noise_float(g).mul(.11),1,mx_noise_float(g.add(7.3)).mul(.11))));});
@@ -238,12 +264,18 @@ const shells=new WeakMap();
 /** The building's own surface, but for the doorway and for whatever of it stood where the room is. */
 export function shellOf(base){
   let m=shells.get(base);if(m)return m;
-  m=base.clone();const hole=inDoorway(positionGeometry).or(inBox(placed).and(seen(placed))).not();
+  m=base.clone();const hole=inDoorway(placed).or(inBox(placed).and(seen(placed))).not();
   m.maskNode=base.maskNode?base.maskNode.and(hole):hole;m.maskShadowNode=base.maskShadowNode||base.maskNode||bool(true);
   Object.defineProperty(m.userData,'ultraOf',{value:base.userData.ultraOf||base});Object.defineProperty(m.userData,'shellOf',{value:base});
   shells.set(base,m);return m;
 }
-export const bareOf=m=>m?.userData?.shellOf||m;
+export const bareOf=m=>Array.isArray(m)?bares.get(m)||m:m?.userData?.shellOf||m;
+const cuttable=m=>!!m?.isNodeMaterial&&!m.transparent,cuts=new WeakMap(),bares=new WeakMap();
+/** The same for a model of several surfaces; null when none of it can be cut. each: what to do with every new surface. */
+export function cutOf(m,each=q=>q){
+  if(!Array.isArray(m))return cuttable(m)?each(shellOf(m)):null;if(!m.some(cuttable))return null;
+  let out=cuts.get(m);if(!out||out.some((q,i)=>bareOf(q)!==m[i]))cuts.set(m,out=m.map(q=>cuttable(q)?each(shellOf(q)):q));bares.set(out,m);return out;
+}
 const leaves=new WeakMap();
 /** Only what hangs in the doorway: the door itself, cut out of the same model. */
 export function leafOf(base,side=0){

@@ -51,7 +51,8 @@ In demolition mode, tap the building first. The command strip identifies the tar
 Select a woodcutter's hut with a worker and choose **Play as this woodcutter**. You see through his eyes while the battle goes on around you.
 
 - Walk with the camera keys (**W A S D** or the arrows) and look around with the mouse. An arrow points to the nearest palm.
-- Hold the mouse button or **Space** to chop. A blow on the golden ring is a clean cut and goes half as deep again. The ring moves after every blow.
+- **Space** makes him jump.
+- Hold the mouse button or **C** to chop. A blow on the golden ring is a clean cut and goes half as deep again. The ring moves after every blow.
 - Clean cuts in a row add up: every third one gives one more wood a blow, up to four. A poor blow ends the row.
 - Now and then a clean cut leaves a turquoise lucky mark. A clean cut on it within eight seconds gives four times the wood.
 - Every piece of wood you cut is experience. At each new level three cards come up, drawn from eleven upgrades such as strong arms, a broad back, swift feet and a keen eye. The battle waits while you choose, except online.
@@ -68,6 +69,9 @@ Select a woodcutter's hut with a worker and choose **Play as this woodcutter**. 
 - **Esc** frees the mouse. **Esc** again, or **Backspace** at any time, takes you back to the castle. An open choice waits for you until you return.
 
 - Walk up to the door of one of your finished buildings and it swings open. Homes, the bakery, the keep, the barracks, the university, the great mosque and more have a furnished room inside. While you are in there the battle leaves your woodcutter waiting before the house. A burning house cannot be entered.
+- The keep, the observatory, the university and the great mosque have an upper floor. Take the stair, then the ladder through the hatch to look down from the roof. Walk towards a ladder to climb it, and walk back over the hatch to climb down.
+- Climb the stairs onto your walls and walk along them, over the gates and through the doors of the towers. Inside a tower, ladders lead to the top.
+- The citadel stands open: walk through its gate into the garden court, up to the battlements and into the palace behind the throne.
 
 All your woodcutters gain from what you learn until the battle ends. On a touchscreen, slide on the left to walk, slide on the right to look and tap or hold on the right to chop.
 

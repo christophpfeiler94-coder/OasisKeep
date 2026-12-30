@@ -5,13 +5,13 @@ export const CELL=.04,RISE=.045;               // the width of a column and the 
 const LEVELS=32,CLIMB=4,LOW=5,HEAD=9;          // he steps up CLIMB levels at most; what lies between LOW and HEAD above his feet stops him; above that he stoops
 export const BODY=.062;                        // half as wide as he is: doors in this town are narrow
 
-/** positions: x,y,z of every vertex in the building's own frame, middle of the plot at 0. index: triangles, or null */
-export function columnsOf(positions,index,w,h,into=null){
+/** positions: x,y,z of every vertex in the building's own frame, middle of the plot at 0. index: triangles, or null. base: the height the columns begin at */
+export function columnsOf(positions,index,w,h,into=null,base=0){
   const nx=Math.ceil(w/CELL),nz=Math.ceil(h/CELL),bits=into?.bits||new Uint32Array(nx*nz),n=index?index.length:positions.length/3;
   const at=k=>3*(index?index[k]:k);
   for(let t=0;t<n;t+=3){
-    const a=at(t),b=at(t+1),c=at(t+2),ay=positions[a+1],by=positions[b+1],cy=positions[c+1];
-    if(Math.min(ay,by,cy)>LEVELS*RISE)continue;
+    const a=at(t),b=at(t+1),c=at(t+2),ay=positions[a+1]-base,by=positions[b+1]-base,cy=positions[c+1]-base;
+    if(Math.min(ay,by,cy)>LEVELS*RISE||base&&Math.max(ay,by,cy)<0)continue;
     const ax=positions[a],az=positions[a+2],ux=positions[b]-ax,uy=by-ay,uz=positions[b+2]-az,vx=positions[c]-ax,vy=cy-ay,vz=positions[c+2]-az;
     const m=Math.max(1,Math.ceil(Math.max(Math.hypot(ux,uy,uz),Math.hypot(vx,vy,vz),Math.hypot(ux-vx,uy-vy,uz-vz))/(CELL*.7)));
     for(let i=0;i<=m;i++)for(let j=0;j<=m-i;j++){
@@ -45,6 +45,26 @@ export function standing(g,x,z,feet,body=BODY){
     if(k===8||f.floor>floor)floor=Math.max(floor,f.floor);roof=Math.min(roof,f.roof);
   }
   return {floor:floor*RISE,roof:roof>=LEVELS?Infinity:roof*RISE};
+}
+
+/** The same high up, on a deck whose columns begin at base: beyond its edge there is nothing to stand on. Heights from base. */
+export function aloft(g,x,z,feet,body=BODY){
+  const from=Math.round(feet/RISE);let floor=0,roof=LEVELS;
+  for(let k=0;k<9;k++){
+    const a=k*Math.PI/4,r=k<8?body:0,f=footing(columnAt(g,x+Math.cos(a)*r,z+Math.sin(a)*r),from);
+    if(!f||f.floor<1||f.floor<from-CLIMB-1)return null;
+    floor=Math.max(floor,f.floor);roof=Math.min(roof,f.roof);
+  }
+  return {floor:floor*RISE,roof:roof>=LEVELS?Infinity:roof*RISE};
+}
+
+/** A model that is walked at every height is read in layers, each LAYER above the last. gridAt(base): the columns from there up, or null while they are being read.
+ *  Answers { hit: there is something at this place, h, roof: when he can stand there }. */
+export const LAYER=.45;
+export function layered(gridAt,x,z,feet,hop=0){
+  const i=Math.max(0,Math.floor((feet+.02)/LAYER)-1),base=i*LAYER,g=gridAt(base);if(!g)return {hit:true};
+  const bits=columnAt(g,x,z);if(!bits)return {hit:false};const f=footing(bits,Math.round((feet+hop-base)/RISE));if(!f||!f.floor&&i)return {hit:true};
+  return f.floor?{hit:true,h:base+f.floor*RISE,roof:f.roof>=LEVELS?Infinity:base+f.roof*RISE}:{hit:false};
 }
 
 // ---------- a building's own frame ----------
