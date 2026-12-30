@@ -12,6 +12,7 @@ import { recordBattle, logOrder, STEP } from './journal.js';
 import { layRelics } from './relics.js';
 import { openMoats } from './moats.js';
 import { openPosts } from './towers.js';
+import { openTrenches } from './trenches.js';
 import { tick } from './battle.js';
 import { createPlanner } from './planner.js';
 import { replayControls } from './ui-replay.js';
@@ -114,7 +115,7 @@ async function boot() {
     startMission(id) {
       const m = missionById(id); if (!m) return;
       app.mission = { id }; app.ended = false; acc = 0; app.audio.reset(); app.lord.reset();
-      app.state = recordBattle(createMissionGame(m),{mode:'campaign',id,all:unlockAll()}); logOrder(app.state,0,['moats']); openMoats(app.state); logOrder(app.state,0,['relics']); layRelics(app.state); logOrder(app.state,0,['posts']); openPosts(app.state); resetView(); app.started = false; app.start(); app.setSpeed(1);
+      app.state = recordBattle(createMissionGame(m),{mode:'campaign',id,all:unlockAll()}); logOrder(app.state,0,['moats']); openMoats(app.state); logOrder(app.state,0,['relics']); layRelics(app.state); logOrder(app.state,0,['posts']); openPosts(app.state); logOrder(app.state,0,['trenches']); openTrenches(app.state); resetView(); app.started = false; app.start(); app.setSpeed(1);
       app.ui.banner(battleName(id));
     },
     retry() { if (app.mission) app.startMission(app.mission.id); else app.restart(app.seed); },
