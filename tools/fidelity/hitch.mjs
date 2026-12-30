@@ -31,12 +31,13 @@ for(const mode of (E.MODES||'high,ultra').split(',')){
         if(s().events.length){R.handleEvents(s());s().events.length=0;}
         move(real);R.frame(s(),real,real,acc);
         const mode=[R.lowQuality?'LOW':'',R.pixelRatio.toFixed(2),R._dbg.post?.active,r3.shadowMap.enabled?'':'noshadow'].join(' ');if(mode!==was){if(was)(now.what||=[]).unshift('CHANGE '+was+' > '+mode);was=mode;}
-        const f={phase,at:a-t00,sim,js:performance.now()-a,wait:R._dbg.pacer?.waiting||0,gone:R._dbg.pacer?.missing||0,...now};frames.push(f);
+        const f={phase,held:!!document.querySelector('canvas[aria-hidden]'),at:a-t00,sim,js:performance.now()-a,wait:R._dbg.pacer?.waiting||0,gone:R._dbg.pacer?.missing||0,...now};frames.push(f);
         q.onSubmittedWorkDone().then(()=>{f.gpu=performance.now()-a;});
       };
       const hold=ms=>new Promise(d=>setTimeout(d,ms));
       L.view('city');await L.settle(4,false);Object.assign(s(),{over:null});
       requestAnimationFrame(tick);
+      (await import('/src/render-assets.js')).arrivals.calm=true;             // as once the player is in (main.js)
       phase='before';await hold(1500);
       phase='switch';const ts=performance.now();if(mode==='ultra')await R.setFidelity('ultra',{scale:'native'});const took=performance.now()-ts;await hold(9000);
       const cam=R.cam;let t=0;
@@ -61,15 +62,16 @@ for(const mode of (E.MODES||'high,ultra').split(',')){
       const top=(m,n)=>[...m].sort((a,b)=>b[1]-a[1]).slice(0,n).map(([k,v])=>'    '+(v/1000).toFixed(0).padStart(6)+' ms '+k).join('\n');
       console.log('own time\n'+top(own,28)+'\nwith what it calls\n'+top(all,70));
     }
+    const held=r.frames.filter(x=>x.held);if(held.length)console.log(`held picture ${((held.at(-1).at-held[0].at)/1000).toFixed(2)} s, ${held.length} frames; long frames behind it are marked =`);
     const names=['switch','pan','zoom','units','battle'];
     console.log(`\n${mode.toUpperCase()} (${r.fid}) switch call ${r.took.toFixed(0)} ms`);
     for(const p of names){
-      const f=r.frames.filter(x=>x.phase===p&&x.gap),g=f.map(x=>x.gap).sort((a,b)=>a-b),sum=k=>f.reduce((n,x)=>n+(x[k]||0),0);
+      const f=r.frames.filter(x=>x.phase===p&&x.gap&&!x.held),g=f.map(x=>x.gap).sort((a,b)=>a-b),sum=k=>f.reduce((n,x)=>n+(x[k]||0),0);
       console.log(p.padEnd(8),`frames ${g.length} median ${g[g.length>>1]?.toFixed(0)} longest ${g.slice(-4).reverse().map(x=>x.toFixed(0)).join(' ')} ms | over 33: ${g.filter(x=>x>34).length} over 50: ${g.filter(x=>x>51).length} over 100: ${g.filter(x=>x>100).length} | waiting ${Math.max(0,...f.map(x=>x.wait||0))}, ${f.filter(x=>x.wait).length} frames, not drawn ${Math.max(0,...f.map(x=>x.gone||0))}, ${f.filter(x=>x.gone).length} frames | pipelines ${sum('pipe')}+${sum('pipeAsync')} beside (${sum('pipeMs').toFixed(0)} ms) builds ${sum('build')} (${sum('buildMs').toFixed(0)} ms) textures ${sum('texture')} written ${((sum('writeKB')+sum('imageKB'))/1024).toFixed(1)} MB`);
     }
     const f1=x=>x?.toFixed?.(0)??'-';
     for(const x of r.frames.filter(x=>x.gap>long+1&&x.phase!=='before').sort((a,b)=>b.gap-a.gap).slice(0,+E.TOP||14))
-      console.log(`  ${x.phase} +${(x.at/1000).toFixed(1)}s ${f1(x.gap)} ms | script ${f1(x.js)} (sim ${f1(x.sim)}) card ${f1(x.gpu)} | build ${x.build||0}/${f1(x.buildMs)} wait ${x.wait||0} pipe ${x.pipe||0}+${x.pipeAsync||0}/${f1(x.pipeMs)} shader ${x.shader||0}/${f1(x.shaderMs)} tex ${x.texture||0} write ${f1(x.writeKB)}KB/${f1(x.writeMs)} image ${f1(x.imageKB)}KB buffer ${x.buffer||0}/${f1(x.bufferKB)}KB ${(x.what||[]).slice(0,4).join(', ')}`);
+      console.log(` ${x.held?'=':' '}${x.phase} +${(x.at/1000).toFixed(1)}s ${f1(x.gap)} ms | script ${f1(x.js)} (sim ${f1(x.sim)}) card ${f1(x.gpu)} | build ${x.build||0}/${f1(x.buildMs)} wait ${x.wait||0} pipe ${x.pipe||0}+${x.pipeAsync||0}/${f1(x.pipeMs)} shader ${x.shader||0}/${f1(x.shaderMs)} tex ${x.texture||0} write ${f1(x.writeKB)}KB/${f1(x.writeMs)} image ${f1(x.imageKB)}KB buffer ${x.buffer||0}/${f1(x.bufferKB)}KB ${(x.what||[]).slice(0,4).join(', ')}`);
     if(E.WAITS)console.log('waited\n'+Object.entries(r.waits).sort((a,b)=>b[1]-a[1]).slice(0,30).map(([k,v])=>'  '+v+' '+k).join('\n'));
     if(lab.problems.length)console.log('problems:',[...new Set(lab.problems)].slice(0,4).join(' // ').slice(0,600));
     all.push({mode,...r});

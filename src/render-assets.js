@@ -901,10 +901,10 @@ async function prepareMount(kind, gltf) {
     curl(tr * 0.5); nod(hd); swish(0.2 * rear); }); }
   for (const b of sk.skeleton.bones) b.quaternion.copy(q0[b.name]);
   // the models face +Z: turn to +X, base on y=0, centred, scaled to length
-  for (const f in raw) raw[f].rotateY(Math.PI / 2);
+  for (const f in raw) { await pause(); raw[f].rotateY(Math.PI / 2); }
   const idle = raw.idle; idle.computeBoundingBox(); const b2 = idle.boundingBox.clone(), ctr = b2.getCenter(new THREE.Vector3()), k = spec.length / (b2.max.x - b2.min.x);
   const frames = {};
-  for (const f in raw) { const g = raw[f]; g.translate(-ctr.x, -b2.min.y, -ctr.z); g.scale(k, k, k); g.computeBoundingSphere(); frames[f] = g;
+  for (const f in raw) { await pause(); const g = raw[f]; g.translate(-ctr.x, -b2.min.y, -ctr.z); g.scale(k, k, k); g.computeBoundingSphere(); frames[f] = g;
     for (const p of g.userData.joints?.flat() || []) p.set(p.z, p.y, -p.x).sub(v.set(ctr.x, b2.min.y, ctr.z)).multiplyScalar(k); }
   // The howdah rides on the body bone. Carry its seats through every baked frame, so the archers keep their feet on its
   // floor while the elephant bobs on the run and rears up to strike: seat = N * bob * T * Body_f * Body_idle^-1 * T^-1 * N^-1
@@ -1148,7 +1148,7 @@ async function prepareUnit(kind, gltf, like = null) { // like = the measure of t
   if (!spec.static) { // weapons go into the hands in bake space, then the whole frame turns: model faces +Z, sim units face +X
     try { nv = addWeapons(kind, raw, HANDS) || 1; } catch (e) { console.warn('weapons', kind, e); }
     if (kind === 'peasant') try { const bend = armBender(raw, HANDS.peasant); Object.assign(raw, pushPoses(raw, HANDS.peasant, undefined, bend), labourPoses(bend, LABOUR)); } catch (e) { console.warn('hands at work', e); }
-    for (const n in raw) raw[n].rotateY(Math.PI / 2);
+    for (const n in raw) { await pause(); raw[n].rotateY(Math.PI / 2); }
   }
   if (spec.rig) Object.assign(raw, bakeRig(spec, rigParts));
   const idle = raw.idle; if (!idle) throw new Error('no idle frame');
@@ -1167,6 +1167,7 @@ async function prepareUnit(kind, gltf, like = null) { // like = the measure of t
   const frames = {}, done = new Set();
   for (const f in raw) {
     const g = raw[f]; if (done.has(g)) continue; done.add(g);
+    await pause();
     g.translate(-ctr.x, -bb.min.y, -ctr.z); g.scale(k, k, k); g.computeBoundingSphere();
     frames[f] = g;
   }

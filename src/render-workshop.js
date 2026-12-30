@@ -10,7 +10,8 @@ import { sampleFinish,paintSurface,surfaceCavity,surfaceResolution } from './ren
 import { propSurface,scansOn } from './scan-buildings.js';
 import { weathered,cavity } from './scan-library.js';
 import { glossySky } from './render-reflections.js';
-import { inlayPixels,inlayId } from './surface-library.js';
+import { inlayId,turnOver } from './surface-library.js';
+import { materialSheet } from './material-sheets.js';
 
 const base=new T.DataTexture(new Uint8Array([30,82,124,255]),1,1);
 base.colorSpace=T.SRGBColorSpace;base.needsUpdate=true;
@@ -29,15 +30,10 @@ function loadRelief(high){
   if(reliefResolution()>=n||performance.now()<(retry.get(n)||0))return;
   if(!jobs.has(n)){
     const url=new URL('../assets/materials/faience-surface'+(high?'':'-small')+'.webp',import.meta.url);
-    const task=loadAgain(new T.ImageLoader(),url.href).then(el=>{
+    // Unpacked beside the game: 2048 squared takes the main thread 50 ms.
+    const task=materialSheet(url,n,1,1).then(data=>{
       if(reliefResolution()>=n)return;
-      if(el.width!==n*4||el.height!==n)throw Error('Incorrect inlay relief dimensions');
-      const canvas=document.createElement('canvas');
-      canvas.width=el.width;canvas.height=n;
-      const ctx=canvas.getContext('2d',{willReadFrequently:true});
-      ctx.drawImage(el,0,0);
-      const data=inlayPixels(el.width,n,ctx.getImageData(0,0,el.width,n).data);
-      canvas.width=canvas.height=1;
+      turnOver(data,n);
       const map=new T.DataTexture(data,n,n);
       map.generateMipmaps=true;map.anisotropy=16;
       map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;

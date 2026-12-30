@@ -20,6 +20,9 @@ export function createPacer(renderer,scene,eye=null){
   const direct=renderer._renderObjectDirect,shadowNodes=renderer._getShadowNodes,own=Object.hasOwn(renderer,'_getShadowNodes');
   const short=[null,null,null,null],long=[null,null,null,null,null];
   let left=BUDGET,flight=0,waiting=0,last=0,gone=0,lost=0,exact=false,covered=false,on=false,watch=null;
+  // A surface the engine has no shader for yet is made in one piece, 5 to 20 ms. dear: what one took lately. After the first in a frame,
+  // the next has to fit in, or it waits. The lake has none made while the view itself still lacks something.
+  let dear=8,fresh=0;
   const absent=new Set();                     // left out of the last picture altogether
   // The render object as it stands, without making one or taking one apart.
   function peek(object,material,lights,pass){
@@ -40,16 +43,17 @@ export function createPacer(renderer,scene,eye=null){
   function build(object,material,camera,lights,group,clip,pass,urgent){
     const mirror=eye&&camera!==eye&&!renderer._currentSourceMaterial,floor=urgent?-URGENT:mirror&&!covered?BUDGET/2:0;   // the lake is drawn first, but matters least
     if(flight>=(covered?HIDDEN:urgent?MOST_URGENT:MOST)||left<floor-BUDGET)return false;
-    const t=performance.now(),jobs=[];
+    const t=performance.now(),jobs=[];let isNew=false;
     try{
       const r=objects.get(object,material,scene,camera,lights,renderer._currentRenderContext,clip,pass);
-      if(left<=floor&&nodes.nodeBuilderCache?.get(r.initialCacheKey)===undefined){giveUp(r,pass);return false;}
+      isNew=nodes.nodeBuilderCache?.get(r.initialCacheKey)===undefined;
+      if(isNew&&(left<=floor||!covered&&(fresh&&left-floor<dear||mirror&&(lost||fresh)))){isNew=false;giveUp(r,pass);return false;}
       r.drawRange=object.geometry.drawRange;r.group=group;
       nodes.updateBefore(r);renderer._geometries.updateForRender(r);nodes.updateForRender(r);renderer._bindings.updateForRender(r);
       pipelines.getForRender(r,jobs);nodes.updateAfter(r);
       if(jobs.length){flight++;Promise.all(jobs).finally(()=>{flight--;});}
       return pipelines.isReady(r);
-    }finally{left-=performance.now()-t;}
+    }finally{const d=performance.now()-t;left-=d;if(isNew){fresh++;dear+=(d-dear)*.2;}}
   }
   const stale=(r,m)=>r.version!==m.version||r.needsUpdate||r.needsGeometryUpdate||r.sourceMaterialVersion!==(renderer._currentSourceMaterial?.version??0);
   // Draws it if that can be done without waiting. Something that has been drawn before and changed is brought up to date at once,
@@ -83,7 +87,7 @@ export function createPacer(renderer,scene,eye=null){
       renderer._getShadowNodes=m=>{const o=sameShape(m)&&standInOf(m);return o?renderer._getShadowNodes(o):shadowNodes.call(renderer,m);};},
     stop(){if(!on)return;on=false;delete renderer._renderObjectDirect;if(own)renderer._getShadowNodes=shadowNodes;else delete renderer._getShadowNodes;},
     // Before a frame. still: a photograph waits for everything. hidden: a held picture lies over the canvas, so more may be done at once.
-    frame(still=false,hidden=false){absent.clear();exact=still;covered=hidden;last=waiting;waiting=0;lost=gone;gone=0;left=hidden?BUDGET*4:BUDGET;},
+    frame(still=false,hidden=false){absent.clear();exact=still;covered=hidden;last=waiting;waiting=0;fresh=0;lost=gone;gone=0;left=hidden?BUDGET*4:BUDGET;},
     get waiting(){return Math.max(last,waiting)+flight;},get missing(){return lost;},lacks:object=>absent.has(object),get on(){return on;},set watch(f){watch=f;}};
 }
 

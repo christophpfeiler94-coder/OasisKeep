@@ -29,6 +29,13 @@ export function surfacePixels(width,height,rgba){
   return {bytes,n};
 }
 
+// Top row to the bottom, in place.
+export function turnOver(bytes,n){
+  const w=4*n,row=new Uint8Array(w);
+  for(let y=0;y<n>>1;y++){const a=y*w,b=(n-1-y)*w;row.set(bytes.subarray(a,a+w));bytes.copyWithin(a,b,b+w);bytes.set(row,b);}
+  return bytes;
+}
+
 // Inlay relief is authored in top-down artwork coordinates. Raw GPU
 // textures start at the bottom, so flip once when decoding the panels.
 export function inlayPixels(width,height,rgba){
