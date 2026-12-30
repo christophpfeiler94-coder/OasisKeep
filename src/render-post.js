@@ -112,7 +112,8 @@ export function createPost(renderer,scene,camera) {
     }
     pipeline.outputNode=screen.finish(pipeline.outputNode);
     // The page must not shine through soft leaf edges. Closed here, once, Ultra's leaves need no blending of their own (flora.js).
-    if(look||closed)pipeline.outputNode=vec4(pipeline.outputNode.rgb,1);
+    // Always: a chain of its own for the close view would have every material of the town prepared anew at the first zoom.
+    pipeline.outputNode=vec4(pipeline.outputNode.rgb,1);
     current=id;
   }
   function draw(mode,graded,low,distance,profile='Auto',picture=null,aa='Auto',light='Auto') {
@@ -123,7 +124,7 @@ export function createPost(renderer,scene,camera) {
     const e={...effects(profile,aa,light,!!picture,low),...cameraEffects(profile,!!picture,low)};
     const extra=(e.aa==='MSAA'?'':'-'+e.aa)+(e.light==='Off'?'':'-'+e.light)
       +(e.heat?'-heat':'')+(e.blur?'-exposure'+e.blur:'');
-    const id=(graded?'grade':'plain')+'-'+(settings?.samples||0)+(photographic?'-lens':'')+(blooming?'-bloom':'')+(look?'-'+look.id:'')+(closed?'-closed':'')+extra;
+    const id=(graded?'grade':'plain')+'-'+(settings?.samples||0)+(photographic?'-lens':'')+(blooming?'-bloom':'')+(look?'-'+look.id:'')+extra;
     hardCut.value=0;
     if (!failed && (graded || settings || photographic || closed || extra)) {
       try {

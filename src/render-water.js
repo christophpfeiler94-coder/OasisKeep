@@ -315,7 +315,16 @@ export function createWater(scene,time,banks,bed,sand) {
   }
   // rest: this frame has other work, so a mirror drawn a moment ago from nearly the same place may do up to three times more.
   const from=new THREE.Vector3(),facing=new THREE.Quaternion();let size='',rests=3;
-  function paint(renderer, camera, terrain, now, pixels, revision, rest=false) {
+  // The mirror prepares everything it sees once more. All of a town at one time holds up the game for a quarter of a second, so it takes in a
+  // few new things a frame, over the sky, and shows itself once it has them all. Later a newcomer is mirrored a frame or two after it came.
+  const known=new WeakSet(),NEW=5;let left=0,missing=0,full=0; // NEW: milliseconds a frame
+  const some=(object,scene_,camera_,geometry,material,...rest)=>{
+    if(known.has(object)){drawer.renderObject(object,scene_,camera_,geometry,material,...rest);return;}
+    if(left<=0){missing++;return;}
+    const t=performance.now();drawer.renderObject(object,scene_,camera_,geometry,material,...rest);known.add(object);left-=performance.now()-t;
+  };
+  let drawer=null;
+  function paint(renderer, camera, terrain, now, pixels, revision, rest=false, whole=false) {
     reflection.value=0;
     if (!init) {renderer.initRenderTarget(target);init=true;}
     if(!tiles.length && !pits.length || !terrain.ground.visible) return;
@@ -328,8 +337,8 @@ export function createWater(scene,time,banks,bed,sand) {
     // At rest update reflected poses at 10 Hz. Movement and building
     // placement invalidate immediately, so reflections remain registered.
     const k=[width,height,revisionNo,...camera.position,...camera.quaternion].join(',');
-    if(prev===k && seen===revision && now>=stamp && now-stamp<.1){looks.here.value.copy(looks.drawn.value);reflection.value=1;return;}
-    if(rest && rests<3 && seen===revision && size===width+'x'+height && now>=stamp && now-stamp<.07
+    if(full>=1 && !missing && prev===k && seen===revision && now>=stamp && now-stamp<.1){looks.here.value.copy(looks.drawn.value);reflection.value=1;return;}
+    if(full>=1 && rest && rests<3 && seen===revision && size===width+'x'+height && now>=stamp && now-stamp<.07
       && from.distanceToSquared(camera.position)<.36 && Math.abs(facing.dot(camera.quaternion))>.9999){
       rests++;aim(camera);reflection.value=1;return;
     }
@@ -345,7 +354,10 @@ export function createWater(scene,time,banks,bed,sand) {
       obj.visible=false;hidden.push(obj);
     }
     try {
-      renderer.setRenderTarget(target);renderer.render(scene,view);reflection.value=1;captures++;
+      drawer=renderer;left=whole?Infinity:NEW;missing=0;
+      const was=renderer.getRenderObjectFunction();renderer.setRenderObjectFunction(some);
+      try{renderer.setRenderTarget(target);renderer.render(scene,view);}finally{renderer.setRenderObjectFunction(was);}
+      full=whole?1:full>0||!missing?Math.min(1,full+.1):0;reflection.value=full;captures++;
     } catch(e) {
       failed=true;console.warn('Using sky reflection',e);
     } finally {

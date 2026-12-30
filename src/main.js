@@ -29,6 +29,7 @@ import { saveGame, loadGame, importSave } from './save.js';
 import { createMenu } from './menu.js';
 import { createNet } from './net.js';
 import { loading } from './loading.js';
+import { arrivals } from './render-assets.js';
 
 const MAX_STEPS = 12;
 const canvas = document.getElementById('view');
@@ -215,6 +216,7 @@ async function boot() {
   const gate = document.getElementById('gate');
   const enter = (e) => {
     if (app.audioReady || !loading.over) return; // the bar is still running (loading.js)
+    arrivals.calm = true;
     removeEventListener('keydown', enter);
     if (e && e.target && e.target.id === 'gateQuiet' && !app.audio.muted) { app.audio.toggleMute(); syncMute(); } app.audioReady = true; app.audio.unlock();
     gate.classList.add('gone'); setTimeout(() => gate.remove(), 700);

@@ -803,8 +803,15 @@ MOUNT_RIGS.elephant = {
 };
 const AX = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 
+// Behind the loading bar all goes at full speed. Whoever arrives once the player is in is made ready one after the other, and in slices: a
+// rider is a fifth of a second of work.
+export const arrivals={calm:false}; // main.js sets it once the bar is gone
+let slice=0,turns=Promise.resolve();
+const pause=()=>!arrivals.calm||performance.now()-slice<7?null:new Promise(done=>setTimeout(done,8)).then(()=>{slice=performance.now();});
+const inTurn=job=>{const mine=turns.then(async()=>{slice=-1;await pause();return job();});turns=mine.catch(()=>{});return mine;};
+
 // bake a Smart-Rig mount into frames: idle, walk0..7 (gait), rest0..3 (fidget), attack0..5 (the rider fights), facing +X
-function prepareMount(kind, gltf) {
+async function prepareMount(kind, gltf) {
   const spec = UNIT_SPECS[kind].mount, rig = MOUNT_RIGS[spec.rig], scene = gltf.scene; let sk = null;
   scene.traverse((o) => { if (o.isSkinnedMesh && !sk) sk = o; });
   if (!sk) throw new Error('mount without a skinned mesh');
@@ -828,7 +835,7 @@ function prepareMount(kind, gltf) {
       hoof[leg] = joints;
     }
   };
-  setHooves();
+  setHooves();await pause();
   const srcBox = new THREE.Box3().setFromObject(sk), bodyLen = srcBox.max.z - srcBox.min.z, midY = hoof.LF[0][0], path = [0, 0, 0], move = {};
   const legs = (t) => {
     bodyMotion(gait, t, bodyLen, move);
@@ -874,23 +881,24 @@ function prepareMount(kind, gltf) {
     if (arms) { const M = sk.matrixWorld.clone().multiply(sk.bindMatrixInverse); g.userData.joints = arms.map((a) => a.chain.map((b) => lean(new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).applyMatrix4(M)))); }
     return g;
   };
-  const raw = { idle: bake(null) };
+  await pause();const raw = { idle: bake(null) };
   for (let i = 0; i < 8; i++) { const t = i / 8, s = 2 * Math.PI * t; // gait cycle (what the sim shows while moving)
     bodyMotion(gait, t, bodyLen, move); const { dy, pitch } = move;
     raw['walk' + i] = bake(() => { legs(t); nod(gait.nod * Math.sin(s * (gait.double ? 2 : 1) + 1.2) - pitch * .7); swish(0.18 * Math.sin(s)); curl(0.06 * Math.sin(s + 1), 0.05 * Math.sin(s)); for (const r of rig.rider) turn(r, AX.x, 0.05 * Math.sin(s + 2) - pitch * .8); }, dy, pitch);
-    raw['walk' + i].userData.grounded = true;
+    raw['walk' + i].userData.grounded = true;await pause();
   }
-  for (let i = 0; i < 4; i++) { const s = 2 * Math.PI * i / 4; raw['rest' + i] = bake(() => { nod(0.05 * Math.sin(s)); swish(0.28 * Math.sin(s + 1)); curl(-0.12 * Math.max(0, Math.sin(s + 0.5)), 0.08 * Math.sin(s)); }); }
-  if(spec.weapon)[0,.5,1,1,.6,.2].forEach((amount,i)=>{
+  for (let i = 0; i < 4; i++) { await pause(); const s = 2 * Math.PI * i / 4; raw['rest' + i] = bake(() => { nod(0.05 * Math.sin(s)); swish(0.28 * Math.sin(s + 1)); curl(-0.12 * Math.max(0, Math.sin(s + 0.5)), 0.08 * Math.sin(s)); }); }
+  if(spec.weapon)for(const [i,amount] of [0,.5,1,1,.6,.2].entries()){
+    await pause();
     raw['attack'+i]=bake(()=>{
       for(const r of rig.rider)turn(r,AX.y,amount*.14);
       nod(.03*amount);
     });
-  });
-  (rig.strike || []).forEach(([rear, tr, hd], i) => { raw['attack' + i] = bake(() => { // rear up on the hind legs, front feet off the ground, trunk raised; then slam down
+  }
+  for (const [i, [rear, tr, hd]] of (rig.strike || []).entries()) { await pause(); raw['attack' + i] = bake(() => { // rear up on the hind legs, front feet off the ground, trunk raised; then slam down
     turn(rig.body, AX.x, -0.16 * rear); for (const L of ['LH', 'RH']) turn(rig.legs[L][0], AX.x, 0.16 * rear);
     for (const L of ['LF', 'RF']) { turn(rig.legs[L][0], AX.x, -0.3 * rear); turn(rig.legs[L][2], AX.x, 0.9 * rear); }
-    curl(tr * 0.5); nod(hd); swish(0.2 * rear); }); });
+    curl(tr * 0.5); nod(hd); swish(0.2 * rear); }); }
   for (const b of sk.skeleton.bones) b.quaternion.copy(q0[b.name]);
   // the models face +Z: turn to +X, base on y=0, centred, scaled to length
   for (const f in raw) raw[f].rotateY(Math.PI / 2);
@@ -915,7 +923,7 @@ function prepareMount(kind, gltf) {
       howdah[f] = { seats: spec.howdah.flatMap((s) => p.fromArray(s).applyMatrix4(M).toArray()), tilt };
     }
   }
-  if(spec.weapon)rigRider(kind,frames,arms,faired);
+  await pause();if(spec.weapon)rigRider(kind,frames,arms,faired);await pause();
   for (let i = 0; i < 8; i++) frames['walk' + i].userData.grounded = true; // a gallop has a moment in the air: no snapping down
   const group = (pre) => Object.keys(frames).filter((nm) => new RegExp('^' + pre + '\\d+$').test(nm)).sort((a, b) => parseInt(a.slice(pre.length)) - parseInt(b.slice(pre.length)));
   const mat = sk.material, base = new THREE.MeshLambertNodeMaterial({ map: mat.map || null, color: new THREE.Color(1.3, 1.26, 1.2) });
@@ -1054,6 +1062,7 @@ function fitGaits() {
     if (!def.whirl) u.between = bridgeKeys(u.frames, u.attack, H, u.nv || 1);
   }
 }
+const landed = new WeakMap(); // by how much each frame has been set down: once is enough, however many soldiers come after it
 function snapToGround() {
   try { fitGaits(); } catch (e) { console.warn('gaits', e); }
   for (const kind in units) {
@@ -1061,14 +1070,14 @@ function snapToGround() {
     const u = units[kind], snap = {}, done = new Map();
     for (const f in u.frames) {
       const g = u.frames[f];
-      let dy = done.get(g);
+      let dy = done.get(g) ?? landed.get(g);
       if (dy === undefined && g.userData.grounded) done.set(g, dy = 0); // the gait already stands on its planted feet
       if (dy === undefined) {
         const p = g.attributes.position, w = g.getAttribute('_wcol'); let lo = Infinity;
         for (let i = 0; i < p.count; i++) { if (w && w.getW(i) > 0.5) continue; const y = p.getY(i); if (y < lo) lo = y; }
         dy = Number.isFinite(lo) && Math.abs(lo) > 0.002 ? -lo : 0;
         if (dy) { g.translate(0, dy, 0); g.computeBoundingSphere(); if (g.boundingBox) g.computeBoundingBox(); }
-        done.set(g, dy);
+        done.set(g, dy); landed.set(g, dy);
       }
       if (dy) snap[f] = dy;
     }
@@ -1113,20 +1122,21 @@ function flameOf(frames, hand, ctr, floor, k) {
     return at;
   };
 }
-function prepareUnit(kind, gltf, like = null) { // like = the measure of the same man's first set of frames
+async function prepareUnit(kind, gltf, like = null) { // like = the measure of the same man's first set of frames
   const spec = UNIT_SPECS[like ? like.kind : kind], raw = {}, rigParts = {}; let mat = null, nv = 1;
   if (spec.mount) return prepareMount(kind, gltf);
   if (spec.human) return prepareHuman(kind, gltf);
   gltf.scene.updateMatrixWorld(true);
-  gltf.scene.traverse((o) => {
-    if (!o.isMesh) return;
+  const meshes = []; gltf.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  for (const o of meshes) {
+    await pause();
     // rig parts by node name (gltfpack keeps the part names on the parent node, the mesh itself is mesh_N)
-    if (spec.static && spec.rig) { const g = toFloat(o.geometry); g.applyMatrix4(o.matrixWorld); if (!g.getAttribute('normal')) g.computeVertexNormals(); const want = new Set(spec.rig.parts.map((q) => q.node)), nm = want.has(o.name) ? o.name : o.parent && want.has(o.parent.name) ? o.parent.name : o.name; (rigParts[nm] = rigParts[nm] || []).push(g); mat = mat || o.material; return; }
-    if (spec.static) { if (!raw.idle) { const g = toFloat(o.geometry); g.applyMatrix4(o.matrixWorld); g.rotateY(spec.yaw || 0); raw.idle = g; mat = o.material; } return; }
+    if (spec.static && spec.rig) { const g = toFloat(o.geometry); g.applyMatrix4(o.matrixWorld); if (!g.getAttribute('normal')) g.computeVertexNormals(); const want = new Set(spec.rig.parts.map((q) => q.node)), nm = want.has(o.name) ? o.name : o.parent && want.has(o.parent.name) ? o.parent.name : o.name; (rigParts[nm] = rigParts[nm] || []).push(g); mat = mat || o.material; continue; }
+    if (spec.static) { if (!raw.idle) { const g = toFloat(o.geometry); g.applyMatrix4(o.matrixWorld); g.rotateY(spec.yaw || 0); raw.idle = g; mat = o.material; } continue; }
     const name = o.name || (o.parent && o.parent.name);
     const g = toFloat(o.geometry); g.applyMatrix4(o.matrixWorld);
     raw[name] = g; mat = mat || o.material;
-  });
+  }
   if (spec.also) for (const n of Object.keys(raw)) {
     const second = n.startsWith(spec.also + '_'), g = raw[n]; if (second || like) delete raw[n];
     if (second && like) raw[n.slice(spec.also.length + 1)] = g;
@@ -1134,6 +1144,7 @@ function prepareUnit(kind, gltf, like = null) { // like = the measure of the sam
   // Scale by the body before attaching weapons. A long spear rising
   // above the helmet must not shrink or re-centre the soldier.
   const bodyBox=!spec.static&&raw.idle?new THREE.Box3().setFromBufferAttribute(raw.idle.attributes.position):null;
+  await pause();
   if (!spec.static) { // weapons go into the hands in bake space, then the whole frame turns: model faces +Z, sim units face +X
     try { nv = addWeapons(kind, raw, HANDS) || 1; } catch (e) { console.warn('weapons', kind, e); }
     if (kind === 'peasant') try { const bend = armBender(raw, HANDS.peasant); Object.assign(raw, pushPoses(raw, HANDS.peasant, undefined, bend), labourPoses(bend, LABOUR)); } catch (e) { console.warn('hands at work', e); }
@@ -1180,7 +1191,7 @@ function prepareUnit(kind, gltf, like = null) { // like = the measure of the sam
   const fallbackWork = work.length ? work : sets.craft || (attack.length ? attack : ['idle']);
   units[kind] = { palms, sync: spec.rig ? spec.rig.sync : null, nv, frames, mat: [base, enemy], height: spec.height, walk: walk.length ? walk : ['idle'], attack: attack.length ? attack : spec.also ? work : ['idle'], work: fallbackWork, sets };
   if (like) units[kind].flame = flameOf(frames, HANDS[kind].idle, ctr, like.floor, k);
-  else if (spec.also) prepareUnit(kind + '@' + spec.also, gltf, { kind, ctr, floor: bb.min.y, k });
+  else if (spec.also) await prepareUnit(kind + '@' + spec.also, gltf, { kind, ctr, floor: bb.min.y, k });
 }
 
 // base64 -> bytes: the browser's own decoder (Uint8Array.fromBase64: Chrome 140+, Firefox 133+, Safari 18.2+) is ~6x faster
@@ -1300,7 +1311,8 @@ export async function loadModels(baseUrl = '../assets/models/', onMore = null, r
     }
     return parseModule(loader,baseUrl+UNIT_SPECS[kind].file+'.js',async g=>{
       await equipment;
-      prepareUnit(kind,g);
+      if(!arrivals.calm)return prepareUnit(kind,g);
+      return inTurn(async()=>{await prepareUnit(kind,g);await pause();try{snapToGround();}catch(e){console.warn('ground snap',e);}});
     },kind);
   };
   const buildingJob = async type => {
