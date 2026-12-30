@@ -540,6 +540,7 @@ export function attachInput(app, canvas) {
       ghostT += dt; if (ghostT > 0.25) { ghostT = 0; if (app.mode.kind === 'build') refreshGhost(true); else if (app.mode.kind === 'dig' && !touch.active) showDig(mouse.x, mouse.y, true); }
       if (touch.active) R.offsetGhost(0, 0); else if (app.mode.kind === 'build') moveGhost(dt);
       canvas.style.cursor = app.mode.kind === 'build' ? 'copy' : app.mode.kind === 'amove' || app.mode.kind === 'follow' || app.mode.kind === 'bore' || app.mode.kind === 'dig' ? 'crosshair' : app.mode.kind === 'demolish' ? 'not-allowed' : pan && pan.moved ? 'grabbing' : 'default';
+      const aim = app.mode.kind === 'amove' ? 'attack' : ''; if ((canvas.dataset.aim || '') !== aim) canvas.dataset.aim = aim; // the drawn sabre: theme.css
     },
     release() {
       touch.reset();
