@@ -5,6 +5,7 @@ import { rlvl } from './core.js';
 import { ATTACKS, ARMOURS, EFFECT, SKILLS, WAR, armourOf, attackOf, modern, reduction, reloadOf, batter } from './warfare.js';
 import { RANKS, rankOf, moveSpeed } from './tactics.js';
 import { unitRange, drumPower } from './military.js';
+import { paceOf } from './towers.js';
 
 const icon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const line = d => icon(`<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`);
@@ -52,7 +53,7 @@ export function stats(state, units) {
     armour: { type: arm.type, points: arm.points, bonus: Math.round(total - arm.points), cut: reduction(total) },
     spear: def.brace ? { heads: 1 + RESEARCH.spearheads.per * rlvl(state, u.owner, 'spearheads'), reach: RESEARCH.shafts.per * rlvl(state, u.owner, 'shafts'), spike: rlvl(state, u.owner, 'buttspikes') } : null,
     fire: u.kind === 'archer' && !!rlvl(state, u.owner, 'firearrows'),
-    cd: def.siege ? +reloadOf(state, u.owner, def.cd).toFixed(1) : def.cd, range: def.ranged ? unitRange(state, u, def) : 0, speed: moveSpeed(u, def),
+    cd: def.siege ? +reloadOf(state, u.owner, def.cd).toFixed(1) : +mean(x => paceOf(state, x, def)).toFixed(2), range: def.ranged ? unitRange(state, u, def) : 0, speed: moveSpeed(u, def),
     rank, xp: Math.floor(u.xp || 0), next: RANKS[rank + 1]?.xp || 0, floor: RANKS[rank].xp || 0, kills: u.kills || 0,
   };
 }

@@ -44,11 +44,11 @@ export const BUILDINGS = {
   ...LANDMARKS,
   keep:       { label: 'Keep',        cat: 'castle',   w: 3, h: 3, hp: 3000, cost: {}, housing: 8, buildable: false, desc: 'Your lord\'s seat. Lose it and the game is over.' },
   wall:       { label: 'Wall',        cat: 'castle',   w: 1, h: 1, hp: 700,  cost: { stone: 2 }, drag: true, desc: 'Blocks enemy movement. Soldiers can walk on top once stairs lead up.' },
-  tower:      { label: 'Tower',       cat: 'castle',   w: 2, h: 2, hp: 1200, cost: { stone: 20 }, overWall: true, passable: 'owner', desc: 'Archers on top gain range and protection. Reach it by stairs or along a wall.' },
-  watchtower: { label: 'Watchtower',  cat: 'castle',   w: 2, h: 2, hp: 800,  cost: { wood: 10, stone: 15 }, overWall: true, passable: 'owner', desc: 'A tall sandstone lookout with a roofed balcony. Archers posted up there shoot further than from a tower. Build it into a wall line: soldiers walk in through the door and out onto the wall-walk, no stairs needed.' },
+  tower:      { label: 'Tower',       cat: 'castle',   w: 2, h: 2, hp: 1200, cost: { stone: 20 }, overWall: true, passable: 'owner', desc: 'The middle one of the three towers: four soldiers on top, bowmen shoot 3 tiles further. Its arrow store keeps them supplied, so they shoot 25% faster. Reach it by stairs or along a wall.' },
+  watchtower: { label: 'Watchtower',  cat: 'castle',   w: 2, h: 2, hp: 800,  cost: { wood: 10, stone: 15 }, overWall: true, passable: 'owner', desc: 'A tall, slender lookout with a roofed balcony. There is room for two soldiers only, but bowmen up there shoot 5 tiles further, more than from any other tower. Build it into a wall line: soldiers walk in through the door and out onto the wall-walk, no stairs needed.' },
   // Meshy round bastion (Chris): a squat 3x3 drum tower. Holds nine archers on its roof deck, takes twice a tower's
-  // punishment and, like the tower, can carry a trebuchet
-  bastion:    { label: 'Round Bastion', cat: 'castle', w: 3, h: 3, hp: 2400, cost: { stone: 40 }, overWall: true, passable: 'owner', desc: 'A massive round drum tower. Up to nine archers on its roof deck (+3 range), twice as tough as a tower, and it can carry a trebuchet. Reach it by stairs or along a wall.' },
+  // punishment and can carry a trebuchet. What each tower does for the men on it: towers.js
+  bastion:    { label: 'Round Bastion', cat: 'castle', w: 3, h: 3, hp: 2400, cost: { stone: 40 }, overWall: true, passable: 'owner', desc: 'A massive round drum tower. The strongest of the three towers: nine soldiers on its roof deck, twice as tough as a tower, and the only one that can carry a trebuchet. It is low, so bowmen shoot just 2 tiles further. Reach it by stairs or along a wall.' },
   gatehouse:  { label: 'Gatehouse',   cat: 'castle',   w: 1, h: 1, hp: 900,  cost: { stone: 10 }, overWall: true, passable: 'owner', desc: 'Lets your people through, keeps enemies out.' },
   // Meshy great gatehouse (Chris): two domed towers either side of a portcullis arch, built into a wall line on a 3x3 plot
   greatgate:  { label: 'Great Gatehouse', cat: 'castle', w: 3, h: 3, hp: 2600, cost: { stone: 35 }, overWall: true, passable: 'owner', desc: 'A wide gate between two domed towers. Three times as tough as a small gatehouse and wide enough for a whole column. Your soldiers can also climb through it onto the walls either side.' },
@@ -221,9 +221,7 @@ export const SIEGE_SHOT = { catapult: { dmg: 34, splash: 1.3, min: 2.5, miss: 0.
 export const SIEGE_CREW = { ram: 4, catapult: 2, siegetower: 4, trebuchet: 3 };
 export const TREB_CREW = 2; // a trebuchet mounted on a bastion is worked by two engineers
 export const TORCH_DUCK = 0.5; // a slave running with a torch (u.lt) is hard to hit: share of the damage he takes
-export const TOWER_RANGE_BONUS = 3;      // extra archer range while standing on own tower
 export const TOWER_DAMAGE_TAKEN = 0.35;
-export const WATCHTOWER_RANGE_BONUS = 4; // the watchtower balcony stands higher than a tower top
 export const TOWERS = { tower: 1, watchtower: 1, bastion: 1 }; // tower buildings (render: see-through roof, platform)
 export const GARRISON = { ...TOWERS, keep: 1 }; // buildings soldiers can man from the top (u.tw): the towers and the lord's keep (its roof terrace)
 export const TREB_MOUNTS = { bastion: 1 }; // buildings the trebuchet upgrade can be bought for (a rival warlord's fort still has them on towers)

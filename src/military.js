@@ -1,5 +1,6 @@
 import { isRoad } from './paving.js';
 import { FILL, isMoat, moated } from './moats.js';
+import { freePlaces, highRange, paceOf, posted } from './towers.js';
 import { launchDelay } from './engines.js';
 import { advanceOrders, dropOrders } from './waypoints.js';
 import { components } from './planning.js';
@@ -15,7 +16,7 @@ import { declined } from './config.js';
 // Military: soldiers of both owners, combat, sieges, enemy castle + wave AI.
 // Pure sim module (node-safe, deterministic). Private data lives in state.mil and in extra fields on non-peasant units.
 import { IRR } from './irrigation.js';
-import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, dmgVs, FORT_DMG, KEEP_DMG, GATE_DMG, TRAMPLE, TREBUCHET, TOWER_RANGE_BONUS, TOWER_DAMAGE_TAKEN, WATCHTOWER_RANGE_BONUS, TOWERS, GARRISON, HEAL, DERVISH, DRUM, COMBAT, RENEW, SIEGE_SHOT, TREB_MOUNTS, GATES, WALL_RANGE_BONUS, WALL_DAMAGE_TAKEN, MERC_COST, SIEGE_COST, SIEGE_CREW, TREB_CREW, RESEARCH, MONUMENTS, FIRE_ARROW } from './defs.js';
+import { MAP_W, MAP_H, TERRAIN, PLAYER, ENEMY, BUILDINGS, UNITS, dmgVs, FORT_DMG, KEEP_DMG, GATE_DMG, TRAMPLE, TREBUCHET, TOWER_DAMAGE_TAKEN, TOWERS, GARRISON, HEAL, DERVISH, DRUM, COMBAT, RENEW, SIEGE_SHOT, TREB_MOUNTS, GATES, WALL_RANGE_BONUS, WALL_DAMAGE_TAKEN, MERC_COST, SIEGE_COST, SIEGE_CREW, TREB_CREW, RESEARCH, MONUMENTS, FIRE_ARROW } from './defs.js';
 import { modern, strike, fortArrow, through, stoneThrough, scorch, winged, reloadOf, batter } from './warfare.js';
 import { RELICS, RELIC, relicPower } from './relics.js';
 import { prospect, giveUp, dropWork, prospectorsOf, digPlan, sendDiggers, DIG } from './marble.js';
@@ -392,7 +393,7 @@ export function unitRange(state, u, def) {
   if(def.ranged && !def.siege && !u.tw && !u.wl && onCrest(state.map,u.x,u.y))r+=DUNE.range; // high ground
   return def.ranged && !def.siege && storming(state) ? Math.max(2,r*DESERT.stormRange) : r;
 }
-function unitRange0(state, u, def) { return def.range + (def.ranged && !def.siege && onHigh(state, u) && monumentOf(state, u.owner, 'kalyan') ? MONUMENTS.kalyan.highRange : 0) + (def.ranged && !def.siege ? RESEARCH.astronomy.per * rlvl(state, u.owner, 'astronomy') : 0) + (def.ranged && !def.siege ? (onTower(state, u) ? (state.buildings.get(u.tw).type === 'watchtower' ? WATCHTOWER_RANGE_BONUS : TOWER_RANGE_BONUS) : onWall(state, u) ? WALL_RANGE_BONUS : 0) : 0); }
+function unitRange0(state, u, def) { return def.range + (def.ranged && !def.siege && onHigh(state, u) && monumentOf(state, u.owner, 'kalyan') ? MONUMENTS.kalyan.highRange : 0) + (def.ranged && !def.siege ? RESEARCH.astronomy.per * rlvl(state, u.owner, 'astronomy') : 0) + (def.ranged && !def.siege ? (onTower(state, u) ? highRange(state, state.buildings.get(u.tw)) : onWall(state, u) ? WALL_RANGE_BONUS : 0) : 0); }
 
 // ---------- the war drum ----------
 // G.drums is rebuilt every tick from the drummers themselves (u.drumming), so the effect needs no mark on the soldiers and stops
@@ -524,7 +525,7 @@ function engageUnit(state, mil, u, def, t, dt) {
     u.path = null; u.pk = 0; beginAttack(u, t.id, canCharge(u) || charging(state, u) && (u.run || 0) >= CRIES.charge.run);
     if (d > 1e-4) u.dir = atan2(t.y - u.y, t.x - u.x);
     if (u.cd <= 0) {
-      u.cd = def.cd; u.swingSide = -(u.swingSide || 1);
+      u.cd = paceOf(state, u, def); u.swingSide = -(u.swingSide || 1);
       const before = t.guardUntil;
       const k = battleMult(state, u, def, t), dmg = blow(state, u, def) * k;
       if (u.hp <= 0) return true; // broke on braced pikes
@@ -958,7 +959,7 @@ function engageBuilding(state, mil, u, def, dt) {
     if (d > 1e-4) u.dir = atan2(cy - u.y, cx - u.x);
     if (u.cd <= 0) {
       if (SIEGE_SHOT[u.kind] && !consumeRound(state, u)) return;
-      u.cd = def.siege ? reloadOf(state, u.owner, def.cd) : def.cd;
+      u.cd = def.siege ? reloadOf(state, u.owner, def.cd) : paceOf(state, u, def);
       const torch = u.kind === 'archer' && FLAMMABLE.has(target.type) && rlvl(state, u.owner, 'firearrows'); // burning arrows are of use against a palisade
       const hurt = strikePower(u) * (def.siege ? batter(state, u.owner) : drumPower(state, u)) * def.bdmg * (target.type === 'keep' ? KEEP_DMG[u.kind] ?? 1 : GATES[target.type] && GATE_DMG[u.kind] !== undefined ? GATE_DMG[u.kind] : isFort(target) && FORT_DMG[u.kind] !== undefined && !torch ? FORT_DMG[u.kind] : 1);
       if (hurt > 0) {
@@ -1099,7 +1100,7 @@ function stepUnit0(state, mil, u, dt, def) {
       if (state.time + 1e-8 >= u.volley.due) {
         looseArrow(state, [u.x, u.y], target, u.owner, u.kind, (u.volley.k || 1.55) * (modern(state) ? strike(state, u, drumPower(state, u)) : def.dmg * strikePower(u) * drumPower(state, u)), u.id, -1, u.volley.k ? CRIES.volley.shock : 0);
         if (u.volley.lead) emit(state, { type: 'salvo', x: u.x, y: u.y, owner: u.owner });
-        u.didT = state.time; u.cd = def.cd; u.volley = null;
+        u.didT = state.time; u.cd = paceOf(state, u, def); u.volley = null;
       }
       return;
     }
@@ -1788,6 +1789,7 @@ export function rallyDoor(state, b) {
 }
 function roomIn(state, d) {
   if (d.type === 'wall') return true; // they spread along the wall-walk
+  if (posted(state)) return freePlaces(state, d).length > 0;
   const busy = new Set();
   for (const o of state.units.values()) {
     if (o.owner !== d.owner || o.kind === 'peasant' || o.hp <= 0) continue;
@@ -1963,18 +1965,24 @@ export function orderMove(state, unitIds, x, y, opts = {}, queued = false) {
   const slots = [], used = new Set();
   const tower = buildingAt(state, tx, ty);
   if (tower && GARRISON[tower.type] && tower.owner === owner) {
-    // garrison: one unit per free tower tile (tiles held by units outside this group stay theirs)
+    // garrison: one unit per free tower tile (tiles held by units outside this group stay theirs), and no more than it has places for (towers.js)
     const mine = new Set(units.map(u => u.id)), busy = new Set();
-    for (const o of state.units.values()) if (!mine.has(o.id) && o.owner === owner && o.kind !== 'peasant') busy.add(idx(Math.floor(o.hx ?? o.x), Math.floor(o.hy ?? o.y)));
-    for (let yy = tower.y; yy < tower.y + tower.h; yy++) for (let xx = tower.x; xx < tower.x + tower.w; xx++) if (!busy.has(idx(xx, yy))) slots.push([xx + 0.5, yy + 0.5]);
+    if (posted(state)) for (const [xx, yy] of freePlaces(state, tower, mine)) slots.push([xx + 0.5, yy + 0.5]);
+    else for (const o of state.units.values()) if (!mine.has(o.id) && o.owner === owner && o.kind !== 'peasant') busy.add(idx(Math.floor(o.hx ?? o.x), Math.floor(o.hy ?? o.y)));
+    if (!posted(state)) for (let yy = tower.y; yy < tower.y + tower.h; yy++) for (let xx = tower.x; xx < tower.x + tower.w; xx++) if (!busy.has(idx(xx, yy))) slots.push([xx + 0.5, yy + 0.5]);
     slots.length = Math.min(slots.length, units.length);
     units.sort((a, b) => (UNITS[b.kind].ranged ? 1 : 0) - (UNITS[a.kind].ranged ? 1 : 0) || a.id - b.id); // archers get the battlements
   }
   if (tower && tower.type === 'wall' && tower.owner === owner) {
     // man the wall-walk: spread along the connected wall and tower tiles, nearest to the click first
-    const seen = new Set([idx(tx, ty)]), q = [[tx, ty]];
+    const seen = new Set([idx(tx, ty)]), q = [[tx, ty]], mine = new Set(units.map(u => u.id)), rooms = new Map();
+    const place = (b, xx, yy) => { // a tower on the way takes in no more than it has places for
+      if (!posted(state) || !GARRISON[b.type]) return true;
+      if (!rooms.has(b.id)) rooms.set(b.id, freePlaces(state, b, mine));
+      return rooms.get(b.id).some(p => p[0] === xx && p[1] === yy);
+    };
     for (let k = 0; k < q.length && slots.length < units.length; k++) {
-      const [qx, qy] = q[k]; slots.push([qx + 0.5, qy + 0.5]);
+      const [qx, qy] = q[k]; if (place(buildingAt(state, qx, qy), qx, qy)) slots.push([qx + 0.5, qy + 0.5]);
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = qx + dx, ny = qy + dy, nb = buildingAt(state, nx, ny);
         if (nb && nb.owner === owner && (nb.type === 'wall' || GARRISON[nb.type]) && !seen.has(idx(nx, ny))) { seen.add(idx(nx, ny)); q.push([nx, ny]); }

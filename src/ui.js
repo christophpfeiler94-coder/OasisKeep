@@ -20,7 +20,8 @@ import { weatherFx } from './fxprefs.js';
 import { canalStatus, fillsIn, FILL_HINT } from './irrigation.js';
 import { declined } from './config.js';
 // DOM HUD: top bar, build menu, panels, feed, minimap, overlays. Render agent.
-import { BUILDINGS, UNITS, RESOURCES, LATE_RESOURCES, PRICES, PLAYER, TERRAIN, MAP_W, MAP_H, MERC_COST, SIEGE_COST, FOODS, STORES, LORD_COLORS, TREBUCHET, TREB_MOUNTS, SIEGE_CREW, TREB_CREW, RESEARCH, ARK_KEEP, WEAPONS } from './defs.js';
+import { hasteOn, highRange, placesOn } from './towers.js';
+import { BUILDINGS, UNITS, RESOURCES, LATE_RESOURCES, PRICES, PLAYER, TERRAIN, MAP_W, MAP_H, MERC_COST, SIEGE_COST, FOODS, STORES, LORD_COLORS, TREBUCHET, TOWERS, TREB_MOUNTS, SIEGE_CREW, TREB_CREW, RESEARCH, ARK_KEEP, WEAPONS } from './defs.js';
 // what each troop is good for (the counter triangle in defs.js DAMAGE_VS)
 const UNIT_TIPS = { sandworm: 'unarmed · digs spice out of the dunes round its post by itself and brings it to the granary · right-click dunes further off to send it there, on Stand Ground it waits · Tunnel: it bores a way under walls for your men on foot. Towers, gates, rock and water stop it', prospector: 'unarmed · surveys the dunes round his post by himself and digs out the marble he finds · Dig: you choose the dune he digs in · on Stand Ground he waits', engineer: 'crews engines or raises ladders and digs mines at enemy walls. Choose a method, then right-click a fortification.', slave: 'digs irrigation canals near where you post him · right-click an enemy canal: he fills it in, and only slaves can · right-click an enemy wooden building: he runs there with a torch, sets it on fire and goes on to the next', archer: 'arrows fly through light armour: beats horse archers and unarmoured men · no match for blades up close, so give him a front line', crossbowman: 'one heavy bolt at a time: goes through the plate of swordsmen, halberdiers and Immortals · slow to load, so keep a front line between him and spears or riders', spearman: 'beats archers, riders, war elephants and siege engines · no match for plate', swordsman: 'beats spearmen, halberdiers and archers · loses to crossbow bolts and riders', hakim: 'heals the most wounded soldiers near him · keep him behind the line', dervish: 'whirls when friends are hurt: heals everyone around him a little and they take 15% less damage for a few seconds · unarmed', halberdier: 'stops riders and war elephants · loses to swordsmen and crossbow bolts', immortal: 'the royal guard, man for man the strongest on foot: locks shields and breaks charges · the ten thousand: when one falls, another takes his place at your barracks 40 seconds later for 30 gold and an idle peasant · needs the Ark Citadel', drummer: 'unarmed · stands and drums by himself when your soldiers within 6 tiles fight or march: they deal 20% more damage and keep their nerve · a second drum adds nothing · keep him behind the line', horsearcher: 'rides away from blades between shots · beats slow foot soldiers, loses to archers and camel knights', camelknight: 'rides down bowmen, horse archers and swordsmen · keep it away from spears and halberds', warelephant: 'tramples formations and batters gates · arrows barely scratch it · pikes and halberds bring it down · needs the Ark Citadel', ram: 'breaks gates and walls · crew of 4 engineers', catapult: 'smashes walls from afar, or right-click soldiers to shoot at them · crew of 2 engineers', siegetower: 'foot soldiers climb over the wall it docks on, once its bridge is down (6 s) · crew of 4 engineers', trebuchet: 'out-ranges towers, smashes walls and shoots at soldiers you right-click · crew of 3 engineers' };
 import { YARDS, heldIn } from './stores.js';
@@ -434,6 +435,15 @@ export function createUI(app) {
     return refresh;
   }
 
+  // what a tower does for the men on it, and how many have found a place (towers.js)
+  function postsNote(p, b) {
+    const note = el('p'); p.appendChild(note);
+    return () => {
+      const s = S(), cur = s.buildings.get(b.id); if (!cur) return;
+      const most = placesOn(s, cur), haste = hasteOn(s, cur); let n = 0; for (const u of s.units.values()) if (u.tw === b.id && u.kind !== 'peasant') n++;
+      note.innerHTML = `Soldiers on top: <b class="num">${n}</b> / ${most}<br>Bowmen shoot <b class="num">${highRange(s, cur)}</b> tiles further` + (haste ? ` and <b class="num">${Math.round(haste * 100)}%</b> faster (arrow store)` : '') + '.<br>Select soldiers and right-click here to send them up.';
+    };
+  }
   // upgrades bought from a selected building's panel (Stronghold style): the round bastion can mount a trebuchet
   function upgradeSection(p, b) {
     p.appendChild(el('h4', '', 'Upgrades'));
@@ -663,10 +673,8 @@ export function createUI(app) {
       if (own && studiesAt(S(), b).length) refreshers.push(researchSection(p, b));
       if (own && (b.type === 'market' || b.type === 'bazaar')) { refreshers.push(marketSection(p)); refreshers.push(caravanSection(p)); }
       if (own && (b.type === 'barracks' || b.type === 'mercpost' || b.type === 'siegeworks' || b.type === 'stables' || b.type === 'cathedral' || b.type === 'excavator' || b.type === 'camelyard')) refreshers.push(rallyNote(p)); // recruiting itself happens in the bar at the bottom
-      if (own && b.type === 'tower') p.appendChild(el('p', '', 'Select archers and right-click this tower to garrison it.'));
-      if (own && b.type === 'bastion') p.appendChild(el('p', '', 'Select archers and right-click this bastion to man its roof deck (up to nine, +3 range).'));
+      if (own && TOWERS[b.type]) refreshers.push(postsNote(p, b));
       if (own && TREB_MOUNTS[b.type] && !declined('buildings', 'trebuchet')) refreshers.push(upgradeSection(p, b));
-      if (own && b.type === 'watchtower') p.appendChild(el('p', '', 'Select archers and right-click this watchtower to post them on the balcony (+4 range).'));
       if (own && b.type === 'chaikhana') { const cs = el('p'); p.appendChild(cs); refreshers.push(() => { const s = S(), cur = s.buildings.get(b.id); if (!cur) return; const t = eco.teaInfo(s); cs.innerHTML = `Tea in the urns: <b class="num">${Math.floor(cur.tea || 0)}</b> / ${eco.ECO.chaikhana.cap}<br>Your chaikhanas serve <b class="num">${t.served}</b> of ${s.pop.total || 0} people (${Math.round(t.cover * 100)}%): <b class="num">+${t.value}</b> popularity a month.`; }); }
       if (own && b.type === 'camelyard') { const cs = el('p'); p.appendChild(cs); refreshers.push(() => { const s = S(), cur = s.buildings.get(b.id); if (!cur) return; const n = cur.camels?.length || 0, out = (cur.camels || []).filter((c) => !c.inside).length, most = eco.CAMELS.most; let wait = 0; for (const o of s.buildings.values()) if (o.owner === cur.owner && o.pile?.n > 0) wait++;
         cs.innerHTML = `Pack camels: <b class="num">${n}</b> / ${most}` + (out ? `, <b class="num">${out}</b> on the way` : '') + (n < most ? `<br>In training: <b class="num">${Math.round(Math.min(1, (cur.train || 0) / eco.CAMELS.train) * 100)}%</b>` : '') + `<br>Workplaces with goods to fetch: <b class="num">${wait}</b>` + (trained(s) && !declined('units', 'sandworm') ? `<br>Ramlaks: <b class="num">${wormsOf(s, PLAYER)}</b> / ${SPICE.each * buildingsOf(s, PLAYER, 'camelyard').length}` : ''); }); }
